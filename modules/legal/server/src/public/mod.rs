@@ -145,7 +145,8 @@ pub use crate::application::destruction_sources::{
 };
 
 pub use crate::adapters::runtime_mutation_authority::{
-    PgRuntimeMutationAuthority, assert_runtime_mutation,
+    LEGAL_RD_RUNTIME_MUTATION, PgRuntimeMutationAuthority, assert_runtime_mutation,
+    dispatch_legal_runtime_mutation,
 };
 
 pub use crate::application::runtime_preservation_authority::{

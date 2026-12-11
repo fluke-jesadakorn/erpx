@@ -131,6 +131,25 @@ pub async fn assert_runtime_mutation(
     assert_mutation(&mut PgRuntimeMutationAuthority::new(c), keys).await
 }
 
+/// Dispatch kind for the composition `legal-destruction-dispatch` entry
+/// (`dispatch_once_file`): the runtime-mutation assertion, sibling to the
+/// `legal_rd_runtime_preservation` validate dispatch. TS storage callers
+/// (local filesystem protection, messaging-upload rollback) reach it through
+/// the fail-closed native client; there is no TypeScript assertion fallback.
+pub const LEGAL_RD_RUNTIME_MUTATION: &str = "legal_rd_runtime_mutation";
+
+/// Dispatch handler for `LEGAL_RD_RUNTIME_MUTATION`: assert ordinary storage
+/// mutation for `keys` on the caller's already-open unit. Composition opens
+/// the serializable unit and commits or rolls back around this call, exactly
+/// as `dispatch_legal_destruction_validate` does for `assert_destruction`;
+/// the advisory lock therefore still covers the dispatch unit.
+pub async fn dispatch_legal_runtime_mutation(
+    c: &mut PgConnection,
+    keys: &[String],
+) -> Result<(), Error> {
+    assert_runtime_mutation(c, keys).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

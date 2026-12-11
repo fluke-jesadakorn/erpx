@@ -16,12 +16,12 @@ use erpx_legal_server::public::legal_read_plan::{
 };
 use erpx_legal_server::public::{
     CurrentDestructionSource, DestructionLedgerEntry, LEGAL_RD_DESTRUCTION_MANIFEST,
-    LegalDestructionExecution, LegalDestructionManifest, LegalRetentionUnit,
-    LockedDestructionSource, PgIndependentReview, PgLegalDestructionBridge,
+    LEGAL_RD_RUNTIME_MUTATION, LegalDestructionExecution, LegalDestructionManifest,
+    LegalRetentionUnit, LockedDestructionSource, PgIndependentReview, PgLegalDestructionBridge,
     PgLegalDestructionManifestBridge, PgLegalDestructionValidate, RuntimePreservationDestruction,
-    assert_destruction, execute_with_sources, legal_destruction_candidate,
-    read_legal_destruction_manifest, read_legal_queued_authority, record_policy::*,
-    require_independent_review,
+    assert_destruction, dispatch_legal_runtime_mutation, execute_with_sources,
+    legal_destruction_candidate, read_legal_destruction_manifest, read_legal_queued_authority,
+    record_policy::*, require_independent_review,
 };
 use erpx_platform_administration_server::public::legal_release::current_legal_release_catalogue;
 use erpx_platform_runtime_server::public::postgres::{
@@ -363,10 +363,14 @@ impl PgLegalDestructionManifestBridge for ConcreteLegalDestructionBridge {
 }
 
 /// Dispatch kinds registered by this worker: the composite manifest read
-/// (`read_legal_destruction_manifest`, w101) and the runtime-preservation
-/// validate/assert read (`legal_rd_runtime_preservation`, w154).
-pub const LEGAL_DESTRUCTION_DISPATCH_KINDS: [&str; 2] =
-    [LEGAL_RD_DESTRUCTION_MANIFEST, LEGAL_RD_RUNTIME_PRESERVATION];
+/// (`read_legal_destruction_manifest`, w101), the runtime-preservation
+/// validate/assert read (`legal_rd_runtime_preservation`, w154) and the
+/// runtime-mutation assertion (`legal_rd_runtime_mutation`).
+pub const LEGAL_DESTRUCTION_DISPATCH_KINDS: [&str; 3] = [
+    LEGAL_RD_DESTRUCTION_MANIFEST,
+    LEGAL_RD_RUNTIME_PRESERVATION,
+    LEGAL_RD_RUNTIME_MUTATION,
+];
 
 fn invalid_kind() -> Error {
     BusinessError::invalid(
@@ -522,6 +526,39 @@ pub async fn dispatch_legal_destruction_validate(
         Ok(())
     }
     .await;
+    match result {
+        Ok(()) => {
+            transaction.commit().await?;
+            Ok(())
+        }
+        Err(error) => {
+            let _ = transaction.rollback().await;
+            Err(error)
+        }
+    }
+}
+
+/// Mutation dispatch (`legal_rd_runtime_mutation`): in one serializable
+/// unit, run the native `assert_runtime_mutation` handler (Files advisory
+/// lock, pending-owner probes, hold probes, in that order) over `keys`.
+/// Sibling to `dispatch_legal_destruction_validate`; the Holding is already
+/// selected by `dispatch_once_file` via the exact `--holding` filter, so no
+/// Company scope check applies here and `configuration` is retained only for
+/// signature parity with the sibling dispatch fns.
+pub async fn dispatch_legal_mutation_assert(
+    pool: &DatabasePool,
+    _configuration: LegalOwnerConfiguration,
+    kind: &str,
+    keys: &[String],
+) -> Result<(), Error> {
+    if kind != LEGAL_RD_RUNTIME_MUTATION {
+        return Err(invalid_kind());
+    }
+    let mut connection = pool.raw().acquire().await?;
+    let mut transaction = connection
+        .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+        .await?;
+    let result = dispatch_legal_runtime_mutation(&mut transaction, keys).await;
     match result {
         Ok(()) => {
             transaction.commit().await?;
@@ -711,7 +748,9 @@ pub async fn run_once_file(
 /// `LegalOwnerConfiguration`, and `now`. Selects the Holding whose company
 /// matches the request (plus the optional exact-Holding filter) and routes
 /// `kind` to `dispatch_legal_destruction_read` /
-/// `dispatch_legal_destruction_validate`, which re-check kind and scope.
+/// `dispatch_legal_destruction_validate` / `dispatch_legal_mutation_assert`,
+/// which re-check kind and scope. The mutation kind instead requires the
+/// exact `--holding` filter and ignores the Company selector.
 /// The lead mounts this entry (CLI in `main.rs` or the private API); TS
 /// retention rewire follows once mounted.
 pub async fn dispatch_once_file(
@@ -760,12 +799,17 @@ pub async fn dispatch_once_file(
         max_connections: 2,
         acquire_timeout: Duration::from_secs(5),
     };
+    // The mutation assertion is Holding-scoped, not Company-scoped: TS storage
+    // callers select the exact Holding database unit via `--holding`.
+    if kind == LEGAL_RD_RUNTIME_MUTATION && only.is_none() {
+        return Err("LEGAL_RUNTIME_MUTATION_HOLDING_REQUIRED");
+    }
     let mut results = Vec::new();
     for holding in &document.holdings {
         if only.is_some_and(|id| id != holding.holding_id) {
             continue;
         }
-        if holding.company_id.as_str() != company {
+        if kind != LEGAL_RD_RUNTIME_MUTATION && holding.company_id.as_str() != company {
             continue;
         }
         let database = DatabaseConfig::from_url(&holding.database_url)
@@ -818,6 +862,11 @@ pub async fn dispatch_once_file(
                 )
                 .await
                 .map(|_| serde_json::json!({ "validated": true }))
+            }
+            LEGAL_RD_RUNTIME_MUTATION => {
+                dispatch_legal_mutation_assert(&pool, configuration, kind, keys)
+                    .await
+                    .map(|_| serde_json::json!({ "asserted": true }))
             }
             _ => Err(invalid_kind()),
         };

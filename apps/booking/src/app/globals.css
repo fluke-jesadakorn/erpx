@@ -334,7 +334,6 @@
 @source "../../../../modules/files/server/src/adapters/read-tail-r29-source-sql.ts";
 @source "../../../../modules/files/server/src/adapters/record-version-receipts.ts";
 @source "../../../../modules/files/server/src/adapters/runtime-minio-preservation-sources.ts";
-@source "../../../../modules/files/server/src/adapters/runtime-preservation-sources.ts";
 @source "../../../../modules/files/server/src/adapters/social-agent-image-sources.ts";
 @source "../../../../modules/files/server/src/adapters/task-private-read-sources.ts";
 @source "../../../../modules/files/server/src/adapters/workflow-approvals-facts.ts";
@@ -371,7 +370,6 @@
 @source "../../../../modules/files/server/src/public/private-attachment-reads.ts";
 @source "../../../../modules/files/server/src/public/record-version-receipts.ts";
 @source "../../../../modules/files/server/src/public/runtime-minio-preservation-sources.ts";
-@source "../../../../modules/files/server/src/public/runtime-preservation-sources.ts";
 @source "../../../../modules/files/server/src/public/social-agent-image-sources.ts";
 @source "../../../../modules/files/server/src/public/task-private-read-sources.ts";
 @source "../../../../modules/files/server/src/public/workflow-approvals-facts.ts";
@@ -772,9 +770,7 @@
 @source "../../../../modules/legal/server/src/adapters/purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/record-purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts";
-@source "../../../../modules/legal/server/src/adapters/runtime-mutation-authority.ts";
 @source "../../../../modules/legal/server/src/application/access.ts";
-@source "../../../../modules/legal/server/src/application/runtime-preservation-authority.ts";
 @source "../../../../modules/legal/server/src/domain/purchases.ts";
 @source "../../../../modules/legal/server/src/public/attachment-purchases.ts";
 @source "../../../../modules/legal/server/src/public/attachment-read-parent.ts";
@@ -785,7 +781,6 @@
 @source "../../../../modules/legal/server/src/public/legal/access.ts";
 @source "../../../../modules/legal/server/src/public/record-purchases.ts";
 @source "../../../../modules/legal/server/src/public/runtime-minio-mutation-authority.ts";
-@source "../../../../modules/legal/server/src/public/runtime-mutation-authority.ts";
 @source "../../../../modules/maintenance/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/maintenance/server/src/adapters/attachments-operational-facts.ts";
 @source "../../../../modules/maintenance/server/src/adapters/attachments-policy-facts.ts";
@@ -1223,7 +1218,6 @@
 @source "../../../../modules/pms/server/src/adapters/native-pms-command-ledger.ts";
 @source "../../../../modules/pms/server/src/adapters/native-pms-read.ts";
 @source "../../../../modules/pms/server/src/adapters/native-refund-command.ts";
-@source "../../../../modules/pms/server/src/adapters/native-refund-context.ts";
 @source "../../../../modules/pms/server/src/adapters/platform-owner-projection-sources.ts";
 @source "../../../../modules/pms/server/src/adapters/pms-booking-changes.ts";
 @source "../../../../modules/pms/server/src/adapters/pms-booking-refunds.ts";
@@ -1687,9 +1681,11 @@
 @source "../../../../platform/runtime/server/src/adapters/runtime/filesystem.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/https.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/minio.ts";
+@source "../../../../platform/runtime/server/src/adapters/runtime/native-legal-mutation.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/postgres.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/read-metrics.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/redis-cache.ts";
+@source "../../../../platform/runtime/server/src/adapters/runtime/resources.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/sql.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/types.ts";
 @source "../../../../platform/runtime/server/src/adapters/simulation-only-adapters.ts";

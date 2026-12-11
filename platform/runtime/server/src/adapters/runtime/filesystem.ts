@@ -5,12 +5,13 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import type { FileMetadata, FileStore, SqlDatabase, StoredFile } from "@erpx/platform-runtime-server/adapters/runtime/types";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/adapters/runtime/postgres";
+import { assertNativeLegalRuntimeMutation } from "@erpx/platform-runtime-server/adapters/runtime/native-legal-mutation";
 
 type Manifest = Omit<FileMetadata, 'uploaded'> & { uploaded: string; version: string };
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 export class LocalFileStore implements FileStore {
   readonly root: string;
-  constructor(root: string, private readonly preservationDb?: PostgresDatabase) { this.root = resolve(root); }
+  constructor(root: string, private readonly preservationDb?: PostgresDatabase, private readonly holdingId?: string) { this.root = resolve(root); }
   get supportsTransactionDeletion() { return Boolean(this.preservationDb); }
   private location(key: string) {
     if (!key || key.includes('\0') || key.split(/[\\/]/).some(p => p === ".." || p === ".")) throw new Error('INVALID_OBJECT_KEY');
@@ -93,11 +94,13 @@ export class LocalFileStore implements FileStore {
       this.preservationDb.assertActiveTransaction(database);
     }
     if(!this.preservationDb)return operation();
-    const guarded=async(tx:SqlDatabase)=>{
-      await (await import("@erpx/legal-server/public/runtime-mutation-authority")).runtimeMutationAuthority(tx).assertMutation(keys);
-      return operation();
-    };
-    return database?guarded(database):this.preservationDb.transaction(guarded);
+    // Native-owned assertion (`legal_rd_runtime_mutation` dispatch): the Rust
+    // serializable unit takes the Files advisory lock and probes pending
+    // owners then Legal holds. Without the exact Holding selection the
+    // mutation fails closed; there is no TypeScript assertion fallback.
+    if(!this.holdingId)throw new Error('LEGAL_RUNTIME_MUTATION_DISPATCH_UNAVAILABLE');
+    await assertNativeLegalRuntimeMutation(this.holdingId,keys);
+    return operation();
   }
   async destroyPreserved(keys:string[],authorization:Parameters<NonNullable<FileStore['destroyPreserved']>>[1]){
     const tx=authorization.database;

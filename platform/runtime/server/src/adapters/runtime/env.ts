@@ -161,7 +161,7 @@ export function getRuntime(): RuntimeEnv {
   if (!env.CONTROL_DB) throw new Error('CONTROL_DATABASE_REQUIRED');
   for (const slot of manifest.slots) {
     if (!env[slot.write] || !env[slot.read]) throw new Error('HOLDING_DATABASE_REQUIRED');
-    const local = new LocalFileStore(join(data, 'files', slot.id), env[slot.write] as PostgresDatabase);
+    const local = new LocalFileStore(join(data, 'files', slot.id), env[slot.write] as PostgresDatabase, slot.id);
     env[slot.files] = process.env.ERPX_MINIO_ENDPOINT && process.env.ERPX_MINIO_BUCKET
       ? new MinioFileStore(process.env.ERPX_MINIO_BUCKET, `environments/${deploymentEnvironment}/holdings/${slot.id}`, process.env.ERPX_MINIO_ENDPOINT, process.env.ERPX_MINIO_ACCESS_KEY ?? '', process.env.ERPX_MINIO_SECRET_KEY ?? '', process.env.ERPX_MINIO_REGION ?? 'us-east-1', env[slot.write] as PostgresDatabase, local)
       : local;

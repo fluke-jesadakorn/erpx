@@ -1,7 +1,6 @@
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
-import { records, type Snapshot } from "@erpx/pms-server/domain/pms";
+import type { Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms } from "@erpx/pms-ui/lib/pms-engine";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
@@ -105,7 +104,6 @@ export type PmsBookingRefundPorts = {
     stripeCall: typeof import("@erpx/pos-server/public/pos-stripe").stripeCall;
     verifiedStripePaymentTime: typeof import("@erpx/pos-server/public/stripe-payment-time").verifiedStripePaymentTime;
     bookingEnv: typeof import("@erpx/pms-server/public/pms-booking").bookingEnv;
-    refundRequestContext(incoming: Pick<Headers, 'get'>, holdingId: string, id: string): Promise<{ state: string; provider_id: string | null; requested_by: string; property_id: string; livemode: boolean; account_id: string; generation: number; payment_id: string } | null>;
 };
 export type Part = {
     stayId: string;
@@ -167,37 +165,6 @@ export function createPmsBookingRefund(ports: PmsBookingRefundPorts) {
         await tx.updatePmsBookingPayments({ now: now, now2: now, paymentId: paymentId });
         return { id: requestId, state: 'requested' as const, amount_minor: amount };
     }
-    async function approveBookingRefund(db: PmsBookingRefundRepository, actor: WorkContext, id: string) {
-        ports.require(actor, 'pms.approve');
-        if (actor.departmentId) throw ports.error(403,'PMS_BRANCH_REQUIRED','Choose a Company or Branch.');
-        const found = await db.readPmsBookingRefundRequests3({ id: id, id2: id, companyId: actor.companyId });
-        if (!found)
-            throw ports.error(409, 'PMS_REFUND_NOT_REQUESTED', 'No refund request awaits approval');
-        return db.transaction(async (tx) => {
-            const s = await tx.bookingSnapshot(found.property_id, undefined, true);
-            if(actor.branchId && s.property.branchId !== actor.branchId) throw ports.error(404,'PMS_NOT_FOUND','Refund not found in this workspace.');
-            await tx.authorize(actor,'pms.approve');
-            await tx.readWriteContext({});
-            const request = await tx.readPmsBookingRefundRequests4({ id: found.id });
-            if (!request || request.state !== 'requested' || samePerson(actor, request.requested_by))
-                throw ports.error(409, 'PMS_INDEPENDENT_REFUND_APPROVAL', 'A different PMS manager must approve the refund');
-            if (!s.property.config.onlineAccounting?.approvedBy)
-                throw ports.error(409, 'PMS_ONLINE_ACCOUNTING_REQUIRED', 'Finance must approve the online liability accounts');
-            if (!(parseGuestAccountJson(request.allocations_json) as Part[]).length && !records(s, 'entry').some(e => e.data.sourceKey === `online-payment:${request.payment_id}` && e.data.description === 'payment.unallocated'))
-                throw ports.error(409, 'PMS_UNALLOCATED_RECEIPT_MISSING', 'Recover and account for the original provider receipt before approving its refund');
-            const before = new Map(s.records.map(r => [r.id, JSON.stringify(r)]));
-            for (const part of parseGuestAccountJson(request.allocations_json) as Part[]) {
-                if (request.legacy_review)
-                    executePms(s, 'payment.refund_reserve', { guestAccountId: part.guestAccountId, amount: part.amount, sourceEntryId: part.entryId }, providerActor(ports.clock.now()));
-                const outcome = executePms(s, 'payment.refund_liability', { guestAccountId: part.guestAccountId, amount: part.amount, reference: request.id, sourceEntryId: part.entryId }, providerActor(ports.clock.now()));
-                await tx.persist(s, before);
-                await tx.effects(actor, s, outcome.effects);
-            }
-            await tx.updatePmsBookingRefundRequests({ userId: actor.userId, fact1: ports.clock.now(), id: request.id });
-            await tx.updatePmsBookingPayments2({ userId: actor.userId, fact1: ports.clock.now(), payment_id: request.payment_id });
-            return { id: request.id, state: 'approved' };
-        }, { propertyId: found.property_id, purpose: "settle-existing", actor, permission: "pms.approve" });
-    }
     async function bookingRefundsForFinance(actor: WorkContext) {
         ports.require(actor, 'finance.read');
         if (actor.branchId || actor.departmentId)
@@ -205,5 +172,5 @@ export function createPmsBookingRefund(ports: PmsBookingRefundPorts) {
         const write = await ports.forActor(actor);
         return (await write.readPmsRecords({ companyId: actor.companyId })).results;
     }
-    return { requestBookingRefund, approveBookingRefund, bookingRefundsForFinance };
+    return { requestBookingRefund, bookingRefundsForFinance };
 }

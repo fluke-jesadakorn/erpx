@@ -5938,6 +5938,7 @@ async fn assemble_checked(
                 ) {
                     pms_service = pms_service.with_booking_mail_config(booking_mail);
                 }
+                pms_service = pms_service.with_pool(pools[i + 1].clone());
                 let pms_backend = Arc::new(crate::pms::PmsBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),

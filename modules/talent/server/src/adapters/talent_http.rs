@@ -1,7 +1,7 @@
 //! Native Talent lifecycle HTTP ingress.
 //!
-//! Transport facts only: a registered Host/Holding target, bounded candidate,
-//! application, proposal, offer and hire-handoff paths, one strict JSON command
+//! Transport facts only: a registered Host/Holding target, bounded workspace,
+//! candidate, application, proposal, offer and hire-handoff paths, one strict JSON command
 //! each and business-error mapping. Normal Account session resolution, selected
 //! Company/branch/department scope, purchase admission and the serializable owner
 //! unit remain composition responsibilities behind [`TalentLifecycleHttpBackend`].
@@ -24,6 +24,7 @@ pub type TalentLifecycleHttpFuture<'a, T> =
 
 #[derive(Clone, Debug)]
 pub enum TalentLifecycleHttpCommand {
+    Workspace,
     CandidateCreate {
         body: Value,
         idempotency_key: String,
@@ -269,6 +270,10 @@ pub fn talent_lifecycle_http_router(
     }
     Ok(Router::new()
         .route(
+            "/api/v1/holdings/{holding_slug}/talent/workspace",
+            get(read_workspace),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/talent/candidates",
             post(create_candidate),
         )
@@ -464,6 +469,31 @@ async fn read_handoff(
                     holding_slug: &target.holding_slug,
                     headers: &headers,
                     command: TalentLifecycleHttpCommand::HireHandoff { handoff_id },
+                })
+                .await
+        }
+        .await,
+    )
+}
+
+async fn read_workspace(
+    State(state): State<Arc<TalentLifecycleHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    respond(
+        async move {
+            let target = target(&state, request.headers(), &slug)?;
+            ensure_no_query(&request)?;
+            let headers = request.headers().clone();
+            ensure_empty_body(request).await?;
+            target
+                .backend
+                .execute(TalentLifecycleHttpRequest {
+                    host: &target.host,
+                    holding_slug: &target.holding_slug,
+                    headers: &headers,
+                    command: TalentLifecycleHttpCommand::Workspace,
                 })
                 .await
         }

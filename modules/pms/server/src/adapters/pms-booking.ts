@@ -405,4 +405,4 @@ export function bookingError(error: unknown) { return application.bookingError(e
 export function deliverBookingEmails(db: TransactionalSqlDatabase, env: BookingEnv, send: typeof fetch = fetch, now = Date.now()) { return application.deliverBookingEmails(repository(db), env, send, now); }
 export { publicReservationSchema };
 export type { BookingEnv, BookingPaymentRow, PaymentAllocation };
-export { approveBookingRefund, bookingRefundsForFinance, processBookingRefund, requestBookingRefund } from "@erpx/pms-server/public/pms-booking-refunds";
+export { bookingRefundsForFinance, processBookingRefund, requestBookingRefund } from "@erpx/pms-server/public/pms-booking-refunds";

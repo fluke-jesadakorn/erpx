@@ -3,7 +3,6 @@ import { cancellationEligibility, localDeadline } from "@erpx/pms-ui/lib/pms-boo
 import {
   createPublicReservation,
   bookingPaymentStatus,
-  approveBookingRefund,
   publicQuote,
   cancelPublicReservation,
   manageBooking,
@@ -925,17 +924,6 @@ it('applies a paid change with accepted prices even when a rate is edited during
  await bookingPaymentStatus(db,(pending as {attemptToken:string}).attemptToken,delivery,now+3000);
  const changed=record(await snapshot(),'stay',stay.id);expect(changed.data.departure).toBe('2026-09-08');expect(changed.data.prices.reduce((n,p)=>n+p.total,0)).toBe(32100);
  expect(Number(await db.prepare('SELECT SUM(amount_minor)::int n FROM pms_booking_allocations WHERE stay_id=?').bind(stay.id).first('n'))).toBe(32100);
-});
-it('reserves partial refunds cumulatively and rejects an approval by the requester',async()=>{
- const provider=await onlinePolicy();const b=await createPublicReservation(db,'acme',await request(),key(),delivery,now);provider.pay();await bookingPaymentStatus(db,b.attemptToken!,delivery,now+1000);
- const stay=records(await snapshot(),'stay').find(st=>st.data.reservationId===b.id)!,paymentId=b.attemptToken!.split('.')[0];let refundId='';
- for(const amount of [5000,4000])await db.transaction(async tx=>{const s=await bookingSnapshot(tx,propertyId,undefined,true);const r=await requestBookingRefund(tx,s,paymentId,[{stayId:stay.id,amount}],'Partial refund',owner.userId,now+2000);refundId=r.id;});
- expect(record(await snapshot(),'guest_account',stay.data.guestAccountId).data.refundReserved).toBe(9000);
- await expect(approveBookingRefund(db,owner,refundId)).rejects.toMatchObject({code:'PMS_INDEPENDENT_REFUND_APPROVAL'});
- await expect(db.transaction(async tx=>requestBookingRefund(tx,await bookingSnapshot(tx,propertyId,undefined,true),paymentId,[{stayId:stay.id,amount:13000}],'Too much',owner.userId,now+2001))).rejects.toMatchObject({code:'PMS_REFUND_EXCEEDS_PAYMENT'});
- await approveBookingRefund(db,operationalReviewer,refundId);
- const guestAccount=record(await snapshot(),'guest_account',stay.data.guestAccountId);expect(guestAccount.data.advance).toBe(17400);expect(guestAccount.data.refundReserved).toBe(5000);
- expect(Number(await db.prepare("SELECT SUM(l.credit_minor-l.debit_minor)::int n FROM finance_journal_lines l WHERE l.account_id=?").bind((await snapshot()).property.config.onlineAccounting!.refundPayable).first('n'))).toBe(4000);
 });
 it('confirms a timely provider payment after local hold expiry only when capacity is still available',async()=>{
  const provider=await onlinePolicy();const b=await createPublicReservation(db,'acme',await request(),key(),delivery,now);

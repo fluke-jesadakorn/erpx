@@ -726,7 +726,6 @@
 @source "../../../../modules/files/server/src/adapters/records-employee-requests-owned-facts.ts";
 @source "../../../../modules/files/server/src/adapters/records-evidence-facts.ts";
 @source "../../../../modules/files/server/src/adapters/runtime-minio-preservation-sources.ts";
-@source "../../../../modules/files/server/src/adapters/runtime-preservation-sources.ts";
 @source "../../../../modules/files/server/src/adapters/social-agent-image-sources.ts";
 @source "../../../../modules/files/server/src/adapters/task-private-read-sources.ts";
 @source "../../../../modules/files/server/src/adapters/work-read-facts.ts";
@@ -796,7 +795,6 @@
 @source "../../../../modules/files/server/src/public/records-employee-requests-owned-facts.ts";
 @source "../../../../modules/files/server/src/public/records-evidence-facts.ts";
 @source "../../../../modules/files/server/src/public/runtime-minio-preservation-sources.ts";
-@source "../../../../modules/files/server/src/public/runtime-preservation-sources.ts";
 @source "../../../../modules/files/server/src/public/social-agent-image-sources.ts";
 @source "../../../../modules/files/server/src/public/task-private-read-sources.ts";
 @source "../../../../modules/files/server/src/public/work-read-facts.ts";
@@ -1794,7 +1792,6 @@
 @source "../../../../modules/legal/server/src/adapters/record-purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/retention-execution.ts";
 @source "../../../../modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts";
-@source "../../../../modules/legal/server/src/adapters/runtime-mutation-authority.ts";
 @source "../../../../modules/legal/server/src/adapters/work-purchases.ts";
 @source "../../../../modules/legal/server/src/application/access.ts";
 @source "../../../../modules/legal/server/src/application/approval.ts";
@@ -1818,7 +1815,6 @@
 @source "../../../../modules/legal/server/src/application/reports.ts";
 @source "../../../../modules/legal/server/src/application/retention.ts";
 @source "../../../../modules/legal/server/src/application/runtime-gate.ts";
-@source "../../../../modules/legal/server/src/application/runtime-preservation-authority.ts";
 @source "../../../../modules/legal/server/src/application/service.ts";
 @source "../../../../modules/legal/server/src/application/signing.ts";
 @source "../../../../modules/legal/server/src/application/sources.ts";
@@ -1879,7 +1875,6 @@
 @source "../../../../modules/legal/server/src/public/rules/purchases.ts";
 @source "../../../../modules/legal/server/src/public/rules/thailand.ts";
 @source "../../../../modules/legal/server/src/public/runtime-minio-mutation-authority.ts";
-@source "../../../../modules/legal/server/src/public/runtime-mutation-authority.ts";
 @source "../../../../modules/legal/server/src/public/work-purchases.ts";
 @source "../../../../modules/legal/ui/src/adapters/server/native-legal.ts";
 @source "../../../../modules/legal/ui/src/components/legal-assignment.tsx";
@@ -3724,6 +3719,7 @@
 @source "../../../../platform/runtime/server/src/adapters/runtime/filesystem.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/https.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/minio.ts";
+@source "../../../../platform/runtime/server/src/adapters/runtime/native-legal-mutation.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/postgres.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/read-metrics.ts";
 @source "../../../../platform/runtime/server/src/adapters/runtime/read-request.ts";

@@ -10,7 +10,7 @@ use erpx_commercial_server::public::{
         PurchaseCommandBoundary, PurchaseCommandScope, lock_company_purchase_advisory_sources,
     },
     purchases::{
-        CapabilityPurpose, PackageEnforcementMode, current_package_catalogue,
+        CapabilityPurpose, CommercialCatalogue, PackageEnforcementMode, current_package_catalogue,
     },
 };
 use erpx_identity_access_server::public::{
@@ -26,7 +26,7 @@ use erpx_identity_access_server::public::{
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
-    BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId,
+    BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, TimestampMillis,
 };
 use erpx_talent_server::public::candidate::{
     CandidateRequest, PgTalentCandidates, PrivacyAction, PrivacyRequest, TalentActor,
@@ -45,6 +45,13 @@ use erpx_talent_server::public::talent_application::{
 use erpx_talent_server::public::talent_http::{
     TalentLifecycleHttpBackend, TalentLifecycleHttpCommand, TalentLifecycleHttpFuture,
     TalentLifecycleHttpRequest, TalentLifecycleHttpResponse,
+};
+use erpx_talent_server::public::talent_purchase::{
+    TalentCapability, TalentEnforcementMode, TalentPurchaseControl, TalentPurchaseFuture,
+    TalentPurchaseRead, require_talent_history,
+};
+use erpx_talent_server::public::talent_workspace::{
+    PgTalentWorkspace, TalentWorkspace, talent_workspace,
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -82,6 +89,158 @@ fn business(error: Error) -> BusinessError {
 fn parse<T: serde::de::DeserializeOwned>(body: &Value) -> Result<T, BusinessError> {
     serde_json::from_value(body.clone())
         .map_err(|_| BusinessError::invalid("TALENT_INPUT_INVALID", "Review the Talent input."))
+}
+
+fn talent_to_package_mode(mode: TalentEnforcementMode) -> PackageEnforcementMode {
+    match mode {
+        TalentEnforcementMode::Disabled => PackageEnforcementMode::Disabled,
+        TalentEnforcementMode::Shadow => PackageEnforcementMode::Shadow,
+        TalentEnforcementMode::Enforced => PackageEnforcementMode::Enforced,
+    }
+}
+
+fn package_to_talent_mode(mode: PackageEnforcementMode) -> TalentEnforcementMode {
+    match mode {
+        PackageEnforcementMode::Disabled => TalentEnforcementMode::Disabled,
+        PackageEnforcementMode::Shadow => TalentEnforcementMode::Shadow,
+        PackageEnforcementMode::Enforced => TalentEnforcementMode::Enforced,
+    }
+}
+
+/// Composition binding of the Talent purchased-history port onto the
+/// Commercial capability decision reader over the caller's unit:
+/// `check_history` is `require` at purpose `history` (enforced denial
+/// surfaces the package error, never rows downstream) and `accesses`
+/// is the grouped purchase snapshot in request order. Modes map 1:1;
+/// disabled never reaches this adapter because the Talent use cases
+/// short-circuit it before any fact read.
+struct TalentPurchaseAdapter<'c> {
+    connection: &'c mut PgConnection,
+    catalogue: &'c CommercialCatalogue,
+}
+
+impl<'c> TalentPurchaseAdapter<'c> {
+    fn new(connection: &'c mut PgConnection, catalogue: &'c CommercialCatalogue) -> Self {
+        Self {
+            connection,
+            catalogue,
+        }
+    }
+}
+
+impl TalentPurchaseRead for TalentPurchaseAdapter<'_> {
+    fn check_history<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        capability: TalentCapability,
+        mode: TalentEnforcementMode,
+        now_ms: i64,
+    ) -> TalentPurchaseFuture<'a, ()> {
+        Box::pin(async move {
+            let company = CompanyId::new(company_id.to_owned())?;
+            PgCapabilityDecisionReader::new(company, &mut *self.connection, self.catalogue)
+                .require(
+                    capability.as_str(),
+                    CapabilityPurpose::History,
+                    talent_to_package_mode(mode),
+                    TimestampMillis::new(now_ms),
+                )
+                .await
+                .map_err(business)?;
+            Ok(())
+        })
+    }
+
+    fn accesses<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        capabilities: &'a [TalentCapability],
+        mode: TalentEnforcementMode,
+        now_ms: i64,
+    ) -> TalentPurchaseFuture<'a, Vec<TalentPurchaseControl>> {
+        Box::pin(async move {
+            let company = CompanyId::new(company_id.to_owned())?;
+            let names: Vec<String> = capabilities
+                .iter()
+                .map(|capability| capability.as_str().to_owned())
+                .collect();
+            let accesses =
+                PgCapabilityDecisionReader::new(company, &mut *self.connection, self.catalogue)
+                    .accesses(
+                        &names,
+                        talent_to_package_mode(mode),
+                        TimestampMillis::new(now_ms),
+                    )
+                    .await
+                    .map_err(business)?;
+            let mut out = Vec::with_capacity(capabilities.len());
+            for capability in capabilities {
+                let access = accesses
+                    .get(capability.as_str())
+                    .ok_or_else(unavailable)?;
+                out.push(TalentPurchaseControl {
+                    new_work: access.new_work,
+                    settle_existing: access.settle_existing,
+                    history: access.history,
+                    revision: access.revision.clone(),
+                });
+            }
+            Ok(out)
+        })
+    }
+}
+
+fn talent_workspace_value(workspace: &TalentWorkspace) -> Value {
+    serde_json::json!({
+        "requisitions": workspace.requisitions.iter().map(|row| serde_json::json!({
+            "id": row.id,
+            "company_id": row.company_id,
+            "branch_id": row.branch_id,
+            "department_id": row.department_id,
+            "job_title": row.job_title,
+            "openings": row.openings,
+            "target_start_date": row.target_start_date,
+            "description": row.description,
+            "status": row.status,
+            "created_by": row.created_by,
+            "reviewed_by": row.reviewed_by,
+            "version": row.version,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        })).collect::<Vec<_>>(),
+        "candidates": workspace.candidates.iter().map(|row| serde_json::json!({
+            "id": row.id,
+            "legal_name": row.legal_name,
+            "email": row.email,
+            "phone": row.phone,
+            "retention_until": row.retention_until,
+            "status": row.status,
+            "version": row.version,
+            "updated_at": row.updated_at,
+        })).collect::<Vec<_>>(),
+        "applications": workspace.applications.iter().map(|row| serde_json::json!({
+            "id": row.id,
+            "company_id": row.company_id,
+            "requisition_id": row.requisition_id,
+            "requisition_version": row.requisition_version,
+            "candidate_id": row.candidate_id,
+            "status": row.status,
+            "owner_id": row.owner_id,
+            "created_by": row.created_by,
+            "version": row.version,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+            "job_title": row.job_title,
+            "candidate_name": row.candidate_name,
+            "owner_eligible": row.owner_eligible,
+        })).collect::<Vec<_>>(),
+        "people": workspace.people.iter().map(|row| serde_json::json!({
+            "id": row.id,
+            "name": row.name,
+        })).collect::<Vec<_>>(),
+        "actorId": workspace.actor_id,
+        "canReview": workspace.can_review,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -371,7 +530,8 @@ impl<C: Clock + Send + Sync + 'static> TalentService<C> {
         let expected = company.clone();
         let mutation = !matches!(
             command,
-            TalentLifecycleHttpCommand::CandidatePrivacy { .. }
+            TalentLifecycleHttpCommand::Workspace
+                | TalentLifecycleHttpCommand::CandidatePrivacy { .. }
                 | TalentLifecycleHttpCommand::HireHandoff { .. }
                 | TalentLifecycleHttpCommand::HireHandoffQueue
         );
@@ -412,6 +572,28 @@ impl<C: Clock + Send + Sync + 'static> TalentService<C> {
                         let actor = talent_actor(current)?;
                         let now = clock.now().get();
                         let data = match command {
+                            TalentLifecycleHttpCommand::Workspace => {
+                                let mode = privacy_package_mode()?;
+                                if mode != PackageEnforcementMode::Disabled {
+                                    require_selected_actor_current(connection, current, now)
+                                        .await?;
+                                    let catalogue = current_package_catalogue()?;
+                                    let mut purchases =
+                                        TalentPurchaseAdapter::new(connection, &catalogue);
+                                    require_talent_history(
+                                        &mut purchases,
+                                        actor.company_id.as_str(),
+                                        &TalentCapability::ALL,
+                                        package_to_talent_mode(mode),
+                                        now,
+                                    )
+                                    .await?;
+                                }
+                                let mut repository = PgTalentWorkspace::new(connection);
+                                let workspace =
+                                    talent_workspace(&mut repository, &actor, now).await?;
+                                talent_workspace_value(&workspace)
+                            }
                             TalentLifecycleHttpCommand::CandidateCreate {
                                 body,
                                 idempotency_key,

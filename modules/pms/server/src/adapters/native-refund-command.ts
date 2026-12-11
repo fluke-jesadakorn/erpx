@@ -1,20 +1,20 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
-import { REFUND_CONTEXT_CONFIG_KEY } from './native-refund-context';
+
+/** Shared fail-closed native PMS refund transport configuration key. */
+export const REFUND_CONTEXT_CONFIG_KEY = 'ERPX_NATIVE_PMS_REFUND_CONTEXT_CONFIG';
 
 /**
  * Fail-closed native transport for the PMS booking-refund `approve`,
  * `retry`, `recover-receipt` and `settle` commands
  * (`POST …/pms/booking-refunds`). The Rust owner owns every statement and
- * the provider verification; its Stripe provider and refund mail are not
- * composition-usable yet (`PMS_REFUND_UNAVAILABLE`), so `settle`/`retry`/
- * `recover-receipt` fail closed there and here. No SQL and no TypeScript
- * fallback: missing/invalid configuration, an unknown Holding or any
- * unexpected payload throws, never a success path. `approve` transport
- * exists, but its consumer must wait for the composition Finance-effects
- * poster (native approve returns declarative postings/documents that
- * composition does not post yet; this client returns only `{id,state}`).
+ * the provider verification; composition binds the real Stripe provider,
+ * refund mail and Finance poster, so every action runs native-only. No
+ * SQL and no TypeScript fallback: missing/invalid configuration, an
+ * unknown Holding or any unexpected payload throws, never a success path.
+ * Composition posts the declarative Finance effects before commit; this
+ * client returns only `{id,state}` per outcome.
  */
 export type NativeRefundCommandAction = 'approve' | 'retry' | 'recover-receipt';
 export type NativeRefundCommandResult = Readonly<{ id: string; state: string }>;
@@ -220,9 +220,9 @@ export async function nativeRefundCommand(
   return createNativeRefundCommandClient(parsed).command(incoming, holdingId, action, id, reason);
 }
 
-/** Env-bound settle entry: Rust provider/mail fail closed today, so this
- * rejects 503 `NATIVE_PMS_REFUND_COMMAND_UNAVAILABLE` until composition
- * wires them (mirroring Rust `PMS_REFUND_UNAVAILABLE`). */
+/** Env-bound settle entry: native-only; composition binds the real Stripe
+ * provider and refund mail, so missing configuration or a Rust
+ * `PMS_REFUND_UNAVAILABLE` surfaces as 503 here. */
 export async function nativeRefundSettleCommand(
   incoming: Pick<Headers, 'get'>,
   holdingId: string,

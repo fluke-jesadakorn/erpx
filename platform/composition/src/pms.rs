@@ -12,10 +12,10 @@ use erpx_identity_access_server::public::{
     work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
 };
 use erpx_pms_server::public::booking::{
-    PgPmsBookingMailRepository, PmsBookingMailCipher, PmsBookingMailConfig,
-    PmsBookingPurchaseGuard, PmsPublicBookingCheckoutFacts, PmsPublicBookingPaymentIntentFacts,
-    PmsPublicBookingStripeReader, PublicBookingPaymentStatus, PublicQuoteResponse,
-    booking_payment_status, public_quote,
+    PgPmsBookingMailRepository, PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailKind,
+    PmsBookingMailRepository, PmsBookingPurchaseGuard, PmsPublicBookingCheckoutFacts,
+    PmsPublicBookingPaymentIntentFacts, PmsPublicBookingStripeReader, PublicBookingPaymentStatus,
+    PublicQuoteResponse, booking_payment_status, public_quote, queue_booking_mail_on_postgres,
 };
 use erpx_pms_server::public::front_desk::{
     PgPmsFrontDeskRead, PmsFrontDeskSelection, lock_front_desk_sources, pms_front_desk,
@@ -36,11 +36,11 @@ use erpx_finance_server::public::{
     JournalStatus, PgJournalPreparation, PgJournalStore, embedded_currency_rules, prepare_journal,
 };
 use erpx_pms_server::public::refund::{
-    PgPmsRefundRepository, PmsBoardFuture, PmsProviderReceipt, PmsProviderRefund, PmsRefundEffects,
-    PmsRefundEffectsOut, PmsRefundMail, PmsRefundPart, PmsRefundPayment, PmsRefundProperty,
-    PmsRefundProvider, PmsRefundPurchaseGuard, PmsRefundRepository, PmsRefundRequest,
-    PmsRefundResult, PmsRefundSelection, approve_refund, recover_receipt, refunds_for_finance,
-    request_refund, retry_refund, settle_refund,
+    PgPmsRefundRepository, PmsBoardFuture, PmsPosting, PmsProviderReceipt, PmsProviderRefund,
+    PmsRefundEffects, PmsRefundEffectsOut, PmsRefundMail, PmsRefundPart,
+    PmsRefundPayment, PmsRefundProperty, PmsRefundProvider, PmsRefundPurchaseGuard,
+    PmsRefundRepository, PmsRefundRequest, PmsRefundResult, PmsRefundSelection, approve_refund,
+    parse_parts, recover_receipt, refunds_for_finance, request_refund, retry_refund, settle_refund,
 };
 use erpx_pms_server::public::stripe_refund::{
     PgPmsStripeRefundPurchaseGuard, PgPmsStripeRefundRepository, PmsStripeRefundEffectsPoster,
@@ -64,7 +64,7 @@ use erpx_pms_server::public::reservation::{
 };
 use erpx_pms_server::public::room_board::{
     PgPmsBoardRead, PmsBoardActor, PmsBoardEntitlement, PmsBoardEntitlementPort, PmsBoardSelection,
-    PmsStaff, PmsStaffDirectory, pms_room_board,
+    PmsRecord, PmsStaff, PmsStaffDirectory, pms_room_board,
 };
 use erpx_pms_server::public::room_command::{
     PgPmsRoomCommandRepository, PmsRoomAssigneeScopePort, PmsRoomCommandActor,
@@ -84,7 +84,7 @@ use erpx_pos_server::public::stripe_provider::{
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
-    PersistenceError, PgTransactionError, PgWorkFuture,
+    DatabasePool, PersistenceError, PgTransactionError, PgWorkFuture,
 };
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId,
@@ -96,7 +96,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -141,16 +141,6 @@ fn booking_stripe_unavailable() -> BusinessError {
     )
 }
 
-/// Existing fail-closed code for the refund mail queue (see
-/// `PmsRefundMailImpl`).
-fn refund_mail_unavailable() -> BusinessError {
-    BusinessError::new(
-        FailureKind::Unavailable,
-        "PMS_REFUND_MAIL_UNAVAILABLE",
-        "The native refund mail queue is unavailable.",
-    )
-}
-
 fn refund_command_invalid() -> BusinessError {
     BusinessError::invalid(
         "PMS_REFUND_COMMAND_INVALID",
@@ -167,8 +157,8 @@ fn refund_field<'a>(command: &'a Value, key: &str) -> Result<&'a str, BusinessEr
 }
 
 /// One refund outcome as HTTP data: the retained `{id,state,...}` result plus
-/// the declarative Finance effects, which no sibling command in this module
-/// posts yet (see `PmsService::refund`); the poster slice consumes them.
+/// the declarative Finance effects (already posted before commit by
+/// `PmsService::refund`; the TS transport returns only `{id,state}`).
 fn refund_outcome_value(result: &PmsRefundResult, effects: &PmsRefundEffectsOut) -> Value {
     let mut value = serde_json::to_value(result).unwrap_or(Value::Null);
     if let Value::Object(fields) = &mut value {
@@ -368,80 +358,391 @@ impl PmsRefundPurchaseGuard for PmsRefundPurchaseGuardImpl {
     }
 }
 
-/// Refund mail queue. The retained `queue_booking_mail` semantics (one
-/// sealed private-link mail written in the caller's unit) need a
-/// `PmsBookingMailConfig` (secret/from/origin), an at-rest
-/// `PmsBookingMailCipher` and the property id; `PmsService` holds none of
-/// them and the trait carries only reservation/holding_slug, while the
-/// refund repository already borrows the unit connection. Fail closed so a
-/// settlement rolls back instead of dropping the guest notice silently.
-/// Replacing this needs the booking-mail config/cipher composition slice.
-struct PmsRefundMailImpl;
+/// Refund mail queue port. The trait carries only reservation/holding_slug
+/// (no property id, config or connection), while the retained
+/// `queue_booking_mail` semantics (one sealed private-link mail written in
+/// the caller's unit) need all three, and the refund repository borrows the
+/// unit connection for the whole settle call. So this port only records the
+/// queued intents in order; `PmsService::refund` drains them onto the same
+/// connection after the repository is dropped and before commit (see the
+/// settle arm), so a mail/config failure still rolls back the settlement
+/// instead of dropping the guest notice silently.
+struct PmsRefundMailImpl {
+    queued: Mutex<Vec<(String, String)>>,
+}
+
+impl PmsRefundMailImpl {
+    fn new() -> Self {
+        Self {
+            queued: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn drain(&self) -> Result<Vec<(String, String)>, BusinessError> {
+        let mut queued = self
+            .queued
+            .lock()
+            .map_err(|_| refund_provider_unavailable())?;
+        Ok(std::mem::take(&mut *queued))
+    }
+}
 
 impl PmsRefundMail for PmsRefundMailImpl {
     fn queue_refund<'a>(
         &'a self,
-        _reservation_id: &'a str,
-        _holding_slug: &'a str,
+        reservation_id: &'a str,
+        holding_slug: &'a str,
         _now: i64,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), BusinessError> {
-        Box::pin(async move { Err(refund_mail_unavailable()) })
+        Box::pin(async move {
+            self.queued
+                .lock()
+                .map_err(|_| refund_provider_unavailable())?
+                .push((reservation_id.to_owned(), holding_slug.to_owned()));
+            Ok(())
+        })
     }
 }
 
-/// Stripe refund provider. No composition-usable PMS refund client exists
-/// yet: the POS `StripeApiClient` transport is test-secret-only, POS-shaped
-/// and behind an optional feature, and `PmsService` holds no Stripe secret
-/// or client (its construction site is outside this slice), while the PMS
-/// facts mapping (checkout session → PaymentIntent → latest charge
-/// PromptPay, guest-email lookup, verified receipt time, publishable
-/// metadata/idempotency) belongs to that provider adapter. Fail closed with
-/// the existing unavailable code; never invent HTTP or a provider result.
-struct PmsRefundProviderImpl;
+/// Original-payment mismatch at the provider boundary (owner trait contract
+/// for `create_refund`): the PaymentIntent did not succeed, or its amount or
+/// `pms_booking_payment_id` metadata is not this booking payment.
+fn refund_payment_mismatch() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "PMS_REFUND_PAYMENT_MISMATCH",
+        "Original payment does not match the booking payment.",
+    )
+}
+
+/// Map one Stripe refund object to the owner provider facts. The domain
+/// settle match re-validates amount/currency/metadata, so a malformed
+/// provider object fails closed here and never mints a result.
+fn map_provider_refund(value: &Value) -> Result<PmsProviderRefund, BusinessError> {
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|field| !field.is_empty())
+            .map(str::to_owned)
+    };
+    let payment_id = match value.get("payment_intent") {
+        Some(Value::String(id)) if !id.is_empty() => Some(id.clone()),
+        Some(Value::Object(intent)) => intent
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned),
+        _ => None,
+    };
+    Ok(PmsProviderRefund {
+        id: text("id").ok_or_else(refund_provider_unavailable)?,
+        amount: value
+            .get("amount")
+            .and_then(Value::as_i64)
+            .ok_or_else(refund_provider_unavailable)?,
+        currency: text("currency"),
+        status: text("status").ok_or_else(refund_provider_unavailable)?,
+        payment_id,
+        request_id: value
+            .get("metadata")
+            .and_then(|metadata| metadata.get("pms_booking_refund_id"))
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned),
+    })
+}
+
+/// Real Stripe refund provider over the POS `StripeApiClient` transport (the
+/// same client the booking reader and TS `stripeCall` wrap), with the
+/// per-mode secret pair from `stripe_clients_from_env`; a mode without a
+/// configured client fails closed and mints no provider fact. The PMS facts
+/// mapping follows the owner trait contract exactly: checkout session →
+/// PaymentIntent verification before create, latest-charge PromptPay,
+/// verified receipt time from the retained row value, publishable metadata
+/// plus the caller idempotency key, and `instructions_email` only for
+/// PromptPay. Guest e-mail is a read-only PMS fact read through the bound
+/// Holding pool (`load_mail_facts`, the booking-mail fact source); without
+/// a bound pool it fails closed.
+struct PmsRefundProviderImpl {
+    test: Option<Arc<StripeApiClient>>,
+    live: Option<Arc<StripeApiClient>>,
+    pool: Option<DatabasePool>,
+}
+
+impl PmsRefundProviderImpl {
+    fn new(pool: Option<DatabasePool>) -> Self {
+        let (test, live) = stripe_clients_from_env();
+        Self { test, live, pool }
+    }
+
+    fn client(&self, livemode: bool) -> Option<&Arc<StripeApiClient>> {
+        if livemode {
+            self.live.as_ref()
+        } else {
+            self.test.as_ref()
+        }
+    }
+
+    fn request(
+        livemode: bool,
+        method: StripeHttpMethod,
+        path: String,
+        account_id: &str,
+        idempotency_key: Option<String>,
+        form: Vec<(String, String)>,
+    ) -> StripeProviderRequest {
+        StripeProviderRequest {
+            mode: if livemode {
+                StripeMode::Live
+            } else {
+                StripeMode::Test
+            },
+            method,
+            path,
+            account_id: Some(account_id.to_owned()),
+            idempotency_key,
+            form,
+        }
+    }
+
+    async fn get(&self, payment: &PmsRefundPayment, path: String) -> Result<Value, BusinessError> {
+        let client = self
+            .client(payment.livemode)
+            .ok_or_else(refund_provider_unavailable)?;
+        let request = Self::request(
+            payment.livemode,
+            StripeHttpMethod::Get,
+            path,
+            &payment.account_id,
+            None,
+            vec![],
+        );
+        client.execute(&request).await
+    }
+
+    /// Paid Checkout session facts: `payment_status == paid` plus the
+    /// PaymentIntent id (string or expanded object).
+    async fn session(
+        &self,
+        payment: &PmsRefundPayment,
+    ) -> Result<(bool, Option<String>), BusinessError> {
+        let checkout_id = payment
+            .checkout_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(refund_provider_unavailable)?;
+        let value = self
+            .get(payment, format!("checkout/sessions/{checkout_id}"))
+            .await?;
+        let paid = value.get("payment_status").and_then(Value::as_str) == Some("paid");
+        let intent_id = match value.get("payment_intent") {
+            Some(Value::String(id)) if !id.is_empty() => Some(id.clone()),
+            Some(Value::Object(intent)) => intent
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned),
+            _ => None,
+        };
+        Ok((paid, intent_id))
+    }
+
+    async fn payment_intent(
+        &self,
+        payment: &PmsRefundPayment,
+        intent_id: &str,
+    ) -> Result<Value, BusinessError> {
+        self.get(payment, format!("payment_intents/{intent_id}"))
+            .await
+    }
+}
 
 impl PmsRefundProvider for PmsRefundProviderImpl {
     fn provider_refund<'a>(
         &'a self,
-        _payment: &'a PmsRefundPayment,
-        _refund_id: &'a str,
+        payment: &'a PmsRefundPayment,
+        refund_id: &'a str,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, PmsProviderRefund, BusinessError>
     {
-        Box::pin(async move { Err(refund_provider_unavailable()) })
+        Box::pin(async move {
+            let value = self.get(payment, format!("refunds/{refund_id}")).await?;
+            map_provider_refund(&value)
+        })
     }
 
     fn create_refund<'a>(
         &'a self,
-        _payment: &'a PmsRefundPayment,
-        _request: &'a PmsRefundRequest,
+        payment: &'a PmsRefundPayment,
+        request: &'a PmsRefundRequest,
         _part: &'a [PmsRefundPart],
-        _promptpay: bool,
-        _email: &'a str,
-        _idempotency_key: &'a str,
+        promptpay: bool,
+        email: &'a str,
+        idempotency_key: &'a str,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, PmsProviderRefund, BusinessError>
     {
-        Box::pin(async move { Err(refund_provider_unavailable()) })
+        Box::pin(async move {
+            let client = self
+                .client(payment.livemode)
+                .ok_or_else(refund_provider_unavailable)?;
+            let (_, intent_id) = self.session(payment).await?;
+            let intent_id = intent_id.ok_or_else(refund_payment_mismatch)?;
+            let intent = self.payment_intent(payment, &intent_id).await?;
+            if intent.get("status").and_then(Value::as_str) != Some("succeeded")
+                || intent.get("amount_received").and_then(Value::as_i64)
+                    != Some(payment.amount_minor)
+                || intent
+                    .get("metadata")
+                    .and_then(|metadata| metadata.get("pms_booking_payment_id"))
+                    .and_then(Value::as_str)
+                    != Some(payment.id.as_str())
+            {
+                return Err(refund_payment_mismatch());
+            }
+            let mut form = vec![
+                ("payment_intent".to_owned(), intent_id),
+                ("amount".to_owned(), request.amount_minor.to_string()),
+                (
+                    "metadata[pms_booking_payment_id]".to_owned(),
+                    payment.id.clone(),
+                ),
+                (
+                    "metadata[pms_booking_refund_id]".to_owned(),
+                    request.id.clone(),
+                ),
+            ];
+            if promptpay {
+                form.push(("instructions_email".to_owned(), email.to_owned()));
+            }
+            let provider_request = Self::request(
+                payment.livemode,
+                StripeHttpMethod::Post,
+                "refunds".to_owned(),
+                &payment.account_id,
+                Some(idempotency_key.to_owned()),
+                form,
+            );
+            let value = client.execute(&provider_request).await?;
+            map_provider_refund(&value)
+        })
     }
 
     fn promptpay<'a>(
         &'a self,
-        _payment: &'a PmsRefundPayment,
+        payment: &'a PmsRefundPayment,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, bool, BusinessError> {
-        Box::pin(async move { Err(refund_provider_unavailable()) })
+        Box::pin(async move {
+            let retained: Vec<String> = serde_json::from_str::<Vec<Value>>(&payment.methods_json)
+                .map(|values| {
+                    values
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if retained.len() == 1 && retained[0] == "promptpay" {
+                return Ok(true);
+            }
+            let (_, intent_id) = self.session(payment).await?;
+            let Some(intent_id) = intent_id else {
+                return Ok(false);
+            };
+            let intent = self.payment_intent(payment, &intent_id).await?;
+            let charge_type = match intent.get("latest_charge") {
+                Some(Value::String(charge_id)) => {
+                    let charge = self.get(payment, format!("charges/{charge_id}")).await?;
+                    charge
+                        .get("payment_method_details")
+                        .and_then(|details| details.get("type"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                }
+                Some(Value::Object(charge)) => charge
+                    .get("payment_method_details")
+                    .and_then(|details| details.get("type"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                _ => None,
+            };
+            Ok(charge_type.as_deref() == Some("promptpay"))
+        })
     }
 
     fn receipt<'a>(
         &'a self,
-        _payment: &'a PmsRefundPayment,
+        payment: &'a PmsRefundPayment,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, PmsProviderReceipt, BusinessError>
     {
-        Box::pin(async move { Err(refund_provider_unavailable()) })
+        Box::pin(async move {
+            let (paid, intent_id) = self.session(payment).await?;
+            let intent_id = intent_id.ok_or_else(refund_payment_mismatch)?;
+            let intent = self.payment_intent(payment, &intent_id).await?;
+            // Verified completion time (retained rule, mirroring
+            // `PmsBookingStripeReaderImpl::verified_payment_time`): the
+            // retained row value when safe, otherwise pending — never a
+            // local receipt/redirect time and never the PI `created` time.
+            let succeeded_at = match payment.provider_succeeded_at {
+                Some(value) if value > 0 => value,
+                _ => {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "PMS_SUCCESS_TIME_PENDING",
+                        "Waiting for verified provider completion time",
+                    ));
+                }
+            };
+            Ok(PmsProviderReceipt {
+                session_paid: paid,
+                payment_intent_id: intent_id,
+                succeeded: intent.get("status").and_then(Value::as_str) == Some("succeeded"),
+                amount_received: intent
+                    .get("amount_received")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(refund_provider_unavailable)?,
+                currency: intent
+                    .get("currency")
+                    .and_then(Value::as_str)
+                    .ok_or_else(refund_provider_unavailable)?
+                    .to_owned(),
+                payment_id: intent
+                    .get("metadata")
+                    .and_then(|metadata| metadata.get("pms_booking_payment_id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                succeeded_at,
+            })
+        })
     }
 
     fn guest_email<'a>(
         &'a self,
-        _payment: &'a PmsRefundPayment,
+        payment: &'a PmsRefundPayment,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, String, BusinessError> {
-        Box::pin(async move { Err(refund_provider_unavailable()) })
+        Box::pin(async move {
+            let Some(pool) = &self.pool else {
+                return Err(refund_provider_unavailable());
+            };
+            let mut connection = pool
+                .raw()
+                .acquire()
+                .await
+                .map_err(|_| refund_provider_unavailable())?;
+            let mut repository = PgPmsBookingMailRepository::new(&mut *connection);
+            let facts = repository
+                .load_mail_facts(&payment.property_id, &payment.reservation_id)
+                .await
+                .map_err(business)?;
+            facts
+                .guest
+                .data
+                .get("email")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|email| !email.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(refund_provider_unavailable)
+        })
     }
 }
 
@@ -573,6 +874,25 @@ impl PmsBookingMailCipher for PmsBookingMailCipherImpl {
 /// path allowlist has no `events` read yet, so the retained
 /// `payment_intent.succeeded` event lookup (`stripe-payment-time.ts:26-40`)
 /// cannot run through it — extending that allowlist is the remaining slice.
+/// Per-mode POS Stripe clients from the retained env pair
+/// (`POS_STRIPE_TEST_SECRET_KEY` / `POS_STRIPE_LIVE_SECRET_KEY`, cf.
+/// `stripe-provider.ts:6-11`); either mode may be absent and then fails
+/// closed per attempt mode at the bound port. Shared by the booking reader
+/// and the refund provider so both bind the same credentials.
+fn stripe_clients_from_env() -> (Option<Arc<StripeApiClient>>, Option<Arc<StripeApiClient>>) {
+    let test = std::env::var("POS_STRIPE_TEST_SECRET_KEY")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .and_then(|secret| StripeApiClient::test(secret).ok())
+        .map(Arc::new);
+    let live = std::env::var("POS_STRIPE_LIVE_SECRET_KEY")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .and_then(|secret| StripeApiClient::live(secret).ok())
+        .map(Arc::new);
+    (test, live)
+}
+
 struct PmsBookingStripeReaderImpl {
     test: Option<Arc<StripeApiClient>>,
     live: Option<Arc<StripeApiClient>>,
@@ -583,18 +903,8 @@ impl PmsBookingStripeReaderImpl {
     /// `PmsService::booking_mail_config`; either mode may be absent and
     /// then fails closed per attempt mode.
     fn from_env() -> Self {
-        Self {
-            test: std::env::var("POS_STRIPE_TEST_SECRET_KEY")
-                .ok()
-                .filter(|value| !value.is_empty())
-                .and_then(|secret| StripeApiClient::test(secret).ok())
-                .map(Arc::new),
-            live: std::env::var("POS_STRIPE_LIVE_SECRET_KEY")
-                .ok()
-                .filter(|value| !value.is_empty())
-                .and_then(|secret| StripeApiClient::live(secret).ok())
-                .map(Arc::new),
-        }
+        let (test, live) = stripe_clients_from_env();
+        Self { test, live }
     }
 
     fn client(&self, livemode: bool) -> Option<&Arc<StripeApiClient>> {
@@ -955,6 +1265,555 @@ fn pms_posting_account(config: &Value, account: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Post PMS journal effects (TS `post`, `application/pms.ts:1400-1431`): for
+/// each posting, exactly one open Company period for the business date
+/// (`PMS_PERIOD_CLOSED`), then a posted `pms` journal from the property
+/// config, the PMS posting row (`pms_w074`) and the command-assertion
+/// clear. Runs on the caller's connection, so any failure rolls back the
+/// PMS writes. Shared by the counter-Stripe and booking-refund posters.
+async fn post_pms_journals<C: Clock + Send + Sync + 'static>(
+    connection: &mut PgConnection,
+    finance_actor: &FinanceActor,
+    clock: &C,
+    actor: &PmsBoardActor,
+    property: &PmsRefundProperty,
+    postings: &[PmsPosting],
+) -> Result<(), BusinessError> {
+    if property.company_id != actor.company_id {
+        return Err(scope());
+    }
+    let config: Value =
+        serde_json::from_str(&property.config_json).map_err(|_| refund_provider_unavailable())?;
+    let text = |key: &str| {
+        config
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    let chart_id = text("chartId").ok_or_else(refund_provider_unavailable)?;
+    let currency = text("currency").ok_or_else(refund_provider_unavailable)?;
+    for posting in postings {
+        let periods: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM finance_periods WHERE company_id=$1 AND state='open' \
+             AND start_date<=$2 AND end_date>=$2 FOR SHARE",
+        )
+        .bind(actor.company_id.as_str())
+        .bind(&posting.date)
+        .bind(&posting.date)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?;
+        if periods.len() != 1 {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "PMS_PERIOD_CLOSED",
+                "An open accounting period is required for this business date.",
+            ));
+        }
+        let mut lines = Vec::with_capacity(posting.lines.len());
+        for line in &posting.lines {
+            let account_id =
+                pms_posting_account(&config, &line.account).ok_or_else(refund_provider_unavailable)?;
+            lines.push(JournalLineInput {
+                account_id,
+                description: Some(posting.source.clone()),
+                debit: pms_minor_decimal(line.debit),
+                credit: pms_minor_decimal(line.credit),
+                dimensions: Some(BTreeMap::from([
+                    ("branchId".to_owned(), property.branch_id.clone()),
+                    ("propertyId".to_owned(), property.id.clone()),
+                    ("recordId".to_owned(), posting.record_id.clone()),
+                ])),
+            });
+        }
+        let draft = JournalDraft {
+            chart_id: chart_id.clone(),
+            period_id: periods.into_iter().next().unwrap_or_default(),
+            entry_date: posting.date.clone(),
+            currency: currency.clone(),
+            fx_rate: None,
+            is_opening: false,
+            memo: posting.source.clone(),
+            source_type: "pms".to_owned(),
+            source_id: Some(property.id.clone()),
+            lines,
+        };
+        let journal_key = uuid::Uuid::new_v4().to_string();
+        let key = CommandKey::new(journal_key.clone()).map_err(|_| refund_provider_unavailable())?;
+        let rules = embedded_currency_rules().map_err(|_| refund_provider_unavailable())?;
+        let collation = FinanceCollation::english().map_err(|_| refund_provider_unavailable())?;
+        let mut authority = PmsStripeRefundJournalAuthority {
+            actor: finance_actor.clone(),
+            draft: draft.clone(),
+        };
+        let plan = {
+            let mut ports = PgJournalPreparation::new(
+                connection,
+                finance_actor,
+                &mut authority,
+                clock,
+                &rules,
+                &collation,
+            )
+            .map_err(pms_journal_error)?;
+            prepare_journal(&mut ports, finance_actor, &draft, &key, JournalStatus::Posted)
+                .await
+                .map_err(pms_journal_error)?
+        };
+        PgJournalStore::new(
+            finance_actor.holding_id.clone(),
+            finance_actor.company_id.clone(),
+            connection,
+        )
+        .persist(&plan)
+        .await
+        .map_err(pms_journal_error)?;
+        sqlx::query(
+            "INSERT INTO pms_postings(id,property_id,source_key,record_id,journal_id,business_date) \
+             VALUES($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(&journal_key)
+        .bind(property.id.as_str())
+        .bind(&posting.source)
+        .bind(&posting.record_id)
+        .bind(plan.journal_id())
+        .bind(&posting.date)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?;
+        sqlx::query("DELETE FROM command_assertions WHERE command_id=$1")
+            .bind(&journal_key)
+            .execute(&mut *connection)
+            .await
+            .map_err(|_| refund_provider_unavailable())?;
+    }
+    Ok(())
+}
+
+/// Allocation tail (TS `effects` tail + `syncAllocations`,
+/// `pms.ts:1468-1470,1518-1574`): rebuild Finance allocations for qualifying
+/// guests from opening balances and issued receipts, on this connection.
+/// Shared by the counter-Stripe and booking-refund posters.
+async fn sync_pms_allocations<C: Clock + Send + Sync + 'static>(
+    connection: &mut PgConnection,
+    clock: &C,
+    actor: &PmsBoardActor,
+    property: &PmsRefundProperty,
+    allocation_facts: &erpx_pms_server::public::stripe_refund::PmsRefundAllocationFacts,
+    has_effects: bool,
+) -> Result<(), BusinessError> {
+    use erpx_pms_server::public::stripe_refund::{
+        PmsAllocationGuestData, PmsAllocationReceipt, plan_sync_allocations,
+    };
+    if has_effects {
+        let mut data: BTreeMap<String, PmsAllocationGuestData> = BTreeMap::new();
+        for guest in &allocation_facts.guests {
+            let qualifies = guest.invoice_id.is_some()
+                || allocation_facts.entries.iter().any(|entry| {
+                    entry.guest_account_id == guest.id
+                        && entry.method == "opening"
+                        && entry.kind == "charge"
+                });
+            if !qualifies {
+                continue;
+            }
+            let opening: Vec<(String, i64)> = sqlx::query_as::<_, (String, i64)>(
+                "SELECT b.finance_invoice_id,b.amount_minor \
+                 FROM pms_import_balances b \
+                 JOIN pms_records r ON r.id=b.entry_id AND r.property_id=b.property_id \
+                 WHERE b.property_id=$1 AND r.data_json::jsonb->>'guestAccountId'=$2 \
+                 AND b.pocket='due' AND b.finance_invoice_id IS NOT NULL \
+                 ORDER BY b.source_key",
+            )
+            .bind(property.id.as_str())
+            .bind(&guest.id)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(|_| refund_provider_unavailable())?;
+            if guest.invoice_id.is_none() && opening.is_empty() {
+                continue;
+            }
+            let receipt_rows: Vec<(String, String)> =
+                sqlx::query_as::<_, (String, String)>(
+                    "SELECT COALESCE(finance_id,id),snapshot_json FROM pms_documents \
+                     WHERE property_id=$1 AND guest_account_id=$2 \
+                     AND (kind='receipt' OR (kind='opening' AND finance_id IS NOT NULL)) \
+                     ORDER BY created_at,id",
+                )
+                .bind(property.id.as_str())
+                .bind(&guest.id)
+                .fetch_all(&mut *connection)
+                .await
+                .map_err(|_| refund_provider_unavailable())?;
+            let mut receipts = Vec::with_capacity(receipt_rows.len());
+            for (document_id, snapshot_json) in receipt_rows {
+                let snapshot: Value =
+                    serde_json::from_str(&snapshot_json).map_err(|_| refund_provider_unavailable())?;
+                let Some(source) = snapshot
+                    .get("entries")
+                    .and_then(Value::as_array)
+                    .and_then(|entries| entries.first())
+                else {
+                    continue;
+                };
+                let (Some(entry_id), Some(kind)) = (
+                    source.get("id").and_then(Value::as_str),
+                    source.pointer("/data/kind").and_then(Value::as_str),
+                ) else {
+                    continue;
+                };
+                receipts.push(PmsAllocationReceipt {
+                    document_id,
+                    entry_id: entry_id.to_owned(),
+                    kind: kind.to_owned(),
+                    total: source
+                        .pointer("/data/total")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                });
+            }
+            data.insert(
+                guest.id.clone(),
+                PmsAllocationGuestData { opening, receipts },
+            );
+        }
+        let plans = plan_sync_allocations(allocation_facts, has_effects, &data)?;
+        for plan in plans {
+            for target in plan.targets {
+                sqlx::query(
+                    "DELETE FROM finance_allocations \
+                     WHERE invoice_id=$1 AND company_id=$2",
+                )
+                .bind(&target.invoice_id)
+                .bind(actor.company_id.as_str())
+                .execute(&mut *connection)
+                .await
+                .map_err(|_| refund_provider_unavailable())?;
+                sqlx::query(
+                    "UPDATE finance_invoices SET outstanding_minor=$1,\
+                     base_outstanding_minor=$2,\
+                     status=CASE WHEN $3=0 THEN 'paid' \
+                     WHEN $4<total_minor THEN 'partially_paid' ELSE 'posted' END,\
+                     version=version+1,updated_at=$5 WHERE id=$6 AND company_id=$7",
+                )
+                .bind(target.outstanding)
+                .bind(target.outstanding)
+                .bind(target.outstanding)
+                .bind(target.outstanding)
+                .bind(clock.now().get())
+                .bind(&target.invoice_id)
+                .bind(actor.company_id.as_str())
+                .execute(&mut *connection)
+                .await
+                .map_err(|_| refund_provider_unavailable())?;
+                for (payment_id, amount) in target.allocations {
+                    sqlx::query(
+                        "INSERT INTO finance_allocations(id,company_id,payment_id,\
+                         invoice_id,amount_minor,created_by,created_at) \
+                         VALUES($1,$2,$3,$4,$5,$6,$7)",
+                    )
+                    .bind(uuid::Uuid::new_v4().to_string())
+                    .bind(actor.company_id.as_str())
+                    .bind(&payment_id)
+                    .bind(&target.invoice_id)
+                    .bind(amount)
+                    .bind(actor.user_id.as_str())
+                    .bind(clock.now().get())
+                    .execute(&mut *connection)
+                    .await
+                    .map_err(|_| refund_provider_unavailable())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn pms_record_tuple(
+    row: (String, String, i64, i64, String),
+) -> Result<PmsRecord, BusinessError> {
+    let data: Value =
+        serde_json::from_str(&row.4).map_err(|_| refund_provider_unavailable())?;
+    Ok(PmsRecord {
+        id: row.0,
+        kind: row.1,
+        version: row.2,
+        updated_at: row.3,
+        data,
+    })
+}
+
+/// Allocation facts for the touched guest accounts: their guest-account and
+/// entry records plus the refund records entries reference for pockets
+/// (owner `from_records` projection, TS snapshot slices).
+async fn booking_allocation_facts(
+    connection: &mut PgConnection,
+    property: &PmsRefundProperty,
+    guest_account_ids: &[String],
+) -> Result<erpx_pms_server::public::stripe_refund::PmsRefundAllocationFacts, BusinessError> {
+    let mut records: Vec<PmsRecord> = Vec::new();
+    let mut refund_ids: Vec<String> = Vec::new();
+    for guest_account_id in guest_account_ids {
+        let account = sqlx::query_as::<_, (String, String, i64, i64, String)>(
+            "SELECT id,kind,version,updated_at,data_json FROM pms_records \
+             WHERE property_id=$1 AND id=$2 AND kind='guest_account'",
+        )
+        .bind(property.id.as_str())
+        .bind(guest_account_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?
+        .ok_or_else(refund_provider_unavailable)?;
+        records.push(pms_record_tuple(account)?);
+        let entries = sqlx::query_as::<_, (String, String, i64, i64, String)>(
+            "SELECT id,kind,version,updated_at,data_json FROM pms_records \
+             WHERE property_id=$1 AND kind='entry' \
+             AND data_json::jsonb->>'guestAccountId'=$2 ORDER BY id",
+        )
+        .bind(property.id.as_str())
+        .bind(guest_account_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?;
+        for entry in entries {
+            let record = pms_record_tuple(entry)?;
+            let original_id = record
+                .data
+                .get("originalId")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty());
+            if let Some(original_id) = original_id {
+                if !refund_ids.iter().any(|id| id == original_id) {
+                    refund_ids.push(original_id.to_owned());
+                }
+            }
+            records.push(record);
+        }
+    }
+    for refund_id in &refund_ids {
+        if let Some(row) = sqlx::query_as::<_, (String, String, i64, i64, String)>(
+            "SELECT id,kind,version,updated_at,data_json FROM pms_records \
+             WHERE property_id=$1 AND id=$2 AND kind='refund'",
+        )
+        .bind(property.id.as_str())
+        .bind(refund_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?
+        {
+            records.push(pms_record_tuple(row)?);
+        }
+    }
+    Ok(
+        erpx_pms_server::public::stripe_refund::PmsRefundAllocationFacts::from_records(&records),
+    )
+}
+
+/// Real Finance poster for booking-refund effects (TS `post`/`document`/
+/// `effects`, `application/pms.ts:1400-1434,1465-1520`): journals via
+/// `post_pms_journals`, then each refund document (Finance party when the
+/// guest account has none, the Finance refund payment against the entry's
+/// clearing account, and the PMS document snapshot), then the allocation
+/// tail for the touched guests. Runs on the caller's connection before
+/// commit, so any failure rolls back the PMS writes. Documents of any
+/// other kind fail closed instead of being dropped.
+async fn post_booking_refund_effects<C: Clock + Send + Sync + 'static>(
+    connection: &mut PgConnection,
+    finance_actor: &FinanceActor,
+    clock: &C,
+    actor: &PmsBoardActor,
+    property: &PmsRefundProperty,
+    effects: &PmsRefundEffectsOut,
+    guest_account_ids: &[String],
+) -> Result<(), BusinessError> {
+    post_pms_journals(
+        connection,
+        finance_actor,
+        clock,
+        actor,
+        property,
+        &effects.postings,
+    )
+    .await?;
+    let config: Value =
+        serde_json::from_str(&property.config_json).map_err(|_| refund_provider_unavailable())?;
+    let currency = config
+        .get("currency")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(refund_provider_unavailable)?
+        .to_owned();
+    let now = clock.now().get();
+    for document in &effects.documents {
+        if document.kind != "refund" {
+            return Err(refund_provider_unavailable());
+        }
+        let load_record = |row: (String, String, i64, i64, String)| pms_record_tuple(row);
+        let account = sqlx::query_as::<_, (String, String, i64, i64, String)>(
+            "SELECT id,kind,version,updated_at,data_json FROM pms_records \
+             WHERE property_id=$1 AND id=$2 AND kind='guest_account'",
+        )
+        .bind(property.id.as_str())
+        .bind(&document.guest_account_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?
+        .ok_or_else(refund_provider_unavailable)?;
+        let account = load_record(account)?;
+        let guest_id = account
+            .data
+            .get("guestId")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(refund_provider_unavailable)?
+            .to_owned();
+        let guest = sqlx::query_as::<_, (String, String, i64, i64, String)>(
+            "SELECT id,kind,version,updated_at,data_json FROM pms_records \
+             WHERE property_id=$1 AND id=$2 AND kind='guest'",
+        )
+        .bind(property.id.as_str())
+        .bind(&guest_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?
+        .ok_or_else(refund_provider_unavailable)?;
+        let guest = load_record(guest)?;
+        let party = match account
+            .data
+            .get("partyId")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+        {
+            Some(party) => party.to_owned(),
+            None => {
+                let party = format!("pms-guest-{guest_id}");
+                let name = guest
+                    .data
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty())
+                    .ok_or_else(refund_provider_unavailable)?;
+                sqlx::query(
+                    "INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,created_at,updated_at) \
+                     VALUES($1,$2,'customer',$3,$4,$5,'active',$6,$6)",
+                )
+                .bind(&party)
+                .bind(actor.company_id.as_str())
+                .bind(format!("PMS-{guest_id}"))
+                .bind(name)
+                .bind(&currency)
+                .bind(now)
+                .execute(&mut *connection)
+                .await
+                .map_err(|_| refund_provider_unavailable())?;
+                party
+            }
+        };
+        let entry = sqlx::query_as::<_, (String, String, i64, i64, String)>(
+            "SELECT id,kind,version,updated_at,data_json FROM pms_records \
+             WHERE property_id=$1 AND id=$2 AND kind='entry'",
+        )
+        .bind(property.id.as_str())
+        .bind(&document.entry_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?
+        .ok_or_else(refund_provider_unavailable)?;
+        let entry = load_record(entry)?;
+        let method = entry
+            .data
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let bank_account = pms_posting_account(
+            &config,
+            if method == "transfer" {
+                "bank"
+            } else if method == "cash" {
+                "cash"
+            } else {
+                "edc"
+            },
+        )
+        .ok_or_else(refund_provider_unavailable)?;
+        let journal_id: Option<String> = sqlx::query_scalar(
+            "SELECT journal_id FROM pms_postings WHERE property_id=$1 AND record_id=$2",
+        )
+        .bind(property.id.as_str())
+        .bind(&document.entry_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?;
+        sqlx::query(
+            "INSERT INTO finance_payments(id,company_id,party_id,kind,payment_number,payment_date,currency,amount_minor,outstanding_minor,bank_account,status,journal_id,created_by,approved_by,created_at,updated_at) \
+             VALUES($1,$2,$3,'refund',$4,$5,$6,$7,0,$8,'settled',$9,$10,$10,$11,$11)",
+        )
+        .bind(&document.id)
+        .bind(actor.company_id.as_str())
+        .bind(&party)
+        .bind(format!("PMS-R-{}", document.id))
+        .bind(&property.business_date)
+        .bind(&currency)
+        .bind(document.amount)
+        .bind(&bank_account)
+        .bind(journal_id)
+        .bind(actor.user_id.as_str())
+        .bind(now)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?;
+        let property_name: String = sqlx::query_scalar(
+            "SELECT name FROM pms_properties WHERE id=$1",
+        )
+        .bind(property.id.as_str())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?
+        .ok_or_else(refund_provider_unavailable)?;
+        let snapshot = serde_json::json!({
+            "property": {
+                "name": property_name,
+                "country": config.get("country").cloned().unwrap_or(Value::Null),
+                "currency": currency,
+                "branchId": property.branch_id,
+            },
+            "guest": guest.data,
+            "guestAccount": account.data,
+            "entries": [{
+                "id": entry.id,
+                "kind": entry.kind,
+                "version": entry.version,
+                "updatedAt": entry.updated_at,
+                "data": entry.data,
+            }],
+            "amount": document.amount,
+            "businessDate": property.business_date,
+            "issuedBy": actor.user_id,
+            "accountingRevision": config.get("revision").cloned().unwrap_or(Value::Null),
+        });
+        sqlx::query(
+            "INSERT INTO pms_documents(id,property_id,guest_account_id,kind,finance_id,snapshot_json,created_at) \
+             VALUES($1,$2,$3,'refund',$4,$5,$6)",
+        )
+        .bind(&document.id)
+        .bind(property.id.as_str())
+        .bind(&document.guest_account_id)
+        .bind(&document.id)
+        .bind(snapshot.to_string())
+        .bind(now)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| refund_provider_unavailable())?;
+    }
+    let has_effects = !effects.postings.is_empty() || !effects.documents.is_empty();
+    if has_effects && !guest_account_ids.is_empty() {
+        let facts = booking_allocation_facts(connection, property, guest_account_ids).await?;
+        sync_pms_allocations(connection, clock, actor, property, &facts, has_effects).await?;
+    }
+    Ok(())
+}
+
 impl<C: Clock + Send + Sync + 'static> PmsStripeRefundEffectsPoster
     for PmsStripeRefundFinancePoster<C>
 {
@@ -975,251 +1834,25 @@ impl<C: Clock + Send + Sync + 'static> PmsStripeRefundEffectsPoster
             if !effects.documents.is_empty() {
                 return Err(refund_provider_unavailable());
             }
-            let config: Value =
-                serde_json::from_str(&property.config_json).map_err(|_| refund_provider_unavailable())?;
-            let text = |key: &str| {
-                config
-                    .get(key)
-                    .and_then(Value::as_str)
-                    .filter(|value| !value.is_empty())
-                    .map(str::to_owned)
-            };
-            let chart_id = text("chartId").ok_or_else(refund_provider_unavailable)?;
-            let currency = text("currency").ok_or_else(refund_provider_unavailable)?;
-            for posting in &effects.postings {
-                let periods: Vec<String> = sqlx::query_scalar(
-                    "SELECT id FROM finance_periods WHERE company_id=$1 AND state='open' \
-                     AND start_date<=$2 AND end_date>=$2 FOR SHARE",
-                )
-                .bind(actor.company_id.as_str())
-                .bind(&posting.date)
-                .bind(&posting.date)
-                .fetch_all(&mut *connection)
-                .await
-                .map_err(|_| refund_provider_unavailable())?;
-                if periods.len() != 1 {
-                    return Err(BusinessError::new(
-                        FailureKind::Conflict,
-                        "PMS_PERIOD_CLOSED",
-                        "An open accounting period is required for this business date.",
-                    ));
-                }
-                let mut lines = Vec::with_capacity(posting.lines.len());
-                for line in &posting.lines {
-                    let account_id = pms_posting_account(&config, &line.account)
-                        .ok_or_else(refund_provider_unavailable)?;
-                    lines.push(JournalLineInput {
-                        account_id,
-                        description: Some(posting.source.clone()),
-                        debit: pms_minor_decimal(line.debit),
-                        credit: pms_minor_decimal(line.credit),
-                        dimensions: Some(BTreeMap::from([
-                            ("branchId".to_owned(), property.branch_id.clone()),
-                            ("propertyId".to_owned(), property.id.clone()),
-                            ("recordId".to_owned(), posting.record_id.clone()),
-                        ])),
-                    });
-                }
-                let draft = JournalDraft {
-                    chart_id: chart_id.clone(),
-                    period_id: periods.into_iter().next().unwrap_or_default(),
-                    entry_date: posting.date.clone(),
-                    currency: currency.clone(),
-                    fx_rate: None,
-                    is_opening: false,
-                    memo: posting.source.clone(),
-                    source_type: "pms".to_owned(),
-                    source_id: Some(property.id.clone()),
-                    lines,
-                };
-                let journal_key = uuid::Uuid::new_v4().to_string();
-                let key =
-                    CommandKey::new(journal_key.clone()).map_err(|_| refund_provider_unavailable())?;
-                let rules = embedded_currency_rules().map_err(|_| refund_provider_unavailable())?;
-                let collation =
-                    FinanceCollation::english().map_err(|_| refund_provider_unavailable())?;
-                let mut authority = PmsStripeRefundJournalAuthority {
-                    actor: self.finance_actor.clone(),
-                    draft: draft.clone(),
-                };
-                let plan = {
-                    let mut ports = PgJournalPreparation::new(
-                        connection,
-                        &self.finance_actor,
-                        &mut authority,
-                        &*self.clock,
-                        &rules,
-                        &collation,
-                    )
-                    .map_err(pms_journal_error)?;
-                    prepare_journal(
-                        &mut ports,
-                        &self.finance_actor,
-                        &draft,
-                        &key,
-                        JournalStatus::Posted,
-                    )
-                    .await
-                    .map_err(pms_journal_error)?
-                };
-                PgJournalStore::new(
-                    self.finance_actor.holding_id.clone(),
-                    self.finance_actor.company_id.clone(),
-                    connection,
-                )
-                .persist(&plan)
-                .await
-                .map_err(pms_journal_error)?;
-                sqlx::query(
-                    "INSERT INTO pms_postings(id,property_id,source_key,record_id,journal_id,business_date) \
-                     VALUES($1,$2,$3,$4,$5,$6)",
-                )
-                .bind(&journal_key)
-                .bind(property.id.as_str())
-                .bind(&posting.source)
-                .bind(&posting.record_id)
-                .bind(plan.journal_id())
-                .bind(&posting.date)
-                .execute(&mut *connection)
-                .await
-                .map_err(|_| refund_provider_unavailable())?;
-                sqlx::query("DELETE FROM command_assertions WHERE command_id=$1")
-                    .bind(&journal_key)
-                    .execute(&mut *connection)
-                    .await
-                    .map_err(|_| refund_provider_unavailable())?;
-            }
-            // Allocation tail (TS `effects` tail + `syncAllocations`,
-            // `pms.ts:1468-1470,1518-1574`): rebuild Finance allocations for
-            // qualifying guests from opening balances and issued receipts,
-            // after the postings above, on this same connection.
-            use erpx_pms_server::public::stripe_refund::{
-                PmsAllocationGuestData, PmsAllocationReceipt, plan_sync_allocations,
-            };
-            let has_effects =
-                !effects.postings.is_empty() || !effects.documents.is_empty();
-            if has_effects {
-                let mut data: BTreeMap<String, PmsAllocationGuestData> = BTreeMap::new();
-                for guest in &allocation_facts.guests {
-                    let qualifies = guest.invoice_id.is_some()
-                        || allocation_facts.entries.iter().any(|entry| {
-                            entry.guest_account_id == guest.id
-                                && entry.method == "opening"
-                                && entry.kind == "charge"
-                        });
-                    if !qualifies {
-                        continue;
-                    }
-                    let opening: Vec<(String, i64)> = sqlx::query_as::<_, (String, i64)>(
-                        "SELECT b.finance_invoice_id,b.amount_minor \
-                         FROM pms_import_balances b \
-                         JOIN pms_records r ON r.id=b.entry_id AND r.property_id=b.property_id \
-                         WHERE b.property_id=$1 AND r.data_json::jsonb->>'guestAccountId'=$2 \
-                         AND b.pocket='due' AND b.finance_invoice_id IS NOT NULL \
-                         ORDER BY b.source_key",
-                    )
-                    .bind(property.id.as_str())
-                    .bind(&guest.id)
-                    .fetch_all(&mut *connection)
-                    .await
-                    .map_err(|_| refund_provider_unavailable())?;
-                    if guest.invoice_id.is_none() && opening.is_empty() {
-                        continue;
-                    }
-                    let receipt_rows: Vec<(String, String)> =
-                        sqlx::query_as::<_, (String, String)>(
-                            "SELECT COALESCE(finance_id,id),snapshot_json FROM pms_documents \
-                             WHERE property_id=$1 AND guest_account_id=$2 \
-                             AND (kind='receipt' OR (kind='opening' AND finance_id IS NOT NULL)) \
-                             ORDER BY created_at,id",
-                        )
-                        .bind(property.id.as_str())
-                        .bind(&guest.id)
-                        .fetch_all(&mut *connection)
-                        .await
-                        .map_err(|_| refund_provider_unavailable())?;
-                    let mut receipts = Vec::with_capacity(receipt_rows.len());
-                    for (document_id, snapshot_json) in receipt_rows {
-                        let snapshot: Value = serde_json::from_str(&snapshot_json)
-                            .map_err(|_| refund_provider_unavailable())?;
-                        let Some(source) = snapshot
-                            .get("entries")
-                            .and_then(Value::as_array)
-                            .and_then(|entries| entries.first())
-                        else {
-                            continue;
-                        };
-                        let (Some(entry_id), Some(kind)) = (
-                            source.get("id").and_then(Value::as_str),
-                            source.pointer("/data/kind").and_then(Value::as_str),
-                        ) else {
-                            continue;
-                        };
-                        receipts.push(PmsAllocationReceipt {
-                            document_id,
-                            entry_id: entry_id.to_owned(),
-                            kind: kind.to_owned(),
-                            total: source
-                                .pointer("/data/total")
-                                .and_then(Value::as_i64)
-                                .unwrap_or(0),
-                        });
-                    }
-                    data.insert(
-                        guest.id.clone(),
-                        PmsAllocationGuestData { opening, receipts },
-                    );
-                }
-                let plans = plan_sync_allocations(allocation_facts, has_effects, &data)?;
-                for plan in plans {
-                    for target in plan.targets {
-                        sqlx::query(
-                            "DELETE FROM finance_allocations \
-                             WHERE invoice_id=$1 AND company_id=$2",
-                        )
-                        .bind(&target.invoice_id)
-                        .bind(actor.company_id.as_str())
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| refund_provider_unavailable())?;
-                        sqlx::query(
-                            "UPDATE finance_invoices SET outstanding_minor=$1,\
-                             base_outstanding_minor=$2,\
-                             status=CASE WHEN $3=0 THEN 'paid' \
-                             WHEN $4<total_minor THEN 'partially_paid' ELSE 'posted' END,\
-                             version=version+1,updated_at=$5 WHERE id=$6 AND company_id=$7",
-                        )
-                        .bind(target.outstanding)
-                        .bind(target.outstanding)
-                        .bind(target.outstanding)
-                        .bind(target.outstanding)
-                        .bind(self.clock.now().get())
-                        .bind(&target.invoice_id)
-                        .bind(actor.company_id.as_str())
-                        .execute(&mut *connection)
-                        .await
-                        .map_err(|_| refund_provider_unavailable())?;
-                        for (payment_id, amount) in target.allocations {
-                            sqlx::query(
-                                "INSERT INTO finance_allocations(id,company_id,payment_id,\
-                                 invoice_id,amount_minor,created_by,created_at) \
-                                 VALUES($1,$2,$3,$4,$5,$6,$7)",
-                            )
-                            .bind(uuid::Uuid::new_v4().to_string())
-                            .bind(actor.company_id.as_str())
-                            .bind(&payment_id)
-                            .bind(&target.invoice_id)
-                            .bind(amount)
-                            .bind(actor.user_id.as_str())
-                            .bind(self.clock.now().get())
-                            .execute(&mut *connection)
-                            .await
-                            .map_err(|_| refund_provider_unavailable())?;
-                        }
-                    }
-                }
-            }
-            Ok(())
+            post_pms_journals(
+                connection,
+                &self.finance_actor,
+                &*self.clock,
+                actor,
+                property,
+                &effects.postings,
+            )
+            .await?;
+            let has_effects = !effects.postings.is_empty() || !effects.documents.is_empty();
+            sync_pms_allocations(
+                connection,
+                &*self.clock,
+                actor,
+                property,
+                allocation_facts,
+                has_effects,
+            )
+            .await
         })
     }
 }
@@ -1229,6 +1862,10 @@ pub struct PmsService<C> {
     configuration: PmsConfiguration,
     clock: Arc<C>,
     booking_mail: Option<Arc<PmsBookingMailConfig>>,
+    /// Holding pool for read-only PMS fact ports bound inline at the refund
+    /// command site (guest e-mail lookup); bound at construction via
+    /// `with_pool`, absent pool fails those reads closed.
+    pool: Option<DatabasePool>,
 }
 
 impl<C: Clock + Send + Sync + 'static> PmsService<C> {
@@ -1242,11 +1879,17 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
             configuration,
             clock,
             booking_mail: None,
+            pool: None,
         }
     }
 
     pub fn with_booking_mail_config(mut self, config: Arc<PmsBookingMailConfig>) -> Self {
         self.booking_mail = Some(config);
+        self
+    }
+
+    pub fn with_pool(mut self, pool: DatabasePool) -> Self {
+        self.pool = Some(pool);
         self
     }
 
@@ -1624,11 +2267,14 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
     /// (`command_iam_metadata().person_user_ids`, for the independent
     /// approval/retry `samePerson` gate) come from the authorized context,
     /// never from the command. `requestedBy` is likewise session-derived.
-    /// The Stripe provider and refund mail ports fail closed (above), so
-    /// settle/retry/recover-receipt roll back at the provider/mail step
-    /// until their composition clients land. Declarative Finance effects
-    /// are returned in the outcome data: no sibling command in this module
-    /// posts them after commit yet, so posting them is the next slice.
+    /// The Stripe provider is the real POS-client port and the purchase
+    /// guard preserves the retained disabled contract (above). Finance
+    /// effects are posted on this connection before commit — after the
+    /// owner writes, once the repository is dropped, exactly like
+    /// `stripe_refund_approve` — so a poster failure rolls back the PMS
+    /// writes. Settle mail intents recorded by the mail port are drained
+    /// the same way (sealed refund mail on this connection, before
+    /// commit); absent booking-mail config/cipher fails closed.
     pub async fn refund(
         &self,
         host: &str,
@@ -1652,6 +2298,8 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
+        let pool = self.pool.clone();
+        let booking_mail_config = self.booking_mail.clone();
         self.authorizer
             .execute_with_sources(
                 host,
@@ -1670,6 +2318,8 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                     let clock = clock.clone();
                     let action = action.clone();
                     let command = command.clone();
+                    let pool = pool.clone();
+                    let booking_mail_config = booking_mail_config.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
                             || current.selection().workspace().company_id != company
@@ -1686,8 +2336,8 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                             .collect();
                         let now = clock.now().get();
                         let guard = PmsRefundPurchaseGuardImpl;
-                        let provider = PmsRefundProviderImpl;
-                        let mail = PmsRefundMailImpl;
+                        let provider = PmsRefundProviderImpl::new(pool.clone());
+                        let mail = PmsRefundMailImpl::new();
                         let mut repository = PgPmsRefundRepository::new(connection);
                         let data = match action.as_str() {
                             "request" => {
@@ -1727,6 +2377,21 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                                     .map_err(|_| Error::from(unavailable()))?
                             }
                             "approve" => {
+                                // Poster facts are read before the owner
+                                // write: `approval_target` only resolves a
+                                // `requested` row, which approval consumes.
+                                let target = repository
+                                    .approval_target(
+                                        refund_field(&command, "id")?,
+                                        company.as_str(),
+                                    )
+                                    .await?;
+                                let pre_property = match &target {
+                                    Some((_, property_id)) => {
+                                        repository.property(property_id).await?
+                                    }
+                                    None => None,
+                                };
                                 let outcome = approve_refund(
                                     &mut repository,
                                     &guard,
@@ -1734,6 +2399,35 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                                     &person_ids,
                                     refund_field(&command, "id")?,
                                     now,
+                                )
+                                .await?;
+                                let property = pre_property
+                                    .ok_or_else(|| Error::from(unavailable()))?;
+                                let request = repository
+                                    .request(&outcome.result.id)
+                                    .await?
+                                    .ok_or_else(|| Error::from(unavailable()))?;
+                                let mut guest_ids: Vec<String> = Vec::new();
+                                for part in &parse_parts(&request.allocations_json)? {
+                                    if !guest_ids.contains(&part.guest_account_id) {
+                                        guest_ids.push(part.guest_account_id.clone());
+                                    }
+                                }
+                                drop(repository);
+                                let finance_actor = FinanceActor {
+                                    user_id: current.user_id().clone(),
+                                    holding_id: current.holding_id().clone(),
+                                    company_id: company.clone(),
+                                    assignment_id: current.selection().assignment().id.clone(),
+                                };
+                                post_booking_refund_effects(
+                                    connection,
+                                    &finance_actor,
+                                    clock.as_ref(),
+                                    &actor,
+                                    &property,
+                                    &outcome.effects,
+                                    &guest_ids,
                                 )
                                 .await?;
                                 refund_outcome_value(&outcome.result, &outcome.effects)
@@ -1748,6 +2442,96 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                                     now,
                                 )
                                 .await?;
+                                // Poster/mail facts per outcome, read while
+                                // the repository still borrows the unit.
+                                let mut jobs: Vec<(
+                                    PmsRefundProperty,
+                                    Vec<String>,
+                                    PmsRefundPayment,
+                                )> = Vec::with_capacity(outcomes.len());
+                                for outcome in &outcomes {
+                                    let request = repository
+                                        .request(&outcome.result.id)
+                                        .await?
+                                        .ok_or_else(|| Error::from(unavailable()))?;
+                                    let payment = repository
+                                        .payment_by_id(&request.payment_id)
+                                        .await?
+                                        .ok_or_else(|| Error::from(unavailable()))?;
+                                    let property = repository
+                                        .property(&payment.property_id)
+                                        .await?
+                                        .ok_or_else(|| Error::from(unavailable()))?;
+                                    let mut guest_ids: Vec<String> = Vec::new();
+                                    for part in &parse_parts(&request.allocations_json)? {
+                                        if !guest_ids.contains(&part.guest_account_id) {
+                                            guest_ids.push(part.guest_account_id.clone());
+                                        }
+                                    }
+                                    for document in &outcome.effects.documents {
+                                        if !guest_ids.contains(&document.guest_account_id) {
+                                            guest_ids.push(document.guest_account_id.clone());
+                                        }
+                                    }
+                                    jobs.push((property, guest_ids, payment));
+                                }
+                                let queued = mail.drain()?;
+                                if queued.len() != outcomes.len() {
+                                    return Err(Error::from(unavailable()));
+                                }
+                                drop(repository);
+                                let finance_actor = FinanceActor {
+                                    user_id: current.user_id().clone(),
+                                    holding_id: current.holding_id().clone(),
+                                    company_id: company.clone(),
+                                    assignment_id: current.selection().assignment().id.clone(),
+                                };
+                                for ((property, guest_ids, _payment), outcome) in
+                                    jobs.iter().zip(outcomes.iter())
+                                {
+                                    post_booking_refund_effects(
+                                        connection,
+                                        &finance_actor,
+                                        clock.as_ref(),
+                                        &actor,
+                                        property,
+                                        &outcome.effects,
+                                        guest_ids,
+                                    )
+                                    .await?;
+                                }
+                                // Drain the recorded refund mails onto this
+                                // connection (see `PmsRefundMailImpl`): one
+                                // sealed kind=`refund` mail per settled
+                                // outcome, still inside the unit.
+                                let mail_config = booking_mail_config
+                                    .clone()
+                                    .ok_or_else(|| Error::from(unavailable()))?;
+                                let cipher = PmsBookingMailCipherImpl::from_env()
+                                    .ok_or_else(|| Error::from(unavailable()))?;
+                                for ((property, _guest_ids, payment), (reservation_id, holding_slug)) in
+                                    jobs.iter().zip(queued.iter())
+                                {
+                                    if payment.reservation_id != *reservation_id
+                                        || payment.holding_slug != *holding_slug
+                                    {
+                                        return Err(Error::from(unavailable()));
+                                    }
+                                    queue_booking_mail_on_postgres(
+                                        connection,
+                                        &cipher,
+                                        &mail_config,
+                                        &property.id,
+                                        reservation_id,
+                                        holding_slug,
+                                        PmsBookingMailKind::Refund,
+                                        &uuid::Uuid::new_v4().to_string(),
+                                        &uuid::Uuid::new_v4().to_string(),
+                                        now,
+                                    )
+                                    .await
+                                    .map_err(business)?;
+                                }
                                 Value::Array(
                                     outcomes
                                         .iter()
@@ -1773,6 +2557,32 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                                     .map_err(|_| Error::from(unavailable()))?
                             }
                             "recover-receipt" => {
+                                // Poster facts are read before the owner
+                                // write: `recovery_payment` only resolves a
+                                // `refund_review` payment awaiting recovery.
+                                let pre_payment = repository
+                                    .recovery_payment(
+                                        refund_field(&command, "id")?,
+                                        company.as_str(),
+                                    )
+                                    .await?;
+                                let pre_guest = match &pre_payment {
+                                    Some(payment) => {
+                                        repository
+                                            .stay_account(
+                                                &payment.property_id,
+                                                &payment.reservation_id,
+                                            )
+                                            .await?
+                                    }
+                                    None => None,
+                                };
+                                let pre_property = match &pre_payment {
+                                    Some(payment) => {
+                                        repository.property(&payment.property_id).await?
+                                    }
+                                    None => None,
+                                };
                                 let outcome = recover_receipt(
                                     &mut repository,
                                     &provider,
@@ -1781,6 +2591,26 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                                     refund_field(&command, "id")?,
                                     refund_field(&command, "reason")?,
                                     now,
+                                )
+                                .await?;
+                                let property = pre_property
+                                    .ok_or_else(|| Error::from(unavailable()))?;
+                                let guest_ids = pre_guest.map(|guest| vec![guest]).unwrap_or_default();
+                                drop(repository);
+                                let finance_actor = FinanceActor {
+                                    user_id: current.user_id().clone(),
+                                    holding_id: current.holding_id().clone(),
+                                    company_id: company.clone(),
+                                    assignment_id: current.selection().assignment().id.clone(),
+                                };
+                                post_booking_refund_effects(
+                                    connection,
+                                    &finance_actor,
+                                    clock.as_ref(),
+                                    &actor,
+                                    &property,
+                                    &outcome.effects,
+                                    &guest_ids,
                                 )
                                 .await?;
                                 refund_outcome_value(&outcome.result, &outcome.effects)

@@ -5,9 +5,9 @@ import {
   nativeRefundCommand,
   nativeRefundSettleCommand,
   nativeStripeRefundApproveCommand,
+  REFUND_CONTEXT_CONFIG_KEY,
   type NativeRefundCommandTransport,
 } from '../../../modules/pms/server/src/adapters/native-refund-command';
-import { REFUND_CONTEXT_CONFIG_KEY } from '../../../modules/pms/server/src/adapters/native-refund-context';
 
 const config = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({

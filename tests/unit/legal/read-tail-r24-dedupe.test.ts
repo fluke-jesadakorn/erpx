@@ -11,13 +11,14 @@ const preDedupePrefix =
 describe('legal hold-target guard read prefix family (r24)', () => {
   it('keeps no definition, no prod caller (native held read owns the guard), and no inline literals', async () => {
     const [mutation, service] = await Promise.all([
-      readFile(new URL('../../../modules/legal/server/src/adapters/runtime-mutation-authority.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../platform/runtime/server/src/adapters/runtime/native-legal-mutation.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/service.ts', import.meta.url), 'utf8'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r24-sources.ts'))).toBe(false);
     expect(mutation, 'mutation').not.toContain(preDedupePrefix);
     expect(mutation, 'mutation').not.toContain('legalHoldTargetGuardPrefix');
-    expect(mutation, 'mutation').toContain('LEGAL_RD_RUNTIME_MUTATION_HELD');
+    expect(mutation, 'mutation').toContain('legal_rd_runtime_mutation');
+    expect(mutation, 'mutation').toContain('assertNativeLegalRuntimeMutation');
     expect(service).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
     expect(service).not.toContain('legalHoldTargetGuardPrefix');
   });

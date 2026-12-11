@@ -66,7 +66,6 @@ const extCallers: Record<string, number> = {
 };
 const presCallers: Record<string, number> = {
   'runtime-minio-mutation-authority.ts': 0,
-  'runtime-mutation-authority.ts': 0,
 };
 
 describe('legal read-tail r44 parameterized external-upload and preservation head family', () => {
@@ -97,7 +96,7 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
       expect(text).not.toContain(extHead);
     }
     expect(await src('runtime-minio-mutation-authority.ts')).toContain('LEGAL_RD_RUNTIME_MINIO_HELD');
-    expect(await src('runtime-mutation-authority.ts')).toContain('LEGAL_RD_RUNTIME_MUTATION_HELD');
+    expect(existsSync(resolve(srcRoot, 'adapters/runtime-mutation-authority.ts'))).toBe(false);
     expect(await src('legal/service.ts')).toContain('LEGAL_RD_SERVICE_SUBMISSIONS');
     expect(await src('legal/documents.ts')).toContain('LEGAL_RD_DOCUMENT_SUBMISSION');
     for (const [file, count] of Object.entries(presCallers)) {

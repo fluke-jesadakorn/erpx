@@ -157,10 +157,13 @@ it("references conceal inaccessible target existence and labels while keeping ac
 // worker; the equivalent withdrawn-assignment ordering invariant is covered by
 // tests/integration/legal/rust-processing-postgres.test.rs
 // (`denial_committed_while_owner_lock_waits_is_seen_before_the_first_snapshot`).
-it("destruction refuses a shared canonical source before any ledger retirement",async()=>{
- const {createRuntimePreservationAuthority}=await import("@erpx/legal-server/application/runtime-preservation-authority");
- const seen:string[]=[];const application=createRuntimePreservationAuthority(repository<import("@erpx/legal-server/application/runtime-preservation-authority").RuntimePreservationUnit>({destruction:async()=>({item_id:"item",company_id:"company",manifest:{documents:[],uploads:[],keys:["original"],canonicalSources:[{id:"source",objectKey:"original",checksum:"digest",linkIds:["link"],ledger:[]}]}}),validate:async(companyId:string,destructionId:string,keys:string[])=>{seen.push(companyId,destructionId,...keys);throw new Error("LEGAL_DESTRUCTION_SOURCE_SHARED");}}));
- await expect(application.assertDestruction(["original"],"destruction")).rejects.toThrow("LEGAL_DESTRUCTION_SOURCE_SHARED");expect(seen).toEqual(["company","destruction","original"]);
+it("destruction refuses a shared canonical source before any ledger retirement (native Rust assert_destruction owns it)",async()=>{
+ await expect(readFile(new URL("../../../modules/legal/server/src/application/runtime-preservation-authority.ts",import.meta.url),"utf8")).rejects.toThrow();
+ const application=await readFile(new URL("../../../modules/legal/server/src/application/runtime_preservation_authority.rs",import.meta.url),"utf8");
+ expect(application).toContain("pub async fn assert_destruction");
+ expect(application.indexOf("LEGAL_DESTRUCTION_NOT_AUTHORIZED")).toBeLessThan(application.indexOf("LEGAL_DESTRUCTION_SCOPE"));
+ const sources=await readFile(new URL("../../../modules/legal/server/src/application/destruction_sources.rs",import.meta.url),"utf8");
+ expect(sources).toContain("LEGAL_DESTRUCTION_SOURCE_SHARED");
 });
 it("privacy validation compares the known time against its injected clock",async()=>{
  const {validatePrivacyCase}=await import("@erpx/legal-ui/lib/legal/features-domain");

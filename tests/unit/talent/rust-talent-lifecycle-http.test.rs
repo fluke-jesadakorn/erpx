@@ -104,6 +104,7 @@ impl TalentLifecycleHttpBackend for Probe {
                     format!("handoff|{handoff_id}")
                 }
                 TalentLifecycleHttpCommand::HireHandoffQueue => "handoff-queue".to_owned(),
+                TalentLifecycleHttpCommand::Workspace => "workspace".to_owned(),
             };
             self.seen.lock().unwrap().push(seen);
             if self.fail {
@@ -123,6 +124,10 @@ impl TalentLifecycleHttpBackend for Probe {
                     TalentLifecycleHttpCommand::HireHandoffQueue => {
                         serde_json::json!({"handoffs": []})
                     }
+                    TalentLifecycleHttpCommand::Workspace => serde_json::json!({
+                        "requisitions": [], "candidates": [], "applications": [], "people": [],
+                        "actorId": "user", "canReview": true
+                    }),
                     TalentLifecycleHttpCommand::HireHandoff { .. } => serde_json::json!({
                         "handoff": {"id": "talent-hire-1", "offer_status": "accepted"}
                     }),

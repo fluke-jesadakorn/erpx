@@ -102,7 +102,7 @@ describe("Talent recruitment lifecycle with injected semantic ports", () => {
   it("does not expose Talent work after access denial and preserves workspace projections", async () => {
     const rows = vi.fn(async () => []);
     await expect(createTalentWork({ authorize: () => { throw new Error("privacy denied"); }, rows })()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" }); expect(rows).not.toHaveBeenCalled();
-    expect(await createTalentWorkspace({ authorize: vi.fn(), requisitions: rows, candidates: rows, applications: rows, people: rows })(actor)).toEqual({ requisitions: [], candidates: [], applications: [], people: [], actorId: "learner", canReview: true });
+    await expect(createTalentWorkspace({ authorize: vi.fn(), requisitions: rows, candidates: rows, applications: rows, people: rows })()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" }); expect(rows).not.toHaveBeenCalled();
   });
 });
 

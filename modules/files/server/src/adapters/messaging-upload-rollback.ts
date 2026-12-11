@@ -2,7 +2,7 @@ import 'server-only';
 import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 import type {FileMetadata,FileStore,SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {runtimeMutationAuthority} from '@erpx/legal-server/public/runtime-mutation-authority';
+import {assertNativeLegalRuntimeMutation} from '@erpx/platform-runtime-server/adapters/runtime/native-legal-mutation';
 import {PUBLICATION_EXISTS_SQL} from './read-tail-r29-source-sql';
 import {ATTACHMENT_REFERENCE_HEAD_SQL} from './read-tail-r34-source-sql';
 import {STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL} from './read-tail-r41-source-sql';
@@ -22,12 +22,11 @@ export async function withMessagingUploadRollback<Result>(owner:SqlDatabase,stor
    // competing normal reservation/source must finish before absence is read.
    await nativeFilesReadAll('RD_FILES_MESSAGING_UPLOAD_ROLLBACK_LOCK',[],database);
    for(const intent of [...new Set([...created.values()].map(item=>item.intent))].sort())await nativeFilesRead('RD_FILES_ADVISORY', [`attachment-upload:${scope.companyId}:${intent}`], database);
-   const preservation=runtimeMutationAuthority(database);
    for(const [key,item] of created){
     const referenced=await nativeFilesRead<Record<string,unknown>>('RD_FILES_OBJECT_REFERENCED',[key,key,key,key,key,key,key],database);
     if(referenced)continue;
     const current=await store.head(key);if(!current||current.key!==key||current.etag!==item.metadata.etag||current.size!==item.metadata.size)continue;
-    await preservation.assertMutation([key]);
+    await assertNativeLegalRuntimeMutation(scope.holdingId,[key]);
     await store.delete(key,store.supportsTransactionDeletion?{database}:undefined);
    }
   }).catch(()=>undefined);
