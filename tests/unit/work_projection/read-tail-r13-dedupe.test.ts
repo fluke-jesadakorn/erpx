@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -12,7 +13,8 @@ const original = {
 
 describe('work_projection read-tail r13 dedupe', () => {
   it('retires the work_cache_revisions builder in favour of native plans', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const workCacheRevisionsSql =');
     const app = await readFile(src('app-executive-cache-source.ts'), 'utf8');
     const metric = await readFile(src('executive-metric-watermarks.ts'), 'utf8');

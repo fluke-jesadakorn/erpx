@@ -16,7 +16,6 @@ import { createCustomerPortalApplication, type PortalRepository } from "@erpx/cu
 import type { CustomerPortalSessionActor, PortalActionRow } from "@erpx/customer-360-server/domain/portal";
 import { customerPortalAttachmentSession, customerPortalSharedFiles } from "@erpx/customer-360-server/adapters/portal-attachments";
 import {withCustomerPortalRequestProjection} from '@erpx/customer-authority-server/public/portal-projection-unit';
-import {portalSupportInstalled} from '@erpx/customer-authority-server/public/portal-support-sources';
 import {customerPortalOwnedUnit} from '@erpx/customer-authority-server/public/portal-purchases';
 import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
@@ -106,5 +105,4 @@ function portalApplication(db: SqlDatabase,assertRequestAuthority?:()=>Promise<v
 export const customerPortalContext = customerPortalAttachmentSession;
 export async function customerPortalProjection(db: SqlDatabase, actor: { userId: string; email: string }) { return customerPortalOwnedUnit(db,tx=>portalApplication(tx).customerPortalProjection(actor)); }
 export function customerPortalRequestProjection(db:SqlDatabase,actor:CustomerPortalSessionActor,assertCurrent:()=>Promise<void>){return withCustomerPortalRequestProjection(db,actor,async database=>portalApplication(database).customerPortalProjection(actor),assertCurrent);}
-export async function customerPortalList(slug: string) { const { write, actor } = await customerPortalContext(slug); return customerPortalProjection(write, actor); }
 export function customerPortalCommand(db: PostgresDatabase, actor: CustomerPortalSessionActor, raw: unknown, key: string,assertRequestAuthority?:()=>Promise<void>) { return portalApplication(db,assertRequestAuthority).customerPortalCommand(actor, raw, key); }

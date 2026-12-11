@@ -77,3 +77,4 @@ export function components(data: OrganizationAccessData, definition: DraftDefini
 }
 
 export function requireCompanyDraftScope(actor:WorkContext){if(actor.scope.kind!=='holding'||actor.assignmentScope!=='holding'||actor.branchId||actor.departmentId)fail('Select a Company workspace with HR authority.','COMPANY_AUTHORITY_REQUIRED',403);}
+export const positionGpoMatches=(r:{active:boolean;target_kind:string;target_id:string},p:{id:string})=>r.active&&r.target_kind==='position'&&r.target_id===p.id;

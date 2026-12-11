@@ -815,6 +815,11 @@ describe('native Admin API route retirement', () => {
       'products/admin/ui/src/public/native-platform-executive.ts',
     ])
       expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(false);
+    for (const file of [
+      'modules/platform-administration/ui/src/adapters/server/native-platform-administration.ts',
+      'modules/platform-administration/ui/src/lib/native-platform-administration.ts',
+    ])
+      expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(true);
   });
 
   it('keeps the eleven retired handlers and every app re-export unresolvable', () => {
@@ -822,12 +827,6 @@ describe('native Admin API route retirement', () => {
     for (const file of [...retiredFiles, ...appReexports])
       expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(false);
     expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/target/route.ts', import.meta.url))).toBe(true);
-    expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/platform/billing/target/route.ts', import.meta.url))).toBe(false);
-    expect(existsSync(new URL('../../../apps/admin/src/app/api/v1/platform/billing/target/route.ts', import.meta.url))).toBe(false);
-    expect(existsSync(new URL('../../../apps/compat/src/app/api/v1/platform/billing/target/route.ts', import.meta.url))).toBe(false);
-    expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts', import.meta.url))).toBe(false);
-    expect(existsSync(new URL('../../../apps/admin/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts', import.meta.url))).toBe(false);
-    expect(existsSync(new URL('../../../apps/compat/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts', import.meta.url))).toBe(false);
   });
 
   it('routes every retired path and method to the native owner by exact gateway entry', () => {

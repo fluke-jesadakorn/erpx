@@ -65,12 +65,12 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
     expect(r27).toContain("import {memberExistsSql} from './read-tail-r38';");
     expect(r27).toContain("memberExistsSql('', member, project, 'id', '?');");
     expect(r27).not.toContain(target + '${member} WHERE');
-    // No residual inline member EXISTS outside the closed helper and the two excluded variants.
-    // Only the excluded iam_same_person variant still inlines this relation here;
-    // projectTaskMemberSql uses a staff_projects JOIN and is also left alone.
-    expect((src('project-read-projections.ts').match(/SELECT 1 FROM staff_project_members/g) ?? []).length).toBe(1);
+    // No residual inline member EXISTS outside the closed helper. The two formerly
+    // excluded variants (iam_same_person scope, staff_projects JOIN task-member)
+    // moved to the Rust-owned read-projection contract in r19.
+    expect((src('project-read-projections.ts').match(/SELECT 1 FROM staff_project_members/g) ?? []).length).toBe(0);
     expect((src('read-tail-r27.ts').match(/SELECT 1 FROM staff_project_members/g) ?? []).length).toBe(0);
-    expect((src('read-tail-r38.ts').match(/SELECT 1 FROM staff_project_members/g) ?? []).length).toBe(1);
+    expect((src('read-tail-r38.ts').match(/SELECT 1 FROM staff_project_members/g) ?? []).length).toBe(0);
   });
 
   test('Rank2 super-head reproduces all four fixed projections and rejects open columns', () => {
@@ -201,7 +201,7 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
     // r37 left 88. r38 Rank1 folds five member EXISTS witnesses into one closed
     // helper (-4) and Rank2 folds four evidence heads into one closed super-head
     // (-3): 88-7 = 81. Rank3 keeps its tail inline; r43 folds only the closed head.
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

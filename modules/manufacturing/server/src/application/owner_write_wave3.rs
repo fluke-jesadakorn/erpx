@@ -5,7 +5,7 @@
 //! committed in the same unit as the owner write (CQRS command side). No other
 //! owner's rows and no TypeScript writer are involved.
 use crate::domain::owner_write_wave3::{
-    CALLER_RECEIPT_KIND, CallerReceipt, OWNER_WRITE_OPERATION, OwnerWrite, invalid,
+    CALLER_RECEIPT_KIND, CallerReceipt, OWNER_WRITE_OPERATION, OwnerWrite,
     parse_caller_receipt, parse_owner_write,
 };
 use erpx_platform_runtime_server::public::http_support::serde_json::{self, Value};
@@ -146,6 +146,5 @@ mod tests {
     #[test]
     fn invalid_input_is_rejected() {
         assert!(parse_owner_write(&json!({"kind":"bogus"})).is_err());
-        let _ = invalid();
     }
 }

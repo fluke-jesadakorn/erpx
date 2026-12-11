@@ -22,9 +22,7 @@ const ORACLE = {
 
 const FOLD = [
   { method: 'readPosFulfillments1', renderer: 'posFulfillmentByIdLockSql', bind: 'facts.itemId' },
-  { method: 'readPosFulfillments5', renderer: 'posFulfillmentByIdLockSql', bind: 'facts.id' },
   { method: 'readPosRegisters3', renderer: 'posRegisterByIdLockSql', bind: 'facts.id' },
-  { method: 'readPosRegisters4', renderer: 'posRegisterByIdLockSql', bind: 'facts.registerId' },
 ] as const;
 
 const RENDERERS = {
@@ -46,15 +44,15 @@ describe('POS read-tail r37 owner-local lock-head dedupe', () => {
     }
   });
 
-  test('per-site byte oracles: all four call sites delegate with the original bind expression and order', () => {
+  test('per-site byte oracles: both remaining call sites delegate with the original bind expression and order', () => {
     const core = read('pos-core.ts');
     for (const site of FOLD) {
       const i = core.indexOf(`${site.method}:`);
       expect(i).toBeGreaterThanOrEqual(0);
       expect(core.slice(i, i + 240)).toContain(`one(db, ${site.renderer}(), ${site.bind})`);
     }
-    expect(occurrences(core, 'posFulfillmentByIdLockSql()')).toBe(2);
-    expect(occurrences(core, 'posRegisterByIdLockSql()')).toBe(2);
+    expect(occurrences(core, 'posFulfillmentByIdLockSql()')).toBe(1);
+    expect(occurrences(core, 'posRegisterByIdLockSql()')).toBe(1);
   });
 
   test('r38 sales lock fold, advisory lock, PMS fragments and registries stay pinned', () => {

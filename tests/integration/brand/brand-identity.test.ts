@@ -15,13 +15,18 @@
 import type {BrandIdentity} from "@erpx/brand-server/public/brand-identity";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlValue} from "@erpx/platform-runtime-server/public/runtime/types";
-import type {BrandCategoryLock,BrandDraft,BrandPublished} from "@erpx/brand-server/domain/identity";
-import type {BrandIdentityEvent} from "@erpx/brand-server/application/identity-read";
+/** Native successors: domain/identity.rs BrandDraft/BrandPublished/BrandCategoryLock (TS types retired). */
+type BrandDraft = { id: string; company_id: string; based_revision: number; identity_json: string; status: string; version: number; created_by: string; updated_by: string; created_at: number; updated_at: number };
+type BrandPublished = { id: string; company_id: string; revision: number; identity_json: string; draft_id: string; draft_version: number; created_by: string; published_by: string; published_at: number };
+/** Native successor: domain/identity.rs ActiveBrandIdentity, mirrored by the brand-ui native workspace active row (TS type retired). */
+type ActiveBrandIdentity = BrandPublished & { active_version: number; identity: BrandIdentity };
+type BrandCategoryLock = { company_id: string; category: string; locked: boolean; approved_snapshot_json: string; version: number; updated_by: string; reason: string; updated_at: number };
+/** Native successor: domain/identity.rs BrandIdentityEvent (TS identity-read retired). */
+type BrandIdentityEvent = { id: string; company_id?: string; action: string; record_id: string; version: number; reason: string; actor_id: string; created_at: number; details_json: string };
 import {beforeAll,beforeEach,expect,it,vi} from "vitest";
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
 import {frontCompanyBrand} from "@erpx/work-projection-server/public/front-app";
-import {assertBrandCategoryLocks} from "@erpx/brand-server/domain/policy";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
 import {nativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
@@ -49,7 +54,7 @@ vi.mock("@erpx/brand-ui/lib/native-brand-identity",()=>({
  }
 }));
 let f:Awaited<ReturnType<typeof expenseFixture>>;
-type Bws={drafts:BrandDraft[];versions:BrandPublished[];locks:BrandCategoryLock[];history:BrandIdentityEvent[];active:(BrandPublished&{active_version:number;identity:BrandIdentity})|null;initial:BrandIdentity;media:{id:string;name:string}[];actorId:string;canManage:boolean;canLock:boolean};
+type Bws={drafts:BrandDraft[];versions:BrandPublished[];locks:BrandCategoryLock[];history:BrandIdentityEvent[];active:ActiveBrandIdentity|null;initial:BrandIdentity;media:{id:string;name:string}[];actorId:string;canManage:boolean;canLock:boolean};
 const bws=async(actor:WorkContext):Promise<Bws>=>{const data=await nativeBrandIdentityWorkspace(actor,actor.holdingSlug);if(!data)throw new Error("native unavailable");return data as unknown as Bws;};
 // Native Brand storefront projection stub. The Brand owner now serves this read
 // through its native port; this test-local oracle reads the seeded fixture rows
@@ -132,10 +137,9 @@ it("saves and previews a versioned draft without changing the published identity
 it("locks approved categories against draft saves and publication until an owner explicitly unlocks them",async()=>{
  const draft=await seedDraft({shortName:"Engineering demo"});await seedPublished(draft,{revision:1,publishedVersion:1});
  await seedLock("visual",true,{version:1});let data=await bws(f.owner);expect(data.locks[0]).toMatchObject({category:"visual",locked:true,version:1});
- const altered={...identity(),visual:{accentColor:"#778899",logoPublicationId:null}};
- let lockedError:unknown;try{assertBrandCategoryLocks(data.locks,altered);}catch(error){lockedError=error;}
- expect(lockedError).toMatchObject({status:409,code:"BRAND_CATEGORY_LOCKED"});
- expect(()=>assertBrandCategoryLocks(data.locks,identity())).not.toThrow();
+ // Category-lock rejection is owned by native domain/policy.rs
+ // (assert_brand_category_locks), asserted in rust-brand-identity-policy.test.rs;
+ // the TS policy module is retired, so this suite pins only the lock rows.
  expect(data.canLock).toBe(true);expect((await bws(f.head)).canLock).toBe(false);
  await seedLock("visual",false,{version:2});data=await bws(f.owner);expect(data.locks[0]).toMatchObject({category:"visual",locked:false,version:2});
  const permitted=await seedDraft({shortName:"New short name only",basedRevision:1}),second=await seedPublished(permitted,{revision:2,publishedVersion:2});

@@ -197,6 +197,10 @@ describe('native Assets read-plan transport', () => {
       'asset-record-source-read', 'maintenance-work-record-source-read', 'maintenance-plan-record-source-read',
       'asset-owner-source', 'asset-owner-file-source', 'asset-file-authority-guard',
       'asset-owner-source-guard', 'asset-owner-file-source-guard', 'asset-lock-assignment',
+      'maintenance-work-owner-source', 'maintenance-work-owner-file-source',
+      'maintenance-plan-owner-source', 'maintenance-plan-owner-file-source',
+      'maintenance-work-owner-source-guard', 'maintenance-work-owner-file-source-guard',
+      'maintenance-plan-owner-source-guard', 'maintenance-plan-owner-file-source-guard',
       'asset-lock-attachment-read', 'asset-lock-package-obligation', 'asset-lock-purchase',
       'asset-lock-finance-asset',
     ]) expect(rust).toContain(`"${kind}"`);
@@ -360,5 +364,59 @@ describe('Assets read-tail r16 native retirement',()=>{
     for(const kind of ['asset-record-source-read','maintenance-work-record-source-read','maintenance-plan-record-source-read'])expect(rust).toContain(`"${kind}"`);
     expect(rust).toContain('"SELECT 1 FROM "');
     expect(rust).toContain('" asset_record_source WHERE id=? AND asset_record_source.company_id=?');
+  });
+});
+
+describe('Assets read-tail r18 Work/Plan purchase owner source',()=>{
+  const key='ERPX_NATIVE_ASSETS_READ_CONFIG';
+  it('retires the Work/Plan TS image and guard execution sites',()=>{
+    const text=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/adapters/purchases.ts'),'utf8');
+    expect(text).not.toContain('maintenancePurchaseSourceQuery');
+    expect(text).not.toContain('sourceQuery(');
+    expect(text).not.toContain('database.prepare(');
+    expect(text).not.toContain('assertion(database');
+    for(const name of ['ASSETS_RD_WORK_OWNER_SOURCE','ASSETS_RD_WORK_OWNER_FILE_SOURCE','ASSETS_RD_PLAN_OWNER_SOURCE','ASSETS_RD_PLAN_OWNER_FILE_SOURCE','ASSETS_GD_WORK_OWNER_SOURCE','ASSETS_GD_WORK_OWNER_FILE_SOURCE','ASSETS_GD_PLAN_OWNER_SOURCE','ASSETS_GD_PLAN_OWNER_FILE_SOURCE'])expect(text).toContain(name);
+    expect(text).toContain('nativeAssetsGuard(ownerGuardKind(target,file)');
+    expect(text).toContain('maintenancePurchaseSourceReadLocks(database)');
+  });
+
+  it('routes Work/Plan owner images through native kinds with unchanged scope',async()=>{
+    const original=process.env[key];
+    process.env[key]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:44991',timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme'}]});
+    const bodies:{kind:string;scope:Record<string,unknown>}[]=[];
+    const urls:string[]=[];
+    vi.stubGlobal('fetch',vi.fn(async(u:unknown,i:RequestInit)=>{
+      urls.push(String(u));
+      const body=JSON.parse(String(i.body)) as {kind:string;scope:Record<string,unknown>};
+      bodies.push(body);
+      return ok({data:{kind:body.kind,caller:'assets.test',statement:{sql:'SELECT to_jsonb(r)::text image FROM t r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)',values:['t','company','branch','branch','department','department']}}});
+    }));
+    const prepares:string[]=[],binds:unknown[][]=[];
+    const db={
+      prepare(sql:string){prepares.push(sql);return {bind(...values:unknown[]){binds.push(values);return {sql,values};}};},
+      batch:async()=>[{results:[{image:'owner-image'}],success:true,meta:{changes:0,duration:0}}],
+    } as never;
+    try{
+      const {assetOwnerSourceImage}=await import('../../../modules/assets/server/src/adapters/purchases');
+      const actor={companyId:'company',branchId:'branch',departmentId:'department'} as never;
+      const cases:[{kind:'work'|'plan';id:string},boolean,string][]=[
+        [{kind:'work',id:'work-1'},false,'maintenance-work-owner-source'],
+        [{kind:'work',id:'work-1'},true,'maintenance-work-owner-file-source'],
+        [{kind:'plan',id:'plan-1'},false,'maintenance-plan-owner-source'],
+        [{kind:'plan',id:'plan-1'},true,'maintenance-plan-owner-file-source'],
+      ];
+      for(const [target,file,kind] of cases){
+        expect(await assetOwnerSourceImage(db,actor,target,file)).toBe('owner-image');
+        const seen=bodies[bodies.length-1]!;
+        expect(seen.kind).toBe(kind);
+        expect(seen.scope).toEqual({targetId:target.id,companyId:'company',branchId:'branch',departmentId:'department'});
+      }
+      expect(urls.every(url=>url.endsWith('/assets/read-plan'))).toBe(true);
+      expect(prepares.length).toBeGreaterThan(0);
+    }finally{
+      if(original===undefined)delete process.env[key];
+      else process.env[key]=original;
+      vi.unstubAllGlobals();
+    }
   });
 });

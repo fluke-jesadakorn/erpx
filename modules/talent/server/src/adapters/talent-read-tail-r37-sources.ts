@@ -1,7 +1,7 @@
 import "server-only";
 
 /** Rank 2 universal projection head shared by the Talent r25 source-image,
- *  r32 source-row, scope actor, r26 evidence-page, executive metric and
+ *  scope actor, r26 evidence-page, executive metric and
  *  r23 scoped-materialized projection helpers (G4 read-tail r37). Callers pass
  *  their entire closed projection and keep their own source, predicate,
  *  prepared statement and binds, so every rendered statement stays

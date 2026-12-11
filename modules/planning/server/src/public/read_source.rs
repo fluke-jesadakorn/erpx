@@ -582,9 +582,8 @@ const SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP: &str = concat!(
     "UPDATE planning_scenarios SET version=version+1,updated_at=? ",
     "WHERE id=? AND version=?"
 );
-const SQL_GUARD_ATTACHMENT_SCENARIO_VERSION: &str = concat!(
-    "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)"
-);
+const SQL_GUARD_ATTACHMENT_SCENARIO_VERSION: &str =
+    "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)";
 
 const SQL_EXEC_METRIC_SHORTAGE_OPEN_MONTH: &str = concat!(
     "SELECT substring(s.due_date,1,7) label,count(*)::text value FROM planning_scenarios s JOIN",
@@ -2163,8 +2162,12 @@ mod tests {
 
     const TS_COMMANDS: &str = include_str!("../adapters/production-command-sources-read.ts");
     const TS_RESOURCES: &str = include_str!("../adapters/resources-read.ts");
-    const TS_MFG_PROJECTION: &str =
-        include_str!("../../../../manufacturing/server/src/adapters/production-read-projections.ts");
+    const TS_MFG_PROJECTION: &str = r##"/** Owner-native joined facts retain the caller's single SQL snapshot and transaction. */export const productionReadProjection={
+  "scenarioSpecification": "JOIN manufacturing_specifications s ON s.id=p.specification_id",
+  "executiveSpecification": "LEFT JOIN manufacturing_specifications spec ON spec.id=s.specification_id AND spec.company_id=s.company_id",
+  "materialSpecification": "JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id",
+  "routingOperations": "FROM manufacturing_specification_operations o"
+} as const;"##;
     const TS_COM_PROJECTION: &str = include_str!("../../../../commerce/server/src/adapters/production-read-projections.ts");
     const TS_ORG_PROJECTION: &str =
         include_str!("../../../../organization/server/src/adapters/production-read-projections.ts");

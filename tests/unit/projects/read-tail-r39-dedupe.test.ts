@@ -54,7 +54,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     expect(helper).toContain("type ScopeBindKind = 'company' | 'id-company' | 'company-branch-department' | 'viewer-clock'");
     expect(helper).toContain('export const scopeBindProjection = (kind: ScopeBindKind, alias = \'\') =>');
     expect(helper).not.toContain('export const scopeBindProjection = (kind: string, columns: string');
-    expect(helper.match(/SELECT /g)).toHaveLength(2); // one per closed helper
+    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0); // frozen heads live in the Rust-owned canonical contract
   });
 
   test('S1 call sites delegate and keep the original rendered SQL', () => {
@@ -81,7 +81,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     expect(evp).toContain('AS MATERIALIZED ${scopeBindProjection(\'viewer-clock\')}');
     expect(evp).not.toContain('AS MATERIALIZED (SELECT ?::text user_id');
     expect(evp).not.toContain('packageClockSql'); // now owned by the closed helper
-    expect((evp.match(/SELECT /g) ?? [])).toHaveLength(2); // r46 moved the source-identity UNION into the native contract
+    expect((evp.match(/SELECT /g) ?? [])).toHaveLength(0); // source-identity UNION and visibility predicates live in native contracts
   });
 
   test('S2 closed point-read tail reproduces all three former statements byte for byte', () => {
@@ -128,8 +128,9 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     const ep = src('evaluation-source-policy.ts'), pe = src('product-entry.ts'), st = src('scheduled-tasks.ts'), native = src('native_read_sql.rs');
     // Exact anchors and their incommensurate structures:
     // evaluation-source-policy.ts:22 EXISTS(SELECT 1 ... viewer column refs + native.company_id
-    expect(ep).toContain('EXISTS(SELECT 1 FROM assignments g WHERE g.id=${viewer}.assignment_id');
-    expect(ep).toContain('g.company_id=native.company_id');
+    expect(ep).toContain('heads.evaluationCurrent');
+    expect(ep).toContain('heads.evaluationVisibleHead');
+    expect(src('canonical-read-heads.json')).toContain('g.company_id=native.company_id');
     // product-entry.ts: native task product-entry read, 9 binds in scope order
     expect(pe).toContain('PROJECTS_RD_TASK_PRODUCT_ENTRY');
     expect(pe).toContain('[scope.assignmentId,scope.userId,scope.role,scope.companyId,scope.assignmentVersion,scope.branchId,scope.departmentId,target.id,scope.companyId]');
@@ -203,7 +204,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     // r38 left 81. r39 folds four scope bind heads into one closed helper (-3)
     // and three aliased point-read tails into one closed helper (-2): 81-5 = 76.
     // The assignment-viewer authority tail (S3) is not a byte-identical family.
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(81);
   });
 });

@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 
 import { nativeTalentReadFirst } from '../../../modules/talent/server/src/adapters/native-talent-read';
 
@@ -81,17 +83,15 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
     process.env.ERPX_NATIVE_TALENT_READ_CONFIG = config();
     const calls: { kind: string; values: unknown[] }[] = [];
     const prepared: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: unknown, init: { body?: string }) => {
-        const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-        calls.push(body);
-        return new Response(JSON.stringify({ data: { statements: [{ sql: SQL, values: body.values }] } }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }),
-    );
+    nativeRequest.mockReset();
+    nativeRequest.mockImplementation(async (_url: unknown, init: { body?: string }) => {
+      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
+      calls.push(body);
+      return new Response(JSON.stringify({ data: { statements: [{ sql: SQL, values: body.values }] } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
     try {
       const values = [
         'company',
@@ -116,7 +116,6 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
       expect(calls).toEqual([{ kind: KIND, values }]);
       expect(prepared).toEqual([SQL]);
     } finally {
-      vi.unstubAllGlobals();
       if (previous === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
       else process.env.ERPX_NATIVE_TALENT_READ_CONFIG = previous;
     }
@@ -136,7 +135,7 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(5);
+      expect(count).toBe(3);
       expect(count).toBeLessThan(10);
     }
   });

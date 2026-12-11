@@ -70,7 +70,7 @@ describe('Projects read-tail r30 visible project rows retired to native Rust', (
     walk(srcRoot);
     expect(total).toBeLessThan(88);
     // r30 visible-row head retired to native Rust (-1): 67 -> 66.
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
   });
 });
 

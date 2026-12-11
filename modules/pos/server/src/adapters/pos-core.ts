@@ -1,10 +1,10 @@
 import { nativePosOne, nativePosRun } from './native-owner-write';
-import { nativePosAuditChargeToRoomStatement, nativePosAuditKitchenStartStatement } from './native-pos-audit-reads';
-import { nativePosKeyedPendingReversalStatement, nativePosKeyedPreparedDayCloseStatement, nativePosKeyedReceiptByIdStatement, nativePosKeyedReversalBySaleStatement, nativePosKeyedSettingsStatement, nativePosOpenShiftByIdStatement, nativePosOpenShiftByRegisterStatement, nativePosPaymentByIdPlainStatement, nativePosPaymentByIdStatement, nativePosPostingJournalStatement, nativePosRegisterByIdStatement, nativePosRegisterByNameStatement, nativePosRegisterCatalogStatement, nativePosRegistersByKindStatement, nativePosRestaurantRegisterPropertyStatement, nativePosSaleByIdStatement, nativePosTableByNameStatement } from './native-pos-core-statement';
+import { nativePosAuditChargeToRoomStatement } from './native-pos-audit-reads';
+import { nativePosKeyedPendingReversalStatement, nativePosKeyedPreparedDayCloseStatement, nativePosKeyedReceiptByIdStatement, nativePosKeyedReversalBySaleStatement, nativePosKeyedSettingsStatement, nativePosOpenShiftByIdStatement, nativePosOpenShiftByRegisterStatement, nativePosPaymentByIdPlainStatement, nativePosPaymentByIdStatement, nativePosPostingJournalStatement, nativePosRegisterByIdStatement, nativePosRegisterByNameStatement, nativePosRegisterCatalogStatement, nativePosRegistersByKindStatement, nativePosRestaurantRegisterPropertyStatement, nativePosSaleByIdStatement } from './native-pos-core-statement';
 import { nativePosFulfilledLinesStatement, nativePosFirstPaymentIdStatement, nativePosLinesBySaleStatement, nativePosLinesTotalStatement, nativePosOpenPaymentIdStatement, nativePosPaymentIdBySaleStatement, nativePosPendingPaymentIdStatement, nativePosRefundablePaymentsStatement, nativePosSucceededPaymentTotalStatement } from './native-pos-sale-child';
 import { nativePosSettlementByJournalStatement } from './native-pos-stripe-reads';
-import { nativePosChildTailCompletedLineStatement, nativePosChildTailCreatedByStatement, nativePosChildTailLinesSumStatement, nativePosChildTailRefundPaymentStatement } from './native-pos-child-tail';
-import { nativePosFulfillmentPropertyStatement, nativePosRegisterPropertyStatement } from './native-pos-hotel-reads';
+import { nativePosChildTailLinesSumStatement, nativePosChildTailRefundPaymentStatement } from './native-pos-child-tail';
+import { nativePosRegisterPropertyStatement } from './native-pos-hotel-reads';
 import { posGuestAccountInterface } from "@erpx/pms-server/public/pos-guest-account-interface";
 import { hospitalityOwnerProjectionSources as pmsProjectionSources } from "@erpx/pms-server/public/hospitality-owner-projection-sources";
 import 'server-only';
@@ -49,10 +49,6 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         assertHotelDay: async (company,registerId,date) => {
             const register=await nativePosRegisterPropertyStatement(db,company,registerId);
             if(register) await posGuestAccountInterface(db).assertDay(company,register.property_id,register.branch_id,date);
-        },
-        assertFulfillmentHotelDay: async (company,fulfillmentId,date) => {
-            const rows=await nativePosFulfillmentPropertyStatement(db,company,fulfillmentId);
-            for(const row of rows) await posGuestAccountInterface(db).assertDay(company,row.property_id,row.branch_id,date);
         },
         reversalRequest: id => one(db, 'SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE', id),
         pendingReversal: saleId => nativePosKeyedPendingReversalStatement(db, saleId),
@@ -267,13 +263,6 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
             mode: "retail" | "restaurant";
             active: boolean;
         }) => nativePosRun(db, facts.company, 'core_writeposregisters3_251', [facts.rid, facts.company, facts.branch_id, facts.warehouseId, facts.name, facts.mode, facts.active]),
-        readPosRegisters4: (facts: {
-            registerId: string;
-        }) => one(db, posRegisterByIdLockSql(), facts.registerId),
-        readPosTables1: (facts: {
-            registerId: string;
-            name: string;
-        }) => nativePosTableByNameStatement(db, facts),
         readPosCatalog1: (facts: {
             productId: string;
             company: string;
@@ -405,26 +394,6 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
             fact0: number;
             id: string | number | boolean | null;
         }) => nativePosRun(db, '', 'core_writepossales7_389', [facts.fact0, facts.id]),
-        writePosReservations4: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosRun(db, '', 'core_writeposreservations4_392', [facts.id]),
-        readPosFulfillments5: (facts: {
-            id: string;
-        }) => one(db, posFulfillmentByIdLockSql(), facts.id),
-        readPosLines11: (facts: {
-            id: string | number | boolean | null;
-            user: string;
-        }) => nativePosChildTailCreatedByStatement(db, facts),
-        readPosAudit2: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosAuditKitchenStartStatement(db, facts),
-        readPosLines12: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosChildTailCompletedLineStatement(db, facts.id),
-        writePosFulfillments10: (facts: {
-            state: string;
-            id: string | number | boolean | null;
-        }) => nativePosRun(db, '', 'core_writeposfulfillments10_409', [facts.state, facts.id]),
         readFinanceBankTransactions1: facts => posCoreFinanceFacts(db).readFinanceBankTransactions1(facts),
         readPosPayments13: (facts: {
             id: string;

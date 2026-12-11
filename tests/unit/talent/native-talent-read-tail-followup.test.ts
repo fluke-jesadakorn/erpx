@@ -118,7 +118,7 @@ describe('Talent read-tail follow-up native guard variants', () => {
     expect(purchases).toContain('"talent_rd_owner_source_locks"');
     expect(purchases).not.toContain('database.prepare("LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE")');
     expect(purchases).toContain('nativeTalentStatement(database,"talent_rd_owner_source_locks",[])');
-    expect(purchases).toMatch(/export function hireHandoffPayGroupSourceLocks\(database:SqlDatabase\)\{return talentOwnerSourceTableLocks\(database,true\);\}/);
+    expect(purchases).toMatch(/export function hireHandoffPayGroupSourceLocks\(database:SqlDatabase\)\{return \[nativeTalentStatement\(database,"talent_rd_owner_source_locks",\[\]\),\.\.\.talentHirePeopleSourceReadLocks\(database\)\];\}/);
     expect(purchases).not.toMatch(/export async function hireHandoffPayGroupSourceLocks/);
     expect(registry).toContain('pub const RD_OWNER_SOURCE_LOCKS: &str = "talent_rd_owner_source_locks"');
     expect(registry).toContain('"LOCK TABLE talent_requisitions,talent_candidates,talent_applications,talent_proposals,talent_offers,talent_hire_handoffs,talent_hire_consumption_receipts IN SHARE ROW EXCLUSIVE MODE"');

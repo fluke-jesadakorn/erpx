@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -10,7 +11,8 @@ const original = {
 
 describe('work_projection read-tail r17 dedupe', () => {
   it('retires the receipt point-read builder in favour of the native plan', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const receiptByIdSql =');
     const source = await readFile(src('page-layouts.ts'), 'utf8');
     expect(source).not.toContain('FROM page_layout_receipts WHERE id=?');

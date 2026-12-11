@@ -96,6 +96,22 @@ impl LocalFieldQuarantineWriter {
                 IoFailure::Owner(e) => e,
             })
     }
+    /// Public byte-destruction entry for composition bridges: locks the
+    /// object, inspects its one provable identity, then deletes exactly that
+    /// identity under the same lock. A missing object succeeds (replay-safe,
+    /// matching TS `destroyPreserved` force semantics); ambiguous on-disk
+    /// state fails closed inside `inspect_cleanup_state`. The empty lock
+    /// directory remains, as it does after operational cleanup. Callers must
+    /// assert destruction authority before invoking this byte primitive.
+    pub async fn destroy_preserved(&self, key: &str) -> Result<(), BusinessError> {
+        let object_lock = self.lock_object(key).await?;
+        let (object_lock, current) = self
+            .inspect_locked(key.to_owned(), object_lock, None)
+            .await?;
+        self.delete_locked(key.to_owned(), current, object_lock)
+            .await?;
+        Ok(())
+    }
     pub(crate) async fn delete_locked(
         &self,
         key: String,
@@ -654,4 +670,22 @@ fn failure() -> BusinessError {
         "ATTACHMENT_PRIVATE_STORAGE",
         "The owned private file storage is unavailable.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[tokio::test]
+    async fn destroy_preserved_missing_key_is_replay_safe() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let writer = LocalFieldQuarantineWriter::open(root.path(), 1).unwrap();
+        writer.destroy_preserved("field/missing.pdf").await.unwrap();
+        writer.destroy_preserved("field/missing.pdf").await.unwrap();
+        assert!(
+            writer.destroy_preserved("../escape").await.is_err()
+        );
+    }
 }

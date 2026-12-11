@@ -1,6 +1,5 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import {
   executeNativeAll,
   executeNativeFirst,
@@ -162,18 +161,4 @@ export async function nativeWorkLock(
   return [nativeStatement(db, await plan(kind, values, companyId))];
 }
 
-/** Plan one fixed caller-unit guard and record it through the Workflow
- * assertion writer so it executes on the caller's own transaction. */
-export async function nativeWorkGuard(
-  kind: string,
-  key: string,
-  step: string,
-  values: readonly unknown[],
-  db: SqlDatabase,
-  companyId?: string,
-): Promise<SqlResult<Record<string, unknown>>> {
-  const planned = await plan(kind, values, companyId);
-  return assertionPlan(db, key, step, planned)
-    .withContext({ db, companyId, key, now: Date.now() })
-    .run();
-}
+/* Caller-unit guards execute in the native registry plans; no TypeScript guard executor remains (it had no consumer). */

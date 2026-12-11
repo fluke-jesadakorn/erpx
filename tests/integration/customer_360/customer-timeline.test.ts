@@ -6,7 +6,7 @@ import {createCRMLead,getCRMLead} from "@erpx/crm-server/public/crm";
 import {changeCRMIdentity} from "@erpx/crm-server/public/crm-identities";
 import {seedCustomerNote,seedCustomerNoteChange} from "../../support/helpers/customer-note-seed";
 import {seedCrmQualifiedLead} from "../../support/helpers/crm-qualify-seed";
-import {customerDirectory,customerTimeline,customerTimelineEvents} from "@erpx/customer-360-server/public/customer-timeline";
+import {customerDirectory,customerTimeline} from "@erpx/customer-360-server/public/customer-timeline";
 import {withNativeFieldFixture} from '../../support/files/field-files-native-parity';
 import {seedExpenseCompany} from '../../../fixtures/expenses/company';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/adapters/runtime/postgres';
@@ -119,8 +119,8 @@ it('applies requester Legal visibility to the shared Customer 360 event projecti
   await db.prepare("INSERT INTO legal_events(id,item_id,action,actor_id,note,version,created_at) VALUES(?,?,'created',?,'Fixture event',1,?)").bind(key(),id,creator,Date.now()).run();
  }
  await db.prepare("INSERT INTO legal_members VALUES(?,?,'read')").bind(ownId,requester.userId).run();
- const projection=await customerTimelineEvents(requester,db);
- expect((await db.prepare(`${projection.sql} WHERE e.source_type='legal'`).bind(...projection.values).all<{source_id:string}>()).results.map(r=>r.source_id)).toEqual([ownId]);
+ const legalIds=async()=>(await customerTimeline(requester,customer)).items.filter(item=>item.source_type==='legal').map(item=>item.source_id);
+ expect(await legalIds()).toEqual([ownId]);
  await db.prepare('DELETE FROM legal_members WHERE item_id=? AND user_id=?').bind(ownId,requester.userId).run();
- expect((await db.prepare(`${projection.sql} WHERE e.source_type='legal'`).bind(...projection.values).all()).results).toEqual([]);
+ expect(await legalIds()).toEqual([]);
 });

@@ -55,3 +55,4 @@ pub mod native_lane_35;
 pub mod record_social;
 
 pub mod assistant_quota_sql;
+pub mod talent_record_scope;

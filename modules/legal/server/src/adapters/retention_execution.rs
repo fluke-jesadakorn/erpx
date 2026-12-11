@@ -321,6 +321,16 @@ async fn require_review(pool: &DatabasePool, company: &str, destruction: &str) {
 /// with the same-unit authority witness and independent reviewer revalidated in
 /// both. The journal commits before physical deletion; a failure after the
 /// journal leaves the durable executing row for the existing retry path.
+///
+/// Recovery mirrors the retired TS driver: a row already left in `executing`
+/// by a committed journal (or a crash after byte deletion) reports
+/// `NoChange` from the journal phase and must proceed to execution, not stop
+/// as blocked. Only a row that is not `approved` and not `executing` reports
+/// `NoCandidate`. Every phase failure — including same-unit authority reads
+/// and commits, which return before the journal match — persists the durable
+/// review state (`failed` before any journal, frozen `executing` after) via
+/// `require_review`, exactly as the TS catch-around-both-phases did; without
+/// it a stale/missing queued authority would spin in `approved` forever.
 pub async fn execute_with_sources<B: PgLegalDestructionBridge>(
     pool: &DatabasePool,
     mut bridge: B,
@@ -329,30 +339,61 @@ pub async fn execute_with_sources<B: PgLegalDestructionBridge>(
     now: i64,
     identifiers: &mut impl IdentifierSource,
 ) -> Result<LegalDestructionExecution, Error> {
-    let mut journal_connection = pool.raw().acquire().await?;
-    let mut journal_tx = journal_connection
-        .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
-        .await?;
-    let unit = LegalRetentionUnit::read(&mut journal_tx, company, destruction).await?;
-    unit.require_current(&mut journal_tx).await?;
-    let event = identifiers.next();
-    let journal = journal_legal_destruction(
-        &mut journal_tx,
-        &mut bridge,
-        company,
-        destruction,
-        event.as_str(),
-        now,
-    )
-    .await;
-    let journaled = match journal {
-        Ok(LegalDestructionJournal::Started) => {
-            journal_tx.commit().await?;
-            true
+    let mut journal_connection = match pool.raw().acquire().await {
+        Ok(connection) => connection,
+        Err(error) => {
+            require_review(pool, company, destruction).await;
+            return Err(error.into());
         }
-        Ok(LegalDestructionJournal::Blocked | LegalDestructionJournal::NoChange) => {
-            journal_tx.commit().await?;
+    };
+    let mut journal_tx = match journal_connection
+        .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+        .await
+    {
+        Ok(transaction) => transaction,
+        Err(error) => {
+            require_review(pool, company, destruction).await;
+            return Err(error.into());
+        }
+    };
+    let journal = async {
+        let unit = LegalRetentionUnit::read(&mut journal_tx, company, destruction).await?;
+        unit.require_current(&mut journal_tx).await?;
+        let event = identifiers.next();
+        journal_legal_destruction(
+            &mut journal_tx,
+            &mut bridge,
+            company,
+            destruction,
+            event.as_str(),
+            now,
+        )
+        .await
+    }
+    .await;
+    let resumed = match journal {
+        Ok(LegalDestructionJournal::Started) => {
+            if let Err(error) = journal_tx.commit().await {
+                require_review(pool, company, destruction).await;
+                return Err(error.into());
+            }
+            false
+        }
+        Ok(LegalDestructionJournal::Blocked) => {
+            if let Err(error) = journal_tx.commit().await {
+                require_review(pool, company, destruction).await;
+                return Err(error.into());
+            }
             return Ok(LegalDestructionExecution::Blocked);
+        }
+        // Already journaled by an earlier drain: resume in the execution
+        // phase, which revalidates hold/manifest/authority before any byte I/O.
+        Ok(LegalDestructionJournal::NoChange) => {
+            if let Err(error) = journal_tx.commit().await {
+                require_review(pool, company, destruction).await;
+                return Err(error.into());
+            }
+            true
         }
         Err(error) => {
             drop(journal_tx);
@@ -360,14 +401,24 @@ pub async fn execute_with_sources<B: PgLegalDestructionBridge>(
             return Err(error);
         }
     };
-    if !journaled {
-        return Ok(LegalDestructionExecution::NoCandidate);
-    }
 
-    let mut execution_connection = pool.raw().acquire().await?;
-    let mut execution_tx = execution_connection
+    let mut execution_connection = match pool.raw().acquire().await {
+        Ok(connection) => connection,
+        Err(error) => {
+            require_review(pool, company, destruction).await;
+            return Err(error.into());
+        }
+    };
+    let mut execution_tx = match execution_connection
         .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
-        .await?;
+        .await
+    {
+        Ok(transaction) => transaction,
+        Err(error) => {
+            require_review(pool, company, destruction).await;
+            return Err(error.into());
+        }
+    };
     let executed = async {
         let mut unit = LegalRetentionUnit::read(&mut execution_tx, company, destruction).await?;
         unit.authorize_deletion(&mut execution_tx).await?;
@@ -385,12 +436,24 @@ pub async fn execute_with_sources<B: PgLegalDestructionBridge>(
     .await;
     match executed {
         Ok(true) => {
-            execution_tx.commit().await?;
+            if let Err(error) = execution_tx.commit().await {
+                require_review(pool, company, destruction).await;
+                return Err(error.into());
+            }
             Ok(LegalDestructionExecution::Completed)
         }
         Ok(false) => {
-            execution_tx.commit().await?;
-            Ok(LegalDestructionExecution::Journaled)
+            if let Err(error) = execution_tx.commit().await {
+                require_review(pool, company, destruction).await;
+                return Err(error.into());
+            }
+            // A just-started journal always finds its executing row; only a
+            // resumed drain on a row that left `executing` has nothing to do.
+            Ok(if resumed {
+                LegalDestructionExecution::NoCandidate
+            } else {
+                LegalDestructionExecution::Journaled
+            })
         }
         Err(error) => {
             drop(execution_tx);

@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 const util = new URL('../../../modules/talent/server/src/adapters/talent-read-tail-r27-sources.ts', import.meta.url);
+const obligations = new URL('../../../modules/talent/server/src/adapters/package-obligations.ts', import.meta.url);
 const sensitive = new URL('../../../modules/talent/server/src/adapters/attachments-sensitive-facts.ts', import.meta.url);
 const registry = new URL('../../../modules/talent/server/src/adapters/native_talent_read_sql.rs', import.meta.url);
 const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
@@ -36,16 +38,21 @@ describe('talent read-tail r27 version-guard family dedupe', () => {
     expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK TABLE|pg_advisory/i);
   });
 
-  it('retains only the shared EXISTS prefix for the r43 witness head', async () => {
-    const text = await readFile(util, 'utf8');
-    expect(text.split('export const existsGuardPrefix =').length - 1).toBe(1);
-    expect(text.split('existsVersionRow').length - 1).toBe(0);
+  it('deletes the shared EXISTS prefix head; the native facts plan carries the copy', async () => {
+    expect(existsSync(util)).toBe(false);
+    const [text, native] = await Promise.all([readFile(obligations, 'utf8'), readFile(registry, 'utf8')]);
+    expect(text).not.toContain('existsGuardPrefix');
+    expect(text).not.toContain('existsRow');
+    expect(text).not.toContain('talentPackageSettlementSources');
+    expect(text).not.toContain('existsVersionRow');
+    expect(native).toContain('pub const RD_PACKAGE_OBLIGATION_FACTS: &str = "talent_rd_package_obligation_facts"');
+    expect(native).toContain("branch.id=r.branch_id AND branch.company_id=r.company_id AND branch.kind IN ('branch','headquarters')");
   });
 
   it('lowers the talent owner SELECT KPI strictly below BEFORE=47 to 5', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(40);
   });
 });

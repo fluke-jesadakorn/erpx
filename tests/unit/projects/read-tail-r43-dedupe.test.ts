@@ -29,7 +29,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     // The head is bind-free: bind order/count of both callers is unchanged.
     expect(projectDependencyRowsHead.match(/\?/g)).toBeNull();
     const helper = src('read-tail-r43.ts');
-    expect(helper.match(/SELECT /g)).toHaveLength(1);
+    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(helper.match(/export const projectDependencyRowsHead/g)).toHaveLength(1);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
@@ -105,7 +105,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     // (one per executive witness) now share one closed, bind-free head:
     // 72-2+1 = 71. The witness tails, locks, native SQL and cross-owner
     // projections keep their own literals and are not folded.
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(72);
   });
 });

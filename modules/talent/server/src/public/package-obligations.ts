@@ -1,1 +1,1 @@
-export {talentPackageObligations,lockTalentPackageObligationSources,assertTalentPackageObligationSources,talentPackageSettlementSources} from "@erpx/talent-server/adapters/package-obligations";
+export {talentPackageObligations,lockTalentPackageObligationSources,assertTalentPackageObligationSources} from "@erpx/talent-server/adapters/package-obligations";

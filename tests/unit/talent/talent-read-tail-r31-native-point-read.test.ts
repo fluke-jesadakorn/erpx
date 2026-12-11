@@ -1,6 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
+const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 import { nativeTalentReadFirst } from '../../../modules/talent/server/src/adapters/native-talent-read';
 
 const kind = 'talent_rd_workspace_record_source';
@@ -32,9 +34,12 @@ describe('talent read-tail r31 owner-local point read native port', () => {
     const text = await readFile(new URL('../../../modules/talent/server/src/adapters/record-purchases.ts', import.meta.url), 'utf8');
     expect(text).not.toContain('SELECT capability,company_id FROM (${sources})');
     expect(text).toContain("nativeTalentReadFirst<{capability:string;company_id:string}>('talent_rd_workspace_record_source',[id],database)");
-    // The r22 sources family, locks and cross-owner predicates stay untouched.
-    expect(text).toContain('import {talentSourceRows}');
-    expect(text).toContain('${talentSourceRows(');
+    // The r32 helper is retired; the sources rows inline the r37 head and
+    // locks/cross-owner predicates stay untouched.
+    expect(text).not.toContain('talentSourceRows');
+    expect(text).toContain("import {selectProjection} from './talent-read-tail-r37-sources';");
+    expect(text).toContain('${selectProjection(');
+    expect(text.split('${selectProjection(').length - 1).toBe(5);
     expect(text).toContain('const sources=');
     expect(text).toContain("'talent_rd_workspace_record_read'");
     expect(text).toContain("'talent_rd_workspace_record_read_unpermitted'");
@@ -47,18 +52,25 @@ describe('talent read-tail r31 owner-local point read native port', () => {
     let count = 0;
     const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(40);
   });
 
   it('sends only the kind and positional values to the mounted command-plan route', async () => {
     const previous = process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
     process.env.ERPX_NATIVE_TALENT_READ_CONFIG = config;
-    const fetchMock = vi.fn(async (_url: unknown, init: { body?: string }) => {
+    nativeRequest.mockReset();
+    nativeRequest.mockImplementation(async (_url: unknown, init: { body?: string; headers?: Record<string, string> }) => {
       expect(JSON.parse(String(init.body))).toEqual({ kind, values: ['source-1'] });
+      // plan() must send the exact Holding Host via nativeRequest (fetch forbids it).
+      expect(init.headers).toMatchObject({
+        host: 'acme.example.com', origin: 'https://acme.example.com',
+        'content-type': 'application/json', accept: 'application/json',
+        'cache-control': 'no-cache', 'idempotency-key': expect.any(String),
+        'x-erpx-context-company': 'h001',
+      });
       return ok({ data: { statements: [{ sql, values: ['source-1'] }] } });
     });
-    vi.stubGlobal('fetch', fetchMock);
     const seen: string[] = [];
     const db = {
       prepare(statement: string) {
@@ -72,10 +84,10 @@ describe('talent read-tail r31 owner-local point read native port', () => {
     try {
       await expect(nativeTalentReadFirst(kind, ['source-1'], db)).resolves.toEqual({ capability: 'recruit.offers', company_id: 'company' });
       expect(seen).toEqual([sql]);
-      expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/holdings/acme/talent/command-plan');
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String(nativeRequest.mock.calls[0]![0])).toContain('/api/v1/holdings/acme/talent/command-plan');
+      expect(nativeRequest).toHaveBeenCalledTimes(1);
+      expect(nativeRequest.mock.calls[0]![2]).toBe(1000);
     } finally {
-      vi.unstubAllGlobals();
       if (previous === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
       else process.env.ERPX_NATIVE_TALENT_READ_CONFIG = previous;
     }

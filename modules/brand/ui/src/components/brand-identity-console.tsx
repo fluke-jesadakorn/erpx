@@ -9,9 +9,10 @@ import { useRouter } from "@erpx/platform-shared-ui/lib/destination-router";
 import {Button,Field,Select,TextArea,TextInput} from "@erpx/platform-ui/components/foundation";
 import {TimeText} from "@erpx/people-payroll-ui/components/time/time-preference-context";
 import {workFetch} from "@erpx/work-projection-ui/lib/work-fetch";
-import type {BrandIdentity,brandIdentityWorkspace} from "@erpx/brand-server/public/brand-identity";
+import type {BrandIdentity} from "@erpx/brand-server/public/brand-identity";
+import type {NativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
 import { FormLayout, Card } from "@erpx/platform-ui/components/foundation";
-type Data=Awaited<ReturnType<typeof brandIdentityWorkspace>>;
+type Data=NativeBrandIdentityWorkspace;
 export function BrandIdentityConsole({base,data,recordOnly=false,section,embedded=false}:{base:string;data:Data;recordOnly?:boolean;section?:"identity"|"history";embedded?:boolean}){
  const router=useRouter(),last=useRef<{body:string;key:string}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  async function send(input:unknown){const body=JSON.stringify(input);if(last.current?.body!==body)last.current={body,key:crypto.randomUUID()};setBusy(true);setError("");try{const response=await workFetch(`/api/v1${base}/brand`,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":last.current.key},body}),json=await response.json();if(!response.ok){if(response.status<500)last.current=null;throw new Error(json.error?.message??"Unable to update Brand identity.");}last.current=null;router.refresh();}catch(e){setError(e instanceof Error?e.message:"Retry this action.");}finally{setBusy(false);}}

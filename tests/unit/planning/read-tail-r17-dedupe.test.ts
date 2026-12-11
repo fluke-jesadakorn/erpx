@@ -92,7 +92,7 @@ describe('Planning read-tail r17 parameterized projection/FROM head', () => {
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
     const read = src('production-command-sources-read.ts');
-    expect(read).toContain('nativeScenarios(');
+    expect(read).toContain('PLANNING_RD_SCENARIOS');
     expect(read).toContain('nativeScenario(');
     expect(read).toContain('nativePlanningGuard(');
     expect(read).not.toContain('LOCK TABLE');

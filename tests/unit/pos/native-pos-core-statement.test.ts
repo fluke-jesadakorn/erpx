@@ -1248,7 +1248,8 @@ describe('native POS keyed register/shift/table reads (core read family)', () =>
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     for (const item of cases) {
       expect(core).not.toContain(item.sql);
-      expect(core).toContain(item.bridge.name);
+      // pos-core readPosTables1 retired as a dead port; table reads remain in pos.ts.
+      if (item.bridge.name !== 'nativePosTableByNameStatement') expect(core).toContain(item.bridge.name);
     }
     // Row locks and PMS fragments this task did not touch stay inline.
     expect(core).toContain('SELECT * FROM pos_registers WHERE id=? FOR UPDATE');

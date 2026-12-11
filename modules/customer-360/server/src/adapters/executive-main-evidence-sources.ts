@@ -30,7 +30,7 @@ export type CustomerActivityTransport = Readonly<{
     ) => Promise<CustomerActivityItem | null>;
 }>;
 
-export type ExecutiveCustomerActivityOptions = Readonly<{
+type ExecutiveCustomerActivityOptions = Readonly<{
     incoming?: Pick<Headers, "get">;
     transport?: CustomerActivityTransport;
 }>;

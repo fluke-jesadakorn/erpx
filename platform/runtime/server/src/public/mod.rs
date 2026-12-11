@@ -25,6 +25,7 @@ pub mod executive_access;
 pub mod executive_connections;
 pub mod executive_evidence;
 pub mod executive_generation;
+pub mod executive_reads;
 
 pub mod native_engineering_roster;
 pub mod native_lane_33;

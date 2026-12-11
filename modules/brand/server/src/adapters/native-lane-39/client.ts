@@ -12,7 +12,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * transport failure, an unmatched work context or a drifted response fails
  * closed.
  */
-export type NativeWorkspaceBrandChoice = Readonly<{
+type NativeWorkspaceBrandChoice = Readonly<{
   scope_kind: "holding" | "branch";
   scope_id: string;
   primary_publication_id: string | null;
@@ -167,13 +167,6 @@ function selectHolding(
   );
   if (!holding) return targetUnavailable();
   return holding;
-}
-
-/** True when the native lane 39 Brand consumer switch is configured. */
-export function nativeLane39BrandConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[LANE39_CONFIG_ENV] !== undefined;
 }
 
 function toChoice(value: unknown): NativeWorkspaceBrandChoice {

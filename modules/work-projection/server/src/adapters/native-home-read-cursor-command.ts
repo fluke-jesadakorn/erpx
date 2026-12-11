@@ -158,10 +158,6 @@ async function boundedJson(response: Response): Promise<unknown> {
   }
 }
 
-export function nativeHomeReadCursorAvailable(): boolean {
-  return process.env.ERPX_NATIVE_WORK_PROJECTION_CONFIG !== undefined;
-}
-
 /** Mark the caller's current workspace read-through via the native axum
  * command. No SQL and no fallback: a missing transport or invalid reply fails
  * closed. */

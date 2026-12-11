@@ -23,7 +23,9 @@ pub mod project_members;
 pub mod project_members_http;
 
 pub mod staff_facts;
+pub mod canonical_read_heads;
 pub mod evaluation_read_sources;
+pub mod project_read_projections;
 pub mod native_guard_sql;
 pub mod native_lock_sql;
 pub mod native_read_sql;

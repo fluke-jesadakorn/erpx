@@ -1,6 +1,7 @@
 //! POS-owned verified Stripe facts and authenticated webhook evidence.
 pub use crate::adapters::stripe::CurrentStripeDispatchSource;
 pub use crate::adapters::stripe::PgStripeWorkRepository;
+pub use crate::adapters::stripe::{PosOAuthState, StripeOAuthExchange};
 pub use crate::adapters::stripe_webhook::{StripeWebhookSecret, verify_stripe_webhook};
 pub use crate::application::stripe::{
     LeasedStripeWork, StripeJobActor, StripeWork, StripeWorkAuthority, StripeWorkPayload,

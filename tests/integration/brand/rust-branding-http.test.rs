@@ -508,9 +508,10 @@ async fn actual_router_forwards_exact_targets_and_maps_business_errors() {
 }
 
 /// The owner-local read-port ingress behind `ERPX_NATIVE_BRAND_READ_CONFIG`:
-/// registered kinds plan on the owner, the retired dormant workspace-choice
-/// planner kind and any SQL-bearing/unknown input fail closed, and the
-/// backend is never consulted. Composition/env cutover remains queued.
+/// registered metric kinds plan on the owner, the retired dormant
+/// workspace-choice planner kind, the lane-39-owned evidence planner kind
+/// and any SQL-bearing/unknown input fail closed, and the backend is never
+/// consulted. Composition/env cutover remains queued.
 #[tokio::test]
 async fn read_port_plans_registered_kinds_and_refuses_dormant_or_sql_input() {
     let router = branding_http_router(vec![target(Arc::new(Noop))]).unwrap();
@@ -541,24 +542,18 @@ async fn read_port_plans_registered_kinds_and_refuses_dormant_or_sql_input() {
         .contains("'Configured profiles' label"));
     assert_eq!(body["data"]["values"], serde_json::json!(["co", "br", "br"]));
 
-    let (status, body, _) = http(
-        addr,
-        post(
-            path,
-            host,
-            origin,
-            None,
-            r#"{"kind":"brand_rd_evidence_search","values":["co","br","br",26]}"#,
-        ),
-    )
-    .await;
-    assert_eq!(status, 200);
-    assert!(body["data"]["sql"]
-        .as_str()
-        .unwrap()
-        .contains("ORDER BY b.display_name,p.scope_id LIMIT ?"));
-
     for (payload, code) in [
+        // Evidence search is owner-executed on lane 39; its planner kind is
+        // an internal parity oracle only and is refused on this wire.
+        (
+            r#"{"kind":"brand_rd_evidence_search","values":["co","br","br",26]}"#,
+            "BRAND_READ_PLAN_INVALID",
+        ),
+        // Non-numeric range binds for the metric updates kinds fail closed.
+        (
+            r#"{"kind":"brand_rd_metric_updates_month","values":["co","br","br",null,2]}"#,
+            "BRAND_READ_PLAN_INVALID",
+        ),
         // Dormant planner kind: workspace choice is owner-executed on lane 39.
         (
             r#"{"kind":"brand_rd_workspace_choice","values":["a","b"]}"#,

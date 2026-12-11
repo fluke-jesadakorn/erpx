@@ -26,7 +26,7 @@ const changeActions = new Set(['approve', 'reject', 'open', 'close', 'cancel']);
 const settleActions = new Set(['reject', 'close', 'cancel']);
 
 /** Retained WorkContext render input; the native owner still re-checks scope. */
-export function nativeTalentPageContext(actor: WorkContext): NativeTalentPageContext {
+function nativeTalentPageContext(actor: WorkContext): NativeTalentPageContext {
   return {
     userId: actor.userId,
     holdingId: actor.holdingId,

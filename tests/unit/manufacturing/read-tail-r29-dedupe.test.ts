@@ -1,64 +1,34 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-import { manufacturingScopedExistsProbe } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r29-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/manufacturing/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
-const PURCHASED = 'EXISTS(SELECT 1 FROM (SUBQ_A) purchased_production WHERE purchased_production.id=o.id)';
-const POSTING = 'EXISTS(SELECT 1 FROM (SUBQ_B) actual WHERE actual.posting_id=posting.id AND actual.company_id=posting.company_id AND actual.id=posting.journal_id)';
-
-/** The cost-evidence and existing-posting readers inlined the same
- * `EXISTS(SELECT 1 FROM (<source rows>) <alias> WHERE <predicate>)` head with
- * only the source rows, alias and predicate varying and no binds of their own.
- * Originals were captured verbatim from HEAD; one parameterized emitter now
- * renders both byte for byte on the caller's own statement. This suite pins
- * that identity, the single definition, the untouched lock/helper set and the
- * lower read KPI. */
+/** The r29 scoped-EXISTS emitter is retired: the cost-evidence reader moved
+ * to the native RD_EXECUTIVE_COST_* plans and the posting witness to the
+ * native lane-28 owner. */
 describe('manufacturing read-tail r29 scoped EXISTS probe family', () => {
-  it('emits both former probes byte-identically through one parameterized emitter', () => {
-    expect(manufacturingScopedExistsProbe('SUBQ_A', 'purchased_production', 'purchased_production.id=o.id')).toBe(PURCHASED);
-    expect(manufacturingScopedExistsProbe('SUBQ_B', 'actual', 'actual.posting_id=posting.id AND actual.company_id=posting.company_id AND actual.id=posting.journal_id')).toBe(POSTING);
-    expect(PURCHASED.startsWith('EXISTS(SELECT 1 FROM (')).toBe(true);
-    expect(POSTING.startsWith('EXISTS(SELECT 1 FROM (')).toBe(true);
-    for (const sql of [PURCHASED, POSTING]) {
-      expect(sql).toContain('EXISTS(SELECT 1 FROM (');
-      expect(sql).toContain(' WHERE ');
-      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    }
+  it('retires the r29 helper to the native executive-cost and lane-28 plans', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r29-sql.ts'))).toBe(false);
+    expect(src('executive-main-evidence-sources.ts').split('manufacturingScopedExistsProbe(').length - 1).toBe(0);
+    expect(src('executive-main-evidence-sources.ts')).toContain('MANUFACTURING_RD_EXECUTIVE_COST_READ');
+    expect(src('existing-posting-sources.ts')).not.toContain('manufacturingScopedExistsProbe(');
+    expect(src('existing-posting-sources.ts')).toContain('nativeManufacturingLane28PostingReferences');
   });
 
-  it('defines one text-only emitter; both former probe callers retired to native plans', () => {
-    const helper = src('manufacturing-read-tail-r29-sql.ts');
-    expect(helper.match(/export const manufacturingScopedExistsProbe =/g) ?? []).toHaveLength(1);
-    expect(helper.match(/SELECT/g) ?? []).toHaveLength(1);
-    expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
-    const evidence = src('executive-main-evidence-sources.ts');
-    const posting = src('existing-posting-sources.ts');
-    expect(evidence.split('manufacturingScopedExistsProbe(').length - 1).toBe(0); // retired to the native RD_EXECUTIVE_COST_* plans
-    // The posting witness moved to the native lane-28 owner; its adapter is a
-    // strict transport with no inline probe and no SQL.
-    expect(posting).not.toContain('manufacturingScopedExistsProbe(');
-    expect(posting).toContain('nativeManufacturingLane28PostingReferences');
-    expect(evidence).not.toContain('EXISTS(SELECT 1 FROM (${purchased.sql}) purchased_production WHERE purchased_production.id=o.id)');
-    expect(posting).not.toContain('EXISTS(SELECT 1 FROM (${manufacturingFinanceRecordSources.posting}) actual WHERE');
-  });
-
-  it('leaves the r4/r11/r15-r28 helpers, locks and FOR UPDATE witness untouched', () => {
-    expect(src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingExistsSelect');
-    expect(src('package-obligations.ts')).toContain('export const manufacturingCostAllocationProbe');
-    expect(src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingJsonbAggSql');
-    expect(src('manufacturing-read-tail-r20-sql.ts')).toContain('export const manufacturingExistsGuard');
+  it('leaves locks and neighboring helpers untouched', () => {
+    expect(src('purchases.ts')).not.toContain('manufacturingExistsSelect'); // retired: sole caller manufacturingSelectedAssignmentExists inlines the probe
+    expect(src('purchases.ts')).toContain('export const manufacturingJsonbAggSql');
+    expect(src('package-obligations.ts')).not.toContain('manufacturingCostAllocationProbe'); // r28 retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
+    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
     expect(src('finance-record-sources.ts')).toContain('const manufacturingJournalSelect=');
     expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
     expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
-    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
   });
 
-  it('keeps retirement:ts-statements strictly below the r28 BEFORE=57 baseline', () => {
+  it('keeps the manufacturing owner SELECT KPI at 22 after the orphan-helper retirement (33->29)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -68,7 +38,7 @@ describe('manufacturing read-tail r29 scoped EXISTS probe family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(27); // r28 left 57; r29 parameterizes the scoped EXISTS probe family 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(57);
   });
 });

@@ -24,7 +24,6 @@ const IMPORTERS: Record<string, string[]> = {
   'modules/finance/server/src/adapters/attachment-purchases.ts': [FINANCE_PORT],
   'modules/finance/server/src/adapters/document-purchases.ts': [FINANCE_PORT],
   'modules/finance/server/src/adapters/package-obligations.ts': [FINANCE_PORT],
-  'modules/finance/server/src/adapters/service-payment-purchases.ts': [FINANCE_PORT],
   'tests/integration/shared.inbox/inbox.test.ts': [RECORDS_PORT],
 };
 
@@ -62,7 +61,8 @@ describe('field_service retained cross-owner records/finance tail', () => {
     expect(read('modules/finance/server/src/adapters/attachment-purchases.ts')).toContain(`import {nativeFieldFinanceSourceReadLocks} from "${FINANCE_PORT}"`);
     expect(read('modules/finance/server/src/adapters/document-purchases.ts')).toContain(`import {nativeFieldFinanceLineage,nativeFieldFinanceSourceReadLocks} from "${FINANCE_PORT}"`);
     expect(read('modules/finance/server/src/adapters/package-obligations.ts')).toContain(`import {nativeFieldFinanceSourceReadLocks} from "${FINANCE_PORT}"`);
-    expect(read('modules/finance/server/src/adapters/service-payment-purchases.ts')).toContain(`import {nativeFieldFinanceLineage} from "${FINANCE_PORT}"`);
+    // Finance migrated service-payment off this port to its native read kinds.
+    expect(read('modules/finance/server/src/adapters/service-payment-purchases.ts')).not.toContain(FINANCE_PORT);
     // Cross-owner PG oracle imports the Field owner adapter by name. The retired
     // packages/server-field_service anchor is gone, so resolve the anchor the
     // oracle actually emits from its CARGO_MANIFEST_DIR and require the target

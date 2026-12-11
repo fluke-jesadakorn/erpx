@@ -1,9 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import {
-  createNativeCustomerActivityClient,
-  nativeCustomerActivityConfiguration,
-} from '../../../modules/customer-360/server/src/adapters/native-executive-customer-activity';
+import { createNativeCustomerActivityClient } from '../../../modules/customer-360/server/src/adapters/native-executive-customer-activity';
 
 const config = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -44,7 +41,7 @@ const ok = (value: unknown) =>
 
 describe('native Executive customer-activity transport', () => {
   it('accepts one bounded private Holding port and rejects unsafe configuration', () => {
-    expect(() => nativeCustomerActivityConfiguration(config())).not.toThrow();
+    expect(() => createNativeCustomerActivityClient(config())).not.toThrow();
     for (const overrides of [
       { privateBaseUrl: 'http://127.0.0.1:3100' },
       { privateBaseUrl: 'http://localhost:44996' },
@@ -54,7 +51,7 @@ describe('native Executive customer-activity transport', () => {
       { holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'Acme', holdingId: 'h001' }] },
       { timeoutMs: 100 },
     ])
-      expect(() => nativeCustomerActivityConfiguration(config(overrides))).toThrow();
+      expect(() => createNativeCustomerActivityClient(config(overrides))).toThrow();
   });
 
   it('forwards the bounded search, session cookie and Holding authority', async () => {

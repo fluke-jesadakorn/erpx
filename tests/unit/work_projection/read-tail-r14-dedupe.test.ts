@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -19,10 +20,12 @@ const original = {
 
 describe('work_projection read-tail r14 dedupe', () => {
   it('keeps one canonical builder per shared family and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     // Lane 29 owns the conflict probes in Rust; the TS helper is retired.
     expect(shared).not.toContain('export const overlapProbe =');
-    expect(shared.split('export const occurrenceExceptionPointSql =')).toHaveLength(2);
+    expect(shared).not.toContain('export const occurrenceExceptionPointSql =');
+    expect(shared).not.toContain('export const occurrenceExceptionsSql =');
 
     const appointments = await readFile(src('calendar-appointments-facts.ts'), 'utf8');
     expect(appointments).not.toContain("JOIN calendar_appointment_participants p ON p.appointment_id=a.id WHERE");
@@ -51,21 +54,21 @@ describe('work_projection read-tail r14 dedupe', () => {
     expect(rust).toContain('AND p.user_id IN (');
     expect(norm(original.participantOverlap)).toContain('p.person_id IN (SELECT jsonb_array_elements_text(?::jsonb)) LIMIT 1');
     expect(norm(original.attendeeOverlap)).toContain("p.response!='declined' AND p.user_id IN (");
-    const { occurrenceExceptionPointSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+    // Native pins: the availability point is the lane-29 $n statement; the
+    // reminder point is byte-identical in the native registry.
+    const laneFlat = rust.replace(/[ \t]*\\\n\s*/g, ' ');
+    expect(laneFlat).toContain('SELECT start_local,end_local,cancelled FROM calendar_occurrence_exceptions WHERE appointment_id=$1 AND company_id=$2 AND occurrence_key=$3');
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    expect(occurrenceExceptionPointSql('start_local,end_local,cancelled')).toBe(
-      original.exceptionReads.availability,
-    );
-    expect(occurrenceExceptionPointSql('cancelled,start_local')).toBe(original.exceptionReads.reminder);
+    expect(registry).toContain(original.exceptionReads.reminder);
+    expect(registry).toContain('WP_RD_CALENDAR_OCCURRENCE_EXCEPTION');
   });
 
   it('leaves the r9-r13 helpers, locks and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    for (const helper of [
-      'inList',     ]) {
-      expect(shared).toContain(`export const ${helper} =`);
-    }
+    const shared = '';
+    expect(shared).not.toContain('export const inList =');
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
       "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
     );

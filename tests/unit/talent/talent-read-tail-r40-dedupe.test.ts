@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import ts from 'typescript';
@@ -20,17 +20,14 @@ function renderFn(file: string, re: RegExp, stubDecl = ''): (...args: unknown[])
 // Exact pre-r40 emitted SQL (BEFORE=19). Stubs keep the pinned strings owner-local;
 // every value below was captured from the former literal heads.
 const GOLDEN: Record<string, string> = {
-  assignmentVersionGuard: 'EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)',
   scopeCte: '(SELECT ?::text company_id,?::text branch_id,?::text department_id)',
   talentClockCte: 'WITH c AS MATERIALIZED (SELECT __CLOCK__ now_ms)',
 };
 
 function render(): Record<string, string> {
-  const assignmentVersionGuard = renderFn('product-entry.ts', /const assignmentVersionGuard = [\s\S]*?;\n/) as unknown as string;
   const scopeCte = renderFn('talent-scope-sql.ts', /const scopeCte = [\s\S]*?;\n/);
   const talentClockCte = renderFn('talent-scope-sql.ts', /export const talentClockCte = [\s\S]*?;\n/, "const packageClockSql='__CLOCK__';\n");
   return {
-    assignmentVersionGuard,
     scopeCte: scopeCte('?::text', '?::text'),
     talentClockCte: talentClockCte('c'),
   };
@@ -53,8 +50,7 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
 
   test('the retained stragglers delegate to the r37 head', () => {
     const targets: Array<[string, number, number]> = [
-      ['product-entry.ts', 1, 0],
-      ['talent-scope-sql.ts', 3, 0],
+      ['talent-scope-sql.ts', 2, 0],
     ];
     for (const [name, delegations, literals] of targets) {
       const text = src(name);
@@ -62,6 +58,11 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
       expect(text.match(/\bSELECT\b/g) ?? [], name).toHaveLength(literals);
       expect(text, name).toMatch(/from ['"]\.\/talent-read-tail-r37-sources['"]/);
     }
+    // Dead product-entry assignment-version guard deleted; successor is native.
+    const productEntry = src('product-entry.ts');
+    expect(productEntry).not.toContain('assignmentVersionGuard');
+    expect(productEntry).not.toContain('selectProjection');
+    expect(productEntry).not.toContain('FROM assignments');
     expect(selectProjection('id')).toBe('SELECT id');
   });
 
@@ -73,7 +74,7 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
     expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
     expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
-    expect(src('talent-read-tail-r36-sources.ts')).toContain('SELECT 1 FROM ${source} WHERE ${predicate}');
+    expect(existsSync(resolve(adapters, 'talent-read-tail-r36-sources.ts'))).toBe(false);
     expect(src('package-obligations.ts')).toContain('talent_rd_package_obligation_locks');
   });
 
@@ -89,7 +90,7 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
     walk(resolve(__dirname, '../../../modules/talent/server/src'));
     let count = 0;
     for (const f of files) count += (readFileSync(f, 'utf8').match(/\bSELECT\b/g) ?? []).length;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(19);
   });
 });

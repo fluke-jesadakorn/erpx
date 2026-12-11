@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -24,14 +25,17 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r21 dedupe', () => {
-  it('keeps one canonical appointment-keyed child image builder and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const appointmentChildImageSql =')).toHaveLength(2);
+  it('retires the TypeScript appointment-keyed child image builder and no inline copies', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared).not.toContain('export const appointmentChildImageSql =');
+    expect(shared).not.toContain('appointmentChildImageSql');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     const reminders = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
     expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_IMAGE');
-    expect(reminders).toContain('appointmentChildImageSql(');
+    // reminder-authority no longer composes the child-image SQL in TS; the
+    // configuration image is the native WP_RD_CALENDAR_REMINDER_CONFIGURATION.
     for (const inline of [
       'FROM calendar_attendees a WHERE a.appointment_id=row.id',
       'FROM calendar_appointment_participants p WHERE p.appointment_id=row.id',
@@ -49,38 +53,25 @@ describe('work_projection read-tail r21 dedupe', () => {
     }
   });
 
-  it('emits the original SQL for every parameterized caller', async () => {
-    const { appointmentChildImageSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('pins the original SQL in the native appointment and reminder images', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    const p = appointmentChildImageSql;
-    expect(
-      p('jsonb_agg(to_jsonb(a) ORDER BY a.user_id)', 'calendar_attendees', 'a', 'row'),
-    ).toBe(original.attendees);
-    expect(
-      p('jsonb_agg(to_jsonb(p) ORDER BY p.person_id)', 'calendar_appointment_participants', 'p', 'row'),
-    ).toBe(original.participants);
-    expect(p('to_jsonb(s)', 'calendar_series', 's', 'row')).toBe(original.series);
-    expect(
-      p('jsonb_agg(to_jsonb(e) ORDER BY e.occurrence_key)', 'calendar_occurrence_exceptions', 'e', 'row'),
-    ).toBe(original.exceptions);
-    expect(
-      p('jsonb_agg(to_jsonb(r) ORDER BY r.occurrence_key,r.user_id)', 'calendar_occurrence_responses', 'r', 'row'),
-    ).toBe(original.responses);
-    expect(p("to_jsonb(s)-'version'", 'calendar_series', 's', 'a')).toBe(original.reminderSeries);
-    expect(
-      p("jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key)", 'calendar_occurrence_exceptions', 'e', 'a'),
-    ).toBe(original.reminderExceptions);
+    expect(registry).toContain('WP_RD_CALENDAR_APPOINTMENT_IMAGE => CALENDAR_APPOINTMENT_IMAGE');
+    expect(registry).toContain('WP_RD_CALENDAR_REMINDER_CONFIGURATION => CALENDAR_REMINDER_CONFIGURATION');
+    for (const sql of Object.values(original)) {
+      expect(registry).toContain(sql);
+    }
   });
 
   it('leaves the r9-r20 helpers, locks and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
     for (const helper of [
-      'inList',       'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'dailyPlanSql',
+      'reminderAttendeePointSql',
       'appointmentAttendeeSeriesSql',
     ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');

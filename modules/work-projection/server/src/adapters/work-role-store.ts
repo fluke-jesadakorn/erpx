@@ -16,7 +16,7 @@ async function read(input:Identity,mode:'current'|'restore'|'initialize'|'select
 // Unconfigured hosts are explicitly unavailable; there is no legacy SQL path.
 export function readWorkSelection(_db:SqlDatabase,sessionId:string,userId:string,companyId:string,requestHeaders?:Headers){return read({sessionId,userId,companyId},'current',undefined,requestHeaders);}
 export function selectWorkRole(_db:SqlDatabase,input:SelectWorkRole,requestHeaders?:Headers){void _db;return selectNativeWorkRole(input,requestHeaders);}
-export async function selectNativeWorkRole(input:SelectWorkRole,requestHeaders?:Headers){
+async function selectNativeWorkRole(input:SelectWorkRole,requestHeaders?:Headers){
  if(input.restoring)throw new ApiError(409,'WORK_CONTEXT_CHANGED','Restore a saved role through the native initialization endpoint.');
  const result=await read(input,'select',JSON.stringify({assignmentId:input.assignmentId,assignmentVersion:input.assignmentVersion,revision:input.revision,remember:input.rememberPreference!==false}),requestHeaders);
  if(!result)throw new ApiError(409,'WORK_CONTEXT_CHANGED','Choose your current work role.');

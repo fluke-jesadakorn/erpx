@@ -6,7 +6,12 @@
 // tests/integration/planning/rust-planning-command-postgres.test.rs. The pure
 // application/domain logic is imported from @erpx/planning-server; only the
 // owner-row seeding lives here.
-import {productionReadProjection as productionmanufacturingProjection} from '@erpx/manufacturing-server/public/production-read-projections';
+const productionmanufacturingProjection={
+  "scenarioSpecification": "JOIN manufacturing_specifications s ON s.id=p.specification_id",
+  "executiveSpecification": "LEFT JOIN manufacturing_specifications spec ON spec.id=s.specification_id AND spec.company_id=s.company_id",
+  "materialSpecification": "JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id",
+  "routingOperations": "FROM manufacturing_specification_operations o"
+} as const;
 import {productionReadProjection as productioncommerceProjection} from '@erpx/commerce-server/public/production-read-projections';
 import {productionReadProjection as productionorganizationProjection} from '@erpx/organization-server/public/production-read-projections';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';import type {Row} from '@erpx/commerce-server/public/commerce';import {assertion} from "@erpx/workflow-server/public/command-assertions";export function productionCommandSources(db:SqlDatabase){return {async scenarios(companyId:string,branchId:string | null,branchId2:string | null){return db

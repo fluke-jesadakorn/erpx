@@ -1,9 +1,12 @@
 import {packageClockSql} from "@erpx/commercial-server/public/purchased-capability-sql";
+import contract from './canonical-read-heads.json' with {type:'json'};
+const fill = (template: string, slot: string, value: string) => template.split(slot).join(value);
 
 /** Byte-identical scope bind-projection heads shared by the Projects assignment
  * scope, optional reference, workspace record and evaluation viewer reads. Only
  * the closed column key and trailing alias vary; bind order, parentheses and the
- * clock expression stay exactly as in the former inline literals. */
+ * clock expression stay exactly as in the former inline literals. The frozen
+ * frames are the Rust-owned canonical-heads contract. */
 type ScopeBindKind = 'company' | 'id-company' | 'company-branch-department' | 'viewer-clock';
 const scopeBindColumns: Record<ScopeBindKind, string> = {
   company: '?::text company_id',
@@ -14,7 +17,7 @@ const scopeBindColumns: Record<ScopeBindKind, string> = {
 export const scopeBindProjection = (kind: ScopeBindKind, alias = '') => {
   const columns = scopeBindColumns[kind];
   if (!columns) throw new Error(`Unknown Projects scope bind projection: ${kind}`);
-  return `(SELECT ${columns})${alias ? ` ${alias}` : ''}`;
+  return fill(fill(contract.scopeBind,'{columns}',columns),'{suffix}',alias ? ` ${alias}` : '');
 };
 
 /** Byte-identical aliased staff_projects point-read tail shared by the Projects
@@ -38,5 +41,5 @@ const pointReadShapes: Record<PointReadShape, PointReadShapeSpec> = {
 export const projectPointReadSql = (kind: PointReadKind, shape: PointReadShape, scope: string) => {
   const head = pointReadHeads[kind], spec = pointReadShapes[shape];
   if (!head || !spec) throw new Error(`Unknown Projects point read: ${kind}/${shape}`);
-  return `${spec.prefix}SELECT ${head}${spec.headGap}FROM staff_projects p${spec.whereGap}WHERE p.id=? AND p.company_id=?${spec.beforeAnd}AND${spec.afterAnd}${scope}${spec.suffix}`;
+  return fill(fill(fill(fill(fill(fill(fill(fill(contract.pointRead,'{prefix}',spec.prefix),'{head}',head),'{headGap}',spec.headGap),'{whereGap}',spec.whereGap),'{beforeAnd}',spec.beforeAnd),'{afterAnd}',spec.afterAnd),'{scope}',scope),'{suffix}',spec.suffix);
 };

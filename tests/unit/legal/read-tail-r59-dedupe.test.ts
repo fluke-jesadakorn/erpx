@@ -101,7 +101,7 @@ describe('legal read-tail r59 point-read head reuse', () => {
     }
     // r57 native law-corpus cutover and r58 destruction documents head untouched.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(destruction).toContain("legalItemKeyHeadSql('id,checksum,object_key,attachment_source_id,attachment_link_id','legal_documents')");
+    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).not.toContain('legalItemKeyHeadSql');
     // Locks and the inline citation chunk read remain where they were.
     expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
     expect(portalPurchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');

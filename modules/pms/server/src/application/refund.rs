@@ -143,11 +143,6 @@ pub trait PmsRefundRepository: Send {
         property_id: &'a str,
         account_id: &'a str,
     ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error>;
-    fn entries<'a>(
-        &'a mut self,
-        property_id: &'a str,
-        guest_account_id: &'a str,
-    ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error>;
     fn property<'a>(
         &'a mut self,
         property_id: &'a str,
@@ -228,6 +223,17 @@ pub trait PmsRefundRepository: Send {
     ) -> PmsBoardFuture<'a, Option<String>, Self::Error>;
     /// Entry tagged `online-payment:<payment>` for the original payment.
     fn receipt_entry<'a>(
+        &'a mut self,
+        property_id: &'a str,
+        payment_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error>;
+    /// The recovered unallocated receipt: tagged `online-payment:<payment>`
+    /// with description `payment.unallocated`. Retained TS scans every
+    /// Property entry for both facts (approve `.some`, settle `.find`), so
+    /// the adapter must predicate both in SQL; a first-by-sourceKey read
+    /// filtered afterwards would let an allocated entry sharing the tag
+    /// mask the recovered one.
+    fn unallocated_receipt_entry<'a>(
         &'a mut self,
         property_id: &'a str,
         payment_id: &'a str,
@@ -323,16 +329,49 @@ pub async fn request_refund<R>(
 where
     R: PmsRefundRepository,
 {
+    // Retained TS folds a missing payment row into the same 409 as a
+    // non-confirmed/cancelled one (`if (!payment || !['confirmed',
+    // 'cancelled'].includes(payment.status))`); the domain emits that
+    // conflict for a present payment with a wrong status, so a missing
+    // row must not surface as a 404 here.
     let payment = repository
         .payment(payment_id, property_id)
         .await?
-        .ok_or_else(|| not_found(false))?;
+        .ok_or_else(|| {
+            conflict(
+                "PMS_REFUND_NOT_AVAILABLE",
+                "Choose a confirmed original payment",
+            )
+        })?;
     let prior = repository.request(request_id).await?;
+    if let Some(prior) = prior {
+        // Retained TS returns the prior row before reading allocation
+        // sources or previous refunds, and the domain replay branch likewise
+        // ignores both slices. A replay must not depend on them (the
+        // PostgreSQL `previous` read fails closed past its row bound), and
+        // it returns the stored row's state and amount verbatim.
+        plan_refund_request(
+            &payment,
+            Some(&prior),
+            &[],
+            &[],
+            wanted,
+            reason,
+            requested_by,
+            request_id,
+        )?;
+        return Ok(PmsRefundResult {
+            id: request_id.to_owned(),
+            state: prior.state,
+            amount_minor: Some(prior.amount_minor),
+            version: None,
+        });
+    }
     let sources = repository.sources(payment_id).await?;
     let previous = repository.previous(payment_id).await?;
     let parts = plan_refund_request(
         &payment,
-        prior.as_ref(),
+        None,
         &sources,
         &previous,
         wanted,
@@ -340,41 +379,28 @@ where
         requested_by,
         request_id,
     )?;
-    if prior.is_some() {
-        return Ok(PmsRefundResult {
-            id: request_id.to_owned(),
-            state: prior
-                .map(|value| value.state)
-                .unwrap_or_else(|| "requested".to_owned()),
-            amount_minor: Some(parts.iter().map(|part| part.amount).sum()),
-            version: None,
-        });
-    }
     let amount: i64 = parts.iter().map(|part| part.amount).sum();
     // Write-scoped unit before the guest-account records are persisted
     // (same guard the settle/recover steps take before their record writes).
     repository.write_context().await?;
-    let mut account_ids: Vec<&str> = Vec::new();
+    // Persist each reserve as its own version step: several parts can land
+    // on one guest account, and the repository save is a one-step CAS, so a
+    // grouped save would be rejected against the PostgreSQL adapter.
+    let mut accounts: Vec<PmsRecord> = Vec::new();
     for part in &parts {
-        if !account_ids
+        let mut account = match accounts
             .iter()
-            .any(|value| value == &part.guest_account_id.as_str())
+            .position(|account| account.id == part.guest_account_id)
         {
-            account_ids.push(&part.guest_account_id);
-        }
-    }
-    for account_id in account_ids {
-        let mut account = repository
-            .account(property_id, account_id)
-            .await?
-            .ok_or_else(record_not_found)?;
-        for part in parts
-            .iter()
-            .filter(|part| part.guest_account_id == *account_id)
-        {
-            reserve_refund(&mut account, "advance", part.amount, &part.entry_id, now)?;
-        }
+            Some(index) => accounts.remove(index),
+            None => repository
+                .account(property_id, &part.guest_account_id)
+                .await?
+                .ok_or_else(record_not_found)?,
+        };
+        reserve_refund(&mut account, "advance", part.amount, &part.entry_id, now)?;
         repository.save_account(&account).await?;
+        accounts.push(account);
     }
     let request = PmsRefundRequest {
         id: request_id.to_owned(),
@@ -454,16 +480,20 @@ where
     // authorize/scope, before the locked request read) so the liability
     // record writes run in the PMS write-scoped unit.
     repository.write_context().await?;
+    // Retained TS folds a vanished locked row into the independence gate
+    // (`if (!request || request.state !== 'requested' || samePerson(...))`),
+    // so a missing row is PMS_INDEPENDENT_REFUND_APPROVAL, never the
+    // not-requested conflict reserved for the target lookup above.
     let request = repository
         .locked_request(&request_id)
         .await?
         .ok_or_else(|| {
             conflict(
-                "PMS_REFUND_NOT_REQUESTED",
-                "No refund request awaits approval",
+                "PMS_INDEPENDENT_REFUND_APPROVAL",
+                "A different PMS manager must approve the refund",
             )
         })?;
-    // Retained TS gate (409): a missing/non-requested row or the requester
+    // Retained TS gate (409): a non-requested row or the requester
     // approving their own refund is the same conflict, not a 403.
     if request.state != "requested" || same_person(actor, person_ids, &request.requested_by) {
         return Err(R::Error::from(conflict(
@@ -472,25 +502,27 @@ where
         )));
     }
     require_online_accounting(&property.config_json)?;
-    let payment = repository
-        .payment_by_id(&request.payment_id)
-        .await?
-        .ok_or_else(record_not_found)?;
-    if payment.company_id != actor.company_id {
-        return Err(R::Error::from(not_found(false)));
-    }
+    // Retained TS approve never reads the payment row: the Company-scoped
+    // approval target already joined it, and the property load above proved
+    // the actor's Company/branch scope. Re-reading the payment here would
+    // only add a SELECT whose absence TS tolerates (its snapshot approves
+    // from the request and property facts alone), so approval must not
+    // depend on the payment row still being present.
     let parts = parse_parts(&request.allocations_json)?;
     let mut effects = PmsRefundEffects::default();
     if parts.is_empty() {
         // A legacy review row without reserved parts still needs the recovered
-        // original unallocated receipt before Finance may approve it.
-        let entries = match repository
-            .stay_account(&property_id, &payment.reservation_id)
+        // original unallocated receipt before Finance may approve it. The
+        // retained TS gate scans the whole Property snapshot for that entry
+        // (`records(s, 'entry').some(sourceKey ...)`), not only the stay
+        // account's entries, so read the tagged receipt directly. Both tag
+        // facts are SQL predicates (see `unallocated_receipt_entry`), so an
+        // earlier allocated entry sharing the tag cannot mask it.
+        let entries = repository
+            .unallocated_receipt_entry(&property_id, &request.payment_id)
             .await?
-        {
-            Some(account_id) => repository.entries(&property_id, &account_id).await?,
-            None => Vec::new(),
-        };
+            .into_iter()
+            .collect::<Vec<_>>();
         require_unallocated_receipt(&parts, &entries, &request.payment_id)?;
     }
     let mut accounts: Vec<PmsRecord> = Vec::new();
@@ -507,6 +539,9 @@ where
         };
         if request.legacy_review {
             reserve_refund(&mut account, "advance", part.amount, &part.entry_id, now)?;
+            // The reserve is its own version step; persist it before the
+            // liability touch or the one-step CAS save below rejects it.
+            repository.save_account(&account).await?;
         }
         let entry = apply_refund_liability(
             &mut account,
@@ -593,16 +628,21 @@ where
     let requests = repository.refundable_requests(request_id).await?;
     let mut outcomes = Vec::new();
     for request in requests {
-        let payment = repository
-            .payment_by_id(&request.payment_id)
-            .await?
-            .ok_or_else(record_not_found)?;
-        if payment.checkout_id.is_none() {
+        // Retained TS folds a missing payment row into the same conflict
+        // (`if (!payment?.checkout_id)`): no row, a NULL checkout or an
+        // empty checkout id all mean the provider session is unavailable.
+        let payment = repository.payment_by_id(&request.payment_id).await?;
+        let Some(payment) = payment.filter(|payment| {
+            payment
+                .checkout_id
+                .as_deref()
+                .is_some_and(|checkout| !checkout.is_empty())
+        }) else {
             return Err(R::Error::from(conflict(
                 "PMS_REFUND_PROVIDER_MISSING",
                 "Original Checkout session is missing",
             )));
-        }
+        };
         purchase
             .require_settle_existing(&payment.property_id, None, now)
             .await?;
@@ -634,13 +674,27 @@ where
             )));
         };
         let current = provider.provider_refund(&payment, &refund_id).await?;
-        crate::domain::refund::require_provider_refund(
-            request.amount_minor,
-            &current.status,
-            &payment.id,
-            &request.id,
-            &current,
-        )?;
+        // Retained TS settle match: amount, currency when present, payment
+        // metadata and request metadata when present must match. Any other
+        // non-succeeded/non-failed status (e.g. Stripe `pending`) is not a
+        // mismatch: it settles as `processing` below, exactly as the TS
+        // `status !== 'succeeded'` branch does.
+        if current.amount != request.amount_minor
+            || current
+                .currency
+                .as_deref()
+                .is_some_and(|currency| currency != "thb")
+            || current.payment_id.as_deref() != Some(payment.id.as_str())
+            || current
+                .request_id
+                .as_deref()
+                .is_some_and(|request_id| request_id != request.id.as_str())
+        {
+            return Err(R::Error::from(conflict(
+                "PMS_REFUND_PROVIDER_MISMATCH",
+                "Refund amount or payment reference does not match",
+            )));
+        }
         if current.failed() {
             repository
                 .update_request(
@@ -672,10 +726,18 @@ where
             .property(&payment.property_id)
             .await?
             .ok_or_else(|| not_found(false))?;
+        // Retained TS sets the write context inside the settle transaction
+        // before the locked request re-read, so the entry writes below run
+        // in the PMS write-scoped unit.
+        repository.write_context().await?;
+        // Retained TS folds a vanished locked row into the same state
+        // conflict (`if (!current || !['processing', 'requires_action']
+        // .includes(current.state))`), so a missing row is
+        // PMS_REFUND_STATE, never a record-not-found.
         let current = repository
             .locked_request(&request.id)
             .await?
-            .ok_or_else(record_not_found)?;
+            .ok_or_else(|| conflict("PMS_REFUND_STATE", "Refund state changed"))?;
         if current.state == "succeeded" {
             continue;
         }
@@ -685,7 +747,6 @@ where
                 "Refund state changed",
             )));
         }
-        repository.write_context().await?;
         let mut effects = PmsRefundEffects::default();
         let mut parts = parse_parts(&current.allocations_json)?;
         if parts.is_empty() {
@@ -699,16 +760,12 @@ where
                         "Unallocated receipt requires recovery",
                     )
                 })?;
+            // Retained TS `.find` requires the tag and the unallocated
+            // description together; both are SQL predicates on this read so
+            // an allocated entry sharing the tag cannot mask the receipt.
             let receipt = repository
-                .receipt_entry(&payment.property_id, &payment.id)
+                .unallocated_receipt_entry(&payment.property_id, &payment.id)
                 .await?
-                .filter(|entry| {
-                    entry
-                        .data
-                        .get("description")
-                        .and_then(serde_json::Value::as_str)
-                        == Some("payment.unallocated")
-                })
                 .ok_or_else(|| {
                     conflict(
                         "PMS_UNALLOCATED_RECEIPT_MISSING",
@@ -722,6 +779,13 @@ where
                 amount: current.amount_minor,
             });
         }
+        // Retained TS posts each settle entry through the engine, whose
+        // `payment.refund_settle` case refuses to post without Finance
+        // approval of the online liability accounts. A legacy row can reach
+        // settle without the approve-time gate, so the posting step gates
+        // here too — after the receipt resolution above, exactly where the
+        // engine `need` runs inside the transaction.
+        require_online_accounting(&property.config_json)?;
         for part in parts {
             let entry = apply_refund_settle(
                 &part,
@@ -789,7 +853,9 @@ where
                 "Select an original unassigned payment awaiting Finance review",
             )
         })?;
-    if payment.checkout_id.is_none() {
+    // Retained TS rejects `!found?.checkout_id`, so an empty checkout id
+    // is unavailable too, not only a missing one.
+    if payment.checkout_id.as_deref().is_none_or(str::is_empty) {
         return Err(R::Error::from(conflict(
             "PMS_RECEIPT_RECOVERY_UNAVAILABLE",
             "Select an original unassigned payment awaiting Finance review",
@@ -798,6 +864,12 @@ where
     purchase
         .require_settle_existing(&payment.property_id, Some("finance.approve"), now)
         .await?;
+    let verified = provider.receipt(&payment).await?;
+    require_verified_receipt(&payment, &verified)?;
+    // Retained TS loads the booking snapshot (the property) inside the
+    // recovery transaction, after the provider receipt has been verified:
+    // a mismatched receipt is PMS_PAYMENT_MISMATCH even when the property
+    // row is gone, so the property load must not precede verification.
     let property = repository
         .property(&payment.property_id)
         .await?
@@ -805,8 +877,6 @@ where
     if property.company_id != actor.company_id {
         return Err(R::Error::from(not_found(false)));
     }
-    let verified = provider.receipt(&payment).await?;
-    require_verified_receipt(&payment, &verified)?;
     repository.write_context().await?;
     // Retained TS recheck inside the transaction: lock the payment row and
     // refuse recovery if its status moved out of `refund_review` after the
@@ -860,6 +930,11 @@ where
             "The original booking needs owner review",
         )));
     };
+    // Retained TS posts the recovered receipt through the engine, whose
+    // `payment.unallocated` case refuses to post without Finance approval
+    // of the online liability accounts. The existing-receipt return above
+    // posts nothing and stays ungated, matching the TS order.
+    require_online_accounting(&property.config_json)?;
     let entry = apply_unallocated_receipt(
         &guest_account_id,
         &payment.id,
@@ -930,22 +1005,22 @@ where
             "Use PMS and enter a recovery reason",
         )));
     }
-    // Retained TS gate (409): a missing request-context row folds into the
-    // same unavailable conflict as a non-failed or self-selected retry.
-    let request = repository.locked_request(id).await?.ok_or_else(|| {
-        conflict(
-            "PMS_REFUND_RETRY_UNAVAILABLE",
-            "An independent PMS reviewer must select a failed provider refund",
-        )
-    })?;
-    let payment = repository
-        .payment_by_id(&request.payment_id)
+    // Retained TS reads the Company-scoped request context first
+    // (`refundRequestContext`): a missing row, another Company's payment or
+    // a vanished payment row all fold into the same unavailable conflict.
+    // The context read takes no lock, so none is held across the provider
+    // verification below; the locked re-read after it stays authoritative.
+    let context = repository
+        .request_with_payment_context(id, &actor.company_id)
         .await?
-        .ok_or_else(record_not_found)?;
-    if payment.company_id != actor.company_id {
-        return Err(R::Error::from(not_found(false)));
-    }
-    let property_id = payment.property_id.clone();
+        .ok_or_else(|| {
+            conflict(
+                "PMS_REFUND_RETRY_UNAVAILABLE",
+                "An independent PMS reviewer must select a failed provider refund",
+            )
+        })?;
+    let request = context.request;
+    let property_id = context.property_id;
     let Some(provider_id) = request.provider_id.clone() else {
         return Err(R::Error::from(conflict(
             "PMS_REFUND_RETRY_UNAVAILABLE",
@@ -963,6 +1038,22 @@ where
     purchase
         .require_settle_existing(&property_id, Some("pms.approve"), now)
         .await?;
+    // The context join proved this payment exists in the actor's Company;
+    // load its provider facts only now, for the verification call.
+    let payment = repository
+        .payment_by_id(&request.payment_id)
+        .await?
+        .ok_or_else(record_not_found)?;
+    let provider_state = provider.provider_refund(&payment, &provider_id).await?;
+    if !provider_state.failed() {
+        return Err(R::Error::from(conflict(
+            "PMS_REFUND_PROVIDER_PENDING",
+            "Recover the current provider refund without creating another",
+        )));
+    }
+    // Retained TS checks the workspace branch inside the retry transaction,
+    // after the provider verification above; a branch mismatch is the 404
+    // only once the provider has confirmed the failed refund.
     let property = repository
         .property(&property_id)
         .await?
@@ -974,13 +1065,6 @@ where
             .is_some_and(|branch| branch != property.branch_id)
     {
         return Err(R::Error::from(not_found(false)));
-    }
-    let provider_state = provider.provider_refund(&payment, &provider_id).await?;
-    if !provider_state.failed() {
-        return Err(R::Error::from(conflict(
-            "PMS_REFUND_PROVIDER_PENDING",
-            "Recover the current provider refund without creating another",
-        )));
     }
     // Retained TS recheck: the locked row must still be the failed refund the
     // provider just confirmed; a concurrent change aborts the retry instead

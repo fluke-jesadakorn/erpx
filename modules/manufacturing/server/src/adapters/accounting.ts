@@ -1,5 +1,3 @@
-import {manufacturingPostingProfileSchema,manufacturingPostingProfileDecisionSchema} from '@erpx/manufacturing-server/domain/posting-profiles';
-import {nativeManufacturingProfile} from '@erpx/manufacturing-server/adapters/native-accounting-profile';
 import {ownerWrite,flushOwnerWrites,isOwnerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
 import {nativeManufacturingReadFirst,nativeManufacturingGuard,MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED,MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE} from './native-manufacturing-read';
 import "server-only";
@@ -27,6 +25,3 @@ export async function prepareManufacturingPosting(db: SqlDatabase,a: WorkContext
   key: string; orderId: string; orderVersion: number; phase: "issue" | "report" | "output" | "scrap";
   entryDate: string; material?: number; labor?: number; overhead?: number; output?: number; quantityMilli?: number;
 }){return exposed(()=>application(db).prepareManufacturingPosting(a,input));}
-
-export async function prepareManufacturingPostingProfile(actor:WorkContext,raw:unknown,key:string){const request=manufacturingPostingProfileSchema.parse(raw);return nativeManufacturingProfile('create',null,request.input,key,actor);}
-export async function decideManufacturingPostingProfile(actor:WorkContext,id:string,raw:unknown,key:string){const request=manufacturingPostingProfileDecisionSchema.parse(raw);return nativeManufacturingProfile('review',id,request.input,key,actor);}

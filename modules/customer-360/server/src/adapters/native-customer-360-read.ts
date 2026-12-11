@@ -18,149 +18,26 @@ import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from 
 export const RD_PORTAL_ACTION_BY_KEY = 'c360_rd_portal_action_by_key';
 export const RD_PORTAL_ACTION_BY_BINDING = 'c360_rd_portal_action_by_binding';
 export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';
-export const RD_COMPANY_SCOPE_PORTAL_RELEASE = 'c360_rd_company_scope_portal_release';
 export const RD_PORTAL_RELEASE_TRUE = 'c360_rd_portal_release_true';
 export const RD_PORTAL_RELEASE_FALSE = 'c360_rd_portal_release_false';
-export const RD_TIMELINE_ORDER_EVENT = 'c360_rd_timeline_order_event';
-export const RD_TIMELINE_METRIC_MONTH = 'c360_rd_timeline_metric_month';
-export const RD_TIMELINE_METRIC_SOURCE = 'c360_rd_timeline_metric_source';
+const RD_TIMELINE_METRIC_MONTH = 'c360_rd_timeline_metric_month';
+const RD_TIMELINE_METRIC_SOURCE = 'c360_rd_timeline_metric_source';
 export const RD_PORTAL_RELEASE_ENG = 'c360_rd_portal_release_eng';
-export const RD_TIMELINE_DIRECTORY_1 = 'c360_rd_timeline_directory_1';
-export const RD_TIMELINE_DIRECTORY_2 = 'c360_rd_timeline_directory_2';
-export const RD_TIMELINE_DIRECTORY_3 = 'c360_rd_timeline_directory_3';
-export const RD_TIMELINE_DIRECTORY_4 = 'c360_rd_timeline_directory_4';
-export const RD_TIMELINE_DIRECTORY_5 = 'c360_rd_timeline_directory_5';
-export const RD_TIMELINE_DIRECTORY_6 = 'c360_rd_timeline_directory_6';
-export const RD_TIMELINE_DIRECTORY_7 = 'c360_rd_timeline_directory_7';
-export const RD_TIMELINE_DIRECTORY_8 = 'c360_rd_timeline_directory_8';
-export const RD_TIMELINE_DIRECTORY_9 = 'c360_rd_timeline_directory_9';
-export const RD_TIMELINE_DIRECTORY_10 = 'c360_rd_timeline_directory_10';
-export const RD_TIMELINE_DIRECTORY_11 = 'c360_rd_timeline_directory_11';
-export const RD_TIMELINE_DIRECTORY_12 = 'c360_rd_timeline_directory_12';
-export const RD_TIMELINE_DIRECTORY_13 = 'c360_rd_timeline_directory_13';
-export const RD_TIMELINE_DIRECTORY_14 = 'c360_rd_timeline_directory_14';
-export const RD_TIMELINE_DIRECTORY_15 = 'c360_rd_timeline_directory_15';
-export const RD_TIMELINE_DIRECTORY_16 = 'c360_rd_timeline_directory_16';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_1 = 'c360_rd_timeline_visible_customer_1';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_2 = 'c360_rd_timeline_visible_customer_2';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_3 = 'c360_rd_timeline_visible_customer_3';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_4 = 'c360_rd_timeline_visible_customer_4';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_5 = 'c360_rd_timeline_visible_customer_5';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_6 = 'c360_rd_timeline_visible_customer_6';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_7 = 'c360_rd_timeline_visible_customer_7';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_8 = 'c360_rd_timeline_visible_customer_8';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_9 = 'c360_rd_timeline_visible_customer_9';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_10 = 'c360_rd_timeline_visible_customer_10';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_11 = 'c360_rd_timeline_visible_customer_11';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_12 = 'c360_rd_timeline_visible_customer_12';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_13 = 'c360_rd_timeline_visible_customer_13';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_14 = 'c360_rd_timeline_visible_customer_14';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_15 = 'c360_rd_timeline_visible_customer_15';
-export const RD_TIMELINE_VISIBLE_CUSTOMER_16 = 'c360_rd_timeline_visible_customer_16';
-export const RD_TIMELINE_EVENTS_1 = 'c360_rd_timeline_events_1';
-export const RD_TIMELINE_EVENTS_2 = 'c360_rd_timeline_events_2';
-export const RD_TIMELINE_EVENTS_3 = 'c360_rd_timeline_events_3';
-export const RD_TIMELINE_EVENTS_4 = 'c360_rd_timeline_events_4';
-export const RD_TIMELINE_EVENTS_5 = 'c360_rd_timeline_events_5';
-export const RD_TIMELINE_EVENTS_6 = 'c360_rd_timeline_events_6';
-export const RD_TIMELINE_EVENTS_7 = 'c360_rd_timeline_events_7';
-export const RD_TIMELINE_EVENTS_8 = 'c360_rd_timeline_events_8';
-export const RD_TIMELINE_EVENTS_9 = 'c360_rd_timeline_events_9';
-export const RD_TIMELINE_EVENTS_10 = 'c360_rd_timeline_events_10';
-export const RD_TIMELINE_EVENTS_11 = 'c360_rd_timeline_events_11';
-export const RD_TIMELINE_EVENTS_12 = 'c360_rd_timeline_events_12';
-export const RD_TIMELINE_EVENTS_13 = 'c360_rd_timeline_events_13';
-export const RD_TIMELINE_EVENTS_14 = 'c360_rd_timeline_events_14';
-export const RD_TIMELINE_EVENTS_15 = 'c360_rd_timeline_events_15';
-export const RD_TIMELINE_EVENTS_16 = 'c360_rd_timeline_events_16';
-export const RD_TIMELINE_EVENTS_17 = 'c360_rd_timeline_events_17';
-export const RD_TIMELINE_EVENTS_18 = 'c360_rd_timeline_events_18';
-export const RD_TIMELINE_EVENTS_19 = 'c360_rd_timeline_events_19';
-export const RD_TIMELINE_EVENTS_20 = 'c360_rd_timeline_events_20';
-export const RD_TIMELINE_EVENTS_21 = 'c360_rd_timeline_events_21';
-export const RD_TIMELINE_EVENTS_22 = 'c360_rd_timeline_events_22';
-export const RD_TIMELINE_EVENTS_23 = 'c360_rd_timeline_events_23';
-export const RD_TIMELINE_EVENTS_24 = 'c360_rd_timeline_events_24';
-export const RD_TIMELINE_EVENTS_25 = 'c360_rd_timeline_events_25';
-export const RD_TIMELINE_EVENTS_26 = 'c360_rd_timeline_events_26';
-export const RD_TIMELINE_EVENTS_27 = 'c360_rd_timeline_events_27';
-export const RD_TIMELINE_EVENTS_28 = 'c360_rd_timeline_events_28';
-export const RD_TIMELINE_EVENTS_29 = 'c360_rd_timeline_events_29';
-export const RD_TIMELINE_EVENTS_30 = 'c360_rd_timeline_events_30';
-export const RD_TIMELINE_EVENTS_31 = 'c360_rd_timeline_events_31';
-export const RD_TIMELINE_EVENTS_32 = 'c360_rd_timeline_events_32';
+const rdSeq = (name: string, count: number): readonly string[] =>
+  Array.from({ length: count }, (_, i) => `c360_rd_${name}_${i + 1}`);
+/** r20/r21 kind families; index = legal_requester*8+service*4+finance*2+legal (17th/33rd are unregistered). */
+export const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);
+export const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);
+export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);
 export { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 
 const KINDS = new Set<string>([
-  RD_TIMELINE_ORDER_EVENT,
   RD_TIMELINE_METRIC_MONTH,
   RD_TIMELINE_METRIC_SOURCE,
   RD_PORTAL_RELEASE_ENG,
-  RD_TIMELINE_DIRECTORY_1,
-  RD_TIMELINE_DIRECTORY_2,
-  RD_TIMELINE_DIRECTORY_3,
-  RD_TIMELINE_DIRECTORY_4,
-  RD_TIMELINE_DIRECTORY_5,
-  RD_TIMELINE_DIRECTORY_6,
-  RD_TIMELINE_DIRECTORY_7,
-  RD_TIMELINE_DIRECTORY_8,
-  RD_TIMELINE_DIRECTORY_9,
-  RD_TIMELINE_DIRECTORY_10,
-  RD_TIMELINE_DIRECTORY_11,
-  RD_TIMELINE_DIRECTORY_12,
-  RD_TIMELINE_DIRECTORY_13,
-  RD_TIMELINE_DIRECTORY_14,
-  RD_TIMELINE_DIRECTORY_15,
-  RD_TIMELINE_DIRECTORY_16,
-  RD_TIMELINE_VISIBLE_CUSTOMER_1,
-  RD_TIMELINE_VISIBLE_CUSTOMER_2,
-  RD_TIMELINE_VISIBLE_CUSTOMER_3,
-  RD_TIMELINE_VISIBLE_CUSTOMER_4,
-  RD_TIMELINE_VISIBLE_CUSTOMER_5,
-  RD_TIMELINE_VISIBLE_CUSTOMER_6,
-  RD_TIMELINE_VISIBLE_CUSTOMER_7,
-  RD_TIMELINE_VISIBLE_CUSTOMER_8,
-  RD_TIMELINE_VISIBLE_CUSTOMER_9,
-  RD_TIMELINE_VISIBLE_CUSTOMER_10,
-  RD_TIMELINE_VISIBLE_CUSTOMER_11,
-  RD_TIMELINE_VISIBLE_CUSTOMER_12,
-  RD_TIMELINE_VISIBLE_CUSTOMER_13,
-  RD_TIMELINE_VISIBLE_CUSTOMER_14,
-  RD_TIMELINE_VISIBLE_CUSTOMER_15,
-  RD_TIMELINE_VISIBLE_CUSTOMER_16,
-  RD_TIMELINE_EVENTS_1,
-  RD_TIMELINE_EVENTS_2,
-  RD_TIMELINE_EVENTS_3,
-  RD_TIMELINE_EVENTS_4,
-  RD_TIMELINE_EVENTS_5,
-  RD_TIMELINE_EVENTS_6,
-  RD_TIMELINE_EVENTS_7,
-  RD_TIMELINE_EVENTS_8,
-  RD_TIMELINE_EVENTS_9,
-  RD_TIMELINE_EVENTS_10,
-  RD_TIMELINE_EVENTS_11,
-  RD_TIMELINE_EVENTS_12,
-  RD_TIMELINE_EVENTS_13,
-  RD_TIMELINE_EVENTS_14,
-  RD_TIMELINE_EVENTS_15,
-  RD_TIMELINE_EVENTS_16,
-  RD_TIMELINE_EVENTS_17,
-  RD_TIMELINE_EVENTS_18,
-  RD_TIMELINE_EVENTS_19,
-  RD_TIMELINE_EVENTS_20,
-  RD_TIMELINE_EVENTS_21,
-  RD_TIMELINE_EVENTS_22,
-  RD_TIMELINE_EVENTS_23,
-  RD_TIMELINE_EVENTS_24,
-  RD_TIMELINE_EVENTS_25,
-  RD_TIMELINE_EVENTS_26,
-  RD_TIMELINE_EVENTS_27,
-  RD_TIMELINE_EVENTS_28,
-  RD_TIMELINE_EVENTS_29,
-  RD_TIMELINE_EVENTS_30,
-  RD_TIMELINE_EVENTS_31,
-  RD_TIMELINE_EVENTS_32,
-  RD_COMPANY_SCOPE_PORTAL_RELEASE,
+  ...RD_TIMELINE_DIRECTORY,
+  ...RD_TIMELINE_VISIBLE_CUSTOMER,
+  ...RD_TIMELINE_EVENTS,
   RD_PORTAL_RELEASE_TRUE,
   RD_PORTAL_RELEASE_FALSE,
   RD_PORTAL_ACTION_BY_KEY,
@@ -207,7 +84,7 @@ function invalid(): never {
   throw new Error('CUSTOMER_360_NATIVE_READ_INVALID');
 }
 
-export function nativeC360ReadConfiguration(raw: string | undefined): Settings | undefined {
+function nativeC360ReadConfiguration(raw: string | undefined): Settings | undefined {
   if (raw === undefined) return undefined;
   let value: unknown;
   try {

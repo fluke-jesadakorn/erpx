@@ -8,7 +8,6 @@ vi.mock('server-only', () => ({}));
 import {
   nativeManufacturingLane28StockHistory,
   nativeManufacturingLane28PostingReferences,
-  nativeManufacturingLane28Configured,
 } from '../../../modules/manufacturing/server/src/adapters/native-lane-28/client';
 
 const host = 'acme.example.test';
@@ -66,7 +65,6 @@ async function listen(
 describe('native Manufacturing lane-28 stock-history transport', () => {
   it('fails closed when the native owner transport is not configured', async () => {
     delete process.env[ENV];
-    expect(nativeManufacturingLane28Configured()).toBe(false);
     await expect(
       nativeManufacturingLane28StockHistory(company, warehouse, product),
     ).rejects.toMatchObject({ status: 503, code: 'MANUFACTURING_LANE28_CONFIGURATION_REQUIRED' });

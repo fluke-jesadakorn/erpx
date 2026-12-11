@@ -62,7 +62,7 @@ describe('legal read-tail r39 fragment families', () => {
     expect(rust).toContain('render_legal_disposed_guard');
     expect(rust).toContain('render_legal_hold_own_target');
     expect(rust).toContain('670af8e6257d3de6af0b7ade3fddd638f4d935ae545c3a5b781829ad8fb5b74a');
-    expect(destruction).toContain("legalDisposedGuardSql('disposed','legal_documents.id')");
+    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).not.toContain('legalDisposedGuardSql');
     expect(queued).toContain("legalDisposedGuardSql('x','d.id')");
     expect(service).toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
     expect(service).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');

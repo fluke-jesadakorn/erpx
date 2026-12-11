@@ -15,20 +15,21 @@ const nativeBinds = (sql: string) =>
 describe('Planning r26 scenarios-list native cutover', () => {
   test('scenarios is served by the owner route and emits no TS SQL', () => {
     const caller = src('production-command-sources-read.ts');
-    expect(caller).toContain('nativeScenarios(companyId,branchId,branchId2)');
+    expect(caller).toContain('nativePlanningReadAll<Row>(PLANNING_RD_SCENARIOS,[companyId,branchId,branchId2],db)');
+    expect(caller).not.toContain('nativeScenarios(');
     expect(caller.match(/planningScopedBranchList\(/g) ?? []).toHaveLength(0);
     expect(caller).not.toContain('p.*,s.name specification_name');
     expect(caller).not.toMatch(/prepare\(`?\s*SELECT p\.\*/);
   });
 
-  test('the TS transport admits scenarios as a closed list kind and validates its exact row', () => {
+  test('the RD transport admits scenarios as a closed list kind; the lane-36 branch is retired', () => {
+    const read = src('native-planning-read.ts');
+    expect(read).toContain("export const PLANNING_RD_SCENARIOS = 'command-sources.scenarios';");
+    expect(read).toContain('PLANNING_RD_SCENARIOS,');
     const client = src('native-lane-36/client.ts');
-    expect(client).toContain("| 'scenarios'");
-    expect(client).toContain("'recommendations', 'scenarios', 'resources'");
-    expect(client).toContain('export const nativeScenarios = scoped(\'scenarios\')');
-    expect(client).toContain('const SCENARIO_LIST_KEYS = [');
-    expect(client).toContain("'specification_name',");
-    expect(client).toContain("if (kind === 'scenarios')");
+    expect(client).not.toContain('nativeScenarios');
+    expect(client).not.toContain("| 'scenarios'");
+    expect(client).not.toContain('SCENARIO_LIST_KEYS');
     expect(client.match(/db\.prepare/g) ?? []).toHaveLength(0);
   });
 

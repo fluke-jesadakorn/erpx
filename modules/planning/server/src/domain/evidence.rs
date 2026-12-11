@@ -357,10 +357,10 @@ pub fn validate_rows(metric: &str, rows: &[EvidenceRow]) -> Result<(), BusinessE
         if !scenario && row.recommendation_id.is_none() {
             return Err(invalid());
         }
-        if let Some(date) = row.feasible_date.as_deref() {
-            if !valid_date(date) {
-                return Err(invalid());
-            }
+        if let Some(date) = row.feasible_date.as_deref()
+            && !valid_date(date)
+        {
+            return Err(invalid());
         }
     }
     if rows.windows(2).any(|pair| pair[0].id == pair[1].id) {

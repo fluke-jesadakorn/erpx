@@ -187,6 +187,34 @@ mod tests {
     }
 
     #[test]
+    fn public_submission_receipt_witness_binds_key_company_form_and_version_in_order() {
+        let bound = bind(kinds::RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS, &full_scope()).unwrap();
+        assert_eq!(
+            bound.binds,
+            vec![
+                Some("submission-1".to_owned()),
+                Some("company-1".to_owned()),
+                Some("asset-1".to_owned()),
+                Some("3".to_owned())
+            ]
+        );
+        assert_eq!(bound.binds.len(), bound.sql.matches('?').count());
+        // Full byte equality with the frozen TS oracle (`publicSubmissionReceiptWitness`).
+        assert_eq!(
+            bound.sql,
+            concat!(
+                "SELECT 1 FROM marketing_public_receipts receipt JOIN (",
+                "SELECT candidate.* FROM marketing_lead_candidates candidate\n",
+                " JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version\n",
+                " JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'\n",
+                " JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n",
+                " WHERE length(trim(candidate.consent_evidence))>=3",
+                ") candidate ON candidate.id=receipt.candidate_id WHERE receipt.key=? AND candidate.company_id=? AND candidate.form_id=? AND candidate.form_version=?"
+            )
+        );
+    }
+
+    #[test]
     fn receipt_guard_binds_command_operation_record_actor_company_in_order() {
         let bound = bind(kinds::RD_COMMAND_RECEIPT_PRIOR, &full_scope()).unwrap();
         assert_eq!(

@@ -1,6 +1,6 @@
 import 'server-only';
 import type { CommandActor } from '@erpx/workflow-server/public/commands-contract';
-import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { financialConstraintError } from '@erpx/workflow-server/public/command-guards';
@@ -14,7 +14,7 @@ import { nativeManufacturingOwnerWrite } from './native-owner-write';
 
 const { workflowWorkContextGuards, workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 
-export type NativeManufacturingBoundary = Readonly<{
+type NativeManufacturingBoundary = Readonly<{
   before?: SqlStatement[];
   after?: SqlStatement[];
   native?: (effect: SqlStatement) => boolean;
@@ -46,7 +46,6 @@ export async function nativeManufacturingCommit<Result>(
 ): Promise<Result> {
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
     throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
-  void eventScope;
   const prior = await replayCommand<Result>(db, actor, key, operation, recordId, input);
   if (prior) return prior;
   const prepared = await prepareOwnerCommandStatements(db, actor, key, operation, input, recordId, version, effects);
@@ -118,8 +117,7 @@ export async function nativeManufacturingCommit<Result>(
 
 /** Await deferred effects, flush owner-native write markers through Rust and
  * batch the remaining caller-unit statements in their original order. */
-async function flushEffects(db: SqlDatabase, effects: readonly SqlStatement[], boundary?: NativeManufacturingBoundary): Promise<SqlResult[]> {
-  const results: SqlResult[] = [];
+async function flushEffects(db: SqlDatabase, effects: readonly SqlStatement[], boundary?: NativeManufacturingBoundary): Promise<void> {
   let pending: SqlStatement[] = [];
   let natives: SqlStatement[] = [];
   const flushPending = async (): Promise<void> => {
@@ -135,7 +133,7 @@ async function flushEffects(db: SqlDatabase, effects: readonly SqlStatement[], b
       }
       sql.push(effect);
     }
-    if (sql.length) results.push(...await db.batch(sql));
+    if (sql.length) await db.batch(sql);
     pending = [];
   };
   const flushNatives = async (): Promise<void> => {
@@ -153,5 +151,4 @@ async function flushEffects(db: SqlDatabase, effects: readonly SqlStatement[], b
   }
   await flushNatives();
   await flushPending();
-  return results;
 }

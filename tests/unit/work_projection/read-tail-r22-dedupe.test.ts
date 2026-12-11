@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const src = (name: string) =>
@@ -12,7 +13,8 @@ const original = {
 
 describe('work_projection read-tail r22 dedupe', () => {
   it('retires the command receipt builder in favour of the native plan', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const commandReceiptSql =');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
@@ -44,16 +46,17 @@ describe('work_projection read-tail r22 dedupe', () => {
   });
 
   it('retirement:ts-statements stays strictly below the r22 BEFORE=60 baseline', () => {
-    const count = Number(
-      execFileSync(
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
     expect(count).toBeLessThan(60);
   });
 });

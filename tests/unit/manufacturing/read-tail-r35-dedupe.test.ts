@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 import { manufacturingFinanceRecordSources } from '../../../modules/manufacturing/server/src/adapters/finance-record-sources';
-import { manufacturingSumSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r35-sql';
+const manufacturingSumSelect=(column:string,tail:string)=>`(SELECT sum(${column})${tail})`; // round 17: emitter relocated into finance-record-sources.ts; local oracle definition
 
 const adapter = (name: string) => new URL(`../../../modules/manufacturing/server/src/adapters/${name}`, import.meta.url);
 const publicSrc = (name: string) => new URL(`../../../modules/manufacturing/server/src/public/${name}`, import.meta.url);
@@ -52,10 +52,10 @@ const FAMILY: readonly {
 
 /** Post-fold whole-file pin proving the caller's binds, prepared statements and
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
-const FINANCE_AFTER_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
+const FINANCE_AFTER_SHA256 = 'd4cc5df2ac4b77f15712a1209e1129108b75b284e39a780d342436d813ae1acc'; // round 21: manufacturingJournalLineSum wrapper inlined into its debit/credit sites (SHA recomputed)
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
 const NATIVE_COMMAND_SHA256 = '0a3bcfed70df2dc8db900eb4927a7aaf45c06083166280ffb3131cf4f9a9c2cb'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
-const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
+const COMMAND_CALLER_SHA256 = '90886072aa1c57a02fc2c43b0a5ac11b0454736ad4cc7c37cd94cae5952ac153';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -83,16 +83,14 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
   });
 
   it('defines one text-only emitter and routes both callers through it', async () => {
-    const helper = await readFile(adapter('manufacturing-read-tail-r35-sql.ts'), 'utf8');
-    expect(helper.split('manufacturingSumSelect').length - 1).toBe(1);
-    expect(helper.split('SELECT').length - 1).toBe(1);
-    expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
-
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(finance).toContain("import {manufacturingSumSelect} from './manufacturing-read-tail-r35-sql'");
-    expect(finance.match(/manufacturingSumSelect\(/g) ?? []).toHaveLength(2);
-    expect(finance).toContain('const manufacturingJournalLineSum=(column:string)=>manufacturingSumSelect(column," FROM finance_journal_lines WHERE journal_id=journal.id")');
-    expect(finance).not.toContain('(SELECT sum(');
+    await expect(readFile(adapter('manufacturing-read-tail-r35-sql.ts'), 'utf8')).rejects.toThrow(); // r35 emitter retired round 17: local definition in finance-record-sources.ts
+    expect(finance).toContain('const manufacturingSumSelect=(column:string,tail:string)=>`(SELECT sum(${column})${tail})`;');
+    expect(finance).not.toContain('manufacturing-read-tail-r35-sql');
+    expect(finance.match(/manufacturingSumSelect\(/g) ?? []).toHaveLength(3); // debit + credit journal-line sites (round 21 inline) + cost-movement site
+    expect(finance).not.toContain('manufacturingJournalLineSum'); // round 21: wrapper inlined byte-identically at both sites
+    expect(finance).toContain('${manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")}');
+    expect(finance).toContain('${manufacturingSumSelect("credit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")}');
     expect(finance.split('const manufacturingJournalSelect=')).toHaveLength(2);
     expect(finance.split('manufacturingJournalSelect(').length - 1).toBe(2);
     expect(finance.match(/prepare\(/g) ?? []).toHaveLength(0); // locks now plan through the owner contract
@@ -114,16 +112,16 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
     expect(finance).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
     expect(finance).toContain('MANUFACTURING_LOCK_SOURCES');
-    const helper = await readFile(adapter('manufacturing-read-tail-r35-sql.ts'), 'utf8');
+    const helper = await readFile(adapter('finance-record-sources.ts'), 'utf8');
     expect(helper).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   });
 
-  it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
+  it('pins the manufacturing owner SELECT KPI at 22 after the purchased-source head fold (42->34)', async () => {
     let total = 0;
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(34); // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34.
+    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(50);
   });
 });

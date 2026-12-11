@@ -108,12 +108,15 @@ fn adapter_sql_is_byte_identical_to_the_retained_ts_reader() {
     let history = "SELECT e.* FROM crm_lead_activity_events e JOIN crm_lead_activities x ON x.id=e.activity_id WHERE x.company_id=? AND x.lead_id=? ORDER BY e.created_at DESC,e.version DESC";
     assert_eq!(HISTORY_SQL, markers(history));
 
+    // Outer alias `r`, not the retained TS `a`: the eligible subquery's inner
+    // assignments alias `a` shadowed the candidate row, collapsing the check
+    // to `a.user_id=a.user_id`. The candidate is now correlated as `r.user_id`.
     let recipients = concat!(
-        "SELECT DISTINCT a.user_id id,p.legal_name name FROM (${assignments}) a ",
-        "JOIN (${hr_people}) p ON p.user_id=a.user_id AND p.company_id=a.company_id ",
-        "JOIN crm_leads l ON l.id=? WHERE a.company_id=? AND ${eligible} ORDER BY p.legal_name"
+        "SELECT DISTINCT r.user_id id,p.legal_name name FROM (${assignments}) r ",
+        "JOIN (${hr_people}) p ON p.user_id=r.user_id AND p.company_id=r.company_id ",
+        "JOIN crm_leads l ON l.id=? WHERE r.company_id=? AND ${eligible} ORDER BY p.legal_name"
     );
-    assert_eq!(RECIPIENTS_SQL, expected(recipients, Some("a.user_id")));
+    assert_eq!(RECIPIENTS_SQL, expected(recipients, Some("r.user_id")));
 }
 
 // --- Domain rule facts. ---

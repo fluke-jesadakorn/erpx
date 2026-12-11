@@ -953,6 +953,9 @@ dependencies = [
  "libvips",
  "nix",
  "pkg-config",
+ "reqwest",
+ "ring",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -960,7 +963,9 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "url",
  "uuid",
+ "webpki-roots",
 ]
 
 [[package]]

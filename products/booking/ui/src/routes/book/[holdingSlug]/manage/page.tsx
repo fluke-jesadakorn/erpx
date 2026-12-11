@@ -1,11 +1,16 @@
 import { GuestBookingManagementWorkspace } from "@erpx/pms-ui/components/guest-booking-management-workspace";
 import { BookingCopy } from "@erpx/pms-ui/components/booking-copy";
+import { notFound } from "next/navigation";
 import styles from "@erpx/pms-ui/components/booking.module.css";
+export const dynamic = "force-dynamic";
 export default async function ManageBooking({
   params,
 }: {
   params: Promise<{ holdingSlug: string }>;
 }) {
+  // Same pilot gate as the sibling booking pages and this surface's API
+  // (404 BOOKING_COMING_SOON): never render a workspace that cannot call it.
+  if (process.env.PMS_STRIPE_BOOKING_ENABLED === "false") notFound();
   const { holdingSlug } = await params;
   return (
     <main className={styles.wrap}>

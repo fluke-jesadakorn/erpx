@@ -17,8 +17,6 @@ import {
  * the retired TypeScript reader. Missing configuration, an unregistered Work
  * Context, a transport failure or a drifted reply fails closed.
  */
-export type NativeActiveBranch = Readonly<{ id: string; display_name: string }>;
-
 type Actor = Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId" | "assignmentId" | "scope">;
 type Settings = Readonly<{
   base: string;
@@ -243,7 +241,7 @@ export function createNativeBrandManagementClient(
     }
   };
   return {
-    async branch(actor: Actor, id: string): Promise<NativeActiveBranch | null> {
+    async branch(actor: Actor, id: string) {
       const body = await call("branch", actor, id);
       if (!record(body) || !("branch" in body)) return invalidResponse();
       const value = body.branch;
@@ -277,7 +275,7 @@ export async function nativeBrandManagementBranch(
   _db: SqlDatabase,
   actor: Actor,
   id: string,
-): Promise<NativeActiveBranch | null> {
+) {
   void _db;
   return createNativeBrandManagementClient(process.env[LANE39_CONFIG_ENV]).branch(actor, id);
 }

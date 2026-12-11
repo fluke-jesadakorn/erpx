@@ -13,26 +13,19 @@ import {nativeTalentGuard,nativeTalentPlan,nativeTalentReadFirst,nativeTalentSta
 import {talentHirePeopleSourceReadLocks} from "@erpx/people-payroll-server/public/hire-purchase-sources";
 import {talentPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
-export type TalentCapability="recruit.positions"|"recruit.candidates"|"recruit.applications"|"recruit.offers";
-export type TalentTarget={kind:"requisition"|"candidate"|"application"|"proposal"|"offer"|"handoff";id:string};
+type TalentCapability="recruit.positions"|"recruit.candidates"|"recruit.applications"|"recruit.offers";
+type TalentTarget={kind:"requisition"|"candidate"|"application"|"proposal"|"offer"|"handoff";id:string};
 type Command={key:string;operation:string;capability:TalentCapability;purpose:CapabilityPurpose;target:TalentTarget;creating?:boolean;permissions:readonly string[]};
 const capabilities:readonly TalentCapability[]=["recruit.positions","recruit.candidates","recruit.applications","recruit.offers"],compositions=new WeakMap<SqlDatabase,{companyId:string;checks:(()=>Promise<void>)[]}>();
 const authorityKinds:Readonly<Record<string,string>>={"records.read":"talent_rd_scope_records_read","records.review":"talent_rd_scope_records_review","records.write":"talent_rd_scope_records_write","talent.documents.read":"talent_rd_scope_talent_documents_read","talent.documents.manage":"talent_rd_scope_talent_documents_manage","people.manage":"talent_rd_scope_people_manage","legal.hold":"talent_rd_scope_legal_hold","legal.hold.release":"talent_rd_scope_legal_hold_release","legal.destroy":"talent_rd_scope_legal_destroy"};
 // All owner-source images (candidate, requisition, application, proposal,
-// offer, handoff) are now planned by the native owner read port.
-export function talentOwnerSourceArgs(actor:WorkContext,target:TalentTarget){return [target.id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId];}
-const candidateImageKind=(file:boolean)=>file?"talent_rd_candidate_source_image_file":"talent_rd_candidate_source_image";
-const requisitionImageKind=(file:boolean)=>file?"talent_rd_requisition_source_image_file":"talent_rd_requisition_source_image";
-const compositeImageKind=(kind:"application"|"proposal"|"offer"|"handoff",file:boolean)=>file?`talent_rd_${kind}_source_image_file`:`talent_rd_${kind}_source_image`;
-const ownerImageKind=(target:TalentTarget,file:boolean)=>
- target.kind==="candidate"?candidateImageKind(file):
- target.kind==="requisition"?requisitionImageKind(file):
- target.kind==="offer"||target.kind==="handoff"?compositeImageKind(target.kind,file):
- target.kind==="application"||target.kind==="proposal"?compositeImageKind(target.kind,file):null;
+// offer, handoff) are now planned by the native owner read port
+// (RD_*_SOURCE_IMAGE[_FILE] kinds in native_talent_read_sql.rs); the bind
+// tuple below is the exact non-candidate registry bind order.
+const ownerImageKind=(target:TalentTarget,file:boolean)=>`talent_rd_${target.kind}_source_image${file?"_file":""}`;
 export async function talentOwnerSourceImage(database:SqlDatabase,actor:WorkContext,target:TalentTarget,file=false){
  const kind=ownerImageKind(target,file);
- if(!kind)throw new ApiError(422,'TALENT_OWNER_IMAGE_KIND_REQUIRED','The owner source image kind is not registered.');
- const values=target.kind==="candidate"?[target.id,actor.companyId]:talentOwnerSourceArgs(actor,target);
+ const values=target.kind==="candidate"?[target.id,actor.companyId]:[target.id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId];
  const row=await nativeTalentReadFirst<{image:string}>(kind,values,database);
  return row?.image??null;
 }
@@ -42,20 +35,13 @@ export async function talentOwnerSourceImage(database:SqlDatabase,actor:WorkCont
  * unit at commit time and no SQL is composed here. */
 const witnessGuardKind=(target:TalentTarget,file:boolean)=>`talent_gd_${target.kind}_source_image${file?"_file":""}`;
 export function talentOwnerSourceWitnessAssertion(database:SqlDatabase,key:string,step:string,actor:WorkContext,target:TalentTarget,witness:string,file=false){
- const kind=ownerImageKind(target,file);
- if(!kind)throw new ApiError(422,'TALENT_OWNER_IMAGE_KIND_REQUIRED','The owner source image kind is not registered.');
- const values=target.kind==="candidate"?[target.id,actor.companyId]:talentOwnerSourceArgs(actor,target);
+ const values=target.kind==="candidate"?[target.id,actor.companyId]:[target.id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId];
  return nativeTalentGuard(database,key,step,witnessGuardKind(target,file),[...values,witness]);
 }
-/** Synchronous original accepted-hire lease retained only for the People
- * Payroll pay-group caller. It returns the same native owner-source lock kind
- * as the async owner paths (`talentOwnerSourceReadLocks`) as a deferred
- * descriptor that plans at execution time on the caller's unit; lock order
- * (owner-source fence first, then the hired-people locks) is unchanged. */
-function talentOwnerSourceTableLocks(database:SqlDatabase,handoff:boolean){return [nativeTalentStatement(database,"talent_rd_owner_source_locks",[]),...(handoff?talentHirePeopleSourceReadLocks(database):[])];}
 export async function talentOwnerSourceReadLocks(database:SqlDatabase,companyId:string,handoff=false){const locks=companyPurchaseReadLocks(database,companyId);return [locks[0],nativeStatement(database,await nativeTalentPlan("talent_rd_owner_source_locks",[])),...(handoff?talentHirePeopleSourceReadLocks(database):[]),...locks.slice(1)];}
-/** Closed original accepted-hire source leases, before the composing owner snapshot. */
-export function hireHandoffPayGroupSourceLocks(database:SqlDatabase){return talentOwnerSourceTableLocks(database,true);}
+/** Synchronous original accepted-hire lease for the People Payroll pay-group
+ * caller: same native lock kind as the async paths, deferred to execution. */
+export function hireHandoffPayGroupSourceLocks(database:SqlDatabase){return [nativeTalentStatement(database,"talent_rd_owner_source_locks",[]),...talentHirePeopleSourceReadLocks(database)];}
 export function hireHandoffPayGroupSourceImage(database:SqlDatabase,actor:WorkContext,handoffId:string){return talentOwnerSourceImage(database,actor,{kind:"handoff",id:handoffId});}
 export async function requireTalentCurrentAuthority(database:SqlDatabase,actor:WorkContext,permissions:readonly string[],key:string){
  for(const permission of permissions){const kind=authorityKinds[permission];if(!kind)throw new ApiError(422,"TALENT_AUTHORITY_PERMISSION_REQUIRED","Review the Recruitment authority permission.");const allowed=await nativeTalentReadFirst<{allowed:boolean}>(kind,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);if(!allowed?.allowed)throw new ApiError(403,"TALENT_ACCESS_CHANGED","Choose a current authorized Recruitment work role.");}
@@ -65,7 +51,7 @@ export async function talentPurchaseControls(actor:WorkContext,provided?:SqlData
 export async function withTalentPurchasedRead<Result>(actor:WorkContext,required:readonly TalentCapability[],run:(database?:SqlDatabase)=>Promise<Result>,provided?:SqlDatabase,permissions:readonly string[]=["records.read","records.review"]){
  const mode=await talentPackageEnforcementMode();if(mode==="disabled")return run(provided);const database=provided??(await holdingResources(actor.holdingId)).write;await requireTalentCurrentAuthority(database,actor,permissions,`talent-read:${randomUUID()}`);for(const capability of required)await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose:"history"});return run(database);
 }
-export async function withTalentPurchasedCommand<Result>(actor:WorkContext,command:Command,run:(database?:SqlDatabase)=>Promise<Result>,provided?:SqlDatabase){
+async function withTalentPurchasedCommand<Result>(actor:WorkContext,command:Command,run:(database?:SqlDatabase)=>Promise<Result>,provided?:SqlDatabase){
  const mode=await talentPackageEnforcementMode();if(mode==="disabled")return run(provided);const owner=(await holdingResources(actor.holdingId)).write;
  const execute=async(database:SqlDatabase)=>{const composition=compositions.get(database);if(!composition||composition.companyId!==actor.companyId)throw new ApiError(503,"TALENT_COMPOSITION_REQUIRED","Use the original owned Recruitment transaction.");
   const receipt=await nativeTalentReadFirst<Record<string,unknown>>("talent_rd_command_receipt",[command.key,command.operation,actor.userId,actor.companyId],database),purchase={companyId:actor.companyId,capability:command.capability,purpose:receipt?"history" as const:command.purpose},key=`talent-purchase:${randomUUID()}`;

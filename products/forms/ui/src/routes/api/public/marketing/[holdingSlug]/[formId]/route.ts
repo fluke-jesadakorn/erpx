@@ -15,7 +15,24 @@ export async function GET(_request:Request,context:Context){try{
  // would reject these same ids with this code after those reads.
  const {holdingSlug,formId}=await context.params;
  if(!/^[a-z0-9_-]{1,128}$/.test(holdingSlug)||!/^[A-Za-z0-9_.:-]{1,200}$/.test(formId))throw new ApiError(422,'MARKETING_PUBLIC_FORM_INVALID','Use a bounded public form id.');
- const {row}=await form(context);let preview:unknown;try{preview=JSON.parse(row.preview_json);if(!preview||typeof preview!=='object'||Array.isArray(preview))throw new Error('preview');}catch{throw new ApiError(503,'MARKETING_PUBLIC_FORM_UNAVAILABLE','The native Marketing form service is unavailable.');}return Response.json(canonicalDestinationLinks({data:{id:row.id,name:row.name,version:row.version,preview,presentation:row.presentation,consentRequired:true}}),{headers:{'Cache-Control':'no-store'}});}catch(e){return errorResponse(e);}}
+ // Nested content/media take the same bounded-id/string shape rules as the
+ // page below; a malformed record becomes null instead of reaching the
+ // anonymous presentation consumer, and top-level shape stays normalized.
+ // The presentation itself is re-derived field by field (ready/blockers
+ // normalized, never spread) so unknown keys or non-string blockers from a
+ // malformed source cannot reach that consumer either. Blockers keep only
+ // the two codes the sole producer emits, deduped, and ready additionally
+ // requires none present: a non-array blocker list, or one carrying only
+ // unknown/non-string codes that filtering would empty, is malformed and
+ // never ready. Alt text keeps the native 1..500 bound and
+ // mediaType is bounded like revision (omit, never forward unbounded).
+ const {row}=await form(context);
+ // Mirror the native source-row rules (valid_row/sourceRow) for exactly the
+ // identity fields this response emits (preview_json at the native
+ // transport's 1 Mi char cap); a malformed row fails closed as
+ // unavailable instead of reaching the anonymous consumer.
+ if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(row.id)||typeof row.name!=='string'||row.name.length<1||row.name.length>512||typeof row.version!=='number'||!Number.isSafeInteger(row.version)||row.version<0||typeof row.preview_json!=='string'||row.preview_json.length<1||row.preview_json.length>1048576)throw new ApiError(503,'MARKETING_PUBLIC_FORM_UNAVAILABLE','The native Marketing form service is unavailable.');
+ let preview:unknown;try{preview=JSON.parse(row.preview_json);if(!preview||typeof preview!=='object'||Array.isArray(preview))throw new Error('preview');}catch{throw new ApiError(503,'MARKETING_PUBLIC_FORM_UNAVAILABLE','The native Marketing form service is unavailable.');}const pres=row.presentation&&typeof row.presentation==='object'&&!Array.isArray(row.presentation)?row.presentation:{ready:false,blockers:[],content:null,media:null},content=pres.content&&typeof pres.content==='object'&&!Array.isArray(pres.content)&&typeof pres.content.id==='string'&&/^[A-Za-z0-9_.:-]{1,180}$/.test(pres.content.id)&&typeof pres.content.version==='number'&&Number.isSafeInteger(pres.content.version)&&pres.content.version>=1?{id:pres.content.id,version:pres.content.version,headline:typeof pres.content.headline==='string'?pres.content.headline:null,summary:typeof pres.content.summary==='string'?pres.content.summary:null}:null,media=pres.media&&typeof pres.media==='object'&&!Array.isArray(pres.media)&&typeof pres.media.id==='string'&&/^[A-Za-z0-9_.:-]{1,180}$/.test(pres.media.id)&&typeof pres.media.altText==='string'&&pres.media.altText.length>=1&&pres.media.altText.length<=500?{id:pres.media.id,altText:pres.media.altText,...(typeof pres.media.revision==='number'&&Number.isSafeInteger(pres.media.revision)&&pres.media.revision>=1?{revision:pres.media.revision}:{}),...(typeof pres.media.mediaType==='string'&&pres.media.mediaType.length>=1&&pres.media.mediaType.length<=200&&!/[\u0000-\u001f\u007f-\u009f]/.test(pres.media.mediaType)?{mediaType:pres.media.mediaType}:{})}:null;const blockers=Array.isArray(pres.blockers)?pres.blockers.filter((blocker,index,all)=>typeof blocker==='string'&&['reviewed_content_unavailable','approved_creative_unavailable'].includes(blocker)&&all.indexOf(blocker)===index):[];return Response.json(canonicalDestinationLinks({data:{id:row.id,name:row.name,version:row.version,preview,presentation:{ready:pres.ready===true&&Array.isArray(pres.blockers)&&pres.blockers.length===0,blockers,content,media},consentRequired:true}}),{headers:{'Cache-Control':'no-store'}});}catch(e){return errorResponse(e);}}
 export async function POST(request:Request,context:Context){try{
  const {holdingSlug,formId}=await context.params;
  // Mirror the native ingress guards (native_public_submission/http.rs):
@@ -61,6 +78,9 @@ export async function POST(request:Request,context:Context){try{
  // submission) and before the pin-read touches storage.
  if(!nativeMarketingPublicConfigured())throw new ApiError(503,'MARKETING_PUBLIC_NATIVE_UNAVAILABLE','The native Marketing public submission service is unavailable.');
  const {row}=await form(context,key);
+ // The pin must carry bounded owner ids before either is forwarded; a
+ // malformed pin row is a native-unavailable failure, never a submission.
+ if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(row.id)||typeof row.company_id!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(row.company_id))throw new ApiError(503,'MARKETING_PUBLIC_NATIVE_UNAVAILABLE','The native Marketing public submission service is unavailable.');
  // Native owner route owns rate limit, candidate/engagement creation and
  // receipt in one transaction; the row only pins Company/form/version,
  // which the owner re-derives. No session/context headers are forwarded.

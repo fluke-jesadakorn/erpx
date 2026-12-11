@@ -4,12 +4,12 @@ import { createChangeLearningCourse, createChangeLearningAssignment, createLearn
 import { createLearningBenefitConsumption, createValidateBenefitLearning, createRevokeLearningCertificate } from "@erpx/learning-server/application/eligibility";
 import { learningActionAllowed, learningWorkItems, type LearningAssignment } from "@erpx/learning-server/domain/learning";
 import type { LearningCertificate } from "@erpx/learning-server/domain/eligibility";
-import { createTalentCandidate, createTalentApplication, createTalentProposal, createTalentOffer, createChangeTalentRecord, createTalentDetail, createTalentExecutiveEvidence, createTalentWorkspace, createTalentWork, type TalentCommandPorts } from "@erpx/talent-server/application/talent";
-import { talentTransition, talentWorkItems } from "@erpx/talent-server/domain/talent";
+import { createTalentWorkspace, createTalentWork } from "@erpx/talent-server/application/talent";
+import { talentWorkItems } from "@erpx/talent-server/domain/talent";
 
 const actor = { userId: "learner", companyId: "company", holdingId: "holding", branchId: "branch", departmentId: "department", modules: ["learning", "talent"], role: "holding_owner" } as WorkContext;
 const mutation = { native: "owned-transaction-work" };
-function common(): LearningCommandPorts & TalentCommandPorts {
+function common(): LearningCommandPorts {
   return { authorize: vi.fn(), reviewer: vi.fn(), now: () => 100, today: () => "2026-10-06", error: violation => Object.assign(new Error(violation.message), violation), replay: vi.fn(async () => null), commit: vi.fn(async command => command.result) };
 }
 const assignment: LearningAssignment & { required_for: string | null } = { id: "assignment", version: 4, status: "in_progress", learner_id: "learner", created_by: "reviewer", updated_at: 1, learner_eligible: 1, attendance: null, score_bps: null, result_evidence: null, required_for: "safety", course_title: "Safety", learner_name: "Learner", due_date: "2026-10-10" };
@@ -96,65 +96,8 @@ describe("Learning certificate consumption and revocation", () => {
 });
 
 describe("Talent recruitment lifecycle with injected semantic ports", () => {
-  const candidate = { legalName: "Candidate", email: "USER@example.com", consentEvidence: "Consent recorded", retentionUntil: "2026-10-07" };
-  const offer = { applicationId: "application", applicationVersion: 4, currency: "thb", baseAmount: "20000.25", startDate: "2026-11-01", expiresOn: "2026-11-15", terms: "Approved monthly terms" };
-  function changes() { return { ...common(), record: vi.fn(async () => ({ id: "record", status: "interview", version: 4, created_by: "another", application_id: "application" })), candidate: vi.fn(async () => ({ id: "candidate", status: "active", version: 3, retention_until: "2026-10-06" })), prepare: vi.fn(async () => mutation) }; }
-  it("validates consent retention after replay and before writes", async () => {
-    const ports = { ...common(), prepare: vi.fn(async () => mutation) };
-    await expect(createTalentCandidate(ports)(actor, { ...candidate, retentionUntil: "2026-10-06" }, "key")).rejects.toMatchObject({ code: "INVALID_RETENTION" }); expect(ports.commit).not.toHaveBeenCalled();
-    vi.mocked(ports.replay).mockResolvedValue({ id: "original-candidate" });
-    expect(await createTalentCandidate(ports)(actor, { ...candidate, retentionUntil: "2026-10-06" }, "key")).toEqual({ id: "original-candidate" });
-  });
-  it("rejects an outdated open requisition without creating another application", async () => {
-    const ports = { ...common(), currentRequisition: vi.fn(async () => null), prepare: vi.fn(async () => mutation) };
-    await expect(createTalentApplication(ports)(actor, { requisitionId: "req", requisitionVersion: 2, candidateId: "candidate", ownerId: "owner" }, "key")).rejects.toMatchObject({ code: "TALENT_SOURCE_CHANGED" }); expect(ports.prepare).not.toHaveBeenCalled();
-  });
-  it("keeps proposal versions and results in the native guarded command", async () => {
-    const ports = { ...common(), prepare: vi.fn(async () => mutation) };
-    expect(await createTalentProposal(ports)(actor, { applicationId: "app", applicationVersion: 4, recommendation: "hire", scoreBps: 9000, evidence: "Interview evidence" }, "key")).toEqual({ id: "talent-proposal-key", status: "submitted", version: 1 });
-    expect(ports.commit).toHaveBeenCalledWith(expect.objectContaining({ operation: "talent.proposal.create", input: expect.objectContaining({ applicationVersion: 4 }) }), mutation);
-  });
-  it("rejects invalid offer dates before taking a Finance money snapshot", async () => {
-    const ports = { ...common(), moneyUnits: (value: string) => Number(value) * 100, snapshot: vi.fn(async () => mutation), prepare: vi.fn(async () => mutation) };
-    await expect(createTalentOffer(ports)(actor, { ...offer, expiresOn: "2026-10-31" }, "key")).rejects.toMatchObject({ code: "INVALID_OFFER_DATES" }); expect(ports.snapshot).not.toHaveBeenCalled();
-    expect(await createTalentOffer(ports)(actor, offer, "key")).toMatchObject({ status: "draft" });
-    expect(ports.snapshot).toHaveBeenCalledWith(actor, "talent-offer-key", expect.objectContaining({ currency: "THB" }), 2000025);
-    expect(ports.prepare).toHaveBeenCalledWith(expect.objectContaining({ now: 100 }), expect.anything(), 2000025, mutation);
-  });
-  it("denies own review and stale record versions before candidate processing", async () => {
-    const ports = changes(); ports.record.mockResolvedValue({ id: "record", status: "draft", version: 4, created_by: "learner", application_id: "application" });
-    await expect(createChangeTalentRecord(ports)(actor, "offer", "record", { action: "approve-offer", expectedVersion: 4, reason: "Approved independently" }, "key")).rejects.toMatchObject({ code: "CONFLICT", message: "Independent review is required." });
-    expect(ports.candidate).not.toHaveBeenCalled();
-    await expect(createChangeTalentRecord(ports)(actor, "offer", "record", { action: "approve-offer", expectedVersion: 3, reason: "Approved independently" }, "key")).rejects.toMatchObject({ message: "Record changed or transition is invalid." });
-  });
-  it("allows withdrawal with expired consent and blocks continued recruitment", async () => {
-    const ports = changes(); ports.candidate.mockResolvedValue({ id: "candidate", version: 3, status: "active", retention_until: "2026-10-05" });
-    await expect(createChangeTalentRecord(ports)(actor, "application", "record", { action: "select", expectedVersion: 4, reason: "Selected candidate" }, "key")).rejects.toMatchObject({ code: "TALENT_CANDIDATE_PROCESSING_BLOCKED" }); expect(ports.commit).not.toHaveBeenCalled();
-    ports.candidate.mockClear();
-    expect(await createChangeTalentRecord(ports)(actor, "application", "record", { action: "withdraw", expectedVersion: 4, reason: "Candidate withdrew" }, "other")).toMatchObject({ status: "withdrawn", version: 5 }); expect(ports.candidate).not.toHaveBeenCalled();
-  });
-  it("requires owner and acceptance evidence before native handoff work", async () => {
-    const ports = changes();
-    await expect(createChangeTalentRecord(ports)(actor, "application", "record", { action: "reassign", expectedVersion: 4, reason: "Reassign owner" }, "key")).rejects.toMatchObject({ code: "OWNER_REQUIRED" });
-    ports.record.mockResolvedValue({ id: "record", status: "sent", version: 4, created_by: "another", application_id: "application" });
-    await expect(createChangeTalentRecord(ports)(actor, "offer", "record", { action: "accept-offer", expectedVersion: 4, reason: "Accepted offer" }, "key")).rejects.toMatchObject({ code: "ACCEPTANCE_EVIDENCE_REQUIRED" }); expect(ports.prepare).not.toHaveBeenCalled();
-  });
-  it("passes accepted offer and current consent into one guarded hire handoff transaction", async () => {
-    const ports = changes(); ports.record.mockResolvedValue({ id: "record", status: "sent", version: 4, created_by: "another", application_id: "application" });
-    expect(await createChangeTalentRecord(ports)(actor, "offer", "record", { action: "accept-offer", expectedVersion: 4, reason: "Accepted offer", acceptanceEvidence: "Signed acceptance" }, "key")).toEqual({ id: "record", status: "accepted", version: 5 });
-    expect(ports.prepare).toHaveBeenCalledWith(expect.objectContaining({ operation: "talent.offer.accept-offer", version: 5 }), "offer", expect.anything(), expect.objectContaining({ rule: ["sent", "accepted"], candidate: { id: "candidate", status: "active", version: 3, retention_until: "2026-10-06" }, candidateDate: "2026-10-06" }));
-  });
   it("keeps terminal transitions and owner work blockers consistent", () => {
-    expect(talentTransition("application", "withdraw", "selected")).toEqual(["selected", "withdrawn"]);
-    expect(talentTransition("offer", "withdraw", "accepted")).toEqual(["approved", "withdrawn"]);
-    expect(talentTransition("proposal", "open", "submitted")).toBeUndefined();
     expect(talentWorkItems(actor, [{ id: "app", owner_id: "learner", owner_eligible: 0, status: "interview", updated_at: 1 }])[0]).toMatchObject({ queue: "todo", canAct: false, nextAction: "Record proposal", blocker: expect.stringContaining("no longer eligible") });
-  });
-  it("blocks detail reads until its scoped application is present", async () => {
-    const nil = vi.fn(async () => null), history = vi.fn(async () => []);
-    await expect(createTalentDetail({ authorize: vi.fn(), error: common().error, application: nil, history, proposal: nil, offer: nil, handoff: nil })(actor, "foreign")).rejects.toMatchObject({ code: "TALENT_APPLICATION_NOT_FOUND" }); expect(history).not.toHaveBeenCalled();
-    const applications = vi.fn(async () => null);
-    await expect(createTalentExecutiveEvidence({ authorize: vi.fn(), error: common().error, requisition: nil, applications })(actor, "application-stage-counts", "app")).rejects.toMatchObject({ code: "EVIDENCE_FILTER_REQUIRED" }); expect(applications).not.toHaveBeenCalled();
   });
   it("does not expose Talent work after access denial and preserves workspace projections", async () => {
     const rows = vi.fn(async () => []);

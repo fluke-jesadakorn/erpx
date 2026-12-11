@@ -3,7 +3,7 @@
 //! the retired TS worker, on a caller-owned serializable unit.
 use erpx_identity_access_server::public::SystemAccountClock;
 use erpx_operations_server::public::staff_tasks::{
-    PgStaffTaskSources, PgStaffTasks, ProjectFact, StaffTaskFactDelegates, StaffTaskFuture,
+    PgStaffTaskSources, ProjectFact, StaffTaskFactDelegates, StaffTaskFuture,
     StaffTaskRepository, escalate_staff_tasks,
 };
 use erpx_projects_server::public::staff_facts::staff_project;
@@ -11,6 +11,9 @@ use erpx_platform_runtime_server::public::postgres::{DatabasePool, PoolLimits};
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use sqlx::{Connection, PgConnection, PgPool};
 use std::time::Duration;
+
+#[path = "staff_task_alert_scopes.rs"]
+mod staff_task_alert_scopes;
 
 struct AlertSources {
     production: bool,
@@ -80,6 +83,14 @@ impl StaffTaskFactDelegates for AlertSources {
 /// One serializable sweep of the caller's Holding database.
 pub async fn run_once(write: &PgPool, now: i64) -> Result<(u64, u64), BusinessError> {
     let production = std::env::var("NODE_ENV").ok().as_deref() == Some("production");
+    let projects_mode = staff_task_alert_scopes::alert_package_mode(
+        "ERPX_PROJECTS_PACKAGE_ENFORCEMENT",
+        production,
+    )?;
+    let apps_mode = staff_task_alert_scopes::alert_package_mode(
+        "ERPX_APPS_PACKAGE_ENFORCEMENT",
+        production,
+    )?;
     let mut tx = write.begin().await.map_err(|_| {
         BusinessError::new(
             FailureKind::Unavailable,
@@ -97,7 +108,13 @@ pub async fn run_once(write: &PgPool, now: i64) -> Result<(u64, u64), BusinessEr
                 "The scheduled Staff Work alert sweep is unavailable.",
             )
         })?;
-    let mut repository = PgStaffTasks::new(&mut *tx);
+    let mut repository = staff_task_alert_scopes::AlertRepository::new(
+        &mut *tx,
+        projects_mode,
+        apps_mode,
+        now,
+        production,
+    );
     let mut sources = PgStaffTaskSources::new(AlertSources { production });
     let result = escalate_staff_tasks(&mut repository, &mut sources, now, 86_400_000)
         .await

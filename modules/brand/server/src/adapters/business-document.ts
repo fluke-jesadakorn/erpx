@@ -1,12 +1,9 @@
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { nativeBrandRecordBranch, resolveDocumentBrand } from "@erpx/brand-server/public/branding";
-import { createBusinessDocumentBrandQuery } from "@erpx/brand-server/application/business-document";
+import { resolveDocumentBrand } from "@erpx/brand-server/public/branding";
+import { nativeBrandRecordBranch } from "./native-brand-presentation";
 
-export function businessDocumentBrand(actor: WorkContext, input: Parameters<ReturnType<typeof createBusinessDocumentBrandQuery>>[0]) {
-  return createBusinessDocumentBrandQuery({
-    prepare: async () => {},
-    recordBranch: (kind, id) => nativeBrandRecordBranch(actor, kind, id),
-    document: scope => resolveDocumentBrand(actor, scope),
-  })(input);
+export async function businessDocumentBrand(actor: WorkContext, input: { kind?: "order" | "invoice" | "payment" | "journal" | "expense"; recordId?: string; branchId?: string | null; requestedMode?: string | null }) {
+  const branchId = input.kind && input.recordId ? await nativeBrandRecordBranch(actor, input.kind, input.recordId) : input.branchId ?? null;
+  return resolveDocumentBrand(actor, { branchId, requestedMode: input.requestedMode });
 }

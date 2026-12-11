@@ -10,10 +10,8 @@ pub mod http;
 pub mod postgres;
 
 pub use application::{PublicFormFuture, PublicFormSource, read};
-pub use domain::{
-    FormQuery, FormRow, MAX_ID_LEN, SOURCE_KEYS, invalid, missing, valid_id, valid_row, validate,
-};
+pub use domain::{FormQuery, FormRow, SOURCE_KEYS, missing, valid_id, valid_row, validate};
 pub use http::{
     PublicFormTarget, router, router_for_holdings, router_with_reader, router_with_sources,
 };
-pub use postgres::{PgPublicFormSource, SOURCE_SQL, rendered_sql};
+pub use postgres::{PgPublicFormSource, rendered_sql};

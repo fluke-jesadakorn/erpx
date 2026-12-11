@@ -158,64 +158,6 @@ pub async fn mark_home_read<P: WorkNavigationPort>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::work_card_availability::{WorkCapabilitiesFact, WorkItemFact, WorkQueue, WorkSnapshotFact};
-
-    struct Fake {
-        home: i64,
-        marked: Vec<i64>,
-    }
-
-    impl WorkNavigationPort for Fake {
-        type Error = BusinessError;
-        async fn unread_home<'a>(
-            &'a mut self,
-            _: &'a AuthorizedWorkContext,
-            _: &'a str,
-            _: i64,
-        ) -> Result<i64, Self::Error> {
-            Ok(self.home)
-        }
-        async fn snapshot<'a>(
-            &'a mut self,
-            _: &'a AuthorizedWorkContext,
-            request: NativeWorkNavigationRequest,
-            _: TimestampMillis,
-        ) -> Result<crate::domain::work_navigation::WorkNavigationFact, Self::Error> {
-            let item = WorkItemFact {
-            category: None,
-            setup_reason: None,
-                id: "task-1".into(),
-                kind: "staff_task".into(),
-                queue: WorkQueue::Todo,
-                can_act: Some(true),
-                action_kind: None,
-                relationships: Vec::new(),
-                updated_at: 1,
-                source_id: None,
-                presentation: None,
-                href: "/support/ticket-1".into(),
-            };
-            let snapshot = WorkSnapshotFact { items: vec![item] };
-            Ok(crate::domain::work_navigation::work_navigation(
-                crate::domain::work_navigation::WorkNavigationFacts {
-                    snapshot: &snapshot,
-                    unavailable_sources: &[],
-                    capabilities: &WorkCapabilitiesFact::default(),
-                    home_unread: request.home_unread,
-                    include_attention: request.include_attention,
-                    routing_attention: false,
-                },
-            ))
-        }
-        async fn mark_home_read<'a>(
-            &'a mut self,
-            _: &'a AuthorizedWorkContext,
-            command: &'a MarkHomeReadCommand,
-        ) -> Result<(), Self::Error> {
-            self.marked.push(command.read_through);
-            Ok(())
-        }
-    }
 
     fn command() -> MarkHomeReadCommand {
         MarkHomeReadCommand {

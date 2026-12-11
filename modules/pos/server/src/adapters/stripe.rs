@@ -24,6 +24,12 @@ fn invalid() -> BusinessError {
         "The native Stripe request is invalid.",
     )
 }
+/// Verified result of a Connect OAuth code exchange.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StripeOAuthExchange {
+    pub account_id: String,
+    pub livemode: bool,
+}
 pub struct StripeApiClient {
     client: Client,
     authorization: HeaderValue,
@@ -74,6 +80,101 @@ impl StripeApiClient {
         Ok(Self {
             client,
             authorization,
+        })
+    }
+    /// Connect OAuth authorization-code exchange against the fixed
+    /// `connect.stripe.com` host, using this client's test credential.
+    /// Test-mode only: `test()` is the sole constructor and accepts no
+    /// `sk_live_` shape, so a live exchange needs a separate reviewed
+    /// live client supplied by composition; none is invented here.
+    pub async fn exchange_oauth_code(
+        &self,
+        code: &str,
+    ) -> Result<StripeOAuthExchange, BusinessError> {
+        if code.is_empty()
+            || code.len() > 4096
+            || code.bytes().any(|b| b <= 0x20 || b >= 0x7f)
+        {
+            return Err(invalid());
+        }
+        let oauth_failed = || {
+            BusinessError::new(
+                FailureKind::Conflict,
+                "POS_OAUTH_FAILED",
+                "Connection failed. Start again.",
+            )
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert("authorization", self.authorization.clone());
+        headers.insert("accept", HeaderValue::from_static("application/json"));
+        headers.insert(
+            "content-type",
+            HeaderValue::from_static("application/x-www-form-urlencoded"),
+        );
+        let mut url = reqwest::Url::parse("https://connect.stripe.com/oauth/token")
+            .map_err(|_| invalid())?;
+        url.query_pairs_mut()
+            .extend_pairs([("grant_type", "authorization_code"), ("code", code)]);
+        let form = url.query().ok_or_else(invalid)?.to_owned();
+        let mut response = self
+            .client
+            .post(url)
+            .headers(headers)
+            .body(form)
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
+        let status = response.status();
+        if response
+            .content_length()
+            .is_some_and(|n| n > MAX_PROVIDER_BODY as u64)
+        {
+            return Err(unavailable());
+        }
+        if !response
+            .headers()
+            .get("content-type")
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(|v| v.split(';').next() == Some("application/json"))
+        {
+            return Err(unavailable());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| unavailable())? {
+            if bytes.len() + chunk.len() > MAX_PROVIDER_BODY {
+                return Err(unavailable());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let value: Value = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
+        if !status.is_success() {
+            if status.is_server_error() || status.as_u16() == 429 {
+                return Err(unavailable());
+            }
+            return Err(oauth_failed());
+        }
+        if !value.is_object() {
+            return Err(unavailable());
+        }
+        let account_id = value
+            .get("stripe_user_id")
+            .and_then(Value::as_str)
+            .filter(|v| stripe_id(v, "acct_"))
+            .ok_or_else(oauth_failed)?;
+        let livemode = value
+            .get("livemode")
+            .and_then(Value::as_bool)
+            .ok_or_else(oauth_failed)?;
+        if livemode {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "POS_STRIPE_MODE",
+                "Account mode does not match",
+            ));
+        }
+        Ok(StripeOAuthExchange {
+            account_id: account_id.into(),
+            livemode,
         })
     }
 }
@@ -231,6 +332,12 @@ use crate::application::stripe::{LeasedStripeWork, StripeWork, StripeWorkPayload
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use sqlx::{Connection, PgConnection, Row};
 type StripeDbError = PgTransactionError<BusinessError>;
+/// One `pos_oauth_states` row read for the OAuth callback claim sequence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosOAuthState {
+    pub livemode: bool,
+    pub expires_at: i64,
+}
 pub struct PgStripeWorkRepository<'a> {
     connection: &'a mut PgConnection,
 }
@@ -600,6 +707,66 @@ impl<'a> PgStripeWorkRepository<'a> {
             || now.saturating_sub(job.created_at) >= crate::domain::stripe::MAX_PROVIDER_AGE_MS;
         sqlx::query("UPDATE pos_jobs SET state=$1,lease_until=NULL,lease_token=NULL,last_error=$2,next_attempt_at=$3 WHERE id=$4 AND lease_token=$5")
             .bind(if terminal{"exception"}else{"pending"}).bind(code).bind(now.saturating_add(30_000*(1i64<<job.attempts.clamp(0,6)))).bind(&job.id).bind(&job.token).execute(&mut *self.connection).await?;
+        Ok(())
+    }
+    /// Read one unused, unexpired OAuth state under row lock, matching the
+    /// TS `readPosOauthStates1` predicate. The caller claims it in the same
+    /// unit before the non-idempotent provider exchange.
+    pub async fn read_oauth_state(
+        &mut self,
+        state_id: &str,
+        company_id: &str,
+        user_id: &str,
+        now: i64,
+    ) -> Result<Option<PosOAuthState>, StripeDbError> {
+        self.ready().await?;
+        if [state_id, company_id, user_id]
+            .iter()
+            .any(|v| v.is_empty() || v.len() > 200)
+            || now <= 0
+        {
+            return Err(invalid().into());
+        }
+        let row = sqlx::query(
+            "SELECT livemode,expires_at FROM pos_oauth_states WHERE id=$1 AND company_id=$2 AND user_id=$3 AND used_at IS NULL AND expires_at>$4 FOR UPDATE",
+        )
+        .bind(state_id)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(now)
+        .fetch_optional(&mut *self.connection)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        Ok(Some(PosOAuthState {
+            livemode: row.try_get("livemode")?,
+            expires_at: row.try_get("expires_at")?,
+        }))
+    }
+    /// Claim a state once by stamping `used_at` (TS `writePosOauthStates1`
+    /// semantics), guarded so any second claim fails closed.
+    pub async fn claim_oauth_state(
+        &mut self,
+        state_id: &str,
+        now: i64,
+    ) -> Result<(), StripeDbError> {
+        self.ready().await?;
+        if state_id.is_empty() || state_id.len() > 200 || now <= 0 {
+            return Err(invalid().into());
+        }
+        let claimed = sqlx::query(
+            "UPDATE pos_oauth_states SET used_at=$1 WHERE id=$2 AND used_at IS NULL",
+        )
+        .bind(now)
+        .bind(state_id)
+        .execute(&mut *self.connection)
+        .await?;
+        if claimed.rows_affected() != 1 {
+            return Err(BusinessError::invalid(
+                "POS_OAUTH_STATE",
+                "The confirmation link expired. Connect again.",
+            )
+            .into());
+        }
         Ok(())
     }
 }
@@ -1160,22 +1327,40 @@ impl PgStripeWorkRepository<'_> {
         // exact provider replay from disconnecting a later reconnection or
         // bumping the version again, matching the TS event-job dedup.
         let deauthorized_event = event.event_type() == "account.application.deauthorized";
-        if !payment_event && !refund_event && !account_event && !deauthorized_event {
+        // Native external_account parity: the retained TS worker rebinds the
+        // connection profile on any account.external_account.* event. The
+        // signed event object is the bank account/card itself, not the
+        // connected account, so it derives the same stripe_native_refresh
+        // intention as account.updated from the earliest connect/refresh
+        // intention for this Company+account; the worker revalidates
+        // current authority and account metadata before saving.
+        let external_account_event = event.event_type().starts_with("account.external_account.");
+        if !payment_event
+            && !refund_event
+            && !account_event
+            && !deauthorized_event
+            && !external_account_event
+        {
             return Ok(());
         }
         if (account_event || deauthorized_event) && object_id != event.account_id() {
             return Err(invalid().into());
         }
-        if !stripe_id(
-            object_id,
-            if payment_event {
-                "cs_"
-            } else if refund_event {
-                "re_"
-            } else {
-                "acct_"
-            },
-        ) {
+        let object_valid = if external_account_event {
+            stripe_id(object_id, "ba_") || stripe_id(object_id, "card_")
+        } else {
+            stripe_id(
+                object_id,
+                if payment_event {
+                    "cs_"
+                } else if refund_event {
+                    "re_"
+                } else {
+                    "acct_"
+                },
+            )
+        };
+        if !object_valid {
             return Err(invalid().into());
         }
         let inserted = sqlx::query("INSERT INTO pos_stripe_events(id,account_id,livemode,company_id,event_type,payload_json,received_at,provider_created_at,native_verified) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true) ON CONFLICT(id) DO NOTHING")
@@ -1191,7 +1376,7 @@ impl PgStripeWorkRepository<'_> {
         } else if refund_event {
             Some(sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_refund_payments rp ON rp.id=j.payload_json::jsonb->'work'->>'refund_payment_id' JOIN pos_payments p ON p.id=rp.payment_id WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_refund' AND rp.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
    .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?)
-        } else if account_event {
+        } else if account_event || external_account_event {
             Some(sqlx::query("SELECT payload_json FROM pos_jobs WHERE company_id=$1 AND kind IN ('stripe_native_connect','stripe_native_refresh') AND (kind='stripe_native_connect' OR payload_json::jsonb->'work'->>'account_id'=$2) ORDER BY created_at,id LIMIT 1")
    .bind(company).bind(event.account_id()).fetch_optional(&mut *self.connection).await?)
         } else {
@@ -1234,7 +1419,7 @@ impl PgStripeWorkRepository<'_> {
                     holding_slug,
                     return_url,
                     ..
-                } if account_event => StripeWork::Refresh {
+                } if account_event || external_account_event => StripeWork::Refresh {
                     account_id: event.account_id().into(),
                     holding_slug,
                     return_url,

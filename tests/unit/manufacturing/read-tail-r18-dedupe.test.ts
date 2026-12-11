@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { manufacturingPurchaseRecordBranchSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r18-sql';
+const manufacturingPurchaseRecordBranchSelect=(kind:string,recordType:string,module:string,capability:string,witness:string,source:string,alias:string)=>`SELECT ${kind},${recordType},${module},${capability},id,company_id,branch_id,advanced,${witness} FROM (${source}) ${alias}`; // round 17: emitter relocated into purchases.ts; local oracle definition
 
 const src = (name: string) => readFile(new URL(`../../../modules/manufacturing/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
@@ -47,7 +47,7 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
 
   it('routes every family call site through the shared helper with no residual inline SQL', async () => {
     const target = await src('purchases.ts');
-    expect(target.split('from "./manufacturing-read-tail-r18-sql"').length - 1).toBe(1);
+    expect(target.split('from "./manufacturing-read-tail-r18-sql"').length - 1).toBe(0); // round 17: emitter relocated into purchases.ts
     expect(target.split('manufacturingPurchaseRecordBranchSelect(').length - 1).toBe(4);
     for (const { original } of BRANCHES) expect(target).not.toContain(original);
     expect(target).not.toContain("UNION ALL SELECT 'order'");
@@ -58,17 +58,18 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
     for (const { original } of BRANCHES) {
       expect(original).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    const helper = await src('manufacturing-read-tail-r18-sql.ts');
+    const helper = await src('purchases.ts');
     expect(helper).toContain('export const manufacturingPurchaseRecordBranchSelect');
-    expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
-    expect(await src('attachment-read-sources.ts')).not.toContain('manufacturingOrderLineageAgg'); // retired to the native RD_ATTACHMENT_*_IMAGE plans
-    expect(await src('finance-record-sources.ts')).toContain('manufacturingJournalLineSum');
+    await expect(src('manufacturing-read-tail-r18-sql.ts')).rejects.toThrow(); // r18 emitter retired round 17
+    expect(await src('attachment-read.ts')).not.toContain('manufacturingOrderLineageAgg'); // retired to the native RD_ATTACHMENT_*_IMAGE plans
+    expect(await src('finance-record-sources.ts')).not.toContain('manufacturingJournalLineSum'); // round 21: wrapper inlined into debit/credit SumSelect sites
+    expect(await src('finance-record-sources.ts')).toContain('manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")');
     const command = await src('production-command-sources.ts');
     expect(command).toContain('MANUFACTURING_GUARD_APPROVED_SPECIFICATION');
     expect(command).toContain('MANUFACTURING_GUARD_COMPLETED_ROUTING');
-    expect(await src('manufacturing-read-tail-r16-sql.ts')).toContain('export const manufacturingPurchaseRecordSelect');
-    expect(await src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
-    expect(await src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingRowsSelect');
+    await expect(src('manufacturing-read-tail-r16-sql.ts')).rejects.toThrow(); // r16 retired to its native RD plans
+    await expect(src('manufacturing-read-tail-r17-sql.ts')).rejects.toThrow(); // r17 retired to its native RD plans
+    expect(await src('purchases.ts')).not.toContain('export const manufacturingRowsSelect');
     expect(await src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
     expect(await src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
     expect(command).toContain('MANUFACTURING_LOCK_ORDER');

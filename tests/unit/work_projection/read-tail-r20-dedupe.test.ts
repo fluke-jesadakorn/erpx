@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -40,9 +41,10 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r20 dedupe', () => {
-  it('keeps one canonical appointment/attendee/series builder and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const appointmentAttendeeSeriesSql =')).toHaveLength(2);
+  it('retires the appointment/attendee/series builder to the native reads and no inline copies', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared.split('export const appointmentAttendeeSeriesSql =')).toHaveLength(1);
 
     const inlineJoin =
       'FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id LEFT JOIN calendar_series s ON s.appointment_id=a.id';
@@ -56,25 +58,25 @@ describe('work_projection read-tail r20 dedupe', () => {
     expect(reminders).toContain('WP_RD_CALENDAR_REMINDER_CANDIDATES');
   });
 
-  it('emits the original SQL for both parameterized callers', async () => {
-    const { appointmentAttendeeSeriesSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('pins the original SQL for both parameterized callers in the native reads', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    expect(norm(appointmentAttendeeSeriesSql(availabilityColumns, availabilityWhere))).toBe(
-      norm(original.availability),
-    );
-    expect(norm(appointmentAttendeeSeriesSql(reminderColumns, reminderWhere))).toBe(
-      norm(original.reminder),
-    );
+    expect(norm(registry)).toContain(norm(original.reminder));
+    const lane = (await readFile(src('native_lane_29/postgres.rs'), 'utf8'))
+      .replace(/\\\n\s*/g, ' ').replace(/\$\d+/g, '?');
+    expect(norm(lane)).toContain(norm(original.availability).replace('IN (?,?,?)', 'IN ('));
+    const shared = '';
+    expect(shared).not.toContain('export const appointmentAttendeeSeriesSql =');
   });
 
   it('leaves the r9-r19 helpers, locks and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
     for (const helper of [
-      'inList',       'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'dailyPlanSql',
+      'reminderAttendeePointSql',
           ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
 
     // Locks and retention contracts are unchanged.

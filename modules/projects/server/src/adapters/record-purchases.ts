@@ -10,12 +10,14 @@ import {projectsPackageEnforcementMode,readPurchasedAccess} from "@erpx/commerci
 import {projectPurchaseControls} from "@erpx/projects-server/adapters/purchases";
 import {projectTaskPurchaseAccess} from "@erpx/projects-server/adapters/task-purchases";
 import {nativeProjectReadFirst,PROJECTS_RD_NATIVE_SOURCE_IDENTITY,PROJECTS_RD_RECORD_SOURCE_VISIBILITY} from './native-projects-read';
+import heads from './canonical-read-heads.json' with {type:'json'};
 
 const sourceKinds="('project','staff_project','project_milestone','project_work_log','project_actual_time','project_cost_allocation','project_handoff')";
 /** Byte-identical native-source identity probe shared by the records/staff/inbox
  * read scope and the workspace-record read. Only the source alias and id predicate
  * vary; the joined native source relation stays as in both former inline copies. */
-const nativeSourceIdentity = (alias: string, predicate: string) => `SELECT 1 FROM (${nativeSources}) ${alias} WHERE ${predicate}`;
+const fill = (template: string, slot: string, value: string) => template.split(slot).join(value);
+const nativeSourceIdentity = (alias: string, predicate: string) => fill(fill(fill(heads.recordNativeIdentity,'{sources}',nativeSources),'{alias}',alias),'{predicate}',predicate);
 
 /** Fixed Evaluation reference aliases retain the ordinary Project/Task source
  * authority. The consumer still proves the employee's actual participation. */
@@ -29,7 +31,7 @@ export async function projectSourceReadScope(database:SqlDatabase,actor:WorkCont
  }
  const id=surface==='records'?'workspace_records.id':surface==='staff'?'staff_notifications.record_id':'e.source_id',company=surface==='records'?'workspace_records.company_id':surface==='staff'?'staff_notifications.company_id':'e.company_id';
  const native=`EXISTS(${nativeSourceIdentity('project_source_identity',`project_source_identity.id=${id}`)})`,kind=surface==='staff'?'staff_notifications.record_type':'e.source_type';
- const relevant=surface==='records'?native:`(${kind} IN ${sourceKinds} OR ${kind} IN ('task','staff_task','staff_task_alert') AND EXISTS(SELECT 1 FROM staff_tasks owned_task WHERE owned_task.id=${id} AND owned_task.project_id IS NOT NULL))`;
+ const relevant=surface==='records'?native:`(${kind} IN ${sourceKinds} OR ${kind} IN ('task','staff_task','staff_task_alert') AND ${fill(heads.recordRelevantExists,'{id}',id)})`;
  const visible=visibleSource(actor,id,company);
  const controls=surface==='records'?await projectPurchaseControls(database,actor):undefined;
  const generic=surface==='records'?` AND (module_id<>'projects' OR ${controls?.['projects.wbs'].history?'TRUE':'FALSE'})`:'';

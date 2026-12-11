@@ -27,7 +27,8 @@ async fn setup(pool: &DatabasePool) {
         .await
         .unwrap();
     // Current Identity assignment, People workforce facts and one eligible
-    // salesperson; a second activity owner has no assignment (ineligible).
+    // salesperson; a second company user holds only a non-sales assignment
+    // (ineligible owner, and must not appear in workspace recipients).
     sqlx::raw_sql(
         "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES \
           ('company','company','company','Company',NULL,'company',NULL,'active',1),\
@@ -38,6 +39,9 @@ async fn setup(pool: &DatabasePool) {
          INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind) VALUES('ws-grant','owner','ws_sales','[]','company',0,9007199254740991,1,'holding');\
          INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('ws-person','owner','company','Owner Name','TH','fixture',0,0);\
          INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at) VALUES('ws-engagement','ws-person','company','employee','salaried','active','2000-01-01','Sales','THB','fixture',0,0);\
+         INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind) VALUES('ws-grant-other','other','ws_other','[]','company',0,9007199254740991,1,'holding');\
+         INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('ws-person-other','other','company','Other Name','TH','fixture',0,0);\
+         INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at) VALUES('ws-engagement-other','ws-person-other','company','employee','salaried','active','2000-01-01','Sales','THB','fixture',0,0);\
          INSERT INTO crm_leads(id,company_id,branch_id,department_id,title,contact_name,contact_detail,source,brief,owner_id,due_date,status,version,created_by,created_at,updated_at) VALUES \
           ('lead','company','branch',NULL,'Lead','Customer','Contact','Staff','Brief','owner','2026-12-01','open',1,'maker',1,1),\
           ('lead2','company','branch',NULL,'Second lead','Customer','Contact','Staff','Brief','stranger','2026-12-02','open',1,'maker',1,1);\

@@ -11,7 +11,8 @@ const CONSUMER = 'modules/field-service/server/src/adapters/final_root_consumer.
 const CONSUMER_TEST = 'tests/unit/field_service/rust-final-root-consumer.test.rs';
 const PROJECTION_TEST = 'tests/unit/field_service/rust-final-root-projection.test.rs';
 // Cross-owner retained consumer; read-only here, cutover belongs to its owner.
-const TIMELINE = 'modules/customer-360/server/src/adapters/timeline.ts';
+// The scoped_service definition moved from timeline.ts into this helper module.
+const SOURCE = 'modules/customer-360/server/src/adapters/customer-read-sources.ts';
 
 const SCOPE = 'g.company_id=? AND (?::text IS NULL OR g.branch_id=?) AND (?::text IS NULL OR g.department_id=?)';
 
@@ -56,9 +57,9 @@ describe('field_service shared projection sources are native-owned', () => {
     expect(tokens).toContain('[Some("company"),None,None,None,None]');
     // The retained Customer 360 TS copy still uses the same predicate and five
     // binds; this is the exact cross-owner tail awaiting its owner cutover.
-    const timeline = read(TIMELINE);
-    expect(timeline).toContain(SCOPE);
-    expect(timeline).toContain("scopedProjection('g.id,g.customer_id,g.branch_id,g.department_id','field_service_agreements g'");
+    const source = read(SOURCE);
+    expect(source).toContain(SCOPE);
+    expect(source).toContain("scopedProjection('g.id,g.customer_id,g.branch_id,g.department_id', 'field_service_agreements g'");
   });
 
   test('finance lineage and single-order source remain owner-owned Rust ports', () => {

@@ -48,11 +48,9 @@ describe('legal read-tail r58 destruction manifest documents head reuse', () => 
     ]);
     expect(destruction).not.toContain(documentsSql);
     expect(destruction).not.toContain(`SELECT ${columns} FROM legal_documents WHERE item_id=?`);
-    expect(destruction).toContain("legalItemKeyHeadSql('id,checksum,object_key,attachment_source_id,attachment_link_id','legal_documents')");
-    expect(destruction).toContain("legalDisposedGuardSql('disposed','legal_documents.id')");
-    // Sibling heads in the same adapter and the excluded citation/destruction writer reads are untouched.
-    expect(destruction).toContain('legalExternalUploadShareJoinHead(');
-    expect(destruction).toContain("legalCleanDocumentGuardHead('','object_key IS NOT DISTINCT FROM ?')");
+    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).toContain('LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT');
+    // Destruction reads are native-owned; retired TS SQL heads are gone from this adapter.
+    expect(destruction).not.toMatch(/legalItemKeyHeadSql|legalDisposedGuardSql|legalExternalUploadShareJoinHead|legalCleanDocumentGuardHead/);
     expect(citations).toContain('export function legalCitation');
     expect(worker).toContain('nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id])');
     expect(r39).toContain('export const legalDisposedGuardSql');

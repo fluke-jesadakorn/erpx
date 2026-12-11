@@ -25,6 +25,14 @@ pub struct ReadScope<'a> {
     pub user_id: Option<&'a str>,
     pub minutes: Option<i64>,
     pub available_minutes: Option<i64>,
+    /// Dedicated facts for the tail kinds; each falls back to the older
+    /// oracle fact (`user_id`/`minutes`/`version`) when absent, so existing
+    /// callers that only carry the acting user keep binding.
+    pub department_id: Option<&'a str>,
+    pub assignment_id: Option<&'a str>,
+    pub role: Option<&'a str>,
+    pub full: Option<bool>,
+    pub now: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -60,7 +68,7 @@ fn scope_required(field: BindField) -> BusinessError {
     BusinessError::invalid("PLANNING_READ_SCOPE_REQUIRED", message)
 }
 
-fn bind_value<'a>(field: BindField, scope: &'a ReadScope<'_>) -> Option<String> {
+fn bind_value(field: BindField, scope: &ReadScope<'_>) -> Option<String> {
     match field {
         BindField::RecordId => scope.record_id.map(str::to_owned),
         BindField::CompanyId => scope.company_id.map(str::to_owned),
@@ -74,17 +82,23 @@ fn bind_value<'a>(field: BindField, scope: &'a ReadScope<'_>) -> Option<String> 
         BindField::UserId => scope.user_id.map(str::to_owned),
         BindField::Minutes => scope.minutes.map(|value| value.to_string()),
         BindField::AvailableMinutes => scope.available_minutes.map(|value| value.to_string()),
-        // Tail plans carry the raw boolean/clock on the owner route; the local
-        // binder only exercises the original 22 kinds, so a non-zero minutes
-        // fact is its boolean oracle and the integer version slot its clock.
-        BindField::Full => scope.minutes.map(|value| (value != 0).to_string()),
-        BindField::Now => scope.version.map(|value| value.to_string()),
-        // Metric tail plans carry the purchase-source scope binds on the owner
-        // route; the local binder only exercises the original 22 kinds, so the
-        // acting user fact is their string oracle (Full/Now precedent above).
-        BindField::DepartmentId => scope.user_id.map(str::to_owned),
-        BindField::AssignmentId => scope.user_id.map(str::to_owned),
-        BindField::Role => scope.user_id.map(str::to_owned),
+        // Tail plans carry the raw boolean/clock on the owner route; the
+        // dedicated facts win, falling back to the older oracle facts (a
+        // non-zero minutes fact, the version slot) for callers that only
+        // carry those.
+        BindField::Full => scope
+            .full
+            .map(|value| value.to_string())
+            .or_else(|| scope.minutes.map(|value| (value != 0).to_string())),
+        BindField::Now => scope
+            .now
+            .map(str::to_owned)
+            .or_else(|| scope.version.map(|value| value.to_string())),
+        // Metric tail plans carry their own purchase-source scope binds;
+        // the acting user fact is the fallback oracle for each position.
+        BindField::DepartmentId => scope.department_id.or(scope.user_id).map(str::to_owned),
+        BindField::AssignmentId => scope.assignment_id.or(scope.user_id).map(str::to_owned),
+        BindField::Role => scope.role.or(scope.user_id).map(str::to_owned),
     }
 }
 
@@ -126,12 +140,24 @@ mod tests {
             user_id: Some("planner"),
             minutes: Some(30),
             available_minutes: Some(480),
+            department_id: Some("dept-1"),
+            assignment_id: Some("assign-1"),
+            role: Some("planner-role"),
+            full: Some(true),
+            now: Some("now-1"),
         }
     }
 
     #[test]
     fn every_registered_kind_binds_without_losing_its_plan() {
-        for kind in kinds::kinds() {
+        let all: Vec<&str> = kinds::kinds()
+            .chain(kinds::tail_kinds())
+            .chain(kinds::write_kinds())
+            .collect();
+        assert_eq!(all.len(), 48, "22 caller-unit + 25 tail + 1 write kinds");
+        let unique: std::collections::BTreeSet<&str> = all.iter().copied().collect();
+        assert_eq!(unique.len(), all.len(), "registered kinds must be unique");
+        for kind in all {
             let bound = bind(kind, &full_scope()).expect("bindable plan");
             let plan = kinds::plan(kind).unwrap();
             assert_eq!(bound.kind, kind);
@@ -225,7 +251,7 @@ mod tests {
                 .unwrap()
                 .binds,
             vec![
-                Some("3".to_owned()),
+                Some("now-1".to_owned()),
                 Some("record-1".to_owned()),
                 Some("3".to_owned())
             ]
@@ -238,6 +264,24 @@ mod tests {
                 Some("record-1".to_owned()),
                 Some("company-1".to_owned()),
                 Some("3".to_owned())
+            ]
+        );
+        // Enforced metric binds carry department/assignment/user/role first,
+        // in wire order, each from its dedicated scope fact.
+        assert_eq!(
+            bind(kinds::RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH, &scope)
+                .unwrap()
+                .binds,
+            vec![
+                Some("dept-1".to_owned()),
+                Some("assign-1".to_owned()),
+                Some("planner".to_owned()),
+                Some("planner-role".to_owned()),
+                Some("company-1".to_owned()),
+                Some("branch-1".to_owned()),
+                Some("branch-1".to_owned()),
+                Some("2026-01-01".to_owned()),
+                Some("2026-12-31".to_owned())
             ]
         );
     }
@@ -271,6 +315,47 @@ mod tests {
                 .unwrap()
                 .binds,
             vec![Some("resource-1".to_owned())]
+        );
+    }
+
+    #[test]
+    fn tail_binds_fall_back_to_the_acting_user_oracles() {
+        // Callers that carry only user/minutes/version still bind the tail
+        // kinds: those facts are the fallback for their dedicated slots.
+        let scope = ReadScope {
+            company_id: Some("company-1"),
+            branch_id: Some("branch-1"),
+            from: Some("2026-01-01"),
+            to: Some("2026-12-31"),
+            version: Some(9),
+            user_id: Some("planner"),
+            minutes: Some(0),
+            ..ReadScope::default()
+        };
+        assert_eq!(
+            bind(kinds::RD_PACKAGE_OBLIGATIONS, &scope).unwrap().binds,
+            vec![Some("company-1".to_owned()), Some("false".to_owned())]
+        );
+        assert_eq!(
+            bind(kinds::RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH, &scope)
+                .unwrap()
+                .binds[..4],
+            [
+                Some("planner".to_owned()),
+                Some("planner".to_owned()),
+                Some("planner".to_owned()),
+                Some("planner".to_owned())
+            ]
+        );
+        assert_eq!(
+            bind(kinds::WR_ATTACHMENT_SCENARIO_VERSION_STEP, &ReadScope {
+                record_id: Some("record-1"),
+                version: Some(9),
+                ..ReadScope::default()
+            })
+            .unwrap()
+            .binds[0],
+            Some("9".to_owned())
         );
     }
 }

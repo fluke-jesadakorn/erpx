@@ -183,7 +183,7 @@ export type NativeManufacturingReadScope = Readonly<{
   engScheduled?: string;
 }>;
 
-export type NativeManufacturingPlan = Readonly<{
+type NativeManufacturingPlan = Readonly<{
   kind: string;
   caller: string;
   sql: string;
@@ -453,16 +453,13 @@ function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => 
   if (scope.modulesJson !== undefined && (scope.modulesJson.length === 0 || bytes(scope.modulesJson) > 512)) invalidScope();
 }
 
-const MAX_READ_SQL = 16 * 1024;
-/** Guard conditions may freeze the two-predicate attachment purchase witness
+/** Plan one statement through the owner route without accepting caller SQL.
+ * Guard conditions may freeze the two-predicate attachment purchase witness
  * (22578 chars); reads keep the tighter bound. */
-const MAX_GUARD_SQL = 24576;
-
-/** Plan one statement through the owner route without accepting caller SQL. */
 async function transportPlan(
   kind: string,
   scope: NativeManufacturingReadScope,
-  maxSql: number = MAX_READ_SQL,
+  maxSql: number = 16 * 1024,
 ): Promise<NativeManufacturingPlan> {
   const config = configuration();
   const holding = config.holdings[0]!;
@@ -542,7 +539,7 @@ export async function nativeManufacturingGuardPlan(
 ): Promise<NativeManufacturingPlan> {
   if (!GUARDS.has(kind)) invalidGuard();
   validateScope(scope, invalidGuard);
-  const planned = await transportPlan(kind, scope, MAX_GUARD_SQL);
+  const planned = await transportPlan(kind, scope, 24576);
   // Guards are read-only assertion conditions; anything else fails closed.
   if (!/^\s*(?:NOT\s+)?EXISTS\s*\(/i.test(planned.sql)) return unavailable();
   return planned;

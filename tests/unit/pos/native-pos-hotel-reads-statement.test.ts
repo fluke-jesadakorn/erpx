@@ -89,6 +89,6 @@ describe('native POS hotel day-assertion property bridge (round 32)', () => {
   it('keeps no retired hotel property SQL literal in the TS adapters', () => {
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     for (const item of cases) expect(core).not.toContain(item.sql);
-    expect(core.match(/nativePos(RegisterProperty|FulfillmentProperty)Statement\(db/g)).toHaveLength(2);
+    expect(core.match(/nativePos(RegisterProperty)Statement\(db/g)).toHaveLength(1);
   });
 });

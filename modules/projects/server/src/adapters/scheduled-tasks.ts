@@ -11,6 +11,16 @@ import {nativeProjectLock,nativeProjectReadAll,nativeProjectReadFirst,PROJECTS_L
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+/** r19 retained lock-bearing remainder: the two read fragments in
+ * projectTaskAlertReadScope (pending-approval recipient witness and
+ * assignment-viewer witness) are alert-scope predicates, textually
+ * lock-free but semantically lock-gated. They are only evaluated inside
+ * withProjectTaskAlert's owned transaction, after the native alert-source
+ * exclusive row pin on the queued task and the project/assignment share
+ * locks, purchase boundaries and deferred effects, with the image and
+ * authority rechecked before commit. Do not move these fragments into the
+ * lock-free read-head contract or relax the pin/recheck sequence without
+ * explicit instruction. */
 const capabilities=['projects.wbs','projects.tasks'];
 export async function projectTaskAlertReadScope(now:number){
  if(await projectsPackageEnforcementMode()!=='enforced')return 'TRUE';

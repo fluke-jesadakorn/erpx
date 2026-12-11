@@ -293,7 +293,7 @@ describe('native Operations work task alert source read plan',()=>{
     const queued=adapter('work-task-alert-purchases.ts');
     expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2');
     expect(queued).toContain('nativeOperationsFragment2ReadAll');
-    expect(queued).toContain('engineeringVerificationContext');
+    expect(queued).not.toContain('engineeringVerificationContext');
     expect(queued).toContain("scheduledFeaturePredicate('t.company_id','operations')");
   });
   it('sends prefix and scheduled fragments on the frag2 wire and rejects unsafe fragments',async()=>{

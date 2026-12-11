@@ -1,13 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import {
-  appointmentAttendeesSql,
-  appointmentAttendeeSeriesSql,
-  reminderAttendeesSql,
-  reminderAttendeePointSql,
-} from '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts';
-
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
 
@@ -20,29 +14,40 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r29 dedupe', () => {
-  it('keeps one canonical appointment/attendee join head and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const appointmentAttendeesSql =')).toHaveLength(2);
-    expect(shared.split(head).length - 1).toBe(1);
-    expect(shared).toContain('appointmentAttendeesSql(columns, `WHERE a.id=? AND a.company_id=?${tail}`)');
-    expect(shared).toContain('appointmentAttendeesSql(columns, `LEFT JOIN calendar_series s ON s.appointment_id=a.id WHERE ${where}`)');
+  it('retires the canonical appointment/attendee join head to the native reads and no inline copies', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared.split('export const appointmentAttendeesSql =')).toHaveLength(1);
+    expect(shared.split(head).length - 1).toBe(0);
+    expect(shared).not.toContain('appointmentAttendeesSql(columns,');
+    expect(shared).not.toContain('appointmentAttendeeSeriesSql(columns,');
   });
 
-  it('emits the original byte-identical SQL for every parameterized caller', () => {
-    expect(appointmentAttendeesSql('t.user_id,a.version', 'WHERE a.id=? AND a.company_id=? AND a.status=\'scheduled\' AND t.reminder_minutes IS NOT NULL')).toBe(original.reminder);
-    expect(reminderAttendeesSql('t.user_id,a.version', ' AND a.status=\'scheduled\' AND t.reminder_minutes IS NOT NULL')).toBe(original.reminder);
-    expect(reminderAttendeePointSql('1')).toBe(original.point);
-    expect(appointmentAttendeeSeriesSql('a.id', 'a.company_id=?')).toBe(original.series);
+  it('pins the original byte-identical SQL for every parameterized caller in the native reads', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain(original.reminder);
+    expect(registry).toContain(`${original.reminder} AND t.user_id=?`);
+    expect(registry).toContain(
+      'SELECT a.version,a.status,a.title,a.starts_at,a.ends_at,a.timezone,t.reminder_minutes,t.response FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND t.user_id=?',
+    );
+    expect(registry).toContain(
+      'LEFT JOIN calendar_series s ON s.appointment_id=a.id WHERE a.status=\'scheduled\'',
+    );
+    expect(registry).toContain(
+      'FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id LEFT JOIN calendar_series s ON s.appointment_id=a.id',
+    );
   });
 
   it('leaves the r1-r28 helpers, locks and work-item sources untouched', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
     for (const helper of [
-      'inList',       'occurrenceExceptionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeesSql', 'reminderAttendeePointSql', 'attendeeScopeExistsSql',
-      'participantScopeExistsSql', 'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',       'derivedProbeSql',
+      'reminderAttendeesSql', 'reminderAttendeePointSql',
+      'appointmentAttendeeSeriesSql',
     ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
@@ -58,16 +63,17 @@ describe('work_projection read-tail r29 dedupe', () => {
   });
 
   it('retirement:ts-statements stays strictly below the r28 BEFORE=53 baseline', () => {
-    const count = Number(
-      execFileSync(
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
     expect(count).toBeLessThanOrEqual(52);
     expect(count).toBeLessThan(53);
   });

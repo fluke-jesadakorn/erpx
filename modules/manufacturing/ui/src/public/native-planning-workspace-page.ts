@@ -8,7 +8,7 @@ import {
   type NativePlanningPageContext,
 } from './native-planning-workspace';
 import type { NativePlanningWorkspace } from '../lib/native-planning-types';
-import { createNextNativePlanningWorkspaceReader } from '../adapters/server/next-native-planning-workspace';
+import { headers } from 'next/headers';
 
 export { nativePlanningAvailable };
 export type { NativePlanningPageContext } from './native-planning-workspace';
@@ -75,9 +75,7 @@ export async function nativePlanningWorkspace(
   if (!native) return undefined;
   if (actor.holdingSlug !== holdingSlug)
     throw new NativePlanningError('NATIVE_PLANNING_CONTEXT_CHANGED');
-  return createNextNativePlanningWorkspaceReader((incoming, input, signal) =>
-    native.workspace(incoming, actor, input, signal),
-  )({ holdingSlug, ...scope(actor), expected: expected(actor) });
+  return native.workspace(await headers(), actor, { holdingSlug, ...scope(actor), expected: expected(actor) }, undefined);
 }
 
 

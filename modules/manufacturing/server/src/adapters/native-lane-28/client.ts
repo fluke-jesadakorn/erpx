@@ -28,15 +28,13 @@ export type Lane28WorkContext = Readonly<{
   companyId?: string;
 }>;
 
-export type PostingReferencesFacts = Readonly<{
+type PostingReferencesFacts = Readonly<{
   journalIds: readonly string[];
   orderIds: readonly string[];
   invalid: boolean;
   image: string;
 }>;
 
-const ENV = 'ERPX_NATIVE_MANUFACTURING_LANE28_CONFIG';
-const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 const reject = (status: number, code: string, message: string): never => {
   throw new ApiError(status, code, message);
@@ -51,7 +49,7 @@ const identifier = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= 200;
 
 function configuration(): Settings {
-  const raw = process.env[ENV];
+  const raw = process.env['ERPX_NATIVE_MANUFACTURING_LANE28_CONFIG'];
   if (!raw) return unavailable('MANUFACTURING_LANE28_CONFIGURATION_REQUIRED');
   let value: unknown;
   try {
@@ -82,7 +80,7 @@ function configuration(): Settings {
     base.protocol !== 'http:' ||
     !['127.0.0.1', '[::1]'].includes(base.hostname) ||
     !base.port ||
-    RESERVED_PORTS.has(port) ||
+    new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]).has(port) ||
     (port >= 3200 && port <= 3299) ||
     base.username ||
     base.password ||
@@ -247,11 +245,4 @@ export async function nativeManufacturingLane28PostingReferences(
     invalid: payload.data.invalid,
     image: payload.data.image,
   };
-}
-
-/** True when the native lane-28 owner transport is configured. */
-export function nativeManufacturingLane28Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
 }

@@ -8,8 +8,8 @@
 //! (`$1`..`$4`) in place of the TypeScript `?` placeholders.
 //!
 //! The four owner-local row families (application, history, proposal, offer,
-//! hire handoff) are the complete payload produced by the owner application
-//! `createTalentDetail`. Cross-owner presentation fields (owners, purchases,
+//! hire handoff) are the complete payload produced by this owner read.
+//! Cross-owner presentation fields (owners, purchases,
 //! offer-document editability, canWrite) stay with their own owners and are
 //! added by composition, never by a TypeScript fallback in this owner.
 

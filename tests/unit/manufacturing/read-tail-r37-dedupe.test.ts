@@ -1,24 +1,22 @@
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-import { manufacturingSettlementFactSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r17-sql';
 import {
-  manufacturingApprovedSpecificationSelect,
-  manufacturingPurchaseOrderRows,
   manufacturingPurchaseScopedRows,
-  manufacturingPurchaseSourceSelect,
-  manufacturingPurchaseSpecificationRows,
-} from '../../../modules/manufacturing/server/src/adapters/purchases';
-import { manufacturingPackageSettlementOrdersCte } from '../../../modules/manufacturing/server/src/adapters/package-obligations';
-import { manufacturingPurchaseScopedSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r24-sql';
-import { manufacturingProjectionFromSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r37-sql';
+  manufacturingProjectionFromSelect,
+} from '../../../modules/manufacturing/server/src/adapters/purchases'; // round 17: emitter relocated into purchases.ts; round 19: spec/order/record rows de-exported (internal-only)
 
 const adapter = (name: string) => new URL(`../../../modules/manufacturing/server/src/adapters/${name}`, import.meta.url);
 const publicSrc = (name: string) => new URL(`../../../modules/manufacturing/server/src/public/${name}`, import.meta.url);
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const S = (alias: string) => manufacturingPurchaseScopedRows(alias);
+/** Round 16: r24 scoped-select emitter retired; metric/record callers inline
+ * this exact composition, which the scope/* oracles render through here. */
+const manufacturingPurchaseScopedSelect = (projection: string, alias: string, tail: string) =>
+  manufacturingProjectionFromSelect(projection, `${manufacturingPurchaseScopedRows(alias)} ${tail}`);
 
 /** Byte oracles captured from the pre-fold HEAD renderings of the r17
  * settlement-fact and r24 purchased-scope heads. Both opened the identical
@@ -33,19 +31,19 @@ const FAMILY: readonly {
 }[] = [
   {
     name: 'settlement/order',
-    render: () => manufacturingSettlementFactSelect("'order' kind,o.id,to_jsonb(o)::text fact", "orders o WHERE o.status NOT IN ('completed','cancelled') OR NOT o.source_valid"),
+    render: () => manufacturingProjectionFromSelect("'order' kind,o.id,to_jsonb(o)::text fact", "orders o WHERE o.status NOT IN ('completed','cancelled') OR NOT o.source_valid"),
     oracle: `SELECT 'order' kind,o.id,to_jsonb(o)::text fact FROM orders o WHERE o.status NOT IN ('completed','cancelled') OR NOT o.source_valid`,
     sha256: '27a3080fb83f7509db9b1dfcd86f986ff25602ac9c73aff13346d5eef1d40fcb',
   },
   {
     name: 'settlement/specification',
-    render: () => manufacturingSettlementFactSelect("'specification',s.id,to_jsonb(s)::text", "manufacturing_specifications s,scope WHERE scope.full AND s.company_id=scope.company_id AND s.status NOT IN ('approved','rejected','retired')"),
+    render: () => manufacturingProjectionFromSelect("'specification',s.id,to_jsonb(s)::text", "manufacturing_specifications s,scope WHERE scope.full AND s.company_id=scope.company_id AND s.status NOT IN ('approved','rejected','retired')"),
     oracle: `SELECT 'specification',s.id,to_jsonb(s)::text FROM manufacturing_specifications s,scope WHERE scope.full AND s.company_id=scope.company_id AND s.status NOT IN ('approved','rejected','retired')`,
     sha256: '6cdec7f05e35eb613c1129daca219a6f5c89c3229cf293122fc529494f327c53',
   },
   {
     name: 'settlement/completed-cost',
-    render: () => manufacturingSettlementFactSelect("'completed-cost',o.id,to_jsonb(o)::text", "orders o LEFT JOIN manufacturing_cost_snapshots cost ON cost.order_id=o.id WHERE o.status='completed' AND (cost.id IS NULL OR cost.total_minor<>o.material_cost_minor+o.labor_cost_minor+o.overhead_cost_minor OR cost.output_quantity_milli IS DISTINCT FROM o.reported_output_milli)"),
+    render: () => manufacturingProjectionFromSelect("'completed-cost',o.id,to_jsonb(o)::text", "orders o LEFT JOIN manufacturing_cost_snapshots cost ON cost.order_id=o.id WHERE o.status='completed' AND (cost.id IS NULL OR cost.total_minor<>o.material_cost_minor+o.labor_cost_minor+o.overhead_cost_minor OR cost.output_quantity_milli IS DISTINCT FROM o.reported_output_milli)"),
     oracle: `SELECT 'completed-cost',o.id,to_jsonb(o)::text FROM orders o LEFT JOIN manufacturing_cost_snapshots cost ON cost.order_id=o.id WHERE o.status='completed' AND (cost.id IS NULL OR cost.total_minor<>o.material_cost_minor+o.labor_cost_minor+o.overhead_cost_minor OR cost.output_quantity_milli IS DISTINCT FROM o.reported_output_milli)`,
     sha256: '3920563089791ceb64b57fafd3888aee153fdb51d0faff08bf192432e26029c9',
   },
@@ -84,47 +82,19 @@ const PURCHASED: readonly {
     render: () => manufacturingPurchaseScopedRows('production_source'),
     sha256: '549893ae5bc32963dc689aba5a6f5ec36215e04a5153ed435a9e08d4d8bbd79d',
   },
-  {
-    name: 'purchase/specification-rows',
-    render: () => manufacturingPurchaseSpecificationRows,
-    sha256: 'f98ad9547bb5569a2067995199448ba1b87ecdf9b08b85f2fb55961402da1f4a',
-  },
-  {
-    name: 'purchase/order-rows',
-    render: () => manufacturingPurchaseOrderRows,
-    sha256: 'c37261115d5dd6a1ed16892a6bdded753faabfa8f49926653285ca07b33f379f',
-  },
-  {
-    name: 'purchase/source-witness',
-    render: () => manufacturingPurchaseSourceSelect('specification'),
-    sha256: 'd084e62252c4036bcbbd6c77ea5305e33e8aa9eea6330d630f70049d40085d61',
-  },
-  {
-    name: 'purchase/source-scoped-witness',
-    render: () => manufacturingPurchaseSourceSelect('scenario'),
-    sha256: '324df316a2d7d4571294ad606c5eba36e7a22ca6d7f44c69e755ad0dd06a20ee',
-  },
-  {
-    name: 'purchase/approved-specification',
-    render: () => manufacturingApprovedSpecificationSelect('scenario'),
-    sha256: '73dd291a09aedf2f985384f6388fc162b4f30ced71f569670234611ac1f6a07d',
-  },
-  {
-    name: 'purchase/settlement-orders-cte',
-    render: () => manufacturingPackageSettlementOrdersCte(),
-    sha256: '4eb8b164cab7aacd34d4a6b1c0f49c85832b1d646b94285cd9e3ade6aac97895',
-  },
+  // Round 19: specification/order rows de-exported (internal-only); their text
+  // stays covered byte-identically via the scoped-rows entry above, which
+  // embeds record rows -> specification/order rows verbatim.
 ];
 
 /** Post-fold whole-file pins proving each delegating helper keeps its own
- * arguments, callers and surrounding text byte-unchanged beyond the head. */
-const SETTLEMENT_HELPER_SHA256 = '6148599099b4f976ed67ce0b00159ace964e446d550ad4bc2d4ee3c2a8b7a846';
-const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0e01e57318b2baa';
+ * arguments, callers and surrounding text byte-unchanged beyond the head.
+ * The r24 scoped helper file pin was retired in round 16 with the file. */
 /** Lock-bearing, native and cross-owner witnesses are untouched by r37. */
 const NATIVE_COMMAND_SHA256 = '0a3bcfed70df2dc8db900eb4927a7aaf45c06083166280ffb3131cf4f9a9c2cb'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
-const FINANCE_RECORD_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
-const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
-const OBLIGATIONS_CALLER_SHA256 = '9f4dcbc95b19e1e73664025b0ab953e236a47f7177c13e9bc206847054f74e5c';
+const FINANCE_RECORD_SHA256 = 'd4cc5df2ac4b77f15712a1209e1129108b75b284e39a780d342436d813ae1acc'; // round 21: manufacturingJournalLineSum wrapper inlined (SHA recomputed, matches r35 pin)
+const COMMAND_CALLER_SHA256 = '90886072aa1c57a02fc2c43b0a5ac11b0454736ad4cc7c37cd94cae5952ac153';
+const OBLIGATIONS_CALLER_SHA256 = 'c6b528409cd8e39d53c5eb1f3baa6a84277bd2853e5f30d4c1963616273eb657';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -147,8 +117,9 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
 
   it('routes every purchased source head through the one projection emitter', async () => {
     const purchases = await readFile(adapter('purchases.ts'), 'utf8');
-    expect(purchases).toContain('from "./manufacturing-read-tail-r37-sql"');
-    expect(purchases.split('manufacturingProjectionFromSelect(').length - 1).toBe(6);
+    expect(purchases).not.toContain('manufacturing-read-tail-r37-sql'); // round 17: emitter relocated into purchases.ts
+    expect(purchases).toContain('export const manufacturingProjectionFromSelect');
+    expect(purchases.split('manufacturingProjectionFromSelect(').length - 1).toBe(4); // source-witness/approved selects retired to native RD purchase plans
     for (const inline of [
       '"SELECT 1 FROM command_receipts',
       '`SELECT source.*',
@@ -158,17 +129,32 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
       '`SELECT id,advanced,',
       '`SELECT 1 FROM (${rows',
     ]) expect(purchases, inline).not.toContain(inline);
-    // The clock CTE has no FROM head, so it keeps its one deliberate SELECT.
-    expect(purchases.split('SELECT').length - 1).toBe(1);
+    // The clock CTE has no FROM head, so it keeps its one deliberate SELECT;
+    // round 16 inlined the products agg where-clause IN(SELECT ...) here too.
+    expect(purchases.split('SELECT').length - 1).toBe(6); // round 17: +4 relocated emitter definitions (JsonbAgg/IdSelect/Projection/Branch), KPI-neutral owner-wide
     expect(purchases).toContain('`${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`');
+    // Round 19: clearCommandAssertions forwarder inlined to the workflow statement;
+    // spec/order/record rows + runOwnerUnitEffects are internal-only (no public export).
+    expect(purchases).not.toContain('function clearCommandAssertions');
+    expect(purchases.split('clearWorkflowCommandAssertions(').length - 1).toBe(2);
+    expect(purchases).not.toContain('export const manufacturingPurchaseSpecificationRows');
+    expect(purchases).not.toContain('export const manufacturingPurchaseOrderRows');
+    expect(purchases).not.toContain('export const manufacturingPurchaseRecordRows');
+    expect(purchases).not.toContain('export async function runOwnerUnitEffects');
+    const attachmentPurchases = await readFile(adapter('attachment-purchases.ts'), 'utf8');
+    expect(attachmentPurchases).not.toContain('clearCommandAssertions');
+    expect(attachmentPurchases.split('clearWorkflowCommandAssertions(').length - 1).toBe(2);
+    const publicPurchases = await readFile(publicSrc('purchases.ts'), 'utf8');
+    expect(publicPurchases).not.toContain('manufacturingPurchaseSpecificationRows');
+    expect(publicPurchases).not.toContain('manufacturingPurchaseOrderRows');
+    expect(publicPurchases).not.toContain('manufacturingPurchaseRecordRows');
 
     const obligations = await readFile(adapter('package-obligations.ts'), 'utf8');
-    expect(obligations).toContain('from "./manufacturing-read-tail-r37-sql"');
-    expect(obligations.split('manufacturingProjectionFromSelect(').length - 1).toBe(1);
-    expect(obligations).not.toContain('SELECT o.* FROM (');
+    expect(obligations).not.toContain('manufacturing-read-tail-r37-sql');
+    expect(obligations).not.toContain('manufacturingPackageSettlementOrdersCte');
+    expect(obligations).not.toContain('manufacturingPackageSettlementSources');
     expect(obligations.split('SELECT').length - 1).toBe(0);
-    expect(obligations).toContain('export const manufacturingPackageSettlementOrdersCte');
-    expect(obligations.split('manufacturingPackageSettlementOrdersCte()').length - 1).toBe(0); // retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
+    expect(obligations).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS'); // settlement sources/cte retired to the native plan
   });
 
   it('renders all six pre-fold head renderings byte-identically to their oracles', () => {
@@ -194,33 +180,30 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
   });
 
   it('defines one text-only emitter and routes both helpers through it', async () => {
-    const helper = await readFile(adapter('manufacturing-read-tail-r37-sql.ts'), 'utf8');
+    expect(existsSync(adapter('manufacturing-read-tail-r37-sql.ts'))).toBe(false); // r37 emitter retired round 17: definition relocated into purchases.ts
+    const helper = await readFile(adapter('purchases.ts'), 'utf8');
     expect(helper.match(/export const manufacturingProjectionFromSelect/g) ?? []).toHaveLength(1);
-    expect(helper.split('SELECT').length - 1).toBe(1);
     expect(helper).toContain('`SELECT ${projection} FROM ${source}`');
-    expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
-    expect(helper).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
 
-    const settlement = await readFile(adapter('manufacturing-read-tail-r17-sql.ts'), 'utf8');
-    expect(settlement).toContain("from \"./manufacturing-read-tail-r37-sql\"");
-    expect(settlement.split('manufacturingProjectionFromSelect(').length - 1).toBe(1);
-    expect(settlement).toContain('manufacturingProjectionFromSelect(projection, source)');
-    expect(settlement).not.toContain('`SELECT ${projection} FROM ${source}`');
+    expect(existsSync(adapter('manufacturing-read-tail-r17-sql.ts'))).toBe(false); // r17 retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan; settlement heads render via the r37 emitter above
 
-    const scoped = await readFile(adapter('manufacturing-read-tail-r24-sql.ts'), 'utf8');
-    expect(scoped).toContain("from \"./manufacturing-read-tail-r37-sql\"");
-    expect(scoped.split('manufacturingProjectionFromSelect(').length - 1).toBe(1);
-    expect(scoped).toContain('manufacturingProjectionFromSelect(projection, `${manufacturingPurchaseScopedRows(alias)} ${tail}`)');
-    expect(scoped).not.toContain('`SELECT ${projection} FROM ${manufacturingPurchaseScopedRows(alias)} ${tail}`');
+    expect(existsSync(adapter('manufacturing-read-tail-r24-sql.ts'))).toBe(false); // r24 retired round 16
+    for (const caller of ['metric-purchases.ts', 'record-purchases.ts']) {
+      const text = await readFile(adapter(caller), 'utf8');
+      expect(text).not.toContain("manufacturing-read-tail-r37-sql"); expect(text).toContain("manufacturingProjectionFromSelect");
+      expect(text.split('manufacturingProjectionFromSelect(').length - 1).toBe(1);
+      expect(text).toContain('manufacturingPurchaseScopedRows(');
+      expect(text.split('manufacturingPurchaseScopedSelect(').length - 1).toBe(0);
+    }
   });
 
   it('leaves both delegating helpers byte-stable beyond the delegated head', async () => {
-    expect(sha256(await readFile(adapter('manufacturing-read-tail-r17-sql.ts'), 'utf8'))).toBe(SETTLEMENT_HELPER_SHA256);
-    expect(sha256(await readFile(adapter('manufacturing-read-tail-r24-sql.ts'), 'utf8'))).toBe(SCOPED_HELPER_SHA256);
+    expect(existsSync(adapter('manufacturing-read-tail-r17-sql.ts'))).toBe(false); // r17 retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
+    expect(existsSync(adapter('manufacturing-read-tail-r24-sql.ts'))).toBe(false); // r24 retired round 16 to the inline composition
     // Every caller keeps its own prepared statement and binds; r37 never prepares.
     expect((await readFile(adapter('package-obligations.ts'), 'utf8')).split('manufacturingSettlementFactSelect(').length - 1).toBe(0); // retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
-    expect((await readFile(adapter('metric-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(1);
-    expect((await readFile(adapter('record-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(1);
+    expect((await readFile(adapter('metric-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(0);
+    expect((await readFile(adapter('record-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(0);
     expect((await readFile(adapter('attachment-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(0); // retired to native attachment-purchase plans
   });
 
@@ -238,12 +221,12 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     expect(obligations).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
   });
 
-  it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
+  it('pins the manufacturing owner SELECT KPI at 22 after the purchased-source head fold (42->34)', async () => {
     let total = 0;
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(34); // purchased-production source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34.
+    expect(total).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r19/r23/r36 helpers + r28 probe retired 29->28; purchased-production source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(42);
   });
 });

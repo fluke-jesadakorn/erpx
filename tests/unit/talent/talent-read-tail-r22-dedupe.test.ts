@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 const file = new URL('../../../modules/talent/server/src/adapters/record-purchases.ts', import.meta.url);
 const util = new URL('../../../modules/talent/server/src/adapters/talent-read-tail-r32-sources.ts', import.meta.url);
+const rust = new URL('../../../modules/talent/server/src/adapters/native_talent_read_sql.rs', import.meta.url);
 const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
 
 // Exact pre-dedupe emitted SQL (r21 baseline). The five Recruitment owner
@@ -21,49 +23,52 @@ async function tsFiles(directory: URL): Promise<string[]> {
   }
   return found;
 }
-function evaluate(helperText: string, text: string): string {
-  const helper = helperText.match(/const talentSourceRows = [\s\S]*?;\n/)![0].replace(/:\s*string/g, '');
-  // r37 universal head injected so the extracted helper can render standalone.
-  const head = 'const selectProjection = (projection) => `SELECT ${projection}`;';
-  const talentSourceRows = new Function(head + helper + ' return talentSourceRows;')();
+function evaluate(text: string): string {
+  // r37 universal head injected so the shipped sources template can render.
+  const selectProjection = (projection: string) => `SELECT ${projection}`;
   const tpl = text.match(/const sources=`([\s\S]*?)`;/)![1];
-  return new Function('talentSourceRows', 'return `' + tpl + '`;')(talentSourceRows);
+  return new Function('selectProjection', 'return `' + tpl + '`;')(selectProjection);
 }
 
 describe('talent read-tail r22 source-row family dedupe', () => {
-  it('declares the shared family once and routes all five rows through it', async () => {
-    const [u, t] = await Promise.all([util, file].map(f => readFile(f, 'utf8')));
-    expect(u.split('const talentSourceRows =').length - 1).toBe(1);
-    // the only literal head is now the r37 selectProjection delegation
-    expect(u.split('${selectProjection(cols)} FROM ${from}').length - 1).toBe(1);
-    expect(u).toContain("from './talent-read-tail-r37-sources'");
-    expect(t.split('import {talentSourceRows}').length - 1).toBe(1);
-    expect(t.split('${talentSourceRows(').length - 1).toBe(5);
-    expect(t.split('SELECT ${cols} FROM ${from}').length - 1).toBe(0);
+  it('retires the r32 helper and routes all five rows through the r37 head inline', async () => {
+    const t = await readFile(file, 'utf8');
+    // talentSourceRows retired: the native RD_WORKSPACE_RECORD_SOURCE /
+    // RD_WORKSPACE_RECORD_READ statements own the same five-row union.
+    expect(existsSync(util)).toBe(false);
+    expect(t.split('talentSourceRows').length - 1).toBe(0);
+    expect(t).toContain("import {selectProjection} from './talent-read-tail-r37-sources';");
+    expect(t.split('${selectProjection(').length - 1).toBe(5);
+    const rustText = await readFile(rust, 'utf8');
+    for (const line of EXPECTED_SOURCES.split('\n')) expect(rustText).toContain(line.trim());
+    expect(rustText).toContain('sql: SQL_RD_WORKSPACE_RECORD_SOURCE,');
+    expect(rustText).toContain('bind_count: 1,');
   });
 
   it('emits byte-identical SQL for the Recruitment owner source rows', async () => {
-    expect(evaluate(await readFile(util, 'utf8'), await readFile(file, 'utf8'))).toBe(EXPECTED_SOURCES);
+    expect(evaluate(await readFile(file, 'utf8'))).toBe(EXPECTED_SOURCES);
   });
 
   it('keeps source consumers and locks unchanged', async () => {
     const text = await readFile(file, 'utf8');
     for (const ref of [
-      "from './talent-read-tail-r41-sources'",
-      'talentSourceSubqueryExists(sources,',
+      'SELECT 1 FROM (${sources}) talent_source CROSS JOIN ${talentActorScopeCte} talent_viewer',
+      'SELECT 1 FROM (${sources}) actual_talent_source WHERE actual_talent_source.id=',
       'talent_source CROSS JOIN ${talentActorScopeCte} talent_viewer',
       'actual_talent_source WHERE actual_talent_source.id=',
       "nativeTalentReadFirst<{capability:string;company_id:string}>('talent_rd_workspace_record_source',[id],database)",
       'export async function talentSourceReadScope',
       'export async function requireTalentWorkspaceRecordRead',
     ]) expect(text, ref).toContain(ref);
+    expect(text).not.toContain('talentSourceSubqueryExists');
+    expect(text).not.toContain('talent-read-tail-r41-sources');
     expect(text).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
 
   it('lowers the talent owner SELECT KPI strictly below BEFORE=48 to 47', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(40);
   });
 });

@@ -3,27 +3,25 @@ import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion,assertionPlan} from "@erpx/workflow-server/public/command-assertions";
+import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assetsPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks} from "@erpx/commercial-server/public/purchase-command-boundary";
 
-import {maintenancePurchaseSourceQuery,maintenancePurchaseSourceReadLocks} from "@erpx/maintenance-server/public/purchase-sources";
-import {ASSETS_GD_OWNER_FILE_SOURCE,ASSETS_GD_OWNER_SOURCE,ASSETS_LK_FINANCE_ASSET,ASSETS_LK_PURCHASE,ASSETS_RD_OWNER_FILE_SOURCE,ASSETS_RD_OWNER_SOURCE,ASSETS_RD_PURCHASE_PERMISSION_READ,ASSETS_RD_PURCHASE_PERMISSION_WRITE,nativeAssetsGuard,nativeAssetsLock,nativeAssetsReadFirst} from "./native-assets-read";
+import {maintenancePurchaseSourceReadLocks} from "@erpx/maintenance-server/public/purchase-sources";
+import {ASSETS_GD_OWNER_FILE_SOURCE,ASSETS_GD_OWNER_SOURCE,ASSETS_GD_PLAN_OWNER_FILE_SOURCE,ASSETS_GD_PLAN_OWNER_SOURCE,ASSETS_GD_WORK_OWNER_FILE_SOURCE,ASSETS_GD_WORK_OWNER_SOURCE,ASSETS_LK_FINANCE_ASSET,ASSETS_LK_PURCHASE,ASSETS_RD_OWNER_FILE_SOURCE,ASSETS_RD_OWNER_SOURCE,ASSETS_RD_PLAN_OWNER_FILE_SOURCE,ASSETS_RD_PLAN_OWNER_SOURCE,ASSETS_RD_PURCHASE_PERMISSION_READ,ASSETS_RD_PURCHASE_PERMISSION_WRITE,ASSETS_RD_WORK_OWNER_FILE_SOURCE,ASSETS_RD_WORK_OWNER_SOURCE,nativeAssetsGuard,nativeAssetsLock,nativeAssetsReadFirst} from "./native-assets-read";
 
 type Capability="assets.register"|"assets.custody"|"assets.maintenance"|"assets.downtime"|"assets.preventive"|"assets.parts-costs";
 export type Target={kind:"asset"|"work"|"plan";id:string};
-function sourceQuery(target:Target,file=false){return maintenancePurchaseSourceQuery(target.kind==="plan"?"plan":"work",file);}
-const sourceArgs=(actor:WorkContext,target:Target)=>[target.id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId];
+const ownerReadKind=(target:Target,file:boolean)=>target.kind==="asset"?(file?ASSETS_RD_OWNER_FILE_SOURCE:ASSETS_RD_OWNER_SOURCE):target.kind==="plan"?(file?ASSETS_RD_PLAN_OWNER_FILE_SOURCE:ASSETS_RD_PLAN_OWNER_SOURCE):(file?ASSETS_RD_WORK_OWNER_FILE_SOURCE:ASSETS_RD_WORK_OWNER_SOURCE);
+const ownerGuardKind=(target:Target,file:boolean)=>target.kind==="asset"?(file?ASSETS_GD_OWNER_FILE_SOURCE:ASSETS_GD_OWNER_SOURCE):target.kind==="plan"?(file?ASSETS_GD_PLAN_OWNER_FILE_SOURCE:ASSETS_GD_PLAN_OWNER_SOURCE):(file?ASSETS_GD_WORK_OWNER_FILE_SOURCE:ASSETS_GD_WORK_OWNER_SOURCE);
 export async function assetOwnerSourceImage(database:SqlDatabase,actor:WorkContext,target:Target,file=false){
- if(target.kind==="asset"){const row=await nativeAssetsReadFirst<{image:string}>(file?ASSETS_RD_OWNER_FILE_SOURCE:ASSETS_RD_OWNER_SOURCE,{targetId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database);return row?.image??null;}
- return database.prepare(sourceQuery(target,file)).bind(...sourceArgs(actor,target)).first<string>("image");
+ const row=await nativeAssetsReadFirst<{image:string}>(ownerReadKind(target,file),{targetId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database);return row?.image??null;
 }
 export async function assetOwnerSourceGuards(database:SqlDatabase,actor:WorkContext,target:Target,key:string,witness:string,file=false){
- if(target.kind==="asset"){const plan=await nativeAssetsGuard(file?ASSETS_GD_OWNER_FILE_SOURCE:ASSETS_GD_OWNER_SOURCE,{targetId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,witness});return [assertionPlan(database,key,file?"asset-file-owner":"assets-owner-source",plan), await nativeClearCommandAssertions(database, actor.companyId, key)];}
- return [assertion(database,key,file?"asset-file-owner":"assets-owner-source",`(${sourceQuery(target,file)})=?`,[...sourceArgs(actor,target),witness]), await nativeClearCommandAssertions(database, actor.companyId, key)];
+ const plan=await nativeAssetsGuard(ownerGuardKind(target,file),{targetId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,witness});return [assertionPlan(database,key,file?"asset-file-owner":"assets-owner-source",plan), await nativeClearCommandAssertions(database, actor.companyId, key)];
 }
 /** Writer leases serialize before the source snapshot; SHARE followed by the
  * original Asset update can deadlock between unrelated Companies. */

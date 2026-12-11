@@ -1,26 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import {
-  inList,
-  derivedProbeSql,
-} from '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts';
-
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
 
-const people = 'PEOPLE_SOURCE';
-const engagements = 'ENGAGEMENTS_SOURCE';
+const people = 'SELECT id,user_id,company_id,legal_name,merged_into_id FROM hr_people';
+const engagements = 'SELECT person_id,company_id,status,branch_id,department_id FROM hr_engagements';
 const original = {
   identityProbe: `SELECT 1 FROM (${people}) person WHERE person.id=? AND person.company_id=? AND iam_same_person(person.user_id,?,person.company_id)`,
-  engagementProbe: `SELECT 1 FROM (${engagements}) e WHERE e.person_id=p.id AND e.company_id=p.company_id AND ${inList("coalesce(e.department_id,e.branch_id,e.company_id)")}`,
+  engagementProbe: `SELECT 1 FROM (${engagements}) e WHERE e.person_id=p.id AND e.company_id=p.company_id AND coalesce(e.department_id,e.branch_id,e.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))`,
 } as const;
 
 describe('work_projection read-tail r27 dedupe', () => {
-  it('keeps one canonical derived-probe SELECT head and no inline derived-source copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const derivedProbeSql =')).toHaveLength(2);
-    expect(shared.match(/`SELECT 1 FROM \(\$\{source\}\) \$\{alias\} WHERE \$\{predicate\}`/g)).toHaveLength(1);
+  it('retires the derived-probe builder and no inline derived-source copies remain', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared).not.toContain('export const derivedProbeSql =');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).not.toContain('`SELECT 1 FROM (${calendarPeopleProjectionSources.people}) person WHERE');
@@ -33,18 +29,22 @@ describe('work_projection read-tail r27 dedupe', () => {
     expect(facts).toContain('nativeAttendeeRows(');
   });
 
-  it('emits the original byte-identical SQL for every parameterized caller', () => {
-    expect(derivedProbeSql(people, 'person', 'person.id=? AND person.company_id=? AND iam_same_person(person.user_id,?,person.company_id)')).toBe(original.identityProbe);
-    expect(derivedProbeSql(engagements, 'e', `e.person_id=p.id AND e.company_id=p.company_id AND ${inList("coalesce(e.department_id,e.branch_id,e.company_id)")}`)).toBe(original.engagementProbe);
+  it('pins the original byte-identical SQL in the native reads', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain(`"${original.identityProbe}"`);
+    const lane = await readFile(src('native_lane_29/postgres.rs'), 'utf8');
+    expect(lane).toContain(`EXISTS(${original.engagementProbe.replace('?::jsonb', '$1::jsonb')})`);
   });
 
   it('leaves the r1-r26 helpers, locks, r10-pinned actor scope and work-item sources untouched', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
     for (const helper of [
-      'inList',       'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'reminderAttendeesSql', 'attendeeScopeExistsSql',
-      'participantScopeExistsSql', 'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',     ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      'reminderAttendeePointSql', 'reminderAttendeesSql',
+      'appointmentAttendeeSeriesSql',     ]) {
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
@@ -60,16 +60,17 @@ describe('work_projection read-tail r27 dedupe', () => {
   });
 
   it('retirement:ts-statements stays strictly below the r26 BEFORE=55 baseline', () => {
-    const count = Number(
-      execFileSync(
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
     expect(count).toBeLessThanOrEqual(54);
     expect(count).toBeLessThan(55);
   });

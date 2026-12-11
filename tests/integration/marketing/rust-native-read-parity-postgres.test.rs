@@ -4,8 +4,9 @@
 //! The live TypeScript statements are copied verbatim below (and checked against
 //! their source files). Each statement and the matching owner-local native plan
 //! run on ONE freshly opened transaction over the same fixture rows, including
-//! an uncommitted write. Both result projections must match. Nothing commits,
-//! no caller is switched, and no TypeScript reader is deleted.
+//! an uncommitted write. Both result projections must match. Nothing commits.
+//! Callers of the retired statements below plan them on the native owner port
+//! and execute the planned statement inside their own transaction.
 #![allow(dead_code)]
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
@@ -88,6 +89,11 @@ macro_rules! crm_candidates {
     };
 }
 const LIVE_PACKAGE_OBLIGATIONS: &str = package_obligations!();
+const LIVE_PUBLIC_SUBMISSION_RECEIPT_WITNESS: &str = concat!(
+    "SELECT 1 FROM marketing_public_receipts receipt JOIN (",
+    crm_candidates!(),
+    ") candidate ON candidate.id=receipt.candidate_id WHERE receipt.key=? AND candidate.company_id=? AND candidate.form_id=? AND candidate.form_version=?"
+);
 
 const DDL: &str = "\
 CREATE TABLE marketing_assets(id text primary key,company_id text not null,name text,version bigint,preview_json text,configuration_json text,kind text,status text,updated_at text);\
@@ -95,7 +101,15 @@ CREATE TABLE marketing_campaigns(id text primary key,company_id text not null,co
 CREATE TABLE marketing_campaign_costs(id text primary key,company_id text not null,campaign_id text,cost_minor bigint,currency text);\
 INSERT INTO marketing_assets VALUES ('form-1','company','Form One',3,'{\"preview\":\"p\"}','{\"f\":\"v\"}','form','active','2026-01-02'),('content-1','company','Content One',2,'{\"p\":\"c\"}','{\"c\":\"v\"}','content','active','2026-01-02'),('asset-1','company','Asset One',1,NULL,NULL,'asset','active','2026-01-01'),('form-foreign','other','Foreign',3,NULL,NULL,'form','active','2026-01-01');\
 INSERT INTO marketing_campaigns VALUES ('campaign-1','company','C1','Campaign One',1,'2026-01-01'),('campaign-foreign','other','CF','Foreign',1,'2026-01-01');\
-INSERT INTO marketing_campaign_costs VALUES ('cost-1','company','campaign-1',1000,'THB');";
+INSERT INTO marketing_campaign_costs VALUES ('cost-1','company','campaign-1',1000,'THB');\
+CREATE TABLE marketing_lead_candidates(id text primary key,company_id text,form_id text,form_version bigint,consent_evidence text);\
+CREATE TABLE marketing_asset_events(asset_id text,version bigint,action text,status text);\
+CREATE TABLE marketing_engagement_events(candidate_id text,version bigint,event_type text);\
+CREATE TABLE marketing_public_receipts(key text primary key,candidate_id text);\
+INSERT INTO marketing_lead_candidates VALUES ('candidate-1','company','form-1',2,'consent-ok');\
+INSERT INTO marketing_asset_events VALUES ('form-1',2,'activate','active');\
+INSERT INTO marketing_engagement_events VALUES ('candidate-1',1,'form_submit');\
+INSERT INTO marketing_public_receipts VALUES ('submission-1','candidate-1');";
 
 /// Live statement literals must stay verbatim against the retained TS source.
 #[test]
@@ -120,10 +134,13 @@ fn live_statements_match_typescript_authority() {
     assert!(!TS_MARKETING.contains("nativeMarketingReadConfigured"));
     assert!(!TS_MARKETING.contains("marketingCompanyListSql('marketing_assets','')"));
     assert!(TS_LIST.contains("marketingReadTailSql(table, ` WHERE company_id=?${scope} ORDER BY updated_at DESC`)"));
-    // r56 deleted the campaign-existence TS wrapper; both consumers plan the
-    // byte-exact statement on the registered native owner read port.
+    // r56 deleted the campaign-existence TS wrapper; the campaign consumer
+    // plans the byte-exact statement on the registered native owner read
+    // port, and the submission adapter now delegates wholesale to the
+    // native public-submission route (no TS campaign read remains).
     assert!(TS_CAMPAIGN.contains("nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)"));
-    assert!(TS_SUBMISSION.contains("nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_CAMPAIGN_EXISTS,{campaignId:id,companyId},db)"));
+    assert!(TS_SUBMISSION.contains("submitNativeMarketingPublicSubmission"));
+    assert!(!TS_SUBMISSION.contains("MARKETING_RD_CAMPAIGN_EXISTS"));
     assert!(TS_OWNER.contains("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)"));
     assert!(TS_PURCHASE.contains("const head = `${id}.id,${id}.company_id,${spec.scope},${spec.witness} witness`"));
     assert!(TS_PURCHASE.contains("marketingSelectHeadSql(head, ` FROM ${spec.source}`)"));
@@ -134,20 +151,22 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_PURCHASE.contains(
         "marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id"
     ));
-    // r68 retires the FOR SHARE head: both callers plan the closed lock on the
-    // owner port and run it on their own unit.
+    // r68 retires the FOR SHARE head: the form caller plans the closed lock
+    // on the owner port and runs it on its own unit; the submission adapter
+    // delegates to the native route, which owns its form-version lock.
     assert!(TS_FORM.contains("nativeMarketingLock(MARKETING_LK_FORM_CONTENT"));
-    assert!(TS_SUBMISSION.contains("nativeMarketingLock(MARKETING_LK_FORM_VERSIONED"));
+    assert!(!TS_SUBMISSION.contains("nativeMarketingLock(MARKETING_LK_FORM_VERSIONED"));
     assert!(TS_FORM.contains("{assetId:refs.contentAssetId,companyId}"));
-    assert!(TS_SUBMISSION.contains("{assetId:row.id,companyId:row.company_id,version:row.version}"));
-    assert!(TS_PUBLIC_FORM.contains("marketingFormContentSql('1')"));
+    assert!(!TS_SUBMISSION.contains("{assetId:row.id,companyId:row.company_id,version:row.version}"));
+    assert!(TS_PUBLIC_FORM.contains("readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,{assetId:refs.contentAssetId!,version:refs.contentVersion!})"));
     assert!(TS_PUBLIC_FORM.contains("LANE40_FORM_CONTENT_ROW"));
     assert!(!TS_PUBLIC_FORM.contains("marketingFormContentSql('id,version,preview_json')"));
-    assert!(TS_PUBLIC_FORM.contains("MARKETING_RD_FORM_PUBLIC"));
+    assert!(!TS_PUBLIC_FORM.contains("MARKETING_RD_FORM_PUBLIC"));
     // r67 delegates both CRM projection literals to the shared owner head;
     // only their byte-identical fragments remain in the TS source.
     assert!(TS_CRM_SOURCES.contains("candidate.* FROM marketing_lead_candidates candidate"));
     assert!(TS_CRM_SOURCES.contains("marketingSelectHeadSql('id,company_id',' FROM marketing_campaigns')"));
+    assert!(TS_CRM_SOURCES.contains("publicSubmissionReceiptWitness=marketingPointExistsSql('marketing_public_receipts receipt JOIN ('+crmMarketingCandidateSources+') candidate ON candidate.id=receipt.candidate_id','receipt.key=? AND candidate.company_id=? AND candidate.form_id=? AND candidate.form_version=?')"));
     assert!(!TS_CRM_SOURCES.contains("SELECT candidate.* FROM marketing_lead_candidates"));
     assert!(!TS_CRM_SOURCES.contains("SELECT id,company_id FROM marketing_campaigns"));
     // The retired candidate SELECT family is now rendered from the two shared
@@ -156,7 +175,8 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_PACKAGE.contains("'form.id=c.form_id AND form.company_id=c.company_id')}) source_valid`,` FROM marketing_lead_candidates c LEFT JOIN (${crmMarketingCandidateSources}) valid ON valid.id=c.id AND valid.company_id=c.company_id`)"));
     assert!(!TS_PACKAGE.contains("candidates:`SELECT c.*"));
     assert!(TS_PACKAGE.contains("nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(MARKETING_RD_PACKAGE_OBLIGATIONS"));
-    assert!(TS_PACKAGE.contains("LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,marketing_touches,marketing_public_receipts,marketing_public_limits,command_receipts IN SHARE MODE"));
+    assert!(TS_PACKAGE.contains("nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION"));
+    assert!(!TS_PACKAGE.contains("LOCK TABLE marketing_assets,"));
     assert!(!TS_PACKAGE.contains("WITH scope AS(SELECT ?::text company_id)\n SELECT 'asset' kind"));
 }
 /// r57 retired the command-receipt prior guard from TypeScript. Its frozen
@@ -191,6 +211,29 @@ fn retired_package_obligations_statement_is_byte_identical() {
     assert_eq!(plan.binds.len(), 1);
     assert_eq!(plan.binds, &[BindField::CompanyId]);
 }
+/// The retired public-submission receipt witness has no live TypeScript
+/// caller left; the frozen TS oracle above composes the exact former
+/// statement, which must equal the registered native plan. Both former
+/// callers plan it on the owner port inside their own transaction.
+#[test]
+fn retired_public_submission_receipt_witness_is_byte_identical() {
+    let plan = plans::plan(plans::RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS).expect("registered plan");
+    assert_eq!(plan.sql, LIVE_PUBLIC_SUBMISSION_RECEIPT_WITNESS);
+    assert_eq!(
+        plan.binds,
+        &[
+            BindField::SubmissionKey,
+            BindField::CompanyId,
+            BindField::AssetId,
+            BindField::Version,
+        ]
+    );
+    assert_eq!(plan.sql.matches('?').count(), 4);
+    for consumer in [TS_PURCHASE_COMMAND, TS_PUBLIC_FORM] {
+        assert!(consumer.contains("nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS"));
+        assert!(!consumer.contains("database.prepare(publicSubmissionReceiptWitness)"));
+    }
+}
 
 /// The registry must hold the exact statements the TypeScript caller runs.
 #[test]
@@ -206,6 +249,10 @@ fn native_plans_match_live_typescript_statements() {
         (plans::RD_CAMPAIGN_WITNESS, LIVE_CAMPAIGN_WITNESS),
         (plans::RD_CAMPAIGN_COST_WITNESS, LIVE_CAMPAIGN_COST_WITNESS),
         (plans::RD_PACKAGE_OBLIGATIONS, LIVE_PACKAGE_OBLIGATIONS),
+        (
+            plans::RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
+            LIVE_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
+        ),
     ];
     for (kind, live) in cases {
         let plan = plans::plan(kind).expect("registered plan");
@@ -409,6 +456,25 @@ async fn assets_forms_and_campaign_facts_match_native_rows_on_one_transaction() 
             &[],
             plans::RD_CAMPAIGN_COST_WITNESS,
             &ReadScope::default(),
+        )
+        .await;
+        parity(
+            &mut tx,
+            LIVE_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
+            &[
+                Val::Text("submission-1"),
+                Val::Text("company"),
+                Val::Text("form-1"),
+                Val::Int(2),
+            ],
+            plans::RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
+            &ReadScope {
+                submission_key: Some("submission-1"),
+                company_id: Some("company"),
+                asset_id: Some("form-1"),
+                version: Some(2),
+                ..ReadScope::default()
+            },
         )
         .await;
 

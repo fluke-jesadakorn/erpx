@@ -523,6 +523,82 @@ async fn customer_portal_command(
 async fn rejects_invalid_identity_and_purchase_scope() {
     assert!(PortalCustomerActor::new("user", "not-an-email", None).is_err());
     assert!(PortalCustomerActor::new("", "user@example.com", None).is_err());
+    // Actor email trims the exact 25-code-point JS set, not Rust trim.
+    const JS_WS: [char; 25] = [
+        '\u{0009}', '\u{000a}', '\u{000b}', '\u{000c}', '\u{000d}', '\u{0020}', '\u{00a0}',
+        '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}',
+        '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}',
+        '\u{202f}', '\u{205f}', '\u{3000}', '\u{feff}',
+    ];
+    for c in JS_WS {
+        let email = PortalCustomerActor::new("user", format!("{c}User@Example.com{c}"), None)
+            .unwrap_or_else(|_| panic!("U+{:04X} must trim", c as u32))
+            .email;
+        assert_eq!(email, "user@example.com", "U+{:04X}", c as u32);
+    }
+    // Rust-only whitespace (U+001C..U+001F, U+0085) is not JS-trimmed: it
+    // remains and rejects, at either end or inside the address.
+    for c in ['\u{001c}', '\u{001d}', '\u{001e}', '\u{001f}', '\u{0085}'] {
+        assert!(
+            PortalCustomerActor::new("user", format!("{c}user@example.com"), None).is_err(),
+            "prefix U+{:04X}",
+            c as u32
+        );
+        assert!(
+            PortalCustomerActor::new("user", format!("user@example.com{c}"), None).is_err(),
+            "suffix U+{:04X}",
+            c as u32
+        );
+    }
+    assert!(PortalCustomerActor::new("user", "us\u{00a0}er@example.com", None).is_err());
+    // Interior JS whitespace rejects in local and domain alike, FEFF included
+    // (FEFF is neither Rust whitespace nor control, so it needs js_ws).
+    for c in JS_WS {
+        assert!(
+            PortalCustomerActor::new("user", format!("us{c}er@example.com"), None).is_err(),
+            "local U+{:04X}",
+            c as u32
+        );
+        assert!(
+            PortalCustomerActor::new("user", format!("user@exa{c}mple.com"), None).is_err(),
+            "domain U+{:04X}",
+            c as u32
+        );
+    }
+    // Rust-only whitespace and every Cc control reject interior too.
+    for c in ['\u{001c}', '\u{001d}', '\u{001e}', '\u{001f}', '\u{0085}'] {
+        assert!(
+            PortalCustomerActor::new("user", format!("us{c}er@example.com"), None).is_err(),
+            "local U+{:04X}",
+            c as u32
+        );
+        assert!(
+            PortalCustomerActor::new("user", format!("user@exa{c}mple.com"), None).is_err(),
+            "domain U+{:04X}",
+            c as u32
+        );
+    }
+    for cp in (0x00u32..=0x1f).chain(0x7f..=0x9f) {
+        let c = char::from_u32(cp).unwrap();
+        assert!(
+            PortalCustomerActor::new("user", format!("us{c}er@example.com"), None).is_err(),
+            "control U+{:04X}",
+            cp
+        );
+    }
+    // Binding emails are validated untrimmed through the same predicate.
+    for email in [
+        "us\u{feff}er@example.com",
+        "user@exa\u{feff}mple.com",
+        "\u{feff}user@example.com",
+        "us\u{00a0}er@example.com",
+        "user@exa\u{0085}mple.com",
+        "us\u{0000}er@example.com",
+    ] {
+        let mut row = binding();
+        row.email = email.into();
+        assert!(row.validate().is_err(), "{email:?}");
+    }
     assert!(PortalPurchaseScope::enforced(vec!["company".into(), "company".into()]).is_err());
     assert!(PortalPurchaseScope::enforced(vec!["".into()]).is_err());
 }

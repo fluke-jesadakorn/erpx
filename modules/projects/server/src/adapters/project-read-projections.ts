@@ -2,8 +2,12 @@ import {staffProjectByRefHead} from './read-tail-r34';
 import {notExistsRow} from './read-tail-r37';
 import {memberExistsSql} from './read-tail-r38';
 import {projectPointReadSql} from './read-tail-r39';
-/** Native joined facts preserve the caller's transaction and original SQL snapshot. */
-const allocationSumSql = "COALESCE((SELECT SUM(a.amount_minor) FROM staff_project_cost_allocations a WHERE a.journal_line_id=l.id AND a.state IN ('draft','approved')";
+import contract from './project-read-projections.json' with {type:'json'};
+const fill = (template: string, slot: string, value: string) => template.split(slot).join(value);
+/** Native joined facts preserve the caller's transaction and original SQL snapshot. The
+ * allocation-sum, task-member and owner-or-member fragments are the Rust-owned
+ * read-projection contract (r19); only closed alias/user slots are filled here. */
+const allocationSumSql = contract.allocationSum;
 export const projectReadProjection = {
     "taskBinding": "LEFT JOIN staff_project_task_packages b ON b.task_id=t.id",
     "expenseProject": "JOIN staff_projects p ON p.id=? AND p.company_id=?",
@@ -15,10 +19,9 @@ export const projectReadProjection = {
 } as const;
 /** Owner facts used inside existing joined task and handover snapshots. */
 export function projectTaskOwnerSql(task:string,user:string){return `EXISTS(${staffProjectByRefHead('1','hp',`${task}.project_id`,`${task}.company_id`,' ','\n      ')} AND iam_same_person(hp.owner_user_id,${user},${task}.company_id))`;}
-export function projectTaskMemberSql(task:string,user:string){return `EXISTS(SELECT 1 FROM staff_projects hpm JOIN staff_project_members hm ON hm.project_id=hpm.id
-      WHERE hpm.id=${task}.project_id AND hpm.company_id=${task}.company_id AND hm.user_id=${user})`;}
+export function projectTaskMemberSql(task:string,user:string){return fill(fill(contract.taskMember,'{task}',task),'{user}',user);}
 /** Owner-or-member scope shared by structure handoff reads and executive milestone cohorts. */
-export function projectOwnerOrMemberSql(alias:string){return `(iam_same_person(${alias}.owner_user_id,?,${alias}.company_id) OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=${alias}.id AND iam_same_person(member.user_id,?,${alias}.company_id)))`;}
+export function projectOwnerOrMemberSql(alias:string){return fill(contract.ownerOrMember,'{alias}',alias);}
 /** Byte-identical owner-or-member scope shared by the Projects collaboration-home,
  * staff and executive metric reads; one definition keeps every source relation and
  * bind order identical. */

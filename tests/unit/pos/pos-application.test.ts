@@ -64,6 +64,18 @@ it("POS retained TH account.application.deauthorized event still disconnects thr
  await stripe().drainPos(repo,'h001',1);
  expect(disconnected).toEqual([{company_id:'company',account_id:'acct_test',livemode:false}]);
 });
+it("POS retained TH account.external_account event still rebinds through the TS worker until native accept parity owns h004",async()=>{
+ const requests:string[]=[],provider={request:async(_live:boolean,path:string)=>{requests.push(path);return path.includes('external_accounts')?{data:[{currency:'thb',status:'verified'}]}:{id:'acct_test',country:'TH',charges_enabled:true,payouts_enabled:true,capabilities:{card_payments:'active',promptpay_payments:'active'},requirements:{currently_due:[]},settings:{payouts:{schedule:{interval:'daily'}}}};},secret:()=>"configured",origin:()=>"https://example.test",fetch:async()=>{throw new Error("unexpected provider fetch");}};
+ const bound:Record<string,unknown>[]=[];
+ const repo=repository<PosStripeRepository>({readPosJobs1:vi.fn().mockResolvedValueOnce({id:'job1',kind:'event',record_id:'evt1',company_id:'company',payload_json:'{}',attempts:0,created_at:clock.now()}).mockResolvedValue(null),writePosJobs2:async()=>({results:[]}),writePosJobs3:async()=>({results:[]}),writePosJobs4:async()=>({results:[]}),readPosStripeEvents1:async()=>({id:'evt1',event_type:'account.external_account.created',account_id:'acct_test',livemode:false,payload_json:JSON.stringify({id:'ba_test',object:'bank_account'}),applied_at:null}),writePosConnectionHistory1:async()=>({results:[]}),writePosConnections1:async facts=>{bound.push(facts);return {results:[]};},writePosStripeEvents3:async()=>({results:[]}),drainNativeCompleteSales:async()=>{}});
+ repo.transaction=async work=>work(repo);
+ const control=repository<PosStripeRepository>({controlOne2:async()=>({holding_id:'h001',company_id:'company'}),controlRun1:async()=>({results:[]})});
+ const app=stripe({},{provider,resources:async()=>({control}),forHolding:async()=>repo});
+ await app.drainPos(repo,'h001',1);
+ expect(requests).toContain('accounts/acct_test');
+ expect(bound).toHaveLength(1);
+ expect(bound[0]).toMatchObject({companyId:'company',accountId:'acct_test',thbBankReady:true});
+});
 it("POS native h004 holding never enters the retained TS stripe drain",async()=>{
  const claim=vi.fn(async()=>null),native=vi.fn(async()=>{});
  const repo=repository<PosStripeRepository>({readPosJobs1:claim,drainNativeCompleteSales:native});
@@ -1031,7 +1043,7 @@ it.each([
 
 it('Ezze provider commands and retained job drain cannot fall back into TS business writes',async()=>{
  const db=repository<PosRepository<PosEffect>>({});
- for(const operation of ['connection.create','connection.refresh','connection.oauth','payment.retry','payment.cancel'])
+ for(const operation of ['connection.create','connection.refresh','connection.oauth','payment.retry','payment.cancel','settlement.refresh','exception.attach_provider','exception.retry'])
   await expect(commands().posCommand(db,{...actor,holdingId:'h004'},operation,{},'native-provider-key')).rejects.toMatchObject({status:503,code:'POS_NATIVE_PROVIDER_REQUIRED'});
  const nativeDb=repository<PosStripeRepository>({});
  await expect(stripe().drainPos(nativeDb,'h004')).resolves.toBeUndefined();

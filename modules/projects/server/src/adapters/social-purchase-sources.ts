@@ -5,6 +5,15 @@ import {handoverTaskAccessSql} from '@erpx/operations-server/public/handover-pol
 import {projectOwnerOrMemberColumnSql} from '@erpx/projects-server/adapters/project-read-projections';
 import {orderedImageAggregateHead} from './read-tail-r29';
 import {nativeProjectLockStatement,PROJECTS_LOCK_PROJECT_MEMBERS_SHARE,PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE} from './native-projects-read';
+/** r19 retained lock-bearing remainder: the five read fragments below
+ * (members image, project/task purchase sources, source-viewer policy,
+ * attachment source) are members-share sources, textually lock-free but
+ * semantically lock-gated. Consumers must first take
+ * projectSocialSourceReadLocks (or the attachment variant), which emit the
+ * native staff_projects/staff_project_members table locks in SHARE MODE
+ * (SHARE ROW EXCLUSIVE MODE for attachment audits). Do not move these
+ * fragments into the lock-free read-head contract or relax either lock
+ * mode without explicit instruction. */
 /** Byte-identical members projection shared by both source arms and the
  * collaboration-home audience image; one definition keeps every source relation
  * and bind order identical. */

@@ -144,7 +144,7 @@ describe("Brand management guard native cutover (lane 40)", () => {
     expect(branding).toContain("nativeResolveDocumentBrand(a,scope)");
     expect(branding).toContain("nativeBrandProfileEvidence(a,branchId)");
     expect(read("business-document.ts")).toContain("nativeBrandRecordBranch");
-    expect(read("identity.ts")).toContain("nativeBrandIdentityWorkspace");
+    expect(existsSync(resolve(adapters, "identity.ts"))).toBe(false);
     const router = readFileSync(resolve(srcRoot, "adapters/branding_http.rs"), "utf8");
     for (const kind of ["workspace", "document", "profiles", "storefront", "evidence", "record-branch"])
       expect(router).toContain(`"${kind}"`);
@@ -155,28 +155,24 @@ describe("Brand management guard native cutover (lane 40)", () => {
     expect(composition).toContain("branding_http_router(branding_targets)");
   });
 
-  test("storefront front-projection fragment is orphaned by the landed Organization native cut", () => {
-    const fragment = read("front-brand-projection.ts");
-    expect(count(fragment, "SELECT ")).toBe(0);
-    expect(fragment).toContain(
-      'storefrontBrandColumns="b.short_name,b.accent_color,b.logo_attachment_id,b.logo_publication_id"',
-    );
-    expect(fragment).toContain('storefrontBrandJoin="LEFT JOIN storefront_app_brands b ON b.company_id=c.id"');
+  test("storefront front-projection fragment is deleted after the Organization native cut", () => {
+    // The Organization cut landed: companyBrand binds the native
+    // front_company_brand_by_slug kind, so the TS SQL fragment and its
+    // public barrel are orphaned with zero live consumers and retired.
+    expect(existsSync(resolve(adapters, "front-brand-projection.ts"))).toBe(false);
+    expect(existsSync(resolve(srcRoot, "public/front-brand-projection.ts"))).toBe(false);
     const consumer = readFileSync(
       resolve(root, "modules/organization/server/src/adapters/front-company-facts.ts"),
       "utf8",
     );
-    // The Organization cut landed: companyBrand now binds the native
-    // front_company_brand_by_slug kind and no longer imports the fragment.
-    // The fragment/barrel itself stays retained only as this pinned orphan;
-    // deleting it needs a lead scope extension (its paths are outside
-    // retire.brand.attachment-facts allowedPaths).
     expect(consumer).not.toContain("@erpx/brand-server/public/front-brand-projection");
     expect(consumer).not.toContain("storefrontBrandJoin");
     expect(consumer).toContain("nativeOrgUnboundOne");
     expect(consumer).toContain("'front_company_brand_by_slug'");
     const publicBranding = readFileSync(resolve(srcRoot, "public/branding.ts"), "utf8");
-    expect(publicBranding).toContain("nativeReadStorefrontAppBrand");
+    expect(publicBranding).not.toContain("nativeReadStorefrontAppBrand");
+    expect(read("native-brand-presentation.ts")).not.toContain("nativeReadStorefrontAppBrand");
+    expect(read("native-brand-presentation.ts")).not.toContain("async storefront(actor: WorkContext");
     // The three native consumer switches stay explicit; an unset switch fails
     // closed rather than falling back to a TypeScript statement.
     expect(read("native-brand-presentation.ts")).toContain(

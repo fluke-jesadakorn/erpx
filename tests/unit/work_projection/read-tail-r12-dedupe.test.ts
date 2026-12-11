@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -10,7 +11,8 @@ const appointmentPrefix = 'SELECT 1 FROM calendar_appointments WHERE id=? AND co
 
 describe('work_projection read-tail r12 dedupe', () => {
   it('retires the inline probes in favour of the native owner kinds', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const invitedAttendeeSql =');
     expect(shared).not.toContain('export const appointmentProbe =');
     for (const name of ['calendar/purchases.ts', 'collaboration-inbox-sources.ts']) {

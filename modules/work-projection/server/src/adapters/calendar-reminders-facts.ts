@@ -12,7 +12,7 @@ export function calendarRemindersWorkProjectionFacts(db:SqlDatabase){return {rea
 read2:(facts:{value1:string;value2:string;})=>readMovedOccurrences(db,facts),
 read3:(facts:{value1:string;value2:string;value3:string;})=>readOccurrenceException(db,facts),
 read4:(facts:{value1:string;value2:string;value3:string;value4:string;})=>readOccurrenceResponse(facts),
-// Both writes execute in the native Work axum command. The inert SELECT 1
+// Both writes execute in the native Work axum command. The inert placeholder
 // keeps caller batches structurally identical; no SQL remains in TypeScript.
 write5:async(facts:{value1:string;value2:string;value3:string;value4:string;value5:number;})=>nativeOwnerWrite('wp_reminder_delivery_upsert',[facts.value1,facts.value2,facts.value3,facts.value4,facts.value5],`wp-reminder-5:${facts.value2}:${facts.value3}:${facts.value4}`,{companyId:facts.value1}),
 read6:async(facts:{value1:number;value2:string;value3:string;value4:string;value5:number;})=>nativeOwnerWriteRow('wp_reminder_delivery_claim',[facts.value1,facts.value2,facts.value3,facts.value4,facts.value5],`wp-reminder-6:${facts.value2}:${facts.value3}:${facts.value4}:${facts.value5}`,{companyId:facts.value2})};}

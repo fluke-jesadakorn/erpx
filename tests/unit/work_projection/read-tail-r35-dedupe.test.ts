@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
@@ -63,10 +64,13 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
     expect(cache).not.toContain('workCacheIdentityAccessDeadlines');
   });
 
-  it('retains the unreferenced builders only as residual declarative helpers', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared).toContain('export const reminderAttendeePointSql =');
-    expect(shared).toContain('export const occurrenceExceptionPointSql =');
+  it('retires the unreferenced reminder builder; its read is native', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared).not.toContain('export const reminderAttendeePointSql =');
+    // The occurrence-exception builders are retired; their reads are native.
+    expect(shared).not.toContain('export const occurrenceExceptionPointSql =');
+    expect(shared).not.toContain('export const occurrenceExceptionsSql =');
     const calls = (() => {
       try {
         return execFileSync(
@@ -160,17 +164,44 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
     expect(listPage).toContain('throw new ApiError(503,"NATIVE_WORK_PLAN_UNAVAILABLE","The native Work plan is unavailable.")');
   });
 
-  it('keeps the owner SELECT statement count unchanged at 15', () => {
-    const count = Number(
-      execFileSync(
+  it('keeps the owner SELECT statement count at 0 after retiring the dead settlement sources and daily-plan/child-image/occurrence-exception/in-list/derived-probe/scope-row/attendee-scope/appointment-attendee builders', () => {
+    let out = '';
+    try {
+      out = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
-    expect(count).toBe(15);
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    expect(out.trim().split('\n').filter(Boolean).length).toBe(0);
+  });
+
+  it('retires the unused availability/guard/save wrappers and dead idList/select exports', async () => {
+    const pub = (name: string) =>
+      new URL(`../../../modules/work-projection/server/src/public/${name}`, import.meta.url);
+    const items = await readFile(src('work-items.ts'), 'utf8');
+    for (const name of ['workSnapshotAvailability', 'workHomeUnreadAvailability', 'availabilityFromSnapshot']) {
+      expect(items).not.toContain(name);
+      expect(await readFile(pub('work-items.ts'), 'utf8')).not.toContain(name);
+    }
+    expect(items).not.toContain('adapters/native-work-snapshot');
+    expect(existsSync(src('native-work-snapshot.ts'))).toBe(false);
+    const plan = await readFile(src('native-work-plan.ts'), 'utf8');
+    expect(plan).not.toContain('nativeWorkGuard');
+    expect(plan).not.toContain('assertionPlan');
+    expect(plan).toContain('nativeWorkLock');
+    const prefs = await readFile(src('native-work-card-preferences.ts'), 'utf8');
+    expect(prefs).not.toContain('saveNativeWorkCardPreferences');
+    expect(prefs).toContain('readNativeWorkCardPreferences');
+    expect(await readFile(src('work_card_preferences_http.rs'), 'utf8')).toContain('SaveWorkCardPreferences');
+    expect(await readFile(pub('work-card-preferences.ts'), 'utf8')).not.toContain('saveNativeWorkCardPreferences');
+    expect(await readFile(src('calendar/access.ts'), 'utf8')).not.toContain('export const idList');
+    expect(await readFile(pub('calendar/access.ts'), 'utf8')).not.toContain('idList');
+    const roles = await readFile(src('work-role-store.ts'), 'utf8');
+    expect(roles).not.toContain('export async function selectNativeWorkRole');
+    expect(roles).toContain('selectWorkRole');
+    expect(await readFile(pub('work-role-store.ts'), 'utf8')).not.toContain('selectNativeWorkRole');
   });
 });

@@ -28,6 +28,7 @@ export const PLANNING_RD_CAPACITY_OPERATIONS = 'capacity.operations';
 export const PLANNING_RD_CAPACITY_CALENDAR = 'capacity.calendar';
 export const PLANNING_RD_CAPACITY_ALLOCATED_MINUTES = 'capacity.allocated-minutes';
 export const PLANNING_RD_PACKAGE_OBLIGATIONS = 'package.obligations';
+export const PLANNING_RD_SCENARIOS = 'command-sources.scenarios';
 /** Executive metric projections: fixed variants census-registered in the
  * Planning read registry (id x breakdown shape x source mode). */
 export const PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH = 'executive-metrics.planning-shortage-scenarios.open.month';
@@ -58,6 +59,7 @@ const READS = new Set<string>([
   PLANNING_RD_CAPACITY_CALENDAR,
   PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,
   PLANNING_RD_PACKAGE_OBLIGATIONS,
+  PLANNING_RD_SCENARIOS,
   PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH,
   PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS,
   PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH,

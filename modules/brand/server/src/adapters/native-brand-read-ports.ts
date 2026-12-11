@@ -20,19 +20,14 @@ type Config = Readonly<{
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-type Flags = Readonly<{ range?: boolean; query?: boolean; cursor?: boolean }>;
 type Plan = Readonly<{ sql: string; values: unknown[] }>;
 
 const ENV = "ERPX_NATIVE_BRAND_READ_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-/** Registered read kinds. These mirror the Rust owner allow-list in
- * `native_read_sql.rs`; the wire accepts no other discriminator. */
-export const BRAND_RD_METRIC_PROFILES_LABEL = "brand_rd_metric_profiles_label";
-export const BRAND_RD_METRIC_PROFILES_BRANCH = "brand_rd_metric_profiles_branch";
-export const BRAND_RD_METRIC_UPDATES_MONTH = "brand_rd_metric_updates_month";
-export const BRAND_RD_METRIC_UPDATES_BRANCH = "brand_rd_metric_updates_branch";
-export const BRAND_RD_EVIDENCE_SEARCH = "brand_rd_evidence_search";
+/** No TypeScript read discriminator is exported: the metric kinds mirror
+ * the Rust owner allow-list in `native_read_sql.rs` (RD_METRIC_*), and the
+ * evidence kind remains only as the Rust byte-parity oracle, refused here. */
 
 const unavailable = (code = "NATIVE_BRAND_READ_UNAVAILABLE", status = 503): never => {
   throw new ApiError(status, code, "The native Brand read service is unavailable.");
@@ -114,21 +109,14 @@ function configuration(): Config {
 export async function planBrandRead(
   kind: string,
   values: readonly unknown[],
-  flags: Flags = {},
-  actor?: Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId" | "assignmentId" | "scope">,
+  actor: Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId" | "assignmentId" | "scope">,
 ): Promise<Plan> {
   const config = configuration();
-  let target: Holding | undefined;
-  if (actor) {
-    target = config.holdings.find(
-      (holding) =>
-        holding.holdingId === actor.holdingId && holding.holdingSlug === actor.holdingSlug,
-    );
-    if (!target) return unavailable("WORK_CONTEXT_CHANGED", 409);
-  } else {
-    target = config.holdings[0];
-  }
-  if (!target) return unavailable("NATIVE_BRAND_READ_TARGET_UNAVAILABLE");
+  const target = config.holdings.find(
+    (holding) =>
+      holding.holdingId === actor.holdingId && holding.holdingSlug === actor.holdingSlug,
+  );
+  if (!target) return unavailable("WORK_CONTEXT_CHANGED", 409);
 
   const requestHeaders = new Headers({
     host: target.host,
@@ -137,20 +125,15 @@ export async function planBrandRead(
     "content-type": "application/json",
     "cache-control": "no-cache",
   });
-  if (actor) {
-    requestHeaders.set("x-erpx-context-company", actor.companyId);
-    requestHeaders.set("x-erpx-context-assignment", actor.assignmentId);
-    if (actor.scope.kind !== "holding" && actor.scope.branchSlug)
-      requestHeaders.set("x-erpx-workspace-branch", actor.scope.branchSlug);
-    if (actor.scope.kind === "department" && actor.scope.departmentSlug)
-      requestHeaders.set("x-erpx-workspace-department", actor.scope.departmentSlug);
-  }
+  requestHeaders.set("x-erpx-context-company", actor.companyId);
+  requestHeaders.set("x-erpx-context-assignment", actor.assignmentId);
+  if (actor.scope.kind !== "holding" && actor.scope.branchSlug)
+    requestHeaders.set("x-erpx-workspace-branch", actor.scope.branchSlug);
+  if (actor.scope.kind === "department" && actor.scope.departmentSlug)
+    requestHeaders.set("x-erpx-workspace-department", actor.scope.departmentSlug);
   const body = JSON.stringify({
     kind,
     values,
-    range: flags.range === true,
-    query: flags.query === true,
-    cursor: flags.cursor === true,
   });
   if (new TextEncoder().encode(body).length > 16 * 1024) return unavailable("BRAND_READ_INPUT_INVALID", 422);
 
@@ -172,7 +155,9 @@ export async function planBrandRead(
     return unavailable();
   }
   if (response.status !== 200) {
-    void response.body?.cancel().catch(() => undefined);
+    // Read the error payload before any cancellation: cancelling first
+    // disturbs the body and masks the owner's code/message behind a generic
+    // fallback.
     const payload = await response.json().catch((): unknown => null);
     const error = object(payload) && object(payload.error) ? payload.error : undefined;
     if (response.status >= 400 && response.status < 500)
@@ -193,11 +178,4 @@ export async function planBrandRead(
   )
     return unavailable("NATIVE_BRAND_READ_RESPONSE_INVALID", 502);
   return { sql: data.sql, values: data.values as unknown[] };
-}
-
-/** True when the native Brand read consumer switch is configured. */
-export function nativeBrandReadConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
 }

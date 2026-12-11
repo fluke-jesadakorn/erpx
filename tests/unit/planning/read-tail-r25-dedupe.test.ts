@@ -59,8 +59,9 @@ describe('Planning read-tail r25 scoped branch-list head fold', () => {
   test('all three callers are native-owned with unchanged scope arguments', () => {
     const sources = src('production-command-sources-read.ts');
     expect(sources.match(/planningScopedBranchList\(/g) ?? []).toHaveLength(0);
-    for (const kind of ['nativeScenarios', 'nativeRecommendations', 'nativeResources'])
+    for (const kind of ['nativeRecommendations', 'nativeResources'])
       expect(sources).toContain(`${kind}(companyId,branchId,branchId2)`);
+    expect(sources).toContain('nativePlanningReadAll<Row>(PLANNING_RD_SCENARIOS,[companyId,branchId,branchId2],db)');
     expect(sources).not.toContain(SCENARIOS);
     expect(sources).not.toContain(RECOMMENDATIONS);
     expect(sources).not.toContain(RESOURCES);

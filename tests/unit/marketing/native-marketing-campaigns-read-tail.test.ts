@@ -124,13 +124,14 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(sources).toContain("'marketing_public_receipts receipt JOIN ('+crmMarketingCandidateSources+') candidate ON candidate.id=receipt.candidate_id'");
 
     for (const consumer of [purchases, form]) {
-      expect(consumer).toContain('database.prepare(publicSubmissionReceiptWitness)');
+      expect(consumer).not.toContain('database.prepare(publicSubmissionReceiptWitness)');
       expect(consumer).not.toContain('database.prepare(`SELECT 1 FROM marketing_public_receipts receipt');
+      expect(consumer).toContain('nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS');
     }
     // The purchase path guards the replay before and after the command; both
     // must read the same canonical witness inside the caller's transaction.
-    expect(purchases.match(/database\.prepare\(publicSubmissionReceiptWitness\)/g)).toHaveLength(2);
-    expect(form.match(/database\.prepare\(publicSubmissionReceiptWitness\)/g)).toHaveLength(1);
+    expect(purchases.match(/MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS/g)).toHaveLength(3);
+    expect(form.match(/MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS/g)).toHaveLength(2);
   });
 
   it('routes attachment source-witness and image reads through the native owner port', async () => {

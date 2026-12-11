@@ -4,6 +4,7 @@ pub(crate) mod count_history_attachment_sources;
 pub(crate) mod legal_citation_metadata;
 pub(crate) mod legal_import_evidence;
 pub mod local_original_store;
+pub mod minio_destruction_store;
 pub(crate) mod portal_support_evidence;
 pub mod postgres_original;
 #[cfg(feature = "preview-provider")]

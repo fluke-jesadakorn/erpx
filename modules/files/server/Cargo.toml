@@ -34,6 +34,11 @@ serde_json.workspace = true
 sha2.workspace = true
 hex.workspace = true
 tokio.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+url.workspace = true
 nix = { workspace = true, features = ["dir"] }
 
 [dev-dependencies]

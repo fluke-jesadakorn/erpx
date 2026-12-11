@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
@@ -28,14 +29,15 @@ describe('talent read-tail r24 EXISTS-row family dedupe', () => {
     expect(native).toContain('pub const RD_PACKAGE_OBLIGATION_FACTS: &str = "talent_rd_package_obligation_facts"');
   });
 
-  it('keeps only the exported settlement EXISTS-row family', async () => {
-    const [text, prefix] = await Promise.all([readFile(file, 'utf8'), readFile(prefixFile, 'utf8')]);
-    // The exported settlement source keeps the owner-local EXISTS-row family;
-    // the native facts plan carries its own byte-identical copy.
-    expect(text.split('const existsRow=').length - 1).toBe(1);
-    expect(text.split('${existsRow(').length - 1).toBe(2);
-    expect(prefix.split('export const existsGuardPrefix =').length - 1).toBe(1);
-    expect(prefix.split('export const existsVersionRow').length - 1).toBe(0);
+  it('deletes the exported settlement EXISTS-row family; the native facts plan carries the copy', async () => {
+    const text = await readFile(file, 'utf8');
+    // The exported settlement sources had no caller; the native facts plan
+    // carries its own byte-identical copy (pinned in the first test).
+    expect(existsSync(prefixFile)).toBe(false);
+    expect(text.split('const existsRow=').length - 1).toBe(0);
+    expect(text.split('${existsRow(').length - 1).toBe(0);
+    expect(text.split('existsGuardPrefix').length - 1).toBe(0);
+    expect(text.split('existsVersionRow').length - 1).toBe(0);
   });
 
   it('keeps source locks and consumers unchanged', async () => {
@@ -43,17 +45,17 @@ describe('talent read-tail r24 EXISTS-row family dedupe', () => {
     for (const ref of [
       'talent_rd_package_obligation_locks',
       'talentSettlementPlacementReadLocks(database)',
-      'export const talentPackageSettlementSources',
       'export async function lockTalentPackageObligationSources',
       'export async function talentPackageObligations',
     ]) expect(text, ref).toContain(ref);
+    expect(text).not.toContain('talentPackageSettlementSources');
     expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   });
 
   it('lowers the talent owner SELECT KPI strictly below BEFORE=47 to 5', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(40);
   });
 });

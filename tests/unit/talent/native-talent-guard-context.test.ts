@@ -53,6 +53,8 @@ vi.mock('@erpx/collaboration-server/adapters/native-owner-write', () => ({
 vi.mock('@erpx/collaboration-server/adapters/native-collaboration-command', () => ({
   nativeCollaborationCommand: async () => ({}),
 }));
+const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 
 import { nativeTalentGuard } from '../../../modules/talent/server/src/adapters/native-talent-read';
 import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
@@ -95,28 +97,28 @@ const guard = (database: ReturnType<typeof fakeDb>, key = 'orig-key') =>
   nativeTalentGuard(asDb(database), key, 'hire-source', KIND, VALUES) as unknown as Guard;
 const actor = { companyId: 'company-1' } as unknown as Parameters<typeof runGuardEffects>[2];
 
-const fetchBodies: unknown[] = [];
+const planBodies: unknown[] = [];
 const originalConfig = process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
 
 beforeEach(() => {
   workflow.calls.length = 0;
   workflow.state.fail = null;
-  fetchBodies.length = 0;
+  planBodies.length = 0;
   process.env.ERPX_NATIVE_TALENT_READ_CONFIG = JSON.stringify({
     privateBaseUrl: 'http://127.0.0.1:44993',
     timeoutMs: 1_000,
     holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001' }],
   });
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
-    fetchBodies.push(JSON.parse(String(init.body)));
+  nativeRequest.mockReset();
+  nativeRequest.mockImplementation(async (_url: unknown, init: { body?: string }) => {
+    planBodies.push(JSON.parse(String(init.body)));
     return new Response(JSON.stringify({ data: { statements: [{ sql: GUARD_SQL, values: GUARD_VALUES }] } }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
-  }));
+  });
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   if (originalConfig === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
   else process.env.ERPX_NATIVE_TALENT_READ_CONFIG = originalConfig;
 });
@@ -127,7 +129,13 @@ describe('nativeTalentGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard(captured).withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflow.result);
-    expect(fetchBodies).toEqual([{ kind: KIND, values: VALUES, guard: true }]);
+    expect(planBodies).toEqual([{ kind: KIND, values: VALUES, guard: true }]);
+    expect(nativeRequest.mock.calls[0]![2]).toBe(1_000);
+    // plan() carries the exact Holding Host + Holding company via nativeRequest.
+    expect(nativeRequest.mock.calls[0]![1].headers).toMatchObject({
+      host: 'acme.example.com', origin: 'https://acme.example.com',
+      'x-erpx-context-company': 'h001',
+    });
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]).toMatchObject({
       id: 'caller-key',

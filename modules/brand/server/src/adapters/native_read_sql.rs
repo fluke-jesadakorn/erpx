@@ -66,6 +66,13 @@ pub fn plan_brand_read(
             if values.len() != expected {
                 return Err(invalid());
             }
+            if updates {
+                // Range binds are epoch millis; a non-numeric (e.g. NaN ->
+                // JSON null from an unparseable filter date) fails at plan
+                // time instead of erroring opaquely on the caller's unit.
+                number(&values[3])?;
+                number(&values[4])?;
+            }
             let label = match kind {
                 RD_METRIC_PROFILES_BRANCH | RD_METRIC_UPDATES_BRANCH => "b.display_name",
                 RD_METRIC_UPDATES_MONTH => {
@@ -118,7 +125,17 @@ OR position(lower(?) in to_char(to_timestamp(p.updated_at/1000.0) AT TIME ZONE '
             if values.len() != tail + 1 {
                 return Err(invalid());
             }
-            number(values.last().ok_or_else(invalid)?)?;
+            if flags.range {
+                number(&values[3])?;
+                number(&values[4])?;
+            }
+            // Mirror lane 39 `evidence_domain::MAX_LIMIT`: the planner is the
+            // byte-parity oracle for the owner-executed search, so an
+            // out-of-range limit is refused here too.
+            let limit = number(values.last().ok_or_else(invalid)?)?;
+            if !(1..=51).contains(&limit) {
+                return Err(invalid());
+            }
             Ok(BrandReadStatement {
                 sql: format!(
                     "SELECT p.scope_id id,b.display_name branch_name,p.document_mode,p.updated_at,\
@@ -182,6 +199,18 @@ mod tests {
         assert_eq!(p.values.len(), 12);
         // Wrong arity for the declared families fails closed.
         assert!(plan_brand_read(RD_EVIDENCE_SEARCH, &v(json!(["co", "br", "br"])), Default::default()).is_err());
+        // Non-numeric range binds and out-of-range limits fail closed.
+        assert!(plan_brand_read(
+            RD_EVIDENCE_SEARCH,
+            &v(json!(["co", "br", "br", "x", 2, 26])),
+            EvidenceFlags { range: true, ..Default::default() },
+        )
+        .is_err());
+        assert!(plan_brand_read(RD_EVIDENCE_SEARCH, &v(json!(["co", "br", "br", 0])), Default::default()).is_err());
+        assert!(plan_brand_read(RD_EVIDENCE_SEARCH, &v(json!(["co", "br", "br", 52])), Default::default()).is_err());
+        // Metric update range binds must be numeric epoch millis.
+        assert!(plan_brand_read(RD_METRIC_UPDATES_MONTH, &v(json!(["co", "br", "br", null, 2])), Default::default()).is_err());
+        assert!(plan_brand_read(RD_METRIC_UPDATES_BRANCH, &v(json!(["co", "br", "br", 1, "x"])), Default::default()).is_err());
     }
 
     #[test]

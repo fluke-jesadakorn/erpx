@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -40,13 +41,13 @@ describe('work_projection read-tail r23 dedupe', () => {
   });
 
   it('leaves the r9-r22 helpers, locks and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     for (const helper of [
-      'inList',       'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'dailyPlanSql',
-      'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',
+      'reminderAttendeePointSql',
+      'appointmentAttendeeSeriesSql',
           ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
 
     const facts = await readFile(src('calendar-appointments-facts.ts'), 'utf8');
@@ -71,16 +72,17 @@ describe('work_projection read-tail r23 dedupe', () => {
   });
 
   it('retirement:ts-statements stays strictly below the r23 BEFORE=59 baseline', () => {
-    const count = Number(
-      execFileSync(
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
     expect(count).toBeLessThan(59);
   });
 });
@@ -232,17 +234,18 @@ describe('work_projection native read r34 cutover', () => {
     await expect(noResponse.value).rejects.toBeInstanceOf(NativeCalendarReadError);
   });
 
-  it('pins the final owner SELECT count after the lane 29 native cutover', () => {
-    const count = Number(
-      execFileSync(
+  it('pins the final owner SELECT count after the lane 29 native cutover and daily-plan/child-image/occurrence-exception/in-list/derived-probe/scope-row/attendee-scope/appointment-attendee retirement', () => {
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
-    expect(count).toBe(15);
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
+    expect(count).toBe(0);
   });
 });

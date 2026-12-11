@@ -273,6 +273,33 @@ impl BrandMediaInput {
     }
 }
 
+/// Logo bounds of the retired TypeScript `validateBrandImageDimensions`:
+/// both dimensions required, at least 32 by 32, at most 16 megapixels.
+pub fn validate_brand_image_dimensions(
+    width: Option<u64>,
+    height: Option<u64>,
+) -> Result<(), BusinessError> {
+    let (width, height) = match (width, height) {
+        (Some(width), Some(height)) if width >= 32 && height >= 32 => (width, height),
+        _ => {
+            return Err(invalid(
+                "LOGO_DIMENSIONS",
+                "Logo dimensions must be at least 32 by 32 pixels.",
+            ));
+        }
+    };
+    if width
+        .checked_mul(height)
+        .is_none_or(|pixels| pixels > 16_777_216)
+    {
+        return Err(invalid(
+            "LOGO_PIXELS",
+            "Logo dimensions must not exceed 16 megapixels.",
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrandingProfile {

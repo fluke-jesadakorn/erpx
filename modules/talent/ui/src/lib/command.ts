@@ -1,5 +1,5 @@
 import {workFetch,type WorkCommandCompletion} from "@erpx/work-projection-ui/lib/work-fetch";
-export type TalentPurchase={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
+type TalentPurchase={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 export type TalentPurchases=Partial<Record<string,TalentPurchase>>|undefined;
 export type TalentAttempt={body:string;key:string;context:string;applicationId?:string;completion?:WorkCommandCompletion};
 export function talentCommandContext(){const node=typeof document==="undefined"?null:document.querySelector<HTMLElement>("[data-work-revision]");return node?JSON.stringify([node.dataset.workUser,node.dataset.workRevision,node.dataset.workCompany,node.dataset.workAssignment,node.dataset.workAssignmentVersion]):"server";}

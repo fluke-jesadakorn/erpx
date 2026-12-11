@@ -28,7 +28,7 @@ export type NativeManufacturingPageContext = {
   iam?: { permissions: readonly string[] };
 };
 
-export type NativeManufacturingConfiguration = Readonly<{
+type NativeManufacturingConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
@@ -49,7 +49,7 @@ export type NativeManufacturingBomReadInput = Readonly<{
   }>;
 }>;
 
-export type NativeManufacturingTransport = (
+type NativeManufacturingTransport = (
   method: 'GET',
   url: URL,
   headers: Headers,
@@ -516,7 +516,7 @@ export function createNativeManufacturingBomClient(
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   method: 'GET',
   url: URL,
   headers: Headers,

@@ -1,66 +1,48 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('server-only', () => ({}));
-import { manufacturingCostAllocationProbe } from '../../../modules/manufacturing/server/src/adapters/package-obligations';
+import { describe, expect, it } from 'vitest';
 
 const srcRoot = resolve(__dirname, '../../../modules/manufacturing/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
-const JOINED = 'SELECT 1 FROM manufacturing_cost_allocations allocation JOIN orders o ON o.id=allocation.order_id WHERE allocation.pool_id=pool.id';
-const PLAIN = 'SELECT 1 FROM manufacturing_cost_allocations allocation WHERE allocation.pool_id=pool.id';
-
-/** The cost-pool settlement fact built two cost-allocation probes with the
- * same SELECT head, differing only by the optional orders join. Originals were
- * captured verbatim from HEAD; one parameterized emitter now renders both byte
- * for byte on the caller's own statement. This suite pins that identity, the
- * single definition, the untouched lock/helper set and the lower read KPI. */
-describe('manufacturing read-tail r28 cost-allocation probe family', () => {
-  it('emits both former probes byte-identically through one parameterized emitter', () => {
-    expect(manufacturingCostAllocationProbe(true)).toBe(JOINED);
-    expect(manufacturingCostAllocationProbe(false)).toBe(PLAIN);
-    expect(JOINED.startsWith(PLAIN.slice(0, PLAIN.indexOf(' WHERE')))).toBe(true);
-    for (const sql of [JOINED, PLAIN]) {
-      expect(sql).toContain('SELECT 1 FROM manufacturing_cost_allocations allocation');
-      expect(sql).toContain('WHERE allocation.pool_id=pool.id');
-      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+function totalSelects(): number {
+  let total = 0;
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = resolve(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
     }
+  };
+  walk(srcRoot);
+  return total;
+}
+
+/** The r28 cost-allocation probe is retired: its two probe call sites in the
+ * cost-pool settlement fact had already moved to the native
+ * RD_PACKAGE_OBLIGATIONS_FACTS plan (whose census-frozen statement carries
+ * both the joined and plain allocation probes), leaving the exported TS
+ * probe with no production callers, so byte identity is preserved by the
+ * native plan tests rather than this deleted TS helper. */
+describe('manufacturing read-tail r28 cost-allocation probe family', () => {
+  it('retires the probe to the native package-obligations RD plan', () => {
+    const obligations = src('package-obligations.ts');
+    expect(obligations).not.toContain('manufacturingCostAllocationProbe');
+    expect(obligations).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS');
+    const native = readFileSync(resolve(srcRoot, 'public/native_command.rs'), 'utf8');
+    expect(native).toContain('PLAN_PACKAGE_OBLIGATIONS_FACTS');
+    expect(native).toContain("'cost-pool'");
+    expect(native).toContain('EXISTS(${probeJoined}) OR NOT EXISTS(${probePlain})');
   });
 
-  it('defines one text-only probe and routes both probes through the shared owner-table emitter', () => {
-    const source = src('package-obligations.ts');
-    expect(source.match(/export const manufacturingCostAllocationProbe =/g) ?? []).toHaveLength(1);
-    expect(source.split('manufacturingCostAllocationProbe(').length - 1).toBe(2); // the true/false probes
-    expect(source).not.toContain('EXISTS(SELECT 1 FROM manufacturing_cost_allocations allocation JOIN orders o ON o.id=allocation.order_id WHERE allocation.pool_id=pool.id)');
-    expect(source).not.toContain('NOT EXISTS(SELECT 1 FROM manufacturing_cost_allocations allocation WHERE allocation.pool_id=pool.id)');
-    const emitter = source.slice(source.indexOf('export const manufacturingCostAllocationProbe'), source.indexOf('export async function manufacturingPackageObligations'));
-    expect(emitter.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(emitter).toContain('manufacturingOwnerTableSelect("1", `cost_allocations allocation');
-    expect(emitter).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
-  });
-
-  it('leaves the r4/r11/r15-r27 helpers, locks and FOR UPDATE witness untouched', () => {
+  it('leaves locks and neighboring helpers untouched', () => {
     expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingExistsSelect');
-    expect(src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingJsonbAggSql');
-    expect(src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
-    expect(src('finance-record-sources.ts')).toContain('const manufacturingJournalSelect=');
-    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(src('purchases.ts')).not.toContain('manufacturingExistsSelect'); // retired: sole caller manufacturingSelectedAssignmentExists inlines the probe
     expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
   });
 
-  it('keeps retirement:ts-statements strictly below the r27 BEFORE=58 baseline', () => {
-    let total = 0;
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = resolve(dir, entry.name);
-        if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
-      }
-    };
-    walk(srcRoot);
-    expect(total).toBe(27); // r27 left 58; r28 parameterizes the cost-allocation probe family 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
-    expect(total).toBeLessThan(58);
+  it('keeps the manufacturing owner SELECT KPI at 22 after the orphan-helper retirement (29->28)', () => {
+    expect(totalSelects()).toBe(22); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r19/r23/r36 helpers + r28 probe retired 29->28 (r36 held the last SELECT). // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(totalSelects()).toBeLessThan(94);
   });
 });

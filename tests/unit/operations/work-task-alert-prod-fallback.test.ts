@@ -12,18 +12,21 @@ const setNodeEnv=(value:string)=>{(process.env as Record<string,string|undefined
 afterEach(()=>{setNodeEnv(previousNodeEnv??'test');vi.restoreAllMocks();});
 
 describe('work-task alert recipient production fallback retirement',()=>{
-  it('removes the TS prepare and the empty-kind planner fallback from the caller',()=>{
+  it('removes the TS prepare, the empty-kind planner fallback and the local fragment gate from the caller',()=>{
     const queued=adapter('work-task-alert-purchases.ts');
     expect(queued).not.toContain('.prepare(');
     expect(queued).not.toContain('recipientSql');
     expect(queued).not.toContain("nativeOperationsFragment2ReadAll<{id:string;version:number}>(''");
-    expect(queued).toContain("throw new ApiError(503,'OPERATIONS_NATIVE_READ_UNAVAILABLE','The native Operations read service is unavailable.')");
-    // Flat census kinds stay first outside production; every other safe
-    // shape — including all production scheduled forms — uses frag2.
+    expect(queued).not.toContain("throw new ApiError(503,'OPERATIONS_NATIVE_READ_UNAVAILABLE','The native Operations read service is unavailable.')");
+    expect(queued).not.toContain('fragmentPlaceholders');
+    expect(queued).not.toContain('engineeringVerificationContext');
+    // Flat census kinds stay first outside production; every other shape —
+    // including all production scheduled forms — uses frag2 unconditionally,
+    // with fail-closed classes enforced by the bridge and the Rust planner.
     expect(queued).toContain("process.env.NODE_ENV!=='production'");
     expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2');
+    expect(queued).toContain('nativeOperationsFragment2ReadAll');
     expect(queued).toContain("scheduledFeaturePredicate('t.company_id','operations')");
-    expect(queued).toContain("process.env.NODE_ENV==='production'&&engineeringVerificationContext()");
   });
   it('keeps the frag2 kind registered in Rust with its three markers',()=>{
     const rust=adapter('native_operations_read_sql.rs');
@@ -38,8 +41,9 @@ describe('work-task alert recipient production fallback retirement',()=>{
       expect(scheduled).toBeTruthy();
       expect(scheduled).not.toContain(';');
       expect(placeholders(scheduled)).toBe(0);
-      // An engineering_subject segment exists only with a context present,
-      // which is exactly the caller's admission gate.
+      // An engineering_subject segment exists only with a context present:
+      // the producer invariant is now the sole admission path (the caller
+      // local gate is deleted; the planner covers the remaining classes).
       if(scheduled.includes('engineering_subject'))expect(engineeringVerificationContext()).toBeTruthy();
     }
     setNodeEnv('test');
@@ -68,6 +72,20 @@ describe('work-task alert recipient production fallback retirement',()=>{
       await expect(nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,[],'w','p','x;y')).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
       await expect(nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,[],'','p','TRUE')).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
       expect(bodies).toHaveLength(1);
+      // Placeholder/bind mismatch is planner-authoritative: the bridge
+      // forwards the values and the Rust planner's bind-count check
+      // (template binds + fragment placeholders vs values length) rejects
+      // 422 OPERATIONS_REQUEST_INVALID with no statement executed; the
+      // bridge surfaces the planner 4xx status (its generic code fallback
+      // applies because plan() cancels the error body before reading it).
+      fetchMock.mockImplementation(async(_url:any,init:any)=>{
+        const body=JSON.parse(String(init.body));
+        bodies.push(body);
+        return new Response(JSON.stringify({error:{code:'OPERATIONS_REQUEST_INVALID',message:'Use one Operations queue read.'}}),{status:422,headers:{'content-type':'application/json'}});
+      });
+      await expect(nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,['only-one','two'],'(y=?)','WITH x AS (SELECT ?)','TRUE')).rejects.toMatchObject({status:422});
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1].values).toEqual(['only-one','two']);
     }finally{
       fetchMock.mockRestore();
       if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;

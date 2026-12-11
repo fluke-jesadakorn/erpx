@@ -29,6 +29,9 @@ pub mod legal_worker_bootstrap;
 #[cfg(feature = "legal-document-worker")]
 pub mod legal_runtime_worker;
 
+#[cfg(feature = "legal-document-worker")]
+pub mod legal_destruction_worker;
+
 #[cfg(feature = "legal-queue")]
 pub mod legal_queue_administration;
 
@@ -143,6 +146,12 @@ pub mod crm_recipient_eligibility;
 pub mod customer_360;
 pub mod customer_360_notes;
 #[cfg(feature = "existing-business")]
+pub mod customer_portal;
+#[cfg(feature = "existing-business")]
+pub mod customer_portal_locks;
+#[cfg(feature = "existing-business")]
+pub mod customer_portal_mode;
+#[cfg(feature = "existing-business")]
 pub mod customer_authority;
 #[cfg(feature = "existing-business")]
 pub mod customer_authority_wave3;
@@ -155,6 +164,7 @@ pub mod ecommerce;
 #[cfg(feature = "existing-business")]
 pub mod ecommerce_listing;
 pub mod executive_connections;
+pub mod ezze_narrative;
 #[cfg(feature = "existing-business")]
 pub mod executive_generation;
 pub mod files;
@@ -182,6 +192,8 @@ pub mod private_file_denial;
 pub mod learning;
 #[cfg(feature = "existing-business")]
 pub mod legal;
+#[cfg(feature = "existing-business")]
+pub mod legal_portal_preferences;
 #[cfg(feature = "existing-business")]
 pub mod maintenance;
 #[cfg(feature = "existing-business")]

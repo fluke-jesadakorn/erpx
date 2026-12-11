@@ -15,7 +15,7 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('Talent read-tail r38 package-obligations projection-universal family', () => {
-  it('keeps the five owner sources and their exact heads', async () => {
+  it('retires the five owner sources to the native registry', async () => {
     const text = await readFile(file, 'utf8');
     for (const ref of [
       'const requisitions=`${selectProjection(',
@@ -24,8 +24,10 @@ describe('Talent read-tail r38 package-obligations projection-universal family',
       'const offers=`${selectProjection(',
       'handoffs:`${selectProjection(',
       "receipts:`${selectProjection('*')} FROM talent_hire_consumption_receipts",
-    ]) expect(text, ref).toContain(ref);
-    expect(text).toContain('export const talentPackageSettlementSources');
+      'export const talentPackageSettlementSources',
+    ]) expect(text, ref).not.toContain(ref);
+    expect(text).not.toContain('selectProjection');
+    expect(text).toContain('"talent_rd_package_obligation_facts",[input.companyId],database');
   });
 
   it('moves the union facts plan into the native registry', async () => {
@@ -56,7 +58,7 @@ describe('Talent read-tail r38 package-obligations projection-universal family',
   it('lowers the talent owner SELECT KPI from BEFORE=39 to 5', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(39);
   });
 });

@@ -6,7 +6,6 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { BusinessRuleError } from "@erpx/platform-shared-server/index";
 import type {
-  BrandRecordKind,
   DocumentBrand,
   DocumentBrandMode,
   StorefrontAppBrand,
@@ -23,7 +22,7 @@ import type {
  * a switched consumer never falls back to the replaced TypeScript SQL read.
  */
 
-export type NativeBrandProfileEvidence = Readonly<{
+type NativeBrandProfileEvidence = Readonly<{
   id: string;
   branch_name: string;
   document_mode: string;
@@ -32,22 +31,16 @@ export type NativeBrandProfileEvidence = Readonly<{
   inverse_attachment_id: string | null;
 }>;
 
-export type NativeBrandProfiles = Readonly<{
+type NativeBrandProfiles = Readonly<{
   holding: WorkspaceBrand;
   branches: WorkspaceBrand[];
   storefront: StorefrontAppBrand;
 }>;
 
-export type NativeBrandDocumentScope = Readonly<{
+type NativeBrandDocumentScope = Readonly<{
   branchId: string | null;
   requestedMode?: string | null;
 }>;
-
-export type NativeBrandPresentationTransport = (
-  url: URL,
-  headers: Headers,
-  signal: AbortSignal,
-) => Promise<Response>;
 
 type Row = Record<string, unknown>;
 type NativeBrandPresentationConfiguration = Readonly<{
@@ -60,7 +53,8 @@ const CONFIG_ENV = "ERPX_NATIVE_BRANDING_CONFIG";
 const RESPONSE_LIMIT = 1024 * 1024;
 const MAX_BRANCHES = 5_000;
 const DOCUMENT_MODES: readonly DocumentBrandMode[] = ["holding", "branch", "both"];
-const RECORD_KINDS: readonly BrandRecordKind[] = ["order", "expense", "invoice", "payment", "journal"];
+const RECORD_KINDS = ["order", "expense", "invoice", "payment", "journal"] as const;
+type RecordKind = (typeof RECORD_KINDS)[number];
 /** Exact native `StorefrontAppBrand` shape. `identityRevision` is omitted by the
  * owner when the storefront has no published identity. A payload that drifts
  * from this shape is refused instead of being projected with fields dropped. */
@@ -458,13 +452,13 @@ function translate(error: unknown): never {
 
 export function createNativeBrandPresentationClient(
   raw: string,
-  transport: NativeBrandPresentationTransport = direct,
+  transport: typeof direct = direct,
 ) {
   const config = configuration(raw);
   const read = async (
     actor: WorkContext,
     incoming: Pick<Headers, "get">,
-    kind: "workspace" | "document" | "profiles" | "storefront" | "evidence" | "record-branch",
+    kind: "workspace" | "document" | "profiles" | "evidence" | "record-branch",
     query: Readonly<{ branch?: string; mode?: string; record?: string; id?: string }> = {},
   ) => {
     const target = selectedHolding(config, actor, incoming);
@@ -526,26 +520,16 @@ export function createNativeBrandPresentationClient(
     async profiles(actor: WorkContext, incoming: Pick<Headers, "get">) {
       return toProfiles(await read(actor, incoming, "profiles"));
     },
-    async storefront(actor: WorkContext, incoming: Pick<Headers, "get">) {
-      return toStorefrontBrand(await read(actor, incoming, "storefront"));
-    },
     async evidence(actor: WorkContext, incoming: Pick<Headers, "get">, branchId: string) {
       if (!identifier(branchId)) return failure("NATIVE_BRAND_PRESENTATION_REQUEST_INVALID", 422);
       return toEvidence(await read(actor, incoming, "evidence", { branch: branchId }));
     },
-    async recordBranch(actor: WorkContext, incoming: Pick<Headers, "get">, kind: BrandRecordKind, id: string) {
+    async recordBranch(actor: WorkContext, incoming: Pick<Headers, "get">, kind: RecordKind, id: string) {
       if (!RECORD_KINDS.includes(kind)) return failure("NATIVE_BRAND_PRESENTATION_REQUEST_INVALID", 422);
       if (!identifier(id)) return failure("NATIVE_BRAND_PRESENTATION_REQUEST_INVALID", 422);
       return toRecordBranch(await read(actor, incoming, "record-branch", { record: kind, id }));
     },
   };
-}
-
-/** True when the native Brand presentation consumer switch is configured. */
-export function nativeBrandPresentationConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[CONFIG_ENV] !== undefined;
 }
 
 function client() {
@@ -592,15 +576,6 @@ export async function nativeListBrandProfiles(actor: WorkContext): Promise<Nativ
   }
 }
 
-/** Native Company storefront overlay for the selected Holding context. */
-export async function nativeReadStorefrontAppBrand(actor: WorkContext): Promise<StorefrontAppBrand> {
-  try {
-    return await client().storefront(actor, await incoming());
-  } catch (error) {
-    return translate(error);
-  }
-}
-
 /** Native executive Brand profile evidence row; `null` keeps the null row. */
 export async function nativeBrandProfileEvidence(
   actor: WorkContext,
@@ -617,7 +592,7 @@ export async function nativeBrandProfileEvidence(
  * retained reader's NULL Branch semantics for a missing or unbranched record. */
 export async function nativeBrandRecordBranch(
   actor: WorkContext,
-  kind: BrandRecordKind,
+  kind: RecordKind,
   id: string,
 ): Promise<string | null> {
   try {

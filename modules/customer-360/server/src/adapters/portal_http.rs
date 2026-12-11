@@ -6,7 +6,7 @@
 //! the owned transaction remain composition responsibilities behind
 //! [`CustomerPortalHttpBackend`].
 use crate::domain::portal::{
-    CustomerPortalProjection, PortalCommandInput, PortalCommandOutcome, valid_key,
+    CustomerPortalProjection, PortalCommandInput, PortalCommandOutcome, js_trim, valid_key,
 };
 use crate::application::portal::PortalCommandError;
 use erpx_platform_runtime_server::public::http_support::{
@@ -240,9 +240,12 @@ async fn command(
         if !valid_key(key) {
             return Err(key_required().into());
         }
-        if unique_header(&headers, header::CONTENT_TYPE)?
-            .is_none_or(|value| !value.starts_with("application/json"))
-        {
+        // Exact media type before any parameter, JS-trimmed like the TS
+        // transport's `split(';')[0]?.trim()`: `application/jsonx` rejects,
+        // `application/json; charset=utf-8` passes.
+        if unique_header(&headers, header::CONTENT_TYPE)?.is_none_or(|value| {
+            js_trim(value.split(';').next().unwrap_or_default()) != "application/json"
+        }) {
             return Err(malformed().into());
         }
         let input: PortalCommandInput = serde_json::from_slice(&body).map_err(|_| malformed())?;

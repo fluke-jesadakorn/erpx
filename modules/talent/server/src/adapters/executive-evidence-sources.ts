@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { inputSchema, type RequisitionCursor, type ApplicationCursor, type TalentEvidenceRow, parseCursor, utcRange } from '@erpx/platform-runtime-server/public/executive/talent-evidence-contract';
-import { nativeTalentReadAll, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_CURSOR, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_CURSOR, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_QUERY, TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_QUERY_CURSOR, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_CURSOR, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_DEFAULT, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_QUERY, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_QUERY_CURSOR, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_CURSOR, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_DEFAULT, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_QUERY, TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_QUERY_CURSOR } from "./native-talent-read";
+import {nativeTalentReadAll} from "./native-talent-read";
 export function executiveEvidenceSources(database: SqlDatabase) {
     const db = database;
     return { async searchRows0(actor: WorkContext, input: z.infer<typeof inputSchema>, cursor: ReturnType<typeof parseCursor>): Promise<TalentEvidenceRow[]> {
@@ -20,11 +20,11 @@ export function executiveEvidenceSources(database: SqlDatabase) {
                     values.push(requisitionCursor.jobTitle, requisitionCursor.jobTitle, requisitionCursor.id);
                 }
                 const kind = source.args.length === 6
-                    ? input.query ? cursor ? TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_QUERY_CURSOR : TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_QUERY
-                        : cursor ? TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_CURSOR : TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_DEFAULT
+                    ? input.query ? cursor ? 'talent_rd_exec_evidence_open_requisitions_enforced_query_cursor' : 'talent_rd_exec_evidence_open_requisitions_enforced_query'
+                        : cursor ? 'talent_rd_exec_evidence_open_requisitions_enforced_cursor' : 'talent_rd_exec_evidence_open_requisitions_enforced_default'
                     : source.args.length === 0
-                        ? input.query ? cursor ? TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_QUERY_CURSOR : TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_QUERY
-                            : cursor ? TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_CURSOR : TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_DEFAULT
+                        ? input.query ? cursor ? 'talent_rd_exec_evidence_open_requisitions_open_query_cursor' : 'talent_rd_exec_evidence_open_requisitions_open_query'
+                            : cursor ? 'talent_rd_exec_evidence_open_requisitions_open_cursor' : 'talent_rd_exec_evidence_open_requisitions_open_default'
                         : '';
                 rows = await nativeTalentReadAll<TalentEvidenceRow>(kind, [...values, input.limit + 1], db);
             }
@@ -39,11 +39,11 @@ export function executiveEvidenceSources(database: SqlDatabase) {
                     values.push(applicationCursor.updatedAt, applicationCursor.updatedAt, applicationCursor.id);
                 }
                 const kind = source.args.length === 6
-                    ? input.query ? cursor ? TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR : TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY
-                        : cursor ? TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_CURSOR : TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT
+                    ? input.query ? cursor ? 'talent_rd_exec_evidence_application_stage_counts_enforced_query_cursor' : 'talent_rd_exec_evidence_application_stage_counts_enforced_query'
+                        : cursor ? 'talent_rd_exec_evidence_application_stage_counts_enforced_cursor' : 'talent_rd_exec_evidence_application_stage_counts_enforced_default'
                     : source.args.length === 0
-                        ? input.query ? cursor ? TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_QUERY_CURSOR : TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_QUERY
-                            : cursor ? TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_CURSOR : TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT
+                        ? input.query ? cursor ? 'talent_rd_exec_evidence_application_stage_counts_open_query_cursor' : 'talent_rd_exec_evidence_application_stage_counts_open_query'
+                            : cursor ? 'talent_rd_exec_evidence_application_stage_counts_open_cursor' : 'talent_rd_exec_evidence_application_stage_counts_open_default'
                         : '';
                 rows = await nativeTalentReadAll<TalentEvidenceRow>(kind, [...values, input.limit + 1], db);
             }

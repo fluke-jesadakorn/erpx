@@ -917,6 +917,9 @@ mod booking_refunds {
         finance: Vec<PmsRefundFinanceRow>,
 
         write_context: usize,
+        sources_reads: usize,
+        previous_reads: usize,
+        payment_by_id_reads: usize,
         history: usize,
         history_action: Option<String>,
         receipt: Option<PmsRecord>,
@@ -924,6 +927,8 @@ mod booking_refunds {
         refundable: Vec<PmsRefundRequest>,
         approval: Option<(String, String)>,
         last_error: Option<String>,
+        property_missing: bool,
+        property_unapproved: bool,
     }
 
     #[derive(Clone)]
@@ -974,7 +979,11 @@ mod booking_refunds {
             &'a mut self,
             payment_id: &'a str,
         ) -> PmsBoardFuture<'a, Option<PmsRefundPayment>, Self::Error> {
-            Box::pin(async move { Ok(state(&self.store).payments.get(payment_id).cloned()) })
+            Box::pin(async move {
+                let mut store = state(&self.store);
+                store.payment_by_id_reads += 1;
+                Ok(store.payments.get(payment_id).cloned())
+            })
         }
 
         fn request<'a>(
@@ -1038,14 +1047,31 @@ mod booking_refunds {
             &'a mut self,
             _payment_id: &'a str,
         ) -> PmsBoardFuture<'a, Vec<PmsRefundSource>, Self::Error> {
-            Box::pin(async move { Ok(state(&self.store).sources.clone()) })
+            Box::pin(async move {
+                let mut store = state(&self.store);
+                store.sources_reads += 1;
+                Ok(store.sources.clone())
+            })
         }
 
         fn previous<'a>(
             &'a mut self,
             _payment_id: &'a str,
         ) -> PmsBoardFuture<'a, Vec<PmsRefundPrior>, Self::Error> {
-            Box::pin(async move { Ok(state(&self.store).previous.clone()) })
+            Box::pin(async move {
+                // Mirror the PostgreSQL adapter bound: past 100 prior rows
+                // the read fails closed instead of returning a partial set.
+                let mut store = state(&self.store);
+                store.previous_reads += 1;
+                if store.previous.len() > 100 {
+                    return Err(BusinessError::new(
+                        FailureKind::Unavailable,
+                        "PMS_REFUND_READ_LIMIT",
+                        "There are more refunds than this view can read.",
+                    ));
+                }
+                Ok(store.previous.clone())
+            })
         }
 
         fn account<'a>(
@@ -1054,27 +1080,6 @@ mod booking_refunds {
             account_id: &'a str,
         ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
             Box::pin(async move { Ok(state(&self.store).accounts.get(account_id).cloned()) })
-        }
-
-        fn entries<'a>(
-            &'a mut self,
-            _property_id: &'a str,
-            guest_account_id: &'a str,
-        ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error> {
-            Box::pin(async move {
-                Ok(state(&self.store)
-                    .entries
-                    .iter()
-                    .filter(|entry| {
-                        entry
-                            .data
-                            .get("guestAccountId")
-                            .and_then(serde_json::Value::as_str)
-                            == Some(guest_account_id)
-                    })
-                    .cloned()
-                    .collect())
-            })
         }
 
         fn property<'a>(
@@ -1086,13 +1091,20 @@ mod booking_refunds {
             Self::Error,
         > {
             Box::pin(async move {
+                let store = state(&self.store);
+                if store.property_missing {
+                    return Ok(None);
+                }
                 Ok(Some(erpx_pms_server::public::refund::PmsRefundProperty {
                     id: property_id.to_owned(),
                     company_id: "co-1".into(),
                     branch_id: "branch-1".into(),
                     business_date: "2026-01-01".into(),
-                    config_json: json!({"onlineAccounting": {"approvedBy": "finance-1"}})
-                        .to_string(),
+                    config_json: if store.property_unapproved {
+                        "{}".to_owned()
+                    } else {
+                        json!({"onlineAccounting": {"approvedBy": "finance-1"}}).to_string()
+                    },
                 }))
             })
         }
@@ -1102,9 +1114,20 @@ mod booking_refunds {
             account: &'a PmsRecord,
         ) -> PmsBoardFuture<'a, (), Self::Error> {
             Box::pin(async move {
-                state(&self.store)
-                    .accounts
-                    .insert(account.id.clone(), account.clone());
+                // Mirror the PostgreSQL adapter CAS: one save persists exactly
+                // one version step (`WHERE version = saved.version - 1`), so a
+                // caller that stacks several domain touches before saving is
+                // rejected just as it is against the real adapter.
+                let mut store = state(&self.store);
+                let stored = store.accounts.get(&account.id).map(|a| a.version);
+                if stored != Some(account.version - 1) {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "PMS_REFUND_STATE",
+                        "Refund state changed",
+                    ));
+                }
+                store.accounts.insert(account.id.clone(), account.clone());
                 Ok(())
             })
         }
@@ -1253,6 +1276,22 @@ mod booking_refunds {
             _payment_id: &'a str,
         ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
             Box::pin(async move { Ok(state(&self.store).receipt.clone()) })
+        }
+
+        fn unallocated_receipt_entry<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+            _payment_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
+            // Mirror the PostgreSQL predicates: only the recovered
+            // unallocated entry satisfies this read, never an allocated
+            // entry that merely shares the tag.
+            Box::pin(async move {
+                Ok(state(&self.store).receipt.clone().filter(|entry| {
+                    entry.data.get("description").and_then(serde_json::Value::as_str)
+                        == Some("payment.unallocated")
+                }))
+            })
         }
 
         fn mark_receipt_recovered<'a>(
@@ -1460,6 +1499,46 @@ mod booking_refunds {
     }
 
     #[tokio::test]
+    async fn request_reserves_two_parts_on_one_guest_account() {
+        // Two stays can share one guest account. Each reserve is one version
+        // step, so the request must persist per part or the PostgreSQL CAS
+        // in `save_account` rejects the grouped save.
+        let mut fake = Fake::new();
+        state(&fake.store).sources.push(PmsRefundSource {
+            stay_id: "stay-2".into(),
+            guest_account_id: "ga-1".into(),
+            entry_id: "entry-2".into(),
+            amount_minor: 3000,
+        });
+        let result = request_refund(
+            &mut fake,
+            "pay-1",
+            "prop-1",
+            &[
+                PmsRefundSelection {
+                    stay_id: "stay-1".into(),
+                    amount: 2000,
+                },
+                PmsRefundSelection {
+                    stay_id: "stay-2".into(),
+                    amount: 2000,
+                },
+            ],
+            "Guest asked",
+            "user-1",
+            "req-1",
+            10,
+        )
+        .await
+        .expect("request with two parts on one account");
+        assert_eq!(result.amount_minor, Some(4000));
+        let store = state(&fake.store);
+        let account = store.accounts.get("ga-1").expect("account");
+        assert_eq!(account.data["refundReserved"], json!(4000));
+        assert_eq!(account.version, 5);
+    }
+
+    #[tokio::test]
     async fn request_replays_the_retained_key() {
         let mut fake = Fake::new();
         seed_request(
@@ -1491,6 +1570,55 @@ mod booking_refunds {
     }
 
     #[tokio::test]
+    async fn request_replay_returns_the_stored_row_without_source_reads() {
+        // Retained TS returns the prior row before reading allocation
+        // sources or previous refunds, so a replay must not depend on those
+        // reads (the PostgreSQL `previous` read fails closed past 100 rows)
+        // and it returns the stored row's amount verbatim, not a recomputed
+        // parts sum.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().amount_minor = 9999;
+            store.sources.clear();
+            store.previous = (0..101)
+                .map(|_| PmsRefundPrior {
+                    amount_minor: 1,
+                    allocations_json: "[]".into(),
+                })
+                .collect();
+        }
+        let result = request_refund(
+            &mut fake,
+            "pay-1",
+            "prop-1",
+            &[PmsRefundSelection {
+                stay_id: "stay-1".into(),
+                amount: 2000,
+            }],
+            "Guest asked",
+            "user-1",
+            "req-1",
+            10,
+        )
+        .await
+        .expect("replay");
+        assert_eq!(result.state, "requested");
+        assert_eq!(result.amount_minor, Some(9999));
+        let store = state(&fake.store);
+        assert_eq!(store.sources_reads, 0);
+        assert_eq!(store.previous_reads, 0);
+        assert_eq!(store.accounts.get("ga-1").unwrap().version, 3);
+        assert_eq!(store.write_context, 0);
+    }
+
+    #[tokio::test]
     async fn request_rejects_key_reuse_with_other_amounts() {
         let mut fake = Fake::new();
         seed_request(
@@ -1518,6 +1646,35 @@ mod booking_refunds {
     }
 
     #[tokio::test]
+    async fn request_rejects_a_missing_payment_as_not_available() {
+        // Retained TS folds a missing payment row into the same 409
+        // `PMS_REFUND_NOT_AVAILABLE` as a non-confirmed/cancelled payment,
+        // not a 404.
+        let mut fake = Fake::new();
+        let error = request_refund(
+            &mut fake,
+            "pay-missing",
+            "prop-1",
+            &[PmsRefundSelection {
+                stay_id: "stay-1".into(),
+                amount: 2000,
+            }],
+            "Guest asked",
+            "user-1",
+            "req-1",
+            10,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_NOT_AVAILABLE");
+        assert_eq!(error.kind, FailureKind::Conflict);
+        // No funding was reserved and no request row was written.
+        let store = state(&fake.store);
+        assert_eq!(store.accounts.get("ga-1").unwrap().version, 3);
+        assert!(store.requests.is_empty());
+    }
+
+    #[tokio::test]
     async fn approval_requires_an_independent_manager() {
         let mut fake = Fake::new();
         seed_request(
@@ -1539,6 +1696,35 @@ mod booking_refunds {
         assert_eq!(error.code, "PMS_INDEPENDENT_REFUND_APPROVAL");
         // Retained TS surfaces this gate as 409 Conflict, not 403 Forbidden.
         assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn approval_refuses_a_vanished_locked_request_as_independent_conflict() {
+        // Retained TS approve folds `!request` into the same 409 as a
+        // non-requested state or a self-approval; a row that disappears
+        // between the approval-target read and the locked re-read must not
+        // surface as PMS_REFUND_NOT_REQUESTED.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        state(&fake.store).requests.remove("req-1");
+        let error = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_INDEPENDENT_REFUND_APPROVAL");
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert!(state(&fake.store).entries.is_empty());
     }
 
     #[tokio::test]
@@ -1601,6 +1787,198 @@ mod booking_refunds {
         // Approval writes its liability records in the write-scoped unit
         // (retained TS `readWriteContext` inside the transaction).
         assert_eq!(store.write_context, 1);
+    }
+
+    #[tokio::test]
+    async fn approval_never_reads_the_payment_row() {
+        // Retained TS approve works from the Company-scoped approval target,
+        // the locked request and the property snapshot; it never reads the
+        // payment row. Approval must therefore succeed (and record the
+        // liability) even when the payment row is gone, without spending a
+        // payment_by_id SELECT on a fact the target JOIN already proved.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            store.accounts.get_mut("ga-1").unwrap().data["refundReserved"] = json!(2000);
+            store.payments.remove("pay-1");
+        }
+        let outcome = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .expect("approve without a payment row");
+        assert_eq!(outcome.result.state, "approved");
+        let store = state(&fake.store);
+        assert_eq!(store.payment_by_id_reads, 0);
+        assert_eq!(store.requests.get("req-1").unwrap().state, "approved");
+        assert_eq!(store.entries.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn approval_records_liability_for_two_parts_on_one_guest_account() {
+        // Two parts can land on one guest account. Each liability is one
+        // version step persisted per part, so the approval reuses the
+        // just-saved account instead of reloading the stale stored row or
+        // stacking both touches into one CAS save.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000},\
+             {\"stayId\":\"stay-2\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-2\",\"amount\":1000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            store.accounts.get_mut("ga-1").unwrap().data["refundReserved"] = json!(3000);
+        }
+        let outcome = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .expect("approve two parts on one account");
+        assert_eq!(outcome.result.state, "approved");
+        assert_eq!(outcome.effects.postings.len(), 4);
+        let store = state(&fake.store);
+        let account = store.accounts.get("ga-1").unwrap();
+        assert_eq!(account.data["advance"], json!(2000));
+        assert_eq!(account.data["refundReserved"], json!(0));
+        assert_eq!(account.version, 5);
+        assert_eq!(store.entries.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn legacy_approval_reserves_then_records_liability() {
+        // A legacy review row reserves first, then records the liability:
+        // two version steps on one account, persisted one step at a time or
+        // the PostgreSQL CAS in `save_account` rejects the approval.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        state(&fake.store)
+            .requests
+            .get_mut("req-1")
+            .unwrap()
+            .legacy_review = true;
+        let outcome = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .expect("legacy approve");
+        assert_eq!(outcome.result.state, "approved");
+        let store = state(&fake.store);
+        let account = store.accounts.get("ga-1").unwrap();
+        assert_eq!(account.data["advance"], json!(3000));
+        assert_eq!(account.data["refundReserved"], json!(0));
+        assert_eq!(account.version, 5);
+    }
+
+    #[tokio::test]
+    async fn legacy_approval_accepts_a_recovered_receipt_outside_the_stay_account() {
+        // The retained TS gate scans every Property entry for the recovered
+        // `online-payment:<payment>` receipt; an entry posted to a guest
+        // account other than the stay account's still satisfies approval.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        state(&fake.store).receipt = Some(PmsRecord {
+            id: "entry-receipt".into(),
+            kind: "entry".into(),
+            version: 1,
+            updated_at: 0,
+            data: json!({
+                "guestAccountId": "ga-other",
+                "sourceKey": "online-payment:pay-1",
+                "description": "payment.unallocated",
+            }),
+        });
+        let outcome = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .expect("approve legacy with recovered receipt");
+        assert_eq!(outcome.result.state, "approved");
+        assert_eq!(
+            state(&fake.store).requests.get("req-1").unwrap().state,
+            "approved"
+        );
+    }
+
+    #[tokio::test]
+    async fn legacy_approval_refuses_a_missing_recovered_receipt() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        let error = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_UNALLOCATED_RECEIPT_MISSING");
+    }
+
+    #[tokio::test]
+    async fn legacy_approval_refuses_an_allocated_entry_sharing_the_receipt_tag() {
+        // An allocated entry carrying the same `online-payment:<payment>`
+        // tag is not the recovered unallocated receipt; the retained TS
+        // `.some` requires the `payment.unallocated` description too.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        state(&fake.store).receipt = Some(PmsRecord {
+            id: "entry-allocated".into(),
+            kind: "entry".into(),
+            version: 1,
+            updated_at: 0,
+            data: json!({
+                "guestAccountId": "ga-1",
+                "sourceKey": "online-payment:pay-1",
+                "description": "allocation",
+            }),
+        });
+        let error = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_UNALLOCATED_RECEIPT_MISSING");
     }
 
     #[tokio::test]
@@ -1728,13 +2106,6 @@ mod booking_refunds {
             ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
                 Box::pin(async { Ok(None) })
             }
-            fn entries<'a>(
-                &'a mut self,
-                _p: &'a str,
-                _a: &'a str,
-            ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error> {
-                Box::pin(async { Ok(Vec::new()) })
-            }
             fn save_account<'a>(
                 &'a mut self,
                 _a: &'a PmsRecord,
@@ -1835,6 +2206,13 @@ mod booking_refunds {
             ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
                 Box::pin(async { Ok(None) })
             }
+            fn unallocated_receipt_entry<'a>(
+                &'a mut self,
+                _p: &'a str,
+                _i: &'a str,
+            ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
+                Box::pin(async { Ok(None) })
+            }
             fn mark_receipt_recovered<'a>(
                 &'a mut self,
                 _p: &'a str,
@@ -1905,6 +2283,37 @@ mod booking_refunds {
     }
 
     #[tokio::test]
+    async fn settle_refuses_to_post_without_online_accounting_approval() {
+        // Retained TS posts settle entries through the engine, whose
+        // `payment.refund_settle` case refuses without Finance approval of
+        // the online liability accounts. A legacy approved row can reach
+        // settle without the approve-time gate, so settlement must refuse
+        // before posting anything.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+            store.property_unapproved = true;
+        }
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let error = settle_refund(&mut fake, &FakeProvider::ok(), &Guard, &mail, "req-1", 12)
+            .await
+            .expect_err("settle without online accounting approval");
+        assert_eq!(error.code, "PMS_ONLINE_ACCOUNTING_REQUIRED");
+        let store = state(&fake.store);
+        assert!(store.entries.is_empty());
+        assert_ne!(store.requests.get("req-1").unwrap().state, "succeeded");
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
     async fn settle_records_a_failed_provider_refund_without_posting() {
         let mut fake = Fake::new();
         seed_request(
@@ -1954,6 +2363,274 @@ mod booking_refunds {
         assert!(outcomes.is_empty());
         let store = state(&fake.store);
         assert_eq!(store.requests.get("req-1").unwrap().state, "processing");
+    }
+
+    #[tokio::test]
+    async fn settle_keeps_processing_when_provider_status_is_pending() {
+        // Retained TS maps every non-succeeded/non-failed provider status to
+        // `processing`; a Stripe `pending` refund must not abort settlement
+        // with a state conflict.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.status = "pending".into();
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let outcomes = settle_refund(&mut fake, &provider, &Guard, &mail, "req-1", 12)
+            .await
+            .expect("settle");
+        assert!(outcomes.is_empty());
+        let store = state(&fake.store);
+        assert_eq!(store.requests.get("req-1").unwrap().state, "processing");
+        assert!(store.entries.is_empty());
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn settle_refuses_a_provider_refund_that_does_not_match() {
+        // The amount/currency/metadata match stays fail-closed now that the
+        // status whitelist no longer runs ahead of it.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.amount = 9999;
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let error = settle_refund(&mut fake, &provider, &Guard, &mail, "req-1", 12)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_PROVIDER_MISMATCH");
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn settle_refuses_a_missing_payment_as_provider_missing() {
+        // Retained TS settle reads `payment?.checkout_id`: a request whose
+        // payment row is gone hits the same provider-missing conflict as
+        // a NULL checkout, never a record-not-found.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+            store.payments.remove("pay-1");
+        }
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let error = settle_refund(&mut fake, &FakeProvider::ok(), &Guard, &mail, "req-1", 12)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_PROVIDER_MISSING");
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn settle_refuses_a_vanished_locked_request_as_state_conflict() {
+        // Retained TS settle folds `!current` into PMS_REFUND_STATE
+        // together with a wrong locked state; a row that disappears
+        // between the refundable read and the locked re-read must not
+        // surface as a record-not-found.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+            store.requests.remove("req-1");
+        }
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let error = settle_refund(&mut fake, &FakeProvider::ok(), &Guard, &mail, "req-1", 12)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_STATE");
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn settle_and_recovery_refuse_an_empty_checkout_id() {
+        // JS `!payment.checkout_id` also rejects an empty string.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+            store
+                .payments
+                .get_mut("pay-1")
+                .unwrap()
+                .checkout_id = Some(String::new());
+        }
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let error = settle_refund(&mut fake, &FakeProvider::ok(), &Guard, &mail, "req-1", 12)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_PROVIDER_MISSING");
+
+        let error = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_RECEIPT_RECOVERY_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn settle_noops_when_the_locked_request_already_succeeded() {
+        // Retained TS settle re-reads the locked request inside its
+        // transaction and returns silently when it already succeeded
+        // (`if (current?.state === 'succeeded') return;`): no entries, no
+        // mail, no outcome — even though the refundable read saw it pending.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "succeeded",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            store
+                .requests
+                .get_mut("req-1")
+                .unwrap()
+                .provider_id = Some("re-1".into());
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+        }
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let outcomes = settle_refund(&mut fake, &FakeProvider::ok(), &Guard, &mail, "req-1", 12)
+            .await
+            .expect("settle");
+        assert!(outcomes.is_empty());
+        let store = state(&fake.store);
+        assert_eq!(store.requests.get("req-1").unwrap().state, "succeeded");
+        assert!(store.entries.is_empty());
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn settle_keeps_requires_action_when_provider_requires_action() {
+        // Retained TS maps a `requires_action` provider refund to the
+        // `requires_action` request state, distinct from generic processing.
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "approved",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            store
+                .requests
+                .get_mut("req-1")
+                .unwrap()
+                .provider_id = Some("re-1".into());
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.status = "requires_action".into();
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let outcomes = settle_refund(&mut fake, &provider, &Guard, &mail, "req-1", 12)
+            .await
+            .expect("settle");
+        assert!(outcomes.is_empty());
+        let store = state(&fake.store);
+        assert_eq!(
+            store.requests.get("req-1").unwrap().state,
+            "requires_action"
+        );
+        assert!(store.entries.is_empty());
+        assert_eq!(*mail.0.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn legacy_settle_posts_against_the_recovered_unallocated_receipt() {
+        // A legacy review row settles with no reserved parts: retained TS
+        // synthesizes a part on the stay's guest account pointing at the
+        // recovered `online-payment:<payment>` receipt entry, whatever
+        // account that receipt was posted to during recovery.
+        let mut fake = Fake::new();
+        seed_request(&fake, "approved", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.receipt = Some(PmsRecord {
+                id: "entry-receipt".into(),
+                kind: "entry".into(),
+                version: 1,
+                updated_at: 0,
+                data: json!({
+                    "guestAccountId": "ga-other",
+                    "sourceKey": "online-payment:pay-1",
+                    "description": "payment.unallocated",
+                }),
+            });
+            // No provider id yet: settlement creates the provider refund
+            // first, which moves the row to `processing` for the locked
+            // re-read (retained TS `pms_w015`), exactly as a live legacy
+            // row reaches the settle transaction.
+            let request = store.requests.get("req-1").expect("request").clone();
+            store.refundable = vec![request];
+        }
+        let mail = Mail(Arc::new(Mutex::new(0)));
+        let outcomes = settle_refund(&mut fake, &FakeProvider::ok(), &Guard, &mail, "req-1", 12)
+            .await
+            .expect("settle legacy");
+        assert_eq!(outcomes.len(), 1);
+        assert_eq!(outcomes[0].result.state, "succeeded");
+        assert_eq!(
+            outcomes[0].effects.documents[0].entry_id,
+            "req-1:settle:entry-receipt"
+        );
+        assert_eq!(*mail.0.lock().unwrap(), 1);
+        let store = state(&fake.store);
+        assert_eq!(store.requests.get("req-1").unwrap().state, "succeeded");
+        assert_eq!(store.entries.len(), 1);
+        assert_eq!(store.entries[0].id, "req-1:settle:entry-receipt");
+        assert_eq!(store.entries[0].data["guestAccountId"], json!("ga-1"));
+        assert_eq!(store.entries[0].data["originalId"], json!("entry-receipt"));
+        assert_eq!(store.entries[0].data["total"], json!(-2000));
     }
 
     #[tokio::test]
@@ -2080,6 +2757,64 @@ mod booking_refunds {
     }
 
     #[tokio::test]
+    async fn retry_other_company_or_missing_payment_is_the_retained_unavailable_conflict() {
+        // The retained context read is Company-scoped and joins the payment:
+        // another Company's refund or a vanished payment row is the same
+        // unavailable conflict as a missing request, never a 404. The
+        // provider must not be consulted for either.
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        state(&fake.store)
+            .requests
+            .get_mut("req-1")
+            .unwrap()
+            .provider_id = Some("re-1".into());
+        state(&fake.store)
+            .payments
+            .get_mut("pay-1")
+            .unwrap()
+            .company_id = "other-co".into();
+        let provider = FakeProvider::ok();
+        let error = retry_refund(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_RETRY_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Conflict);
+
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        state(&fake.store)
+            .requests
+            .get_mut("req-1")
+            .unwrap()
+            .provider_id = Some("re-1".into());
+        state(&fake.store).payments.remove("pay-1");
+        let error = retry_refund(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_RETRY_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
     async fn retry_approves_after_the_provider_confirms_failure() {
         let mut fake = Fake::new();
         seed_request(&fake, "failed", "user-1", "[]");
@@ -2141,6 +2876,56 @@ mod booking_refunds {
         let store = state(&fake.store);
         let request = store.requests.get("req-1").unwrap();
         assert_eq!(request.provider_id.as_deref(), Some("re-1"));
+        assert_eq!(request.generation, 0);
+    }
+
+    #[tokio::test]
+    async fn retry_checks_the_workspace_branch_only_after_provider_verification() {
+        // Retained TS verifies the provider refund before its transaction
+        // checks the workspace branch: a pending provider refund is the
+        // 409 even for a wrong-branch actor, and the 404 branch refusal
+        // applies only once the provider confirmed the failed refund.
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().provider_id = Some("re-1".into());
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.status = "processing".into();
+        let error = retry_refund(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("user-2", Some("branch-2")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_PROVIDER_PENDING");
+        assert_eq!(error.kind, FailureKind::Conflict);
+
+        provider.refund.status = "failed".into();
+        let error = retry_refund(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("user-2", Some("branch-2")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        let store = state(&fake.store);
+        let request = store.requests.get("req-1").unwrap();
+        assert_eq!(request.state, "failed");
         assert_eq!(request.generation, 0);
     }
 
@@ -2224,6 +3009,47 @@ mod booking_refunds {
         .await
         .unwrap_err();
         assert_eq!(error.code, "PMS_PAYMENT_MISMATCH");
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_verifies_the_provider_before_loading_the_property() {
+        // Retained TS verifies the provider receipt before loading the
+        // booking snapshot inside the transaction: a mismatched receipt is
+        // PMS_PAYMENT_MISMATCH even when the property row is gone, and the
+        // property-missing 404 only surfaces after a verified receipt.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        let mut store = state(&fake.store);
+        store.payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+        store.property_missing = true;
+        drop(store);
+        let mut provider = FakeProvider::ok();
+        provider.receipt.amount_received = 4000;
+        let error = recover_receipt(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_PAYMENT_MISMATCH");
+
+        let error = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_NOT_FOUND");
     }
 
     #[tokio::test]
@@ -2329,5 +3155,155 @@ mod booking_refunds {
         let store = state(&fake.store);
         assert_eq!(store.entries.len(), 1);
         assert_eq!(store.entries[0].data["guestAccountId"], json!("ga-1"));
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_refuses_an_already_allocated_tagged_entry() {
+        // Retained TS recovery finds the first entry tagged
+        // `online-payment:<payment>`; when that entry is the allocated
+        // original (not the recovered unallocated receipt) recovery must
+        // refuse instead of posting a second receipt.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+            store.receipt = Some(PmsRecord {
+                id: "entry-allocated".into(),
+                kind: "entry".into(),
+                version: 1,
+                updated_at: 0,
+                data: json!({
+                    "guestAccountId": "ga-1",
+                    "sourceKey": "online-payment:pay-1",
+                    "description": "allocation",
+                }),
+            });
+        }
+        let error = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .expect_err("allocated receipt must refuse recovery");
+        assert_eq!(error.code, "PMS_RECEIPT_RECOVERY_UNAVAILABLE");
+        let store = state(&fake.store);
+        assert!(store.entries.is_empty());
+        assert_eq!(store.history, 0);
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_refuses_to_post_without_online_accounting_approval() {
+        // Retained TS posts the recovered receipt through the engine, whose
+        // `payment.unallocated` case refuses without Finance approval of
+        // the online liability accounts.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+            store.property_unapproved = true;
+        }
+        let error = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .expect_err("recover without online accounting approval");
+        assert_eq!(error.code, "PMS_ONLINE_ACCOUNTING_REQUIRED");
+        let store = state(&fake.store);
+        assert!(store.entries.is_empty());
+        assert_eq!(store.history, 0);
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_noop_stays_ungated_without_online_accounting_approval() {
+        // The existing-receipt return posts nothing in retained TS, so the
+        // engine online-accounting gate never runs for it.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+            store.property_unapproved = true;
+            store.receipt = Some(PmsRecord {
+                id: "entry-receipt".into(),
+                kind: "entry".into(),
+                version: 1,
+                updated_at: 0,
+                data: json!({
+                    "guestAccountId": "ga-1",
+                    "sourceKey": "online-payment:pay-1",
+                    "description": "payment.unallocated",
+                }),
+            });
+        }
+        let outcome = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .expect("recover noop");
+        assert_eq!(outcome.result.state, "receipt_recovered");
+        let store = state(&fake.store);
+        assert!(store.entries.is_empty());
+        assert_eq!(store.history, 0);
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_noops_when_the_unallocated_receipt_exists() {
+        // Retained TS recovery returns `receipt_recovered` without posting
+        // when the tagged unallocated receipt is already present: recovery
+        // is idempotent and must not double-post or rewrite history.
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+            store.receipt = Some(PmsRecord {
+                id: "entry-receipt".into(),
+                kind: "entry".into(),
+                version: 1,
+                updated_at: 0,
+                data: json!({
+                    "guestAccountId": "ga-1",
+                    "sourceKey": "online-payment:pay-1",
+                    "description": "payment.unallocated",
+                }),
+            });
+        }
+        let outcome = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .expect("recover");
+        assert_eq!(outcome.result.state, "receipt_recovered");
+        assert_eq!(outcome.result.amount_minor, None);
+        assert!(outcome.effects.postings.is_empty());
+        assert!(outcome.effects.documents.is_empty());
+        let store = state(&fake.store);
+        assert!(store.entries.is_empty());
+        assert_eq!(store.history, 0);
     }
 }

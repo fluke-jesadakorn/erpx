@@ -10000,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 34126,
+    "revision": 35046,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261211-g5-lead-r16",
       "agentId": "g5-lead",
       "startedAt": "2026-12-10T20:38:46.596Z",
-      "heartbeatAt": "2026-12-10T21:52:57.821Z",
-      "expiresAt": "2026-12-10T22:22:57.821Z",
+      "heartbeatAt": "2026-12-11T04:35:32.172Z",
+      "expiresAt": "2026-12-11T05:05:32.172Z",
       "generation": 348,
       "tokenHash": "6e51633a8bfcc21ac4532c290a4dc62234cef4b52d80fee80c536cc9e3c328c3"
     },
@@ -11868,9 +11868,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:47:46.062Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:16.936Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -12242,14 +12242,14 @@
           }
         ],
         "blocker": null,
-        "nextAction": "TS-schema parity slice: PortalCommandInput.normalized() (padded binding/note trimmed, whitespace-only -> 422); expectedBindingVersion z.coerce.number() custom deserializer; js_trim() for JS String.trim parity (FEFF trimmed, NEL kept). cargo 10+9 passed incl 3 new tests, clippy clean on changed files. Blocker (lead-owned): whole-transaction 23505 unique-conflict retry needs composition transaction factory + sqlx predicate + portal HTTP mount. Lead: integrate/commit trim+coerce+js_trim WIP, wire composition mount with one 23505 whole-unit retry, re-run customer_portal_postgres + composition tests.",
+        "nextAction": "RETIRE r16 w01 opencode-free: TS -4 (2878 to 2874 scope), SELECT delta 0; deleted RD_COMPANY_SCOPE_PORTAL_RELEASE + RD_TIMELINE_ORDER_EVENT exports/kinds in native-customer-360-read.ts, unexported nativeC360ReadConfiguration + NativeTransportFail. PASS vitest 115/115, tsc customer-360 server exit 0. Next lead: mount native portal/directory/timeline composition (impl lane P running), rewire products/portal + out-of-scope consumers, regen turbo/globals, delete portal.ts/timeline.ts/transports + exports.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:47:16.536Z",
+          "at": "2026-12-11T04:21:16.240Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "TS-schema parity slice: PortalCommandInput.normalized() (padded binding/note trimmed, whitespace-only -> 422); expectedBindingVersion z.coerce.number() custom deserializer; js_trim() for JS String.trim parity (FEFF trimmed, NEL kept). cargo 10+9 passed incl 3 new tests, clippy clean on changed files. Blocker (lead-owned): whole-transaction 23505 unique-conflict retry needs composition transaction factory + sqlx predicate + portal HTTP mount. Lead: integrate/commit trim+coerce+js_trim WIP, wire composition mount with one 23505 whole-unit retry, re-run customer_portal_postgres + composition tests."
+          "nextAction": "RETIRE r16 w01 opencode-free: TS -4 (2878 to 2874 scope), SELECT delta 0; deleted RD_COMPANY_SCOPE_PORTAL_RELEASE + RD_TIMELINE_ORDER_EVENT exports/kinds in native-customer-360-read.ts, unexported nativeC360ReadConfiguration + NativeTransportFail. PASS vitest 115/115, tsc customer-360 server exit 0. Next lead: mount native portal/directory/timeline composition (impl lane P running), rewire products/portal + out-of-scope consumers, regen turbo/globals, delete portal.ts/timeline.ts/transports + exports."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-customer-360",
@@ -19028,9 +19028,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:42:57.851Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:06:22.185Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -19039,14 +19039,14 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "POST Bearer interior whitespace/control collapses to signed-empty; SSR payment-return page attempt tightened 1000->200 + whitespace reject + fail-closed under PMS_PUBLIC_BOOKING_NATIVE_ONLY; BLOCKED_ACTIONS unchanged. typecheck (both apps) + eslint green; vitest 3 files/54 tests passed. Blocker unchanged: native PMS producers + composition mount missing. Lead: implement producers + composition mount, flip BLOCKED_ACTIONS/nativeOnly, re-run pms-booking integration lane; commit claimed booking paths.",
+        "nextAction": "RETIRE-AUDIT r16 w02 opencode-go-free: TS delta 0 (428 to 428, SELECT 0 to 0), vitest booking-property-return-page 18/18 PASS, zero files changed. 8 branches deletable only after lead lands 5 native producers (public quote/offers, reservation creation, Stripe settlement/allocation incl poll, refunds, change settlement) + composition mount + flip PMS_PUBLIC_BOOKING_NATIVE_ONLY. Do not re-audit; slot reallocated to lead producer prep.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:42:36.612Z",
+          "at": "2026-12-11T04:06:20.020Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "POST Bearer interior whitespace/control collapses to signed-empty; SSR payment-return page attempt tightened 1000->200 + whitespace reject + fail-closed under PMS_PUBLIC_BOOKING_NATIVE_ONLY; BLOCKED_ACTIONS unchanged. typecheck (both apps) + eslint green; vitest 3 files/54 tests passed. Blocker unchanged: native PMS producers + composition mount missing. Lead: implement producers + composition mount, flip BLOCKED_ACTIONS/nativeOnly, re-run pms-booking integration lane; commit claimed booking paths."
+          "nextAction": "RETIRE-AUDIT r16 w02 opencode-go-free: TS delta 0 (428 to 428, SELECT 0 to 0), vitest booking-property-return-page 18/18 PASS, zero files changed. 8 branches deletable only after lead lands 5 native producers (public quote/offers, reservation creation, Stripe settlement/allocation incl poll, refunds, change settlement) + composition mount + flip PMS_PUBLIC_BOOKING_NATIVE_ONLY. Do not re-audit; slot reallocated to lead producer prep."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -19188,9 +19188,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:42:58.601Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:07:13.497Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -19199,14 +19199,14 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Routes verified as-is (160+/3- WIP): share list/detail/upload/command + download pass through untouched; owner-port 500/503 -> 503 LEGAL_PORTAL_NATIVE_UNAVAILABLE (private,no-store); audited FILE_UNAVAILABLE + LEGAL_INTEGRITY preserved; quick-access pre-checks ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG field-for-field. App typecheck + eslint + vitest 3/3 pass (catalogue runner blocked). Blocker: native router detail/download/upload/command ports missing + router unmounted in composition. Lead: mount native portal router in composition, set ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG, repoint app routes to Axum, retire product TS handlers.",
+        "nextAction": "RETIRE r16 w03 opencode-free: TS -1 mine (166 to 165; 214 to 165 vs HEAD), SELECT delta 0; deleted dead bind.before branch in apps/legal-portal/src/native-port.ts, FILE_UNAVAILABLE literal 3 to 1 const. PASS worker probe 17/17, app-typecheck legal-portal exit 0. Next lead: mount native Legal+Files ports/router/config incl ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG, retire final denied point, fix scratch probe before-cases.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:42:29.303Z",
+          "at": "2026-12-11T04:07:09.733Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Routes verified as-is (160+/3- WIP): share list/detail/upload/command + download pass through untouched; owner-port 500/503 -> 503 LEGAL_PORTAL_NATIVE_UNAVAILABLE (private,no-store); audited FILE_UNAVAILABLE + LEGAL_INTEGRITY preserved; quick-access pre-checks ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG field-for-field. App typecheck + eslint + vitest 3/3 pass (catalogue runner blocked). Blocker: native router detail/download/upload/command ports missing + router unmounted in composition. Lead: mount native portal router in composition, set ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG, repoint app routes to Axum, retire product TS handlers."
+          "nextAction": "RETIRE r16 w03 opencode-free: TS -1 mine (166 to 165; 214 to 165 vs HEAD), SELECT delta 0; deleted dead bind.before branch in apps/legal-portal/src/native-port.ts, FILE_UNAVAILABLE literal 3 to 1 const. PASS worker probe 17/17, app-typecheck legal-portal exit 0. Next lead: mount native Legal+Files ports/router/config incl ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG, retire final denied point, fix scratch probe before-cases."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -19277,14 +19277,14 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Added typeof presentation.media.id==='string' before regex (prevent null/number coercion). Fail-closed POST chain verified (422 slug/query->403 origin->415 content-type->422 key->422 cf-ip->413 body->INVALID_JSON->unknown-member 422->zod+Cc+byte bounds->503 MARKETING_PUBLIC_NATIVE_UNAVAILABLE pre-pin-read->native submit, no session headers). transport 5/5 + cargo marketing-submission 10/10 + http 2/2 + typecheck/lint green. Blockers: native router unmounted in composition + ERPX_NATIVE_MARKETING_PUBLIC_CONFIG unregistered (lead-owned); byte-vs-UTF-16 intentionally uncemented; legacy oracle expects strip-unknown->201. Next: mount router behind purchase witness, register config/holdings, update legacy oracle, rerun integration + forms-host e2e.",
+        "nextAction": "Hardening: page content object+bounded id+safe-int version>=1; approved section requires blockers empty array + ready:true; fallback ready:false/blockers:[]. public-forms-page 17/17; eslint+typecheck green; POST fail-closed reconfirmed. Open contract Q: GET forwards preview verbatim. Blockers: native router unmounted + ERPX_NATIVE_MARKETING_PUBLIC_CONFIG unset (lead-owned); ledger allowedPaths still apps/forms/src/**. Next (lead): review atop WIP, commit route.ts+page.tsx, mount router/config, reconcile allowedPaths, rerun integration + forms-host e2e.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T21:53:03.178Z",
+          "at": "2026-12-11T00:59:30.983Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Added typeof presentation.media.id==='string' before regex (prevent null/number coercion). Fail-closed POST chain verified (422 slug/query->403 origin->415 content-type->422 key->422 cf-ip->413 body->INVALID_JSON->unknown-member 422->zod+Cc+byte bounds->503 MARKETING_PUBLIC_NATIVE_UNAVAILABLE pre-pin-read->native submit, no session headers). transport 5/5 + cargo marketing-submission 10/10 + http 2/2 + typecheck/lint green. Blockers: native router unmounted in composition + ERPX_NATIVE_MARKETING_PUBLIC_CONFIG unregistered (lead-owned); byte-vs-UTF-16 intentionally uncemented; legacy oracle expects strip-unknown->201. Next: mount router behind purchase witness, register config/holdings, update legacy oracle, rerun integration + forms-host e2e."
+          "nextAction": "Hardening: page content object+bounded id+safe-int version>=1; approved section requires blockers empty array + ready:true; fallback ready:false/blockers:[]. public-forms-page 17/17; eslint+typecheck green; POST fail-closed reconfirmed. Open contract Q: GET forwards preview verbatim. Blockers: native router unmounted + ERPX_NATIVE_MARKETING_PUBLIC_CONFIG unset (lead-owned); ledger allowedPaths still apps/forms/src/**. Next (lead): review atop WIP, commit route.ts+page.tsx, mount router/config, reconcile allowedPaths, rerun integration + forms-host e2e."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -20682,9 +20682,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:39:00.730Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:07:06.257Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -20719,14 +20719,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Rust apply/drain complete (drain_once + PgPositionMoveDrain bound in composition); retired TS drain (drain(), drain-only ports, ClaimedPositionMove type) — cargo 10/10 + 6/6, vitest 72/72. Lead: run position_moves_postgres with test-admin env, commit/integrate.",
+        "nextAction": "RETIRE r16 w04 opencode-go-free: TS scope -126 LOC (15792 to 15666), SELECT delta 0; deleted vs HEAD: application/position-moves.ts + domain/position-moves.ts (consumers 0, native successors in position_moves.rs). PASS cargo check erpx-organization-server, position_moves 10/10, position_moves_apply 6/6. Unit lane BLOCKED TEST_INVENTORY_MISMATCH. Lead DONE: dropped modules/organization/server/package.json dangling exports lines 251-252. Next lead: rerun PG position_moves_postgres when ERPX_TEST_ADMIN_URL set, organization.services.unit after catalogue fix.",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:13:34.555Z",
+          "at": "2026-12-11T04:07:03.199Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Rust apply/drain complete (drain_once + PgPositionMoveDrain bound in composition); retired TS drain (drain(), drain-only ports, ClaimedPositionMove type) — cargo 10/10 + 6/6, vitest 72/72. Lead: run position_moves_postgres with test-admin env, commit/integrate."
+          "nextAction": "RETIRE r16 w04 opencode-go-free: TS scope -126 LOC (15792 to 15666), SELECT delta 0; deleted vs HEAD: application/position-moves.ts + domain/position-moves.ts (consumers 0, native successors in position_moves.rs). PASS cargo check erpx-organization-server, position_moves 10/10, position_moves_apply 6/6. Unit lane BLOCKED TEST_INVENTORY_MISMATCH. Lead DONE: dropped modules/organization/server/package.json dangling exports lines 251-252. Next lead: rerun PG position_moves_postgres when ERPX_TEST_ADMIN_URL set, organization.services.unit after catalogue fix."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-organization",
@@ -44191,9 +44191,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:39:01.420Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:35:33.756Z",
+          "heartbeatAt": "2026-12-11T04:35:33.756Z",
+          "expiresAt": "2026-12-11T05:05:33.756Z",
           "generation": 348
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -44213,14 +44213,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Completed per worker report; lead review/integrate + integration follow-ups.",
+        "nextAction": "RETIRE r16 w16 opencode-free: TS -55 (6373 to 6318), SELECT delta 0 (242); deleted 35 TALENT_RD_*/WRITE_* const exports in native-talent-read.ts, inlined kind literals in 5 adapter files, removed dead branches in purchases.ts, de-exported nativeTalentWorkspace. PASS tsc talent server+ui, vitest edited files 56/56, full talent dir 132 TS passed (8 pre-existing .rs pickup fails). Next lead: recruit route offer/change fail-closed then delete talent.ts stubs; native list-scope port for record-purchases fragment (free lane w32).",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:38:46.596Z",
+          "at": "2026-12-11T04:35:32.990Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator r15 heartbeat expired (30-min window lapsed, heartbeat stopped 2026-12-10T18:25:56Z). Lead reviewed working-tree WIP (refs/takeover/wip-20261211-r3 = 773c99c) and proceeds with partitioned fresh claims; in-flight slices finish and are re-claimed at completion. Prior coordinator activity already idle (no fresh heartbeat for >30min until re-claim).",
-          "nextAction": "Completed per worker report; lead review/integrate + integration follow-ups."
+          "reason": "handoff",
+          "nextAction": "RETIRE r16 w16 opencode-free: TS -55 (6373 to 6318), SELECT delta 0 (242); deleted 35 TALENT_RD_*/WRITE_* const exports in native-talent-read.ts, inlined kind literals in 5 adapter files, removed dead branches in purchases.ts, de-exported nativeTalentWorkspace. PASS tsc talent server+ui, vitest edited files 56/56, full talent dir 132 TS passed (8 pre-existing .rs pickup fails). Next lead: recruit route offer/change fail-closed then delete talent.ts stubs; native list-scope port for record-purchases fragment (free lane w32)."
         },
         "scopeRefinementRequired": false
       },
@@ -45634,9 +45634,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:41:37.618Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:21.424Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": "4b1723460963f08f7c236e7fb223b3c1d56d269f",
@@ -45754,14 +45754,14 @@
           }
         ],
         "blocker": null,
-        "nextAction": "Re-verification note added (cargo check + destruction 6/6 + tsc pass; PG test env-absent here, r15 leased-DB 5/5 stands). Blocker unchanged: PgLegalDestructionBridge 0 hits in platform/composition/src; lead-owned mount absent; TS drainLegalDestruction retained as sole execution path. Lead: land real composition mount (IAM/purchase/Files destroy-seal) + one native rehearsal invocation, report SHA; then worker deletes TS workers, repoints fixture/oracles, records KPI pair (0->0 writes).",
+        "nextAction": "RETIRE r16 w06 opencode-go-free: TS -6 scope (31869 to 31863, destruction file 31 to 27), SELECT delta 0 (848); deleted 4 unused imports in destruction-sources.ts, repointed r39/r44/r49/r58/r59/r60 pins to native LEGAL_RD_DESTRUCTION kinds. PASS tsc legal server exit 0, vitest r58+r59+r60 17/17, file-destruction-ports pass; pre-existing unrelated fails in r39/44/49. Next lead: land Files destroy port, register legal_destruction_worker draft (lane O created 290L unregistered, destroy blocked), repoint UAT fixture, delete 131+27 TS.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:40:35.564Z",
+          "at": "2026-12-11T04:21:20.674Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Re-verification note added (cargo check + destruction 6/6 + tsc pass; PG test env-absent here, r15 leased-DB 5/5 stands). Blocker unchanged: PgLegalDestructionBridge 0 hits in platform/composition/src; lead-owned mount absent; TS drainLegalDestruction retained as sole execution path. Lead: land real composition mount (IAM/purchase/Files destroy-seal) + one native rehearsal invocation, report SHA; then worker deletes TS workers, repoints fixture/oracles, records KPI pair (0->0 writes)."
+          "nextAction": "RETIRE r16 w06 opencode-go-free: TS -6 scope (31869 to 31863, destruction file 31 to 27), SELECT delta 0 (848); deleted 4 unused imports in destruction-sources.ts, repointed r39/r44/r49/r58/r59/r60 pins to native LEGAL_RD_DESTRUCTION kinds. PASS tsc legal server exit 0, vitest r58+r59+r60 17/17, file-destruction-ports pass; pre-existing unrelated fails in r39/44/49. Next lead: land Files destroy port, register legal_destruction_worker draft (lane O created 290L unregistered, destroy blocked), repoint UAT fixture, delete 131+27 TS."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -46236,9 +46236,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:56:45.941Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:33:55.201Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": "206e4d621ca92801d8955fb41eff2c5e566c2a41",
@@ -46364,14 +46364,14 @@
           }
         ],
         "blocker": null,
-        "nextAction": "Native account.application.deauthorized parity: signed deauth event must match account, stored once native_verified; disconnect applies only on first insert, replay is a no-op. TS stripeEvent deauthorized branch fences h004 with POS_NATIVE_PROVIDER_REQUIRED (503); TH retained. cargo pos_stripe 13/13 + pos_stripe_postgres 11/11; vitest 3/3 targeted + 678 full (1 pre-existing server-only failure). Blocker unchanged: H001/THB StripeRealm + native connection producer in platform/composition (lead-owned). Next (lead): add reviewed H001/THB realm + native connection producer in composition, run verify-pos-stripe-sandbox.ts --native-worker, then delete TS account.updated/deauthorized branches and record KPI; remaining gaps account.external_account.*, payout.*/charge.dispute.*, charge.succeeded.",
+        "nextAction": "RETIRE-IMPL r16 w19 opencode-go-free: TS delta 0 (9458 to 9458), Rust stripe.rs SELECT 37 to 38; added StripeOAuthExchange + exchange_oauth_code (test-mode, acct_/livemode validated) and PosOAuthState read_oauth_state/claim_oauth_state on PgStripeWorkRepository. PASS cargo check erpx-pos-server, pos_stripe tests 13/13. Blockers: no live StripeApiClient constructor, no Rust bindAccount control port (stripe_controlrun1_364). Next lead: re-export PosOAuthState/StripeOAuthExchange in public/stripe.rs, wire finishPosOAuth in composition (claim tx -> exchange -> bindAccount after control port), PG claim-once test. Q config Vec+H001 done; slot to legal worker registration.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:56:29.403Z",
+          "at": "2026-12-11T04:33:54.349Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Native account.application.deauthorized parity: signed deauth event must match account, stored once native_verified; disconnect applies only on first insert, replay is a no-op. TS stripeEvent deauthorized branch fences h004 with POS_NATIVE_PROVIDER_REQUIRED (503); TH retained. cargo pos_stripe 13/13 + pos_stripe_postgres 11/11; vitest 3/3 targeted + 678 full (1 pre-existing server-only failure). Blocker unchanged: H001/THB StripeRealm + native connection producer in platform/composition (lead-owned). Next (lead): add reviewed H001/THB realm + native connection producer in composition, run verify-pos-stripe-sandbox.ts --native-worker, then delete TS account.updated/deauthorized branches and record KPI; remaining gaps account.external_account.*, payout.*/charge.dispute.*, charge.succeeded."
+          "nextAction": "RETIRE-IMPL r16 w19 opencode-go-free: TS delta 0 (9458 to 9458), Rust stripe.rs SELECT 37 to 38; added StripeOAuthExchange + exchange_oauth_code (test-mode, acct_/livemode validated) and PosOAuthState read_oauth_state/claim_oauth_state on PgStripeWorkRepository. PASS cargo check erpx-pos-server, pos_stripe tests 13/13. Blockers: no live StripeApiClient constructor, no Rust bindAccount control port (stripe_controlrun1_364). Next lead: re-export PosOAuthState/StripeOAuthExchange in public/stripe.rs, wire finishPosOAuth in composition (claim tx -> exchange -> bindAccount after control port), PG claim-once test. Q config Vec+H001 done; slot to legal worker registration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -49415,9 +49415,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:41:17.024Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:24.400Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -49487,14 +49487,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Fresh re-verification note + runner blocker pinpoint (untracked commerce test file in dirty suite manifest). cargo check + 13/13 manufacturing_lots passed; test.ts runner blocked by TEST_INVENTORY_MISMATCH (empty list). Lead: bind task to retire.manufacturing, record migrated/integrated vs 3627d7986a, resolve inventory mismatch by committing commerce slice, then commit/integrate; retained TS lots oracle removal stays with retire.manufacturing; acceptance deferred.",
+        "nextAction": "RETIRE r16 w08 opencode-go-free: TS -13 (6776 to 6763 server+ui), SELECT delta 0 (22); inlined currentPlanningSpecification + manufacturingAttachmentReadSourceLocks + wave3 client(), de-exported directHttp x2 + nativeManufacturingWave3Configuration. PASS tsc server+ui manufacturing 0 errors, vitest 134/134, cargo check erpx-manufacturing-server PASS, manufacturing_lots 13/13. E0308 DONE by lead lane A. Next lead: repoint tests/support oracle + native-account-sso WAVE3 config, delete oracle-only methods/emitters under retire.manufacturing.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:40:41.954Z",
+          "at": "2026-12-11T04:21:23.643Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Fresh re-verification note + runner blocker pinpoint (untracked commerce test file in dirty suite manifest). cargo check + 13/13 manufacturing_lots passed; test.ts runner blocked by TEST_INVENTORY_MISMATCH (empty list). Lead: bind task to retire.manufacturing, record migrated/integrated vs 3627d7986a, resolve inventory mismatch by committing commerce slice, then commit/integrate; retained TS lots oracle removal stays with retire.manufacturing; acceptance deferred."
+          "nextAction": "RETIRE r16 w08 opencode-go-free: TS -13 (6776 to 6763 server+ui), SELECT delta 0 (22); inlined currentPlanningSpecification + manufacturingAttachmentReadSourceLocks + wave3 client(), de-exported directHttp x2 + nativeManufacturingWave3Configuration. PASS tsc server+ui manufacturing 0 errors, vitest 134/134, cargo check erpx-manufacturing-server PASS, manufacturing_lots 13/13. E0308 DONE by lead lane A. Next lead: repoint tests/support oracle + native-account-sso WAVE3 config, delete oracle-only methods/emitters under retire.manufacturing."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -119859,9 +119859,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:42:59.366Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:48.093Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -119891,14 +119891,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Implementation already present + mounted (domain/application/adapters/public port, SQL byte-parity). cargo check + lib 130 + workspace 7 + activities 15 + postgres 4 passed. Lead: update ledger checks/counts (6/2 stale -> 4 postgres; package erpx-crm-server), then close; residuals tracked under retire.crm.*",
+        "nextAction": "RETIRE-AUDIT r16 w09 opencode-free: TS delta 0 proven (bridge 754 to 754, SELECT 640 to 640 TS / 29 Rust); deleted unused Rust NATIVE_READ_FILTER const + re-export. PASS cargo check erpx-crm-server, crm_activity_workspace 7/7, postgres no-run PASS, vitest 33/33; PG runtime not run (no env). Next lead: expand scope via integrate.crm.activity-workspace (bridge/presenter/leads/wrapper+tests), delete dead domain/activities.ts exports, fix guest_history comment, PG rerun. Prep K2 running.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:42:44.074Z",
+          "at": "2026-12-11T04:21:47.329Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Implementation already present + mounted (domain/application/adapters/public port, SQL byte-parity). cargo check + lib 130 + workspace 7 + activities 15 + postgres 4 passed. Lead: update ledger checks/counts (6/2 stale -> 4 postgres; package erpx-crm-server), then close; residuals tracked under retire.crm.*"
+          "nextAction": "RETIRE-AUDIT r16 w09 opencode-free: TS delta 0 proven (bridge 754 to 754, SELECT 640 to 640 TS / 29 Rust); deleted unused Rust NATIVE_READ_FILTER const + re-export. PASS cargo check erpx-crm-server, crm_activity_workspace 7/7, postgres no-run PASS, vitest 33/33; PG runtime not run (no env). Next lead: expand scope via integrate.crm.activity-workspace (bridge/presenter/leads/wrapper+tests), delete dead domain/activities.ts exports, fix guest_history comment, PG rerun. Prep K2 running."
         },
         "scopeRefinementRequired": false
       },
@@ -119927,9 +119927,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T21:31:53.382Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:12:57.469Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -119949,14 +119949,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "No worker edits; owner prep WIP verified coherent (per-action bounds + {id}->approve default + origin/content-type/query guards; samePerson via person_ids; recovery >=3 ECMA-trim; stay_account in snapshot id order). cargo check + pms_http 21/21 + guest_accounts 35/35 + refund lib 10 passed. Blockers: composition PmsBackend::refund() impl missing (lead-owned platform/composition, outside worker scope); dead require_independent_approval outside allowedPaths; refund postgres test needs ERPX_TEST_ADMIN_URL. Next (lead): implement composition backend per documented provider/IAM contracts, wire Finance effects, run refund postgres test with env, cut TS consumers, delete TS adapter, close task.",
+        "nextAction": "RETIRE-AUDIT r16 w10 opencode-go-free: TS delta 0 (tests pms 17281 to 17281, SELECT 1326 to 1326), zero edits; 919 LOC refund TS all live consumers mapped. PASS cargo check erpx-pms-server, pms_http 21/21, pms_guest_accounts 61/61, vitest native-refund-context 27/27, pms-application refund 18/18; lib 2 fails PG absent pre-existing. Next lead: scope expand composition+route, mount refund() (provider/purchase/mail/Finance + IAM person_ids), PG-provision suites, cut route, delete 919 LOC. Slot to customer360 mount prep.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T21:31:38.854Z",
+          "at": "2026-12-11T04:12:54.374Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "No worker edits; owner prep WIP verified coherent (per-action bounds + {id}->approve default + origin/content-type/query guards; samePerson via person_ids; recovery >=3 ECMA-trim; stay_account in snapshot id order). cargo check + pms_http 21/21 + guest_accounts 35/35 + refund lib 10 passed. Blockers: composition PmsBackend::refund() impl missing (lead-owned platform/composition, outside worker scope); dead require_independent_approval outside allowedPaths; refund postgres test needs ERPX_TEST_ADMIN_URL. Next (lead): implement composition backend per documented provider/IAM contracts, wire Finance effects, run refund postgres test with env, cut TS consumers, delete TS adapter, close task."
+          "nextAction": "RETIRE-AUDIT r16 w10 opencode-go-free: TS delta 0 (tests pms 17281 to 17281, SELECT 1326 to 1326), zero edits; 919 LOC refund TS all live consumers mapped. PASS cargo check erpx-pms-server, pms_http 21/21, pms_guest_accounts 61/61, vitest native-refund-context 27/27, pms-application refund 18/18; lib 2 fails PG absent pre-existing. Next lead: scope expand composition+route, mount refund() (provider/purchase/mail/Finance + IAM person_ids), PG-provision suites, cut route, delete 919 LOC. Slot to customer360 mount prep."
         },
         "scopeRefinementRequired": false
       },
@@ -121486,9 +121486,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:41:38.438Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:09:24.813Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -121508,14 +121508,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Duplicate already deleted in ancestor 607f89e6f; canonical owner is native-platform-administration. Added +9 lines non-existence guard (3 files, 55/55 incl. scratch copies). Lead: record checks in ledger, close claim and commit path.",
+        "nextAction": "RETIRE r16 w11 opencode-free: TS -6 test-only (929 to 923 scope file), SELECT delta 0; deleted 6 duplicate existsSync asserts in native-platform-administration-transport.test.ts; prod duplicate already deleted in 607f89e6f, zero deletable prod TS remains (audit: 0 import refs, successor modules/platform-administration native client). PASS vitest 55/55 (3 files). Next lead: commit test file in wave, close task when wave integrates; slot reallocated to PgLegalDestructionBridge prep.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:41:05.349Z",
+          "at": "2026-12-11T04:09:22.662Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Duplicate already deleted in ancestor 607f89e6f; canonical owner is native-platform-administration. Added +9 lines non-existence guard (3 files, 55/55 incl. scratch copies). Lead: record checks in ledger, close claim and commit path."
+          "nextAction": "RETIRE r16 w11 opencode-free: TS -6 test-only (929 to 923 scope file), SELECT delta 0; deleted 6 duplicate existsSync asserts in native-platform-administration-transport.test.ts; prod duplicate already deleted in 607f89e6f, zero deletable prod TS remains (audit: 0 import refs, successor modules/platform-administration native client). PASS vitest 55/55 (3 files). Next lead: commit test file in wave, close task when wave integrates; slot reallocated to PgLegalDestructionBridge prep."
         },
         "scopeRefinementRequired": false
       },
@@ -153761,9 +153761,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:43:00.135Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:22.931Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -153788,14 +153788,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Dormant workspace-choice planner pruned (duplicate of lane-39 owner-executed SQL; now fails closed). cargo lib 36 + branding_http 3 passed (new read-port HTTP test: metric/evidence 200, dormant/unknown/wrong-arity/SQL-field 422), vitest 46, scoped tsc exit 0. Blocker: catalogue runner (bun absent in worker shell; direct vitest used). Lead: review/integrate; queue composition/env cutover (ERPX_NATIVE_BRAND_READ_CONFIG) to close task.",
+        "nextAction": "RETIRE r16 w12 opencode-go-free: TS -15 (1925 to 1910 brand server src), SELECT delta 0; deleted BrandRecordKind export, planBrandRead Flags param + actor-less branch. PASS vitest tests/unit/brand 57/57, tsc 0 brand-scope errors; integration branding 12 pass/1 fail pre-existing lane-40 env. Next lead: consumer cutover remaining public brand exports (resolveWorkspaceBrand, resolveDocumentBrand, requireBrandManagement, readBrandProfileEvidence, nativeListBrandProfiles, businessDocumentBrand, workspaceChoiceBrands), fix LANE39 env + brandIdentityWorkspace consumers, cargo check erpx-server-brand --tests.",
         "handoff": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:42:44.861Z",
+          "at": "2026-12-11T04:21:22.177Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Dormant workspace-choice planner pruned (duplicate of lane-39 owner-executed SQL; now fails closed). cargo lib 36 + branding_http 3 passed (new read-port HTTP test: metric/evidence 200, dormant/unknown/wrong-arity/SQL-field 422), vitest 46, scoped tsc exit 0. Blocker: catalogue runner (bun absent in worker shell; direct vitest used). Lead: review/integrate; queue composition/env cutover (ERPX_NATIVE_BRAND_READ_CONFIG) to close task."
+          "nextAction": "RETIRE r16 w12 opencode-go-free: TS -15 (1925 to 1910 brand server src), SELECT delta 0; deleted BrandRecordKind export, planBrandRead Flags param + actor-less branch. PASS vitest tests/unit/brand 57/57, tsc 0 brand-scope errors; integration branding 12 pass/1 fail pre-existing lane-40 env. Next lead: consumer cutover remaining public brand exports (resolveWorkspaceBrand, resolveDocumentBrand, requireBrandManagement, readBrandProfileEvidence, nativeListBrandProfiles, businessDocumentBrand, workspaceChoiceBrands), fix LANE39 env + brandIdentityWorkspace consumers, cargo check erpx-server-brand --tests."
         },
         "scopeRefinementRequired": false
       },
@@ -155601,9 +155601,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:39:07.115Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:19.948Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -155624,14 +155624,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "No runtime-owned TS read remains to cut over (KPI 54->8; remaining suites ezze-demo + metric-sources under owner residual tasks). Added 6-test dedupe pin; 78 tests/unit/runtime passed. Blocker: runtime.read-tail-r4-dedupe.unit absent from tests/catalogue/suite-manifest.json. Lead: insert manifest entry mirroring r5, run official runtime unit lane, mark task migrated.",
+        "nextAction": "RETIRE r16 w13 opencode-free: TS -1 (13391 to 13390), SELECT delta 0 (8); deleted dead field-service projection group in metric-sources.ts:65 (sole dispatch native readFieldExecutiveMetric). PASS vitest read-tail-r4 7/7; typecheck FAIL only other-worker pos-core.ts:48 TS2740, 0 in touched files. Next lead: native-port ezze+metric incl 31 module consumers + workplace/products cutover + package exports (prep N done), delete carriers 261 to 0.",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:09:56.378Z",
+          "at": "2026-12-11T04:21:19.200Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "No runtime-owned TS read remains to cut over (KPI 54->8; remaining suites ezze-demo + metric-sources under owner residual tasks). Added 6-test dedupe pin; 78 tests/unit/runtime passed. Blocker: runtime.read-tail-r4-dedupe.unit absent from tests/catalogue/suite-manifest.json. Lead: insert manifest entry mirroring r5, run official runtime unit lane, mark task migrated."
+          "nextAction": "RETIRE r16 w13 opencode-free: TS -1 (13391 to 13390), SELECT delta 0 (8); deleted dead field-service projection group in metric-sources.ts:65 (sole dispatch native readFieldExecutiveMetric). PASS vitest read-tail-r4 7/7; typecheck FAIL only other-worker pos-core.ts:48 TS2740, 0 in touched files. Next lead: native-port ezze+metric incl 31 module consumers + workplace/products cutover + package exports (prep N done), delete carriers 261 to 0."
         },
         "scopeRefinementRequired": false
       },
@@ -156594,9 +156594,9 @@
         "claim": {
           "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T20:39:07.835Z",
-          "heartbeatAt": "2026-12-10T21:52:57.821Z",
-          "expiresAt": "2026-12-10T22:22:57.821Z",
+          "claimedAt": "2026-12-11T04:21:25.904Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
           "generation": 348
         },
         "baseSha": null,
@@ -156621,14 +156621,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Contract fix: moved WP_RD_CALENDAR_ACTOR_SCOPE/CONTEXT/MANUAL_RELEASE arms before catch-all (validate() had returned None for planned kinds); warnings->0. cargo check + native_read_registry 5/5 + calendar specs 4/4+6/6. Blocker: 2 expense failures pre-existing/unrelated (expenses_follow_review_independence..., expenses_edit_and_review...; this slice's only change there removes unused var in quality_hold_items). Lead: triage those 2 separately, proceed cutover to retain/retire TS read paths.",
+        "nextAction": "RETIRE r16 w14 opencode-go-free: TS -72 src (9265 to 9193), SELECT delta 0 (already 0); deleted workSnapshotAvailability/workHomeUnreadAvailability, nativeWorkGuard, saveNativeWorkCardPreferences, idList exports; selectNativeWorkRole export to internal. PASS vitest r9+r30+r35 17/17, tsc work-projection exit 0. Next lead: drop package.json exports L73/L131/L205 + ownership refs, delete 3 stubs, update read-tail/home-cursor/collaboration consumers (prep E: targets are existing stubs; L131 consumer inlined by lane B).",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:14:34.557Z",
+          "at": "2026-12-11T04:21:25.155Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Contract fix: moved WP_RD_CALENDAR_ACTOR_SCOPE/CONTEXT/MANUAL_RELEASE arms before catch-all (validate() had returned None for planned kinds); warnings->0. cargo check + native_read_registry 5/5 + calendar specs 4/4+6/6. Blocker: 2 expense failures pre-existing/unrelated (expenses_follow_review_independence..., expenses_edit_and_review...; this slice's only change there removes unused var in quality_hold_items). Lead: triage those 2 separately, proceed cutover to retain/retire TS read paths."
+          "nextAction": "RETIRE r16 w14 opencode-go-free: TS -72 src (9265 to 9193), SELECT delta 0 (already 0); deleted workSnapshotAvailability/workHomeUnreadAvailability, nativeWorkGuard, saveNativeWorkCardPreferences, idList exports; selectNativeWorkRole export to internal. PASS vitest r9+r30+r35 17/17, tsc work-projection exit 0. Next lead: drop package.json exports L73/L131/L205 + ownership refs, delete 3 stubs, update read-tail/home-cursor/collaboration consumers (prep E: targets are existing stubs; L131 consumer inlined by lane B)."
         },
         "scopeRefinementRequired": false
       },
@@ -159325,7 +159325,7 @@
         "owner": "marketing",
         "title": "marketing native read ports",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159337,14 +159337,7 @@
         "resources": [
           "owner:marketing"
         ],
-        "claim": {
-          "runId": "run-20261211-g5-lead-r16",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-10T21:53:10.422Z",
-          "heartbeatAt": "2026-12-10T21:53:10.422Z",
-          "expiresAt": "2026-12-10T22:23:10.422Z",
-          "generation": 348
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -159366,15 +159359,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Native public-submission cutover verified (one native transaction, fail-closed TS adapter; zero SQL/locks); stale pins swapped in 17 marketing unit files. cargo 73 lib + 25+2+2 tests, vitest 274/275 (1 finance-owned settlement-source pin), scoped tsc 0 errors. Blockers: settlement-source-dedupe pins modules/finance (other owner), tsc error in talent (other owner), catalogue TEST_INVENTORY_MISMATCH, new integration test untracked/not in catalogue. Lead: register new marketing integration suites in tests/catalogue, integrate/coordinate finance+talent pin failures, run official lane, commit slice.",
+        "blocker": "handoff",
+        "nextAction": "Verify-only: 10-file slice intact, 0 .prepare/todo/unimplemented in marketing src, dead re-exports no refs. cargo lib 74 + campaigns 25 + form_source 2 + parity 6/6 (needs pinned ERPX_NODE_BIN); vitest 16/16 + full 275; tsc exit 0. Blocker: official runner TEST_INVENTORY_MISMATCH (catalogue regen, lead-owned). Next (lead): regenerate catalogue, rerun official lane, commit slice; no further owner-local edits needed.",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:17:47.396Z",
+          "at": "2026-12-11T01:01:30.811Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Native public-submission cutover verified (one native transaction, fail-closed TS adapter; zero SQL/locks); stale pins swapped in 17 marketing unit files. cargo 73 lib + 25+2+2 tests, vitest 274/275 (1 finance-owned settlement-source pin), scoped tsc 0 errors. Blockers: settlement-source-dedupe pins modules/finance (other owner), tsc error in talent (other owner), catalogue TEST_INVENTORY_MISMATCH, new integration test untracked/not in catalogue. Lead: register new marketing integration suites in tests/catalogue, integrate/coordinate finance+talent pin failures, run official lane, commit slice."
+          "nextAction": "Verify-only: 10-file slice intact, 0 .prepare/todo/unimplemented in marketing src, dead re-exports no refs. cargo lib 74 + campaigns 25 + form_source 2 + parity 6/6 (needs pinned ERPX_NODE_BIN); vitest 16/16 + full 275; tsc exit 0. Blocker: official runner TEST_INVENTORY_MISMATCH (catalogue regen, lead-owned). Next (lead): regenerate catalogue, rerun official lane, commit slice; no further owner-local edits needed."
         },
         "scopeRefinementRequired": false
       },
@@ -162461,14 +162454,14 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Added missing RD_GUARD_ATTACHMENT_SCENARIO_VERSION to TAIL_PLANS (24->25; SQL + binds + authority byte-exact vs retired TS helper); cargo 44/44 + vitest 18/18 + capacity branch test pass. Official runner still blocked by pre-existing TEST_INVENTORY_MISMATCH (external catalogue drift). Lead: integrate; optionally run PG parity + official runner once catalogue mismatch resolved.",
+        "nextAction": "Advance: read_source scope facts win over fallbacks + unit pins; parity dept-fixture bind, 48th kind write 3→4+clock same tx; capped numeric fraction unchanged. lib 45 + PG parity 2/2 + clippy 0 planning warnings. No blockers. Next (lead): review/integrate WIP; later additive owner-native HTTP transport for closed RD_* kind, then smallest caller cutover.",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:16:56.430Z",
+          "at": "2026-12-11T01:06:29.720Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Added missing RD_GUARD_ATTACHMENT_SCENARIO_VERSION to TAIL_PLANS (24->25; SQL + binds + authority byte-exact vs retired TS helper); cargo 44/44 + vitest 18/18 + capacity branch test pass. Official runner still blocked by pre-existing TEST_INVENTORY_MISMATCH (external catalogue drift). Lead: integrate; optionally run PG parity + official runner once catalogue mismatch resolved."
+          "nextAction": "Advance: read_source scope facts win over fallbacks + unit pins; parity dept-fixture bind, 48th kind write 3→4+clock same tx; capped numeric fraction unchanged. lib 45 + PG parity 2/2 + clippy 0 planning warnings. No blockers. Next (lead): review/integrate WIP; later additive owner-native HTTP transport for closed RD_* kind, then smallest caller cutover."
         },
         "scopeRefinementRequired": false
       },
@@ -162508,15 +162501,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED: all 5 reads are protected oracles - 2 final-root pinned by cargo include_str (tests/unit/field_service/rust-final-root-projection.test.rs, rust-final-root-consumer.test.rs) and 3 cross-owner records probes bound to retire.records.registry-fallback. Re-scan after final-root cutover and registry fallback retirement.",
+        "blocker": "handoff",
+        "nextAction": "Verify-only re-scan: registry-fallback still blocked; importer set exactly 6; TS SELECT 0. vitest 10/10 + 215 pass; cargo lib 34 + final_root 5/5. Blocker: official runner TEST_INVENTORY_MISMATCH (7 untracked catalogue files, lead-owned). Next (lead): integrate 3 verified WIP files; when registry-fallback retires Records engine+runtime metrics importer, delete Field TS record-purchases/finance-record-sources (public/adapters + package.json) and shrink IMPORTERS to finance trio.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCNfse",
-          "at": "2026-11-24T05:18:51.731Z",
-          "previousStatus": "blocked",
-          "reason": "released with work preserved",
-          "nextAction": "BLOCKED: all 5 reads are protected oracles - 2 final-root pinned by cargo include_str (tests/unit/field_service/rust-final-root-projection.test.rs, rust-final-root-consumer.test.rs) and 3 cross-owner records probes bound to retire.records.registry-fallback. Re-scan after final-root cutover and registry fallback retirement."
+          "runId": "run-20261211-g5-lead-r16",
+          "agentId": "g5-lead",
+          "at": "2026-12-11T00:54:41.939Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Verify-only re-scan: registry-fallback still blocked; importer set exactly 6; TS SELECT 0. vitest 10/10 + 215 pass; cargo lib 34 + final_root 5/5. Blocker: official runner TEST_INVENTORY_MISMATCH (7 untracked catalogue files, lead-owned). Next (lead): integrate 3 verified WIP files; when registry-fallback retires Records engine+runtime metrics importer, delete Field TS record-purchases/finance-record-sources (public/adapters + package.json) and shrink IMPORTERS to finance trio."
         },
         "scopeRefinementRequired": false
       },
@@ -173056,15 +173049,15 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "Recovery: Coordinator r15 heartbeat expired (30-min window lapsed, heartbeat stopped 2026-12-10T18:25:56Z). Lead reviewed working-tree WIP (refs/takeover/wip-20261211-r3 = 773c99c) and proceeds with partitioned fresh claims; in-flight slices finish and are re-claimed at completion. Prior coordinator activity already idle (no fresh heartbeat for >30min until re-claim).",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Assets read tail 0 verified; record checks and close migrate.assets.read-ports",
+        "blocker": "handoff",
+        "nextAction": "Verify-only: 0 .prepare/SELECT/maintenancePurchaseSourceQuery in assets TS; 4 reads + 4 guards native byte-exact. cargo lib 42 + register 14 + maintenance 2 pass; PG parity 6/6; vitest 85/85. No blockers. Next (lead): integrate/push 5 WIP files, close retire.assets.read-tail-r18.",
         "handoff": {
-          "runId": "run-20261211-g5-lead-r15",
+          "runId": "run-20261211-g5-lead-r16",
           "agentId": "g5-lead",
-          "at": "2026-12-10T20:38:46.596Z",
+          "at": "2026-12-11T00:56:36.806Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator r15 heartbeat expired (30-min window lapsed, heartbeat stopped 2026-12-10T18:25:56Z). Lead reviewed working-tree WIP (refs/takeover/wip-20261211-r3 = 773c99c) and proceeds with partitioned fresh claims; in-flight slices finish and are re-claimed at completion. Prior coordinator activity already idle (no fresh heartbeat for >30min until re-claim).",
-          "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Assets read tail 0 verified; record checks and close migrate.assets.read-ports"
+          "reason": "handoff",
+          "nextAction": "Verify-only: 0 .prepare/SELECT/maintenancePurchaseSourceQuery in assets TS; 4 reads + 4 guards native byte-exact. cargo lib 42 + register 14 + maintenance 2 pass; PG parity 6/6; vitest 85/85. No blockers. Next (lead): integrate/push 5 WIP files, close retire.assets.read-tail-r18."
         },
         "scopeRefinementRequired": false
       },
@@ -181068,15 +181061,15 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED at 130: AST scan of 130 SELECT tokens/82 literals; all alias-identical groups are r12/r13/r15. Only further candidate is lock-bearing package-obligations.ts (130->129) and is excluded. Needs explicit lock-exclusion relaxation or native port.",
+        "blocker": "handoff",
+        "nextAction": "Verify-only: exactly 10 code SELECTs (3+5+2), all annotated retained lock-bearing remainder; no separable non-lock fragment; lock contracts preserved (members locks, settlement gate, alert pin+rechecks). cargo lib 99/99. Blocked: direct vitest server-only import (needs official/scratch config); official runner TEST_INVENTORY_MISMATCH (catalogue, out of scope). Next (lead): decide lock semantics for 10, fix catalogue, re-claim/audit/commit preserved slice.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCQprj",
-          "at": "2026-11-24T06:10:52.727Z",
-          "previousStatus": "blocked",
-          "reason": "released with work preserved",
-          "nextAction": "BLOCKED at 130: AST scan of 130 SELECT tokens/82 literals; all alias-identical groups are r12/r13/r15. Only further candidate is lock-bearing package-obligations.ts (130->129) and is excluded. Needs explicit lock-exclusion relaxation or native port."
+          "runId": "run-20261211-g5-lead-r16",
+          "agentId": "g5-lead",
+          "at": "2026-12-11T00:57:44.657Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Verify-only: exactly 10 code SELECTs (3+5+2), all annotated retained lock-bearing remainder; no separable non-lock fragment; lock contracts preserved (members locks, settlement gate, alert pin+rechecks). cargo lib 99/99. Blocked: direct vitest server-only import (needs official/scratch config); official runner TEST_INVENTORY_MISMATCH (catalogue, out of scope). Next (lead): decide lock semantics for 10, fix catalogue, re-claim/audit/commit preserved slice."
         },
         "scopeRefinementRequired": false
       },
@@ -358016,7 +358009,7 @@
         "owner": "operations",
         "title": "Operations alert retained prepare disposition",
         "kind": "migration",
-        "status": "pending",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -358027,15 +358020,29 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261211-g5-lead-r16",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-11T04:12:11.396Z",
+          "heartbeatAt": "2026-12-11T04:35:32.172Z",
+          "expiresAt": "2026-12-11T05:05:32.172Z",
+          "generation": 348
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Retained prepare serves only fail-closed classes (empty/semicolon fragments, placeholder mismatch, eng marker without prod+context). Delete when planner-side validation covers those classes with rejection semantics (dim-flag scheduled validation replacing verbatim fragment trust), or keep as drift guard - lead decision at G4 close.",
-        "handoff": null,
+        "nextAction": "RETIRE-AUDIT r16 w15 opencode-free: TS delta 0 (target 88 to 88, SELECT 3 to 3), zero files changed; sole consumer tests/support/operations/staff-task-alert-fixture.ts, successor platform/composition staff_task_alert_worker run_once. PASS vitest 40/40, tsc operations exit 0. Next lead: after fixture rewire (muse lane B), delete work-task-alert-purchases.ts, drop package.json L7 export (target exists until then), update unit text pins. Slot reallocated to PMS refund prep.",
+        "handoff": {
+          "runId": "run-20261211-g5-lead-r16",
+          "agentId": "g5-lead",
+          "at": "2026-12-11T04:12:08.667Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "RETIRE-AUDIT r16 w15 opencode-free: TS delta 0 (target 88 to 88, SELECT 3 to 3), zero files changed; sole consumer tests/support/operations/staff-task-alert-fixture.ts, successor platform/composition staff_task_alert_worker run_once. PASS vitest 40/40, tsc operations exit 0. Next lead: after fixture rewire (muse lane B), delete work-task-alert-purchases.ts, drop package.json L7 export (target exists until then), update unit text pins. Slot reallocated to PMS refund prep."
+        },
         "scopeRefinementRequired": false
       },
       {
@@ -362190,18 +362197,18 @@
       "totalPackets": 3334,
       "migratedPackets": 2853,
       "statusCounts": {
-        "pending": 6,
+        "pending": 5,
         "in_progress": 15,
         "ready_for_integration": 0,
         "integrating": 0,
         "migrated": 2853,
-        "blocked": 460,
+        "blocked": 461,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 348,
-    "updatedAt": "2026-12-10T21:53:10.432Z",
+    "updatedAt": "2026-12-11T04:35:33.766Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",

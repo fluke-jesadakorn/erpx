@@ -2,8 +2,7 @@ import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-regist
 import { sectionWorkspaceTopics, workspaceTopicLinks } from "@erpx/work-projection-ui/lib/section-workspaces";
 import { SectionWorkspace } from "@erpx/platform-workplace/components/section-workspace";
 import { BrandIdentityConsole } from "@erpx/brand-ui/components/brand-identity-console";
-import type { brandIdentityWorkspace } from "@erpx/brand-server/public/brand-identity";
-import { nativeBrandIdentityWorkspace } from "@erpx/brand-ui/lib/native-brand-identity";
+import { nativeBrandIdentityWorkspace, type NativeBrandIdentityWorkspace } from "@erpx/brand-ui/lib/native-brand-identity";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { type RouteSearch } from "@erpx/platform-shared-ui/lib/route-context";
 
@@ -72,7 +71,7 @@ export default async function Settings({ params, searchParams, }: {
             </UiActionLink>)}
         </nav>)}
       {false}
-      {(<BrandIdentityConsole base={base} data={brandData as Awaited<ReturnType<typeof brandIdentityWorkspace>>} section={'history'} embedded/>)}
+      {(<BrandIdentityConsole base={base} data={brandData as NativeBrandIdentityWorkspace} section={'history'} embedded/>)}
       <WidgetGrid>
         {false}
         {false}

@@ -32,7 +32,7 @@ export type NativePlanningPageContext = {
   iam?: { permissions: readonly string[] };
 };
 
-export type NativePlanningConfiguration = Readonly<{
+type NativePlanningConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
@@ -53,7 +53,7 @@ export type NativePlanningWorkspaceReadInput = Readonly<{
   }>;
 }>;
 
-export type NativePlanningTransport = (
+type NativePlanningTransport = (
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,
@@ -783,7 +783,7 @@ export function createNativePlanningClient(
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,

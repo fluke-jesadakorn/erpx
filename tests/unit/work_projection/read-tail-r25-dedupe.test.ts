@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const src = (name: string) =>
@@ -14,16 +15,15 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r25 dedupe', () => {
-  it('keeps one canonical reminder-attendee join builder and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const reminderAttendeesSql =')).toHaveLength(2);
-    // One canonical appointment/attendee head; the reminder builder delegates
-    // to it instead of carrying a second inline SELECT literal.
-    expect(shared.split('export const appointmentAttendeesSql =')).toHaveLength(2);
-    expect(shared).toContain(
-      'appointmentAttendeesSql(columns, `WHERE a.id=? AND a.company_id=?${tail}`)',
-    );
-    expect(shared).toContain('reminderAttendeesSql(columns, \' AND t.user_id=?\')');
+  it('retires the reminder-attendee join builders to the native reads and no inline copies', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared.split('export const reminderAttendeesSql =')).toHaveLength(1);
+    // The canonical appointment/attendee head is retired with its delegates;
+    // the reminder reads run through the native registry kinds below.
+    expect(shared.split('export const appointmentAttendeesSql =')).toHaveLength(1);
+    expect(shared).not.toContain('appointmentAttendeesSql(columns,');
+    expect(shared).not.toContain('reminderAttendeesSql(columns,');
 
     const authority = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
     expect(authority).not.toContain(
@@ -33,39 +33,26 @@ describe('work_projection read-tail r25 dedupe', () => {
     expect(authority).toContain('WP_RD_CALENDAR_REMINDER_RECIPIENT');
   });
 
-  it('emits the original byte-identical SQL for every parameterized caller', async () => {
-    const { reminderAttendeesSql, reminderAttendeePointSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('pins the original byte-identical SQL for every parameterized caller in the native reads', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    for (const columns of [
-      'x image',
-      'a.version,a.status,a.title,a.starts_at,a.ends_at,a.timezone,t.reminder_minutes,t.response',
-      't.user_id,a.version',
-    ]) {
-      expect(reminderAttendeePointSql(columns)).toBe(original.point(columns));
-      expect(reminderAttendeesSql(columns, ' AND t.user_id=?')).toBe(original.point(columns));
+    expect(registry).toContain(
+      original.point('a.version,a.status,a.title,a.starts_at,a.ends_at,a.timezone,t.reminder_minutes,t.response'),
+    );
+    for (const action of ['appointment.save', 'appointment.reschedule', 'appointment.reminder.set']) {
+      expect(registry).toContain(original.recipients(action));
     }
-    for (const action of [
-      'appointment.save',
-      'appointment.reschedule',
-      'appointment.reminder.set',
-    ]) {
-      expect(
-        reminderAttendeesSql(
-          't.user_id,a.version',
-          ` AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL${action === 'appointment.reminder.set' ? ' AND t.user_id=?' : ''}`,
-        ),
-      ).toBe(original.recipients(action));
-    }
+    expect(registry).toContain(joinCore);
   });
 
   it('leaves the r9-r24 helpers, locks, binds and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
     for (const helper of [
-      'inList',       'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'reminderAttendeesSql', 'attendeeScopeExistsSql',
-      'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',     ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      'reminderAttendeePointSql', 'reminderAttendeesSql',
+      'appointmentAttendeeSeriesSql',     ]) {
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
 
     const authority = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
@@ -90,16 +77,17 @@ describe('work_projection read-tail r25 dedupe', () => {
   });
 
   it('retirement:ts-statements stays strictly below the r25 BEFORE=57 baseline', () => {
-    const count = Number(
-      execFileSync(
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
     expect(count).toBeLessThanOrEqual(56);
     expect(count).toBeLessThan(57);
   });

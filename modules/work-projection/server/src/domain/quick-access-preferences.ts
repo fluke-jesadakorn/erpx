@@ -6,11 +6,3 @@ export const quickAccessPreferenceSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
 }).strict();
 
-export type SaveInput = z.infer<typeof quickAccessPreferenceSchema> & {
-  userId: string;
-  surface: string;
-  contextKey: string;
-  availableIds: string[];
-  requestKey: string;
-};
-

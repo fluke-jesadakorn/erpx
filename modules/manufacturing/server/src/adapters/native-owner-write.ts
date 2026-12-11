@@ -16,7 +16,7 @@ type NativeConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export type ManufacturingOwnerWriteKind =
+type ManufacturingOwnerWriteKind =
   | 'production.posting'
   | 'production.cost-movement'
   | 'order.create'
@@ -29,7 +29,7 @@ export type ManufacturingOwnerWriteKind =
   | 'order.event'
   | 'manufacturing.command-receipt';
 
-export class NativeManufacturingOwnerWriteError extends Error {
+class NativeManufacturingOwnerWriteError extends Error {
   readonly code: string;
   readonly status: number;
   constructor(code: string, status: number, message: string) {
@@ -110,7 +110,6 @@ function config(): NativeConfig {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** Send one typed owner write to the native owner and return its acknowledgement. */
 /** Post with an explicit Host header; fetch forbids overriding Host. */
 function post(
   url: URL,
@@ -210,7 +209,7 @@ export async function nativeManufacturingOwnerWrite(
  * Synchronous marker returned by retired repository write methods. It carries
  * only typed data; no SQL is created or retained on the TypeScript side.
  */
-export type NativeOwnerWriteMarker = Readonly<{
+type NativeOwnerWriteMarker = Readonly<{
   __manufacturingOwnerWrite: true;
   kind: ManufacturingOwnerWriteKind;
   values: readonly unknown[];

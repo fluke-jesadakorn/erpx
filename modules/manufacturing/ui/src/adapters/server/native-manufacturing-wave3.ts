@@ -7,16 +7,16 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
  * is not configured the caller must surface an unavailable error rather than
  * fall back to a TypeScript SQL writer.
  */
-export type NativeManufacturingWave3Config = Readonly<{
+type NativeManufacturingWave3Config = Readonly<{
   baseUrl: string;
   host: string;
   origin: string;
   timeoutMs: number;
 }>;
 
-export type NativeProfileReceipt = Readonly<{ id: string; status: string; version: number }>;
+type NativeProfileReceipt = Readonly<{ id: string; status: string; version: number }>;
 
-export class NativeManufacturingWave3Error extends Error {
+class NativeManufacturingWave3Error extends Error {
   readonly code: string;
   readonly status: number;
   constructor(code: string, status = 503, message = 'The native Manufacturing command is unavailable.') {
@@ -38,7 +38,7 @@ export function nativeManufacturingWave3Available(): boolean {
   return process.env.ERPX_NATIVE_MANUFACTURING_WAVE3_CONFIG !== undefined;
 }
 
-export function nativeManufacturingWave3Configuration(raw: string): NativeManufacturingWave3Config {
+function nativeManufacturingWave3Configuration(raw: string): NativeManufacturingWave3Config {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -85,12 +85,6 @@ export function nativeManufacturingWave3Configuration(raw: string): NativeManufa
   if (!Number.isSafeInteger(timeoutMs) || (timeoutMs as number) < 250 || (timeoutMs as number) > 30_000)
     return fail('NATIVE_MANUFACTURING_WAVE3_CONFIG_INVALID');
   return { baseUrl: config.baseUrl, host: config.host, origin: config.origin, timeoutMs: timeoutMs as number };
-}
-
-function client() {
-  const raw = process.env.ERPX_NATIVE_MANUFACTURING_WAVE3_CONFIG;
-  if (raw === undefined) return undefined;
-  return nativeManufacturingWave3Configuration(raw);
 }
 
 function bounded(value: unknown): value is Record<string, unknown> {
@@ -141,7 +135,8 @@ export async function nativeAccountingProfileCommand(
   body: Record<string, unknown>,
   key: string,
 ): Promise<NativeProfileReceipt | undefined> {
-  const config = client();
+  const raw = process.env.ERPX_NATIVE_MANUFACTURING_WAVE3_CONFIG;
+  const config = raw === undefined ? undefined : nativeManufacturingWave3Configuration(raw);
   if (!config) return undefined;
   if (!actor.authority || !actor.iam || !KEY.test(key))
     return fail('NATIVE_MANUFACTURING_WAVE3_CONTEXT_CHANGED', 409);

@@ -22,7 +22,7 @@ export type NativeTalentPageContext = {
   iam?: { permissions: readonly string[] };
 };
 
-export type NativeTalentConfiguration = Readonly<{
+type NativeTalentConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
@@ -43,7 +43,7 @@ export type NativeTalentReadInput = Readonly<{
   }>;
 }>;
 
-export type NativeTalentRequisitionRow = Readonly<{
+type NativeTalentRequisitionRow = Readonly<{
   id: string;
   company_id: string;
   branch_id: string;
@@ -65,7 +65,7 @@ export type NativeTalentRequisitionRow = Readonly<{
   canCancel: boolean;
 }>;
 
-export type NativeTalentEvent = Readonly<{
+type NativeTalentEvent = Readonly<{
   version: number;
   action: string;
   actor_id: string;
@@ -89,7 +89,7 @@ export type NativeTalentReceipt = Readonly<{
   version: number;
 }>;
 
-export type NativeTalentTransport = (
+type NativeTalentTransport = (
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,
@@ -655,7 +655,7 @@ export function createNativeTalentClient(
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,

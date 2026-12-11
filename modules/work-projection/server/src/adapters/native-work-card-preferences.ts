@@ -82,5 +82,4 @@ async function send(incoming:Pick<Headers,'get'>,actor:Actor,method:'GET'|'POST'
 /** Reads the current work-card preference through the native owner route. */
 export async function readNativeWorkCardPreferences(incoming:Pick<Headers,'get'>,actor:Actor){return send(incoming,actor,'GET');}
 
-/** Saves through the native owner route; availability is enforced there. */
-export async function saveNativeWorkCardPreferences(incoming:Pick<Headers,'get'>,actor:Actor,body:string,key:string){return send(incoming,actor,'POST',body,key);}
+/* Saves go through the native owner route (work_card_preferences_http.rs); the unused TS save wrapper retired. */

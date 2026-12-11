@@ -14,7 +14,8 @@ The two blocked TypeScript read sources contain 23 SELECT tokens:
 
 Each executive projection folds its lateral shortage SELECT into the single
 statement the caller executes; the recommendation's runtime eligibility branch
-is registered as two variants. The closed registry therefore holds 22 plans.
+is registered as two variants. Those two sources therefore register the 22
+caller-unit plans of the 48-kind registry (22 + 25 tail + 1 write).
 
 ## Deliverables
 
@@ -25,11 +26,30 @@ is registered as two variants. The closed registry therefore holds 22 plans.
   to their owner projection sources.
 - `modules/planning/server/src/adapters/read_source.rs` — bind adapter. Maps
   caller scope to ordered binds on the caller's own transaction; a `None`
-  branch scope binds SQL NULL and keeps the unscoped predicate. No connection,
-  commit, lock or status marker.
+  branch scope binds SQL NULL and keeps the unscoped predicate. Tail kinds
+  bind their dedicated department/assignment/role/full/now facts, falling
+  back to the acting-user/minutes/version oracles for callers that carry
+  only those. No connection, commit, lock or status marker. Its bind test
+  iterates all 48 registered kinds (22 caller-unit + 25 tail + 1 write),
+  pinning order uniqueness, the enforced-metric
+  department/assignment/user/role prefix with distinct facts, and the
+  fallback binds.
 - `tests/integration/planning/rust-planning-read-source-parity-postgres.test.rs`
   — same-transaction PG parity for all 22 plans, including the unscoped-branch
-  form and an uncommitted write. Nothing commits; no caller is switched.
+  form and an uncommitted write, plus all 25 tail plans (attachment
+  descriptor/operational/version-guard, capacity operations/calendar/
+  allocated-minutes, package obligations and the 18 open/enforced
+  executive-metric variants) on the purchase-source fixture (assignments,
+  package grants/history, specification lines/orders and IAM stub functions),
+  plus execution of the 48th kind, the attachment version-step write, on the
+  same transaction. Enforced metrics bind a distinct department fact against
+  the fixture's planner assignment/user/role. Guard cases bind the fixture's
+  actual resource/calendar versions and every guard is locked to its true
+  row, so a false==false parity cannot pass.
+  `sum(bigint)` numeric cells are decoded from the PG wire format
+  (`numeric_text`, with corrupt/truncated/negative-scale cases pinned), so
+  allocated-minutes parity cannot pass as None==None. Nothing commits; no
+  caller is switched.
 
 No TypeScript reader is deleted by this slice.
 

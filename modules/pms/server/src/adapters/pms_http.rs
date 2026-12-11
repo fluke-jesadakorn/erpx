@@ -836,7 +836,7 @@ async fn refund_command(
 
 #[cfg(test)]
 mod tests {
-    use super::plan_read_command;
+    use super::{parse_refund_command, plan_read_command};
 
     #[test]
     fn read_plan_accepts_zero_bind_kinds() {
@@ -852,5 +852,73 @@ mod tests {
         let values = (0..65).map(|_| "1").collect::<Vec<_>>().join(",");
         let body = format!(r#"{{"kind":"pms_rd_documents","values":[{values}]}}"#);
         assert!(plan_read_command(body.as_bytes()).is_err());
+    }
+
+    fn refund_err(body: &[u8]) -> String {
+        parse_refund_command(body)
+            .expect_err("malformed refund command must be rejected at ingress")
+            .code
+            .to_owned()
+    }
+
+    #[test]
+    fn refund_request_command_requires_bounded_parts_and_amounts() {
+        let head = r#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":"#;
+        for wanted in [
+            "[]",
+            r#"[{"stayId":"stay-1","amount":0}]"#,
+            r#"[{"stayId":"stay-1","amount":-5}]"#,
+            r#"[{"stayId":"stay-1","amount":100000000000}]"#,
+            "[5]",
+            r#"[{"amount":100}]"#,
+        ] {
+            let body = format!("{head}{wanted}}}");
+            assert_eq!(
+                refund_err(body.as_bytes()),
+                "PMS_REFUND_COMMAND_INVALID",
+                "{body}"
+            );
+        }
+        let parts = (0..21)
+            .map(|n| format!(r#"{{"stayId":"stay-{n}","amount":1}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let body = format!("{head}[{parts}]}}");
+        assert_eq!(refund_err(body.as_bytes()), "PMS_REFUND_COMMAND_INVALID");
+        // The retained TS request entry point has no reason of its own; the
+        // bounded ingress still refuses a blank reason before the backend.
+        let body = r#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"  ","wanted":[{"stayId":"stay-1","amount":100}]}"#;
+        assert_eq!(refund_err(body.as_bytes()), "PMS_REFUND_COMMAND_INVALID");
+        let body = r#"{"action":"request","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[{"stayId":"stay-1","amount":100}]}"#;
+        assert_eq!(refund_err(body.as_bytes()), "PMS_REFUND_COMMAND_INVALID");
+        // The money ceiling itself is accepted.
+        let body = r#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[{"stayId":"stay-1","amount":99999999999}]}"#;
+        let (action, _) = parse_refund_command(body.as_bytes()).expect("bounded request");
+        assert_eq!(action, "request");
+    }
+
+    #[test]
+    fn refund_command_clock_and_recovery_reason_bounds() {
+        for body in [
+            r#"{"action":"settle","id":"req-1","now":-1}"#,
+            r#"{"action":"settle","id":"req-1","now":1.5}"#,
+            r#"{"action":"finance","now":"soon"}"#,
+            r#"{"action":"recover-receipt","id":"req-1","reason":"ab"}"#,
+            r#"{"action":"approve","id":""}"#,
+        ] {
+            assert_eq!(
+                refund_err(body.as_bytes()),
+                "PMS_REFUND_COMMAND_INVALID",
+                "{body}"
+            );
+        }
+        // Approve carries no reason in the retained TS route; an extra field
+        // is forwarded untouched for the backend to ignore.
+        let (action, _) =
+            parse_refund_command(br#"{"action":"approve","id":"req-1","reason":"x"}"#)
+                .expect("approve shape");
+        assert_eq!(action, "approve");
+        let (action, _) = parse_refund_command(br#"{"action":"finance"}"#).expect("finance shape");
+        assert_eq!(action, "finance");
     }
 }

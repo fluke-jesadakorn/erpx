@@ -204,9 +204,9 @@ impl EvidenceHttpState {
             .or_else(|| {
                 origin
                     .strip_prefix("https://")
-                    .and_then(|rest| match rest.rsplit_once(':') {
-                        Some((value, _)) => Some(value),
-                        None => Some(rest),
+                    .map(|rest| match rest.rsplit_once(':') {
+                        Some((value, _)) => value,
+                        None => rest,
                     })
                     .and_then(|value| self.targets.get(&(value.to_owned(), holding_slug.to_owned())))
             })

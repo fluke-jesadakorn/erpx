@@ -42,6 +42,7 @@ pub const RD_CANDIDATE_POINT: &str = "marketing-candidate-point";
 pub const RD_ATTACHMENT_SOURCE_ASSET: &str = "marketing-attachment-source-asset";
 pub const RD_ATTACHMENT_SOURCE_CAMPAIGN: &str = "marketing-attachment-source-campaign";
 pub const RD_SOURCE_EXISTS: &str = "marketing-source-exists";
+pub const RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS: &str = "marketing-public-submission-receipt-witness";
 
 // Retired public-form image snapshot reads.
 pub const RD_FORM_IMAGE_FORM: &str = "public-form-image-form";
@@ -268,6 +269,11 @@ macro_rules! package_obligations {
     };
 }
 const PLAN_PACKAGE_OBLIGATIONS: &str = package_obligations!();
+const PLAN_PUBLIC_SUBMISSION_RECEIPT_WITNESS: &str = concat!(
+    "SELECT 1 FROM marketing_public_receipts receipt JOIN (",
+    crm_candidates!(),
+    ") candidate ON candidate.id=receipt.candidate_id WHERE receipt.key=? AND candidate.company_id=? AND candidate.form_id=? AND candidate.form_version=?"
+);
 
 // Verbatim purchase-source projections from `marketingPurchaseRowsSql`. The
 // candidate arm reuses `crm_candidates!` so its captured consent witness stays
@@ -823,6 +829,18 @@ const FORM_IMAGE_RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     submission: true,
     assignment: false,
 };
+const PUBLIC_SUBMISSION_RECEIPT_WITNESS_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: true,
+    company: true,
+    version: true,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: false,
+    actor: false,
+    submission: true,
+    assignment: false,
+};
 
 const ASSET_TABLES: &str = "marketing_assets";
 const CAMPAIGN_TABLES: &str = "marketing_campaigns,marketing_campaign_costs";
@@ -1025,6 +1043,24 @@ pub const SOURCE_EXISTS_READ: ReadPlan = ReadPlan {
     scope: RECORD_ONLY_SCOPE,
     cross_owner: &[],
     authority: "marketing_assets,marketing_lead_candidates,marketing_campaigns,marketing_campaign_costs",
+};
+/// Exact former live read of the public-submission receipt witness
+/// (`publicSubmissionReceiptWitness`). The purchase path and the public-form
+/// load plan it on this port and still execute it on their own transaction;
+/// binds ride SubmissionKey, CompanyId, AssetId (form id) and Version.
+pub const PUBLIC_SUBMISSION_RECEIPT_WITNESS_READ: ReadPlan = ReadPlan {
+    kind: RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
+    caller: "marketing.public-submission.receipt-witness",
+    sql: PLAN_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
+    binds: &[
+        BindField::SubmissionKey,
+        BindField::CompanyId,
+        BindField::AssetId,
+        BindField::Version,
+    ],
+    scope: PUBLIC_SUBMISSION_RECEIPT_WITNESS_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_public_receipts,marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events",
 };
 /// Exact former live reads of `publicFormImageSql`; the public reader plans
 /// each snapshot on the owner port and still executes it inside its fresh
@@ -2104,6 +2140,7 @@ pub const PLANS: &[ReadPlan] = &[
     ATTACHMENT_SOURCE_ASSET_READ,
     ATTACHMENT_SOURCE_CAMPAIGN_READ,
     SOURCE_EXISTS_READ,
+    PUBLIC_SUBMISSION_RECEIPT_WITNESS_READ,
     FORM_IMAGE_FORM_READ,
     FORM_IMAGE_CONTENT_READ,
     FORM_IMAGE_RECEIPT_READ,
@@ -2210,12 +2247,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_seventy_nine_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 79);
-        assert_eq!(kinds().count(), 79);
+    fn closed_registry_of_eighty_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 80);
+        assert_eq!(kinds().count(), 80);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            79,
+            80,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -2234,7 +2271,7 @@ mod tests {
         let all = kinds()
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 86, "read and lock kinds must be unique");
+        assert_eq!(all.len(), 87, "read and lock kinds must be unique");
         for kind in lock_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_lock(kind), "{kind}");

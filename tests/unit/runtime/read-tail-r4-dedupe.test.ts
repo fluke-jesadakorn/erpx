@@ -62,6 +62,11 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
 
   test('metric-sources wraps caller-supplied owner SQL and owns no table read', () => {
     const metric = src('executive/metric-sources.ts');
+    // Field-service trio is dispatched to readFieldExecutiveMetric (native
+    // report sources) in adapters/executive/metrics.ts, never to
+    // readMetricSources; its projection entry was unreachable and is deleted.
+    for (const dead of ['open-service-orders', 'service-billing-releases', 'field-visit-completion', 'field_service'])
+      expect(metric).not.toContain(dead);
     expect(metric).toContain('export function metricSourceQuery(metric:MetricId,sql:string');
     expect(metric).toContain('FROM (${query}) sources');
     expect(metric).not.toMatch(writePattern);
@@ -94,6 +99,50 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     expect(readFileSync(resolve(adapterDir, 'read_tail.rs'), 'utf8'))
       .toContain('include_str!("read-tail-sources.json")');
   });
+
+  // Retention audit (deletion trial at c9f2af6d9): moving both carriers out
+  // of src made runtime tsc exit 1 with 33 TS2307 errors (32 public +
+  // 1 domain metric-sources). Restored byte-identical (sha256 verified).
+  // Retained only because: no runtime Rust successor exists, live consumers
+  // sit outside this slice's claimed paths, and the package exports that
+  // expose them live outside platform/runtime/server/src/**.
+  test('retention audit: no Rust successor and live out-of-scope consumers block deletion', () => {
+    const root = resolve(srcRoot, '../../../..');
+    const walkFiles = (dir: string, exts: string[]) => {
+      const found: string[] = [];
+      const walk = (d: string) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          if (e.name === 'node_modules') continue;
+          const p = resolve(d, e.name);
+          if (e.isDirectory()) walk(p);
+          else if (exts.some(x => e.name.endsWith(x))) found.push(p);
+        }
+      };
+      walk(dir);
+      return found;
+    };
+    const symbols = ['canViewEzzeDemo', 'readEzzeMetrics', 'generateEzzeNarrative',
+      'readEzzeExampleDocuments', 'metricSourceQuery', 'readMetricSources', 'metricSourceSelection',
+      'can_view_ezze_demo', 'read_ezze_metrics', 'generate_ezze_narrative',
+      'read_ezze_example_documents', 'metric_source_query', 'read_metric_sources',
+      'metric_source_selection', 'EzzeDemo', 'EzzeMetrics'];
+    for (const file of walkFiles(srcRoot, ['.rs'])) {
+      for (const s of symbols) expect(readFileSync(file, 'utf8'), `${file} ${s}`).not.toContain(s);
+    }
+    const ezzeConsumers = [...walkFiles(resolve(root, 'platform/workplace/src'), ['.ts', '.tsx']),
+      ...walkFiles(resolve(root, 'products/apps/ui/src'), ['.ts', '.tsx'])]
+      .filter(f => readFileSync(f, 'utf8').includes('public/executive/ezze-demo'));
+    expect(ezzeConsumers.length).toBe(4);
+    const metricConsumers = walkFiles(resolve(root, 'modules'), ['.ts'])
+      .filter(f => readFileSync(f, 'utf8').includes('public/executive/metric-sources'));
+    expect(metricConsumers.length).toBe(31);
+    const pkg = JSON.parse(readFileSync(
+      resolve(root, 'platform/runtime/server/package.json'), 'utf8')) as { exports: Record<string, string> };
+    for (const key of ['./adapters/executive/metric-sources', './domain/executive/metric-sources',
+      './public/executive/ezze-demo', './public/executive/metric-sources']) {
+      expect(pkg.exports[key], key).toBeDefined();
+    }
+  }, 30_000);
 
   test('retirement:ts-statements records BEFORE=54 strictly lower to 8', () => {
     let total = 0;

@@ -5,9 +5,7 @@ import {assignmentReadSql} from "@erpx/identity-access-server/public/record-sour
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {manufacturingPackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {requireManufacturingPurchasedRead,manufacturingSourceAccess,manufacturingClockCte} from "@erpx/manufacturing-server/adapters/purchases";
-import {manufacturingIdSelect} from "./manufacturing-read-sql-fragments";
-import {manufacturingPurchaseScopedSelect} from "./manufacturing-read-tail-r24-sql";
+import {requireManufacturingPurchasedRead,manufacturingSourceAccess,manufacturingClockCte,manufacturingPurchaseScopedRows,manufacturingIdSelect,manufacturingProjectionFromSelect} from "@erpx/manufacturing-server/adapters/purchases";
 /** Values, evidence search and the retained source callback share the exact
  * native source/purchase predicate before grouping or pagination. */
 export async function manufacturingMetricSource(database:SqlDatabase,actor:WorkContext,id:string){
@@ -16,7 +14,7 @@ export async function manufacturingMetricSource(database:SqlDatabase,actor:WorkC
  if(await manufacturingPackageEnforcementMode()!=="enforced")return {sql:manufacturingIdSelect(planning?"planning_scenarios":"manufacturing_orders"),args:[] as (string|number|null)[]};
  const predicates=capabilities.map(capability=>purchasedCapabilityPredicate("production_metric.company_id",capability,"history","production_metric_clock.now_ms")),advanced=purchasedCapabilityPredicate("production_metric.company_id","planning.advanced-mrp","history","production_metric_clock.now_ms"),permission=cost?"finance.read":"records.read";
  const tail=`CROSS JOIN production_metric_clock WHERE production_metric.kind='${planning?"scenario":"order"}' AND ${assignmentReadSql("production_metric",permission)} AND ${predicates.join(" AND ")} AND (NOT production_metric.advanced OR ${advanced})`;
- return {sql:`WITH ${manufacturingClockCte("production_metric_clock")} ${manufacturingPurchaseScopedSelect("production_metric.id","production_metric",tail)}`,args:[actor.departmentId,actor.assignmentId,actor.userId,actor.role]};
+ return {sql:`WITH ${manufacturingClockCte("production_metric_clock")} ${manufacturingProjectionFromSelect("production_metric.id",`${manufacturingPurchaseScopedRows("production_metric")} ${tail}`)}`,args:[actor.departmentId,actor.assignmentId,actor.userId,actor.role]};
 }
 
 export async function manufacturingMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){

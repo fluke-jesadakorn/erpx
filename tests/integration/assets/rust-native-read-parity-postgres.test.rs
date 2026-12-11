@@ -395,3 +395,122 @@ async fn field_service_and_package_reads_match_native_rows_on_one_transaction() 
     })
     .await;
 }
+
+/// r18: Work/Plan purchase owner-source reads/guards retired from the
+/// Maintenance `maintenancePurchaseSourceQuery` composition. Frozen below via
+/// the same `recordImage` head + `iamScopeGuardSql` tail the TS composed;
+/// the IAM scalar helpers are stubbed because the scratch DB has no Identity
+/// schema — eligibility JOIN semantics still execute for real.
+macro_rules! r18_eligible {
+    () => {
+        "EXISTS(SELECT 1 FROM assignments assignment JOIN hr_people person ON person.user_id=assignment.user_id AND person.company_id=assignment.company_id JOIN hr_engagements engagement ON engagement.person_id=person.id AND engagement.company_id=person.company_id WHERE assignment.company_id=r.company_id AND assignment.user_id=r.owner_id AND iam_assignment_active(assignment.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(assignment.user_id,assignment.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(assignment.role,assignment.company_id,'records.write') AND (assignment.scope_kind='holding' OR assignment.scope_kind='branch' AND assignment.scope_node_id=r.branch_id OR assignment.scope_kind='department' AND assignment.scope_node_id=r.department_id) AND person.status='active' AND person.merged_into_id IS NULL AND engagement.status='active' AND engagement.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (engagement.end_date IS NULL OR engagement.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))"
+    };
+}
+macro_rules! r18_owner_source {
+    ($table:literal, $record:literal) => {
+        concat!(
+            "SELECT jsonb_build_object('record',",
+            $record,
+            ",'asset',to_jsonb(a),'ownerEligible',",
+            r18_eligible!(),
+            ")::text image FROM ",
+            $table,
+            " r JOIN operational_assets a ON a.id=r.asset_id AND a.company_id=r.company_id AND a.branch_id=r.branch_id AND a.department_id IS NOT DISTINCT FROM r.department_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)"
+        )
+    };
+}
+const R18_DDL: &str = "\
+CREATE TABLE operational_assets(id text primary key,company_id text,branch_id text,department_id text);\
+CREATE TABLE maintenance_work_orders(id text primary key,company_id text,branch_id text,department_id text,asset_id text,owner_id text,version bigint,updated_at bigint);\
+CREATE TABLE maintenance_preventive_plans(id text primary key,company_id text,branch_id text,department_id text,asset_id text,owner_id text,version bigint,updated_at bigint);\
+CREATE TABLE assignments(id text primary key,user_id text,company_id text,role text,scope_kind text,scope_node_id text);\
+CREATE TABLE hr_people(id text primary key,user_id text,company_id text,status text,merged_into_id text);\
+CREATE TABLE hr_engagements(id text primary key,person_id text,company_id text,status text,start_date text,end_date text);\
+CREATE FUNCTION iam_assignment_active(text,bigint) RETURNS boolean LANGUAGE sql AS 'SELECT true';\
+CREATE FUNCTION iam_principal_active(text,text,bigint) RETURNS boolean LANGUAGE sql AS 'SELECT true';\
+CREATE FUNCTION iam_role_allows(text,text,text) RETURNS boolean LANGUAGE sql AS 'SELECT true';\
+INSERT INTO operational_assets VALUES ('asset-1','company','branch','dept');\
+INSERT INTO assignments VALUES ('asg-1','user-1','company','worker','holding',NULL);\
+INSERT INTO hr_people VALUES ('person-1','user-1','company','active',NULL);\
+INSERT INTO hr_engagements VALUES ('eng-1','person-1','company','active','2000-01-01',NULL);\
+INSERT INTO maintenance_work_orders VALUES ('work-1','company','branch','dept','asset-1','user-1',3,7),('work-2','company','branch','dept','asset-1','user-2',1,1),('work-foreign','company','other-branch','dept','asset-1','user-1',1,1);\
+INSERT INTO maintenance_preventive_plans VALUES ('plan-1','company','branch','dept','asset-1','user-1',2,5);";
+
+#[tokio::test]
+async fn maintenance_owner_source_reads_and_guards_match_native_rows() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping r18 Assets owner-source parity: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
+    fixture::with_database(1, |pool| async move {
+        sqlx::raw_sql(AssertSqlSafe(R18_DDL.to_owned()))
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let mut conn = pool.raw().acquire().await.unwrap();
+        let mut tx = conn.begin().await.unwrap();
+        let scope = |target: &'static str| ReadScope {
+            target_id: Some(target),
+            company_id: Some("company"),
+            branch_id: Some("branch"),
+            department_id: Some("dept"),
+            ..ReadScope::default()
+        };
+        for (kind, frozen, target) in [
+            (plans::RD_WORK_OWNER_SOURCE, r18_owner_source!("maintenance_work_orders", "to_jsonb(r)"), "work-1"),
+            (plans::RD_WORK_OWNER_FILE_SOURCE, r18_owner_source!("maintenance_work_orders", "to_jsonb(r)-'version'-'updated_at'"), "work-1"),
+            (plans::RD_PLAN_OWNER_SOURCE, r18_owner_source!("maintenance_preventive_plans", "to_jsonb(r)"), "plan-1"),
+            (plans::RD_PLAN_OWNER_FILE_SOURCE, r18_owner_source!("maintenance_preventive_plans", "to_jsonb(r)-'version'-'updated_at'"), "plan-1"),
+            // No eligible assignment for user-2: ownerEligible=false branch.
+            (plans::RD_WORK_OWNER_SOURCE, r18_owner_source!("maintenance_work_orders", "to_jsonb(r)"), "work-2"),
+        ] {
+            parity(
+                &mut tx,
+                frozen,
+                &[target, "company", "branch", "branch", "dept", "dept"],
+                kind,
+                &scope(target),
+            )
+            .await;
+        }
+        // Scope binds exclude the foreign-branch Work row.
+        let foreign = bind(plans::RD_WORK_OWNER_SOURCE, &scope("work-foreign")).unwrap();
+        let fvals: Vec<Option<&str>> = foreign.binds.iter().map(Option::as_deref).collect();
+        assert!(rows(&mut tx, foreign.sql, &fvals).await.is_empty());
+
+        // Guards: `(frozen)=?` executed with the live image witness accepts,
+        // a tampered witness rejects, for every Work/Plan/file variant.
+        for (guard_kind, read_kind, frozen_read, target) in [
+            (plans::GD_WORK_OWNER_SOURCE, plans::RD_WORK_OWNER_SOURCE, r18_owner_source!("maintenance_work_orders", "to_jsonb(r)"), "work-1"),
+            (plans::GD_WORK_OWNER_FILE_SOURCE, plans::RD_WORK_OWNER_FILE_SOURCE, r18_owner_source!("maintenance_work_orders", "to_jsonb(r)-'version'-'updated_at'"), "work-1"),
+            (plans::GD_PLAN_OWNER_SOURCE, plans::RD_PLAN_OWNER_SOURCE, r18_owner_source!("maintenance_preventive_plans", "to_jsonb(r)"), "plan-1"),
+            (plans::GD_PLAN_OWNER_FILE_SOURCE, plans::RD_PLAN_OWNER_FILE_SOURCE, r18_owner_source!("maintenance_preventive_plans", "to_jsonb(r)-'version'-'updated_at'"), "plan-1"),
+        ] {
+            let read = bind(read_kind, &scope(target)).unwrap();
+            assert_eq!(read.sql, frozen_read, "{read_kind}: exact SQL");
+            let rvals: Vec<Option<&str>> = read.binds.iter().map(Option::as_deref).collect();
+            let mut iq = sqlx::query(AssertSqlSafe(pg(read.sql)));
+            for v in &rvals {
+                iq = iq.bind(*v);
+            }
+            let image: String = iq.fetch_one(&mut *tx).await.unwrap().get(0);
+            let guard_plan = plans::plan(guard_kind).expect("registered guard plan");
+            assert_eq!(guard_plan.sql, format!("({frozen_read})=?"), "{guard_kind}: exact SQL");
+            for (witness, expected) in [(image.as_str(), true), ("tampered", false)] {
+                let gscope = ReadScope { witness: Some(witness), ..scope(target) };
+                let bound = bind(guard_kind, &gscope).unwrap();
+                assert_eq!(bound.binds.len(), guard_plan.sql.matches('?').count(), "{guard_kind}: binds");
+                let mut q = sqlx::query(AssertSqlSafe(format!("SELECT {}", pg(bound.sql))));
+                for (i, v) in bound.binds.iter().enumerate() {
+                    // sqlx binds positionally; $n placeholders consume in order.
+                    let _ = i;
+                    q = q.bind(v.as_deref());
+                }
+                let ok: bool = q.fetch_one(&mut *tx).await.unwrap().get(0);
+                assert_eq!(ok, expected, "{guard_kind}: witness accepted={expected}");
+            }
+        }
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}

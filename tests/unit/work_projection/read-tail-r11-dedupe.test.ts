@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 vi.mock('server-only', () => ({}));
@@ -56,7 +57,8 @@ async function planServer() {
 
 describe('work_projection read-tail r11 dedupe', () => {
   it('removes the inert noop SQL and every placeholder prepare site', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const noopSql');
     for (const name of formerNoopSites) {
       const source = await readFile(src(name), 'utf8');

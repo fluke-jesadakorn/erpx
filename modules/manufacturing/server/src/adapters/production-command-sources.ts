@@ -10,8 +10,6 @@ export function productionCommandSources(db:SqlDatabase){
   /** One owner-local assertion per identical guard family keeps the caller
    * unit's atomic witness, bind order and SQL text unchanged while removing
    * the duplicated TypeScript call sites. */
-  const approvedSpecGuard=(key:string,value:"specification-source",specificationId:string,companyId:string,version:number)=>nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,{id:specificationId,companyId,version});
-  const independentQcGuard=(key:string,value:"independent-qc",id:string,version:number,userId:string)=>nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_INDEPENDENT_QC,{orderId:id,version,userId});
   const completedRoutingGuard=(key:string,value:"completed-routing" | "routing-sequence",specificationId:string,orderId:string,ordinal?:number)=>ordinal===undefined
     ? nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_COMPLETED_ROUTING,{specificationId,orderId})
     : nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_ROUTING_SEQUENCE,{specificationId,orderId,ordinal});
@@ -23,8 +21,8 @@ async specifications(companyId:string){return nativeManufacturingReadAll<Row>(MA
 async orders(companyId:string,branchId:string | null,_branchId2:string | null){return nativeManufacturingReadAll<Row>(MANUFACTURING_RD_ORDERS,{companyId,branchId:branchId ?? undefined},db);},
 async accountingProfiles(companyId:string){return nativeManufacturingReadAll<Row>(MANUFACTURING_RD_ACCOUNTING_PROFILES,{companyId},db);},
 async specificationLines(specificationId:string){return nativeManufacturingReadAll<Row>(MANUFACTURING_RD_SPECIFICATION_LINES,{specificationId},db);},
-guardScenarioSpecification(key:string,value:"specification-source",specificationId:string,companyId:string,specificationVersion:number){return approvedSpecGuard(key,value,specificationId,companyId,specificationVersion);},
-guardRecommendationSpecification(key:string,value:"specification-source",value2:string,companyId:string,value3:number){return approvedSpecGuard(key,value,value2,companyId,value3);},
+guardScenarioSpecification(key:string,value:"specification-source",specificationId:string,companyId:string,specificationVersion:number){return nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,{id:specificationId,companyId,version:specificationVersion});},
+guardRecommendationSpecification(key:string,value:"specification-source",value2:string,companyId:string,value3:number){return nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,{id:value2,companyId,version:value3});},
  prepareManufacturingOrder(orderId:string,companyId:string,branch_id:string | number | null,warehouse_id:string | number | null,id:string,specification_id:string | number | null,specification_version:string | number | null,recommended_quantity_milli:string | number | null,userId:string,now:number,now2:number){return ownerWrite('order.create',[orderId,companyId,branch_id,warehouse_id,id,specification_id,specification_version,recommended_quantity_milli,userId,now,now2],String(orderId));},
  prepareManufacturingReleaseEvent(value:string,orderId:string,userId:string,reason:string,now:number){return ownerWrite('order.release-event',[value,orderId,userId,reason,now],String(orderId));},
 async scopedOrder(id:string,companyId:string,branchId:string | null,_branchId2:string | null){return nativeManufacturingReadFirst<Row>(MANUFACTURING_RD_SCOPED_ORDER,{id,companyId,branchId:branchId ?? undefined},db);},
@@ -41,9 +39,9 @@ guardCurrentMaterialReservation(key:string,value:string,id:string | number | nul
 guardCompleteRouting(key:string,value:"completed-routing",value2:string,id:string){return completedRoutingGuard(key,value,value2,id);},
  prepareOutputReport(value:number,value2:number,value3:number,value4:number,id:string){return ownerWrite('order.output-report',[value,value2,value3,value4,id],String(id));},
 async lastReportActor(id:string){return latestReportActor(id);},
-guardIndependentPass(key:string,value:"independent-qc",id:string,expectedVersion:number,userId:string){return independentQcGuard(key,value,id,expectedVersion,userId);},
+guardIndependentPass(key:string,value:"independent-qc",id:string,expectedVersion:number,userId:string){return nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_INDEPENDENT_QC,{orderId:id,version:expectedVersion,userId});},
 async currentReportActor(id:string,expectedVersion:number){return nativeManufacturingReadFirst<string>(MANUFACTURING_RD_REPORT_ACTOR_VERSION,{orderId:id,version:expectedVersion},db);},
-guardIndependentFail(key:string,value:"independent-qc",id:string,expectedVersion:number,userId:string){return independentQcGuard(key,value,id,expectedVersion,userId);},
+guardIndependentFail(key:string,value:"independent-qc",id:string,expectedVersion:number,userId:string){return nativeManufacturingGuard(db,key,value,MANUFACTURING_GUARD_INDEPENDENT_QC,{orderId:id,version:expectedVersion,userId});},
 async lastOutputReportActor(id:string){return latestReportActor(id);},
 async operation(operationId:string,specification_id:string | number | null){return specification_id==null
       ? null

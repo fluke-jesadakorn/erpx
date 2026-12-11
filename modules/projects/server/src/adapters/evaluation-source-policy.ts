@@ -9,6 +9,8 @@ import {projectTaskRecordPolicy} from "@erpx/operations-server/public/project-ta
 import {projectOwnerOrMemberColumnSql} from "@erpx/projects-server/adapters/project-read-projections";
 import {scopeBindProjection} from './read-tail-r39';
 import contract from './evaluation-read-sources.json' with {type:'json'};
+import heads from './canonical-read-heads.json' with {type:'json'};
+const fill = (template: string, slot: string, value: string) => template.split(slot).join(value);
 
 /** Native-owned source identity UNION. The exact bytes live in the Rust-owned
  * `evaluation-read-sources.json` contract; callers still use the rendered text
@@ -16,13 +18,11 @@ import contract from './evaluation-read-sources.json' with {type:'json'};
 export const nativeSources=contract.nativeSources;
 export function visibleSource(actor:WorkContext,id:string,company:string,kind?:'project'|'task'){
  const viewer='project_source_viewer',taskPolicy=projectTaskRecordPolicy('native.id','native.company_id',viewer);
- const current=`EXISTS(SELECT 1 FROM assignments g WHERE g.id=${viewer}.assignment_id AND g.user_id=${viewer}.user_id AND g.role=${viewer}.role AND g.company_id=native.company_id
- AND iam_assignment_active(g.id,${viewer}.now_ms) AND iam_principal_active(g.user_id,g.company_id,${viewer}.now_ms) AND iam_role_allows(g.role,g.company_id,'records.read')
- AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=${viewer}.branch_id OR g.scope_kind='department' AND g.scope_node_id=${viewer}.department_id))`;
+ const current=fill(heads.evaluationCurrent,'{viewer}',viewer);
  const member=projectOwnerOrMemberColumnSql('p',`${viewer}.user_id`,'m');
  const purchase=['projects.wbs','projects.tasks','projects.time','projects.costs','projects.handover'].map(code=>`(native.capability='${code}' AND ${purchasedCapabilityPredicate('native.company_id',code,'history',`${viewer}.now_ms`)})`).join(' OR ');
  return {sql:`EXISTS(WITH ${viewer} AS MATERIALIZED ${scopeBindProjection('viewer-clock')}
- SELECT 1 FROM (${nativeSources}) native JOIN staff_projects p ON p.id=native.project_id AND p.company_id=native.company_id CROSS JOIN ${viewer}
+ ${fill(fill(heads.evaluationVisibleHead,'{sources}',nativeSources),'{viewer}',viewer)}
  WHERE ${kind?`native.kind='${kind}' AND `:''}native.id=${id} AND native.company_id=${company} AND ${hasPermission(actor,'records.read')?'TRUE':'FALSE'} AND ${current} AND (${purchase})
  AND CASE WHEN native.kind='task' THEN ${taskPolicy} ELSE ${member}
  AND (native.kind<>'work_log' OR iam_same_person(p.owner_user_id,${viewer}.user_id,p.company_id) OR iam_same_person(native.source_user_id,${viewer}.user_id,p.company_id))

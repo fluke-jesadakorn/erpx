@@ -26,22 +26,22 @@ describe('talent read-tail r23 scoped-materialized CTE family dedupe', () => {
     expect(text).not.toContain('LOCK TABLE');
   });
 
-  it('keeps source locks, consumers and the owner-local settlement sources', async () => {
+  it('keeps source locks and consumers; the dead settlement sources are deleted', async () => {
     const text = await readFile(file, 'utf8');
     for (const ref of [
       'nativeTalentReadAll("talent_rd_package_obligation_locks",[],database)',
       'talentSettlementPlacementReadLocks(database)',
-      'export const talentPackageSettlementSources',
       'export async function lockTalentPackageObligationSources',
       'export async function talentPackageObligations',
     ]) expect(text, ref).toContain(ref);
+    expect(text).not.toContain('talentPackageSettlementSources');
     expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   });
 
   it('lowers the talent owner SELECT KPI strictly below BEFORE=48 to 5', async () => {
     let count = 0;
     for (const f of await tsFiles(srcDir)) count += (await readFile(f, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(40);
   });
 });

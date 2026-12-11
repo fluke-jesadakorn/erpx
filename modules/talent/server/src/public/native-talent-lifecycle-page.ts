@@ -5,7 +5,7 @@ import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http'
 import { talentPurchaseControls } from '@erpx/talent-server/public/purchases';
 import { z } from 'zod';
 
-export type NativeTalentConfiguration = Readonly<{
+type NativeTalentConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
 }>;
@@ -14,7 +14,7 @@ const reserved = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080])
 
 const privacyReply = z.object({
   data: z.object({
-    id: z.string(),
+    id: z.string().min(1),
     status: z.enum(['active', 'withdrawn', 'erased']),
     version: z.number().int().positive(),
     privacyHold: z.boolean(),
@@ -181,7 +181,15 @@ export async function nativeTalentLifecycleCommand(
 ): Promise<unknown | undefined> {
   const route = nativeRoute(input);
   if (!route) return undefined;
+  if (holdingSlug !== actor.holdingSlug)
+    throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before retrying.');
   const config = configuration();
+  const authority = actor.authority;
+  if (!authority)
+    throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before retrying.');
+  const host = request.headers.get('host');
+  if (!host)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
   await purchasePreflight(actor, input);
   const entity = input.entity;
   let path: string;
@@ -197,40 +205,45 @@ export async function nativeTalentLifecycleCommand(
   const { entity: _entity, id: _id, ...body } = input;
   void _entity;
   void _id;
-  const headers = new Headers({ accept: 'application/json', 'content-type': 'application/json' });
+  // The native router selects a target by exact Host/Holding, which fetch
+  // cannot override; context headers derive from the selected actor (never
+  // forwarded request headers), mirroring the privacy command above.
+  const headers: Record<string, string> = {
+    host,
+    accept: 'application/json',
+    'content-type': 'application/json',
+    'idempotency-key': key,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(authority.revision),
+    'x-erpx-context-assignment-version': String(authority.assignmentVersion),
+  };
   const cookie = request.headers.get('cookie');
   const origin = request.headers.get('origin');
-  if (cookie) headers.set('cookie', cookie);
-  if (origin) headers.set('origin', origin);
-  headers.set('idempotency-key', key);
-  for (const name of [
-    'x-erpx-context-company',
-    'x-erpx-context-assignment',
-    'x-erpx-context-revision',
-    'x-erpx-context-assignment-version',
-    'x-erpx-workspace-branch',
-    'x-erpx-workspace-department',
-  ]) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
+  if (cookie) headers.cookie = cookie;
+  if (origin) headers.origin = origin;
+  if (actor.scope.kind !== 'holding' && actor.scope.branchSlug)
+    headers['x-erpx-workspace-branch'] = actor.scope.branchSlug;
+  if (actor.scope.kind === 'department') headers['x-erpx-workspace-department'] = actor.scope.departmentSlug;
   let response: Response;
   try {
-    response = await fetch(
-      `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}${path}`,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        cache: 'no-store',
-        signal: AbortSignal.timeout(config.timeoutMs),
-      },
+    response = await nativeRequest(
+      new URL(`/api/v1/holdings/${encodeURIComponent(holdingSlug)}${path}`, config.privateBaseUrl),
+      { method: 'POST', headers, body: JSON.stringify(body) },
+      config.timeoutMs,
     );
   } catch {
     throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
   }
   const payload = (await response.json().catch(() => null)) as
-    | { data?: unknown; error?: { code?: string; message?: string } }
+    | {
+        data?: unknown;
+        context?: {
+          holdingId?: string; companyId?: string; userId?: string;
+          assignmentId?: string; assignmentVersion?: number; revision?: number;
+        };
+        error?: { code?: string; message?: string };
+      }
     | null;
   if (!response.ok)
     throw new ApiError(
@@ -238,5 +251,14 @@ export async function nativeTalentLifecycleCommand(
       payload?.error?.code ?? 'NATIVE_TALENT_FAILED',
       payload?.error?.message ?? 'The Talent request failed.',
     );
-  return payload?.data;
+  const data = payload?.data, replyContext = payload?.context;
+  if (
+    !data || typeof data !== 'object' || Array.isArray(data) ||
+    typeof (data as { id?: unknown }).id !== 'string' || !(data as { id: string }).id ||
+    replyContext?.holdingId !== actor.holdingId || replyContext.companyId !== actor.companyId ||
+    replyContext.userId !== actor.userId || replyContext.assignmentId !== actor.assignmentId ||
+    replyContext.assignmentVersion !== authority.assignmentVersion || replyContext.revision !== authority.revision
+  )
+    throw new ApiError(503, 'NATIVE_TALENT_FAILED', 'The Talent request failed.');
+  return data;
 }

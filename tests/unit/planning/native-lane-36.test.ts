@@ -23,7 +23,12 @@ import { planningPurchaseScenarioRows } from '../../../modules/planning/server/s
 import { planningAttachmentTargetRow, planningAttachmentTargetVersionExists } from '../../../modules/planning/server/src/adapters/planning-attachment-target-sql';
 import { resourceCalendarByKey } from '../../../modules/planning/server/src/adapters/planning-calendar-source-sql';
 import { planningResourceAllocationRows } from '../../../modules/planning/server/src/adapters/planning-resource-allocation-sql';
-import { productionReadProjection as productionmanufacturingProjection } from '../../../modules/manufacturing/server/src/public/production-read-projections';
+const productionmanufacturingProjection = {
+  "scenarioSpecification": "JOIN manufacturing_specifications s ON s.id=p.specification_id",
+  "executiveSpecification": "LEFT JOIN manufacturing_specifications spec ON spec.id=s.specification_id AND spec.company_id=s.company_id",
+  "materialSpecification": "JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id",
+  "routingOperations": "FROM manufacturing_specification_operations o"
+} as const;
 import {
   PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION,
   PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR,

@@ -6,10 +6,9 @@ import {marketingPresentationReferences as references} from "@erpx/marketing-ser
 import {createMarketingPresentationApplication} from "@erpx/marketing-server/application/public-form";
 import {prepareMarketingCreativeGuards,approvedMarketingCreative} from "@erpx/files-server/public/marketing-creative";
 import {commercePackageEnforcementMode,checkPurchasedCapability} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {publicSubmissionReceiptWitness} from "@erpx/marketing-server/adapters/crm-purchase-sources";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {withPublicMarketingFormRead} from '@erpx/marketing-server/adapters/public-form-read';
-import {MARKETING_GUARD_FORM_CONTENT_EXISTS,MARKETING_LK_FORM_CONTENT,nativeMarketingLock} from './native-marketing-read';
+import {MARKETING_GUARD_FORM_CONTENT_EXISTS,MARKETING_LK_FORM_CONTENT,MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 import {nativeMarketingGuard} from './native-marketing-guard';
 import {readNativePublicFormSource} from './native-public-form-source';
 import { LANE40_FORM_CONTENT_ROW, readMarketingLane40ForCompany } from './native-lane-40/client';
@@ -34,7 +33,7 @@ export async function marketingFormReadiness(db:SqlDatabase,holdingSlug:string,c
 async function load(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){
  const database=db;
  const mode=await commercePackageEnforcementMode(),form=await application(database,holdingSlug).load(id);
- const retained=mode!=='disabled'&&submissionKey?await database.prepare(publicSubmissionReceiptWitness).bind(submissionKey,form.company_id,form.id,form.version).first():null;
+ const retained=mode!=='disabled'&&submissionKey?await nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,{submissionKey,companyId:form.company_id,assetId:form.id,version:form.version},database):null;
  await checkPurchasedCapability(database,mode,{companyId:form.company_id,capability:'sales.marketing',purpose:retained?'history':'new-work'});await assertProductionModuleEnabled(database,form.company_id,'marketing');return form;
 }
 export async function loadPublicMarketingForm(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){try{return await withPublicMarketingFormRead(db,id,submissionKey,database=>load(database,holdingSlug,id,submissionKey));}catch(error){return translate(error);}}

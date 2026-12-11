@@ -28,8 +28,9 @@ describe('Planning read-tail r8 parameterized branch-scoped list family', () => 
   test('every former list site is native-owned; no TS prepare/bind remains', () => {
     const text = src('production-command-sources-read.ts');
     expect(text.match(/planningScopedBranchList\(/g) ?? []).toHaveLength(0);
-    for (const kind of ['nativeScenarios', 'nativeRecommendations', 'nativeResources', 'nativeCalendar'])
+    for (const kind of ['nativeRecommendations', 'nativeResources', 'nativeCalendar'])
       expect(text).toContain(`${kind}(`);
+    expect(text).toContain('PLANNING_RD_SCENARIOS');
     expect(text).not.toContain("planningScopedBranchList('p.*,s.name specification_name'");
     expect(text).toContain('nativePlanningGuard('); // r3 family is owner-planned
   });

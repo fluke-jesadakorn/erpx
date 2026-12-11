@@ -6,14 +6,8 @@ import {calendarCommandsIdentityAccessFacts} from '@erpx/identity-access-server/
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {CalendarCommand} from '@erpx/work-projection-server/public/rules/calendar-domain';
-import {purchasedCapabilityPredicate,packageClockSql} from '@erpx/commercial-server/public/purchased-capability-sql';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { nativeOwnerWrite, nativeOwnerWriteRow } from "../native-owner-write";
 import { nativeWorkAll, nativeWorkFirst, WP_RD_CALENDAR_APPOINTMENT_VERSION, WP_RD_CALENDAR_REMINDER_CONFIGURATION, WP_RD_CALENDAR_REMINDER_RECIPIENT, WP_RD_CALENDAR_REMINDER_RECIPIENTS } from "../native-work-plan";
-import { appointmentChildImageSql } from '../read-tail-sql';
-/** Closed native aliases a/t. Responses and mutable row versions do not change
- * the captured reminder configuration; their current policy is checked live. */
-const configuration=`jsonb_build_object('record',to_jsonb(a)-ARRAY['version','updated_at'],'attendee',to_jsonb(t)-ARRAY['response','response_at'],'series',${appointmentChildImageSql("to_jsonb(s)-'version'",'calendar_series','s','a')},'exceptions',${appointmentChildImageSql("jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key)",'calendar_occurrence_exceptions','e','a')})::text`;
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 export type CalendarReminderAuthorization={command_id:string;appointment_id:string;recipient_id:string;company_id:string;actor_id:string;assignment_id:string;authority_json:string;source_hash:string;source_version:number;action:'appointment.save'|'appointment.reschedule'|'appointment.reminder.set'};
 export function calendarAppointmentVersion(database:SqlDatabase,id:string,companyId:string){return nativeWorkFirst<number>(WP_RD_CALENDAR_APPOINTMENT_VERSION,[id,companyId],database,companyId,'version');}
@@ -40,6 +34,5 @@ export async function requireCalendarReminderBinding(database:SqlDatabase,row:Ca
  const recipient=await calendarCommandsIdentityAccessFacts(database).read28({value1:row.company_id,value2:[row.recipient_id],value3:Date.now()});if(recipient.results.length!==1)throw new ApiError(403,'CALENDAR_REMINDER_RECIPIENT_CHANGED','The original reminder recipient is no longer active.');
  return requireQueuedAccountAuthority(database,actor);
 }
-/** Source binding and purchased settlement precede the original candidate LIMIT.
- * The complete queued actor/recipient policy is repeated in its owned unit. */
-export function calendarReminderCandidateScope(){return `EXISTS(SELECT 1 FROM calendar_reminder_execution_authorizations reminder_authority JOIN command_receipts receipt ON receipt.command_id=reminder_authority.command_id AND receipt.actor_id=reminder_authority.actor_id AND receipt.operation='calendar.'||reminder_authority.action AND receipt.authority_json::jsonb->>'companyId'=a.company_id WHERE reminder_authority.appointment_id=a.id AND reminder_authority.company_id=a.company_id AND reminder_authority.recipient_id=t.user_id AND reminder_authority.source_hash=encode(sha256(convert_to(${configuration},'UTF8')),'hex') AND (receipt.result_json::jsonb->>'id'=a.id OR receipt.record_id=a.id OR a.id='calendar-'||receipt.command_id AND receipt.operation='calendar.appointment.reschedule') AND (receipt.result_json::jsonb->>'version')::bigint>=reminder_authority.source_version) AND EXISTS(WITH reminder_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) SELECT 1 FROM reminder_clock WHERE ${purchasedCapabilityPredicate('a.company_id','work.calendar','settle-existing','reminder_clock.now_ms')} AND ${scheduledFeaturePredicate('a.company_id','operations')})`;}
+/* The candidate scope exists only in the native registry's enforced
+ * reminder-candidate plans; no TypeScript copy remains. */

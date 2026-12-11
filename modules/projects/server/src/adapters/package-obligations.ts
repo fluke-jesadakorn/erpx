@@ -7,6 +7,15 @@ import {lockProjectTaskSettlementSources} from "@erpx/operations-server/public/p
 import {notExistsRow} from './read-tail-r37';
 import {scopeBindProjection} from './read-tail-r39';
 import {nativeProjectLock,nativeProjectReadAll,PROJECTS_LOCK_PACKAGE_OBLIGATIONS,PROJECTS_RD_PACKAGE_OBLIGATIONS} from './native-projects-read';
+/** r19 retained lock-bearing remainder: the three read fragments below
+ * (row-source prefix, receipt-event proof, fact-union arm) are settlement
+ * sources, textually lock-free but semantically lock-gated. Every consumer
+ * must first run lockProjectPackageObligationSources, which takes the native
+ * PROJECTS_LOCK_PACKAGE_OBLIGATIONS table lock plus the Operations task
+ * settlement locks and records the database/company pair; reads assert that
+ * gate before running. Do not move these fragments into the lock-free
+ * read-head contract or relax the lock without explicit instruction: the
+ * shared settlement snapshot is the lock's semantics. */
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockProjectPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){

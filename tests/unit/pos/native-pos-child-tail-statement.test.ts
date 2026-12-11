@@ -105,7 +105,7 @@ describe('native POS child-tail read bridge (round 30)', () => {
   it('keeps no retired child-tail SQL literal in the TS adapters', () => {
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     for (const item of cases) expect(core).not.toContain(item.sql);
-    expect(core.match(/nativePosChildTail(LinesSum|CreatedBy|CompletedLine|RefundPayment)Statement\(db/g)).toHaveLength(4);
+    expect(core.match(/nativePosChildTail(LinesSum|RefundPayment)Statement\(db/g)).toHaveLength(2);
   });
 
   it('keeps row locks, PMS fragments and day-report/Stripe registries inline', () => {

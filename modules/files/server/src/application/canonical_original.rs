@@ -16,6 +16,20 @@ pub trait OriginalByteStore: Send + Sync {
     ) -> impl Future<Output = Result<Vec<u8>, BusinessError>> + Send;
 }
 
+/// Byte-only counterpart to the TS `FileStore::destroyPreserved` port
+/// (`platform/runtime/server/src/adapters/runtime/types.ts:57`). The caller
+/// (legal destruction bridge) asserts destruction authority and manifest
+/// scope inside its transaction before invoking this port; stores never
+/// re-derive authority from a key. Replay-safe by contract: deleting an
+/// already-deleted key succeeds, matching TS `rm(..., {force:true})` on the
+/// local store and idempotent S3 `DeleteObject` on MinIO.
+pub trait OriginalDestructionStore: Send + Sync {
+    fn destroy_preserved(
+        &self,
+        keys: &[String],
+    ) -> impl Future<Output = Result<(), BusinessError>> + Send;
+}
+
 /// Called by the transaction adapter only after the current owning record
 /// policy succeeds. Keep byte integrity independent of a particular disk or
 /// object-store adapter, including injected adapters used by other runtimes.

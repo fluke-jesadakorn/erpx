@@ -7,9 +7,8 @@
 //! projection, scoped to one Company (and optional branch/department), built
 //! only from a closed `FinalRootProjectionSource`. A caller supplies a scope,
 //! never SQL or a relation name, so a late effect cannot change the source of
-//! a composed read. Removal condition for the retained TS consumer export:
-//! both cross-owner imports are switched to this port and the TS export is
-//! deleted by lead integration.
+//! a composed read. The Field TS consumer export is deleted; the remaining
+//! Customer 360 TS `scoped_service` copy is that owner's tail to switch here.
 
 use crate::adapters::final_root_projection::{
     CurrentFinalRootProjectionSources, FinalRootProjectionSource,

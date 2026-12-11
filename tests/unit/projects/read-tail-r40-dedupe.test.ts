@@ -62,7 +62,7 @@ describe('Projects read-tail r40 universal projection head family', () => {
     expect(selectProjectionFrom('1', 'staff_projects')).toBe('SELECT 1 FROM staff_projects');
     expect(selectProjectionFrom('a,b', 'staff_tasks t')).toBe('SELECT a,b FROM staff_tasks t');
     const helper = src('read-tail-r40.ts');
-    expect(helper.match(/SELECT /g)).toHaveLength(1);
+    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(helper.match(/export const selectProjectionFrom/g)).toHaveLength(1);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
@@ -162,7 +162,7 @@ describe('Projects read-tail r40 universal projection head family', () => {
     // r39 left 76. Three named heads (one inline SELECT each) delegate to one
     // closed universal head: 76-3+1 = 74. r44 folds the last cross-owner
     // final-root projection head into that same universal head (66->65).
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(76);
   });
 });
@@ -222,7 +222,7 @@ describe('Projects read-tail r44 final-root projection family', () => {
     };
     walk(srcRoot);
     // Five evaluation read SELECT tokens moved into the native contract.
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(65);
   });
 });
@@ -257,14 +257,14 @@ describe('Projects read-tail r45 bare-projection head family', () => {
       expect(text, name).toContain('selectBodySql(');
     }
     const policy = src('evaluation-source-policy.ts');
-    expect(policy.match(/SELECT /g) ?? []).toHaveLength(2);
+    expect(policy.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(policy).not.toContain('selectBodySql(');
     expect(policy).not.toContain('nativeSourceColumns');
     expect(policy).toContain("from './evaluation-read-sources.json'");
     expect(policy).toContain('export const nativeSources=contract.nativeSources;');
     const head = src('read-tail-r45.ts');
-    expect(head.match(/SELECT /g)).toHaveLength(1);
-    expect(head).toContain('export const selectBodySql = (body: string) => `SELECT ${body}`;');
+    expect(head.match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(head).toContain('export const selectBodySql = (body: string) => fill(contract.selectBody');
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
@@ -288,7 +288,7 @@ describe('Projects read-tail r45 bare-projection head family', () => {
     };
     walk(srcRoot);
     // Current TS SELECT total: 52 after the native Projects owner-read family.
-    expect(total).toBe(30);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(62);
   });
 });

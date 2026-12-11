@@ -90,7 +90,7 @@ describe('native POS audit actor read bridge', () => {
   it('keeps no retired audit actor SQL literal in the TS core adapter', () => {
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     for (const item of cases) expect(core).not.toContain(item.sql);
-    for (const fn of ['nativePosAuditChargeToRoomStatement', 'nativePosAuditKitchenStartStatement'])
+    for (const fn of ['nativePosAuditChargeToRoomStatement'])
       expect(core).toContain(fn);
   });
 

@@ -14,7 +14,7 @@ export function ManufacturingForm({onInputCapture, onChangeCapture, onClickCaptu
   return <form {...props} onSubmit={event=>{if(stale){event.preventDefault();return;}props.onSubmit?.(event);}} data-slot="form-layout" data-layout="grid" data-manufacturing-draft={scope} onInputCapture={event => {edited(event); onInputCapture?.(event);}} onChangeCapture={event => {edited(event); onChangeCapture?.(event);}} onClickCapture={event => {if (event.target instanceof Element && event.target.closest('button[type="button"]')) edited(event); onClickCapture?.(event);}}>{stale&&<p role="alert">The source revision changed. Keep this draft for reference, then reopen the editor with the current record before submitting.</p>}<fieldset disabled={stale} style={{display:"contents"}}>{Children.toArray(children)}</fieldset></form>;
 }
 
-export function ManufacturingFormDrawer({children, inline = false, ...props}: Omit<ComponentPropsWithRef<typeof DraftFormDrawer>, "dirty"> & {inline?: boolean}) {
+function ManufacturingFormDrawer({children, inline = false, ...props}: Omit<ComponentPropsWithRef<typeof DraftFormDrawer>, "dirty"> & {inline?: boolean}) {
   const root = useRef<HTMLDivElement>(null), dirtyForms = useRef(new Set<HTMLFormElement>());
   const [dirty, setDirty] = useState(false);
   useEffect(() => {

@@ -21,14 +21,12 @@ import {socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-fa
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {nativeOperationsReadFirst,nativeOperationsReadAll,nativeOperationsFragment2ReadAll,OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,OPERATIONS_RD_WORK_TASK_ALERT_IMAGE,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2} from './native-operations-read';
-import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 import {operationsJoinSourceExists} from './join-source-exists';
 import {operationsTableExists} from './identity-policy-version-guard';
 import {nativeOperationsLock,OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES} from './native-operations-plan';
 
-/** Canonical Work-alert recipient viewer column projection, shared by the read
- * scope and the recipient lookup so the two fragments cannot drift. The clock
- * suffix stays local to each caller. Binds unchanged. */
+/** Viewer column projection for the retained read scope below (recipient
+ * lookup is native-owned). The clock suffix stays local. Binds unchanged. */
 const workAlertViewerColumns = `CROSS JOIN LATERAL(SELECT assignment.id assignment_id,assignment.user_id,assignment.role,assignment.scope_kind,assignment.scope_node_id,`;
 
 function nativeStaff(viewer:string){return `(SELECT COUNT(*) FROM (${people.hr_people}) person JOIN (${people.hr_engagements}) engagement ON engagement.person_id=person.id AND engagement.company_id=person.company_id WHERE person.company_id=t.company_id AND person.status='active' AND person.merged_into_id IS NULL AND iam_same_person(person.user_id,${viewer}.user_id,person.company_id) AND engagement.status='active' AND engagement.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (engagement.end_date IS NULL OR engagement.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) AND (${viewer}.scope_kind='holding' OR ${viewer}.scope_kind='branch' AND ${viewer}.scope_node_id=engagement.branch_id OR ${viewer}.scope_kind='department' AND ${viewer}.scope_node_id=engagement.department_id))=1`;}
@@ -60,27 +58,20 @@ export async function withWorkTaskAlert<Result>(owner:SqlDatabase,selected:TaskA
   const source=await nativeOperationsReadFirst<{id:string;company_id:string;project_id:string|null;template_id:string|null;version:number;title:string;due_at:number|null;assignee_user_id:string;creator_user_id:string;delegate_user_id:string|null;state:string}>(OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,[Date.now(),Date.now(),target.id,target.companyId],database);
   if(!source||source.version!==target.version||['completed','cancelled'].includes(source.state)||(['project_id','title','due_at','assignee_user_id','creator_user_id','delegate_user_id'] as const).some(field=>(source[field]??null)!==(selected[field]??null)))return undefined;
   const socialPolicy=await workTaskSocialQueuedSourceScope({deadline:Date.now(),target:{id:target.id,companyId:target.companyId}}),image=await taskImage(database,target.id,target.companyId),social=await workTaskSocialPurchaseSource(database,target.companyId,target.id),codes=source.project_id?[]:['work.actions',...(source.template_id?['work.advanced-routines']:[]),...(social.workSocial?['work.social']:[])];
-  /** Exact native dispatch for the recipient read below (sites 67/73 share
-   * this one prepare). Order preserved: the 2 flat census kinds stay first
-   * (rendered target shape, social args [id, company_id], outside
-   * production, keyed by the same Projects-enforced flag the queued social
-   * scope was rendered with; Projects shadow renders identically to
-   * disabled there). Every other shape goes through the two-marker frag2
-   * template (queued prefix + scheduled segment + purchase where spliced
-   * verbatim, census assembly byte-identical across dev/prod/eng forms):
-   * an engineering_subject marker in any fragment is admitted only under
-   * production with an engineering verification context present, the same
-   * conditional rule as the sibling fragment sites. Every production
-   * scheduled shape (rollout EXISTS, FALSE, or the engineering wrap) is a
-   * fixed zero-bind segment, so the frag2 template is now the single
-   * production registration; empty/semicolon fragments, placeholder/bind
-   * mismatches, and engineering_subject without that context fail closed
-   * locally with the bridge-identical 503 below — no TypeScript SQL and
-   * no empty-kind planner fetch. Binds/order unchanged:
-   * [...socialPolicy.args, userId, companyId, id]. */
+  /** Native dispatch for the recipient read (no retained TS prepare or
+   * local fragment gate; fail-closed classes are bridge/planner-owned —
+   * empty/semicolon and placeholder-count mismatches reject before any
+   * statement executes, and the engineering segment is producer-gated,
+   * pinned in work-task-alert-prod-fallback.test.ts). The 2 flat census
+   * kinds stay first outside production (social args [id, company_id],
+   * Projects-enforced flag as rendered); every other shape uses the
+   * two-marker frag2 template (prefix + scheduled + where spliced verbatim,
+   * census byte-identical), the single production registration since every
+   * production scheduled shape is a fixed zero-bind segment.
+   * Binds/order unchanged: [...socialPolicy.args, userId, companyId, id]. */
   const recipientKind=socialPolicy.args.length===2&&process.env.NODE_ENV!=='production'?(await projectsPackageEnforcementMode()==='enforced'?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT:OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT):'';
-  const scheduled=scheduledFeaturePredicate('t.company_id','operations'),fragmentPlaceholders=(text:string)=>(text.match(/\?/g)??[]).length,fragments=[socialPolicy.prefix,scheduled,socialPolicy.where],recipientFrag2Kind=!recipientKind&&fragments.every(text=>text&&!text.includes(';'))&&fragments.reduce((total,text)=>total+fragmentPlaceholders(text),0)===socialPolicy.args.length&&(!fragments.some(text=>text.includes('engineering_subject'))||(process.env.NODE_ENV==='production'&&engineeringVerificationContext()))?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2:'';
-  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:recipientFrag2Kind?(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(recipientFrag2Kind,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results:(()=>{throw new ApiError(503,'OPERATIONS_NATIVE_READ_UNAVAILABLE','The native Operations read service is unavailable.');})());
+  const scheduled=scheduledFeaturePredicate('t.company_id','operations');
+  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results);
   let assignment:{id:string;version:number}|undefined;
   const fences:{key:string;boundary:NonNullable<ReturnType<typeof purchaseCommandBoundary>>}[]=[];
   if(codes.length){

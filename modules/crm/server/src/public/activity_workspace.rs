@@ -4,7 +4,7 @@
 //! TypeScript consumer switch is part of this port. The caller binds the
 //! repository/directory on its own serializable Holding unit.
 pub use crate::adapters::activity_workspace::{
-    ACTIVITIES_SQL, HISTORY_SQL, LEAD_SQL, NATIVE_READ_FILTER, RECIPIENTS_SQL, WORK_ROWS_SQL,
+    ACTIVITIES_SQL, HISTORY_SQL, LEAD_SQL, RECIPIENTS_SQL, WORK_ROWS_SQL,
     PgActivityDirectory, PgActivityWorkspace, SiteMeasurementCard,
 };
 pub use crate::application::activity_workspace::{

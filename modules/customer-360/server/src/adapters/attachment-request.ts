@@ -11,7 +11,6 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {holdingBindingBySlug,holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {isTransactionalSqlDatabase, type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {createCustomerPortalSessionApplication} from '@erpx/customer-360-server/application/portal-session';
 import {customerPortalWorkContext} from '@erpx/customer-360-server/domain/portal';
 import {customerPortalBindingScope,customerPortalAttachmentTarget} from '@erpx/customer-360-server/adapters/portal-attachments';
@@ -59,7 +58,7 @@ export async function customerPortalEvidenceRequest(request:Request,holdingSlug:
  });
 }
 
-export type CustomerPortalAttachmentCommand =
+type CustomerPortalAttachmentCommand =
   | Parameters<typeof portalAttachmentCommandForRequest>[2]
   | {kind:'withdraw';linkId:string;reason:string;key:string};
 

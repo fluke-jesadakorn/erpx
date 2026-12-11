@@ -70,7 +70,6 @@
     "./adapters/daily-plan": "./src/adapters/daily-plan.ts",
     "./adapters/work-role-store": "./src/adapters/work-role-store.ts",
     "./adapters/work-calendar-package-obligation-sources": "./src/adapters/work-calendar-package-obligation-sources.ts",
-    "./adapters/home-cursor-projection": "./src/adapters/home-cursor-projection.ts",
     "./adapters/workflow-projector": "./src/adapters/workflow-projector.ts",
     "./adapters/staff-api": "./src/adapters/staff-api.ts",
     "./adapters/front-quick-access": "./src/adapters/front-quick-access.ts",
@@ -128,7 +127,6 @@
     "./public/daily-plan": "./src/public/daily-plan.ts",
     "./public/work-role-store": "./src/public/work-role-store.ts",
     "./public/work-calendar-package-obligation-sources": "./src/public/work-calendar-package-obligation-sources.ts",
-    "./public/home-cursor-projection": "./src/public/home-cursor-projection.ts",
     "./public/workflow-projector": "./src/public/workflow-projector.ts",
     "./public/staff-api": "./src/public/staff-api.ts",
     "./public/front-quick-access": "./src/public/front-quick-access.ts",
@@ -202,7 +200,6 @@
     "./domain/work-cards": "./src/domain/work-cards.ts",
     "./domain/front-path": "./src/domain/front-path.ts",
     "./domain/work-cache": "./src/domain/work-cache.ts",
-    "./adapters/read-tail-sql": "./src/adapters/read-tail-sql.ts",
     "./public/native/staff-api": "./src/public/native/staff-api.ts"
   },
   "scripts": {

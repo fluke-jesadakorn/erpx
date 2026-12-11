@@ -12,11 +12,11 @@ import {marketingExpenseSourceReadLocks} from "@erpx/finance-server/public/marke
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {crmMarketingSourceReadLocks,publicSubmissionReceiptWitness} from "@erpx/marketing-server/adapters/crm-purchase-sources";
+import {crmMarketingSourceReadLocks} from "@erpx/marketing-server/adapters/crm-purchase-sources";
 import type {PublicMarketingForm} from "@erpx/marketing-server/application/public-form";
 import {marketingPurchaseRowsSql} from "./marketing-purchase-rows-sql";
 import {marketingSourceRowGuardSql} from "./attachment-owner-version-guard";
-import {MARKETING_LK_PURCHASE,MARKETING_RD_COMMAND_RECEIPT_PRIOR,MARKETING_RD_FORM_ASSET_ROW,MARKETING_RD_MODULE_MEMBER_ALLOWED,MARKETING_RD_PURCHASE_SOURCE_ASSET,MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN,MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST,MARKETING_RD_PURCHASE_SOURCE_CANDIDATE,MARKETING_RD_SCOPE_FINANCE_READ,MARKETING_RD_SCOPE_HANDOFF_COMMERCE_READ,MARKETING_RD_SCOPE_HANDOFF_COMMERCE_SALES,MARKETING_RD_SCOPE_RECORDS_READ,MARKETING_RD_SCOPE_RECORDS_WRITE,nativeMarketingLock,nativeMarketingReadFirst} from "./native-marketing-read";
+import {MARKETING_LK_PURCHASE,MARKETING_RD_COMMAND_RECEIPT_PRIOR,MARKETING_RD_FORM_ASSET_ROW,MARKETING_RD_MODULE_MEMBER_ALLOWED,MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,MARKETING_RD_PURCHASE_SOURCE_ASSET,MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN,MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST,MARKETING_RD_PURCHASE_SOURCE_CANDIDATE,MARKETING_RD_SCOPE_FINANCE_READ,MARKETING_RD_SCOPE_HANDOFF_COMMERCE_READ,MARKETING_RD_SCOPE_HANDOFF_COMMERCE_SALES,MARKETING_RD_SCOPE_RECORDS_READ,MARKETING_RD_SCOPE_RECORDS_WRITE,nativeMarketingLock,nativeMarketingReadFirst} from "./native-marketing-read";
 export type MarketingPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 export type MarketingPurchaseTarget={kind:"asset"|"candidate"|"campaign"|"campaign-cost";id:string};
 export const marketingPurchaseAssetRows=marketingPurchaseRowsSql('asset');
@@ -66,10 +66,10 @@ export async function withMarketingPublicSubmission<Result>(owner:SqlDatabase,fo
  try{return await owner.transaction(async database=>{
   const locks=companyPurchaseReadLocks(database,form.company_id);await database.batch([locks[0],...await marketingPurchaseSourceReadLocks(database),...locks.slice(1)]);
   const actual=await nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:form.id,companyId:form.company_id},database);if(!actual)throw new ApiError(404,'FORM_NOT_FOUND','Form not found.');
-  const receipt=await database.prepare(publicSubmissionReceiptWitness).bind(key,actual.company_id,actual.id,form.version).first(),purpose=receipt?'history' as const:'new-work' as const,scope={companyId:actual.company_id,capability:'sales.marketing',purpose},boundaryKey=`marketing-public:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,boundaryKey,scope)!;
+  const receipt=await nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,{submissionKey:key,companyId:actual.company_id,assetId:actual.id,version:form.version},database),purpose=receipt?'history' as const:'new-work' as const,scope={companyId:actual.company_id,capability:'sales.marketing',purpose},boundaryKey=`marketing-public:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,boundaryKey,scope)!;
   await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database,boundary.before);const result=await run(database,!!receipt);
   const after=await nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:actual.id,companyId:actual.company_id},database);if(!after||!receipt&&(after.status!=='active'||Number(after.version)!==Number(form.version)||after.configuration_json!==form.configuration_json))throw new ApiError(409,'FORM_CHANGED','The original approved form changed before submission completed.');
-  const committed=await database.prepare(publicSubmissionReceiptWitness).bind(key,actual.company_id,actual.id,form.version).first();if(!committed)throw new ApiError(409,'FORM_CHANGED','The exact original consented submission receipt is required.');
+  const committed=await nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,{submissionKey:key,companyId:actual.company_id,assetId:actual.id,version:form.version},database);if(!committed)throw new ApiError(409,'FORM_CHANGED','The exact original consented submission receipt is required.');
   const observed=await runPurchaseBoundary(database,[...boundary.after,await nativeClearCommandAssertions(database, form.company_id, boundaryKey)]);boundary.observe?.(observed);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }

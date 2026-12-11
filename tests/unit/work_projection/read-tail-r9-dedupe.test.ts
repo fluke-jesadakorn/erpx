@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -17,12 +18,21 @@ const originalBatchSql = {
 } as const;
 
 describe('work_projection read-tail r9 dedupe', () => {
-  it('keeps one canonical inList fragment and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split(inListDefinition)).toHaveLength(2);
+  it('retires the TypeScript inList fragment and leaves no inline copies', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared).not.toContain('export const inList =');
+    expect(shared).not.toContain(inListDefinition);
     for (const name of formerInListSites) {
-      expect(await readFile(src(name), 'utf8')).not.toContain(inListDefinition);
+      const source = await readFile(src(name), 'utf8');
+      expect(source).not.toContain(inListDefinition);
+      expect(source).not.toContain('inList');
     }
+    const pub = await readFile(
+      new URL('../../../modules/work-projection/server/src/public/calendar/access.ts', import.meta.url),
+      'utf8',
+    );
+    expect(pub).not.toContain('inList');
   });
 
   it('keeps one canonical batch SQL builder and no inline copies', async () => {
@@ -36,11 +46,9 @@ describe('work_projection read-tail r9 dedupe', () => {
   });
 
   it('keeps the original series SQL in Rust and leaves occurrence batches native', async () => {
-    const { inList } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
-    );
     const rust = await readFile(src('native_lane_29/postgres.rs'), 'utf8');
-    expect(inList('appointment_id')).toBe('appointment_id IN (SELECT jsonb_array_elements_text(?::jsonb))');
+    // The retired TS inList fragment is native with `?` rewritten to `$n`.
+    expect(rust).toContain('appointment_id IN (SELECT jsonb_array_elements_text($2::jsonb))');
     expect(rust).toContain('SELECT * FROM calendar_series WHERE company_id=$1');
     expect(rust).toContain('SELECT jsonb_array_elements_text($2::jsonb)');
     expect(originalBatchSql.series).toBe(

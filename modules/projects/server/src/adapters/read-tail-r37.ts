@@ -1,8 +1,11 @@
+import contract from './canonical-read-heads.json' with {type:'json'};
+const fill = (template: string, slot: string, value: string) => template.split(slot).join(value);
 /** Byte-identical SQL frames for the Projects read tail (r37).
  * Only closed relations, aliases, predicates and source names vary; every
- * caller keeps its own binds, locks, result types and trailing clauses. */
+ * caller keeps its own binds, locks, result types and trailing clauses.
+ * The frozen frames are the Rust-owned canonical-heads contract. */
 export const notExistsRow = (relation: string, alias: string, predicate: string) =>
-  `NOT EXISTS(SELECT 1 FROM ${relation} ${alias} WHERE ${predicate})`;
+  fill(fill(fill(contract.notExistsRow,'{relation}',relation),'{alias}',alias),'{predicate}',predicate);
 
 type FactUnionArm = {kind: string; head: string; tail: string};
 type FactUnionSources = {readonly tasks: string; readonly templates: string; readonly schedules: string};
@@ -14,16 +17,12 @@ export const projectFactUnionArms = (s: FactUnionSources) => {
     {
       kind: 'milestone',
       head: 'm.id,m.version,m.state,',
-      tail: `p.id IS NULL OR m.state NOT IN ('completed','cancelled') OR NOT EXISTS
- (SELECT 1 FROM staff_project_milestone_events event WHERE event.milestone_id=m.id AND event.milestone_version=m.version AND event.action=m.state)
- FROM staff_project_milestones m CROSS JOIN scope LEFT JOIN projects p ON p.id=m.project_id WHERE scope.is_base AND m.company_id=scope.company_id`,
+      tail: contract.factUnionMilestoneTail,
     },
     {
       kind: 'task',
       head: `t.id,t.version,t.state,p.id IS NULL OR t.state NOT IN ('completed','cancelled')`,
-      tail: `OR (t.state='completed' AND NOT EXISTS(SELECT 1 FROM staff_project_task_packages binding JOIN staff_project_milestones m ON m.id=binding.milestone_id
- WHERE binding.task_id=t.id AND binding.company_id=t.company_id AND binding.project_id=t.project_id AND m.project_id=t.project_id AND m.company_id=t.company_id))
- FROM (${s.tasks}) t CROSS JOIN scope LEFT JOIN projects p ON p.id=t.project_id WHERE scope.is_base AND t.company_id=scope.company_id AND t.project_id IS NOT NULL`,
+      tail: fill(contract.factUnionTaskTail,'{tasks}',s.tasks),
     },
     {
       kind: 'routine-template',
@@ -37,5 +36,5 @@ export const projectFactUnionArms = (s: FactUnionSources) => {
  WHERE scope.is_base AND s.company_id=scope.company_id AND t.project_id IS NOT NULL`,
     },
   ];
-  return arms.map(a => `UNION ALL SELECT '${a.kind}',${a.head}\n ${a.tail}`).join('\n ');
+  return arms.map(a => fill(fill(fill(contract.factUnionArm,'{kind}',a.kind),'{head}',a.head),'{tail}',a.tail)).join('\n ');
 };

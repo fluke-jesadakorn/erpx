@@ -77,7 +77,7 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
     ]);
     // r57 native law-corpus cutover and r58 destruction documents head remain.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(destruction).toContain("legalItemKeyHeadSql('id,checksum,object_key,attachment_source_id,attachment_link_id','legal_documents')");
+    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(destruction).not.toContain('legalItemKeyHeadSql');
     // r59 point heads remain the single owners of the state / id+key families.
     expect(r33).toContain('export const legalStatePointSql');
     expect(r34).toContain('export const legalPointByIdAndKeySql');

@@ -5764,7 +5764,7 @@ fn expense_authority<'a>(
     }
 
     #[test]
-    fn quality_alerts_follow_ackNow_rules_and_fold_into_holds() {
+    fn quality_alerts_follow_ack_now_rules_and_fold_into_holds() {
         let authority = QualityAlertAuthority {
             can_read: true,
             department_scope: false,

@@ -1,19 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import {
-  inList,
-  attendeeScopeExistsSql,
-  participantScopeExistsSql,
-} from '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts';
-
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
 
 const engagementSource = 'SELECT person_id,company_id,status,branch_id,department_id FROM hr_engagements';
 const engagementBody =
   `JOIN (${engagementSource}) e ON e.person_id=ap.person_id AND e.company_id=ap.company_id ` +
-  `WHERE ap.appointment_id=x.id AND e.status='active' AND ${inList("coalesce(e.department_id,e.branch_id,e.company_id)")}`;
+  `WHERE ap.appointment_id=x.id AND e.status='active' AND coalesce(e.department_id,e.branch_id,e.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))`;
 const personBody = 'WHERE ap.appointment_id=x.id AND ap.person_id=?';
 const original = {
   engagementArm: `EXISTS(SELECT 1 FROM calendar_appointment_participants ap ${engagementBody})`,
@@ -21,9 +16,11 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r26 dedupe', () => {
-  it('keeps one canonical participant-scope arm and no inline copies', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const participantScopeExistsSql =')).toHaveLength(2);
+  it('retires the participant-scope builder and no inline copies remain', async () => {
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
+    expect(shared).not.toContain('export const participantScopeExistsSql =');
+    expect(shared).not.toContain('calendar_appointment_participants');
 
     const facts = await readFile(src('calendar-appointments-facts.ts'), 'utf8');
     expect(facts).not.toContain('EXISTS(SELECT 1 FROM calendar_appointment_participants ap JOIN');
@@ -33,28 +30,22 @@ describe('work_projection read-tail r26 dedupe', () => {
     expect(facts).toContain('nativeAppointmentCandidates(');
   });
 
-  it('emits the original byte-identical arm for both parameterized callers', () => {
-    expect(participantScopeExistsSql(engagementBody)).toBe(original.engagementArm);
-    expect(participantScopeExistsSql(personBody)).toBe(original.personArm);
-    expect(attendeeScopeExistsSql).toBe(
-      'EXISTS(SELECT 1 FROM calendar_attendees ap WHERE ap.appointment_id=x.id AND ap.user_id=?)',
-    );
+  it('pins the original byte-identical arms in the native candidate read', async () => {
+    const lane = await readFile(src('native_lane_29/postgres.rs'), 'utf8');
+    expect(lane).toContain(original.engagementArm.replace('(?::jsonb)', '($10::jsonb)'));
+    expect(lane).toContain(original.personArm.replace('ap.person_id=?', 'ap.person_id=$13'));
   });
 
   it('leaves the r1-r25 helpers, locks and work-item sources untouched', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
     for (const helper of [
-      'inList',       'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'reminderAttendeesSql', 'attendeeScopeExistsSql',
-      'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',     ]) {
-      expect(shared).toContain(`export const ${helper} =`);
+      'reminderAttendeePointSql', 'reminderAttendeesSql',
+      'appointmentAttendeeSeriesSql',     ]) {
+      expect(shared).not.toContain(`export const ${helper} =`);
     }
-    // One canonical appointment/attendee head; reminder and series builders
-    // delegate to it instead of carrying inline SELECT literals.
-    expect(shared.split('export const appointmentAttendeesSql =')).toHaveLength(2);
-    expect(shared).toContain(
-      'appointmentAttendeesSql(columns, `WHERE a.id=? AND a.company_id=?${tail}`)',
-    );
+    // The appointment/attendee join chain is retired to the native reads.
+    expect(shared.split('export const appointmentAttendeesSql =')).toHaveLength(1);
+    expect(shared).not.toContain('appointmentAttendeesSql(columns,');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain(
@@ -70,16 +61,17 @@ describe('work_projection read-tail r26 dedupe', () => {
   });
 
   it('retirement:ts-statements stays strictly below the r25 BEFORE=56 baseline', () => {
-    const count = Number(
-      execFileSync(
+    let grepOut = '';
+    try {
+      grepOut = execFileSync(
         'git',
         ['grep', '-I', '-o', '-E', 'SELECT', '--', ':(glob)modules/work-projection/server/src/**/*.ts'],
         { encoding: 'utf8' },
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean).length,
-    );
+      );
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1) throw error;
+    }
+    const count = grepOut.trim() ? grepOut.trim().split('\n').filter(Boolean).length : 0;
     expect(count).toBeLessThanOrEqual(54);
     expect(count).toBeLessThan(55);
   });

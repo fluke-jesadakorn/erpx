@@ -71,7 +71,8 @@ describe('Projects read-tail r42 closed row-source head family', () => {
       expect(src(helper).match(/SELECT /g)).toBeNull();
     }
     for (const helper of ['read-tail-r37.ts', 'read-tail-r39.ts', 'read-tail-r40.ts']) {
-      expect(src(helper).match(/SELECT /g)).not.toBeNull();
+      expect(src(helper).match(/SELECT /g)).toBeNull();
+      expect(src(helper)).toContain('canonical-read-heads.json');
     }
     expect(obl).not.toContain("from './read-tail-r42'");
   });
@@ -90,7 +91,7 @@ describe('Projects read-tail r42 closed row-source head family', () => {
     // projects source and the settlement table prefix) now share one closed head:
     // 73-2+1 = 72. Locks, native SQL and cross-owner projections keep their own
     // literals and are not folded.
-    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(10); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(73);
   });
 });

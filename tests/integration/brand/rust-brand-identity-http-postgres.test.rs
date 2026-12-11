@@ -366,27 +366,11 @@ async fn brand_route_is_reachable_through_the_private_api_boundary() {
 
 #[tokio::test]
 async fn brand_http_independent_publication_replays_and_rejects_self_review() {
-    // The retained TS policy is an oracle for its own error contract. Native
-    // must return the same forbidden status and code for the same condition.
-    let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);try{m.assertBrandIndependentPublisher(id=>id==='fixture-a','fixture-a','fixture-a');throw Error('EXPECTED_REJECTION')}catch(e){process.stdout.write(JSON.stringify({status:e.status,code:e.code}))}"#;
+    // The TS policy oracle is retired: native domain/policy.rs is the sole
+    // owner of the independent-publication contract (403 /
+    // BRAND_INDEPENDENT_PUBLICATION) asserted against the HTTP route below.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let oracle =
-        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(&root)
-            .args(["--conditions=react-server", "-e", script])
-            .arg(root.join("modules/brand/server/src/domain/policy.ts"))
-            .output()
-            .unwrap();
-    assert!(
-        oracle.status.success(),
-        "actual TS Brand oracle: {}",
-        String::from_utf8_lossy(&oracle.stderr)
-    );
-    let ts_error: serde_json::Value = serde_json::from_slice(&oracle.stdout).unwrap();
-    assert_eq!(
-        ts_error,
-        serde_json::json!({"status":403,"code":"BRAND_INDEPENDENT_PUBLICATION"})
-    );
+    assert!(!root.join("modules/brand/server/src/domain/policy.ts").exists());
     review::account::with_system(|system| async move {
         let p=review::setup_with_finance(system,false).await;
         seed(&p).await;

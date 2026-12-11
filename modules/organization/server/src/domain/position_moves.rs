@@ -1,10 +1,9 @@
 //! Native position-move rules.
 //!
-//! These are the current rules from the retained TypeScript owner:
-//! `positionMoveInput` plus `prepareMove` in
-//! `modules/organization/server/src/application/position-moves.ts`, the
-//! projected reporting graph, the leave-default impact and the GPO policy
-//! seam. The module performs no I/O; adapters supply current sources.
+//! Native owner of the position-move input validation, preview preparation,
+//! projected reporting graph, leave-default impact and GPO policy seam; the
+//! retired TypeScript implementation was deleted with its apply/drain.
+//! The module performs no I/O; adapters supply current sources.
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

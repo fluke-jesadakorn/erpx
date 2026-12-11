@@ -1,8 +1,8 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeTalentGuard,nativeTalentReadFirst,nativeTalentWriteStatement,TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE,TALENT_WRITE_ATTACHMENT_VERSION_OFFER} from "./native-talent-read";
+import {nativeTalentGuard,nativeTalentReadFirst,nativeTalentWriteStatement} from "./native-talent-read";
 // Table selection is fixed by this allow-list; the owner write registry owns the SQL.
-const sensitiveVersionKinds:Record<string,string>={talent_candidate:TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE,talent_offer:TALENT_WRITE_ATTACHMENT_VERSION_OFFER};
+const sensitiveVersionKinds:Record<string,string>={talent_candidate:'talent_write_attachment_version_candidate',talent_offer:'talent_write_attachment_version_offer'};
 const sensitiveRecordTables = new Set([
   "hr_evaluation_assessment",
   "hr_person",

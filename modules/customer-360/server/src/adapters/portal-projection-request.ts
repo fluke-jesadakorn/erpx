@@ -4,7 +4,6 @@ import {currentSession} from '@erpx/identity-access-server/public/authorization'
 import {withCurrentPrivateSessionRead} from '@erpx/identity-access-server/public/private-session-read';
 import {holdingBindingBySlug,holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {createCustomerPortalSessionApplication} from '@erpx/customer-360-server/application/portal-session';
 import {customerPortalRequestProjection} from '@erpx/customer-360-server/adapters/portal';
 

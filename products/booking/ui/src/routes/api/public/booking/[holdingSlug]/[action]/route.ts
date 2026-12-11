@@ -25,6 +25,8 @@ export const dynamic = "force-dynamic";
 // rate limit, management summary — modules/pms/server/src/public/booking.rs).
 // Both GET reads are rate-limited per IP (60/min); presented payment-attempt
 // and Bearer tokens are bounded at the native 200-char cap before crossover.
+// The poll requires exactly one non-empty attempt, like the SSR payment-return
+// page (missing/repeated values are rejected before any DB or owner call).
 // The actions in BLOCKED_ACTIONS still call the retained TypeScript PMS owner
 // because their native producers do not exist yet (public quote/offers pricing,
 // reservation creation, Stripe payment settlement/allocation, refunds, change
@@ -91,7 +93,7 @@ export async function GET(request: Request, { params }: Context) {
     if (process.env.PMS_STRIPE_BOOKING_ENABLED === 'false')
       throw new ApiError(404, "BOOKING_COMING_SOON", "Online booking is not available in the pilot");
     const { holdingSlug, action } = await params;
-    if(action==='reservations'){nativeOnly(action);const attempt=new URL(request.url).searchParams.get('attempt')??'';if(attempt.length>200||/[\s\u0000-\u001f\u007f]/.test(attempt))throw new ApiError(422,"BOOKING_ATTEMPT_INVALID","Invalid booking payment link");const db=await bookingDatabase(holdingSlug);await bookingRateLimit(db,`public:reservations-poll:${clientIp(request)}`,60);return Response.json(canonicalDestinationLinks({data:await bookingPaymentStatus(db,attempt,await bookingEnv())}),{headers:HEADERS});}
+    if(action==='reservations'){nativeOnly(action);const attempts=new URL(request.url).searchParams.getAll('attempt');const attempt=attempts.length===1?attempts[0]:"";if(!attempt||attempt.length>200||/[\s\u0000-\u001f\u007f]/.test(attempt))throw new ApiError(422,"BOOKING_ATTEMPT_INVALID","Invalid booking payment link");const db=await bookingDatabase(holdingSlug);await bookingRateLimit(db,`public:reservations-poll:${clientIp(request)}`,60);return Response.json(canonicalDestinationLinks({data:await bookingPaymentStatus(db,attempt,await bookingEnv())}),{headers:HEADERS});}
     if (action !== "catalog")
       throw new ApiError(404, "NOT_FOUND", "Page not found");
     const catalogDb = await bookingDatabase(holdingSlug);

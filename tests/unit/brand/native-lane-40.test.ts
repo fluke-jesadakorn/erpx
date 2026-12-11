@@ -7,7 +7,6 @@ import {
   createNativeBrandManagementClient,
   nativeBrandManagementBranch,
   nativeBrandManagementCompanyExists,
-  type NativeActiveBranch,
 } from "../../../modules/brand/server/src/adapters/native-brand-management";
 import { LANE39_CONFIG_ENV } from "../../../modules/brand/server/src/adapters/native-lane-39/client";
 import type { NativeLane39Transport } from "../../../modules/brand/server/src/adapters/native-lane-39/client";
@@ -63,7 +62,7 @@ describe("lane 40 Brand native management guard transport", () => {
       return json({ branch: { id: "br-1", display_name: "North Branch" } });
     });
     const client = createNativeBrandManagementClient(raw, transport);
-    const branch: NativeActiveBranch | null = await client.branch(actor, "br-1");
+    const branch = await client.branch(actor, "br-1");
     expect(branch).toEqual({ id: "br-1", display_name: "North Branch" });
   });
 

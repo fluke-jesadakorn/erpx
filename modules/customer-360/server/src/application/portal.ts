@@ -2,7 +2,7 @@ import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/appli
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { portalCommandSchema, portalActionResult, customerPortalWorkContext, type PortalBinding, type PortalActionRow, type CustomerPortalSessionActor, type CustomerPortalItem, type CustomerSharedFile, type PortalCommandInput } from "@erpx/customer-360-server/domain/portal";
 
-export type PortalEvidence = { manifest: unknown[]; commit(): Promise<void> };
+type PortalEvidence = { manifest: unknown[]; commit(): Promise<void> };
 export type PortalCommand = { input: PortalCommandInput; key: string; id: string; now: number; requestHash: string; actor: CustomerPortalSessionActor; binding: PortalBinding };
 export type PortalRepository = {
   transaction<Result>(action: (repository: PortalRepository) => Promise<Result>): Promise<Result>;

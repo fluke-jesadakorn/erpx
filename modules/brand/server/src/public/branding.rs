@@ -19,5 +19,5 @@ pub use crate::domain::branding::{
     BrandVariant, BrandingAttachment, BrandingBranch, BrandingProfile, BrandingProfiles,
     BrandingPublication, BrandingStorefront, BrandingWorkspace, DocumentBrand, DocumentMode,
     StorefrontAppBrand, UpdateProfileInput, UpdateStorefrontInput, WorkspaceBrand,
-    brand_presentation, storefront_presentation,
+    brand_presentation, storefront_presentation, validate_brand_image_dimensions,
 };

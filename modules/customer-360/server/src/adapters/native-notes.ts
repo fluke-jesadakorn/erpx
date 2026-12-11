@@ -6,16 +6,21 @@ import type {
   CustomerNoteCommandResult,
   CustomerNotesView,
 } from '../public/customer-notes';
+import {
+  boundedNativeJson,
+  incomingHost,
+  isInteger,
+  isObject,
+  isText,
+  nativeTransportConfiguration,
+  type NativeTransportConfiguration,
+} from './native-transport';
 
-type Configuration = Readonly<{
-  privateBaseUrl: string;
-  holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
-  timeoutMs: number;
-}>;
+type Configuration = NativeTransportConfiguration;
 
 type Incoming = Pick<Headers, 'get'>;
 
-export class NativeCustomerNotesError extends Error {
+class NativeCustomerNotesError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number) {
@@ -29,72 +34,22 @@ export class NativeCustomerNotesError extends Error {
 const fail = (code: string, status?: number): never => {
   throw new NativeCustomerNotesError(code, status);
 };
-const object = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-const text = (value: unknown, maximum = 4096): value is string =>
-  typeof value === 'string' && new TextEncoder().encode(value).length <= maximum;
-const integer = (value: unknown, minimum = 0): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
+const object = isObject;
+const text = isText;
+const integer = isInteger;
 const nullable = (value: unknown) => value === null || text(value);
-const strings = (value: unknown) =>
-  Array.isArray(value) && value.every((item) => text(item));
 
-function configuration(raw: string): Configuration {
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return fail('NATIVE_CUSTOMER_NOTES_CONFIGURATION_INVALID');
-  }
-  if (
-    !object(value) ||
-    !text(value.privateBaseUrl) ||
-    !integer(value.timeoutMs, 250) ||
-    value.timeoutMs > 30000 ||
-    !Array.isArray(value.holdings) ||
-    value.holdings.length < 1 ||
-    value.holdings.length > 64
-  )
-    return fail('NATIVE_CUSTOMER_NOTES_CONFIGURATION_INVALID');
-  const base = new URL(value.privateBaseUrl);
-  if (
-    base.protocol !== 'http:' ||
-    !['127.0.0.1', '[::1]'].includes(base.hostname) ||
-    !base.port ||
-    [3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080].includes(
-      Number(base.port),
-    ) ||
-    (Number(base.port) >= 3200 && Number(base.port) <= 3299) ||
-    value.privateBaseUrl !== base.origin
-  )
-    return fail('NATIVE_CUSTOMER_NOTES_CONFIGURATION_INVALID');
-  const holdings = new Map<string, { holdingId: string; holdingSlug: string }>();
-  for (const holding of value.holdings) {
-    if (
-      !object(holding) ||
-      !text(holding.origin) ||
-      !text(holding.holdingId) ||
-      !text(holding.holdingSlug, 128) ||
-      !/^[a-z0-9_-]+$/.test(holding.holdingSlug)
-    )
-      return fail('NATIVE_CUSTOMER_NOTES_CONFIGURATION_INVALID');
-    const origin = new URL(holding.origin);
-    if (
-      origin.protocol !== 'https:' ||
-      holding.origin !== origin.origin ||
-      holdings.has(origin.host)
-    )
-      return fail('NATIVE_CUSTOMER_NOTES_CONFIGURATION_INVALID');
-    holdings.set(origin.host, {
-      holdingId: holding.holdingId,
-      holdingSlug: holding.holdingSlug,
-    });
-  }
-  return {
-    privateBaseUrl: value.privateBaseUrl,
-    holdings: value.holdings as Configuration['holdings'],
-    timeoutMs: value.timeoutMs,
-  };
+const configuration = (raw: string): Configuration =>
+  nativeTransportConfiguration(raw, fail, 'NATIVE_CUSTOMER_NOTES_CONFIGURATION_INVALID');
+
+function targetOf(config: Configuration, incoming: Incoming, actor: WorkContext) {
+  const host = incomingHost(incoming);
+  const found = host
+    ? config.holdings.find((holding) => new URL(holding.origin).host === host)
+    : undefined;
+  if (!found || found.holdingSlug !== actor.holdingSlug || found.holdingId !== actor.holdingId)
+    return fail('NATIVE_CUSTOMER_NOTES_AUTHORITY_INVALID');
+  return found;
 }
 
 function context(actor: WorkContext) {
@@ -161,40 +116,14 @@ function directHttp(
   });
 }
 
-async function boundedJson(response: Response): Promise<unknown> {
-  if (
-    response.headers.get('content-type')?.split(';')[0]?.trim() !==
-      'application/json' ||
-    !response.body
-  ) {
-    void response.body?.cancel().catch(() => undefined);
-    return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID');
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > 256 * 1024) {
-      await reader.cancel();
-      return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_LIMIT');
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID');
-  }
-}
+const boundedJson = (response: Response): Promise<unknown> =>
+  boundedNativeJson(
+    response,
+    256 * 1024,
+    fail,
+    'NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID',
+    'NATIVE_CUSTOMER_NOTES_RESPONSE_LIMIT',
+  );
 
 function page(value: unknown): CustomerNotesView {
   if (!object(value)) return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID');
@@ -267,19 +196,8 @@ export function createNativeCustomerNotesClient(
     actor: WorkContext,
     input: { customerId?: string; orderId?: string },
   ): Promise<CustomerNotesView> => {
-    const forwarded = incoming.get('x-forwarded-host')?.split(',')[0]?.trim();
-    const host = forwarded && forwarded.length > 0 ? forwarded : incoming.get('host');
-    const target = host
-      ? config.holdings.find(
-          (holding) => new URL(holding.origin).host === host,
-        )
-      : undefined;
-    if (
-      !target ||
-      target.holdingSlug !== actor.holdingSlug ||
-      target.holdingId !== actor.holdingId ||
-      (input.customerId === undefined) === (input.orderId === undefined)
-    )
+    const target = targetOf(config, incoming, actor);
+    if ((input.customerId === undefined) === (input.orderId === undefined))
       return fail('NATIVE_CUSTOMER_NOTES_AUTHORITY_INVALID');
     const url = new URL(
       `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/customer-notes`,
@@ -329,15 +247,7 @@ export function createNativeCustomerNotesCommandClient(
     input: Record<string, unknown>,
     key: string,
   ): Promise<CustomerNoteCommandResult> => {
-    const forwarded = incoming.get('x-forwarded-host')?.split(',')[0]?.trim();
-    const host = forwarded && forwarded.length > 0 ? forwarded : incoming.get('host');
-    const target = host
-      ? config.holdings.find(
-          (holding) => new URL(holding.origin).host === host,
-        )
-      : undefined;
-    if (!target || target.holdingSlug !== actor.holdingSlug || target.holdingId !== actor.holdingId)
-      return fail('NATIVE_CUSTOMER_NOTES_AUTHORITY_INVALID');
+    const target = targetOf(config, incoming, actor);
     const ctx = context(actor);
     const url = new URL(
       `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/customer-notes`,
@@ -384,6 +294,3 @@ export function createNativeCustomerNotesCommandClient(
   };
 }
 
-export function nativeCustomerNotesConfiguration(raw: string) {
-  return configuration(raw);
-}

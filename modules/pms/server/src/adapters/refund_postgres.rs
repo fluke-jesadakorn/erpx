@@ -265,32 +265,6 @@ impl PmsRefundRepository for PgPmsRefundRepository<'_> {
         })
     }
 
-    fn entries<'a>(
-        &'a mut self,
-        property_id: &'a str,
-        guest_account_id: &'a str,
-    ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error> {
-        Box::pin(async move {
-            let rows = sqlx::query(
-                "SELECT id,kind,data_json,version,updated_at FROM pms_records \
-                 WHERE property_id=$1 AND kind='entry' \
-                   AND data_json::jsonb->>'guestAccountId'=$2 \
-                 ORDER BY updated_at,id LIMIT 501",
-            )
-            .bind(property_id)
-            .bind(guest_account_id)
-            .fetch_all(&mut *self.connection)
-            .await?;
-            if rows.len() > 500 {
-                return Err(Error::from(unavailable(
-                    "PMS_REFUND_READ_LIMIT",
-                    "The guest account has more entries than this command can read.",
-                )));
-            }
-            rows.iter().map(record_row).collect()
-        })
-    }
-
     fn property<'a>(
         &'a mut self,
         property_id: &'a str,
@@ -674,6 +648,27 @@ impl PmsRefundRepository for PgPmsRefundRepository<'_> {
         })
     }
 
+    fn unallocated_receipt_entry<'a>(
+        &'a mut self,
+        property_id: &'a str,
+        payment_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsRecord>, Self::Error> {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT id,kind,data_json,version,updated_at FROM pms_records \
+                 WHERE property_id=$1 AND kind='entry' \
+                   AND data_json::jsonb->>'sourceKey'='online-payment:'||$2 \
+                   AND data_json::jsonb->>'description'='payment.unallocated' \
+                 ORDER BY id LIMIT 1",
+            )
+            .bind(property_id)
+            .bind(payment_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.as_ref().map(record_row).transpose()
+        })
+    }
+
     fn mark_receipt_recovered<'a>(
         &'a mut self,
         payment_id: &'a str,
@@ -828,12 +823,22 @@ mod tests {
             .await
             .unwrap();
         }
-        for (id, updated_at) in [("entry-a", 9), ("entry-receipt", 4)] {
+        // `entry-0` shares the receipt tag but is the allocated original and
+        // sorts first by id: the sourceKey-only read (recovery) must return
+        // it, while the unallocated read must skip past it to `entry-a`.
+        for (id, updated_at, description) in [
+            ("entry-0", 1, "allocation"),
+            ("entry-a", 9, "payment.unallocated"),
+            ("entry-receipt", 4, "payment.unallocated"),
+        ] {
             sqlx::query(
                 "INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at) \
-                 VALUES($1,'prop-1','entry','{\"sourceKey\":\"online-payment:pay-1\",\"description\":\"payment.unallocated\"}',1,$2)",
+                 VALUES($1,'prop-1','entry',$2::jsonb,1,$3)",
             )
             .bind(id)
+            .bind(format!(
+                "{{\"sourceKey\":\"online-payment:pay-1\",\"description\":\"{description}\"}}"
+            ))
             .bind(updated_at)
             .execute(pool.raw())
             .await
@@ -899,7 +904,13 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(receipt.id, "entry-a");
+            assert_eq!(receipt.id, "entry-0");
+            let unallocated = repository
+                .unallocated_receipt_entry("prop-1", "pay-1")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(unallocated.id, "entry-a");
 
             // Retained TS `record(...)` throws for a missing reservation, so
             // the history append must fail instead of silently succeeding.

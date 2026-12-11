@@ -272,9 +272,11 @@ struct DirectoryConfiguration {
     profiles: std::path::PathBuf,
     provenance_keys: Vec<(String, [u8; 32])>,
 }
-/// Default-off native POS Stripe runtime. The exact H004/Ezze realm and test
-/// credentials are supplied only by the process environment; absence keeps the
-/// previous surface unchanged.
+/// Default-off native POS Stripe runtime. Each exact realm and its test
+/// credentials are supplied only by the process environment; absence of the
+/// enable flag keeps the previous surface unchanged. The unprefixed
+/// `ERPX_POS_STRIPE_*` set remains the H004/Ezze realm; the
+/// `ERPX_POS_STRIPE_H001_*` set mounts H001/Acme beside it.
 struct PosStripeRuntimeConfig {
     holding: HoldingId,
     company: CompanyId,
@@ -282,49 +284,108 @@ struct PosStripeRuntimeConfig {
     secret_key: String,
     webhook_secret: String,
 }
-fn pos_stripe_runtime_config() -> Result<Option<PosStripeRuntimeConfig>, &'static str> {
+struct PosStripeRealmSpec {
+    prefix: &'static str,
+    secret_key: &'static str,
+    webhook_secret: &'static str,
+    holding_id: &'static str,
+    company_id: &'static str,
+    holding_slug: &'static str,
+    company_slug: &'static str,
+    origin: &'static str,
+    account_country: &'static str,
+    settlement_currency: &'static str,
+}
+fn pos_stripe_runtime_configs() -> Result<Vec<PosStripeRuntimeConfig>, &'static str> {
     if std::env::var("ERPX_POS_STRIPE_RUNTIME_ENABLED").ok().as_deref() != Some("true") {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    let read = |name: &'static str| {
-        std::env::var(name)
+    const INVALID: &str = "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID";
+    let specs = [
+        PosStripeRealmSpec {
+            prefix: "ERPX_POS_STRIPE_",
+            secret_key: "POS_STRIPE_TEST_SECRET_KEY",
+            webhook_secret: "POS_STRIPE_TEST_WEBHOOK_SECRET",
+            holding_id: "h004",
+            company_id: "ezze-co",
+            holding_slug: "ezze",
+            company_slug: "ezze",
+            origin: "https://ezze-dev.jesadakorn.com",
+            account_country: "US",
+            settlement_currency: "USD",
+        },
+        PosStripeRealmSpec {
+            prefix: "ERPX_POS_STRIPE_H001_",
+            secret_key: "POS_STRIPE_H001_TEST_SECRET_KEY",
+            webhook_secret: "POS_STRIPE_H001_TEST_WEBHOOK_SECRET",
+            holding_id: "h001",
+            company_id: "acme-co",
+            holding_slug: "acme",
+            company_slug: "acme",
+            origin: "https://acme.jesadakorn.com",
+            account_country: "TH",
+            settlement_currency: "THB",
+        },
+    ];
+    let mut configs = Vec::new();
+    for spec in specs {
+        let read = |suffix: &str| {
+            std::env::var(format!("{}{suffix}", spec.prefix))
+                .ok()
+                .filter(|value| !value.is_empty())
+                .ok_or(INVALID)
+        };
+        // A realm mounts only when its holding is selected; a selected realm
+        // must then be complete and exact, as before.
+        if std::env::var(format!("{}HOLDING_ID", spec.prefix))
             .ok()
             .filter(|value| !value.is_empty())
-            .ok_or("PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")
-    };
-    let holding = HoldingId::new(&read("ERPX_POS_STRIPE_HOLDING_ID")?)
-        .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?;
-    let company = CompanyId::new(&read("ERPX_POS_STRIPE_COMPANY_ID")?)
-        .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?;
-    let realm = erpx_pos_server::public::stripe::StripeRealm {
-        holding_id: holding.as_str().to_owned(),
-        holding_slug: read("ERPX_POS_STRIPE_HOLDING_SLUG")?,
-        company_id: company.as_str().to_owned(),
-        company_slug: read("ERPX_POS_STRIPE_COMPANY_SLUG")?,
-        origin: read("ERPX_POS_STRIPE_ORIGIN")?,
-        account_country: read("ERPX_POS_STRIPE_ACCOUNT_COUNTRY")?,
-        settlement_currency: read("ERPX_POS_STRIPE_SETTLEMENT_CURRENCY")?,
-    };
-    if holding.as_str() != "h004"
-        || company.as_str() != "ezze-co"
-        || realm.holding_slug != "ezze"
-        || realm.company_slug != "ezze"
-        || realm.origin != "https://ezze-dev.jesadakorn.com"
-        || realm.account_country != "US"
-        || realm.settlement_currency != "USD"
-    {
-        return Err("PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID");
+            .is_none()
+        {
+            continue;
+        }
+        let holding = HoldingId::new(&read("HOLDING_ID")?).map_err(|_| INVALID)?;
+        let company = CompanyId::new(&read("COMPANY_ID")?).map_err(|_| INVALID)?;
+        let realm = erpx_pos_server::public::stripe::StripeRealm {
+            holding_id: holding.as_str().to_owned(),
+            holding_slug: read("HOLDING_SLUG")?,
+            company_id: company.as_str().to_owned(),
+            company_slug: read("COMPANY_SLUG")?,
+            origin: read("ORIGIN")?,
+            account_country: read("ACCOUNT_COUNTRY")?,
+            settlement_currency: read("SETTLEMENT_CURRENCY")?,
+        };
+        if holding.as_str() != spec.holding_id
+            || company.as_str() != spec.company_id
+            || realm.holding_slug != spec.holding_slug
+            || realm.company_slug != spec.company_slug
+            || realm.origin != spec.origin
+            || realm.account_country != spec.account_country
+            || realm.settlement_currency != spec.settlement_currency
+        {
+            return Err(INVALID);
+        }
+        realm.validate().map_err(|_| INVALID)?;
+        let secret_key = std::env::var(spec.secret_key)
+            .ok()
+            .filter(|value| !value.is_empty())
+            .ok_or(INVALID)?;
+        let webhook_secret = std::env::var(spec.webhook_secret)
+            .ok()
+            .filter(|value| !value.is_empty())
+            .ok_or(INVALID)?;
+        configs.push(PosStripeRuntimeConfig {
+            holding,
+            company,
+            realm,
+            secret_key,
+            webhook_secret,
+        });
     }
-    realm
-        .validate()
-        .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?;
-    Ok(Some(PosStripeRuntimeConfig {
-        holding,
-        company,
-        realm,
-        secret_key: read("POS_STRIPE_TEST_SECRET_KEY")?,
-        webhook_secret: read("POS_STRIPE_TEST_WEBHOOK_SECRET")?,
-    }))
+    if configs.is_empty() {
+        return Err(INVALID);
+    }
+    Ok(configs)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4307,7 +4368,7 @@ async fn assemble_checked(
             String,
             erpx_platform_runtime_server::public::postgres::DatabasePool,
         > = std::collections::BTreeMap::new();
-        let pos_stripe = pos_stripe_runtime_config()?;
+        let pos_stripes = pos_stripe_runtime_configs()?;
         let mut pos_targets = Vec::new();
         let mut pos_command_targets = Vec::new();
         let mut pos_workspace_targets = Vec::new();
@@ -4321,6 +4382,8 @@ async fn assemble_checked(
         let mut commerce_receipt_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut customer_360_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut customer_portal_targets = Vec::new();
         let mut customer_directory_targets = Vec::new();
         let mut customer_metric_targets = Vec::new();
         let mut customer_notes_targets = Vec::new();
@@ -4672,7 +4735,7 @@ async fn assemble_checked(
                     holding.registration.holding_id.clone(),
                     company.clone(),
                 );
-                let stripe_target = pos_stripe.as_ref().filter(|stripe| {
+                let stripe_target = pos_stripes.iter().find(|stripe| {
                     stripe.holding == holding.registration.holding_id && stripe.company == *company
                 });
                 if let Some(stripe) = stripe_target {
@@ -6376,6 +6439,38 @@ async fn assemble_checked(
                         backend: customer_360_backend.clone(),
                     },
                 );
+                #[cfg(feature = "existing-business")]
+                {
+                    let customer_portal_backend = Arc::new(crate::customer_portal::CustomerPortalBackend::new(
+                        pools[0].clone(),
+                        pools[i + 1].clone(),
+                        config.policy.clone(),
+                        Arc::new(SharedClock(clock.clone())),
+                        holding.registration.holding_id.clone(),
+                        holding.registration.slug.clone(),
+                    ));
+                    customer_portal_targets.push(
+                        erpx_customer_360_server::public::customer_portal_http::CustomerPortalHttpTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            backend: customer_portal_backend.clone(),
+                        },
+                    );
+                    if let Some(portal) = config.policy.products.iter().find(|product| {
+                        product.holding_id == holding.registration.holding_id
+                            && product.audience == "portal"
+                    }) {
+                        customer_portal_targets.push(
+                            erpx_customer_360_server::public::customer_portal_http::CustomerPortalHttpTarget {
+                                host: portal.host.clone(),
+                                holding_slug: holding.registration.slug.clone(),
+                                origin: portal.origin.clone(),
+                                backend: customer_portal_backend,
+                            },
+                        );
+                    }
+                }
                 customer_timeline_activity_targets.push(
                     erpx_customer_360_server::public::customer_timeline_activity_http::CustomerTimelineActivityHttpTarget {
                         host: holding.host.clone(),
@@ -8350,6 +8445,15 @@ async fn assemble_checked(
                     customer_360_targets,
                 )
                 .map_err(|_| "PRIVATE_API_CUSTOMER_360_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !customer_portal_targets.is_empty() {
+            router = router.merge(
+                erpx_customer_360_server::public::customer_portal_http::customer_portal_http_router(
+                    customer_portal_targets,
+                )
+                .map_err(|_| "PRIVATE_API_CUSTOMER_PORTAL_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -15417,18 +15521,16 @@ pub async fn run_development_api_file(
 
 /// Default-off native POS Stripe worker. It is a separate bounded ticker; the
 /// API process only mounts the HMAC webhook and realm-aware POS commands.
+/// One service runs per configured realm (H004 and, when configured, H001).
 pub async fn run_pos_stripe_worker_file(
     path: &Path,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), &'static str> {
     let config = DevelopmentApiConfiguration::from_file(path)?;
-    let stripe = pos_stripe_runtime_config()?
-        .ok_or("PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?;
-    let index = config
-        .holdings
-        .iter()
-        .position(|holding| holding.registration.holding_id == stripe.holding)
-        .ok_or("PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?;
+    let stripes = pos_stripe_runtime_configs()?;
+    if stripes.is_empty() {
+        return Err("PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID");
+    }
     let limits = PoolLimits {
         max_connections: 3,
         acquire_timeout: Duration::from_secs(5),
@@ -15438,40 +15540,50 @@ pub async fn run_pos_stripe_worker_file(
         .connect(limits)
         .await
         .map_err(|_| "PRIVATE_API_DATABASE_UNAVAILABLE")?;
-    let pool = config.holdings[index]
-        .database
-        .connect(limits)
-        .await
-        .map_err(|_| "PRIVATE_API_DATABASE_UNAVAILABLE")?;
     let clock = Arc::new(SystemAccountClock);
-    let queued = Arc::new(
-        erpx_identity_access_server::public::effective_authority::PgQueuedWorkAuthorizer::new(
-            control,
-            pool.clone(),
-            stripe.holding.clone(),
+    let mut services = Vec::new();
+    for stripe in stripes {
+        let index = config
+            .holdings
+            .iter()
+            .position(|holding| holding.registration.holding_id == stripe.holding)
+            .ok_or("PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?;
+        let pool = config.holdings[index]
+            .database
+            .connect(limits)
+            .await
+            .map_err(|_| "PRIVATE_API_DATABASE_UNAVAILABLE")?;
+        let queued = Arc::new(
+            erpx_identity_access_server::public::effective_authority::PgQueuedWorkAuthorizer::new(
+                control.clone(),
+                pool.clone(),
+                stripe.holding.clone(),
+                clock.clone(),
+                config.holdings_registry.clone(),
+            ),
+        );
+        let provider = Arc::new(
+            erpx_pos_server::public::stripe_provider::StripeApiClient::test(stripe.secret_key)
+                .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?,
+        );
+        services.push(crate::pos_stripe::PosStripeService::new(
+            stripe.holding,
+            stripe.company,
+            pool,
+            queued,
+            provider,
             clock.clone(),
-            config.holdings_registry.clone(),
-        ),
-    );
-    let provider = Arc::new(
-        erpx_pos_server::public::stripe_provider::StripeApiClient::test(stripe.secret_key.clone())
-            .map_err(|_| "PRIVATE_API_POS_STRIPE_CONFIGURATION_INVALID")?,
-    );
-    let service = crate::pos_stripe::PosStripeService::new(
-        stripe.holding,
-        stripe.company,
-        pool,
-        queued,
-        provider,
-        clock,
-    );
+        ));
+    }
     let mut shutdown = Box::pin(shutdown);
     loop {
         tokio::select! {
             _ = &mut shutdown => return Ok(()),
             _ = tokio::time::sleep(Duration::from_secs(2)) => {
-                if service.run_once(8).await.is_err() {
-                    eprintln!("pos Stripe worker cycle failed; retrying");
+                for service in &services {
+                    if service.run_once(8).await.is_err() {
+                        eprintln!("pos Stripe worker cycle failed; retrying");
+                    }
                 }
             }
         }

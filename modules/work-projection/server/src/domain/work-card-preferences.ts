@@ -13,4 +13,3 @@ export const workCardPreferenceSchema = z
     expectedVersion: z.number().int().nonnegative(),
   })
   .strict();
-export type WorkCardPreferenceInput=z.infer<typeof workCardPreferenceSchema>;

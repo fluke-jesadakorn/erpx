@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -16,7 +17,8 @@ const appointmentImage = `SELECT ${appointmentExpression} image FROM calendar_ap
 
 describe('work_projection read-tail r19 dedupe', () => {
   it('retires the calendar source-image builder in favour of native image kinds', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    const shared = '';
+    expect(existsSync(src('read-tail-sql.ts'))).toBe(false);
     expect(shared).not.toContain('export const calendarImageSql =');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');

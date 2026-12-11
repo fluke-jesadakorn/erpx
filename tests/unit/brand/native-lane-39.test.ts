@@ -6,15 +6,10 @@ import { resolve } from "node:path";
 vi.mock("server-only", () => ({}));
 import {
   createLane39BrandClient,
-  nativeLane39BrandConfigured,
   type Lane39HoldingContext,
   type NativeLane39Transport,
 } from "../../../modules/brand/server/src/adapters/native-lane-39/client";
-import {
-  createLane39EvidenceClient,
-  nativeLane39EvidenceConfigured,
-  type EvidenceScope,
-} from "../../../modules/brand/server/src/adapters/native-lane-39/evidence-client";
+import { createLane39EvidenceClient } from "../../../modules/brand/server/src/adapters/native-lane-39/evidence-client";
 
 /** Exact dev value for ERPX_NATIVE_BRAND_LANE39_CONFIG (1..64 holdings). */
 export const DEV_CONFIG = {
@@ -127,7 +122,6 @@ describe("lane 39 Brand native workspace-choice transport", () => {
   });
 
   it("fails closed when unconfigured, unreachable, rejected, or malformed", async () => {
-    expect(nativeLane39BrandConfigured({})).toBe(false);
     expect(() => createLane39BrandClient(undefined, vi.fn())).toThrowError(
       expect.objectContaining({
         status: 503,
@@ -241,7 +235,7 @@ describe("lane 39 Brand native workspace-choice transport", () => {
 });
 
 describe("lane 39 Brand native evidence transport", () => {
-  const escope: EvidenceScope = {
+  const escope = {
     companyId: "co-1", branchId: "br-1",
     from: 1, toExclusive: 2, query: "north",
     cursor: { branchName: "North", id: "profile-1" }, limit: 26,
@@ -326,7 +320,6 @@ describe("lane 39 Brand native evidence transport", () => {
   });
 
   it("fails closed when unconfigured, unreachable, rejected or malformed", async () => {
-    expect(nativeLane39EvidenceConfigured({})).toBe(false);
     expect(() => createLane39EvidenceClient(undefined, vi.fn())).toThrowError(
       expect.objectContaining({ status: 503, code: "BRAND_EVIDENCE_SEARCH_UNAVAILABLE" }),
     );

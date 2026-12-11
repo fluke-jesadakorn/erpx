@@ -34,6 +34,7 @@ export const MARKETING_RD_CANDIDATE_POINT = 'marketing-candidate-point';
 export const MARKETING_RD_ATTACHMENT_SOURCE_ASSET = 'marketing-attachment-source-asset';
 export const MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN = 'marketing-attachment-source-campaign';
 export const MARKETING_RD_SOURCE_EXISTS = 'marketing-source-exists';
+export const MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS = 'marketing-public-submission-receipt-witness';
 export const MARKETING_RD_FORM_IMAGE_FORM = 'public-form-image-form';
 export const MARKETING_RD_FORM_IMAGE_CONTENT = 'public-form-image-content';
 export const MARKETING_RD_FORM_IMAGE_RECEIPT = 'public-form-image-receipt';
@@ -177,6 +178,7 @@ const KINDS = new Set<string>([
   MARKETING_RD_ATTACHMENT_SOURCE_ASSET,
   MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN,
   MARKETING_RD_SOURCE_EXISTS,
+  MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,
   MARKETING_RD_FORM_IMAGE_FORM,
   MARKETING_RD_FORM_IMAGE_CONTENT,
   MARKETING_RD_FORM_IMAGE_RECEIPT,

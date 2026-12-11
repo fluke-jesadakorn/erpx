@@ -322,3 +322,25 @@ fn branding_inputs_preserve_profile_storefront_and_media_bounds() {
         assert!(BrandMediaInput::parse(&invalid).is_err(), "{invalid}");
     }
 }
+
+#[test]
+fn brand_image_dimensions_preserve_logo_bounds() {
+    use erpx_brand_server::public::branding::validate_brand_image_dimensions;
+    for (width, height) in [(Some(32), Some(32)), (Some(64), Some(64)), (Some(4096), Some(4096))] {
+        validate_brand_image_dimensions(width, height).unwrap();
+    }
+    for (width, height) in [
+        (None, Some(64)),
+        (Some(64), None),
+        (Some(0), Some(64)),
+        (Some(31), Some(32)),
+        (Some(32), Some(31)),
+    ] {
+        let error = validate_brand_image_dimensions(width, height).unwrap_err();
+        assert_eq!(error.code, "LOGO_DIMENSIONS");
+        assert_eq!(error.message, "Logo dimensions must be at least 32 by 32 pixels.");
+    }
+    let error = validate_brand_image_dimensions(Some(4097), Some(4097)).unwrap_err();
+    assert_eq!(error.code, "LOGO_PIXELS");
+    assert_eq!(error.message, "Logo dimensions must not exceed 16 megapixels.");
+}

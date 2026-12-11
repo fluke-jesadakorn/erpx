@@ -11,7 +11,7 @@ use crate::application::production_profiles::{
 use crate::domain::production_profiles::validate_company;
 use crate::adapters::production_profiles_postgres::PgProductionProfilesRead;
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Response, Router, State,
     StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;

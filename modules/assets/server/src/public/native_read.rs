@@ -39,6 +39,12 @@ pub const RD_RECORD_WORK_SOURCE: &str = "maintenance-work-record-source-read";
 pub const RD_RECORD_PLAN_SOURCE: &str = "maintenance-plan-record-source-read";
 pub const RD_OWNER_SOURCE: &str = "asset-owner-source";
 pub const RD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source";
+/// Maintenance Work/Plan purchase-source owner images retired from the
+/// `maintenancePurchaseSourceQuery` TypeScript composition (r18).
+pub const RD_WORK_OWNER_SOURCE: &str = "maintenance-work-owner-source";
+pub const RD_WORK_OWNER_FILE_SOURCE: &str = "maintenance-work-owner-file-source";
+pub const RD_PLAN_OWNER_SOURCE: &str = "maintenance-plan-owner-source";
+pub const RD_PLAN_OWNER_FILE_SOURCE: &str = "maintenance-plan-owner-file-source";
 
 // Executive metric breakdown reads (misc12 census: mode x collapsed label;
 // active-assets and asset-condition-location share the in-service branch).
@@ -72,6 +78,10 @@ pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: &str = "asset-attachment-act
 pub const GD_FILE_AUTHORITY: &str = "asset-file-authority-guard";
 pub const GD_OWNER_SOURCE: &str = "asset-owner-source-guard";
 pub const GD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source-guard";
+pub const GD_WORK_OWNER_SOURCE: &str = "maintenance-work-owner-source-guard";
+pub const GD_WORK_OWNER_FILE_SOURCE: &str = "maintenance-work-owner-file-source-guard";
+pub const GD_PLAN_OWNER_SOURCE: &str = "maintenance-plan-owner-source-guard";
+pub const GD_PLAN_OWNER_FILE_SOURCE: &str = "maintenance-plan-owner-file-source-guard";
 
 /// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
 pub const LK_ASSIGNMENT: &str = "asset-lock-assignment";
@@ -405,6 +415,65 @@ const PLAN_OWNER_SOURCE: &str = owner_source!("to_jsonb(r)");
 const PLAN_OWNER_FILE_SOURCE: &str = owner_source!("to_jsonb(r)-'version'-'updated_at'");
 const PLAN_OWNER_SOURCE_GUARD: &str = concat!("(", owner_source!("to_jsonb(r)"), ")=?");
 const PLAN_OWNER_FILE_SOURCE_GUARD: &str = concat!("(", owner_source!("to_jsonb(r)-'version'-'updated_at'"), ")=?");
+/// Byte-exact `ownerEligible` EXISTS witness composed by the retired
+/// Maintenance `iamScopeGuardSql` for the Work/Plan purchase source.
+macro_rules! maintenance_owner_eligible {
+    () => {
+        concat!(
+            "EXISTS(SELECT 1 FROM assignments assignment JOIN hr_people person ON person.user_id=assignment.user_id AND person.company_id=assignment.company_id JOIN hr_engagements engagement ON engagement.person_id=person.id AND engagement.company_id=person.company_id WHERE assignment.company_id=r.company_id AND assignment.user_id=r.owner_id AND iam_assignment_active(assignment.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(assignment.user_id,assignment.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(assignment.role,assignment.company_id,'records.write') AND (assignment.scope_kind='holding' OR assignment.scope_kind='branch' AND assignment.scope_node_id=r.branch_id OR assignment.scope_kind='department' AND assignment.scope_node_id=r.department_id) AND person.status='active' AND person.merged_into_id IS NULL AND engagement.status='active' AND engagement.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (engagement.end_date IS NULL OR engagement.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))"
+        )
+    };
+}
+macro_rules! maintenance_owner_source {
+    ($table:literal, $record:literal) => {
+        concat!(
+            "SELECT jsonb_build_object('record',",
+            $record,
+            ",'asset',to_jsonb(a),'ownerEligible',",
+            maintenance_owner_eligible!(),
+            ")::text image FROM ",
+            $table,
+            " r JOIN operational_assets a ON a.id=r.asset_id AND a.company_id=r.company_id AND a.branch_id=r.branch_id AND a.department_id IS NOT DISTINCT FROM r.department_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)"
+        )
+    };
+}
+const PLAN_WORK_OWNER_SOURCE: &str = maintenance_owner_source!("maintenance_work_orders", "to_jsonb(r)");
+const PLAN_WORK_OWNER_FILE_SOURCE: &str =
+    maintenance_owner_source!("maintenance_work_orders", "to_jsonb(r)-'version'-'updated_at'");
+const PLAN_PLAN_OWNER_SOURCE: &str = maintenance_owner_source!("maintenance_preventive_plans", "to_jsonb(r)");
+const PLAN_PLAN_OWNER_FILE_SOURCE: &str =
+    maintenance_owner_source!("maintenance_preventive_plans", "to_jsonb(r)-'version'-'updated_at'");
+const PLAN_WORK_OWNER_SOURCE_GUARD: &str =
+    concat!("(", maintenance_owner_source!("maintenance_work_orders", "to_jsonb(r)"), ")=?");
+const PLAN_WORK_OWNER_FILE_SOURCE_GUARD: &str = concat!(
+    "(",
+    maintenance_owner_source!("maintenance_work_orders", "to_jsonb(r)-'version'-'updated_at'"),
+    ")=?"
+);
+const PLAN_PLAN_OWNER_SOURCE_GUARD: &str =
+    concat!("(", maintenance_owner_source!("maintenance_preventive_plans", "to_jsonb(r)"), ")=?");
+const PLAN_PLAN_OWNER_FILE_SOURCE_GUARD: &str = concat!(
+    "(",
+    maintenance_owner_source!("maintenance_preventive_plans", "to_jsonb(r)-'version'-'updated_at'"),
+    ")=?"
+);
+const MAINTENANCE_OWNER_BINDS: &[BindField] = &[
+    BindField::TargetId,
+    BindField::CompanyId,
+    BindField::BranchId,
+    BindField::BranchId,
+    BindField::DepartmentId,
+    BindField::DepartmentId,
+];
+const MAINTENANCE_OWNER_GUARD_BINDS: &[BindField] = &[
+    BindField::TargetId,
+    BindField::CompanyId,
+    BindField::BranchId,
+    BindField::BranchId,
+    BindField::DepartmentId,
+    BindField::DepartmentId,
+    BindField::Witness,
+];
 const PLAN_FILE_AUTHORITY_GUARD: &str = concat!(
     "(SELECT ",
     assignment_read!("asset_file_scope", "records.write"),
@@ -757,6 +826,42 @@ pub const PLAN_OWNER_FILE_SOURCE_READ: ReadPlan = ReadPlan {
     cross_owner: &[],
     authority: ATTACHMENT_LOCKS,
 };
+pub const PLAN_WORK_OWNER_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_OWNER_SOURCE,
+    caller: "assets.maintenance-work-owner-source",
+    sql: PLAN_WORK_OWNER_SOURCE,
+    binds: MAINTENANCE_OWNER_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_WORK_OWNER_FILE_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_WORK_OWNER_FILE_SOURCE,
+    caller: "assets.maintenance-work-owner-file-source",
+    sql: PLAN_WORK_OWNER_FILE_SOURCE,
+    binds: MAINTENANCE_OWNER_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PLAN_OWNER_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_PLAN_OWNER_SOURCE,
+    caller: "assets.maintenance-plan-owner-source",
+    sql: PLAN_PLAN_OWNER_SOURCE,
+    binds: MAINTENANCE_OWNER_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PLAN_OWNER_FILE_SOURCE_READ: ReadPlan = ReadPlan {
+    kind: RD_PLAN_OWNER_FILE_SOURCE,
+    caller: "assets.maintenance-plan-owner-file-source",
+    sql: PLAN_PLAN_OWNER_FILE_SOURCE,
+    binds: MAINTENANCE_OWNER_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
 
 pub const PLAN_FILE_AUTHORITY_GUARD_READ: ReadPlan = ReadPlan {
     kind: GD_FILE_AUTHORITY,
@@ -807,6 +912,42 @@ pub const PLAN_OWNER_FILE_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
     scope: NO_SCOPE,
     cross_owner: &[],
     authority: ATTACHMENT_LOCKS,
+};
+pub const PLAN_WORK_OWNER_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_WORK_OWNER_SOURCE,
+    caller: "assets.maintenance-work-owner-source-guard",
+    sql: PLAN_WORK_OWNER_SOURCE_GUARD,
+    binds: MAINTENANCE_OWNER_GUARD_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_WORK_OWNER_FILE_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_WORK_OWNER_FILE_SOURCE,
+    caller: "assets.maintenance-work-owner-file-source-guard",
+    sql: PLAN_WORK_OWNER_FILE_SOURCE_GUARD,
+    binds: MAINTENANCE_OWNER_GUARD_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PLAN_OWNER_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_PLAN_OWNER_SOURCE,
+    caller: "assets.maintenance-plan-owner-source-guard",
+    sql: PLAN_PLAN_OWNER_SOURCE_GUARD,
+    binds: MAINTENANCE_OWNER_GUARD_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_PLAN_OWNER_FILE_SOURCE_GUARD_READ: ReadPlan = ReadPlan {
+    kind: GD_PLAN_OWNER_FILE_SOURCE,
+    caller: "assets.maintenance-plan-owner-file-source-guard",
+    sql: PLAN_PLAN_OWNER_FILE_SOURCE_GUARD,
+    binds: MAINTENANCE_OWNER_GUARD_BINDS,
+    scope: NO_SCOPE,
+    cross_owner: &[maintenance_owner_eligible!()],
+    authority: EMPTY_AUTHORITY,
 };
 
 pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT_READ: ReadPlan = ReadPlan {
@@ -1023,6 +1164,10 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_RECORD_PLAN_SOURCE_READ,
     PLAN_OWNER_SOURCE_READ,
     PLAN_OWNER_FILE_SOURCE_READ,
+    PLAN_WORK_OWNER_SOURCE_READ,
+    PLAN_WORK_OWNER_FILE_SOURCE_READ,
+    PLAN_PLAN_OWNER_SOURCE_READ,
+    PLAN_PLAN_OWNER_FILE_SOURCE_READ,
     PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT_READ,
     PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH_READ,
     PLAN_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT_READ,
@@ -1044,6 +1189,10 @@ pub const GUARDS: &[ReadPlan] = &[
     PLAN_FILE_AUTHORITY_GUARD_READ,
     PLAN_OWNER_SOURCE_GUARD_READ,
     PLAN_OWNER_FILE_SOURCE_GUARD_READ,
+    PLAN_WORK_OWNER_SOURCE_GUARD_READ,
+    PLAN_WORK_OWNER_FILE_SOURCE_GUARD_READ,
+    PLAN_PLAN_OWNER_SOURCE_GUARD_READ,
+    PLAN_PLAN_OWNER_FILE_SOURCE_GUARD_READ,
 ];
 pub const LOCKS: &[ReadPlan] = &[
     PLAN_ASSIGNMENT_LOCK,
@@ -1098,15 +1247,15 @@ mod tests {
 
     #[test]
     fn closed_registry_has_unique_read_guard_and_lock_kinds() {
-        assert_eq!(PLANS.len(), 38);
-        assert_eq!(kinds().count(), 38);
-        assert_eq!(GUARDS.len(), 3);
+        assert_eq!(PLANS.len(), 42);
+        assert_eq!(kinds().count(), 42);
+        assert_eq!(GUARDS.len(), 7);
         assert_eq!(LOCKS.len(), 5);
         let all = kinds()
             .chain(guard_kinds())
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 46, "kinds must be unique");
+        assert_eq!(all.len(), 54, "kinds must be unique");
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
@@ -1229,6 +1378,37 @@ mod tests {
         assert_eq!(plan(RD_RECORD_ASSET_SOURCE).unwrap().kind, RD_RECORD_ASSET_SOURCE);
         assert_eq!(plan(RD_RECORD_WORK_SOURCE).unwrap().kind, RD_RECORD_WORK_SOURCE);
         assert_eq!(plan(RD_RECORD_PLAN_SOURCE).unwrap().kind, RD_RECORD_PLAN_SOURCE);
+    }
+
+    #[test]
+    fn maintenance_owner_source_plans_are_byte_exact() {
+        let eligible = "EXISTS(SELECT 1 FROM assignments assignment JOIN hr_people person ON person.user_id=assignment.user_id AND person.company_id=assignment.company_id JOIN hr_engagements engagement ON engagement.person_id=person.id AND engagement.company_id=person.company_id WHERE assignment.company_id=r.company_id AND assignment.user_id=r.owner_id AND iam_assignment_active(assignment.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(assignment.user_id,assignment.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(assignment.role,assignment.company_id,'records.write') AND (assignment.scope_kind='holding' OR assignment.scope_kind='branch' AND assignment.scope_node_id=r.branch_id OR assignment.scope_kind='department' AND assignment.scope_node_id=r.department_id) AND person.status='active' AND person.merged_into_id IS NULL AND engagement.status='active' AND engagement.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (engagement.end_date IS NULL OR engagement.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))";
+        for (entry, table, record) in [
+            (PLAN_WORK_OWNER_SOURCE_READ, "maintenance_work_orders", "to_jsonb(r)"),
+            (PLAN_WORK_OWNER_FILE_SOURCE_READ, "maintenance_work_orders", "to_jsonb(r)-'version'-'updated_at'"),
+            (PLAN_PLAN_OWNER_SOURCE_READ, "maintenance_preventive_plans", "to_jsonb(r)"),
+            (PLAN_PLAN_OWNER_FILE_SOURCE_READ, "maintenance_preventive_plans", "to_jsonb(r)-'version'-'updated_at'"),
+        ] {
+            let expected = format!(
+                "SELECT jsonb_build_object('record',{record},'asset',to_jsonb(a),'ownerEligible',{eligible})::text image FROM {table} r JOIN operational_assets a ON a.id=r.asset_id AND a.company_id=r.company_id AND a.branch_id=r.branch_id AND a.department_id IS NOT DISTINCT FROM r.department_id WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)"
+            );
+            assert_eq!(entry.sql, expected, "{}", entry.kind);
+            assert_eq!(entry.binds, MAINTENANCE_OWNER_BINDS, "{}", entry.kind);
+            assert_eq!(entry.sql.matches('?').count(), 6, "{}", entry.kind);
+            assert!(is_owner_read(entry.kind), "{}", entry.kind);
+        }
+        for entry in [
+            PLAN_WORK_OWNER_SOURCE_GUARD_READ,
+            PLAN_WORK_OWNER_FILE_SOURCE_GUARD_READ,
+            PLAN_PLAN_OWNER_SOURCE_GUARD_READ,
+            PLAN_PLAN_OWNER_FILE_SOURCE_GUARD_READ,
+        ] {
+            assert!(entry.sql.starts_with('(') && entry.sql.ends_with(")=?"), "{}", entry.kind);
+            assert_eq!(entry.sql.matches('?').count(), 7, "{}", entry.kind);
+            assert_eq!(entry.binds, MAINTENANCE_OWNER_GUARD_BINDS, "{}", entry.kind);
+            assert!(is_owner_guard(entry.kind), "{}", entry.kind);
+        }
+        assert_eq!(maintenance_owner_eligible!(), eligible);
     }
 
     #[test]

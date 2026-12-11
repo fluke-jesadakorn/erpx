@@ -9,13 +9,9 @@ import {
   type NativeCustomerTimelinePageContext,
 } from '../../../modules/sales/ui/src/public/native-customer-timeline';
 import {
-  RD_TIMELINE_DIRECTORY_1,
-  RD_TIMELINE_DIRECTORY_16,
-  RD_TIMELINE_ORDER_EVENT,
-  RD_TIMELINE_VISIBLE_CUSTOMER_9,
-  RD_TIMELINE_VISIBLE_CUSTOMER_16,
-  RD_TIMELINE_EVENTS_1,
-  RD_TIMELINE_EVENTS_32,
+  RD_TIMELINE_DIRECTORY,
+  RD_TIMELINE_VISIBLE_CUSTOMER,
+  RD_TIMELINE_EVENTS,
   nativeC360ReadStatement,
 } from '../../../modules/customer-360/server/src/adapters/native-customer-360-read';
 
@@ -290,12 +286,10 @@ describe('native Customer 360 timeline transport',()=>{
   expect(nativeCustomerTimelineFailure(new Error('other'))).toBeUndefined();
  });
 
- it('shares one canonical customer-visibility predicate across the directory and visible-customer reads',async()=>{
-  const {customerVisiblePredicate}=await import('../../../modules/customer-360/server/src/adapters/customer-read-sources');
-  const expected="(EXISTS(SELECT 1 FROM scoped_orders o WHERE o.party_id=p.id) OR EXISTS(SELECT 1 FROM scoped_leads l WHERE l.customer_id=p.id) OR EXISTS(SELECT 1 FROM scoped_service g WHERE g.customer_id=p.id) OR EXISTS(SELECT 1 FROM scoped_invoices i WHERE i.party_id=p.id) OR EXISTS(SELECT 1 FROM scoped_legal lg WHERE lg.order_id IN (SELECT id FROM scoped_orders so WHERE so.party_id=p.id)))";
-  expect(customerVisiblePredicate(true,true,true)).toBe(expected);
-  expect(customerVisiblePredicate(false,false,false)).toBe("(EXISTS(SELECT 1 FROM scoped_orders o WHERE o.party_id=p.id) OR EXISTS(SELECT 1 FROM scoped_leads l WHERE l.customer_id=p.id) OR FALSE OR FALSE OR FALSE)");
-  expect(customerVisiblePredicate(true,true,true).match(/SELECT /g)).toHaveLength(6);
+ it('retires the TS customer-visibility predicate; directory and visible-customer reads dispatch to native kinds',async()=>{
+  const reads=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts',import.meta.url),'utf8');
+  expect(reads).not.toContain('customerVisiblePredicate(');
+  expect(reads).not.toContain('const scopedRow =');
   const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
   expect(source.match(/customerVisiblePredicate\(serviceVisible, financeVisible, legalVisible\)/g) ?? []).toHaveLength(0); // r20: directory/visible-customer dispatch to native kinds
   // r10: the customer-party projection now composes through the shared scopedProjection helper.
@@ -303,16 +297,16 @@ describe('native Customer 360 timeline transport',()=>{
   expect(source.match(/scopedProjection\('p\.id,p\.name,p\.code'/g) ?? []).toHaveLength(0); // r20
  });
 
- it('shares one parameterized projection across the non-alias timeline event family',async()=>{
+ it('timeline events dispatch to native RD_TIMELINE_EVENTS kinds with no TS SQL helpers',async()=>{
   const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
   const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
   const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
-  // r6 eventSelect and r5 scopedRow stay authoritative and untouched.
-  expect(timeline.match(/const eventSelect=\(/g)).toHaveLength(1);
-  expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
-  // The five remaining event rows share one helper; no literal SELECT remains for them.
-  expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
-  expect(timeline.match(/\$\{eventRow\(/g)).toHaveLength(5);
+  // r6/r7 TS event helpers and the r5 scopedRow helper are retired; Rust owns the statement text.
+  expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0);
+  expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
+  expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0);
+  expect(timeline).toContain('RD_TIMELINE_EVENTS[');
+  expect(timeline).toContain('async function timelineEventValues(');
   for(const prefix of ['fulfillment:','return:','contact:','invoice:','crm-activity:'])
    expect(timeline).not.toContain(`SELECT '${prefix}'`);
  });
@@ -334,18 +328,18 @@ describe('native Customer 360 timeline transport',()=>{
   // Locks and the r5/r6/r7 helpers stay native plans.
   expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
   expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
-  expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
+  expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
   const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
-  expect(timeline.match(/const eventSelect=\(/g)).toHaveLength(1);
-  expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
+  expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
+  expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
  });
 
  it('shares one parameterized company/scope projection across the scoped CTE family (r9)',async()=>{
  const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
  const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
  expect(timeline).not.toContain('const scopedProjection = ('); // r13 single head now in customer-read-sources
- expect(timeline).toContain('scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
- expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(1); // timeline customers read; five scope CTE reads in customer-read-sources timelineScope
+ expect(timeline).toContain('timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
+ expect(timeline.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
  for(const literal of [
   'WITH scoped_orders AS (SELECT id,company_id,party_id',
   'scoped_leads AS (SELECT l.id,l.title',
@@ -356,11 +350,11 @@ describe('native Customer 360 timeline transport',()=>{
  ]) expect(timeline).not.toContain(literal);
  // r5-r8 helpers, the visibility predicate and the package-obligation lock stay authoritative.
  const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
- expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
- expect(scoped.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // timelineScope five CTE reads + scopedRow
+ expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
+ expect(scoped.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
  expect(scoped).not.toContain('companyScopeSource');
- expect(timeline.match(/const eventSelect=\(/g)).toHaveLength(1);
- expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
+ expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
+ expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
  expect(timeline).not.toContain('SELECT p.id,p.name,p.code'); // r10 customer-party projection now composes through scopedProjection
  const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
  expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
@@ -384,16 +378,16 @@ describe('native Customer 360 timeline transport',()=>{
    expect(visible).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i);
    // One definition; six composed sites (five visible() CTE reads + timeline customers read); the pre-r5 helper is gone. r20: the two r10 directory/visible-customer reads are native kinds.
    expect(timeline).not.toContain('const scopedProjection = ('); // r13: head moved to customer-read-sources
-   expect(timeline).toContain('scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
-   expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(1); // scope CTE reads moved to customer-read-sources timelineScope
+   expect(timeline).toContain('timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
+   expect(timeline.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
    expect(timeline).not.toContain('customerPartySelect');
    expect(timeline).not.toContain('SELECT p.id,p.name,p.code');
    // r5-r9 helpers, the visibility predicate and every lock stay authoritative and untouched.
-   expect(timeline.match(/const eventSelect=\(/g)).toHaveLength(1);
-   expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
+   expect(timeline.match(/const eventSelect=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
+   expect(timeline.match(/const eventRow=\(/g) ?? []).toHaveLength(0); // retired: Rust-owned RD_TIMELINE_EVENTS kinds
    const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
-   expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
-   expect(scoped.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // timelineScope five CTE reads + scopedRow
+   expect(scoped.match(/const scopedRow = \(/g) ?? []).toHaveLength(0);
+   expect(scoped.match(/\$\{scopedProjection\(/g) ?? []).toHaveLength(0); // retired: Rust-owned kinds; timelineScope binds only
    expect(scoped).not.toContain('companyScopeSource');
    const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
    expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
@@ -406,7 +400,7 @@ describe('native Customer 360 timeline transport',()=>{
    expect(timeline).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
   });
 
-  it('r19 native timeline-order plan is admitted and byte-pinned',async()=>{
+  it('r19 retired: timeline-order kind is Rust-owned and no longer admitted by TS',async()=>{
     const key='ERPX_NATIVE_CUSTOMER_360_READ_CONFIG';
     const previous=process.env[key];
     const sql="SELECT 'order:'||o.id id,o.id source_id,'order' source_type,o.kind||' · '||o.number title,o.state status,o.version,o.updated_at at,'/commerce/orders/'||o.id href,o.party_id customer_id,p.name customer_name FROM scoped_orders o JOIN customers p ON p.id=o.party_id";
@@ -415,20 +409,19 @@ describe('native Customer 360 timeline transport',()=>{
       holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001',companyId:'company'}],
     });
     try{
-      const send=(value:string)=>async()=>new Response(JSON.stringify({data:{statement:{sql:value,values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
-      const planned=await nativeC360ReadStatement(RD_TIMELINE_ORDER_EVENT,[],send(sql));
-      expect(planned.sql).toBe(sql);
-      expect(planned.values).toEqual([]);
+      const send=async()=>new Response(JSON.stringify({data:{statement:{sql,values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
+      await expect(nativeC360ReadStatement('c360_rd_timeline_order_event',[],send)).rejects.toThrow();
       const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
-      expect(source).toContain('nativeC360ReadStatement(RD_TIMELINE_ORDER_EVENT,[])');
+      expect(source).not.toContain('RD_TIMELINE_ORDER_EVENT');
       expect(source).not.toContain("SELECT 'order:'||o.id");
-      expect(source).toContain('async function timelineEvents(');
+      expect(source).toContain('RD_TIMELINE_EVENTS[');
+      expect(source).toContain('async function timelineEventValues(');
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;
     }
    });
 
-   it('r19 native timeline-order plan family: retirement:ts-statements is strictly below BEFORE=7 (expected 5)',async()=>{
+   it('r19 native timeline-order plan family: retirement:ts-statements is strictly below BEFORE=7 (expected 1)',async()=>{
    const fs=await import('node:fs/promises');
    const {fileURLToPath}=await import('node:url');
    const {resolve}=await import('node:path');
@@ -442,7 +435,7 @@ describe('native Customer 360 timeline transport',()=>{
     }
    };
    await walk(root);
-   expect(total).toBe(5);
+   expect(total).toBe(1);
    expect(total).toBeLessThan(7);
   });
 
@@ -455,18 +448,18 @@ describe('native Customer 360 timeline transport',()=>{
     });
     try{
       const send=async()=>new Response(JSON.stringify({data:{statement:{sql:'SELECT 1',values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
-      for(const kind of [RD_TIMELINE_DIRECTORY_1,RD_TIMELINE_DIRECTORY_16,RD_TIMELINE_VISIBLE_CUSTOMER_9,RD_TIMELINE_VISIBLE_CUSTOMER_16]){
+      for(const kind of [RD_TIMELINE_DIRECTORY[0],RD_TIMELINE_DIRECTORY[15],RD_TIMELINE_VISIBLE_CUSTOMER[8],RD_TIMELINE_VISIBLE_CUSTOMER[15]]){
         const planned=await nativeC360ReadStatement(kind,[],send);
         expect(planned.sql).toBe('SELECT 1');
       }
       await expect(nativeC360ReadStatement('c360_rd_timeline_directory_17',[],send)).rejects.toThrow();
       const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
-      expect(source).toContain('executeNativeAll<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(directoryKinds[');
-      expect(source).toContain('executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(visibleCustomerKinds[');
+      expect(source).toContain('executeNativeAll<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(RD_TIMELINE_DIRECTORY[');
+      expect(source).toContain('executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(RD_TIMELINE_VISIBLE_CUSTOMER[');
       expect(source).not.toContain('ORDER BY p.name,p.id LIMIT 201');
       expect(source).not.toContain('customerVisiblePredicate(');
       // r21: the events page dispatches to native kinds under the raised 64-bind cap.
-      expect(source).toContain('executeNativeAll<CustomerActivityItem>(write,await nativeC360ReadStatement(eventsKinds[');
+      expect(source).toContain('executeNativeAll<CustomerActivityItem>(write,await nativeC360ReadStatement(RD_TIMELINE_EVENTS[');
       expect(source).not.toContain('write.prepare(`${events.sql} WHERE e.customer_id=?');
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;
@@ -482,11 +475,11 @@ describe('native Customer 360 timeline transport',()=>{
     });
     try{
       const send=async()=>new Response(JSON.stringify({data:{statement:{sql:'SELECT 1',values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
-      const wide=await nativeC360ReadStatement(RD_TIMELINE_EVENTS_32,Array.from({length:33},()=> 'v'),send);
+      const wide=await nativeC360ReadStatement(RD_TIMELINE_EVENTS[31],Array.from({length:33},()=> 'v'),send);
       expect(wide.sql).toBe('SELECT 1');
-      const narrow=await nativeC360ReadStatement(RD_TIMELINE_EVENTS_1,Array.from({length:29},()=> 'v'),send);
+      const narrow=await nativeC360ReadStatement(RD_TIMELINE_EVENTS[0],Array.from({length:29},()=> 'v'),send);
       expect(narrow.sql).toBe('SELECT 1');
-      await expect(nativeC360ReadStatement(RD_TIMELINE_EVENTS_32,Array.from({length:65},()=> 'v'))).rejects.toThrow();
+      await expect(nativeC360ReadStatement(RD_TIMELINE_EVENTS[31],Array.from({length:65},()=> 'v'))).rejects.toThrow();
       await expect(nativeC360ReadStatement('c360_rd_timeline_events_33',[],send)).rejects.toThrow();
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;

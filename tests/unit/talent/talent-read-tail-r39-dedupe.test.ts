@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -10,10 +10,11 @@ const src = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 // them intact while the fixed application projections move to the native
 // registry. The attachment-read jsonb sibling builders retired with their
 // sole caller: the hired-people subquery was a fixed const, so both target
-// variants are now fixed native plans.
-const RETAINED = [
-  ['metric-purchases.ts', 'purchasedCapabilityPredicate'],
-] as const;
+// variants are now fixed native plans. The metric-purchases builder retired
+// the same way: talentMetricSource composed SQL no caller executed (both
+// exec callers run native RD_EXEC_* kinds and read only source.args), so the
+// purchase predicate and clock composition now live only in the registry.
+const RETAINED: Array<[string, string]> = [];
 
 describe('Talent read-tail r39 straggler projection-head family', () => {
   test('retains only the genuine cross-owner dynamic builders', () => {
@@ -23,11 +24,14 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
       expect(text, name).toContain('selectProjection(');
       expect(text, name).toMatch(/from ['"]\.\/talent-read-tail-r37-sources['"]/);
     }
+    expect(src('metric-purchases.ts')).not.toContain('purchasedCapabilityPredicate');
+    expect(src('metric-purchases.ts')).not.toContain('selectProjection(');
+    expect(src('native_talent_read_sql.rs')).toContain("SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id");
     expect(src('attachment-read-sources.ts')).not.toContain('existsSourceWitness(');
     expect(src('attachment-read-sources.ts')).not.toContain('jsonbAgg');
     expect(src('attachment-read-sources.ts')).not.toContain('EXISTS(SELECT 1 FROM talent_offers selected');
-    expect(src('attachment-read-sources.ts')).toContain('TALENT_RD_ATTACHMENT_READ_CANDIDATE');
-    expect(src('attachment-read-sources.ts')).toContain('TALENT_RD_ATTACHMENT_READ_OFFER');
+    expect(src('attachment-read-sources.ts')).toContain("'talent_rd_attachment_read_candidate'");
+    expect(src('attachment-read-sources.ts')).toContain("'talent_rd_attachment_read_offer'");
     expect(src('native_talent_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM talent_offers selected JOIN talent_applications a ON a.id=selected.application_id AND a.company_id=selected.company_id WHERE selected.id=? AND selected.company_id=c.company_id AND a.candidate_id=c.id)');
     // The closed current-actor scope variants moved to the native registry.
     expect(src('attachment-read.ts')).toContain('nativeTalentActorScopeExists(database,actor)');
@@ -56,7 +60,7 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
     expect(src('attachment-purchases.ts')).toContain('talent_rd_assignment_share_lock');
     expect(src('people-hire-handoff-facts.ts')).toContain('talent_rd_consume_hire_candidate_lock');
     expect(src('native-talent-read.ts')).toContain('nativeTalentReadFirst');
-    expect(src('talent-read-tail-r36-sources.ts')).toContain('SELECT 1 FROM ${source} WHERE ${predicate}');
+    expect(existsSync(resolve(adapters, 'talent-read-tail-r36-sources.ts'))).toBe(false);
     expect(src('package-obligations.ts')).toContain('talent_rd_package_obligation_locks');
   });
 
@@ -74,7 +78,7 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
     const matchCount = (re: RegExp) => contents.reduce((n, text) => n + (text.match(re) ?? []).length, 0);
     const splitCount = contents.reduce((n, text) => n + text.split('SELECT ').length - 1, 0);
     for (const count of [matchCount(/SELECT/g), matchCount(/\bSELECT\b/g), splitCount]) {
-      expect(count).toBe(5);
+      expect(count).toBe(3);
       expect(count).toBeLessThan(27);
     }
   });

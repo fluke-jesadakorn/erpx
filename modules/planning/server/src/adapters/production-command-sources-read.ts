@@ -1,8 +1,9 @@
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativePlanningGuard,PLANNING_GUARD_CAPACITY_RESERVATION,PLANNING_GUARD_COMPARISON,PLANNING_GUARD_INDEPENDENT_RECOMMENDATION,PLANNING_GUARD_ROUTING_RESOURCE,PLANNING_GUARD_UNRELEASED_SCENARIO} from './native-planning-read';
-import {nativeRecommendations,nativeScenarios,nativeResources,nativeCalendar,nativeScenario,nativeScopedRecommendation,nativeComparison,nativeExecutiveShortage,nativeExecutiveRecommendation} from './native-lane-36/client';
+import type {Row} from '@erpx/commerce-server/public/commerce';
+import {nativePlanningGuard,nativePlanningReadAll,PLANNING_GUARD_CAPACITY_RESERVATION,PLANNING_GUARD_COMPARISON,PLANNING_GUARD_INDEPENDENT_RECOMMENDATION,PLANNING_GUARD_ROUTING_RESOURCE,PLANNING_GUARD_UNRELEASED_SCENARIO,PLANNING_RD_SCENARIOS} from './native-planning-read';
+import {nativeRecommendations,nativeResources,nativeCalendar,nativeScenario,nativeScopedRecommendation,nativeComparison,nativeExecutiveShortage,nativeExecutiveRecommendation} from './native-lane-36/client';
 
-export function productionCommandSources(db:SqlDatabase){return {async scenarios(companyId:string,branchId:string | null,branchId2:string | null){return nativeScenarios(companyId,branchId,branchId2);},
+export function productionCommandSources(db:SqlDatabase){return {async scenarios(companyId:string,branchId:string | null,branchId2:string | null){return {results:await nativePlanningReadAll<Row>(PLANNING_RD_SCENARIOS,[companyId,branchId,branchId2],db)};},
 async recommendations(companyId:string,branchId:string | null,branchId2:string | null){return nativeRecommendations(companyId,branchId,branchId2);},
 async resources(companyId:string,branchId:string | null,branchId2:string | null){return nativeResources(companyId,branchId,branchId2);},
 async calendar(companyId:string,branchId:string | null,branchId2:string | null){return nativeCalendar(companyId,branchId,branchId2);},

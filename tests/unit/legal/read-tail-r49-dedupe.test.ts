@@ -95,7 +95,7 @@ describe('legal read-tail r49 share/document and clean-document guard head reuse
     expect(queued).not.toContain('SELECT 1 FROM legal_documents d WHERE d.id=?');
     expect(queued).toContain("legalCleanDocumentGuardHead('d',");
     expect(destruction).not.toContain('SELECT 1 FROM legal_documents WHERE id=? AND item_id=? AND checksum=?');
-    expect(destruction).toContain("legalCleanDocumentGuardHead('','object_key IS NOT DISTINCT FROM ?')");
+    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT'); expect(destruction).not.toContain('legalCleanDocumentGuardHead');
   });
 
   it('leaves corpus/citation/advisory/FOR UPDATE reads intact', async () => {

@@ -73,7 +73,7 @@ const presMembers = [
 const extCallers: Record<string, number> = {
   'legal/documents.ts': 0,
   'legal/service.ts': 0,
-  'legal/destruction-sources.ts': 2,
+  'legal/destruction-sources.ts': 0,
   'canonical-attachment-read.ts': 1,
   'attachment-migration-facts.ts': 1,
 };

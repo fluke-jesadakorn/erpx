@@ -5,8 +5,7 @@ import type {GpoRuleRow} from '@erpx/identity-access-server/public/gpo-contract'
 import {draftDefinitionSchema,draftKey,emptyDraft,projectOrganization,changedPeople,organizationDraftDiff,draftGraphBlockers,personPlacement,type DraftDefinition,type OrganizationDraft,type DraftRequest} from "@erpx/organization-ui/lib/organization-draft-domain";
 import type {OrganizationAccessData} from "@erpx/organization-ui/lib/organization-access";
 import {positionMoveDate} from "@erpx/people-payroll-ui/lib/position-moves";
-import {positionGpoMatches} from '@erpx/organization-server/domain/position-moves';
-import {decode,fail,requireCompanyDraftScope,sourceSnapshot,relocation,relevant,snapshot,remapDefinition,remapSnapshot,components,type Snapshot,type Mapping} from '@erpx/organization-server/domain/organization-drafts';
+import {decode,fail,requireCompanyDraftScope,sourceSnapshot,relocation,relevant,snapshot,remapDefinition,remapSnapshot,components,positionGpoMatches,type Snapshot,type Mapping} from '@erpx/organization-server/domain/organization-drafts';
 import type {NodeChangeInput} from '@erpx/organization-server/domain/organization';
 import type {OrganizationImpact} from '@erpx/organization-server/application/organization';
 export type StoredDraft=OrganizationDraft&{company_id:string;owner_id:string;base_snapshot:Record<string,unknown>};

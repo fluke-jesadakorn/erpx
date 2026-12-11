@@ -7,8 +7,8 @@ import type {ManufacturingPurchaseControls} from '@erpx/manufacturing-ui/lib/pur
 export type ManufacturingOrderActor={userId:string;companyId:string;assignmentId:string;branchId:string|null;departmentId:string|null};
 export type ManufacturingOrderCurrent={base:string;actor:ManufacturingOrderActor;order:Record<string,unknown>;operations:readonly Record<string,unknown>[];materialLots:readonly Record<string,unknown>[];canWrite:boolean;canReview:boolean;purchase?:ManufacturingPurchaseControls};
 export type ManufacturingOrderAction='reserve'|'issue'|'complete-operation'|'report'|'pass-qc'|'fail-qc'|'rework'|'scrap'|'cancel';
-export type ManufacturingOrderRequest=Record<string,unknown>&{entity:'order';id:string;action:ManufacturingOrderAction;expectedVersion:number;reason:string};
-export type ManufacturingOrderReceipt={id:string;status:string;version:number;journalId:string|null};
+type ManufacturingOrderRequest=Record<string,unknown>&{entity:'order';id:string;action:ManufacturingOrderAction;expectedVersion:number;reason:string};
+type ManufacturingOrderReceipt={id:string;status:string;version:number;journalId:string|null};
 type Journal='none'|'native'|'nullable-native';
 type Attempt={owner:string;href:string;work:string;body:string;key:string;journal:Journal;formSource:string|null;completion:ReturnType<typeof retainWorkCommandCompletion>;uncertain:boolean};
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);

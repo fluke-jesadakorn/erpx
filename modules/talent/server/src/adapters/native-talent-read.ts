@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { executeNativeAll, executeNativeFirst, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
@@ -62,7 +63,9 @@ async function plan(kind: string, values: readonly unknown[], guard = false, wri
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/talent/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
-    response = await fetch(url, {
+    // nativeRequest carries the exact Holding Host (fetch forbids overriding
+    // Host) and applies the configured timeout; fail closed on any failure.
+    response = await nativeRequest(url, {
       method: 'POST',
       headers: {
         host: new URL(holding.origin).host,
@@ -74,10 +77,7 @@ async function plan(kind: string, values: readonly unknown[], guard = false, wri
         'x-erpx-context-company': holding.holdingId,
       },
       body: JSON.stringify(write ? { kind, values, write: true } : guard ? { kind, values, guard: true } : { kind, values }),
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
+    }, config.timeoutMs);
   } catch { return unavailable(); }
   if (response.status !== 200) {
     void response.body?.cancel().catch(() => undefined);
@@ -150,7 +150,7 @@ export function nativeTalentStatement(
   };
   return descriptor as unknown as SqlStatement;
 }
-export type NativeTalentGuard = SqlStatement & {
+type NativeTalentGuard = SqlStatement & {
   readonly __nativeGuard: true;
   readonly __nativeWrite: true;
   withContext(context: GuardContext): NativeTalentGuard;
@@ -198,53 +198,6 @@ export function nativeTalentGuard(
   };
   return descriptor as unknown as NativeTalentGuard;
 }
-
-/** Executive-metric read kinds shared with the Rust read registry in
- * `native_talent_read_sql.rs`. The open variants serve the disabled/shadow
- * source; the enforced variants serve the wrapped purchased-history source. */
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT = 'talent_rd_exec_metric_open_requisitions_open_default';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS = 'talent_rd_exec_metric_open_requisitions_open_status';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH = 'talent_rd_exec_metric_open_requisitions_open_branch';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT = 'talent_rd_exec_metric_open_requisitions_open_department';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT = 'talent_rd_exec_metric_open_requisitions_enforced_default';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS = 'talent_rd_exec_metric_open_requisitions_enforced_status';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH = 'talent_rd_exec_metric_open_requisitions_enforced_branch';
-export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT = 'talent_rd_exec_metric_open_requisitions_enforced_department';
-export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT = 'talent_rd_exec_metric_application_stage_counts_open_default';
-export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH = 'talent_rd_exec_metric_application_stage_counts_open_branch';
-export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT = 'talent_rd_exec_metric_application_stage_counts_open_department';
-export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT = 'talent_rd_exec_metric_application_stage_counts_enforced_default';
-export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH = 'talent_rd_exec_metric_application_stage_counts_enforced_branch';
-export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT = 'talent_rd_exec_metric_application_stage_counts_enforced_department';
-/** Executive-evidence read kinds shared with the Rust read registry in
- * `native_talent_read_sql.rs`. The open variants serve the disabled/shadow
- * source; the enforced variants serve the wrapped purchased-history source. */
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_DEFAULT = 'talent_rd_exec_evidence_open_requisitions_open_default';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_CURSOR = 'talent_rd_exec_evidence_open_requisitions_open_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_QUERY = 'talent_rd_exec_evidence_open_requisitions_open_query';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_OPEN_QUERY_CURSOR = 'talent_rd_exec_evidence_open_requisitions_open_query_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_DEFAULT = 'talent_rd_exec_evidence_open_requisitions_enforced_default';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_CURSOR = 'talent_rd_exec_evidence_open_requisitions_enforced_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_QUERY = 'talent_rd_exec_evidence_open_requisitions_enforced_query';
-export const TALENT_RD_EXEC_EVIDENCE_OPEN_REQUISITIONS_ENFORCED_QUERY_CURSOR = 'talent_rd_exec_evidence_open_requisitions_enforced_query_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT = 'talent_rd_exec_evidence_application_stage_counts_open_default';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_CURSOR = 'talent_rd_exec_evidence_application_stage_counts_open_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_QUERY = 'talent_rd_exec_evidence_application_stage_counts_open_query';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_OPEN_QUERY_CURSOR = 'talent_rd_exec_evidence_application_stage_counts_open_query_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT = 'talent_rd_exec_evidence_application_stage_counts_enforced_default';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_CURSOR = 'talent_rd_exec_evidence_application_stage_counts_enforced_cursor';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY = 'talent_rd_exec_evidence_application_stage_counts_enforced_query';
-export const TALENT_RD_EXEC_EVIDENCE_APPLICATION_STAGE_COUNTS_ENFORCED_QUERY_CURSOR = 'talent_rd_exec_evidence_application_stage_counts_enforced_query_cursor';
-/** Attachment-read source-image kinds shared with the Rust read registry
- * in `native_talent_read_sql.rs`. */
-export const TALENT_RD_ATTACHMENT_READ_CANDIDATE = 'talent_rd_attachment_read_candidate';
-export const TALENT_RD_ATTACHMENT_READ_OFFER = 'talent_rd_attachment_read_offer';
-
-/** Attachment version-step write kinds shared with the Rust write registry in
- * `native_talent_write_sql.rs`. */
-export const TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE = 'talent_write_attachment_version_candidate';
-export const TALENT_WRITE_ATTACHMENT_VERSION_OFFER = 'talent_write_attachment_version_offer';
-export const TALENT_WRITE_HIRE_CONSUMPTION_RECEIPT = 'talent_write_hire_consumption_receipt';
 
 /** One owner-planned caller-unit write descriptor. Planning happens at
  * execution time (through the route's write branch) so a retained synchronous

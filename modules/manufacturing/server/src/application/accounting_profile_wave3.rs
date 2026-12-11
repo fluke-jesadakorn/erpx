@@ -6,8 +6,8 @@
 //! with the receipt, audit and outbox events in the same unit. It never opens a
 //! transaction, touches SQL or writes another owner's rows.
 use crate::domain::accounting_profile_wave3::{
-    CreatePlan, PROFILE_CREATE_OPERATION, PROFILE_RECORD_TYPE, ProfileDraft, ProfileRow,
-    ReviewAction, ReviewInput, ReviewPlan, invalid, plan_create, plan_review,
+    PROFILE_CREATE_OPERATION, ProfileDraft, ProfileRow, ReviewInput, ReviewPlan, invalid,
+    plan_create, plan_review,
     require_profile_sources,
 };
 use erpx_platform_runtime_server::public::http_support::serde_json::{self, Value};

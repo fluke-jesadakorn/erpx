@@ -25,7 +25,6 @@ export type PosUnit<Effect extends PosEffect> = {
     reviewReversalRequest(id: string, state: string, actorId: string, reason: string, now: number): Promise<void>;
     prepareAccounting(companyId: string, accounts: PosAccounts, preparedBy: string): Promise<void>;
     assertHotelDay(companyId: string, registerId: unknown, date: string): Promise<void>;
-    assertFulfillmentHotelDay(companyId: string, fulfillmentId: unknown, date: string): Promise<void>;
     linkRegister(id: string, propertyId: string | null): Promise<void>;
     readPosSales1(facts: {
         saleId: string;
@@ -397,13 +396,6 @@ export type PosUnit<Effect extends PosEffect> = {
         mode: "retail" | "restaurant";
         active: boolean;
     }): Promise<PosRows<Record<string, unknown>>>;
-    readPosRegisters4(facts: {
-        registerId: string;
-    }): Promise<PosRow | null>;
-    readPosTables1(facts: {
-        registerId: string;
-        name: string;
-    }): Promise<PosRow | null>;
     readPosCatalog1(facts: {
         productId: string;
         company: string;
@@ -547,26 +539,6 @@ export type PosUnit<Effect extends PosEffect> = {
     }): Promise<PosRow | null>;
     writePosSales7(facts: {
         fact0: number;
-        id: string | number | boolean | null;
-    }): Promise<PosRows<Record<string, unknown>>>;
-    writePosReservations4(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRows<Record<string, unknown>>>;
-    readPosFulfillments5(facts: {
-        id: string;
-    }): Promise<PosRow | null>;
-    readPosLines11(facts: {
-        id: string | number | boolean | null;
-        user: string;
-    }): Promise<PosRow | null>;
-    readPosAudit2(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    readPosLines12(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    writePosFulfillments10(facts: {
-        state: string;
         id: string | number | boolean | null;
     }): Promise<PosRows<Record<string, unknown>>>;
     readFinanceBankTransactions1(facts: {
@@ -1030,14 +1002,13 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
         : op === 'day.confirm' || op === 'payment.verify_transfer' || op.startsWith('settlement.') || op === 'exception.attach_provider' ? 'finance.approve'
         : op === 'day.prepare' ? 'pos.approve'
         : op === 'settings.operations' || op.startsWith('register') || op.startsWith('catalog') || op.startsWith('table.') ? 'pos.configure'
-        : op === 'kitchen.send' || op === 'kitchen.deliver' ? 'pos.sell' : op.startsWith('kitchen.') ? 'pos.kitchen'
         : op === 'refund.approve' || op === 'refund.reject' || op === 'sale.approve_discount' || op === 'shift.review' || op === 'cash.approve' || op.startsWith('exception.') || op.startsWith('settlement.') ? 'pos.approve'
         : op.startsWith('connection.') ? 'pos.payments.configure' : 'pos.sell';
     async function posCommand(db: PosRepository<Effect>, actor: WorkContext, operation: string, input: unknown, key: string) {
         input = canonicalGuestAccount(input);
         keySchema.parse(key);
 
-        if (actor.holdingId === 'h004' && ['connection.create','connection.refresh','connection.oauth','payment.retry','payment.cancel'].includes(operation))
+        if (actor.holdingId === 'h004' && ['connection.create','connection.refresh','connection.oauth','payment.retry','payment.cancel','settlement.refresh','exception.attach_provider','exception.retry'].includes(operation))
             fail('POS_NATIVE_PROVIDER_REQUIRED', 'This provider operation requires the native POS backend', 503);
         if (operation.startsWith('kitchen.'))
             fail('POS_NATIVE_KITCHEN_REQUIRED', 'Kitchen commands require the native POS backend', 503);

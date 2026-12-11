@@ -16,7 +16,7 @@ import { messagingRoomAccessSql } from '../../../modules/collaboration/server/sr
 import { sourceAccessSql } from '../../../modules/collaboration/server/src/public/social-source-policy';
 import { messagingCurrentAccountSql } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
 import { messagingManagedTeamSql } from '@erpx/organization-server/public/collaboration-messaging-projections';
-import { homeReadCursorProjection } from '@erpx/work-projection-server/public/home-cursor-projection';
+const homeReadCursorProjection = 'COALESCE((SELECT read_through FROM home_read_cursors WHERE company_id=? AND user_id=? AND workspace_base=?),0)';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const src = (file: string) => readFileSync(resolve(root, 'adapters', file), 'utf8');

@@ -10,7 +10,7 @@ type Workspace=Awaited<ReturnType<typeof hireHandoffWorkspace>>;
 type View={companyId:string;canConsume:boolean;handoff:Pick<Workspace['handoff'],'id'|'offerVersion'|'candidateVersion'|'currency'>;payGroups:Workspace['payGroups'];receipt:Pick<NonNullable<Workspace['receipt']>,'id'|'person_id'|'engagement_id'|'compensation_id'>|null};
 const row=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value),text=(value:unknown):value is string=>typeof value==='string'&&value.length>0;
 const owner=(source:HirePayGroupSource)=>JSON.stringify([source.base,source.companyId,source.handoffId]),stamp=(source:HirePayGroupSource)=>JSON.stringify([owner(source),source.offerVersion,source.candidateVersion,source.currency]);
-export function validHirePayGroupView(value:unknown,source:HirePayGroupSource):value is View{
+function validHirePayGroupView(value:unknown,source:HirePayGroupSource):value is View{
  if(!row(value)||value.companyId!==source.companyId||!row(value.handoff)||value.handoff.id!==source.handoffId||value.handoff.offerVersion!==source.offerVersion||value.handoff.candidateVersion!==source.candidateVersion||value.handoff.currency!==source.currency||typeof value.canConsume!=='boolean'||!Array.isArray(value.payGroups))return false;
  if(!value.payGroups.every(group=>row(group)&&['id','name','currency','frequency'].every(key=>text(group[key]))&&group.currency===source.currency))return false;
  return value.receipt===null||row(value.receipt)&&['id','person_id','engagement_id','compensation_id'].every(key=>text((value.receipt as Record<string,unknown>)[key]));

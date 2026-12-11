@@ -602,8 +602,12 @@ export function createPosStripe(ports: {
             if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             await db.writePosConnections2({ company_id: job.company_id, account_id: event.account_id, livemode: event.livemode });
         }
-        else if (type.startsWith('account.external_account.'))
+        else if (type.startsWith('account.external_account.')) {
+            // Native accept_webhook derives a stripe_native_refresh job;
+            // this retained TS branch serves TH holdings only.
+            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             await bindAccount(db, holdingId, str(job, 'company_id'), str(event, 'account_id'), Boolean(event.livemode));
+        }
         else if (type.startsWith('checkout.session.') || type.startsWith('payment_intent.')) {
             const counterId = (obj.metadata as Record<string, string> | undefined)?.pms_counter_payment_id;
             if (counterId) {
@@ -624,6 +628,9 @@ export function createPosStripe(ports: {
                 await db.reconcileBooking(bookingId);
             }
             const pid = (obj.metadata as Record<string, string> | undefined)?.pos_payment_id;
+            // Native accept_webhook derives a stripe_native_check_payment job;
+            // this retained TS branch serves TH holdings only.
+            if (pid && holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const p = pid ? await db.readPosPayments5({ pid: pid, company_id: job.company_id, account_id: event.account_id, livemode: event.livemode }) : null;
             if (p?.provider_id)
                 await checkPayment(db, p, json<{
@@ -650,6 +657,9 @@ export function createPosStripe(ports: {
                 return false;
             }
             const rpid = (obj.metadata as Record<string, string> | undefined)?.pos_refund_payment_id;
+            // Native accept_webhook derives a stripe_native_check_refund job;
+            // this retained TS branch serves TH holdings only.
+            if (rpid && holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const rp = rpid ? await db.readPosRefundPayments1({ rpid: rpid, company_id: job.company_id, account_id: event.account_id, livemode: event.livemode }) : null;
             if (!rp)
                 throw new Error('POS_EXTERNAL_REFUND_REQUIRES_REVIEW');
@@ -659,9 +669,13 @@ export function createPosStripe(ports: {
                 }>(job.payload_json).accountingDate);
         }
         else if (type.startsWith('payout.') || type.startsWith('charge.dispute.')) {
+            // The native owner owns h004 provider events; this retained TS
+            // settlement branch serves TH holdings only.
+            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             await settlement(db, job, event, obj);
         }
         else if (type === 'charge.succeeded') {
+            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const charge = await stripeCall(Boolean(event.livemode), `charges/${String(obj.id)}`, { account: str(event, 'account_id') });
             if (!charge.balance_transaction)
                 return true;

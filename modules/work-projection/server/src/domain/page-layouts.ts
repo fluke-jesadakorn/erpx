@@ -7,4 +7,3 @@ export const pageLayoutInputSchema = z
     layout: pageLayoutSchema.nullable(),
   })
   .strict();
-export type PageLayoutInput=z.infer<typeof pageLayoutInputSchema>;

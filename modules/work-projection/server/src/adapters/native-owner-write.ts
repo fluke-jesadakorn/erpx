@@ -121,10 +121,6 @@ function directHttp(
   });
 }
 
-export function nativeOwnerWriteAvailable(): boolean {
-  return process.env.ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG !== undefined;
-}
-
 const inert = (): SqlStatement => {
   const statement: SqlStatement = {
     bind: () => statement,

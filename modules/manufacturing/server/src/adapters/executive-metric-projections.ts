@@ -9,7 +9,6 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { manufacturingMetricBreakdownSelect } from './manufacturing-read-tail-r32-sql';
 import { nativeManufacturingReadAll, type NativeManufacturingReadScope, MANUFACTURING_RD_METRIC_ORDERS_MONTH, MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_BRANCH, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED } from './native-manufacturing-read';
 /** Owner-local fixed read fragment: the organization branch display name used
  * by executive metric breakdowns. The completed-orders and production-cost
@@ -18,11 +17,11 @@ import { nativeManufacturingReadAll, type NativeManufacturingReadScope, MANUFACT
  * the redundant TypeScript SQL. It stays a live fragment inside its parent
  * query (no fail-closed replacement) and is outside the RD_* read-plan registry. */
 const branchDisplayLabel = `COALESCE((SELECT n.display_name FROM (${organizationProjectionSources.organization_nodes}) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Branch')`;
+const manufacturingMetricBreakdownSelect=(label:string,value:string,tail:string)=>`SELECT ${label} label,${value} value${tail}`;
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const source=await manufacturingMetricSource(sourceDb,a,id);
     const spec = specs[id];
     let sql = '', values: unknown[] = [];
-    const referenceAtOverride: number | null = null;
     if (id === "completed-manufacturing-orders" || id === "manufacturing-orders-with-scrap") {
         const scrap = id === "manufacturing-orders-with-scrap";
         const label = breakdown === "branch" ? branchDisplayLabel
@@ -74,5 +73,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), currency: f.currency, companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
     }
     const raw = (await nativeManufacturingReadAll<RawMetricRow>(kind, planScope, sourceDb)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride: null, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }

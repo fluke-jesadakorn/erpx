@@ -84,7 +84,7 @@ async fn parity(
     let planned = bind(kind, scope).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
     assert_eq!(planned.sql.trim(), live_sql.trim(), "{kind}: exact SQL");
     let live = rows(conn, live_sql, &live_values).await;
-    let native = rows(conn, planned.sql, &planned.binds).await;
+    let native = rows(conn, &planned.sql, &planned.binds).await;
     assert!(!live.is_empty(), "{kind}: fixture must return rows");
     assert_eq!(live, native, "{kind}: live and native rows must match");
     assert_eq!(planned.binds, live_values, "{kind}: bind order");

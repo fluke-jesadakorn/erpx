@@ -4,10 +4,6 @@ import {legalDestructionSourceFacts} from "@erpx/files-server/public/legal-destr
 import type {DestructionDocument,DestructionUpload,LegalDestructionManifest} from "@erpx/legal-server/domain/destruction-sources";
 import {createLegalDestructionApplication} from "@erpx/legal-server/application/destruction-sources";
 import { legalDestructionStatements } from '@erpx/collaboration-server/public/native/native-legal-destruction-events';
-import {legalDisposedGuardSql} from '../legal-read-tail-r39-sources';
-import {legalItemKeyHeadSql} from '../legal-read-tail-r54-sources';
-import {legalExternalUploadShareJoinHead} from '../legal-read-tail-r44-sources';
-import {legalCleanDocumentGuardHead} from '../legal-read-tail-r49-sources';
 import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_DOCUMENTS,LEGAL_RD_DESTRUCTION_UPLOADS,LEGAL_RD_DESTRUCTION_DOCUMENT_CURRENT,LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT} from '../native-legal-read';
 export type {LegalDestructionManifest} from "@erpx/legal-server/domain/destruction-sources";
 function application(db:SqlDatabase){const files=legalDestructionSourceFacts(db),native=legalDestructionStatements(db);return createLegalDestructionApplication({clock:{now:()=>Date.now()},repository:{

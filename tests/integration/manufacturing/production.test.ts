@@ -10,6 +10,7 @@ import {
 import {saveMaster} from '@erpx/commerce-server/public/commerce';
 import {changeManufacturingOrderForTest as changeManufacturingOrder} from "../../support/manufacturing/legacy-production";
 import { productionDetail } from "@erpx/manufacturing-server/public/production";
+import { nativeManufacturingProfile } from "@erpx/manufacturing-server/adapters/native-accounting-profile";
 import {
   createPlanningScenario,
   cancelPlanningScenario,
@@ -801,7 +802,7 @@ it('retains the original Manufacturing missing-mapping guard after real Finance 
  // The mapping guard belongs to the native command (require_profile_sources
  // rejects a non-THB chart or shared WIP after replay). The native-only profile
  // entry point must fail closed before any Finance/Commerce/profile effect.
- await expect(profiles.prepareManufacturingPostingProfile(z.reviewer,{contextKey:'0'.repeat(64),input:profileInput},command)).rejects.toMatchObject({status:503,code:'NATIVE_MANUFACTURING_UNAVAILABLE'});
+ await expect(nativeManufacturingProfile('create',null,profileInput,command,z.reviewer)).rejects.toMatchObject({status:503,code:'NATIVE_MANUFACTURING_UNAVAILABLE'});
  expect(await image()).toEqual(before);
 });
 
@@ -836,10 +837,10 @@ it('sets up Manufacturing-only Finance references and immutable posting mapping 
   const account=await refs.createManufacturingPostingAccount(z.reviewer,{expectedVersion:0,contextKey:view.contextKey,input:{chartId:chart.id,code:`NAMED-PROFILE-${index+1}`,name:`Actual original ${field}`,category,currency:'THB',isControl:false,controlKind:'none'}},key());accounts[field]=String(account.id);
  }
  const view=await profiles.manufacturingPostingProfiles(z.owner);expect(view).toMatchObject({available:true,canPrepare:true,currency:'THB',chartId:chart.id,unsupportedExistingMapping:false,profiles:[]});expect(view.accounts.map(account=>account.id)).toEqual(expect.arrayContaining([accounts.inventoryAccountId,accounts.wipAccountId,accounts.laborAccountId,accounts.overheadAccountId,accounts.scrapAccountId]));
- // The wave-3 profile command is native-only; its retained TypeScript entry
+ // The wave-3 profile command is native-only; its native client entry
  // point must fail closed without a receipt or profile row of its own.
  const prepareKey=key(),prepareBody={contextKey:view.contextKey,input:{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId}};
- await expect(profiles.prepareManufacturingPostingProfile(z.owner,prepareBody,prepareKey)).rejects.toMatchObject({status:503,code:'NATIVE_MANUFACTURING_UNAVAILABLE'});
+ await expect(nativeManufacturingProfile('create',null,prepareBody.input,prepareKey,z.owner)).rejects.toMatchObject({status:503,code:'NATIVE_MANUFACTURING_UNAVAILABLE'});
  expect(await db.prepare('SELECT count(*)::int n FROM manufacturing_accounting_profiles WHERE company_id=?').bind(z.company).first('n')).toBe(0);
  expect(await db.prepare('SELECT count(*)::int n FROM command_receipts WHERE command_id=?').bind(prepareKey).first('n')).toBe(0);
  // Seed the exact approved mapping the native command writes (create plus
@@ -1004,8 +1005,8 @@ async function manufacturingInitialPhysicalFixture(){
   accounts[field]=String((await refs.createManufacturingPostingAccount(z.reviewer,{expectedVersion:0,contextKey:view.contextKey,input:{chartId:chart.id,code:`INITIAL-PROFILE-${index+1}`,name:`Actual first-stock ${field}`,category,currency:'THB',isControl:false,controlKind:'none'}},key())).id);
  }
  const profileView=await profiles.manufacturingPostingProfiles(z.owner);if(typeof profileView.contextKey!=='string')throw Error('Actual Manufacturing profile context required');
- const profile=await profiles.prepareManufacturingPostingProfile(z.owner,{contextKey:profileView.contextKey,input:{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId}},key()),reviewView=await profiles.manufacturingPostingProfiles(z.manager);if(typeof reviewView.contextKey!=='string')throw Error('Actual independent Manufacturing profile review context required');
- expect(await profiles.decideManufacturingPostingProfile(z.manager,String(profile.id),{contextKey:reviewView.contextKey,input:{expectedVersion:1,action:'approve',reason:'Independent original approval before real initial material stock'}},key())).toMatchObject({id:profile.id,status:'approved',version:2});
+ const profile=await nativeManufacturingProfile('create',null,{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId},key(),z.owner),reviewView=await profiles.manufacturingPostingProfiles(z.manager);if(typeof reviewView.contextKey!=='string')throw Error('Actual independent Manufacturing profile review context required');
+ expect(await nativeManufacturingProfile('review',String(profile.id),{expectedVersion:1,action:'approve',reason:'Independent original approval before real initial material stock'},key(),z.manager)).toMatchObject({id:profile.id,status:'approved',version:2});
  const warehouse=await masters.createManufacturingInitialPhysicalStockWarehouse(z.owner,{branchId:z.branch,code:key(),name:'Actual Manufacturing first physical warehouse'},key()),product=await masters.createManufacturingInitialPhysicalStockProduct(z.owner,{sku:key(),name:'Actually counted original Manufacturing material',itemType:'stock',price:'6',taxBps:700},key());
  // Both are unchanged real actors from the helper: selected native worker,
  // actual published IAM, original positions and independent Company reviewer.
@@ -1295,8 +1296,8 @@ async function legacyConfiguredManufacturingCompany(){
  await z.purchase();
  expect((await readCompanyPackageGrants(db,z.company)).map(row=>({packageId:row.packageId,state:row.state})).sort((a,b)=>a.packageId.localeCompare(b.packageId))).toEqual([{packageId:'manufacturing',state:'active'},{packageId:'supply',state:'inactive'}]);
  const profiles=await import('@erpx/manufacturing-server/public/posting-profiles'),profileView=await profiles.manufacturingPostingProfiles(z.owner);if(typeof profileView.contextKey!=='string')throw Error('Actual mapped original profile context required');
- const profile=await profiles.prepareManufacturingPostingProfile(z.owner,{contextKey:profileView.contextKey,input:{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId}},key()),review=await profiles.manufacturingPostingProfiles(z.manager);if(typeof review.contextKey!=='string')throw Error('Actual original independent profile review required');
- expect(await profiles.decideManufacturingPostingProfile(z.manager,String(profile.id),{contextKey:review.contextKey,input:{expectedVersion:1,action:'approve',reason:'Different current Finance actor approves the retained real profile'}},key())).toMatchObject({id:profile.id,status:'approved',version:2});
+ const profile=await nativeManufacturingProfile('create',null,{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId},key(),z.owner),review=await profiles.manufacturingPostingProfiles(z.manager);if(typeof review.contextKey!=='string')throw Error('Actual original independent profile review required');
+ expect(await nativeManufacturingProfile('review',String(profile.id),{expectedVersion:1,action:'approve',reason:'Different current Finance actor approves the retained real profile'},key(),z.manager)).toMatchObject({id:profile.id,status:'approved',version:2});
  expect(await db.prepare("SELECT count(*)::int n FROM command_receipts WHERE record_id=? AND operation='commerce.manufacturing-posting-setup.initialize'").bind(z.company).first('n')).toBe(0);
  const selected={warehouseId:String(warehouse.id),productId:String(product.id),countDate:'2026-09-06'},originalMapping=await db.prepare('SELECT to_jsonb(s)::text image FROM commerce_settings s WHERE company_id=?').bind(z.company).first<string>('image');
  const image=async()=>({mapping:await db.prepare('SELECT to_jsonb(s)::text image FROM commerce_settings s WHERE company_id=?').bind(z.company).first<string>('image'),profiles:(await db.prepare('SELECT to_jsonb(p)::text image FROM manufacturing_accounting_profiles p WHERE company_id=? ORDER BY id').bind(z.company).all()).results,chart:await db.prepare('SELECT to_jsonb(c)::text image FROM finance_charts c WHERE id=?').bind(chart.id).first(),stock:await db.prepare('SELECT quantity_milli,value_minor FROM commerce_stock WHERE warehouse_id=? AND product_id=?').bind(warehouse.id,product.id).first(),counts:(await db.prepare('SELECT to_jsonb(c)::text image FROM inventory_counts c WHERE company_id=? ORDER BY id').bind(z.company).all()).results,journals:(await db.prepare('SELECT to_jsonb(j)::text image FROM finance_journals j WHERE company_id=? ORDER BY id').bind(z.company).all()).results});
@@ -1362,8 +1363,8 @@ async function populatedLegacyConfiguredManufacturingCompany(){
  const warehouse=await commerce.saveMaster(z.owner,'warehouses',null,{branchId:z.branch,code:key(),name:'Original retained warehouse'},key()),product=await commerce.saveMaster(z.owner,'products',null,{sku:key(),name:'Original actually counted material',itemType:'stock',price:'6',taxBps:700},key());
  await z.purchase();
  const profiles=await import('@erpx/manufacturing-server/public/posting-profiles'),profileView=await profiles.manufacturingPostingProfiles(z.owner);if(typeof profileView.contextKey!=='string')throw Error('Actual mapped original profile context required');
- const profile=await profiles.prepareManufacturingPostingProfile(z.owner,{contextKey:profileView.contextKey,input:{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId}},key()),review=await profiles.manufacturingPostingProfiles(z.manager);if(typeof review.contextKey!=='string')throw Error('Actual original independent profile review required');
- expect(await profiles.decideManufacturingPostingProfile(z.manager,String(profile.id),{contextKey:review.contextKey,input:{expectedVersion:1,action:'approve',reason:'Different current Finance actor approves the retained real profile'}},key())).toMatchObject({id:profile.id,status:'approved',version:2});
+ const profile=await nativeManufacturingProfile('create',null,{chartId:chart.id,inventoryAccountId:accounts.inventoryAccountId,wipAccountId:accounts.wipAccountId,laborAccountId:accounts.laborAccountId,overheadAccountId:accounts.overheadAccountId,scrapAccountId:accounts.scrapAccountId},key(),z.owner),review=await profiles.manufacturingPostingProfiles(z.manager);if(typeof review.contextKey!=='string')throw Error('Actual original independent profile review required');
+ expect(await nativeManufacturingProfile('review',String(profile.id),{expectedVersion:1,action:'approve',reason:'Different current Finance actor approves the retained real profile'},key(),z.manager)).toMatchObject({id:profile.id,status:'approved',version:2});
  expect(await db.prepare("SELECT count(*)::int n FROM command_receipts WHERE record_id=? AND operation='commerce.manufacturing-posting-setup.initialize'").bind(z.company).first('n')).toBe(0);
  // Original Supply Count owns this genuine positive physical variance. It is
  // neither a new Manufacturing private source nor acquisition/opening equity.

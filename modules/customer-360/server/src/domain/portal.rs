@@ -51,7 +51,7 @@ impl PortalCustomerActor {
     ) -> Result<Self, BusinessError> {
         let user_id = user_id.into();
         let email = email.into();
-        let normalized = email.trim().to_lowercase();
+        let normalized = js_trim(&email).to_lowercase();
         let mut parts = normalized.split('@');
         let local = parts.next().unwrap_or_default();
         let domain = parts.next().unwrap_or_default();
@@ -96,9 +96,11 @@ fn valid_email(local: &str, domain: &str, extra: Option<&str>) -> bool {
         && domain.contains('.')
         && local.len() + domain.len() < MAX_EMAIL
         && !local
-            .bytes()
-            .chain(domain.bytes())
-            .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+            .chars()
+            .chain(domain.chars())
+            // Rust whitespace/control covers every JS-whitespace code point
+            // except U+FEFF, so interior FEFF needs the explicit js_ws arm.
+            .any(|c| c.is_whitespace() || c.is_control() || js_ws(c))
 }
 
 fn bounded(value: &str, maximum: usize) -> bool {
@@ -254,10 +256,33 @@ pub struct PortalCommandInput {
 }
 
 /// JS `String.prototype.trim` whitespace (also used by `Number(string)`):
-/// U+FEFF is trimmed and U+0085 (NEL) is not; Rust `char::is_whitespace`
-/// does the reverse on those two points and agrees elsewhere.
-fn js_trim(value: &str) -> &str {
-    value.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{0085}'))
+/// the exact ECMAScript White_Space + Line_Terminator set. Rust
+/// `char::is_whitespace` additionally matches U+001C..U+001F and U+0085,
+/// which JS does not trim, and misses U+FEFF, which JS does.
+fn js_ws(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0009}'
+            | '\u{000a}'
+            | '\u{000b}'
+            | '\u{000c}'
+            | '\u{000d}'
+            | '\u{0020}'
+            | '\u{00a0}'
+            | '\u{1680}'
+            | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+pub(crate) fn js_trim(value: &str) -> &str {
+    value.trim_matches(js_ws)
 }
 
 /// Mirror TS `z.coerce.number()`: JSON scalars coerce through JS `Number`

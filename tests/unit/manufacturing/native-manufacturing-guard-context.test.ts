@@ -58,10 +58,15 @@ import {
   nativeManufacturingGuard,
   nativeManufacturingLockEffect,
   MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
+  MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
+  MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
   MANUFACTURING_LOCK_ORDER,
 } from '../../../modules/manufacturing/server/src/adapters/native-manufacturing-read';
+import { OperationalAttachmentManufacturingFacts } from '../../../modules/manufacturing/server/src/adapters/attachments-operational-facts';
+import { attachmentServiceManufacturingFacts } from '../../../modules/manufacturing/server/src/adapters/attachments-service-facts';
 import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
 // Owner-planned guard statement returned by the stubbed native transport.
 const GUARD_SQL = "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=? AND status='approved')";
@@ -249,5 +254,46 @@ describe('nativeManufacturingLockEffect caller context', () => {
 
     await nativeManufacturingLockEffect(MANUFACTURING_LOCK_ORDER, ['order-1'], asDb(captured)).run();
     expect(captured.batched).toEqual([LOCK_SQL]);
+  });
+});
+
+// Round 20: the single-use operational/service fact helpers are inlined into
+// their fact factories; the version guard/step then call the native RD guard
+// and caller-unit write plans directly, byte-identical for the sole supported
+// target and null (no plan) for every other target type.
+describe('manufacturing attachment facts version guard/step (inlined helpers)', () => {
+  it('operational facts guard only manufacturing_spec and step it through the native write plan', async () => {
+    const db = fakeDb('facts');
+    const facts = OperationalAttachmentManufacturingFacts(asDb(db));
+    expect(facts.versionGuard('cmd-1', 'production_run', 'spec-1', 'company-1', 3, 0)).toBeNull();
+    expect(facts.versionStep('production_run', 'spec-1', 3, 100)).toBeNull();
+    expect(db.prepared).toEqual([]);
+    const guardStatement = facts.versionGuard('cmd-1', 'manufacturing_spec', 'spec-1', 'company-1', 3, 0) as unknown as Guard;
+    await guardStatement.run();
+    expect(bodies).toEqual([{
+      kind: MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
+      scope: { id: 'spec-1', companyId: 'company-1', version: 3 },
+    }]);
+    expect(workflow.calls[0]).toMatchObject({ id: 'cmd-1', step: 'attachment-owner-0' });
+    expect(facts.versionStep('manufacturing_spec', 'spec-1', 3, 100)).not.toBeNull();
+    expect(db.prepared).toEqual(['UPDATE manufacturing_specifications SET version=version+1,updated_at=? WHERE id=? AND version=?']);
+  });
+
+  it('service facts guard only production_run and step it through the native write plan', async () => {
+    const db = fakeDb('service-facts');
+    const facts = attachmentServiceManufacturingFacts(asDb(db));
+    const serviceActor = { companyId: 'company-1' } as unknown as WorkContext;
+    expect(facts.versionGuard('cmd-1', 'manufacturing_spec', 'order-1', serviceActor, 2, 0)).toBeNull();
+    expect(facts.versionStep('manufacturing_spec', 'order-1', 2, 100)).toBeNull();
+    expect(db.prepared).toEqual([]);
+    const guardStatement = facts.versionGuard('cmd-1', 'production_run', 'order-1', serviceActor, 2, 0) as unknown as Guard;
+    await guardStatement.run();
+    expect(bodies).toEqual([{
+      kind: MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
+      scope: { id: 'order-1', companyId: 'company-1', version: 2 },
+    }]);
+    expect(workflow.calls[0]).toMatchObject({ id: 'cmd-1', step: 'attachment-owner-0' });
+    expect(facts.versionStep('production_run', 'order-1', 2, 100)).not.toBeNull();
+    expect(db.prepared).toEqual(['UPDATE manufacturing_orders SET version=version+1,updated_at=? WHERE id=? AND version=?']);
   });
 });

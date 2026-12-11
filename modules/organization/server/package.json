@@ -247,9 +247,7 @@
     "./domain/member-profile-view": "./src/domain/member-profile-view.ts",
     "./domain/organization": "./src/domain/organization.ts",
     "./domain/department-decisions": "./src/domain/department-decisions.ts",
-    "./domain/organization-work": "./src/domain/organization-work.ts",
-    "./application/position-moves": "./src/application/position-moves.ts",
-    "./domain/position-moves": "./src/domain/position-moves.ts"
+    "./domain/organization-work": "./src/domain/organization-work.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

@@ -15,7 +15,7 @@ import { LANE39_CONFIG_ENV } from "./client";
  * no fallback reader. An unregistered Holding, a transport failure, an invalid
  * scope or a drifted reply fails closed.
  */
-export type NativeEvidenceRow = Readonly<{
+type NativeEvidenceRow = Readonly<{
   id: string;
   branch_name: string;
   document_mode: "holding" | "branch" | "both";
@@ -24,9 +24,9 @@ export type NativeEvidenceRow = Readonly<{
   inverse_attachment_id: string | null;
 }>;
 
-export type EvidenceCursorScope = Readonly<{ branchName: string; id: string }>;
+type EvidenceCursorScope = Readonly<{ branchName: string; id: string }>;
 
-export type EvidenceScope = Readonly<{
+type EvidenceScope = Readonly<{
   companyId: string;
   branchId?: string | null;
   from?: number | null;
@@ -176,12 +176,6 @@ function selectHolding(
   );
   if (!holding) return targetUnavailable();
   return holding;
-}
-
-export function nativeLane39EvidenceConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[LANE39_CONFIG_ENV] !== undefined;
 }
 
 const ROW_FIELDS: readonly string[] = [

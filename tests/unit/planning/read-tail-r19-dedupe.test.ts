@@ -24,8 +24,8 @@ const generated = planningSelectFrom('o.*,r.version resource_version,r.status,r.
 describe('Planning read-tail r19 capacity projection/FROM head', () => {
   test('head reproduces the former inline capacity statement byte-identically', () => {
     expect(generated).toBe(ORIG_SQL);
-    const projectionSrc = readFileSync(resolve(process.cwd(), 'modules/manufacturing/server/src/adapters/production-read-projections.ts'), 'utf8');
-    expect(projectionSrc).toContain('"routingOperations": "FROM manufacturing_specification_operations o"');
+    expect(existsSync(resolve(process.cwd(), 'modules/manufacturing/server/src/adapters/production-read-projections.ts'))).toBe(false);
+    expect(routingOperations).toBe('FROM manufacturing_specification_operations o');
   });
 
   test('capacity operations now select the fixed native kind', () => {

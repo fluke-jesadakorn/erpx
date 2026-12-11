@@ -33,6 +33,11 @@ describe('talent owner-source image head retirement (r25/r37)', () => {
     expect(purchases).not.toContain('owner_assignment.scope_kind');
     expect(purchases).not.toContain('talentHirePeopleSources');
     expect(purchases).toContain('const ownerImageKind=');
+    expect(purchases).not.toContain('talentOwnerSourceArgs');
+    expect(purchases).not.toContain('candidateImageKind');
+    expect(purchases).not.toContain('requisitionImageKind');
+    expect(purchases).not.toContain('compositeImageKind');
+    expect(purchases).toContain('`talent_rd_${target.kind}_source_image${file?"_file":""}`');
     expect(purchases).toContain('nativeTalentPlan(');
     expect(purchases).toContain('nativeTalentReadFirst<{image:string}>(');
     await expect(access(new URL('talent-read-tail-r25-sources.ts', adapter))).rejects.toThrow();
@@ -58,7 +63,7 @@ describe('talent owner-source image head retirement (r25/r37)', () => {
     for (const file of await tsFiles(new URL('../../../modules/talent/server/src/', import.meta.url))) {
       count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
     }
-    expect(count).toBe(5);
+    expect(count).toBe(3);
     expect(count).toBeLessThan(11);
   });
 });

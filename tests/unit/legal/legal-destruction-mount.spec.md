@@ -1,5 +1,135 @@
 # G3 / retire.legal.destruction — mount verification (still blocked)
 
+Re-verified by follow-up worker (`run-20261211-g5-lead-r16`, `g5-qwen-worker`)
+at HEAD `c9f2af6d983428e4236281ece77b75f9c4bfc07f` + uncommitted allowed-paths
+diff: recount confirms 11 `require_review(pool, …)` sites
+(345/355/377/384/393/400/408/418/440/447/460), `drop(tx)` only in phase-Err
+arms 399/459 (none on commit paths, E0382 stands), remaining `?`s only inside
+the two phase async blocks; TS catch at `application/destruction-worker.ts:76-78`
+confirmed. Checks: `cargo check -p erpx-legal-server --lib` passed;
+`--lib destruction` 6/6, `--lib retention_execution` 3/3 passed;
+`--test auxiliary_postgres --no-run` compiled, 7 `destruction::` discovered
+(run env-absent: `ERPX_TEST_ADMIN_URL` unset — lead leased-DB rerun owed);
+`rustfmt --edition 2024 --check` clean on both touched Rust files;
+`tsc --noEmit --project modules/legal/server/tsconfig.json` passed.
+`PgLegalDestructionBridge` still 0 hits in `platform/composition/src/`;
+TS `drainLegalDestruction` retained (uat fixture + legal integration tests).
+No code change this pass — mount remains lead-owned composition work.
+
+Re-verified by the next `run-20261211-g5-lead-r16` follow-up worker at HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + uncommitted allowed-paths diff:
+recount confirms the 11 `require_review` sites (345/355/377/384/393/400/408/
+418/440/447/460) each return the original error; `drop(tx)` only in phase-Err
+arms 399/459, none on commit paths (E0382 stands); remaining `?`s only inside
+the two phase async blocks; TS catch confirmed at
+`application/destruction-worker.ts:76-78`. Fresh checks: `cargo check -p
+erpx-legal-server --lib` passed; `--lib destruction` 6/6 and `--lib
+retention_execution` 3/3 passed; PG `--no-run` compiled, 7 `destruction::`
+discovered, run attempted and failed only on absent `ERPX_TEST_ADMIN_URL`
+(lead leased rerun still owed); rustfmt clean on both touched files; tsc
+legal passed. Bridge still 0 hits in `platform/composition/src/`; TS
+`drainLegalDestruction` + its 3 callers retained. Pool refinement for mount:
+peak is 3 concurrent (idle `journal_connection` held through execution +
+execution connection + `require_review` on begin-failure) — default 5 fine,
+or drop `journal_connection` after the journal match. No code change this pass.
+
+Re-verified by the next `run-20261211-g5-lead-r16` follow-up worker
+(`g5-qwen-worker`) at HEAD `c9f2af6d983428e4236281ece77b75f9c4bfc07f` +
+the uncommitted diff above: independent recount confirms all 11
+`require_review(pool, …)` sites in `execute_with_sources` (lines
+345/355/377/384/393/400/408/418/440/447/460) return the original error
+(`Err(error.into())`, or `Err(error)` in the two phase-Err arms whose
+`drop(tx)` precedes the call); no `drop(tx)` on commit paths (E0382
+finding stands); the only remaining `?`s are inside the two phase async
+blocks. Checks this pass: `cargo check -p erpx-legal-server --lib`
+passed; `--lib destruction` 6/6 and `--lib retention_execution` 3/3
+passed; `--test auxiliary_postgres --no-run` compiled with 7
+`destruction::` tests discovered (run still env-absent —
+`ERPX_TEST_ADMIN_URL` unset; lead leased-DB rerun of the 2 new oracles
+still owed); `rustfmt --edition 2024 --check` on both touched Rust
+files clean; `tsc --noEmit --project modules/legal/server/tsconfig.json`
+passed. Mount blocker unchanged: `PgLegalDestructionBridge` still 0
+hits in `platform/composition/src/`, so the TS worker stays retained.
+Note for the lead mount: every `require_review` site runs while the
+phase connection variable is still checked out, so the mount pool must
+allow a second concurrent connection (runtime default is 5 — fine).
+
+
+Owner-local recovery fix (`run-20261211-g5-lead-r16` follow-up worker, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + uncommitted diff): auditing
+`execute_with_sources`
+(`modules/legal/server/src/adapters/retention_execution.rs`) against the TS
+two-phase driver found two recovery gaps, now fixed owner-locally. (1) A
+row already left `executing` by a committed journal reported journal
+`NoChange` and the driver returned `Blocked` without ever reaching the
+execution phase, so a crash-after-journal (or after byte deletion) could
+never resume through the native path; `NoChange` now proceeds to execution
+(`NoCandidate` only when the resumed row is no longer `executing`), matching
+the TS `approvedDestruction`-null → executing-phase shape. (2) Same-unit
+authority reads (`LegalRetentionUnit::read`/`require_current`) and phase
+commits returned before the journal match, bypassing `require_review`, so a
+missing/stale queued authority would spin in `approved` with attempts
+unchanged; every phase failure now persists the durable review state
+(`failed` pre-journal, frozen `executing` post-journal) in a separate
+transaction, as the TS catch-around-both-phases did. New native PG oracles in
+`tests/integration/legal/rust-auxiliary-postgres.test.rs`:
+`destruction::execute_with_sources_resumes_committed_journal_and_second_drain_is_no_candidate`
+(pre-seeded `executing`+`started_at` resumes to `Completed` with exactly one
+delete, no duplicate `retention.started`; a second drain is `NoCandidate`)
+and `destruction::execute_with_sources_without_queued_authority_persists_review_and_deletes_nothing`
+(`LEGAL_RETENTION_SOURCE_CHANGED`, state `failed` /
+`DESTRUCTION_REQUIRES_REVIEW` / attempts 1, zero deletes). Checks this pass:
+`cargo check -p erpx-legal-server --lib` passed; `cargo test -p
+erpx-legal-server --lib destruction` passed 6/6 and `--lib
+retention_execution` passed 3/3; `cargo test -p erpx-legal-server --test
+auxiliary_postgres --no-run` compiled the new oracles; `rustfmt --edition
+2024 --check` on both touched files clean. The two new PG tests were
+discovered but could not run here (`ERPX_TEST_ADMIN_URL` absent in this
+worker shell — the lead must re-run `destruction::` on a leased database);
+the r15 leased-database 5/5 result for the prior suite stands unrebutted.
+`PgLegalDestructionBridge` occurrences in `platform/composition/src/` remain
+0, so the TS `drainLegalDestruction` path and its fixture/oracle callers are
+still retained unchanged and the mount blocker below is unchanged.
+
+Re-verified by the next `run-20261211-g5-lead-r16` follow-up worker at the
+same HEAD + uncommitted diff: `cargo check -p erpx-legal-server --lib`
+passed; `--lib destruction` passed 6/6; `--lib retention_execution` passed
+3/3; `--test auxiliary_postgres --no-run` compiled; `destruction::` run
+again env-absent (7/7 discovered, fixture panics `ERPX_TEST_ADMIN_URL`
+required — lead leased-DB rerun still owed). One residual hardening landed
+owner-locally: pool-acquire / phase-begin failures in `execute_with_sources`
+now also persist `require_review` before returning the original error,
+matching the TS catch around both transactions (previously those two
+entry `?`s bypassed it; post-journal begin failure would have left the
+`executing` row without attempts/error). Audit notes: the queued-authority
+source image excludes destruction `state`/`started_at`/row `version`
+(`i.state`/`i.version` only), so the resume oracle's pre-seeded `executing`
+row and the second-drain `NoCandidate` path keep a current authority; the
+missing-authority oracle's `LEGAL_RETENTION_SOURCE_CHANGED` is the exact
+`changed()` code for an absent authorization row.
+
+Re-audited by the next `run-20261211-g5-lead-r16` follow-up worker at HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + the uncommitted pool-acquire
+diff: `execute_with_sources` now has 11 `require_review(pool, …)` sites
+(2 pool-acquire, 2 phase-begin, 5 phase-commit, 2 journal/execution Err
+arms), each returning the original error after persisting review state,
+matching the TS catch-around-both-phases in
+`application/destruction-worker.ts:76-78`; the only remaining `?`s are
+inside the two phase async blocks whose `Err` arms drop the transaction
+and call `require_review`. A `drop(tx)`-before-`require_review` hardening
+on commit failures was tried and reverted: sqlx `commit()` consumes the
+transaction, so the slot is already released on return and an explicit
+drop does not compile (E0382); on begin failures the idle connection is
+likewise released when the match scope returns the original error.
+Checks this pass: `cargo check -p erpx-legal-server --lib` passed;
+`rustfmt --edition 2024 --check` on `retention_execution.rs` clean;
+`--lib destruction` passed 6/6; `--lib retention_execution` passed 3/3;
+`--test auxiliary_postgres --no-run` compiled and `destruction::` lists
+7 tests (run still env-absent: `ERPX_TEST_ADMIN_URL` unset — lead
+leased-DB rerun still owed). No code change beyond this note in this
+pass; the mount blocker (`PgLegalDestructionBridge` 0 hits in
+`platform/composition/src/`) is unchanged.
+
 Status of this worker pass (`run-20261211-g5-lead-r16` / `g5-qwen-worker`):
 re-verified at HEAD `9c0ddbdf2cf9e7a8e1794a937512457af982b8e9` that the native
 authority exists and compiles, but the lead-owned composition mount is still
@@ -186,3 +316,126 @@ production code or ledger was changed and no migration gate was passed (the
 native hold-block oracle cases above are the only oracle movement). Workers
 must NOT mutate the ledger or push — only the lead records the
 handoff/release and integrates.
+
+Retire-first audit pass (`run-20261211-g5-lead-r16`, `g5-qwen-worker`, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + uncommitted allowed-paths WIP):
+grep audit proves zero deletable TS this slice, TS LOC delta 0. Evidence:
+`PgLegalDestructionBridge` hits in `platform/composition/src/` = 0 and
+production `impl … PgLegalDestructionBridge for` in `modules`+`platform` = 0
+(only test impls in `tests/integration/legal/rust-auxiliary-postgres.test.rs`),
+so no native runtime mount owns destruction yet. The 323 LOC of TS
+destruction code is all live: `drainLegalDestruction` (adapters +
+application workers, 131 LOC) is the sole execution path, called by the
+uat fixture and `tests/integration/legal/{legal,legal-retention-sources}.test.ts`;
+destruction-sources validate/seal/manifest (119 LOC) is also consumed by
+`runtimePreservationAuthority`, which the files owner uses from
+`modules/files/server/src/adapters/messaging-upload-rollback.ts:25`.
+Deleting any of it before the lead composition mount would remove the only
+execution path and break the files-owner authority. Fresh checks this pass:
+`cargo check -p erpx-legal-server --lib` passed; `--lib destruction` 6/6 and
+`--lib retention_execution` 3/3 passed; `tsc --noEmit --project
+modules/legal/server/tsconfig.json` passed. Next action unchanged (lead):
+land the composition bridge+mount, then re-dispatch to delete the TS worker,
+its barrels/exports, and migrate the fixture/oracles to native seeding.
+
+Retire-first re-audit (`run-20261211-g5-lead-r16`, `g5-qwen-worker`, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + pre-existing allowed-paths WIP):
+`PgLegalDestructionBridge` hits in `platform/composition/src/` = 0 and
+production `impl … PgLegalDestructionBridge for` in
+`modules/legal/server/src`+`platform/composition/src` = 0 (only test fake in
+`tests/integration/legal/rust-auxiliary-postgres.test.rs:1277`), so the bridge
+has not appeared. TS `drainLegalDestruction` remains the sole execution path
+(adapters worker 50 LOC + application worker 81 LOC = 131 LOC, plus barrels in
+`adapters/legal/retention.ts:19` / `public/legal/retention.ts:1`), called by
+`scripts/testing/fixtures/legal-isolated-destruction-uat.ts:7,49` and
+`tests/integration/legal/{legal,legal-retention-sources}.test.ts`. Zero
+deletable TS proven; TS LOC delta 0. Fresh checks: `cargo check -p
+erpx-legal-server --lib` passed; `--lib destruction` 6/6 and `--lib
+retention_execution` 3/3 passed; `tsc --noEmit --project
+modules/legal/server/tsconfig.json` passed. Next (lead): land composition
+`PgLegalDestructionBridge` + mount, then re-dispatch deletion of TS
+worker/barrels/exports and fixture/oracle migration.
+
+Retire-first re-audit 3 (`run-20261211-g5-lead-r16`, `g5-qwen-worker`, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + pre-existing allowed-paths WIP):
+bridge still absent — `PgLegalDestructionBridge` hits in
+`platform/composition/src/` = 0; concrete `impl PgLegalDestructionBridge for`
+exists only as the test fake `Bridge`
+(`tests/integration/legal/rust-auxiliary-postgres.test.rs:1277,1357`); the
+legal `execute_with_sources` (`retention_execution.rs:334`) has no production
+caller (definition + `public/mod.rs` re-export only, "caller supplies the real
+IAM/Commercial/Files bridge"), and `AuthorizedLegalDestructionBridge` is a
+generic delegating wrapper requiring a concrete inner `B` that composition
+does not supply. Composition `legal_destruction_*_statement` staging in
+`collaboration.rs` is descriptor staging, not the execution bridge/mount.
+TS `drainLegalDestruction` remains sole execution path: adapters worker
+50 LOC + application worker 81 LOC = 131 LOC (plus destruction-sources TS
+121 LOC), barrels `adapters/legal/retention.ts:19` /
+`public/legal/retention.ts:1`, callers
+`scripts/testing/fixtures/legal-isolated-destruction-uat.ts:7,49` and
+`tests/integration/legal/{legal,legal-retention-sources}.test.ts`. Zero
+deletable TS; TS LOC delta 0. Fresh checks: `cargo check -p
+erpx-legal-server --lib` passed; `--lib destruction` 6/6 and
+`--lib retention_execution` 3/3 passed; `tsc --noEmit --project
+modules/legal/server/tsconfig.json` passed (local `node_modules/.bin/tsc`;
+`bun` not on PATH this shell). Next (lead): land composition
+`PgLegalDestructionBridge`+mount+native invocation, then re-dispatch
+deletion of TS worker/barrels/exports and fixture/oracle migration.
+
+Retire-first re-audit 4 (`run-20261211-g5-lead-r16`, `g5-qwen-worker`, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + pre-existing allowed-paths WIP):
+bridge still absent — `PgLegalDestructionBridge` hits in
+`platform/composition/src/` = 0; concrete production
+`impl PgLegalDestructionBridge for` in `modules/legal/server/src` = 0 (only
+test fake `Bridge`, `tests/integration/legal/rust-auxiliary-postgres.test.rs:1277`);
+legal `execute_with_sources` (`retention_execution.rs:334`, re-export
+`public/mod.rs:162`) has no production caller and `AuthorizedLegalDestructionBridge`
+(`retention_execution.rs:200`) is a generic wrapper with no composition-supplied
+inner `B`. TS `drainLegalDestruction` remains sole execution path: adapters
+worker 50 LOC + application worker 81 LOC = 131 LOC, barrels
+`adapters/legal/retention.ts:19` / `public/legal/retention.ts:1`, caller
+`scripts/testing/fixtures/legal-isolated-destruction-uat.ts:7,49`. Zero
+deletable TS; TS LOC delta 0. Fresh checks: `cargo check -p
+erpx-legal-server --lib` passed; `--lib destruction` 6/6 and
+`--lib retention_execution` 3/3 passed; `node_modules/.bin/tsc --noEmit
+--project modules/legal/server/tsconfig.json` passed. Next (lead): land
+composition `PgLegalDestructionBridge`+mount+native invocation, then
+re-dispatch deletion of TS worker/barrels/exports and fixture/oracle migration.
+
+Retire-first re-audit 5 (`run-20261211-g5-lead-r16`, `g5-qwen-worker`, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + pre-existing allowed-paths WIP):
+bridge still absent — `PgLegalDestructionBridge` hits in
+`platform/composition/src/` = 0; production concrete impl in
+`modules/legal/server/src` = 0 (only generic `AuthorizedLegalDestructionBridge<B>`
+wrapper, `retention_execution.rs:200,209`, and test fake `Bridge`,
+`tests/integration/legal/rust-auxiliary-postgres.test.rs:1277`); legal
+`execute_with_sources` (`retention_execution.rs:334`, re-export
+`public/mod.rs:162`) has no production caller. TS `drainLegalDestruction`
+remains sole execution path: adapters worker 50 LOC + application worker
+81 LOC = 131 LOC (HEAD=WT), barrels `adapters/legal/retention.ts:19` /
+`public/legal/retention.ts:1`, callers
+`scripts/testing/fixtures/legal-isolated-destruction-uat.ts:7,49` and
+`tests/integration/legal/{legal,legal-retention-sources}.test.ts`. Zero
+deletable TS; TS LOC delta 0 (no `.ts` diff in claimed scope). Fresh checks:
+`cargo check -p erpx-legal-server --lib` passed; `--lib destruction` 6/6 and
+`--lib retention_execution` 3/3 passed; `node_modules/.bin/tsc --noEmit
+--project modules/legal/server/tsconfig.json` passed. Next (lead): land
+composition bridge/mount, then re-dispatch TS deletion + fixture/oracle migration.
+
+Retire-first re-audit 6 (`run-20261211-g5-lead-r16`, `g5-qwen-worker`, HEAD
+`c9f2af6d983428e4236281ece77b75f9c4bfc07f` + pre-existing allowed-paths WIP):
+bridge still absent — `PgLegalDestructionBridge` hits in
+`platform/composition/src/` = 0; production concrete
+`impl PgLegalDestructionBridge for` = 0 (only test fake `Bridge`,
+`tests/integration/legal/rust-auxiliary-postgres.test.rs:1277`); legal
+`execute_with_sources` (`retention_execution.rs:334`) has no production caller.
+TS `drainLegalDestruction` remains sole execution path: adapters worker
+50 LOC + application worker 81 LOC = 131 LOC (destruction-sources TS 121 LOC),
+barrels `adapters/legal/retention.ts:19` / `public/legal/retention.ts:1`,
+callers `scripts/testing/fixtures/legal-isolated-destruction-uat.ts:7,49` and
+`tests/integration/legal/{legal,legal-retention-sources}.test.ts`. Zero
+deletable TS; TS LOC delta 0. Fresh checks: `cargo check -p
+erpx-legal-server --lib` passed; `--lib destruction` 6/6 and `--lib
+retention_execution` 3/3 passed; `node_modules/.bin/tsc --noEmit --project
+modules/legal/server/tsconfig.json` passed. Next (lead): land composition
+`PgLegalDestructionBridge`+mount, then re-dispatch TS deletion + native seeding.

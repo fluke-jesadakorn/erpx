@@ -8,7 +8,7 @@ import {
   type NativeManufacturingPageContext,
 } from './native-manufacturing-bom';
 import type { NativeManufacturingBom } from '../lib/native-manufacturing-types';
-import { createNextNativeManufacturingBomReader } from '../adapters/server/next-native-manufacturing-bom';
+import { headers } from 'next/headers';
 
 export { nativeManufacturingAvailable };
 export type {
@@ -71,9 +71,7 @@ export async function nativeManufacturingBom(
   if (!native) return undefined;
   if (actor.holdingSlug !== holdingSlug)
     throw new NativeManufacturingError('NATIVE_MANUFACTURING_CONTEXT_CHANGED');
-  return createNextNativeManufacturingBomReader((incoming, input, signal) =>
-    native.bom(incoming, actor, input, signal),
-  )({ holdingSlug, ...scope(actor), expected: expected(actor) });
+  return native.bom(await headers(), actor, { holdingSlug, ...scope(actor), expected: expected(actor) }, undefined);
 }
 
 /** Bounded failure policy for the retained page/route error handling. */

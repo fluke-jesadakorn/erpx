@@ -46,8 +46,9 @@ describe('marketing settlement source dedupe', () => {
       new URL('../../../modules/finance/server/src/adapters/marketing-package-obligations.ts', import.meta.url),
       'utf8',
     );
-    expect(finance).toContain('marketingPackageSettlementSources as marketing');
-    expect(finance).toContain('marketing.');
+    expect(finance).toContain('nativeFinanceReadAll');
+    expect(finance).toContain('FINANCE_RD_MARKETING_PACKAGE_OBLIGATIONS');
+    expect(finance).toContain('assertMarketingPackageObligationSources');
     const crm = await readFile(
       new URL('../../../modules/crm/server/src/adapters/marketing-package-obligations.ts', import.meta.url),
       'utf8',

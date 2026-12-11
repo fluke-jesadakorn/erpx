@@ -114,7 +114,9 @@ mod tests {
         assert!(!policy.contains("selectBodySql("));
         assert!(policy.contains("evaluation-read-sources.json"));
         assert!(policy.contains("contract.nativeSources"));
-        assert_eq!(policy.matches("SELECT ").count(), 2);
+        assert_eq!(policy.matches("SELECT ").count(), 0);
+        assert!(policy.contains("heads.evaluationCurrent"));
+        assert!(policy.contains("heads.evaluationVisibleHead"));
 
         let facts = include_str!("people-evaluation-facts.ts");
         assert!(!facts.contains("SELECT "));

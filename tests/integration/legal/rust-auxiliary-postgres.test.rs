@@ -1398,6 +1398,20 @@ mod destruction {
             .execute(pool.raw()).await.unwrap();
     }
 
+    /// Queue the distinct reviewer authority the native two-phase path
+    /// revalidates, using the same byte-identical source image the TS
+    /// producer hashed. The approver is seeded as `reviewer`, never the
+    /// original requester, so the independent-review gate admits it.
+    async fn seed_independent_reviewer(pool: &DatabasePool) {
+        use sha2::{Digest, Sha256};
+        let image: String = sqlx::query_scalar("SELECT jsonb_build_object('request',x.id,'item',i.id,'company',i.company_id,'branch',i.branch_id,'department',i.department_id,'kind',i.kind,'classification',i.classification,'state',i.state,'version',i.version,'requester',x.requested_by,'approver',x.approved_by,'manifest',x.manifest,'policyId',x.policy_id,'policyVersion',x.policy_version,'policy',to_jsonb(p))::text FROM legal_destructions x JOIN legal_items i ON i.id=x.item_id JOIN legal_retention_policies p ON p.id=x.policy_id AND p.company_id=i.company_id WHERE x.id='destruction-a'")
+            .fetch_one(pool.raw()).await.unwrap();
+        let hash = format!("{:x}", Sha256::digest(image.as_bytes()));
+        let reviewer = serde_json::json!({"holdingId":"holding-a","companyId":"company-a","userId":"reviewer","assignmentId":"assignment-a","role":"manager","scope":{"kind":"holding"}}).to_string();
+        sqlx::query("INSERT INTO legal_retention_execution_authorizations(command_id,destruction_id,item_id,company_id,kind,actor_id,assignment_id,authority_json,source_hash,item_version,created_at) VALUES('independent-resume','destruction-a','item-a','company-a','approve','reviewer','assignment-a',$1,$2,1,20)")
+            .bind(reviewer).bind(hash).execute(pool.raw()).await.unwrap();
+    }
+
     #[tokio::test]
     async fn queued_authority_reads_legacy_snapshot_and_rejects_source_or_transaction_drift() {
         use sha2::{Digest, Sha256};
@@ -1595,6 +1609,60 @@ mod destruction {
             assert_eq!(deletes.load(Ordering::SeqCst), 0);
             let state: String = sqlx::query_scalar("SELECT state FROM legal_destructions WHERE id='destruction-a'").fetch_one(pool.raw()).await.unwrap();
             assert_eq!(state, "executing");
+        }).await;
+    }
+
+    #[tokio::test]
+    async fn execute_with_sources_resumes_committed_journal_and_second_drain_is_no_candidate() {
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            seed_independent_reviewer(&pool).await;
+            // Simulate a prior drain whose journal committed (and then
+            // crashed before/regardless of byte deletion): the row is left
+            // `executing` with `started_at` set, so the journal phase must
+            // report NoChange and the execution phase must resume it instead
+            // of stopping as blocked (the retired TS driver's two-phase
+            // shape). No extra `retention.started` event may be journaled.
+            sqlx::query("UPDATE legal_destructions SET state='executing',started_at=3 WHERE id='destruction-a'")
+                .execute(pool.raw()).await.unwrap();
+            let deletes = Arc::new(AtomicUsize::new(0));
+            let bridge = Bridge { deletes: deletes.clone(), fail_seal: Arc::new(AtomicBool::new(false)) };
+            let outcome = execute_with_sources(&pool, bridge.clone(), "company-a", "destruction-a", 10, &mut Ids(0)).await.unwrap();
+            assert_eq!(outcome, LegalDestructionExecution::Completed);
+            assert_eq!(deletes.load(Ordering::SeqCst), 1);
+            let state: String = sqlx::query_scalar("SELECT state FROM legal_destructions WHERE id='destruction-a'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(state, "completed");
+            let started: i64 = sqlx::query_scalar("SELECT count(*) FROM legal_events WHERE item_id='item-a' AND action='retention.started'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(started, 0, "resume must not duplicate the journal event");
+            let destroyed: i64 = sqlx::query_scalar("SELECT count(*) FROM legal_events WHERE item_id='item-a' AND action='retention.destroyed'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(destroyed, 1);
+            // A second drain (the TS suites' repeat-drain assertion) finds a
+            // completed row: NoCandidate, no byte re-deletion, no new event.
+            let again = execute_with_sources(&pool, bridge, "company-a", "destruction-a", 11, &mut Ids(100)).await.unwrap();
+            assert_eq!(again, LegalDestructionExecution::NoCandidate);
+            assert_eq!(deletes.load(Ordering::SeqCst), 1);
+        }).await;
+    }
+
+    #[tokio::test]
+    async fn execute_with_sources_without_queued_authority_persists_review_and_deletes_nothing() {
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            // No queued authorization row (the legacy-approval shape): the
+            // same-unit authority read fails before any journal write. The
+            // failure must still persist the durable review state in a
+            // separate transaction — `failed` (no journal yet), attempts
+            // incremented, error recorded — so the candidate leaves the
+            // drain queue head instead of spinning in `approved`, and no
+            // byte deletion is attempted. This mirrors the TS catch that
+            // called `requireReview` around both phases.
+            let deletes = Arc::new(AtomicUsize::new(0));
+            let bridge = Bridge { deletes: deletes.clone(), fail_seal: Arc::new(AtomicBool::new(false)) };
+            let error = execute_with_sources(&pool, bridge, "company-a", "destruction-a", 10, &mut Ids(0)).await.unwrap_err();
+            assert!(matches!(error, PgTransactionError::Business(ref e) if e.code == "LEGAL_RETENTION_SOURCE_CHANGED"));
+            assert_eq!(deletes.load(Ordering::SeqCst), 0);
+            let row: (String, Option<String>, i32) = sqlx::query_as("SELECT state,error,attempts FROM legal_destructions WHERE id='destruction-a'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(row, ("failed".to_owned(), Some("DESTRUCTION_REQUIRES_REVIEW".to_owned()), 1));
         }).await;
     }
 }

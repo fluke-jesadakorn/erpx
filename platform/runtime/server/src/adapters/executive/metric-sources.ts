@@ -62,7 +62,6 @@ group(['published-benefit-plans'],{alias:'benefit_plans',owner:'benefit_plan'});
 group(['learning-completions','overdue-required-learning'],{alias:'a',owner:'learning_assignment'});
 group(['open-requisitions'],{alias:'r',owner:'talent_requisition'});
 group(['application-stage-counts'],{alias:'a',owner:'talent_application'});
-group(['open-service-orders','service-billing-releases','field-visit-completion'],{alias:'o',owner:'field_service'});
 group(['approved-agent-versions'],{alias:'v',owner:'agent_version'});
 group(['agent-invocation-outcomes'],{alias:'e'});
 group(['legal-records','legal-contract-value','legal-exposure'],{alias:'i',owner:'legal'});

@@ -39,6 +39,10 @@ export const ASSETS_RD_RECORD_WORK_SOURCE = 'maintenance-work-record-source-read
 export const ASSETS_RD_RECORD_PLAN_SOURCE = 'maintenance-plan-record-source-read';
 export const ASSETS_RD_OWNER_SOURCE = 'asset-owner-source';
 export const ASSETS_RD_OWNER_FILE_SOURCE = 'asset-owner-file-source';
+export const ASSETS_RD_WORK_OWNER_SOURCE = 'maintenance-work-owner-source';
+export const ASSETS_RD_WORK_OWNER_FILE_SOURCE = 'maintenance-work-owner-file-source';
+export const ASSETS_RD_PLAN_OWNER_SOURCE = 'maintenance-plan-owner-source';
+export const ASSETS_RD_PLAN_OWNER_FILE_SOURCE = 'maintenance-plan-owner-file-source';
 /** Executive metric breakdown kinds shared with the Rust registry in
  * `native_read.rs` (mode x collapsed label). Active-assets and
  * asset-condition-location share the in-service branch; the retirements
@@ -66,6 +70,10 @@ export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR = 'asset-attachment
 export const ASSETS_GD_FILE_AUTHORITY = 'asset-file-authority-guard';
 export const ASSETS_GD_OWNER_SOURCE = 'asset-owner-source-guard';
 export const ASSETS_GD_OWNER_FILE_SOURCE = 'asset-owner-file-source-guard';
+export const ASSETS_GD_WORK_OWNER_SOURCE = 'maintenance-work-owner-source-guard';
+export const ASSETS_GD_WORK_OWNER_FILE_SOURCE = 'maintenance-work-owner-file-source-guard';
+export const ASSETS_GD_PLAN_OWNER_SOURCE = 'maintenance-plan-owner-source-guard';
+export const ASSETS_GD_PLAN_OWNER_FILE_SOURCE = 'maintenance-plan-owner-file-source-guard';
 export const ASSETS_LK_ASSIGNMENT = 'asset-lock-assignment';
 export const ASSETS_LK_ATTACHMENT_READ = 'asset-lock-attachment-read';
 export const ASSETS_LK_PACKAGE_OBLIGATION = 'asset-lock-package-obligation';
@@ -136,6 +144,10 @@ const KINDS = new Set<string>([
   ASSETS_RD_RECORD_PLAN_SOURCE,
   ASSETS_RD_OWNER_SOURCE,
   ASSETS_RD_OWNER_FILE_SOURCE,
+  ASSETS_RD_WORK_OWNER_SOURCE,
+  ASSETS_RD_WORK_OWNER_FILE_SOURCE,
+  ASSETS_RD_PLAN_OWNER_SOURCE,
+  ASSETS_RD_PLAN_OWNER_FILE_SOURCE,
   ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT,
   ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH,
   ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT,
@@ -157,6 +169,10 @@ const GUARDS = new Set<string>([
   ASSETS_GD_FILE_AUTHORITY,
   ASSETS_GD_OWNER_SOURCE,
   ASSETS_GD_OWNER_FILE_SOURCE,
+  ASSETS_GD_WORK_OWNER_SOURCE,
+  ASSETS_GD_WORK_OWNER_FILE_SOURCE,
+  ASSETS_GD_PLAN_OWNER_SOURCE,
+  ASSETS_GD_PLAN_OWNER_FILE_SOURCE,
 ]);
 const LOCKS = new Set<string>([
   ASSETS_LK_ASSIGNMENT,

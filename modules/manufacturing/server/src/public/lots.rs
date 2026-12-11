@@ -1,9 +1,10 @@
 //! Native Manufacturing production-lot posting contract.
 //!
-//! Material issue and accepted-output lot posting for one production order, to
-//! be called by the native Manufacturing order command inside its serializable
-//! Holding transaction. The retained TypeScript production command still owns
-//! the order lifecycle, so this port has no HTTP ingress yet:
+//! Material issue and accepted-output lot posting for one production order,
+//! called by the native Manufacturing order command
+//! (`platform/composition/src/manufacturing_order_commands.rs`, mounted at
+//! `/manufacturing/orders/{id}/{action}`) inside its serializable Holding
+//! transaction:
 //!
 //! * `post_material_lots` — validate the selected material lots against the
 //!   current Inventory balance facts, then post the lot consumption, depletion,

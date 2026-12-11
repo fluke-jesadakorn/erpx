@@ -1,19 +1,12 @@
 import "server-only";
-import {talentCompanyScopeCte,talentClockCte} from './talent-scope-sql';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {TalentHireProductEntryScope,TalentProductSourceTarget,TalentSourcePurchaseControls} from "@erpx/talent-server/domain/product-entry";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {readPurchasedAccesses,checkPurchasedCapability} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {selectProjection} from './talent-read-tail-r37-sources';
-import {selectSourceRow} from './talent-read-tail-r42-sources';
 import {nativeTalentReadFirst} from './native-talent-read';
-const assignmentVersionGuard = `EXISTS(${selectProjection('1')} FROM assignments WHERE id=? AND version=?)`;
 /** Original hire consumption uses Company people.manage; it never requires a
  * Talent module assignment. This named discovery does not choose an HR role. */
 export async function talentHireProductSourceEntry(database:SqlDatabase,scope:TalentHireProductEntryScope,id:string){
