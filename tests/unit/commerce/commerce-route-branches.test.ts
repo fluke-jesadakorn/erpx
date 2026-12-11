@@ -10,6 +10,8 @@ const routePath = 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/c
 const route = read(routePath);
 const gate = read('platform/composition/src/private_development_api.rs');
 const orderHttp = read('modules/commerce/server/src/adapters/order_http.rs');
+const orderDomain = read('modules/commerce/server/src/domain/order.rs');
+const cutoverRoutes = read('scripts/local/native-cutover-routes.ts');
 
 // Subpaths the Next catch-all still owns. A token leaves this list only when
 // its branch is deleted because the native handler, the composition mount
@@ -56,6 +58,10 @@ describe('commerce catch-all route branch ownership', () => {
     expect(orderHttp).toContain('"/api/v1/holdings/{holding_slug}/commerce/orders/{order_id}/transition"');
     expect(orderHttp).toContain('post(transition_handler)');
     expect(gate).toMatch(/"commerce",\s+"orders",\s+order_id,\s+"transition",/);
+    // The general cutover wiring tags POST .../orders/{id}/transition for the
+    // native handler, so the deleted Next branch stays deleted.
+    expect(cutoverRoutes).toContain('"commerce-order-transition"');
+    expect(cutoverRoutes).toContain('tail[1] === "transition"');
   });
 
   it('pins every remaining branch the Next route still owns', () => {
@@ -63,6 +69,36 @@ describe('commerce catch-all route branch ownership', () => {
     // GET order detail stays a 404 guard so no TS owner executes the read;
     // the Axum detail handler owns the path (see native-commerce-orders-transport).
     expect(route).toContain("if(path[0]==='orders'&&path[1])throw new ApiError(404,'NOT_FOUND','Workflow action not found.');");
+  });
+
+  it('keeps POST orders whole: purchase dispatches to TS saveOrder before the native call', () => {
+    // Route dispatch order: the purchase-kind TS save precedes the native
+    // save delegate inside the same branch, so deleting the branch would
+    // also delete the only purchase path.
+    const purchaseDispatch = route.indexOf('if(order.kind==="purchase") data=await saveOrder');
+    const nativeSave = route.indexOf('data=await nativeCommerceOrderSave(actor,id');
+    expect(purchaseDispatch).toBeGreaterThan(-1);
+    expect(nativeSave).toBeGreaterThan(purchaseDispatch);
+    // The Rust create contract cannot express a handoff purchase: parse_save
+    // whitelists exactly 10 keys and rejects requestId/rfqId handoff fields
+    // that the TS orderSchema accepts and TS saveOrder consumes.
+    expect(orderHttp).toContain('const KEYS: [&str; 10]');
+    expect(orderHttp).not.toContain('"requestId"');
+    expect(orderHttp).not.toContain('"rfqId"');
+    expect(orderDomain).not.toContain('request_id');
+    expect(orderDomain).not.toContain('rfq_id');
+  });
+
+  it('keeps the GET order-detail 404 guard: Rust missing-order code diverges', () => {
+    // TS guard: 404 NOT_FOUND "Workflow action not found." for every id.
+    // Rust detail (application order_detail -> domain not_found): 404
+    // ORDER_NOT_FOUND "Order not found in this workspace." for a missing or
+    // foreign order. Status and envelope match; code and message do not, so
+    // the guard stays until the Rust-side code is the accepted contract.
+    expect(route).toContain("if(path[0]==='orders'&&path[1])throw new ApiError(404,'NOT_FOUND','Workflow action not found.');");
+    expect(orderDomain).toContain('"ORDER_NOT_FOUND"');
+    expect(orderDomain).toContain('"Order not found in this workspace."');
+    expect(orderHttp).toContain('get(detail_handler)');
   });
 
   it('keeps fulfilment in TS because the gate has no fulfill arm', () => {
