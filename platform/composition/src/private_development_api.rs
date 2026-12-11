@@ -4959,6 +4959,9 @@ async fn assemble_checked(
         let mut executive_evidence_targets = Vec::new();
         let mut billing_evidence_targets = Vec::new();
         let mut billing_evidence_scan_targets = Vec::new();
+        let mut rfq_targets = Vec::new();
+        let rfq_mode = crate::rfq_bind::rfq_enforcement_mode()
+            .map_err(|_| "PRIVATE_API_PROCUREMENT_CONFIGURATION_INVALID")?;
         let billing_evidence_intake = erpx_billing_server::public::evidence_transfer_backend::ClamdBillingEvidenceScanner::from_env().ok().map(|scanner| {
             Arc::new(
                 erpx_billing_server::public::evidence_transfer_backend::BillingEvidenceIntake::environment(
@@ -5988,6 +5991,27 @@ async fn assemble_checked(
                         );
                     }
                 }
+                rfq_targets.push(
+                    erpx_procurement_server::public::native_r3_rfq::RfqHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(
+                            erpx_procurement_server::public::native_r3_rfq::pg_rfq_http_backend_with_staging(
+                                PgUnitOfWork::new(pools[i + 1].clone()),
+                                |request: &erpx_procurement_server::public::native_r3_rfq::RfqHttpRequest<'_>| {
+                                    crate::rfq_bind::rfq_actor_of(request)
+                                },
+                                Some(crate::work_probe::commerce_purchased_access_port(
+                                    holding.registration.holding_id.clone(),
+                                )),
+                                rfq_mode,
+                                None,
+                                Some(Arc::new(crate::rfq_bind::RfqNoticeAdapter)),
+                            ),
+                        ),
+                    },
+                );
                 ecommerce_native_targets.push(
                     erpx_ecommerce_server::public::wave2_http::CheckoutWave2HttpTarget {
                         host: holding.host.clone(),
@@ -9385,6 +9409,12 @@ async fn assemble_checked(
                     billing_evidence_scan_targets,
                 )
                 .map_err(|_| "PRIVATE_API_BILLING_EVIDENCE_SCAN_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !rfq_targets.is_empty() {
+            router = router.merge(
+                erpx_procurement_server::public::native_r3_rfq::rfq_router(rfq_targets)
+                    .map_err(|_| "PRIVATE_API_PROCUREMENT_CONFIGURATION_INVALID")?,
             );
         }
         if !billing_rate_targets.is_empty() {

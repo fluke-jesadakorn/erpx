@@ -276,6 +276,8 @@ pub mod work_projection_wave2;
 pub mod procurement_wave2;
 pub mod records_wave2;
 #[cfg(feature = "existing-business")]
+pub mod rfq_bind;
+#[cfg(feature = "existing-business")]
 mod procurement_rfq_access;
 #[cfg(feature = "existing-business")]
 mod procurement_rfq_approval;

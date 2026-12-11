@@ -849,6 +849,13 @@ impl erpx_commerce_server::public::order_flow::CommercePurchaseAccessPort
     }
 }
 
+/// RFQ write-staging purchase port over the same Commerce owner read.
+pub(crate) fn commerce_purchased_access_port(
+    holding: HoldingId,
+) -> Arc<dyn erpx_commerce_server::public::order_flow::CommercePurchaseAccessPort> {
+    Arc::new(CommercePurchasedAccessPortImpl { holding })
+}
+
 /// Order-flow purchase guard adapter over the Commerce owner read.
 pub(crate) struct OrderFlowGuard {
     pub(crate) holding: HoldingId,
