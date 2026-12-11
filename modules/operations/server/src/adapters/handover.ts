@@ -10,7 +10,6 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkSnapshot } from "@erpx/work-projection-server/public/work-items";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
-import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import {nativeOperationsReadFirst} from './native-operations-read';
 import {handoverPublishSchema, type HandoverView, type HandoverAcknowledgement } from '@erpx/operations-server/domain/handover';
@@ -61,6 +60,4 @@ async function invoke<Result>(run: () => Promise<Result>) {
 export async function handoverView(db: SqlDatabase, actor: WorkContext, snapshot: WorkSnapshot, now = Date.now()): Promise<HandoverView> { return invoke(() => application(db).handoverView(actor, snapshot, now)); }
 export async function publishHandover(db: SqlDatabase, actor: WorkContext, snapshot: WorkSnapshot, raw: unknown, key: string) { const input=handoverPublishSchema.parse(raw);return withOperationsHandoverPurchaseUnit(db,actor,input,key,tx=>invoke(() => application(tx).publishHandover(actor, snapshot, input, key))); }
 export async function handoverAcknowledgement(db: SqlDatabase, actor: WorkContext, postId: string): Promise<HandoverAcknowledgement> { return invoke(() => application(db).handoverAcknowledgement(actor, postId)); }
-/** Explicit receipt-aware publication. Legacy publication keeps its original
- * active-day validation; recovery never promotes an unproven legacy draft. */
-export async function publishRecoverableHandover(db:SqlDatabase,actor:WorkContext,snapshot:WorkSnapshot,raw:unknown,key:string){const input=handoverPublishSchema.parse(raw);return withOperationsHandoverPurchaseUnit(db,actor,input,key,async tx=>{const id=`post-post-draft-${key}`,prior=await nativeReplayCommand<{id:string;version:number}>(tx,actor,`${key}-operations`,'work.handover.publish',id,input);if(prior){await readablePost(tx,actor,id);return {id:prior.id,version:prior.version};}if(await nativeOperationsReadFirst('operations_rd_handover_recovery_receipt',[key,`${key}-publish`,`post-draft-${key}`],tx))throw new NativeApiError(409,'HANDOVER_RECOVERY_UNPROVEN','This legacy submission has no complete original handover receipt. Open its original history before submitting another.');return invoke(()=>application(tx).publishHandover(actor,snapshot,input,key));},true);}
+

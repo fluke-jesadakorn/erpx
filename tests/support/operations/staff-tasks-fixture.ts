@@ -4,7 +4,7 @@
  * Work command. This copy is kept for PostgreSQL fixture seeding and is
  * tracked for removal by retire.operations.fixture-oracle.
  */
-import{taskWorkState,canAttachTask}from '@erpx/operations-server/public/staff-task-read';
+import{taskWorkState,canAttachTask}from '@erpx/operations-server/adapters/staff-task-read';
 export{taskWorkState,canAttachTask};
 import{nativeTaskReadRepository}from '@erpx/operations-server/adapters/staff-task-read';
 import { nativeOperationsFragmentReadAll } from '../../../modules/operations/server/src/adapters/native-operations-read';
@@ -12,7 +12,7 @@ import {engineeringVerificationContext} from '@erpx/platform-administration-serv
 
 import { ATTACHMENTS_OWNER_PROJECTION_SQL } from '../../../modules/files/server/src/adapters/owner-projection-dedupe-sql';
 
-import { getProject } from "@erpx/projects-server/public/staff-projects";
+import { getProject } from "@erpx/projects-server/adapters/staff-projects";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {readablePost} from '@erpx/collaboration-server/public/social-source';
 import { taskSourceStatements, type TaskSource } from "@erpx/collaboration-server/public/social-task";
@@ -42,8 +42,8 @@ export type { TaskDetail } from '@erpx/operations-server/domain/staff-tasks';
 export type { ProjectRow } from '@erpx/operations-server/domain/staff-tasks';
 export type { TaskWorkState } from '@erpx/operations-server/domain/staff-tasks';
 
-import {projectTaskPurchaseAccess,projectTaskReadScope,projectTaskWorkState} from '@erpx/projects-server/public/task-purchases';
-import {workTaskPurchaseAccess,workTaskReadScope,workTaskWorkState,withWorkTaskPurchasedCommand} from '@erpx/operations-server/adapters/work-task-purchases';
+import {projectTaskPurchaseAccess,projectTaskReadScope,projectTaskWorkState,withProjectTaskPurchasedCommand} from '@erpx/projects-server/public/task-purchases';
+import {workTaskPurchaseAccess,workTaskReadScope,workTaskWorkState} from '@erpx/operations-server/adapters/work-task-purchases';
 function listTaskFragmentKind(fragment: string, args: readonly unknown[]) {
     if (!fragment || fragment.includes(';')) return '';
     if (fragment.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
@@ -123,8 +123,8 @@ export function canConfigureTask(actor: StaffActor, task: TaskRow) { return invo
 export function taskVersionGuard(db: SqlDatabase, key: string, id: string, version: number, states: string[]) { return invokeSync(() => application(db).taskVersionGuard(key, id, version, states)); }
 export async function validateTaskConfiguration(db: SqlDatabase, actor: StaffActor, input: z.infer<typeof taskFieldsSchema>, creator = actor.userId, serviceTask = false) { return invoke(() => application(db).validateTaskConfiguration(actor, input, creator, serviceTask)); }
 export function configGuards(db: SqlDatabase, key: string, actor: StaffActor, input: z.infer<typeof taskFieldsSchema>) { return invokeSync(() => application(db).configGuards(key, actor, input)); }
-export async function saveTask(db: SqlDatabase, actor: StaffActor, id: string | null, input: z.infer<typeof taskSchema>, key: string, revision = false, source?: TaskSource) { return withWorkTaskPurchasedCommand(db,actor,{key,operations:[revision?'task.revise':id?'task.update':'task.create'],id:id??(source?`task-post-${source.postId}`:`task-${key}`),purpose:'new-work',configure:true,projectId:input.projectId,assigneeUserId:input.assigneeUserId,sourcePostId:source?.postId},tx=>invoke(() => application(tx).saveTask(actor, id, input, key, revision, source))); }
+export async function saveTask(db: SqlDatabase, actor: StaffActor, id: string | null, input: z.infer<typeof taskSchema>, key: string, revision = false, source?: TaskSource) { return withProjectTaskPurchasedCommand(db,actor,{key,operations:[revision?'task.revise':id?'task.update':'task.create'],id:id??(source?`task-post-${source.postId}`:`task-${key}`),purpose:'new-work',configure:true,projectId:input.projectId,assigneeUserId:input.assigneeUserId},tx=>invoke(() => application(tx).saveTask(actor, id, input, key, revision, source))); }
 
 export async function taskDetail(db: SqlDatabase, actor: StaffActor, id: string): Promise<TaskDetail> { await projectTaskPurchaseAccess(db,actor,id);await workTaskPurchaseAccess(db,actor,id);const project=await projectTaskReadScope(db,actor),work=await workTaskReadScope(db,actor),detail=await invoke(() => application(db,`(${project.where}) AND (${work.where})`,work.args).taskDetail(actor, id));return {...detail,...await workTaskWorkState(db,actor,id,await projectTaskWorkState(db,actor,id,detail))}; }
 
-export { getProject, listProjects } from "@erpx/projects-server/public/staff-projects";
+export { getProject, listProjects } from "@erpx/projects-server/adapters/staff-projects";
