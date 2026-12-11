@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { BusinessRuleError } from "@erpx/platform-shared-server/index";
@@ -8,7 +7,6 @@ import {
   type BetaHoldingRepository,
 } from "@erpx/manage-erpx-server/application/onboarding";
 import {
-  onboardingSchema,
   requireVerified as verified,
   type BetaUser,
 } from "@erpx/manage-erpx-server/domain/onboarding";
