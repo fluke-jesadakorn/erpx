@@ -727,7 +727,7 @@ describe('workflow finance AI source revision read tail (native read plan)', () 
 });
 
 describe('workflow project worker command evidence image read tail (native read plan)', () => {
-  it('retains the cross-owner assertion fragment but carries no retired owner read SQL', async () => {
+  it('carries no retired owner read SQL or assertion fragments', async () => {
     const source = await readFile(
       new URL(
         '../../../modules/workflow/server/src/adapters/project-worker-startup-evidence.ts',
@@ -735,7 +735,8 @@ describe('workflow project worker command evidence image read tail (native read 
       ),
       'utf8',
     );
-    expect(source).toContain("'SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts'");
+    expect(source).not.toContain('SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts');
+    expect(source).not.toContain('fragments.');
     expect(source).not.toContain('commandReceiptsProjectionSql');
     expect(source).not.toContain('jsonb_build_object');
     expect(source).not.toContain('.prepare(');

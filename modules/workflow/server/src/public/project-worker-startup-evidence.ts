@@ -1,1 +1,1 @@
-export {projectWorkerCommandEvidence,projectWorkerCommandEvidenceImage} from '@erpx/workflow-server/adapters/project-worker-startup-evidence';
+export {projectWorkerCommandEvidenceImage} from '@erpx/workflow-server/adapters/project-worker-startup-evidence';

@@ -36,7 +36,6 @@ const leaves = [
   'modules/people-payroll/server/src/public/retirement-clearance-policy.ts',
   'modules/support/server/src/public/support-notification-sources.ts',
   'platform/runtime/server/src/public/runtime/sql.ts',
-  'modules/workflow/server/src/public/flow-command-planning.ts',
   'modules/workflow/server/src/public/approval-planning.ts',
   'modules/operations/server/src/public/staff-policy.ts',
   'modules/support/server/src/public/service-team-reads.ts',

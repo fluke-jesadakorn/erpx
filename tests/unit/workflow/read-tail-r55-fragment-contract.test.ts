@@ -26,7 +26,6 @@ import { lockWorkApprovalSettlementSources, workTaskApprovalSourceLocks } from '
 const workApprovalSettlementSources = { instances: `${fragments.approvalInstancesStarWhere}record_type='task'`, steps: fragments.approvalStepsStar, decisions: fragments.workSettlementDecisions, routineOutbox: fragments.workSettlementRoutineOutbox, routineAudits: fragments.workSettlementRoutineAudits } as const;
 import { expenseNativeEffects } from '../../../modules/workflow/server/src/adapters/expense-native-effects';
 import { clearAssertionSql } from '../../../modules/workflow/server/src/adapters/native-command-assertion-sql';
-import { projectWorkerCommandEvidence } from '../../../modules/workflow/server/src/adapters/project-worker-startup-evidence';
 import { hospitalityOwnerProjectionSources } from '../../../modules/workflow/server/src/adapters/hospitality-owner-projection-sources';
 import { financeSourceRevisionSql } from '../../../modules/workflow/server/src/adapters/finance-ai-revision-sources';
 const financeAiRequestUsageSql = fill(fragments.financeAiRequestUsage, { from: `FROM (${requestAiUsageProjectionSql}) request_ai_usage` });
@@ -143,7 +142,6 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
     const consumers: Record<string, string[]> = {
       'adapters/approval-projection-sources.ts': ['auditEvents'],
       'adapters/hospitality-owner-projection-sources.ts': ['approvalDecisions'],
-      'adapters/project-worker-startup-evidence.ts': ['projectWorkerAudit', 'projectWorkerOutbox'],
       'adapters/json-each-sources.ts': ['jsonEach'],
       'adapters/approval-participant-projection.ts': ['participant', 'participantRoleCheck'],
       'adapters/flow-planning-ports.ts': ['orderFulfilledExists', 'flowDefaultsMaxRevision', 'approvalIndex', 'expensePolicyExists', 'payrollPaymentBatch'],
@@ -179,9 +177,9 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
       ['settlementDecisions', workApprovalSettlementSources.decisions],
       ['settlementRoutineOutbox', workApprovalSettlementSources.routineOutbox],
       ['settlementRoutineAudits', workApprovalSettlementSources.routineAudits],
-      ['evidenceReceipts', projectWorkerCommandEvidence.receipts],
-      ['evidenceAudit', projectWorkerCommandEvidence.audit],
-      ['evidenceOutbox', projectWorkerCommandEvidence.outbox],
+      ['evidenceReceipts', fragments.projectWorkerReceipts],
+      ['evidenceAudit', fragments.projectWorkerAudit],
+      ['evidenceOutbox', fragments.projectWorkerOutbox],
       ['hospitalityDecisions', hospitalityOwnerProjectionSources.approval_decisions],
       ['financeSourceRevision', financeSourceRevisionSql],
       ['financeAiRequestUsage', financeAiRequestUsageSql],

@@ -51,10 +51,11 @@ describe('command-receipt read-tail dedupe (r49)', () => {
     expect(inbox).toContain("from './native-lane-32/client'");
     expect((JSON.parse(contract) as Record<string, string>).financeAiRequestUsage).toContain('{from}');
     expect(hospitality).toContain('approval_decisions: fragments.approvalDecisions');
-    // Inventory history head moved to the native read in r39; project-worker
-    // audit/outbox evidence and finance source revision render from the contract.
-    expect(worker).toContain('audit:fragments.projectWorkerAudit');
-    expect(worker).toContain('outbox:fragments.projectWorkerOutbox');
+    // Inventory history head moved to the native read in r39; the pin-only
+    // project-worker evidence const is retired and finance source revision
+    // renders from the contract.
+    expect(worker).not.toContain('fragments.projectWorkerAudit');
+    expect(worker).not.toContain('fragments.projectWorkerOutbox');
     expect(aiRevision).toContain('fragments.financeSourceRevision');
   });
 
@@ -72,12 +73,8 @@ describe('command-receipt read-tail dedupe (r49)', () => {
       }
     };
     await walk(srcRoot);
-    expect(seen).toEqual({
-      'adapters/hospitality-owner-projection-sources.ts': 2,
-      'adapters/people-payroll-final-owner-projections.ts': 4,
-      'adapters/project-worker-startup-evidence.ts': 1,
-    });
-    expect(Object.keys(seen)).toHaveLength(3);
+    expect(seen).toEqual({});
+    expect(Object.keys(seen)).toHaveLength(0);
   });
 
   it('retirement:ts-statements is 0 after the r55 consumer move', async () => {
@@ -91,6 +88,6 @@ describe('command-receipt read-tail dedupe (r49)', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(7);
+    expect(total).toBe(0);
   });
 });
