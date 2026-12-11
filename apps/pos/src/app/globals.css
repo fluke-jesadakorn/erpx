@@ -1341,7 +1341,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-time-preference.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-work-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/admin-workspace.ts";
-@source "../../../../modules/identity-access/server/src/adapters/assignment-projection-source.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachments-finance-facts.ts";
@@ -1424,11 +1423,9 @@
 @source "../../../../modules/identity-access/server/src/adapters/project-worker-startup-subject.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-context-native.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-entry.ts";
-@source "../../../../modules/identity-access/server/src/adapters/provider-switcher.ts";
 @source "../../../../modules/identity-access/server/src/adapters/public-surface-entry.ts";
 @source "../../../../modules/identity-access/server/src/adapters/queued-command-authority.ts";
 @source "../../../../modules/identity-access/server/src/adapters/queued-social-source-authority.ts";
-@source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r28.ts";
 @source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r34.ts";
 @source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r35.ts";
 @source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r36.ts";
@@ -1561,7 +1558,6 @@
 @source "../../../../modules/identity-access/server/src/public/project-structure-sources.ts";
 @source "../../../../modules/identity-access/server/src/public/project-worker-startup-subject.ts";
 @source "../../../../modules/identity-access/server/src/public/provider-entry.ts";
-@source "../../../../modules/identity-access/server/src/public/provider-switcher.ts";
 @source "../../../../modules/identity-access/server/src/public/public-surface-entry.ts";
 @source "../../../../modules/identity-access/server/src/public/queued-command-authority.ts";
 @source "../../../../modules/identity-access/server/src/public/queued-social-source-authority.ts";

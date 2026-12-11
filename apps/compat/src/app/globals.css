@@ -1920,7 +1920,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-time-preference.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-workspace.ts";
 @source "../../../../modules/identity-access/server/src/adapters/admin-workspace.ts";
-@source "../../../../modules/identity-access/server/src/adapters/assignment-projection-source.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachments-finance-facts.ts";

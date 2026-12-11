@@ -422,7 +422,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-profile.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-recovery.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-time-preference.ts";
-@source "../../../../modules/identity-access/server/src/adapters/assignment-projection-source.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachments-finance-facts.ts";

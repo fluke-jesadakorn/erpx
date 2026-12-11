@@ -932,7 +932,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-time-preference.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-work-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-workspace.ts";
-@source "../../../../modules/identity-access/server/src/adapters/assignment-projection-source.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachments-finance-facts.ts";
@@ -957,7 +956,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/finance-setup-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-access-review-alerts.ts";
-@source "../../../../modules/identity-access/server/src/adapters/iam-api.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-auth.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-grant-transaction.ts";
@@ -1118,7 +1116,6 @@
 @source "../../../../modules/identity-access/server/src/public/finance-setup-sources.ts";
 @source "../../../../modules/identity-access/server/src/public/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-access-review-alerts.ts";
-@source "../../../../modules/identity-access/server/src/public/iam-api.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-auth.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-context.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-grants.ts";

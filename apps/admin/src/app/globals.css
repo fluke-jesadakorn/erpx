@@ -1420,7 +1420,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-time-preference.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-work-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/admin-workspace.ts";
-@source "../../../../modules/identity-access/server/src/adapters/assignment-projection-source.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/identity-access/server/src/adapters/attachments-finance-facts.ts";
@@ -1460,7 +1459,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/finance-setup-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-access-review-alerts.ts";
-@source "../../../../modules/identity-access/server/src/adapters/iam-api.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-auth.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/iam-grant-transaction.ts";
@@ -1485,7 +1483,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/native-account-security.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-control-read-plan.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-directory-operations.ts";
-@source "../../../../modules/identity-access/server/src/adapters/native-iam-routes.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-identity-write.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-10/client.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-11/client.ts";
@@ -1528,11 +1525,9 @@
 @source "../../../../modules/identity-access/server/src/adapters/provider-context-native.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-entry.ts";
-@source "../../../../modules/identity-access/server/src/adapters/provider-switcher.ts";
 @source "../../../../modules/identity-access/server/src/adapters/public-surface-entry.ts";
 @source "../../../../modules/identity-access/server/src/adapters/queued-command-authority.ts";
 @source "../../../../modules/identity-access/server/src/adapters/queued-social-source-authority.ts";
-@source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r28.ts";
 @source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r34.ts";
 @source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r35.ts";
 @source "../../../../modules/identity-access/server/src/adapters/read-tail-family-r36.ts";
@@ -1653,7 +1648,6 @@
 @source "../../../../modules/identity-access/server/src/public/finance-setup-sources.ts";
 @source "../../../../modules/identity-access/server/src/public/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-access-review-alerts.ts";
-@source "../../../../modules/identity-access/server/src/public/iam-api.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-auth.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-context.ts";
 @source "../../../../modules/identity-access/server/src/public/iam-grants.ts";
@@ -1674,7 +1668,6 @@
 @source "../../../../modules/identity-access/server/src/public/native-account-http.ts";
 @source "../../../../modules/identity-access/server/src/public/native-directory-connection.ts";
 @source "../../../../modules/identity-access/server/src/public/native-iam-assignments.ts";
-@source "../../../../modules/identity-access/server/src/public/native-iam-routes.ts";
 @source "../../../../modules/identity-access/server/src/public/native-iam.ts";
 @source "../../../../modules/identity-access/server/src/public/native-identity-write.ts";
 @source "../../../../modules/identity-access/server/src/public/native-people-grants.ts";
@@ -1713,7 +1706,6 @@
 @source "../../../../modules/identity-access/server/src/public/project-worker-startup-subject.ts";
 @source "../../../../modules/identity-access/server/src/public/provider-context.ts";
 @source "../../../../modules/identity-access/server/src/public/provider-entry.ts";
-@source "../../../../modules/identity-access/server/src/public/provider-switcher.ts";
 @source "../../../../modules/identity-access/server/src/public/public-surface-entry.ts";
 @source "../../../../modules/identity-access/server/src/public/queued-command-authority.ts";
 @source "../../../../modules/identity-access/server/src/public/queued-social-source-authority.ts";
