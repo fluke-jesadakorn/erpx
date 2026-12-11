@@ -26,4 +26,9 @@ via `command-plan` kinds, all registered. Composition still owns target
 registration, session/scope/purchase admission and mounting.
 
 Parity is pinned by `modules/benefits/server/tests/benefits-route-compat.test.rs`
-(`benefits_route_compat`) over real HTTP.
+(`benefits_route_compat`) over real HTTP for every family above: workspace and
+detail dispatch, command (origin and `Idempotency-Key` fail-closed) and
+command-plan, payroll-inputs and settlement-events (required context headers),
+and executive-evidence `search`/`open`. Census result: no retained TS handler
+family lacks a native Rust route; the 166 TS plan kinds all resolve in the
+Rust read/lock/write/ENG registries.
