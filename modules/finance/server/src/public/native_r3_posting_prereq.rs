@@ -13,6 +13,12 @@ pub use crate::adapters::native_r3_posting_prereq::{
     SalesPostingSetupView, SalesViewFacts, SupplyPostingPrerequisitesView, SupplyViewFacts,
     SALES_CAPABILITY, SUPPLY_CAPABILITIES,
 };
+pub use crate::adapters::native_r3_posting_prereq_pg::{
+    BridgePostingPrereqSessionPort, PgPostingPrereqBackend, PostingPrereqPurchasePort,
+    PostingPrereqSession, PostingPrereqSessionContext, PostingPrereqSessionPort,
+    PostingPrereqSessionResolver, UnavailablePostingPrereqPurchasePort,
+    UnavailablePostingPrereqSessionPort,
+};
 pub use crate::adapters::native_r3_posting_prereq_http::{
     posting_prerequisites_router, posting_prerequisites_router_with_origin_policy,
     PostingPrereqCreateHttpRequest, PostingPrereqHttpBackend, PostingPrereqHttpFuture,
