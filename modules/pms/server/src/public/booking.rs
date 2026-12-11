@@ -25,6 +25,8 @@
 pub use crate::adapters::booking_postgres::{
     PgPmsBookingMailRepository, drain_booking_mail_turn, queue_booking_mail_on_postgres,
 };
+pub use crate::adapters::quote_postgres::staff_booking_search_on_postgres;
+pub use crate::application::quote::StaffBookingScope;
 pub use crate::application::booking::{
     BOOKING_RECOVERY_MESSAGE, PUBLIC_BOOKING_ATTEMPT_TTL_MS, PUBLIC_BOOKING_QUOTE_TTL_MS,
     PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingDeliveryReport, PmsBookingMailCipher,

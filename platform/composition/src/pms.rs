@@ -31,7 +31,7 @@ use erpx_pms_server::public::booking::{
     UnavailablePmsBookingRefundProcessor, booking_payment_status, cancel_public_reservation,
     confirm_booking_change, create_public_reservation, drain_pending_booking_payments,
     public_change_quote, public_offers, public_quote, queue_booking_mail_on_postgres,
-    reconcile_booking_payment,
+    reconcile_booking_payment, staff_booking_search_on_postgres, StaffBookingScope,
 };
 use erpx_pms_server::public::money_capture::PmsMoneyQuote;
 use erpx_pms_server::public::front_desk::{
@@ -50,6 +50,7 @@ use erpx_pms_server::public::pms_http::{
     PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
     PmsHttpPublicChangeConfirmRequest, PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
     PmsHttpPublicQuoteRequest, PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest,
+    PmsHttpStaffBookingSearchRequest,
     PmsHttpResponse, PmsRefundContextSelection,
 };
 use erpx_finance_server::public::{
@@ -2763,6 +2764,83 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
             .await
     }
 
+    /// Staff booking availability/quote search on the caller's Holding
+    /// unit (mirrors retained `staffBookingSearch`): `pms.reservations`
+    /// permission plus the history purchase guard stay composition-side;
+    /// the trial-only producer writes nothing.
+    pub async fn staff_booking_search(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        property_id: String,
+        action: String,
+        input: Value,
+    ) -> Result<PmsHttpResponse, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources(
+                host,
+                proof,
+                selection,
+                WorkAuthorizationRequest {
+                    permission: "pms.reservations".into(),
+                    module: Some("pms".into()),
+                    destination: "pms".into(),
+                    api: true,
+                },
+                PmsSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let property_id = property_id.clone();
+                    let action = action.clone();
+                    let input = input.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        current.require_permission("pms.reservations")?;
+                        let guard = PmsBookingPurchaseGuardImpl;
+                        guard.require_history(&property_id).await?;
+                        let workspace = current.selection().workspace();
+                        let scope = StaffBookingScope {
+                            company_id: workspace.company_id.as_str().to_owned(),
+                            branch_id: workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            department_id: workspace
+                                .department_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            beta: current.beta(),
+                        };
+                        let now = clock.now().get();
+                        let data = staff_booking_search_on_postgres(
+                            connection,
+                            &scope,
+                            &property_id,
+                            &action,
+                            &input,
+                            now,
+                        )
+                        .await?;
+                        Ok(PmsHttpResponse {
+                            data,
+                            context: serde_json::json!({}),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
     /// Pool-bound public-quote issuance (anonymous, like
     /// `public_offers` below): the authorizer-bound `public_quote`
     /// above requires a Holding Account proof, which public guests do
@@ -4530,6 +4608,26 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
                     selection,
                     request.action.to_owned(),
                     request.command,
+                )
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn staff_booking_search<'a>(
+        &'a self,
+        request: PmsHttpStaffBookingSearchRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .staff_booking_search(
+                    request.host,
+                    proof,
+                    selection,
+                    request.property_id.clone(),
+                    request.action.to_owned(),
+                    request.input.clone(),
                 )
                 .await
                 .map_err(business)
