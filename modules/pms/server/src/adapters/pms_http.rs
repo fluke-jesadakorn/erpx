@@ -6,6 +6,10 @@
 //! and the Commercial package entitlement remain composition responsibilities
 //! behind [`PmsHttpBackend`].
 use crate::domain::front_desk::PmsFrontDeskSelection;
+use crate::domain::pms_workspace::{
+    PmsWorkspaceChoicesKind, PmsWorkspaceListSection, PmsWorkspaceSelection, PmsWorkspaceView,
+    invalid as workspace_invalid, valid_id_field,
+};
 use crate::domain::refund::{MAX_MONEY, MAX_REFUND_PARTS, PmsRefundContextSelection, valid_reason};
 use crate::domain::room_board::{PmsBoardSection, PmsBoardSelection, cp_len, ecma_trim};
 use erpx_platform_runtime_server::public::http_support::{
@@ -35,6 +39,32 @@ pub struct PmsHttpFrontDeskRequest<'a> {
     pub holding_slug: &'a str,
     pub headers: &'a HeaderMap,
     pub selection: PmsFrontDeskSelection,
+}
+
+/// One bare workspace read on the exact `/pms` path. Transport facts only:
+/// the registered Holding target and the bounded workspace selection
+/// (property, day-controls flag, view). Composition resolves the Account
+/// session, Company scope, actor, package purchases and assembles the
+/// retained workspace payload; this owner mints none of them.
+pub struct PmsHttpWorkspaceRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub selection: PmsWorkspaceSelection,
+}
+
+/// One bare workspace command on the exact `/pms` path. Transport facts
+/// only: the registered Holding target, the bounded `operation` name, the
+/// bounded idempotency key already enforced at ingress and the JSON command
+/// forwarded untouched. Guest-account operations are native on the separate
+/// `/pms/guest-account` router and must never be claimed here.
+pub struct PmsHttpWorkspaceCommandRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub operation: &'a str,
+    pub idempotency_key: String,
+    pub command: serde_json::Value,
 }
 
 pub struct PmsHttpRefundContextRequest<'a> {
@@ -188,6 +218,42 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_FRONT_DESK_UNAVAILABLE",
                 "The native hotel front desk is unavailable.",
+            ))
+        })
+    }
+    /// Bare workspace reads (complete/dashboard/setup/report/choices/
+    /// calendar/detail and the non-native list sections) on the exact
+    /// `/pms` path. Rooms/housekeeping/front-desk list views never reach
+    /// this method: the ingress refuses them and the native subpaths own
+    /// them. Composition must opt in explicitly; the default fails closed.
+    fn workspace<'a>(
+        &'a self,
+        _request: PmsHttpWorkspaceRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_WORKSPACE_UNAVAILABLE",
+                "The native Hotel workspace is unavailable.",
+            ))
+        })
+    }
+    /// Bare workspace commands on the exact `/pms` path. The default fails
+    /// closed for every operation. Composition may opt in only for branches
+    /// it can mirror exactly; the retained blockers stay lead-owned:
+    /// guest-account operations (native on `/pms/guest-account`),
+    /// `charge.import_pos` (TS-internal rejection), attachment-bearing and
+    /// department/beta commands (TS exact errors), and every
+    /// `refund.*`/`booking.save` effect behind the published-booking flags.
+    fn workspace_command<'a>(
+        &'a self,
+        _request: PmsHttpWorkspaceCommandRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_WORKSPACE_COMMAND_UNAVAILABLE",
+                "The native Hotel workspace command is unavailable.",
             ))
         })
     }
@@ -1066,6 +1132,187 @@ fn front_desk_selection(request: &Request) -> Result<PmsFrontDeskSelection, Busi
     Ok(parsed)
 }
 
+fn workspace_command_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_WORKSPACE_COMMAND_INVALID",
+        "Use one bounded PMS workspace command.",
+    )
+}
+
+/// Bounded transport parser for the bare workspace selection, mirroring the
+/// retained route exactly: no `view` is the complete payload; `property`
+/// and `dayControls=1` are route-level params; the view object follows
+/// `pmsReadSelectionSchema` (via `pmsReadSelectionFromSearch`). Known keys
+/// irrelevant to the chosen view are ignored (the retained schema strips
+/// them); unknown or duplicate keys are refused. List views for `rooms`,
+/// `housekeeping` and `front-desk` are refused here because the native
+/// `/pms/rooms` and `/pms/front-desk` subpaths own them.
+pub fn parse_workspace_query(
+    query: Option<&str>,
+) -> Result<PmsWorkspaceSelection, BusinessError> {
+    let Some(query) = query else {
+        return Ok(PmsWorkspaceSelection::default());
+    };
+    if query.len() > QUERY_LIMIT {
+        return Err(workspace_invalid());
+    }
+    let mut property: Option<String> = None;
+    let mut day_controls = false;
+    let mut view_name: Option<String> = None;
+    let mut section: Option<String> = None;
+    let mut kind: Option<String> = None;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut detail_id: Option<String> = None;
+    let mut page_raw: Option<String> = None;
+    let mut q = String::new();
+    let mut status = String::new();
+    let mut building = String::new();
+    let mut floor = String::new();
+    let mut type_id_raw: Option<String> = None;
+    let mut selected_id: Option<String> = None;
+    let mut seen = std::collections::BTreeSet::new();
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let name = percent_decode(name).map_err(|_| workspace_invalid())?;
+        let value = percent_decode(value).map_err(|_| workspace_invalid())?;
+        if !seen.insert(name.clone()) {
+            return Err(workspace_invalid());
+        }
+        match name.as_str() {
+            "property" => {
+                if cp_len(&value) > 200 {
+                    return Err(workspace_invalid());
+                }
+                property = Some(value);
+            }
+            "dayControls" => day_controls = value == "1",
+            "view" => view_name = Some(value),
+            "section" => section = Some(value),
+            "kind" => kind = Some(value),
+            "from" => from = Some(value),
+            "to" => to = Some(value),
+            "id" => detail_id = Some(value),
+            "page" => page_raw = Some(value),
+            "q" => q = value,
+            "status" => status = value,
+            "building" => building = value,
+            "floor" => floor = value,
+            "typeId" => type_id_raw = Some(value),
+            "selectedId" => selected_id = Some(value),
+            _ => return Err(workspace_invalid()),
+        }
+    }
+    let optional_id = |raw: Option<String>| -> Result<Option<String>, BusinessError> {
+        match raw {
+            None => Ok(None),
+            Some(value) if valid_id_field(&value) => Ok(Some(value)),
+            Some(_) => Err(workspace_invalid()),
+        }
+    };
+    let view = match view_name.as_deref() {
+        None => PmsWorkspaceView::Complete,
+        Some("dashboard") => PmsWorkspaceView::Dashboard,
+        Some("setup") => PmsWorkspaceView::Setup,
+        Some("report") => PmsWorkspaceView::Report,
+        Some("choices") => {
+            let kind = kind
+                .as_deref()
+                .and_then(PmsWorkspaceChoicesKind::parse)
+                .ok_or_else(workspace_invalid)?;
+            PmsWorkspaceView::Choices {
+                kind,
+                q,
+                selected_id: optional_id(selected_id)?,
+            }
+        }
+        Some("calendar") => {
+            let from = from.ok_or_else(workspace_invalid)?;
+            let to = to.ok_or_else(workspace_invalid)?;
+            PmsWorkspaceView::Calendar { from, to }
+        }
+        Some("detail") => {
+            let id = detail_id
+                .filter(|value| valid_id_field(value))
+                .ok_or_else(workspace_invalid)?;
+            PmsWorkspaceView::Detail { id }
+        }
+        Some("list") => {
+            let section_name = section.ok_or_else(workspace_invalid)?;
+            if PmsWorkspaceListSection::is_native_elsewhere(&section_name) {
+                return Err(workspace_invalid());
+            }
+            let section = PmsWorkspaceListSection::parse(&section_name)
+                .ok_or_else(workspace_invalid)?;
+            let page = match page_raw.as_deref() {
+                None | Some("") => 0,
+                Some(raw) => raw.parse::<u32>().map_err(|_| workspace_invalid())?,
+            };
+            PmsWorkspaceView::List {
+                section,
+                from,
+                to,
+                page,
+                q,
+                status,
+                building,
+                floor,
+                type_id: match type_id_raw {
+                    None => None,
+                    Some(value) if value.is_empty() => None,
+                    Some(value) if valid_id_field(&value) => Some(value),
+                    Some(_) => return Err(workspace_invalid()),
+                },
+                selected_id: optional_id(selected_id)?,
+            }
+        }
+        Some(_) => return Err(workspace_invalid()),
+    };
+    let mut selection = PmsWorkspaceSelection {
+        property_id: property,
+        day_controls,
+        view,
+    };
+    selection.normalize();
+    selection.validate()?;
+    Ok(selection)
+}
+
+fn workspace_selection(request: &Request) -> Result<PmsWorkspaceSelection, BusinessError> {
+    parse_workspace_query(request.uri().query())
+}
+
+/// Bounded transport parser for a bare workspace command: one JSON object
+/// with one bounded string `operation` and a present bounded idempotency
+/// key. The remaining fields are forwarded untouched for the backend; the
+/// operation allow-list and every effect stay composition-owned (see the
+/// `workspace_command` backend contract for the retained blockers).
+pub fn parse_workspace_command(
+    bytes: &[u8],
+    idempotency_key: Option<&str>,
+) -> Result<(String, serde_json::Value), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(workspace_command_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| workspace_command_malformed())?;
+    if value.as_object().is_none() {
+        return Err(workspace_command_malformed());
+    }
+    let operation = value
+        .get("operation")
+        .and_then(serde_json::Value::as_str)
+        .filter(|operation| !operation.is_empty() && cp_len(operation) <= 120)
+        .ok_or_else(workspace_command_malformed)?;
+    let key = idempotency_key
+        .filter(|key| !key.is_empty() && key.len() <= 200)
+        .ok_or_else(workspace_command_malformed)?;
+    Ok((operation.to_owned(), value))
+}
+
 /// Bounded transport parser for a caller-unit read plan request. The kind is
 /// resolved against the owner read registry; no SQL is accepted from the wire.
 /// Zero positional binds are allowed for fixed zero-argument reads; the
@@ -1202,6 +1449,10 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
         }
     }
     Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms",
+            get(read_workspace).post(workspace_command),
+        )
         .route("/api/v1/holdings/{holding_slug}/pms/rooms", get(read_rooms))
         .route(
             "/api/v1/holdings/{holding_slug}/pms/front-desk",
@@ -1270,6 +1521,84 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
         .with_state(Arc::new(PmsHttpState {
             targets: configured,
         })))
+}
+
+async fn read_workspace(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        let selection = workspace_selection(&request)?;
+        let headers = request.headers().clone();
+        let _ = to_bytes(request.into_body(), 0)
+            .await
+            .map_err(|_| workspace_invalid())?;
+        target
+            .backend
+            .workspace(PmsHttpWorkspaceRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                selection,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn workspace_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        if unique_header(request.headers(), header::ORIGIN)? != Some(target.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        if !unique_header(request.headers(), header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(workspace_command_malformed());
+        }
+        if request.uri().query().is_some() {
+            return Err(workspace_command_malformed());
+        }
+        let key = unique_header(request.headers(), HeaderName::from_static("idempotency-key"))?
+            .filter(|value| !value.is_empty() && value.len() <= 200)
+            .ok_or_else(workspace_command_malformed)?
+            .to_owned();
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| workspace_command_malformed())?;
+        let (operation, command) = parse_workspace_command(&bytes, Some(&key))?;
+        target
+            .backend
+            .workspace_command(PmsHttpWorkspaceCommandRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                operation: &operation,
+                idempotency_key: key,
+                command,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn read_rooms(
@@ -1794,7 +2123,10 @@ mod tests {
         parse_booking_reconcile_command, parse_create_reservation_command,
         parse_public_cancel_command, parse_public_change_confirm_command,
         parse_public_change_quote_command, parse_public_offers_command, parse_refund_command,
-        plan_read_command,
+        parse_workspace_command, parse_workspace_query, plan_read_command,
+    };
+    use crate::domain::pms_workspace::{
+        PmsWorkspaceListSection, PmsWorkspaceSelection, PmsWorkspaceView,
     };
 
     #[test]
@@ -2053,6 +2385,162 @@ mod tests {
         assert_eq!(
             parse_public_cancel_command(b"not json").expect_err("malformed cancel").code,
             "PMS_PUBLIC_CANCEL_REQUEST_INVALID"
+        );
+    }
+
+    fn workspace_err(query: Option<&str>) -> String {
+        parse_workspace_query(query)
+            .expect_err("malformed workspace selection must be rejected at ingress")
+            .code
+            .to_owned()
+    }
+
+    #[test]
+    fn workspace_query_complete_and_route_params() {
+        assert_eq!(
+            parse_workspace_query(None).expect("no query is complete"),
+            PmsWorkspaceSelection::default()
+        );
+        let selection =
+            parse_workspace_query(Some("property=hotel-1&dayControls=1")).expect("route params");
+        assert_eq!(selection.property_id.as_deref(), Some("hotel-1"));
+        assert!(selection.day_controls);
+        assert!(selection.day_controls_requested());
+        // Only the exact retained value `1` opts in; anything else is off.
+        let selection =
+            parse_workspace_query(Some("property=hotel-1&dayControls=true")).expect("flag off");
+        assert!(!selection.day_controls);
+        // Bare views carry no selection fields.
+        for (query, view) in [
+            ("view=dashboard", PmsWorkspaceView::Dashboard),
+            ("view=setup", PmsWorkspaceView::Setup),
+            ("view=report", PmsWorkspaceView::Report),
+        ] {
+            let selection = parse_workspace_query(Some(query)).expect("bare view");
+            assert_eq!(selection.view, view, "{query}");
+        }
+    }
+
+    #[test]
+    fn workspace_query_views_mirror_retained_schema() {
+        let selection = parse_workspace_query(Some("view=choices&kind=guest&q=%20ann%20"))
+            .expect("choices");
+        assert_eq!(
+            selection.view,
+            PmsWorkspaceView::Choices {
+                kind: crate::domain::pms_workspace::PmsWorkspaceChoicesKind::Guest,
+                q: "ann".to_owned(),
+                selected_id: None,
+            }
+        );
+        let selection = parse_workspace_query(Some(
+            "view=list&section=night-audit&status=running&page=2&from=2026-01-01&to=2026-01-31&selectedId=stay-1",
+        ))
+        .expect("night-audit list");
+        match selection.view {
+            PmsWorkspaceView::List {
+                section,
+                page,
+                status,
+                from,
+                to,
+                selected_id,
+                ..
+            } => {
+                assert_eq!(section, PmsWorkspaceListSection::NightAudit);
+                assert_eq!(page, 2);
+                assert_eq!(status, "running");
+                assert_eq!(from.as_deref(), Some("2026-01-01"));
+                assert_eq!(to.as_deref(), Some("2026-01-31"));
+                assert_eq!(selected_id.as_deref(), Some("stay-1"));
+            }
+            other => panic!("expected list view, got {other:?}"),
+        }
+        // Retained coercion: an empty page is 0; single-sided list ranges pass.
+        let selection =
+            parse_workspace_query(Some("view=list&section=guests&page=&from=2026-01-01"))
+                .expect("coerced page and one-sided range");
+        assert!(matches!(
+            selection.view,
+            PmsWorkspaceView::List { page: 0, .. }
+        ));
+    }
+
+    #[test]
+    fn workspace_query_refuses_native_sections_and_malformed_views() {
+        for query in [
+            "view=list&section=rooms",
+            "view=list&section=housekeeping",
+            "view=list&section=front-desk",
+            "view=list&section=settings",
+            "view=list",
+            "view=unknown",
+            "view=detail",
+            "view=detail&id=",
+            "view=calendar&from=2026-01-01",
+            "view=choices",
+            "view=choices&kind=room",
+            "view=setup&bogus=1",
+            "view=setup&view=report",
+            "view=list&section=cashier&status=bogus",
+            "view=list&section=cashier&page=10001",
+            "view=list&section=cashier&page=-1",
+            "view=list&section=cashier&selectedId=",
+        ] {
+            assert_eq!(
+                workspace_err(Some(query)),
+                "PMS_WORKSPACE_REQUEST_INVALID",
+                "{query}"
+            );
+        }
+        // Calendar order is the retained range error, not the generic invalid.
+        assert_eq!(
+            workspace_err(Some("view=calendar&from=2026-01-02&to=2026-01-01")),
+            "PMS_WORKSPACE_RANGE_INVALID"
+        );
+        assert_eq!(
+            workspace_err(Some("view=list&section=cashier&from=2026-02-30&to=2026-03-01")),
+            "PMS_WORKSPACE_RANGE_INVALID"
+        );
+        // Known keys irrelevant to the view are stripped by the retained
+        // schema, so they stay accepted here too.
+        assert_eq!(
+            parse_workspace_query(Some("view=setup&section=cashier&q=x"))
+                .expect("irrelevant known keys stripped")
+                .view,
+            PmsWorkspaceView::Setup
+        );
+    }
+
+    #[test]
+    fn workspace_command_parser_requires_operation_and_key() {
+        let (operation, value) =
+            parse_workspace_command(br#"{"operation":"night.start","input":{}}"#, Some("k1"))
+                .expect("bounded command");
+        assert_eq!(operation, "night.start");
+        assert_eq!(value["operation"], "night.start");
+        for (body, key) in [
+            (br#"{"input":{}}"#.as_slice(), Some("k1")),
+            (br#"{"operation":""}"#.as_slice(), Some("k1")),
+            (br#"{"operation":7}"#.as_slice(), Some("k1")),
+            (br#"[]"#.as_slice(), Some("k1")),
+            (br#"{"operation":"night.start"}"#.as_slice(), None),
+            (br#"{"operation":"night.start"}"#.as_slice(), Some("")),
+        ] {
+            assert_eq!(
+                parse_workspace_command(body, key)
+                    .expect_err("malformed workspace command")
+                    .code,
+                "PMS_WORKSPACE_COMMAND_INVALID",
+                "{body:?}"
+            );
+        }
+        let long = format!(r#"{{"operation":"{}"}}"#, "x".repeat(121));
+        assert_eq!(
+            parse_workspace_command(long.as_bytes(), Some("k1"))
+                .expect_err("oversized operation")
+                .code,
+            "PMS_WORKSPACE_COMMAND_INVALID"
         );
     }
 }

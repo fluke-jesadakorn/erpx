@@ -18,6 +18,7 @@ pub(crate) mod night_audit;
 pub mod payment_status;
 pub mod pms_work;
 pub mod property_cutover;
+pub mod pms_workspace;
 pub(crate) mod pms_command;
 pub(crate) mod pms_import;
 pub(crate) mod pms_owner_write;
