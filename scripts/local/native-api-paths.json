@@ -33,6 +33,10 @@
     },
     {
       "method": "GET",
+      "path": "record-details"
+    },
+    {
+      "method": "GET",
       "path": "projects"
     },
     {

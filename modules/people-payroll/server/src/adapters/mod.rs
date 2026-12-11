@@ -81,5 +81,12 @@ pub mod native_r3_people_core;
 pub mod native_r3_leave_requests;
 pub mod native_r3_overtime_requests;
 pub mod native_r3_people_country_packs;
+pub mod native_r3_roster;
+pub mod native_r3_explorer_detail;
+pub mod native_r3_people_access;
+pub mod native_r3_evaluation;
+pub mod native_r3_leave_admin;
+pub mod native_r3_staff;
+pub mod native_r3_overtime_commands;
 
 pub(crate) mod assistant_quota_sql;

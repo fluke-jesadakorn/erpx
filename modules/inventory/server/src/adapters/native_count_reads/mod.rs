@@ -13,6 +13,7 @@
 pub mod application;
 pub mod domain;
 pub mod http;
+pub mod postgres;
 
 pub use application::{
     CountDetail, CountHistoryReadPort, CountOptionsData, CountOptionsReadPort,
@@ -26,4 +27,10 @@ pub use domain::{
 pub use http::{
     CountDetailHttpFuture, CountDetailHttpRequest, CountListHttpFuture, CountListHttpRequest,
     CountOptionsHttpFuture, CountReadTarget, InventoryCountReadHttpBackend, router,
+};
+pub use postgres::{
+    CURRENCY_KIND, HISTORY_KIND, PRODUCTS_KIND, PgCountHistoryReadPort, PgCountOptionsReadPort,
+    SQL_FUNCTIONAL_CURRENCY, SQL_HISTORY, SQL_PRODUCTS_ACTIVE, SQL_STOCK_OPTIONS,
+    SQL_WAREHOUSES_ACTIVE, STOCK_KIND, WAREHOUSES_KIND, currency_statement, history_statement,
+    products_statement, stock_statement, warehouses_statement,
 };

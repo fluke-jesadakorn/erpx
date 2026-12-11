@@ -44,7 +44,7 @@ fn bigint(row: &PgRow, column: &str) -> Result<i64, BusinessError> {
     Ok(value)
 }
 
-fn pending_request(row: &PgRow) -> Result<PendingRequest, BusinessError> {
+pub(crate) fn pending_request(row: &PgRow) -> Result<PendingRequest, BusinessError> {
     Ok(PendingRequest {
         id: text(row, "id")?,
         company_id: text(row, "company_id")?,

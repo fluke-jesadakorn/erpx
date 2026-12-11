@@ -1,0 +1,426 @@
+//! Owner-local axum ingress for `GET|POST .../people/roster`. The exact
+//! `{data: ...}` envelope, `Cache-Control`, Origin and `Idempotency-Key`
+//! rules mirror the retired Next route; the People-owned rows are read with
+//! SQLx in `postgres` and the command engine stays a composition port.
+
+use super::application::{RosterCommandPort, RosterFuture, RosterRead};
+use super::domain::{
+    MAX_BODY, MAX_KEY, RosterActor, RosterTarget, configuration_invalid, invalid, not_found,
+    origin_forbidden, valid_id, valid_monday, valid_origin, valid_slug,
+};
+use super::postgres::PgRosterRead;
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, body::to_bytes, header, routing::get, serde_json,
+};
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, sync::Arc};
+
+const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+const CONTEXT_ASSIGNMENT: HeaderName = HeaderName::from_static("x-erpx-context-assignment");
+const CONTEXT_PERMISSIONS: HeaderName = HeaderName::from_static("x-erpx-context-permissions");
+const CONTEXT_PERSON: HeaderName = HeaderName::from_static("x-erpx-context-person");
+const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
+const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
+
+/// Everything the owner needs to serve roster. Composition injects the
+/// command engine alongside the Pg reader.
+pub struct RosterPorts {
+    pub read: Arc<dyn RosterRead>,
+    pub command: Arc<dyn RosterCommandPort>,
+}
+
+impl RosterPorts {
+    pub fn with_pg(
+        pool: DatabasePool,
+        command: Arc<dyn RosterCommandPort>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            read: Arc::new(PgRosterRead::new(pool)),
+            command,
+        })
+    }
+}
+
+struct AppState {
+    targets: BTreeMap<(String, String), (RosterTarget, Arc<RosterPorts>)>,
+}
+
+fn status(kind: FailureKind) -> StatusCode {
+    match kind {
+        FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
+        FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
+        FailureKind::Forbidden => StatusCode::FORBIDDEN,
+        FailureKind::NotFound => StatusCode::NOT_FOUND,
+        FailureKind::Conflict => StatusCode::CONFLICT,
+        FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+fn error_response(error: BusinessError) -> Response {
+    (
+        status(error.kind),
+        Json(json!({"error":{"code":error.code,"message":error.message}})),
+    )
+        .into_response()
+}
+
+fn unique(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, BusinessError> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        return Err(invalid("VALIDATION_FAILED", "Duplicate header."));
+    }
+    first
+        .map(|value| value.to_str().map_err(|_| invalid("VALIDATION_FAILED", "Invalid header.")))
+        .transpose()
+}
+
+fn required(headers: &HeaderMap, name: HeaderName) -> Result<String, BusinessError> {
+    let value = unique(headers, name)?
+        .filter(|v| valid_id(v))
+        .ok_or_else(|| invalid("VALIDATION_FAILED", "Missing context header."))?;
+    Ok(value.to_owned())
+}
+
+fn actor(headers: &HeaderMap) -> Result<RosterActor, BusinessError> {
+    let permissions = unique(headers, CONTEXT_PERMISSIONS)?
+        .map(|raw| raw.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect())
+        .unwrap_or_default();
+    Ok(RosterActor {
+        company_id: required(headers, CONTEXT_COMPANY)?,
+        user_id: required(headers, CONTEXT_USER)?,
+        assignment_id: required(headers, CONTEXT_ASSIGNMENT)?,
+        permissions,
+    })
+}
+
+fn configure(
+    entries: impl IntoIterator<Item = (RosterTarget, Arc<RosterPorts>)>,
+) -> Result<BTreeMap<(String, String), (RosterTarget, Arc<RosterPorts>)>, BusinessError> {
+    let mut configured = BTreeMap::new();
+    for (target, ports) in entries {
+        if target.host.is_empty()
+            || target.host.len() > 253
+            || !valid_slug(&target.holding_slug)
+            || !valid_origin(&target.origin)
+            || configured
+                .insert((target.host.clone(), target.holding_slug.clone()), (target, ports))
+                .is_some()
+        {
+            return Err(configuration_invalid());
+        }
+    }
+    if configured.is_empty() {
+        return Err(configuration_invalid());
+    }
+    Ok(configured)
+}
+
+fn finish(targets: BTreeMap<(String, String), (RosterTarget, Arc<RosterPorts>)>) -> Router {
+    Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/people/roster",
+            get(data).post(command),
+        )
+        .with_state(Arc::new(AppState { targets }))
+}
+
+/// Router for the lead to mount on the private native People Payroll axum
+/// service. Each target carries its reader and command ports.
+pub fn router(
+    targets: Vec<(RosterTarget, Arc<RosterPorts>)>,
+) -> Result<Router, BusinessError> {
+    Ok(finish(configure(targets)?))
+}
+
+/// Reader-injection path used by owner-local contract tests.
+pub fn router_with_ports(
+    targets: Vec<(RosterTarget, Arc<RosterPorts>)>,
+) -> Result<Router, BusinessError> {
+    router(targets)
+}
+
+fn ports_for<'a>(
+    state: &'a AppState,
+    headers: &HeaderMap,
+    slug: &str,
+) -> Result<&'a (RosterTarget, Arc<RosterPorts>), BusinessError> {
+    let host = unique(headers, header::HOST)?
+        .filter(|host| !host.is_empty() && host.len() <= 253)
+        .ok_or_else(not_found)?;
+    state
+        .targets
+        .get(&(host.to_owned(), slug.to_owned()))
+        .ok_or_else(not_found)
+}
+
+fn ok(data: Value) -> Response {
+    let mut response = (StatusCode::OK, Json(json!({"data": data}))).into_response();
+    for (name, value) in [
+        (header::CACHE_CONTROL, "private, no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response.headers_mut().insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+fn query_param(query: Option<&str>, name: &str) -> Option<String> {
+    let query = query?;
+    for pair in query.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            if key == name {
+                return Some(
+                    value
+                        .replace('+', " ")
+                        .replace("%20", " ")
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    None
+}
+
+async fn data(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let query = request.uri().query().map(str::to_owned);
+    let result = async {
+        let (_, ports) = ports_for(&state, &headers, &slug)?;
+        let who = actor(&headers)?;
+        if who.permissions.iter().any(|p| p == "beta") {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ROSTER_UNAVAILABLE",
+                "Rosters are unavailable in this workspace.",
+            ));
+        }
+        let department = query_param(query.as_deref(), "department");
+        if department.as_deref().is_some_and(|d| !valid_id(d)) {
+            return Err(invalid("ROSTER_SCOPE", "This department is outside your roster access."));
+        }
+        let week = query_param(query.as_deref(), "week").unwrap_or_default();
+        // The retained route defaults a missing week to the current Bangkok
+        // Monday, which needs a clock; composition supplies that default by
+        // passing `week`, so a missing/invalid week fails as the route did
+        // for a non-Monday.
+        if !valid_monday(&week) {
+            return Err(invalid("ROSTER_WEEK", "Choose a valid Monday."));
+        }
+        let person = unique(&headers, CONTEXT_PERSON)?
+            .filter(|v| valid_id(v))
+            .map(str::to_owned);
+        ports
+            .read
+            .data(&who, department.as_deref(), &week, person.as_deref())
+            .await
+    }
+    .await;
+    match result {
+        Ok(value) => ok(value),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn command(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let (target, ports) = ports_for(&state, &headers, &slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)? {
+            if origin != target.origin {
+                return Err(origin_forbidden());
+            }
+        }
+        let key = unique(&headers, KEY_HEADER)?
+            .filter(|key| !key.is_empty() && key.len() <= MAX_KEY)
+            .ok_or_else(|| invalid("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key is required."))?
+            .to_owned();
+        let who = actor(&headers)?;
+        let bytes = to_bytes(request.into_body(), MAX_BODY)
+            .await
+            .map_err(|_| invalid("INVALID_JSON", "Request body must be valid JSON."))?;
+        let body: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| invalid("INVALID_JSON", "Request body must be valid JSON."))?;
+        ports.command.command(&who, &body, &key).await
+    }
+    .await;
+    match result {
+        Ok(value) => (StatusCode::OK, Json(json!({"data": value}))).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::domain::unavailable;
+
+    struct FakeRead;
+    impl RosterRead for FakeRead {
+        fn data<'a>(
+            &'a self,
+            _: &'a RosterActor,
+            department: Option<&'a str>,
+            week: &'a str,
+            _: Option<&'a str>,
+        ) -> RosterFuture<'a, Value> {
+            let department = department.map(str::to_owned);
+            let week = week.to_owned();
+            Box::pin(async move {
+                Ok(json!({"departmentId": department, "weekStart": week, "weeks": []}))
+            })
+        }
+    }
+
+    struct FakeCommand;
+    impl RosterCommandPort for FakeCommand {
+        fn command<'a>(
+            &'a self,
+            _: &'a RosterActor,
+            body: &'a Value,
+            _: &'a str,
+        ) -> RosterFuture<'a, Value> {
+            let action = body.get("action").cloned().unwrap_or(Value::Null);
+            Box::pin(async move { Ok(json!({"id": "rec-1", "action": action})) })
+        }
+    }
+
+    struct DownCommand;
+    impl RosterCommandPort for DownCommand {
+        fn command<'a>(
+            &'a self,
+            _: &'a RosterActor,
+            _: &'a Value,
+            _: &'a str,
+        ) -> RosterFuture<'a, Value> {
+            Box::pin(async move { Err(unavailable()) })
+        }
+    }
+
+    fn ports(command: Arc<dyn RosterCommandPort>) -> Arc<RosterPorts> {
+        Arc::new(RosterPorts {
+            read: Arc::new(FakeRead),
+            command,
+        })
+    }
+
+    fn target() -> RosterTarget {
+        RosterTarget {
+            host: "acme.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.test".into(),
+        }
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, Value) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes).to_string();
+        let code = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|v| v.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+        (code, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    async fn serve(ports: Arc<RosterPorts>, raw: String) -> (u16, Value) {
+        let router = router_with_ports(vec![(target(), ports)]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        let result = http(addr, raw).await;
+        server.abort();
+        result
+    }
+
+    fn headers() -> &'static str {
+        "Host: acme.test\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: u-1\r\nx-erpx-context-assignment: a-1\r\nx-erpx-context-permissions: roster.read\r\n"
+    }
+
+    #[test]
+    fn targets_must_be_exact_and_distinct() {
+        assert!(router_with_ports(vec![(target(), ports(Arc::new(FakeCommand)))]).is_ok());
+        assert!(router_with_ports(vec![
+            (target(), ports(Arc::new(FakeCommand))),
+            (target(), ports(Arc::new(FakeCommand))),
+        ])
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn get_validates_monday_and_envelopes() {
+        let good = format!(
+            "GET /api/v1/holdings/acme/people/roster?department=dept-1&week=2026-11-23 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+            headers()
+        );
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), good).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["departmentId"], json!("dept-1"));
+        assert_eq!(body["data"]["weekStart"], json!("2026-11-23"));
+
+        let bad = format!(
+            "GET /api/v1/holdings/acme/people/roster?week=2026-11-24 HTTP/1.1\r\n{}Connection: close\r\n\r\n",
+            headers()
+        );
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), bad).await;
+        assert_eq!(code, 422);
+        assert_eq!(body["error"]["code"], json!("ROSTER_WEEK"));
+    }
+
+    #[tokio::test]
+    async fn post_requires_key_and_origin() {
+        let no_key = format!(
+            "POST /api/v1/holdings/acme/people/roster HTTP/1.1\r\n{}Content-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            headers()
+        );
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), no_key).await;
+        assert_eq!(code, 422);
+        assert_eq!(body["error"]["code"], json!("IDEMPOTENCY_KEY_REQUIRED"));
+
+        let wrong_origin = format!(
+            "POST /api/v1/holdings/acme/people/roster HTTP/1.1\r\n{}Origin: https://evil.test\r\nIdempotency-Key: k1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            headers()
+        );
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), wrong_origin).await;
+        assert_eq!(code, 403);
+        assert_eq!(body["error"]["code"], json!("ORIGIN_FORBIDDEN"));
+
+        let ok_body = "{\"action\":\"week.create\"}";
+        let ok_post = format!(
+            "POST /api/v1/holdings/acme/people/roster HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            headers(),
+            ok_body.len(),
+            ok_body
+        );
+        let (code, body) = serve(ports(Arc::new(FakeCommand)), ok_post).await;
+        assert_eq!(code, 200);
+        assert_eq!(body["data"]["action"], json!("week.create"));
+
+        let (code, _) = serve(ports(Arc::new(DownCommand)), format!(
+            "POST /api/v1/holdings/acme/people/roster HTTP/1.1\r\n{}Idempotency-Key: k1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            headers()
+        )).await;
+        assert_eq!(code, 503);
+    }
+}

@@ -9,7 +9,7 @@
 mod application;
 mod domain;
 mod http;
-mod postgres;
+pub(crate) mod postgres;
 
 pub use application::{PendingRequestsFuture, PendingRequestsHandler, PendingRequestsRead};
 pub use domain::PendingRequest;
