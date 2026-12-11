@@ -135,3 +135,4 @@ pub(crate) mod inbox_post_http;
 pub(crate) mod push_session_pg;
 pub(crate) mod push_session_http;
 pub(crate) mod push_session_backend;
+pub(crate) mod push_session_actor;
