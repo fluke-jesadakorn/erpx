@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const from = (path: string) => new URL(`../../../${path}`, import.meta.url);
@@ -12,18 +12,13 @@ const nativeRouter = 'modules/procurement/server/src/adapters/supplier_promise_c
 const nativeHttpTest = 'tests/unit/procurement/rust-supplier-promise-detail-http.test.rs';
 
 describe('nextapi L03: GET supplier-promises/{id} runs native only', () => {
-  it('no longer exports a TypeScript GET from the shared Next route', () => {
-    const source = text(shared);
-    expect(source).not.toMatch(/export\s+async\s+function\s+GET\b/);
-    expect(source).not.toMatch(/\bownedSupplierPromiseDetail\b|\bsupplierPromiseDetail\b/);
-    expect(source).toMatch(/export\s+async\s+function\s+POST\b/);
+  it('the shared Next route is deleted (native is the only handler)', () => {
+    expect(existsSync(from(shared))).toBe(false);
   });
 
-  it('every app re-export dropped GET but kept POST', () => {
+  it('every app re-export is deleted with the shared route', () => {
     for (const file of appExports) {
-      const source = text(file);
-      expect(source).toMatch(/export\s*\{\s*POST\s*\}/);
-      expect(source).not.toMatch(/\bGET\b/);
+      expect(existsSync(from(file))).toBe(false);
     }
   });
 

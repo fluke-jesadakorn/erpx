@@ -179014,7 +179014,8 @@
         "procurement"
       ],
       "files": [
-        "tests/unit/procurement/nextapi-l03-supplier-promise-get-gone.test.ts"
+        "tests/unit/procurement/nextapi-l03-supplier-promise-get-gone.test.ts",
+        "tests/unit/procurement/supplier-promises-route-gone.test.ts"
       ],
       "fixture": "none",
       "requires": {
