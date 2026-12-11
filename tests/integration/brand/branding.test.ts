@@ -4,21 +4,35 @@
  * Branding profile/storefront/media mutations are owned by the native Rust
  * Branding command/HTTP path. The workspace/document brand, profile-list and
  * executive evidence reads consumed by serving callers are the native owner
- * projections reached through `createNativeBrandPresentationClient`; this suite
+ * projections reached through the live brand-ui presentation wrappers
+ * (`nativeResolveWorkspaceBrand` and its siblings in
+ * `@erpx/brand-ui/adapters/server/native-brand-presentation`); this suite
  * proves their 1:1 shape mapping, selected-work forwarding and fail-closed
- * transport. Owner-local SQL/authority assertions live in
+ * transport against a loopback stub of the native route. Owner-local
+ * SQL/authority assertions live in
  * `tests/integration/brand/rust-branding-postgres.test.rs` and the HTTP router
  * boundary in `tests/integration/brand/rust-branding-http.test.rs`.
  */
 import sharp from "sharp";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createServer, type Server } from "node:http";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requireBrandManagement } from "@erpx/brand-server/public/branding";
-import { createNativeBrandPresentationClient } from "../../../modules/brand/server/src/adapters/native-brand-presentation";
+import {
+  nativeBrandProfileEvidence,
+  nativeBrandRecordBranch,
+  nativeListBrandProfiles,
+  nativeResolveDocumentBrand,
+  nativeResolveWorkspaceBrand,
+} from "@erpx/brand-ui/adapters/server/native-brand-presentation";
+import * as brandPresentation from "@erpx/brand-ui/adapters/server/native-brand-presentation";
 import * as brandingPublic from "@erpx/brand-server/public/branding";
 import { matchesUploadSignature } from "@erpx/files-server/public/upload-validation";
 import { applyMigrations, env } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture } from "../../support/helpers/expense-fixture";
+
+const incomingHolder = vi.hoisted(() => ({ current: new Headers() }));
+vi.mock("next/headers", () => ({ headers: async () => incomingHolder.current }));
 
 let fixture: Awaited<ReturnType<typeof expenseFixture>>;
 
@@ -27,14 +41,51 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   fixture = await expenseFixture();
+  calls = [];
+  responder = () => ({ data: workspaceRow });
+  incomingHolder.current = new Headers({ host: "erpx-internal.jesadakorn.com", cookie: "erpx_session=abc" });
+  if (validConfig) process.env.ERPX_NATIVE_BRANDING_CONFIG = validConfig;
 });
 
-const config = JSON.stringify({
-  privateBaseUrl: "http://127.0.0.1:3199",
-  timeoutMs: 5_000,
-  holdings: [
-    { origin: "https://erpx-internal.jesadakorn.com", holdingSlug: "erpx", holdingId: "h003" },
-  ],
+type StubReply = { data?: unknown; status?: number; raw?: string; contentType?: string } | "destroy";
+type CapturedCall = { url: URL; headers: Headers };
+
+let server: Server;
+let validConfig = "";
+let calls: CapturedCall[] = [];
+let responder: (url: URL, headers: Headers) => StubReply = () => ({ data: workspaceRow });
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (Array.isArray(value)) for (const item of value) headers.append(name, item);
+      else if (value !== undefined) headers.set(name, value);
+    }
+    calls.push({ url, headers });
+    const reply = responder(url, headers);
+    if (reply === "destroy") {
+      req.socket.destroy();
+      return;
+    }
+    res.writeHead(reply.status ?? 200, { "content-type": reply.contentType ?? "application/json" });
+    res.end(reply.raw ?? JSON.stringify({ data: reply.data }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Branding stub server has no port.");
+  validConfig = JSON.stringify({
+    privateBaseUrl: `http://127.0.0.1:${address.port}`,
+    timeoutMs: 5_000,
+    holdings: [
+      { origin: "https://erpx-internal.jesadakorn.com", holdingSlug: "erpx", holdingId: "h003" },
+    ],
+  });
+  process.env.ERPX_NATIVE_BRANDING_CONFIG = validConfig;
+});
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
 const actor = {
@@ -58,8 +109,6 @@ const actor = {
   authority: { sessionId: "session-1", revision: 4, assignmentVersion: 2 },
 } as unknown as WorkContext;
 
-const incoming = { get: (name: string) => (name === "cookie" ? "erpx_session=abc" : name === "host" ? "erpx-internal.jesadakorn.com" : null) };
-
 const workspaceRow = {
   scopeKind: "branch",
   scopeId: "branch-1",
@@ -81,25 +130,12 @@ const storefrontRow = {
   identityRevision: 7,
 };
 
-function stub(respond: (url: URL, headers: Headers) => unknown, calls: { url: URL; headers: Headers }[] = []) {
-  const transport = async (url: URL, headers: Headers) => {
-    calls.push({ url, headers });
-    const data = respond(url, headers);
-    return new Response(JSON.stringify({ data }), {
-      status: 200,
-      headers: { "content-type": "application/json; charset=utf-8" },
-    });
-  };
-  return { client: createNativeBrandPresentationClient(config, transport), calls };
+function stub(respond: (url: URL, headers: Headers) => StubReply) {
+  responder = respond;
 }
 
 function failing(status: number, code: string) {
-  const transport = async () =>
-    new Response(JSON.stringify({ error: { code, message: "Native refusal." } }), {
-      status,
-      headers: { "content-type": "application/json" },
-    });
-  return createNativeBrandPresentationClient(config, transport);
+  responder = () => ({ status, raw: JSON.stringify({ error: { code, message: "Native refusal." } }) });
 }
 
 it("accepts real PNG/WebP signatures and rejects a MIME mismatch", async () => {
@@ -112,14 +148,16 @@ it("accepts real PNG/WebP signatures and rejects a MIME mismatch", async () => {
 });
 
 it("resolves a document Branch through the native client and keeps the null Branch", async () => {
-  const { client, calls } = stub(() => "branch-1");
-  expect(await client.recordBranch(actor, incoming, "expense", "expense-1")).toBe("branch-1");
-  expect(calls[0].url.pathname).toBe("/api/v1/holdings/erpx/branding/presentation");
-  expect(calls[0].url.searchParams.get("kind")).toBe("record-branch");
-  expect(calls[0].url.searchParams.get("record")).toBe("expense");
-  expect(calls[0].url.searchParams.get("id")).toBe("expense-1");
-  expect(await stub(() => null).client.recordBranch(actor, incoming, "order", "missing")).toBeNull();
-  await expect(stub(() => 42).client.recordBranch(actor, incoming, "journal", "j-1"))
+  stub(() => ({ data: "branch-1" }));
+  expect(await nativeBrandRecordBranch(actor, "expense", "expense-1")).toBe("branch-1");
+  expect(calls[0]!.url.pathname).toBe("/api/v1/holdings/erpx/branding/presentation");
+  expect(calls[0]!.url.searchParams.get("kind")).toBe("record-branch");
+  expect(calls[0]!.url.searchParams.get("record")).toBe("expense");
+  expect(calls[0]!.url.searchParams.get("id")).toBe("expense-1");
+  stub(() => ({ data: null }));
+  expect(await nativeBrandRecordBranch(actor, "order", "missing")).toBeNull();
+  stub(() => ({ data: 42 }));
+  await expect(nativeBrandRecordBranch(actor, "journal", "j-1"))
     .rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_RESPONSE_INVALID", status: 502 });
 });
 
@@ -146,8 +184,8 @@ it("retires every TypeScript Branding writer from the public entrypoint", () => 
 
 describe("native Brand presentation reads", () => {
   it("maps the native workspace brand 1:1 and forwards the selected work context", async () => {
-    const { client, calls } = stub(() => workspaceRow);
-    expect(await client.workspace(actor, incoming)).toEqual(workspaceRow);
+    stub(() => ({ data: workspaceRow }));
+    expect(await nativeResolveWorkspaceBrand(actor)).toEqual(workspaceRow);
     expect(calls).toHaveLength(1);
     const [{ url, headers }] = calls;
     expect(url.pathname).toBe("/api/v1/holdings/erpx/branding/presentation");
@@ -165,76 +203,81 @@ describe("native Brand presentation reads", () => {
 
   it("requests the document Branch and mode and keeps the Holding default", async () => {
     const document = { mode: "both", companyName: "ERPX Company", branchName: "North Branch", holding: { ...workspaceRow, scopeKind: "holding", scopeId: "h003", documentMode: "holding" }, branch: workspaceRow };
-    const { client, calls } = stub(() => document);
-    expect(await client.document(actor, incoming, { branchId: "branch-1", requestedMode: "both" })).toEqual(document);
-    expect(calls[0].url.searchParams.get("kind")).toBe("document");
-    expect(calls[0].url.searchParams.get("branch")).toBe("branch-1");
-    expect(calls[0].url.searchParams.get("mode")).toBe("both");
+    stub(() => ({ data: document }));
+    expect(await nativeResolveDocumentBrand(actor, { branchId: "branch-1", requestedMode: "both" })).toEqual(document);
+    expect(calls[0]!.url.searchParams.get("kind")).toBe("document");
+    expect(calls[0]!.url.searchParams.get("branch")).toBe("branch-1");
+    expect(calls[0]!.url.searchParams.get("mode")).toBe("both");
     const companyWide = { mode: "holding", companyName: "ERPX Company", branchName: null, holding: document.holding, branch: null };
-    const holdingOnly = stub(() => companyWide);
-    expect(await holdingOnly.client.document(actor, incoming, { branchId: null, requestedMode: "branch" })).toEqual(companyWide);
-    expect(holdingOnly.calls[0].url.searchParams.has("branch")).toBe(false);
-    expect(holdingOnly.calls[0].url.searchParams.has("mode")).toBe(false);
+    stub(() => ({ data: companyWide }));
+    calls = [];
+    expect(await nativeResolveDocumentBrand(actor, { branchId: null, requestedMode: "branch" })).toEqual(companyWide);
+    expect(calls[0]!.url.searchParams.has("branch")).toBe(false);
+    expect(calls[0]!.url.searchParams.has("mode")).toBe(false);
   });
 
   it("maps the native profile list with the storefront identity overlay", async () => {
-    const { client, calls } = stub(() => ({ holding: { ...workspaceRow, scopeKind: "holding", scopeId: "h003", label: "ERPX Holding", initials: "EH", documentMode: "holding" }, branches: [workspaceRow], storefront: storefrontRow }));
-    expect(await client.profiles(actor, incoming)).toEqual({
+    stub(() => ({ data: { holding: { ...workspaceRow, scopeKind: "holding", scopeId: "h003", label: "ERPX Holding", initials: "EH", documentMode: "holding" }, branches: [workspaceRow], storefront: storefrontRow } }));
+    expect(await nativeListBrandProfiles(actor)).toEqual({
       holding: { ...workspaceRow, scopeKind: "holding", scopeId: "h003", label: "ERPX Holding", initials: "EH", documentMode: "holding" },
       branches: [workspaceRow],
       storefront: storefrontRow,
     });
-    expect(calls[0].url.searchParams.get("kind")).toBe("profiles");
+    expect(calls[0]!.url.searchParams.get("kind")).toBe("profiles");
     // The standalone storefront client method is retired: no production
     // caller reads it, and the profiles read above carries the exact
     // storefront overlay (validated by toStorefrontBrand via toProfiles).
-    expect(client).not.toHaveProperty("storefront");
+    expect(brandPresentation).not.toHaveProperty("nativeReadStorefrontAppBrand");
   });
 
   it("maps the native evidence row and keeps the retained null row", async () => {
     const row = { id: "branch-1", branch_name: "North Branch", document_mode: "both", updated_at: 1_700_000_000_000, primary_attachment_id: null, inverse_attachment_id: "att-2" };
-    const { client, calls } = stub(() => row);
-    expect(await client.evidence(actor, incoming, "branch-1")).toEqual(row);
-    expect(calls[0].url.searchParams.get("kind")).toBe("evidence");
-    expect(calls[0].url.searchParams.get("branch")).toBe("branch-1");
-    expect(await stub(() => null).client.evidence(actor, incoming, "branch-1")).toBeNull();
+    stub(() => ({ data: row }));
+    expect(await nativeBrandProfileEvidence(actor, "branch-1")).toEqual(row);
+    expect(calls[0]!.url.searchParams.get("kind")).toBe("evidence");
+    expect(calls[0]!.url.searchParams.get("branch")).toBe("branch-1");
+    stub(() => ({ data: null }));
+    expect(await nativeBrandProfileEvidence(actor, "branch-1")).toBeNull();
   });
 
   it("fails closed on a malformed native payload instead of rendering a partial brand", async () => {
-    const { client } = stub(() => ({ ...workspaceRow, accentColor: "red", documentMode: "elsewhere" }));
-    await expect(client.workspace(actor, incoming)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_RESPONSE_INVALID", status: 502 });
-    const brokenStorefront = stub(() => ({ holding: workspaceRow, branches: [], storefront: { ...storefrontRow, accentColor: "blue" } }));
-    await expect(brokenStorefront.client.profiles(actor, incoming)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_RESPONSE_INVALID" });
+    stub(() => ({ data: { ...workspaceRow, accentColor: "red", documentMode: "elsewhere" } }));
+    await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_RESPONSE_INVALID", status: 502 });
+    stub(() => ({ data: { holding: workspaceRow, branches: [], storefront: { ...storefrontRow, accentColor: "blue" } } }));
+    await expect(nativeListBrandProfiles(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_RESPONSE_INVALID" });
   });
 
   it("keeps the native refusal code and status of a missing Company or Branch", async () => {
-    await expect(failing(409, "COMPANY_REQUIRED").profiles(actor, incoming)).rejects.toMatchObject({ code: "COMPANY_REQUIRED", status: 409 });
-    await expect(failing(404, "BRANCH_NOT_FOUND").document(actor, incoming, { branchId: "missing" })).rejects.toMatchObject({ code: "BRANCH_NOT_FOUND", status: 404 });
+    failing(409, "COMPANY_REQUIRED");
+    await expect(nativeListBrandProfiles(actor)).rejects.toMatchObject({ code: "COMPANY_REQUIRED", status: 409 });
+    failing(404, "BRANCH_NOT_FOUND");
+    await expect(nativeResolveDocumentBrand(actor, { branchId: "missing" })).rejects.toMatchObject({ code: "BRANCH_NOT_FOUND", status: 404 });
   });
 
   it("never falls back to the retained SQL read when the transport is down", async () => {
-    const offline = createNativeBrandPresentationClient(config, async () => {
-      throw new Error("socket closed");
-    });
-    await expect(offline.workspace(actor, incoming)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_UNAVAILABLE", status: 503 });
-    const foreign = createNativeBrandPresentationClient(config, async () => new Response(null, { status: 200 }));
-    await expect(foreign.workspace(actor, incoming)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_UNAVAILABLE" });
+    stub(() => "destroy");
+    await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_UNAVAILABLE", status: 503 });
+    stub(() => ({ raw: "", contentType: "text/plain" }));
+    await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_UNAVAILABLE" });
   });
 
   it("refuses a configured Holding or context the client cannot prove", async () => {
     const wrongSlug = { ...actor, holdingSlug: "acme" } as WorkContext;
-    await expect(stub(() => workspaceRow).client.workspace(wrongSlug, incoming)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_TARGET_UNAVAILABLE" });
+    stub(() => ({ data: workspaceRow }));
+    await expect(nativeResolveWorkspaceBrand(wrongSlug)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_TARGET_UNAVAILABLE" });
     const noAuthority = { ...actor, authority: undefined } as WorkContext;
-    await expect(stub(() => workspaceRow).client.workspace(noAuthority, incoming)).rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED", status: 409 });
+    await expect(nativeResolveWorkspaceBrand(noAuthority)).rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED", status: 409 });
   });
 
-  it("keeps the native switch explicit and unset configurations fail closed", () => {
+  it("keeps the native switch explicit and unset configurations fail closed", async () => {
     // The dead TS configured predicate is retired; the fail-closed native
     // client construction below is the successor switch check.
     expect(Object.hasOwn(brandingPublic, "nativeBrandPresentationConfigured")).toBe(false);
-    expect(() => createNativeBrandPresentationClient("not-json")).toThrowError();
-    expect(() =>
-      createNativeBrandPresentationClient(config.replace("http://127.0.0.1:3199", "http://0.0.0.0:3199")),
-    ).toThrowError();
+    process.env.ERPX_NATIVE_BRANDING_CONFIG = "not-json";
+    await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_CONFIGURATION_INVALID" });
+    process.env.ERPX_NATIVE_BRANDING_CONFIG = validConfig.replace("127.0.0.1", "0.0.0.0");
+    await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_CONFIGURATION_INVALID" });
+    delete process.env.ERPX_NATIVE_BRANDING_CONFIG;
+    await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_CONFIGURATION_REQUIRED" });
   });
 });
