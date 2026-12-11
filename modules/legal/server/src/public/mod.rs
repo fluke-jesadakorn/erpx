@@ -174,7 +174,8 @@ pub use crate::adapters::postgres_destruction_bridge::{
 pub use crate::adapters::postgres_destruction_fence::{
     FailClosedDestructionIamPort, FailClosedDestructionPurchasePort,
     FailClosedDestructionReleasePort, LEGAL_DESTRUCTION_FENCE_BLOCKERS, LegalDestructionIamPort,
-    LegalDestructionPurchasePort, LegalDestructionReleasePort, PgLegalDestructionFence,
+    LegalDestructionPurchasePort, LegalDestructionReleasePort, PgCompanyPurchaseReader,
+    PgLegalDestructionFence, PgLegalDestructionIamPort, PgScheduledLegalReader,
     destruction_history_requirements,
 };
 
