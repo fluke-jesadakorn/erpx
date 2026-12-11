@@ -55,7 +55,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   test('native registry kinds and caller-unit locks stay fixed', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
     expect(bridge).toContain('support_lock_ticket_portal_company');
     expect(bridge).toContain('support_lock_ticket_portal_unit');
     expect(bridge).not.toContain('SUPPORT_RD_TICKET_WORK');
@@ -63,7 +63,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
     const ticket = src('support-ticket-read.ts');
     expect(ticket).toContain("nativeSupportLock('support_lock_ticket_source_row'");
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r44-sql.ts'))).toBe(false);
-    expect(src('read-tail-r45-sql.ts')).toContain('readTailR45AssignmentExistsSql =');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r45-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
   });
 
