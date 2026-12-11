@@ -168,6 +168,14 @@
       "path": "billing/forecast"
     },
     {
+      "method": "POST",
+      "path": "billing/evidence"
+    },
+    {
+      "method": "GET",
+      "path": "billing/evidence/{id}"
+    },
+    {
       "method": "GET",
       "path": "pos/workspace"
     },
