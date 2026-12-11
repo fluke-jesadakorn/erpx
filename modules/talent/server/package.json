@@ -32,7 +32,6 @@
     "./public/people-hire-handoff-facts": "./src/public/people-hire-handoff-facts.ts",
     "./public/package-obligations": "./src/public/package-obligations.ts",
     "./public/attachments-sensitive-facts": "./src/public/attachments-sensitive-facts.ts",
-    "./application/talent": "./src/application/talent.ts",
     "./domain/product-entry": "./src/domain/product-entry.ts",
     "./domain/talent": "./src/domain/talent.ts",
     "./public/native-talent-detail-page": "./src/public/native-talent-detail-page.ts"

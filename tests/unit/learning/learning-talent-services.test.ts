@@ -4,7 +4,7 @@ import { createChangeLearningCourse, createChangeLearningAssignment, createLearn
 import { createLearningBenefitConsumption, createValidateBenefitLearning, createRevokeLearningCertificate } from "@erpx/learning-server/application/eligibility";
 import { learningActionAllowed, learningWorkItems, type LearningAssignment } from "@erpx/learning-server/domain/learning";
 import type { LearningCertificate } from "@erpx/learning-server/domain/eligibility";
-import { createTalentWork } from "@erpx/talent-server/application/talent";
+import { readFile } from "node:fs/promises";
 import { talentWorkItems } from "@erpx/talent-server/domain/talent";
 
 const actor = { userId: "learner", companyId: "company", holdingId: "holding", branchId: "branch", departmentId: "department", modules: ["learning", "talent"], role: "holding_owner" } as WorkContext;
@@ -99,14 +99,15 @@ describe("Talent recruitment lifecycle with injected semantic ports", () => {
   it("fails closed on the retired TS talentWorkItems path (native talent_work owns the mapping)", async () => {
     await expect((async () => talentWorkItems(actor, [{ id: "app", owner_id: "learner", owner_eligible: 0, status: "interview", updated_at: 1 }]))()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
   });
-  it("does not expose Talent work after access denial", async () => {
-    const rows = vi.fn(async () => []);
-    await expect(createTalentWork({ authorize: () => { throw new Error("privacy denied"); }, rows })()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" }); expect(rows).not.toHaveBeenCalled();
-  });
-  it("retires the TS createTalentWorkspace export (native talent_workspace owns the composition)", async () => {
-    const talentApplication = await import("@erpx/talent-server/application/talent");
-    expect(talentApplication).not.toHaveProperty("createTalentWorkspace");
-    expect(Object.keys(talentApplication)).toEqual(["createTalentWork"]);
+  it("retires the TS createTalentWork export (native talent_work owns the composition)", async () => {
+    await expect(readFile(new URL("../../../modules/talent/server/src/application/talent.ts", import.meta.url), "utf8")).rejects.toThrow();
+    const pub = await readFile(new URL("../../../modules/talent/server/src/public/talent.ts", import.meta.url), "utf8");
+    expect(pub).not.toContain("createTalentWork");
+    expect(pub).toContain("export { talentWork }");
+    const work = await readFile(new URL("../../../modules/talent/server/src/application/talent_work.rs", import.meta.url), "utf8");
+    expect(work).toContain("pub async fn talent_work");
+    const workspace = await readFile(new URL("../../../modules/talent/server/src/application/talent_workspace.rs", import.meta.url), "utf8");
+    expect(workspace).toContain("pub async fn talent_workspace");
   });
 });
 

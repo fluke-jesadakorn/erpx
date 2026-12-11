@@ -24012,13 +24012,6 @@
       "sha256": "97fea8a10e0b91b15cc05b4239c0837478a8dea33f6d08047edeb6e715b9d6fa"
     },
     {
-      "from": "src/server/modules/brand/adapters/identity.ts",
-      "to": "packages/server-brand/src/adapters/identity.ts",
-      "package": "@erpx/server-brand",
-      "key": "adapters/identity",
-      "sha256": "ccbf7ab18708284f8655b06b2a6ad565ead915d5200510aaa7d19688993121e5"
-    },
-    {
       "from": "src/server/modules/brand/adapters/executive-evidence-sources.ts",
       "to": "packages/server-brand/src/adapters/executive-evidence-sources.ts",
       "package": "@erpx/server-brand",
@@ -24066,13 +24059,6 @@
       "package": "@erpx/server-brand",
       "key": "adapters/business-document",
       "sha256": "c8681d2634cf1667001eb99020977f677e51404f33e385951594c2227581ad87"
-    },
-    {
-      "from": "src/server/modules/brand/adapters/front-brand-projection.ts",
-      "to": "packages/server-brand/src/adapters/front-brand-projection.ts",
-      "package": "@erpx/server-brand",
-      "key": "adapters/front-brand-projection",
-      "sha256": "1a181f531a317805b7b47d310c45bfb5c954234c0f91f6e7b50fb6a4a2bfc56e"
     },
     {
       "from": "src/server/modules/brand/public/executive-evidence-sources.ts",
@@ -24129,55 +24115,6 @@
       "package": "@erpx/server-brand",
       "key": "public/business-document",
       "sha256": "15dae6daee5bc7963ffe35b4fe4d9ab9427b2dee97a6871bec94cafd108337fe"
-    },
-    {
-      "from": "src/server/modules/brand/public/front-brand-projection.ts",
-      "to": "packages/server-brand/src/public/front-brand-projection.ts",
-      "package": "@erpx/server-brand",
-      "key": "public/front-brand-projection",
-      "sha256": "9fdb8199eda3461d88fe88a09298f4da0b2a27002fe3cb2b7570ca25095953b8"
-    },
-    {
-      "from": "src/server/modules/brand/index.ts",
-      "to": "packages/server-brand/src/index.ts",
-      "package": "@erpx/server-brand",
-      "key": "index",
-      "sha256": "078a2512fde3396d83f997c33ef143faf852478b0676f4ab6412fd998b968f95"
-    },
-    {
-      "from": "src/server/modules/brand/application/identity-read.ts",
-      "to": "packages/server-brand/src/application/identity-read.ts",
-      "package": "@erpx/server-brand",
-      "key": "application/identity-read",
-      "sha256": "deb7ea63a9a878584ed0178831e6d6c4d20d48c35b197331d564a8c615d84dd6"
-    },
-    {
-      "from": "src/server/modules/brand/application/branding.ts",
-      "to": "packages/server-brand/src/application/branding.ts",
-      "package": "@erpx/server-brand",
-      "key": "application/branding",
-      "sha256": "0bec34c19887b4c9cd9a70731b35cfcfdd1adfbe06b4f849f6c78a18e8f7b4f6"
-    },
-    {
-      "from": "src/server/modules/brand/application/business-document.ts",
-      "to": "packages/server-brand/src/application/business-document.ts",
-      "package": "@erpx/server-brand",
-      "key": "application/business-document",
-      "sha256": "9388fc138468fda1cad798c59b0accb1b3e13a5b1b3224ec4f530ecf10bc00c7"
-    },
-    {
-      "from": "src/server/modules/brand/domain/identity.ts",
-      "to": "packages/server-brand/src/domain/identity.ts",
-      "package": "@erpx/server-brand",
-      "key": "domain/identity",
-      "sha256": "c8feee1de1d494347dfc3f148cffc540e6e9e57974b42d189522640d8262958f"
-    },
-    {
-      "from": "src/server/modules/brand/domain/policy.ts",
-      "to": "packages/server-brand/src/domain/policy.ts",
-      "package": "@erpx/server-brand",
-      "key": "domain/policy",
-      "sha256": "fedb4bb8461bb0f97d01340151ebf4aafe778b159180ef07ecb884341950cd00"
     },
     {
       "from": "src/server/modules/brand/domain/branding.ts",

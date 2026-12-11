@@ -117,6 +117,15 @@ describe("Booking property Server Component owner selection", () => {
     expect(owner.catalog).not.toHaveBeenCalled();
   });
 
+  it("keeps the PMS_PUBLIC_BOOKING_NATIVE_ONLY gate before any payment read", async () => {
+    vi.stubEnv("PMS_PUBLIC_BOOKING_NATIVE_ONLY", "true");
+    await expect(page({ attempt })).rejects.toMatchObject(notFound);
+    expect(owner.paymentQueries).toHaveBeenCalledExactlyOnceWith(target.holdingSlug);
+    expect(owner.payment).not.toHaveBeenCalled();
+    expect(owner.catalogQueries).not.toHaveBeenCalled();
+    expect(owner.catalog).not.toHaveBeenCalled();
+  });
+
   it.each(["catalogue", "payment"] as const)("uses real Next notFound when the %s owner cannot resolve the Holding", async mode => {
     const resource = mode === "catalogue" ? owner.catalogQueries : owner.paymentQueries;
     resource.mockRejectedValueOnce(Error("HOLDING_NOT_FOUND"));

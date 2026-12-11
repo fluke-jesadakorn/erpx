@@ -52,11 +52,7 @@
         {
           "id": "identity",
           "migration": "clean",
-          "source": [
-            "modules/brand/server/src/domain/identity.ts",
-            "modules/brand/server/src/domain/policy.ts",
-            "modules/brand/server/src/adapters/identity.ts"
-          ],
+          "source": [],
           "regression": [
             "tests/integration/brand/brand-identity.test.ts",
             "tests/unit/brand/brand-application.test.ts"
@@ -67,10 +63,7 @@
           "migration": "clean",
           "source": [
             "modules/brand/server/src/domain/branding.ts",
-            "modules/brand/server/src/application/branding.ts",
-            "modules/brand/server/src/application/identity-read.ts",
-            "modules/brand/server/src/adapters/branding.ts",
-            "modules/brand/server/src/adapters/identity.ts"
+            "modules/brand/server/src/adapters/branding.ts"
           ],
           "regression": [
             "tests/integration/brand/branding.test.ts",
@@ -4566,8 +4559,6 @@
           "id": "front-live-role-and-company-lineage-brand-publication-scoped-navigation-pagination-staff-dispatch-and-layout-receipts",
           "migration": "clean",
           "source": [
-            "modules/brand/server/src/adapters/front-brand-projection.ts",
-            "modules/brand/server/src/public/front-brand-projection.ts",
             "modules/collaboration/server/src/adapters/work-ui-home-counts.ts",
             "modules/collaboration/server/src/public/work-ui-home-counts.ts",
             "modules/files/server/src/adapters/front-logo-facts.ts",

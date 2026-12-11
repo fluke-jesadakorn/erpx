@@ -17,7 +17,8 @@ const delivery={secret:randomUUID()+randomUUID(),origin:'https://console-dev-erp
 const actualRuntime=await import("../../../platform/runtime/server/src/adapters/runtime");
 mock.module('../src/server/runtime',()=>({...actualRuntime,holdingResources:async()=>({write:env.H001_DB}),runtimeEnv:async()=>({BETTER_AUTH_SECRET:delivery.secret,ERPX_PUBLIC_ORIGIN:delivery.origin})}));
 const {pmsCommand,loadPms}=await import("../../../modules/pms/server/src/public/pms");
-const {publicQuote,createPublicReservation,bookingPaymentStatus,bookingSnapshot,persist}=await import("@erpx/pms-server/public/pms-booking");
+const {bookingPaymentStatus,bookingSnapshot,persist}=await import("@erpx/pms-server/public/pms-booking");
+const {nativePublicQuoteCommand,nativeCreateReservationCommand}=await import("@erpx/pms-server/adapters/native-public-booking-command");
 const {requestBookingRefund,processBookingRefund}=await import("@erpx/pms-server/public/pms-booking-refunds");
 const {nativeRefundCommand}=await import("@erpx/pms-server/adapters/native-refund-command");
 const {stripeCall}=await import("@erpx/pos-server/public/pos-stripe");
@@ -55,8 +56,8 @@ try{
  const cases:Array<{name:string;policy:string;reservationId:string;attemptToken:string;checkoutUrl:string;state:string;refund?:string}>=[];
  for(const [i,name] of selected.entries()){
   const policy=name.endsWith('deposit')?'deposit':'full',now=Date.now();
-  const q=await publicQuote(db,propertyId,[{typeId,rateId:rateIds[policy],arrival:plusDays(date,7+i*3),departure:plusDays(date,9+i*3),adults:2,quantity:1,childAges:[]}],delivery,now);
-  const response=await createPublicReservation(db,'acme',{propertyId,quoteToken:q.token,guest:{name:`PMS Sandbox ${name}`,email:process.env.ERPX_PMS_SANDBOX_EMAIL??'pms-sandbox@example.invalid',phone:'0000000000',nationality:'TH',documentRef:''}},randomUUID(),delivery,now) as {id:string;attemptToken:string;checkoutUrl:string};
+  const q=await nativePublicQuoteCommand(new Headers(),'acme',propertyId,[{typeId,rateId:rateIds[policy],arrival:plusDays(date,7+i*3),departure:plusDays(date,9+i*3),adults:2,quantity:1,childAges:[]}]);
+  const response=await nativeCreateReservationCommand(new Headers(),'acme',{propertyId,quoteToken:q.token,guest:{name:`PMS Sandbox ${name}`,email:process.env.ERPX_PMS_SANDBOX_EMAIL??'pms-sandbox@example.invalid',phone:'0000000000',nationality:'TH',documentRef:''}},randomUUID()) as {id:string;attemptToken:string;checkoutUrl:string};
   cases.push({name,policy,reservationId:response.id,attemptToken:response.attemptToken,checkoutUrl:response.checkoutUrl,state:'payment_pending'});
  }
  const proof={sourceFingerprint,verificationFingerprint,browserEvidence:'Recorded separately; provider polling does not attest to return-page or signed-webhook E2E',checkedAt:new Date().toISOString(),realStripeApi:true,realHostedCheckout:true,mailDelivered:false,disposableDatabase:true,account,cases,assertions:[] as string[]};

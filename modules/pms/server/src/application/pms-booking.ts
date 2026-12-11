@@ -1,10 +1,10 @@
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { z } from "zod";
-import { bookingOffers as evaluateOffers, bookingQuote as evaluateQuote, collectionAmounts, cancellationEligibility, roomSelectionSchema, searchSchema, type BookingSearch } from "@erpx/pms-ui/lib/pms-booking-domain";
+import { bookingOffers as evaluateOffers, bookingQuote as evaluateQuote, cancellationEligibility, roomSelectionSchema, searchSchema, type BookingSearch } from "@erpx/pms-ui/lib/pms-booking-domain";
 import { availability as evaluateAvailability } from "@erpx/pms-ui/lib/pms-inventory-domain";
 import { record, records, type Kind, type Property, type Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms, PmsError, type Effects } from "@erpx/pms-ui/lib/pms-engine";
-import { publicReservationSchema, bookingPublicUrl, type BookingEnv, type BookingPaymentRow, type PaymentAllocation } from "@erpx/pms-server/domain/booking";
+import { bookingPublicUrl, type BookingEnv, type BookingPaymentRow, type PaymentAllocation } from "@erpx/pms-server/domain/booking";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
@@ -398,10 +398,6 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
         if(records(snapshot,"entry").some(row=>row.data.kind==="adjustment"&&row.data.total<0&&row.data.originalId))await db.hydrateReceiptAllocationCredits(snapshot);
         return snapshot;
     }
-    function published(s: Snapshot) {
-        if (!s.property.config.booking?.published)
-            throw ports.error(404, "PMS_NOT_FOUND", "Hotel not found");
-    }
     async function bookingCatalog(db: PmsBookingUnit<Effect>) {
         const hotels = await db.readPmsProperties3({});
         const approved = new Set((await db.readAttachmentPublications1({})).map(r => r.id));
@@ -422,59 +418,6 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
                 roomContent: b.roomContent.map(room => ({ ...room, images: (room.images ?? []).filter(i => approved.has(i.publicationId)) })),
             };
         });
-    }
-    async function publicOffers(db: PmsBookingRepository<Effect>, input: unknown, propertyId?: string) {
-        const search = searchSchema.parse(input), catalog = await bookingCatalog(db), selected = propertyId
-            ? catalog.filter((h) => h.id === propertyId)
-            : catalog;
-        return Promise.all(selected.map(async (hotel) => ({
-            hotel,
-            offers: await db.transaction(async (tx) => bookingOffers(await bookingSnapshot(tx, hotel.id, search), search, true), { propertyId: hotel.id, purpose: "new-work", readOnly: true, hideUnavailable: true }),
-        })));
-    }
-    function publicSelections(s: Snapshot, raw: unknown, now: number) {
-        published(s);
-        const lines = z.array(roomSelectionSchema).min(1).max(10).parse(raw);
-        if (lines.reduce((n, l) => n + l.quantity, 0) > 20)
-            throw ports.error(422, "PMS_ROOM_LIMIT", "Book at most 20 rooms online; contact the hotel for groups");
-        for (const line of lines)
-            if (!s.property.config.booking!.rateIds.includes(line.rateId) ||
-                record(s, "rate", line.rateId).data.market !== "public")
-                throw ports.error(422, "PMS_RATE_UNAVAILABLE", "Choose an available public rate");
-        const today = new Intl.DateTimeFormat("en-CA", {
-            timeZone: s.property.config.timezone,
-        }).format(new Date(now));
-        if (lines.some((line) => line.arrival < today))
-            throw ports.error(422, "PMS_PAST_ARRIVAL", "Choose a current or future arrival date");
-        return lines;
-    }
-    async function publicQuote(db: PmsBookingRepository<Effect>, propertyId: string, raw: unknown, env: BookingEnv, now = ports.clock.now()) {
-        return db.transaction(async (tx) => {
-            const lines = z.array(roomSelectionSchema).min(1).max(10).parse(raw), search = {
-                ...lines[0],
-                arrival: lines.map((l) => l.arrival).sort()[0],
-                departure: lines
-                    .map((l) => l.departure)
-                    .sort()
-                    .at(-1)!,
-            };
-            const s = await bookingSnapshot(tx, propertyId, search), quote = onlineQuote(bookingQuote(s, publicSelections(s, lines, now)));
-            const payload = ports.encode(JSON.stringify({ quote, expires: now + 15 * 60 * 1000 }));
-            return { quote, token: `${payload}.${ports.sign(env.secret, payload)}` };
-        }, { propertyId, purpose: "new-work", readOnly: true, hideUnavailable: true });
-    }
-    function onlineQuote(quote: ReturnType<typeof bookingQuote>) { return quote; }
-    function readQuote(token: string, env: BookingEnv, now: number) {
-        const [payload, signature, extra] = token.split(".");
-        if (extra || !payload || !signature || !ports.same(signature, ports.sign(env.secret, payload)))
-            throw ports.error(422, "PMS_QUOTE_INVALID", "Search again for a fresh quote");
-        const data = parseGuestAccountJson(ports.decode(payload)) as {
-            quote: ReturnType<typeof bookingQuote>;
-            expires: number;
-        };
-        if (data.expires <= now)
-            throw ports.error(409, "PMS_QUOTE_EXPIRED", "Your quote expired. Review a fresh quote");
-        return data.quote;
     }
     async function persist(db: PmsBookingUnit<Effect>, s: Snapshot, before: Map<string, string>) {
         await db.persistPmsRecords(s, before);
@@ -551,81 +494,6 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             })),
             cancellation: cancellationEligibility(s, id, now),
         };
-    }
-    type BookingReceipt = (ReturnType<typeof bookingSummary> & {managementToken:string}) | {attemptId:`${string}-${string}-${string}-${string}-${string}`;managementToken:string};
-    type PublicBookingResponse=Omit<ReturnType<typeof bookingSummary>,"state"> & {state:string;managementToken?:string;attemptToken?:string;checkoutUrl?:string|null;expiresAt?:number;refundState?:string|null};
-    function isSummaryReceipt(receipt:BookingReceipt):receipt is ReturnType<typeof bookingSummary> & {managementToken:string}{return !('attemptId' in receipt)||!receipt.attemptId;}
-    async function createPublicReservation(db: PmsBookingRepository<Effect>, slug: string, raw: unknown, key: string, env: BookingEnv, now = ports.clock.now()):Promise<PublicBookingResponse> {
-        const v = publicReservationSchema.parse(raw);
-        z.string().uuid().parse(key);
-        const digest = ports.hash(JSON.stringify(v));
-        const created = await db.transaction(async (tx) => {
-            // Same Property lock as staff bookings, room moves, maintenance and night audit.
-            const s = await bookingSnapshot(tx, v.propertyId, undefined, true);
-            const old = await tx.readPmsBookingReceipts1({ key: key });
-            if (old) {
-                if (old.body_hash !== digest)
-                    throw ports.error(409, "PMS_KEY_REUSED", "Use a new request key for a different booking");
-                if (!old.response_json)
-                    throw ports.error(409, "PMS_ALREADY_CONFIRMED", "This booking was already confirmed. Use your confirmation email to manage it");
-                return parseGuestAccountJson(old.response_json) as BookingReceipt;
-            }
-            const quoted = readQuote(v.quoteToken, env, now);
-            if (quoted.propertyId !== s.property.id)
-                throw ports.error(422, "PMS_QUOTE_INVALID", "Quote belongs to another hotel");
-            const lines = publicSelections(s, quoted.lines, now), fresh = onlineQuote(bookingQuote(s, lines));
-            if (JSON.stringify(fresh) !== JSON.stringify(quoted))
-                throw ports.error(409, "PMS_QUOTE_CHANGED", "Price or policy changed. Review a fresh quote");
-            const stripeBooking = fresh.dueNow > 0;
-            if (fresh.currency !== 'THB' || fresh.total <= 0)
-                throw ports.error(422, 'PMS_STRIPE_CURRENCY', 'Booking requires a positive THB quote');
-            const connection = stripeBooking ? await tx.readPosConnections1({ companyId: s.property.companyId }) : null;
-            if (stripeBooking && (!connection?.account_id || connection.livemode && ports.liveEnabled() !== 'true' || !connection.card_enabled && !connection.promptpay_enabled))
-                throw ports.error(503, 'PMS_PAYMENT_UNAVAILABLE', 'Online booking payment is unavailable for this company');
-            if (stripeBooking && !s.property.config.onlineAccounting?.approvedBy)
-                throw ports.error(409, 'PMS_ONLINE_ACCOUNTING_REQUIRED', 'Finance must approve refund and unallocated receipt accounts before online payment');
-            const before = new Map(s.records.map((r) => [r.id, JSON.stringify(r)]));
-            const result = executePms(s, "reservation.create", {
-                guest: v.guest,
-                source: "website",
-                rooms: lines,
-                notes: v.notes,
-                paymentPending: stripeBooking,
-            }, {
-                userId: "guest:website",
-                now,
-                uuid: ports.uuid,
-                independent: () => false,
-            });
-            if (stripeBooking)
-                record(s, 'reservation', result.id).data.bookingPolicy = fresh.policy;
-            if (result.effects.postings.length ||
-                result.effects.stock.length ||
-                result.effects.documents.length)
-                throw new Error("PUBLIC_BOOKING_FINANCIAL_EFFECT");
-            await persist(tx, s, before);
-            if (!stripeBooking) {
-                const managementToken = await queueMail(tx, s, result.id, slug, 'confirmation', env, now);
-                const response = { ...bookingSummary(s, result.id, now), managementToken };
-                await tx.writePmsBookingReceipts1({ key: key, id: s.property.id, digest: digest, id2: result.id, now: now, fact5: JSON.stringify(response) });
-                return response;
-            }
-            const attemptId = ports.uuid(), expiresAt = now + 30 * 60 * 1000;
-            const allocation = records(s, 'stay').filter(st => st.data.reservationId === result.id).sort((a, b) => a.id.localeCompare(b.id)).map(st => ({ stayId: st.id, guestAccountId: st.data.guestAccountId, amount: collectionAmounts(st.data.prices.reduce((sum, n) => sum + n.total, 0), st.data.bookingPolicy?.collection).dueNow })).filter(a => a.amount > 0);
-            const settings = await tx.readPosSettings1({ companyId: s.property.companyId });
-            const clearing = settings ? (parseGuestAccountJson(settings.accounts_json).stripe || s.property.config.accounts.edc) : s.property.config.accounts.edc;
-            const methods = [...(connection!.card_enabled ? ['card'] : []), ...(connection!.promptpay_enabled ? ['promptpay'] : [])];
-            await tx.writePmsBookingPayments1({ attemptId: attemptId, id: s.property.id, id2: result.id, companyId: s.property.companyId, slug: slug, fact5: connection!.account_id, fact6: connection!.livemode, dueNow: fresh.dueNow, expiresAt: expiresAt, now: now, now2: now, fact11: JSON.stringify(allocation), fact12: JSON.stringify(methods), clearing: clearing });
-            const money = await tx.snapshotMoney({ companyId: s.property.companyId }, { sourceType: 'pms_booking_payment', sourceId: attemptId, amountKind: 'requested', transactionDate: s.property.businessDate, currency: 'THB', amountUnits: String(fresh.dueNow) });
-            await money.statement.run();
-            const { token: managementToken } = await issueBookingToken(tx, s.property.id, result.id, env, now);
-            const response = { attemptId, managementToken };
-            await tx.writePmsBookingReceipts2({ key: key, id: s.property.id, digest: digest, id2: result.id, now: now, fact5: JSON.stringify(response) });
-            return response;
-        }, { propertyId: v.propertyId, purpose: "new-work", hideUnavailable: true, receipt: { kind: "reservation", id: key } });
-        if (isSummaryReceipt(created))
-            return created;
-        return { ...await bookingCheckout(db, slug, created.attemptId, env, now), ...('managementToken' in created ? { managementToken: created.managementToken } : {}) };
     }
     const paymentToken = (id: string, env: BookingEnv) => `${id}.${ports.sign(env.secret, `payment:${id}`)}`;
     async function bookingCheckout(db: PmsBookingRepository<Effect>, slug: string, id: string, env: BookingEnv, now = ports.clock.now()) {
@@ -921,5 +789,5 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             }
         }
     }
-    return { bookingSnapshot, bookingCatalog, publicOffers, publicQuote, persist, queueMail, bookingSummary, createPublicReservation, bookingCheckout, bookingPaymentStatus, reconcileBookingPayment, drainBookingPayments, authorizedBooking, manageBooking, cancelPublicReservation, recoverBooking, bookingRateLimit, staffBookingSearch, bookingError, deliverBookingEmails };
+    return { bookingSnapshot, bookingCatalog, persist, queueMail, bookingSummary, bookingCheckout, bookingPaymentStatus, reconcileBookingPayment, drainBookingPayments, authorizedBooking, manageBooking, cancelPublicReservation, recoverBooking, bookingRateLimit, staffBookingSearch, bookingError, deliverBookingEmails };
 }
