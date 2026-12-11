@@ -41,4 +41,5 @@ pub mod native_lane_24;
 pub mod native_draft_read;
 pub mod native_acceptance_read;
 pub(crate) mod native_spending_template;
+pub(crate) mod native_default_pay;
 pub(crate) mod native_holding_address_http;
