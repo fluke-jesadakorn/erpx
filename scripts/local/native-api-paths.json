@@ -354,6 +354,54 @@
     {
       "method": "POST",
       "path": "people/organization/positions/{position_id}/default-pay"
+    },
+    {
+      "method": "GET",
+      "path": "learning"
+    },
+    {
+      "method": "POST",
+      "path": "learning"
+    },
+    {
+      "method": "GET",
+      "path": "learning/workspace"
+    },
+    {
+      "method": "GET",
+      "path": "learning/assignments/{assignment_id}"
+    },
+    {
+      "method": "POST",
+      "path": "learning/assignments/{assignment_id}"
+    },
+    {
+      "method": "GET",
+      "path": "learning/eligibility/{person_id}"
+    },
+    {
+      "method": "POST",
+      "path": "learning/executive-metric"
+    },
+    {
+      "method": "POST",
+      "path": "learning/courses"
+    },
+    {
+      "method": "POST",
+      "path": "learning/courses/{course_id}"
+    },
+    {
+      "method": "POST",
+      "path": "learning/assignments"
+    },
+    {
+      "method": "POST",
+      "path": "learning/certificates/{certificate_id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "learning/benefits/consumption"
     }
   ],
   "platform": [
