@@ -17,6 +17,7 @@ pub(crate) mod field_visit_bind;
 pub(crate) mod field_visit_intake;
 
 pub mod finance_operations_policy;
+pub mod portal_attachment_commands;
 pub mod portal_collaboration_policy;
 pub mod quality_hold_policy;
 pub mod pos_product_image_policy;

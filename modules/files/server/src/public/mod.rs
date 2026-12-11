@@ -28,6 +28,7 @@ pub mod finance_attachment_binding_http;
 pub mod finance_attachment_command;
 pub mod orphan_preservation_head;
 pub mod owner_projection_head;
+pub mod portal_attachment_commands;
 pub mod portal_attachment_http;
 pub mod projection_head;
 pub mod scan_pending_head;

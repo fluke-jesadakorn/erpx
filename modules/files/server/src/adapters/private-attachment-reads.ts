@@ -2,14 +2,10 @@ import 'server-only';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {resolveNativeEffects} from '@erpx/workflow-server/public/native-workflow-evidence';
-import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
+import type {SqlDatabase,StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {AttachmentComponentKind} from '@erpx/files-server/public/attachments/types';
 import {nativeFilesRead} from './native-files-command';
@@ -56,20 +52,4 @@ export function bufferedAttachmentRead<Result extends {object:StoredFile}>(resul
  const {key,size,etag,httpEtag,uploaded,httpMetadata,customMetadata,range}=result.object;
  const object:StoredFile={key,size,etag,httpEtag,uploaded,httpMetadata,customMetadata,...(range?{range}:{}),body:new ReadableStream<Uint8Array>({start(controller){controller.enqueue(new Uint8Array(bytes));controller.close();}}),arrayBuffer:async()=>bytes.slice(0),text:async()=>new TextDecoder().decode(bytes)};
  return {...result,object};
-}
-/** Remaining owners retain their full original policy. This unit certifies
- * Files metadata/routing/IAM stability, not other owners' business sources. */
-export async function withRemainingAttachmentContentRead<Result extends {object:StoredFile}>(owner:SqlDatabase,actor:WorkContext,linkId:string,selectedRoute:AttachmentReadRoute|null,
- read:(database:SqlDatabase)=>Promise<Result>,authorize:(database:SqlDatabase,source:AttachmentReadSource)=>Promise<unknown>):Promise<Result>{
- if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'ATTACHMENT_FILE_READ_TRANSACTION_REQUIRED','Private bytes require their fresh owned read transaction.');
- return owner.transaction(async database=>{
-  const locks=companyPurchaseReadLocks(database,actor.companyId);
-  await database.batch([locks[0],attachmentPrivateReadSourceLocks(database)]);
-  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(locks.slice(1));
-  const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selectedRoute,before);if(!before)throw attachmentReadChanged();
-  const result=await read(database),bytes=await result.object.arrayBuffer();
-  await flushFinanceDeferredEffects(database);await requirePrivateAttachmentReaderCurrent(database,actor);await authorize(database,before);
-  const after=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(before,after);if(after?.witness!==before.witness)throw attachmentReadChanged();
-  return bufferedAttachmentRead(result,bytes);
- });
 }

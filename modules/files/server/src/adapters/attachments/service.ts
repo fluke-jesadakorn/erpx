@@ -483,5 +483,4 @@ export function drainAttachmentScans(db: SqlDatabase, files: FileStore, attachme
     offlineMigration?: boolean;
 } = {}) { return service.drainAttachmentScans(unit(db), byteStore(files), attachmentId, options); }
 export async function scanAttachmentNow(db: SqlDatabase, files: FileStore, attachmentId: string) { const owned=await nativeFilesRead<{owned:boolean}>('RD_FILES_FIELD_ATTACHMENT_OWNED',[attachmentId],db);if(owned?.owned)throw new ApiError(503,'FIELD_FILE_SCAN_NATIVE_REQUIRED','The native Field file scanner is required.');return service.scanAttachmentNow(unit(db), byteStore(files), attachmentId); }
-export function attachmentDestructionEligibility(db: SqlDatabase, attachmentId: string, now = Date.now()) { return service.attachmentDestructionEligibility(unit(db), attachmentId, now); }
 export function cleanupAttachmentDrafts(db: SqlDatabase, files: FileStore) { return service.cleanupAttachmentDrafts(unit(db), byteStore(files)); }

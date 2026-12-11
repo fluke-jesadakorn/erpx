@@ -36,6 +36,7 @@ pub mod files_wave1b_http;
 pub mod files_wave1b_postgres;
 pub mod finance_attachment_binding_http;
 pub mod finance_attachment_command;
+pub mod portal_attachment_commands;
 pub mod portal_attachment_http;
 pub mod postgres_attachment_scan;
 pub mod support_attachment_http;
