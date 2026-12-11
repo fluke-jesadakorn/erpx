@@ -106,10 +106,10 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
       'expense-ai.ts': ['ppRd44AuthorityProbe', 0],
       'expenses.ts': ['ppRd44AuthorityProbe', 0],
       'payroll-readiness.ts': ['ppRd44PurchaseClockProbe', 0],
-      'workforce-purchases.ts': ['ppRd44PurchaseClockProbe', 1],
+      'workforce-purchases.ts': ['ppRd44PurchaseClockProbe', 0],
     };
     for (const o of oracles) {
-      if (['expense-ai.ts', 'expenses.ts', 'payroll-readiness.ts'].includes(o.file)) expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
+      if (['expense-ai.ts', 'expenses.ts', 'payroll-readiness.ts', 'workforce-purchases.ts'].includes(o.file)) expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       else expect(src(o.file), o.file + ' builder call').toContain(o.call);
     }
     for (const name of ['collaboration-notification-snapshot-sources.ts', 'identity-snapshot-sources.ts', 'finance-owned-snapshot-sources.ts', 'workflow-final-owner-projections.ts']) {
@@ -124,7 +124,8 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     expect(src('expense-record-purchases.ts')).toContain('people_payroll_rd_expense_record_authority_probe');
     expect(src('expenses.ts')).not.toContain('.bind(expense.id,actor.companyId,actor.assignmentId,actor.userId)');
     expect(src('payroll-readiness.ts')).not.toContain('purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms")');
-    expect(src('workforce-purchases.ts')).toContain('purchasedCapabilityPredicate(companySql,"people.workforce","history","workforce_history_clock.now_ms")');
+    expect(src('workforce-purchases.ts')).not.toContain('purchasedCapabilityPredicate(companySql,"people.workforce","history","workforce_history_clock.now_ms")');
+    expect(src('workforce-purchases.ts')).not.toContain('workforcePurchasedHistorySql');
     for (const [name, [sym, count]] of Object.entries(expectedCounts)) {
       expect(uses(name, sym), name).toBe(count);
     }

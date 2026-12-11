@@ -57,9 +57,9 @@ describe('People Payroll read-tail r20 byte-identical dedupe', () => {
 
   test('each duplicate family has one shared literal and composed callers keep no local copy', () => {
     const families = [
-      { constant: 'PP_RD20_PAYROLL_RUNS_SQL', literal: PP_RD20_PAYROLL_RUNS_SQL, callers: [['package-obligations.ts', 1], ['addon-package-obligations.ts', 1], ['benefits-package-obligations.ts', 1], ['payroll-other-remittance-sources.ts', 1]] as [string, number][] },
-      { constant: 'PP_RD20_PAYROLL_POSTINGS_SQL', literal: PP_RD20_PAYROLL_POSTINGS_SQL, callers: [['package-obligations.ts', 1], ['addon-package-obligations.ts', 1], ['benefits-package-obligations.ts', 1], ['payroll-other-remittance-sources.ts', 1]] as [string, number][] },
-      { constant: 'PP_RD20_STATUTORY_REMITTANCES_SQL', literal: PP_RD20_STATUTORY_REMITTANCES_SQL, callers: [['package-obligations.ts', 1], ['addon-package-obligations.ts', 1], ['payroll-other-remittance-sources.ts', 1]] as [string, number][] },
+      { constant: 'PP_RD20_PAYROLL_RUNS_SQL', literal: PP_RD20_PAYROLL_RUNS_SQL, callers: [['addon-package-obligations.ts', 1], ['benefits-package-obligations.ts', 1], ['payroll-other-remittance-sources.ts', 1]] as [string, number][] },
+      { constant: 'PP_RD20_PAYROLL_POSTINGS_SQL', literal: PP_RD20_PAYROLL_POSTINGS_SQL, callers: [['addon-package-obligations.ts', 1], ['benefits-package-obligations.ts', 1], ['payroll-other-remittance-sources.ts', 1]] as [string, number][] },
+      { constant: 'PP_RD20_STATUTORY_REMITTANCES_SQL', literal: PP_RD20_STATUTORY_REMITTANCES_SQL, callers: [['addon-package-obligations.ts', 1], ['payroll-other-remittance-sources.ts', 1]] as [string, number][] },
       { constant: 'PP_RD20_HR_ENGAGEMENTS_FROM_SQL', literal: PP_RD20_HR_ENGAGEMENTS_FROM_SQL, callers: [['identity-snapshot-sources.ts', 1], ['collaboration-notification-snapshot-sources.ts', 1]] as [string, number][] },
       { constant: 'PP_RD20_LIFECYCLE_CASES_C_FROM_SQL', literal: PP_RD20_LIFECYCLE_CASES_C_FROM_SQL, callers: [['identity-snapshot-sources.ts', 2]] as [string, number][] },
       { constant: 'PP_RD20_LIFECYCLE_CASES_C_JOIN_SQL', literal: PP_RD20_LIFECYCLE_CASES_C_JOIN_SQL, callers: [['identity-snapshot-sources.ts', 2]] as [string, number][] },
@@ -74,6 +74,10 @@ describe('People Payroll read-tail r20 byte-identical dedupe', () => {
         expect(s, name).not.toContain(quoted(f.literal));
         expect(s.match(new RegExp(f.constant, 'g')) ?? [], name).toHaveLength(count + 1);
       }
+    }
+    expect(src('package-obligations.ts'), 'package-obligations.ts').not.toContain('peoplePackageSettlementSources');
+    for (const constant of ['PP_RD20_PAYROLL_RUNS_SQL', 'PP_RD20_PAYROLL_POSTINGS_SQL', 'PP_RD20_STATUTORY_REMITTANCES_SQL', 'PP_RD20_PAYROLL_ITEMS_SQL', 'PP_RD20_PAYMENT_BATCHES_SQL', 'PP_RD20_PAYMENT_BATCH_ITEMS_SQL', 'PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL', 'PP_RD20_PAYROLL_RECOVERIES_SQL', 'PP_RD20_PAYROLL_ADVANCES_SQL', 'PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL']) {
+      expect(src('package-obligations.ts'), 'package-obligations.ts ' + constant).not.toContain(constant);
     }
     expect(src('payroll-other-remittance-sources.ts')).toContain("runs:PP_RD20_PAYROLL_RUNS_SQL,postings:PP_RD20_PAYROLL_POSTINGS_SQL");
     expect(src('identity-snapshot-sources.ts')).toContain('"payroll_owner_facts_hr_engagements_from": PP_RD20_HR_ENGAGEMENTS_FROM_SQL');

@@ -31,10 +31,10 @@ describe('People Payroll read-tail r15 byte-identical dedupe', () => {
     expect(PP_RD15_PEOPLE_SNAPSHOT_SQL).toBe(SNAPSHOT);
     expect(SNAPSHOT.toUpperCase()).toMatch(/^SELECT /);
     expect(SNAPSHOT).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    for (const name of ['package-obligations.ts', 'benefits-owner-facts.ts']) {
-      expect(src(name), name).toContain('PP_RD15_PEOPLE_SNAPSHOT_SQL');
-      expect(src(name), name).not.toContain(SNAPSHOT);
-    }
+    expect(src('benefits-owner-facts.ts'), 'benefits-owner-facts.ts').toContain('PP_RD15_PEOPLE_SNAPSHOT_SQL');
+    expect(src('benefits-owner-facts.ts'), 'benefits-owner-facts.ts').not.toContain(SNAPSHOT);
+    expect(src('package-obligations.ts'), 'package-obligations.ts').not.toContain('PP_RD15_PEOPLE_SNAPSHOT_SQL');
+    expect(src('package-obligations.ts'), 'package-obligations.ts').not.toContain('peoplePackageSettlementSources');
     const s = src('pp-read-tail-r15-sources.ts');
     expect(s.split(SNAPSHOT)).toHaveLength(2);
   });

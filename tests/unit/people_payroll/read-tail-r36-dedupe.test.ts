@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
   ppRd36SinglePred,
-  ppRd36NumberedTwoPred,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r36-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -30,7 +29,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
 
   test('the shared builders own one byte-identical read-only literal each', () => {
     const groups: Array<[string, Array<[string, string[], string, string]>, (...a: string[]) => string]> = [
-      ['f1', f1, ppRd36SinglePred], ['f2', f2, ppRd36NumberedTwoPred],
+      ['f1', f1, ppRd36SinglePred],
     ];
     for (const [, rows, build] of groups) {
       for (const [, args, expected] of rows) {
@@ -38,8 +37,10 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
         readOnly(build(...args));
       }
     }
-    // Retired families 3/4 instances are owned by the Rust read registry.
+    // Retired families 2/3/4 instances are owned by the Rust read registry.
     const reads = src('native_read_sql.rs');
+    expect(reads).toContain('SELECT user_id FROM hr_people WHERE company_id=? AND id=?');
+    readOnly('SELECT user_id FROM hr_people WHERE company_id=? AND id=?');
     for (const rows of [f3, f4]) {
       for (const [, , expected] of rows) {
         expect(reads).toContain(expected);
@@ -59,14 +60,14 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     for (const [name, , , call] of f3) all.push([name, 'ppRd36ThreePred', call]);
     for (const [name, , , call] of f4) all.push([name, 'ppRd36TwoPredTail', call]);
     // payroll-statutory retired its local reads to the native lane-8 owner.
-    const native = new Set(['payroll-statutory.ts', 'calendar-commands-facts.ts', 'people-evaluation-ai.ts', 'workflow-projection-source.ts', 'hire-handoff-pay-group.ts', 'expense-ai-purchases.ts', 'work-report-candidates.ts', 'leave-self-service.ts', 'project-worker-startup-state.ts', 'expense-drafts.ts']);
+    const native = new Set(['payroll-statutory.ts', 'calendar-commands-facts.ts', 'people-evaluation-ai.ts', 'workflow-projection-source.ts', 'hire-handoff-pay-group.ts', 'expense-ai-purchases.ts', 'work-report-candidates.ts', 'leave-self-service.ts', 'project-worker-startup-state.ts', 'expense-drafts.ts', 'technology-provisioning-projection.ts']);
     for (const [name, , call] of all) if (!native.has(name)) expect(src(name), name).toContain(call);
     for (const [name, symbol] of all) if (!native.has(name)) expect(uses(name, `${symbol}\\(`)).toBeGreaterThan(0);
     const expectedCounts: Record<string, number> = {
       'hire-handoff-pay-group.ts': 0,
       'people-payroll.ts': 1, 'workflow-projection-source.ts': 0,
       'payroll-readiness.ts': 0, 'expense-ai-purchases.ts': 0,
-      'work-report-candidates.ts': 0, 'technology-provisioning-projection.ts': 1,
+      'work-report-candidates.ts': 0, 'technology-provisioning-projection.ts': 0,
       'people-iam-purchases.ts': 0, 'leave-self-service.ts': 0,
       'people-evaluation-ai.ts': 0, 'people-evaluation-read.ts': 0,
       'project-worker-startup-state.ts': 0, 'expense-drafts.ts': 0,

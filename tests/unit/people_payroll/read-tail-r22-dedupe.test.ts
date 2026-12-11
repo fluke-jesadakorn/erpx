@@ -62,7 +62,9 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
         expect(s.match(new RegExp(f.name, 'g')) ?? [], name).toHaveLength(count + 1);
       }
     }
-    expect(src('learning-worker-references.ts')).toContain('people_payroll_rd_learning_worker_witness');
+    expect(src('learning-worker-references.ts')).not.toContain('people_payroll_rd_learning_worker_witness');
+    expect(src('learning-worker-references.ts')).not.toContain('learningWorkerReferenceWitness');
+    expect(src('native_read_sql.rs')).toContain('pub const RD_LEARNING_WORKER_WITNESS: &str = "people_payroll_rd_learning_worker_witness";');
     expect(src('project-worker-references.ts')).toContain('people_payroll_rd_project_worker_reference');
     expect(src('last-audit-owner-projection-sources.ts')).toContain('leave_requests: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
     expect(src('attachment-read.ts')).toContain('identityAccessWorkforceActorScope(database,actor)');

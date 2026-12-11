@@ -119,12 +119,12 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     const expectedCounts: Record<string, [Sym, number][]> = {
       'benefits-owner-facts.ts': [['ppRd45EngagementProjection', 1]],
       'calendar-people-projection-sources.ts': [['ppRd45PeopleProjection', 1], ['ppRd45EngagementProjection', 1]],
-      'package-obligations.ts': [['ppRd45EngagementProjection', 1], ['ppRd45CompRevisionProjection', 1]],
+      'package-obligations.ts': [['ppRd45EngagementProjection', 0], ['ppRd45CompRevisionProjection', 0]],
       'people-purchases.ts': [['ppRd45PeopleProjection', 0], ['ppRd45EngagementProjection', 0]],
       'platform-owner-projection-sources.ts': [['ppRd45CompRevisionProjection', 1]],
     };
-    for (const o of oracles) { if (o.file === 'people-purchases.ts') expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call); else expect(src(o.file), o.file + ' builder call').toContain(o.call); }
-    for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'platform-owner-projection-sources.ts']) {
+    for (const o of oracles) { if (o.file === 'people-purchases.ts' || o.file === 'package-obligations.ts') expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call); else expect(src(o.file), o.file + ' builder call').toContain(o.call); }
+    for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'people-purchases.ts', 'platform-owner-projection-sources.ts']) {
       expect(src(name), name + ' imports r45 builders').toContain("from './pp-read-tail-r45-sources'");
     }
     expect(src('benefits-owner-facts.ts')).not.toContain('engagements:"SELECT');
