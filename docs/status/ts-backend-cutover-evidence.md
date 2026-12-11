@@ -1,6 +1,6 @@
 # TypeScript backend API cutover evidence
 
-Source: `12469a31413cd128a2c4eb2cd6833d2d03c7efd5` (last code commit before this evidence record).
+Source: `3ab50d548d96df27c54268da04c6a0d0a6c89bb4` (HEAD at refresh; counted from this Git tree).
 Evidence ledger: this file is committed on `origin/codex/rust-backend-migration`.
 
 This record separates **Next API route retirement** from **TypeScript SQL execution retirement**. Both are required for G5; neither substitutes for the other.
@@ -11,12 +11,12 @@ Counted from Git trees, not the working tree:
 
 | Surface | `90c79de52` baseline | current | delta |
 | --- | ---: | ---: | ---: |
-| `apps/*/src/app/api/**/route.ts` | 1,044 | 899 | **-145** |
-| `platform/workplace/src/routes/api/**/route.ts` | 72 | 63 | **-9** |
-| `products/*/ui/src/routes/api/**/route.ts` | 78 | 66 | **-12** |
-| **Total** | **1,194** | **1,028** | **-166** |
+| `apps/*/src/app/api/**/route.ts` | 1,044 | 695 | **-349** |
+| `platform/workplace/src/routes/api/**/route.ts` | 72 | 60 | **-12** |
+| `products/*/ui/src/routes/api/**/route.ts` | 78 | 58 | **-20** |
+| **Total** | **1,194** | **813** | **-381** |
 
-All 19 app surfaces with API routes reduced:
+Per-app counts below are the pre-refresh snapshot; totals above are refreshed at the source SHA. The shared-handler register (`next-api-route-retirement.json`, 2026-12-02) is stale and needs a full reclassification wave before its class counts are cited again.
 
 | App | baseline | current | delta |
 | --- | ---: | ---: | ---: |
