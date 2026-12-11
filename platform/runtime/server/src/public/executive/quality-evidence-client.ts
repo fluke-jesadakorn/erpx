@@ -57,7 +57,7 @@ const validId=(value:unknown):value is string=>text(value,200)&&/^[A-Za-z0-9._:-
 const validHost=(value:unknown):value is string=>text(value,253)&&/^[a-z0-9.-]+$/.test(value as string);
 const date=(value:unknown):value is string=>text(value,10)&&/^\d{4}-\d{2}-\d{2}$/.test(value as string);
 
-export function nativeQualityEvidenceConfiguration(raw:string|undefined):Config{
+function nativeQualityEvidenceConfiguration(raw:string|undefined):Config{
  if(raw===undefined)return unavailable("NATIVE_QUALITY_EVIDENCE_CONFIGURATION_REQUIRED");
  let value:unknown;
  try{value=JSON.parse(raw);}catch{return unavailable("NATIVE_QUALITY_EVIDENCE_CONFIGURATION_INVALID");}
@@ -169,7 +169,3 @@ export async function nativeQualityEvidenceRows(
  return rows as NativeQualityEvidenceRow[];
 }
 
-/** True when the native Quality evidence consumer switch is configured. */
-export function nativeQualityEvidenceConfigured(environment:Readonly<Record<string,string|undefined>>=process.env):boolean{
- return environment[ENV]!==undefined;
-}

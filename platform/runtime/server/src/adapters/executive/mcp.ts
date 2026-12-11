@@ -16,7 +16,7 @@ import { reportAccess, reportData } from "@erpx/platform-runtime-server/public/e
 import { metricCatalogFor, queryMetric } from "@erpx/platform-runtime-server/public/executive/metrics";
 import { createExecutiveTools, type ExecutiveMcpUnit } from "@erpx/platform-runtime-server/application/executive/mcp";
 import { executiveToolSchemas, type ToolName } from "@erpx/platform-runtime-server/domain/executive/mcp";
-export { executiveToolSchemas, metricProjection } from "@erpx/platform-runtime-server/domain/executive/mcp";
+export { metricProjection } from "@erpx/platform-runtime-server/domain/executive/mcp";
 const BODY_BYTES = 32 * 1024, TOOL_RESULT_BYTES = 128 * 1024;
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 function executiveMcpUnit(db: SqlDatabase): ExecutiveMcpUnit {
@@ -31,7 +31,7 @@ function executiveMcpUnit(db: SqlDatabase): ExecutiveMcpUnit {
 }
 const tools = createExecutiveTools({ clock: { now: Date.now }, bytes: value => Buffer.byteLength(value), defaultFilters, error: (...args) => new ApiError(...args), errorStatus: error => error instanceof ApiError ? error.status : undefined });
 export const boundedExecutiveResult = tools.boundedExecutiveResult;
-export function executeExecutiveTool(p: ExecutivePrincipal, name: ToolName, raw: unknown) { return tools.executeExecutiveTool({ actor: p.actor, db: executiveMcpUnit(p.db) }, name, raw); }
+function executeExecutiveTool(p: ExecutivePrincipal, name: ToolName, raw: unknown) { return tools.executeExecutiveTool({ actor: p.actor, db: executiveMcpUnit(p.db) }, name, raw); }
 async function readBody(request: Request) {
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))
         throw new ApiError(415, "CONTENT_TYPE_REQUIRED", "Use application/json.");

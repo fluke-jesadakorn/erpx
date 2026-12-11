@@ -1,1 +1,1 @@
-export {executiveScope,currentAuthority,executiveEligible,canAuthor,requireAuthor,executiveVisible} from '@erpx/platform-runtime-server/adapters/executive/access';
+export {currentAuthority,executiveEligible,canAuthor,requireAuthor,executiveVisible} from '@erpx/platform-runtime-server/adapters/executive/access';

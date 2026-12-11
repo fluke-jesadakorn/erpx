@@ -20,7 +20,7 @@ const sources = new WeakMap<ExecutiveConnectionUnit, SqlDatabase>();
  * create/list/revoke and the shared request budget are native Runtime routes;
  * this unit cannot write a token, audit or rate-limit row.
  */
-export function executiveConnectionUnit(db: SqlDatabase): ExecutiveConnectionUnit {
+function executiveConnectionUnit(db: SqlDatabase): ExecutiveConnectionUnit {
     const unit: ExecutiveConnectionUnit = {
         organizationScopes: facts => executiveConnectionOrganizationFacts(db).organizationScopes(facts),
         tokenByHash: (facts: {
@@ -43,8 +43,6 @@ function source(unit: ExecutiveConnectionUnit) { const db = sources.get(unit); i
     throw new Error("EXECUTIVE_DATABASE_REQUIRED"); return db; }
 const service = createExecutiveConnections({ clock: { now: Date.now }, hash: sha256, error: (...args) => new ApiError(...args), errorStatus: error => error instanceof ApiError ? error.status : undefined, hasPermission, currentAuthority: (unit, actor) => currentAuthority(source(unit), actor), executiveEligible: (unit, actor) => executiveEligible(source(unit), actor), binding: holdingBindingBySlug, resource: async (id) => ({ write: executiveConnectionUnit((await holdingResources(id)).write) }), authority: (unit, ...args) => loadIamAuthority(source(unit), ...args), beta: (unit, companyId) => betaAccess(source(unit), companyId, new Headers()) });
 export { type TokenRow, type ExecutiveConnectionGrant } from "@erpx/platform-runtime-server/domain/executive/connections";
-export function connectionEligible(db: SqlDatabase, actor: WorkContext) { return service.connectionEligible(executiveConnectionUnit(db), actor); }
-export function connectionScopes(db: SqlDatabase, actor: WorkContext) { return service.connectionScopes(executiveConnectionUnit(db), actor); }
 export function findExecutiveToken(control: SqlDatabase, authorization: string | null) { return service.findExecutiveToken(executiveConnectionUnit(control), authorization); }
 export async function resolveExecutivePrincipal(control: SqlDatabase, token: TokenRow) { const principal = await service.resolveExecutivePrincipal(executiveConnectionUnit(control), token); return { ...principal, db: source(principal.db) }; }
 export type ExecutivePrincipal = Awaited<ReturnType<typeof resolveExecutivePrincipal>>;

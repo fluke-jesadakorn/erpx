@@ -178,4 +178,4 @@ export async function searchFinanceEvidence(db: SqlDatabase, actor: WorkContext,
 export async function readFinanceEvidence(db: SqlDatabase, actor: WorkContext, metric: FinanceMetricId, recordId: string, filters: Filters) { return invoke(() => application(db).readFinanceEvidence(actor, metric, recordId, filters)); }
 export async function searchExecutiveEvidence(db: SqlDatabase, actor: WorkContext, raw: unknown) { return raw&&typeof raw==='object'&&'metric' in raw&&raw.metric==='field-visit-completion'?nativeFieldEvidence(actor,'search',raw):invoke(() => application(db).searchExecutiveEvidence(actor, raw)); }
 export async function readExecutiveEvidence(db: SqlDatabase, actor: WorkContext, metric: MetricId, recordId: string, filters: Filters) { return metric==='field-visit-completion'?nativeFieldEvidence(actor,'open',{metric,filters,recordId}):invoke(() => application(db).readExecutiveEvidence(actor, metric, recordId, filters)); }
-export type { EvidenceSearchInput } from '@erpx/platform-runtime-server/domain/executive/evidence';
+

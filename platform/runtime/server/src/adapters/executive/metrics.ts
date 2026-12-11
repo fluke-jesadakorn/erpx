@@ -87,7 +87,7 @@ export async function readSupportExecutiveMetricProjection(sourceDb: SqlDatabase
 /** Brand executive metric rows via the native Brand metric read port
  * (`brand_rd_metric_*` kinds in the Rust owner allow-list,
  * `native_read_sql.rs`); only the semantic range crosses the wire. */
-export async function readBrandExecutiveMetricProjection(_sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
+async function readBrandExecutiveMetricProjection(_sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     void _sourceDb;
     const spec = specs[id];
     const updates = id === "brand-profile-updates";

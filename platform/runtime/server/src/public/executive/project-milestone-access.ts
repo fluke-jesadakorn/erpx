@@ -1,1 +1,1 @@
-export {projectMilestoneOverdueCohort,projectDependencyBlockerCohort,projectMilestoneHref} from '../../adapters/executive/executive-milestone-cohort';
+export {projectMilestoneOverdueCohort,projectDependencyBlockerCohort} from '../../adapters/executive/executive-milestone-cohort';

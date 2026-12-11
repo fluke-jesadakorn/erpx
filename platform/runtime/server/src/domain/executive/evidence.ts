@@ -153,7 +153,6 @@ export const projectActualProviderId = "projects-approved-actuals";
 export const projectActualHoursFields = ["project.title", "work_date", "minutes", "state", "version", "user_id"];
 export const projectPostedCostFields = ["project.title", "journal.number", "journal.entry_date", "journal.currency", "journal.status", "account.code", "account.name", "amount_minor", "allocation.state", "allocation.version"];
 export const projectActualQuerySchema = z.object({ metric: z.enum(projectActualMetrics), ...commonFilters }).strict();
-export type EvidenceSearchInput = z.input<typeof querySchema>;
 export type InvoiceEvidenceRow = {
     id: string;
     invoice_number: string;
@@ -444,13 +443,6 @@ export function salesFulfillmentCursorValue(cursor?: string) {
 export function encodeSalesFulfillmentCursor(row: Pick<SalesFulfillmentEvidenceRow, "order_date" | "id">) {
     return Buffer.from(JSON.stringify({ orderDate: row.order_date, id: row.id })).toString("base64url");
 }
-export type FieldVisitEvidenceRow = {
-    id: string;
-    scheduled_at: number | string;
-    visit_completed_at: number | string | null;
-    status: string;
-    version: number;
-};
 export type QualityInspectionRow = {
     id: string;
     hold_id: string;

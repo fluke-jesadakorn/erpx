@@ -33,6 +33,3 @@ export function projectDependencyBlockerCohort(actor: WorkContext, filters: Filt
   };
 }
 
-export function projectMilestoneHref(projectId: string) {
-  return `/projects/${encodeURIComponent(projectId)}`;
-}
