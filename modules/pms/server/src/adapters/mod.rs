@@ -6,6 +6,7 @@ pub mod feature_availability_pg;
 pub mod scheduled_legal;
 
 pub mod booking_postgres;
+pub mod quote_postgres;
 pub mod front_desk;
 pub mod guest_account_http;
 pub mod guest_account_postgres;
