@@ -20,6 +20,10 @@
       "path": "brand"
     },
     {
+      "method": "POST",
+      "path": "talent"
+    },
+    {
       "method": "GET",
       "path": "customers"
     },

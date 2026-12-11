@@ -5158,6 +5158,8 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut talent_lifecycle_targets = Vec::new();
         #[cfg(feature = "existing-business")]
+        let mut talent_dispatcher_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
         let mut sales_documents_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut sales_cancellation_targets = Vec::new();
@@ -7066,24 +7068,26 @@ async fn assemble_checked(
                     },
                 );
                 #[cfg(feature = "existing-business")]
+                let talent_lifecycle_backend = Arc::new(crate::talent_lifecycle::TalentBackend::new(
+                    config.policy.clone(),
+                    Arc::new(FinanceJournalReadScopeHeaders),
+                    Arc::new(crate::talent_lifecycle::TalentService::new(
+                        authorizer.clone(),
+                        crate::talent_lifecycle::TalentConfiguration::new(
+                            holding.registration.holding_id.clone(),
+                            company.clone(),
+                        ),
+                        Arc::new(SharedClock(clock.clone())),
+                    )),
+                ));
+                #[cfg(feature = "existing-business")]
                 #[cfg(feature = "existing-business")]
                 talent_lifecycle_targets.push(
                     erpx_talent_server::public::talent_http::TalentLifecycleHttpTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
-                        backend: Arc::new(crate::talent_lifecycle::TalentBackend::new(
-                            config.policy.clone(),
-                            Arc::new(FinanceJournalReadScopeHeaders),
-                            Arc::new(crate::talent_lifecycle::TalentService::new(
-                                authorizer.clone(),
-                                crate::talent_lifecycle::TalentConfiguration::new(
-                                    holding.registration.holding_id.clone(),
-                                    company.clone(),
-                                ),
-                                Arc::new(SharedClock(clock.clone())),
-                            )),
-                        )),
+                        backend: talent_lifecycle_backend.clone(),
                     },
                 );
                 if native_talent_holdings.iter().any(|configured| {
@@ -7091,23 +7095,33 @@ async fn assemble_checked(
                         && configured.holding_slug == holding.registration.slug
                         && configured.holding == holding.registration.holding_id
                 }) {
+                    let talent_requisition_backend = Arc::new(crate::talent::TalentBackend::new(
+                        config.policy.clone(),
+                        Arc::new(FinanceJournalReadScopeHeaders),
+                        Arc::new(crate::talent::TalentService::new(
+                            authorizer.clone(),
+                            crate::talent::TalentConfiguration::new(
+                                holding.registration.holding_id.clone(),
+                                company.clone(),
+                            ),
+                            Arc::new(SharedClock(clock.clone())),
+                        )),
+                    ));
                     talent_targets.push(
                         erpx_talent_server::public::requisition_http::TalentRequisitionHttpTarget {
                             host: holding.host.clone(),
                             holding_slug: holding.registration.slug.clone(),
                             origin: format!("https://{}", holding.host),
-                            backend: Arc::new(crate::talent::TalentBackend::new(
-                                config.policy.clone(),
-                                Arc::new(FinanceJournalReadScopeHeaders),
-                                Arc::new(crate::talent::TalentService::new(
-                                    authorizer.clone(),
-                                    crate::talent::TalentConfiguration::new(
-                                        holding.registration.holding_id.clone(),
-                                        company.clone(),
-                                    ),
-                                    Arc::new(SharedClock(clock.clone())),
-                                )),
-                            )),
+                            backend: talent_requisition_backend.clone(),
+                        },
+                    );
+                    talent_dispatcher_targets.push(
+                        erpx_talent_server::public::talent_dispatcher_http::TalentDispatcherHttpTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            requisition_backend: talent_requisition_backend,
+                            lifecycle_backend: talent_lifecycle_backend.clone(),
                         },
                     );
                 }
@@ -10659,6 +10673,15 @@ async fn assemble_checked(
             router = router.merge(
                 erpx_talent_server::public::requisition_http::talent_requisition_http_router(
                     talent_targets,
+                )
+                .map_err(|_| "PRIVATE_API_TALENT_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !talent_dispatcher_targets.is_empty() {
+            router = router.merge(
+                erpx_talent_server::public::talent_dispatcher_http::talent_dispatcher_http_router(
+                    talent_dispatcher_targets,
                 )
                 .map_err(|_| "PRIVATE_API_TALENT_CONFIGURATION_INVALID")?,
             );
@@ -15829,6 +15852,10 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             &axum::http::Method::POST,
             ["", "api", "v1", "holdings", slug, "talent", "candidates", id, "privacy"],
         ) if !slug.is_empty() && !id.is_empty() => state.policy.audience(host).is_some(),
+        (
+            &axum::http::Method::POST,
+            ["", "api", "v1", "holdings", _, "talent"],
+        ) => state.policy.audience(host).is_some(),
         _ => false,
     };
     let identity_access = match request
