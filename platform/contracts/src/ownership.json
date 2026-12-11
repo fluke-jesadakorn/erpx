@@ -1049,12 +1049,10 @@
         "modules/support/server/src/public/service-teams.ts",
         "modules/support/server/src/public/support-evidence.ts",
         "modules/support/server/src/public/support-incidents.ts",
-        "modules/support/server/src/public/support-recipient.ts",
         "modules/support/server/src/public/support-sessions.ts",
         "modules/support/server/src/public/support-sla-alerts.ts",
         "modules/support/server/src/public/support-sla.ts",
-        "modules/support/server/src/public/support.ts",
-        "modules/support/server/src/public/rules/support-clock.ts"
+        "modules/support/server/src/public/support.ts"
       ],
       "migration": "clean",
       "kind": "business",
@@ -1063,8 +1061,7 @@
           "id": "portable-support-clock",
           "migration": "clean",
           "source": [
-            "modules/support/server/src/domain/support-clock.ts",
-            "modules/support/server/src/public/rules/support-clock.ts"
+            "modules/support/server/src/domain/support-clock.ts"
           ],
           "regression": [
             "tests/integration/support/support-sla.test.ts"
@@ -1080,8 +1077,6 @@
             "modules/support/server/src/adapters/service-team-options.ts",
             "modules/support/server/src/adapters/support-evidence.ts",
             "modules/support/server/src/adapters/support-incidents.ts",
-            "modules/support/server/src/adapters/support-recipient.ts",
-            "modules/support/server/src/adapters/support-sessions.ts",
             "modules/support/server/src/adapters/support-sla-alerts.ts",
             "modules/support/server/src/adapters/support-sla.ts",
             "modules/support/server/src/adapters/support.ts",
@@ -1091,9 +1086,7 @@
             "modules/support/server/src/application/service-teams.ts",
             "modules/support/server/src/application/support-evidence.ts",
             "modules/support/server/src/application/support-incidents.ts",
-            "modules/support/server/src/application/support-sessions.ts",
             "modules/support/server/src/application/support-sla-alerts.ts",
-            "modules/support/server/src/application/support-sla.ts",
             "modules/support/server/src/application/support.ts",
             "modules/support/server/src/domain/service-access.ts",
             "modules/support/server/src/domain/service-teams.ts",
@@ -1103,7 +1096,6 @@
             "modules/support/server/src/domain/support-incidents.ts",
             "modules/support/server/src/domain/support-sessions.ts",
             "modules/support/server/src/domain/support-sla-alerts.ts",
-            "modules/support/server/src/domain/support-sla.ts",
             "modules/support/server/src/domain/support.ts"
           ],
           "regression": [
