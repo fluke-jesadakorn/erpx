@@ -1,1 +1,1 @@
-export {crmSourceReadScope,requireCRMWorkspaceRecordRead,filterCRMPurchasedWork} from '@erpx/crm-server/adapters/record-purchases';
+export {crmSourceReadScope,filterCRMPurchasedWork} from '@erpx/crm-server/adapters/record-purchases';

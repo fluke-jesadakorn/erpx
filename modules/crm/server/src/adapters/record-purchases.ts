@@ -3,15 +3,14 @@ import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {WorkItem} from '@erpx/work-projection-ui/lib/work-item';
 import {commercePackageEnforcementMode,readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
-import {crmPurchaseLeadRows,crmPurchaseActivityRows,crmPurchaseAccountRows,crmPurchaseContactRows,crmPurchaseGuestLinkRows,crmOpportunityExistsSql,crmOpportunityLeadSql,crmClockCteSql,crmAssignmentScopeExistsSql,requireCRMPurchasedRead,crmReferenceHistory,type CRMPurchaseTarget} from '@erpx/crm-server/adapters/purchases';
+import {crmPurchaseLeadRows,crmPurchaseActivityRows,crmPurchaseAccountRows,crmPurchaseContactRows,crmPurchaseGuestLinkRows,crmOpportunityExistsSql,crmOpportunityLeadSql,crmClockCteSql,crmAssignmentScopeExistsSql} from '@erpx/crm-server/adapters/purchases';
 import {crmClockedSourceScopeSql} from './read-tail-r33-sql';
 import {crmLeadRowSourceSql} from './read-tail-r40-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
-import {nativeCrmReadAll,nativeCrmReadFirst} from './native-crm-read';
+import {nativeCrmReadAll} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 import {crmUnionAllSql} from './read-tail-r44-sql';
 const crmNativeIdSql=(table:string)=>`SELECT id FROM ${table}`;
@@ -36,12 +35,6 @@ export async function crmSourceReadScope(database:SqlDatabase,actor:WorkContext,
  const mode=await commercePackageEnforcementMode();if(mode!=='enforced'){if(mode==='shadow')await readPurchasedAccesses(database,mode,actor.companyId,['sales.crm']);return {where:'TRUE',args:[] as unknown[]};}
  const id=surface==='records'?'workspace_records.id':surface==='staff'?'staff_notifications.record_id':'e.source_id',company=surface==='records'?'workspace_records.company_id':surface==='staff'?'staff_notifications.company_id':'e.company_id',type=surface==='staff'?'staff_notifications.record_type':'e.source_type',actual=`EXISTS(${crmSelectOneSql(`(${nativeIds}) native_crm WHERE native_crm.id=${id}`)})`,relevant=surface==='records'?actual:`(${type} IN ('crm_lead','crm_activity','crm_account','crm_contact','crm_opportunity','crm_guest_link') OR ${actual})`,source=scope(actor,id,company);
  return {where:`(NOT ${relevant} OR ${source.where})`,args:source.args};
-}
-export async function requireCRMWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
- if(await commercePackageEnforcementMode()==='disabled')return;
- const row=await nativeCrmReadFirst<{kind:CRMPurchaseTarget['kind'];target_id:string}>('crm_rd_workspace_record_source',[id,actor.companyId],database);
- if(row){await requireCRMPurchasedRead(database,actor,{kind:row.kind,id:row.target_id});if(row.kind==='guest-link'&&!await crmReferenceHistory(database,actor,'pms.reservations'))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original Hotel identity source is unavailable.');}
- else if(await nativeCrmReadFirst('crm_rd_native_identity_exists',[id],database))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original CRM source is unavailable in this workspace.');
 }
 /** Calendar and Sales customer readers retain their original scopes and apply
  * current CRM source/authority/purchase before grouping or limiting rows. */
