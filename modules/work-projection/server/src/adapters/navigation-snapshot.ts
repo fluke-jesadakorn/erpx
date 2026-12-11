@@ -6,7 +6,7 @@ import { requireWorkContext, type WorkContext } from "@erpx/identity-access-serv
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { workSnapshot } from "@erpx/work-projection-server/public/work-items";
 import { getWorkCapabilities } from "@erpx/work-projection-server/public/work-capabilities";
-import { unreadHomeCount } from "@erpx/work-projection-server/public/navigation-counts";
+import { unreadHomeCount } from "@erpx/work-projection-server/adapters/navigation-counts";
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 
 const navigationRead = cache((actor: WorkContext, includeAttention = true) => {

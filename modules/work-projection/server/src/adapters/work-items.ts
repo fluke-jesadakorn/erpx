@@ -1,4 +1,4 @@
-import { cachedWorkSnapshot } from "@erpx/work-projection-server/public/work-cache";
+import { cachedWorkSnapshot } from "@erpx/work-projection-server/adapters/work-cache";
 import { measureReads } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { withPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-read-snapshot";
 import { enrichFlowWork } from "@erpx/workflow-server/public/flow-work";

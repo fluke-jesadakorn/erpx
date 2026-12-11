@@ -1,7 +1,7 @@
 import {projectPurchaseControls} from "@erpx/projects-server/public/purchases";
 import "server-only";
-import { staffPage } from "@erpx/work-projection-server/public/staff-page";
-import type {StaffPageOptions} from '@erpx/work-projection-server/public/staff-page';
+import { staffPage } from "@erpx/work-projection-server/adapters/staff-page";
+import type {StaffPageOptions} from '@erpx/work-projection-server/adapters/staff-page';
 import {getProject} from '@erpx/operations-server/public/staff-tasks';
 import {listTasks} from '@erpx/operations-server/public/staff-tasks';
 import { nativeProjectMilestones } from "@erpx/projects-server/public/project-milestones";
