@@ -11,7 +11,7 @@ import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-avail
 import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {benefitPurchaseControls,benefitAssignmentSelectSql} from "@erpx/benefits-server/adapters/purchases";
-import {benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
+import {benefitSourceProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
 import {nativeBenefitReadFirst,nativeBenefitEngReadFirst,validateEngScheduled} from "@erpx/benefits-server/adapters/native-benefit-read";
 /** Byte-identical owner-local source clock projection shared by the generic
  * records read scope and the private employee/reviewer read scope; generated
@@ -97,13 +97,6 @@ export async function benefitMetricHistoryAccess(database:SqlDatabase,actor:Work
  return {"active-benefit-elections":allowed,"published-benefit-plans":allowed};
 }
 
-export async function benefitMetricSourceScope(actor:WorkContext){
- if(await peoplePackageEnforcementMode()!=="enforced")return {where:"TRUE",args:[] as (string|number|null)[]};
- const current=currentAssignmentReadScope(actor,"workforce_actor_scope"),permitted=hasModuleAccess(actor.modules,"benefits")&&hasPermission(actor,"records.read");
- return {where:`EXISTS(${workforceActorScopeProbe},${packageClockSql} now_ms)workforce_actor_scope WHERE ${permitted?'TRUE':'FALSE'} AND ${current.where} AND iam_role_allows(?,?,'records.read') AND EXISTS(${benefitAssignmentSelectSql}) AND ${purchasedCapabilityPredicate('workforce_actor_scope.company_id','people.benefits','history','workforce_actor_scope.now_ms')} AND ${scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits')})`,args:[actor.companyId,actor.branchId,actor.departmentId,...current.args,actor.role,actor.companyId,actor.assignmentId]};
-}
-
-/** Aggregate counts are the original coarse Company facts. Drilldown and
- * evidence additionally retain the private actual-election reader policy. */
-export async function benefitMetricRecordSourceScope(actor:WorkContext){if(await peoplePackageEnforcementMode()!=="enforced")return null;const source=visible(actor,"e.id","e.company_id",true,true);return {where:source.sql,args:source.args};}
+/** The executive-metric scopes are structured actor facts owned by the
+ * metric projection itself; no fragment is rendered here for them. */
 

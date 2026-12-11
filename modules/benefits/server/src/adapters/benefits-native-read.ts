@@ -25,11 +25,6 @@ function redact(items: WorkItem[], purchase: NativeBenefitsWorkspace["purchase"]
   }));
 }
 
-/** Native enrollment workspace; the mounted client is the sole authority. */
-export function benefitsWorkspace(a: WorkContext, personal = false): Promise<NativeBenefitsWorkspace> {
-  return nativeBenefitsWorkspace(a, personal);
-}
-
 /** Native work queue. Missing scope entitlement is an empty queue, not an error. */
 export async function benefitWork(a: WorkContext): Promise<WorkItem[]> {
   let data: NativeBenefitsWorkspace;
