@@ -117,7 +117,12 @@ pub fn statement(kind: LaneReadKind) -> String {
         );
     }
     if kind.needs_company_witness() {
-        sql.push_str(COMPANY_WITNESS);
+        // The moved-stock probe ends in LIMIT 1; the witness must
+        // stay inside the WHERE clause, before the limit.
+        match sql.strip_suffix(" LIMIT 1") {
+            Some(head) => sql = format!("{head}{COMPANY_WITNESS} LIMIT 1"),
+            None => sql.push_str(COMPANY_WITNESS),
+        }
     }
     format!("SELECT to_jsonb(__lane17)::text FROM ({sql}) __lane17")
 }

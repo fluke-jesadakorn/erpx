@@ -277,7 +277,6 @@ pub async fn read_landed_cost_options_pg(
         .credit_accounts(connection, &actor.company_id, chart_id.as_deref())
         .await?;
     let warehouse_id = text_of(&fulfillment, "warehouse_id");
-    let created_at = text_of(&fulfillment, "created_at");
     let sql = lane17_statement(LaneReadKind::LandedCostMovedStock);
     let mut query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql.as_str()));
     query = query.bind(fulfillment_id);
@@ -285,9 +284,15 @@ pub async fn read_landed_cost_options_pg(
         Some(text) => query.bind(text.clone()),
         None => query.bind(Option::<String>::None),
     };
-    query = match &created_at {
-        Some(text) => query.bind(text.clone()),
-        None => query.bind(Option::<String>::None),
+    // The ledger `created_at` is BIGINT: a numeric receipt instant
+    // must bind as i64, not as text (bigint > text does not exist).
+    query = match fulfillment.get("created_at") {
+        Some(Value::Number(number)) => match number.as_i64() {
+            Some(value) => query.bind(value),
+            None => query.bind(Option::<i64>::None),
+        },
+        Some(Value::String(text)) => query.bind(text.clone()),
+        _ => query.bind(Option::<String>::None),
     };
     query = query.bind(&actor.company_id);
     let texts = query
