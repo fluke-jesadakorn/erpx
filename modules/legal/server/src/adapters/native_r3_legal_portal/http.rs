@@ -1,28 +1,34 @@
 //! Owner-local axum ingress for the bounded Legal portal slice.
 //!
 //! The list read and the quick-access read/write are mounted by `router`;
-//! `router_with_detail` additionally mounts the detail read. Download,
-//! upload and command need session/guest authority, file staging and
-//! multi-owner transactional witnesses that are not yet available natively.
-//! The verified actor and Holding binding arrive from composition; this router
-//! never resolves a cookie, mints a session or falls back to TypeScript.
+//! `router_with_detail` additionally mounts the detail read and
+//! `router_with_actions` mounts download, command and upload when their
+//! complete port sets are supplied (Files bytes/staging, transactional
+//! stores and identifiers stay composition-supplied). The verified actor
+//! and Holding binding arrive from composition; this router never resolves
+//! a cookie, mints a session or falls back to TypeScript.
 
 use std::{collections::BTreeMap, sync::Arc};
 
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, get, header, serde_json,
+    StatusCode, body::to_bytes, get, header, post, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 
+use erpx_platform_runtime_server::public::http_support::body::Body;
+
 use super::application::{
-    PortalAuthority, PortalDetailAudit, PortalDetailRequest, PortalDetailSource,
-    PortalPreferences, PortalReadRequest, PortalSaveRequest, PortalSource, portal_detail,
-    portal_list, portal_quick_access_get, portal_quick_access_post,
+    PortalAuthority, PortalCommandRequest, PortalCommandStore, PortalDetailAudit,
+    PortalDetailRequest, PortalDetailSource, PortalDownloadAudit, PortalDownloadRequest,
+    PortalDownloadSource, PortalFileBytes, PortalIdentifiers, PortalPreferences, PortalReadRequest,
+    PortalSaveRequest, PortalSource, PortalUploadRequest, PortalUploadStage, PortalUploadStore,
+    portal_command, portal_detail, portal_download, portal_list, portal_quick_access_get,
+    portal_quick_access_post, portal_upload,
 };
 use super::domain::{
-    BODY_LIMIT, PortalDetailWire, QuickAccessPreferenceWire, PortalShareWire, valid_predicate,
-    valid_slug,
+    BODY_LIMIT, COMMAND_BODY_LIMIT, PortalDetailWire, PortalShareWire, QuickAccessPreferenceWire,
+    UPLOAD_BODY_LIMIT, valid_predicate, valid_slug,
 };
 
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
@@ -49,6 +55,13 @@ struct StateData {
     preferences: Arc<dyn PortalPreferences>,
     detail_source: Option<Arc<dyn PortalDetailSource>>,
     detail_audit: Option<Arc<dyn PortalDetailAudit>>,
+    download_source: Option<Arc<dyn PortalDownloadSource>>,
+    file_bytes: Option<Arc<dyn PortalFileBytes>>,
+    download_audit: Option<Arc<dyn PortalDownloadAudit>>,
+    command_store: Option<Arc<dyn PortalCommandStore>>,
+    upload_stage: Option<Arc<dyn PortalUploadStage>>,
+    upload_store: Option<Arc<dyn PortalUploadStore>>,
+    identifiers: Option<Arc<dyn PortalIdentifiers>>,
 }
 
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
@@ -251,6 +264,225 @@ async fn detail(
     }
 }
 
+fn portal_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "LEGAL_PORTAL_UNAVAILABLE",
+        "The native Legal portal is unavailable.",
+    )
+}
+
+/// JS `encodeURIComponent` equivalent for the download filename.
+fn encode_filename(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let plain = byte.is_ascii_alphanumeric()
+            || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+        if plain {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// `decodeURIComponent` equivalent for the upload name header; malformed
+/// escapes keep the raw header instead of failing the request.
+fn decode_name(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let Ok(byte) = u8::from_str_radix(
+                std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or(""),
+                16,
+            )
+        {
+            decoded.push(byte);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).unwrap_or_else(|_| value.to_owned())
+}
+
+async fn download(
+    State(state): State<Arc<StateData>>,
+    Path((slug, share_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result: Result<super::application::PortalDownloadResult, BusinessError> = async {
+        let (host, _) = target(&state, &headers, &slug)?;
+        let (Some(source), Some(files), Some(audit)) = (
+            &state.download_source,
+            &state.file_bytes,
+            &state.download_audit,
+        ) else {
+            return Err(portal_unavailable());
+        };
+        portal_download(
+            state.authority.as_ref(),
+            source.as_ref(),
+            files.as_ref(),
+            audit.as_ref(),
+            state.predicate.as_ref(),
+            PortalDownloadRequest {
+                host: &host,
+                holding_slug: &slug,
+                headers: &headers,
+                share_id: &share_id,
+            },
+        )
+        .await
+    }
+    .await;
+    match result {
+        Ok(downloaded) => {
+            let disposition = format!(
+                "attachment; filename=\"document\"; filename*=UTF-8''{}",
+                encode_filename(&downloaded.filename)
+            );
+            let mut response =
+                (StatusCode::OK, Body::from(downloaded.bytes)).into_response();
+            let headers = response.headers_mut();
+            if let Ok(value) = HeaderValue::from_str(&downloaded.media_type) {
+                headers.insert(header::CONTENT_TYPE, value);
+            }
+            if let Ok(value) = HeaderValue::from_str(&disposition) {
+                headers.insert(header::CONTENT_DISPOSITION, value);
+            }
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-store"),
+            );
+            headers.insert(
+                HeaderName::from_static("x-content-type-options"),
+                HeaderValue::from_static("nosniff"),
+            );
+            response
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn command(
+    State(state): State<Arc<StateData>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result: Result<serde_json::Value, BusinessError> = async {
+        let (host, entry) = target(&state, &headers, &slug)?;
+        if unique_header(&headers, header::ORIGIN)? != Some(entry.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        let key = unique_header(&headers, KEY_HEADER.clone())?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(key_required)?;
+        let (Some(store), Some(identifiers)) = (&state.command_store, &state.identifiers) else {
+            return Err(portal_unavailable());
+        };
+        let bytes = to_bytes(request.into_body(), COMMAND_BODY_LIMIT + 1)
+            .await
+            .map_err(|_| too_large())?;
+        portal_command(
+            state.authority.as_ref(),
+            store.as_ref(),
+            identifiers.as_ref(),
+            state.predicate.as_ref(),
+            PortalCommandRequest {
+                host: &host,
+                holding_slug: &slug,
+                headers: &headers,
+                body: &bytes,
+                key,
+            },
+        )
+        .await
+    }
+    .await;
+    match result {
+        Ok(value) => private_json(serde_json::json!({"data": value})),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn upload(
+    State(state): State<Arc<StateData>>,
+    Path((slug, share_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result: Result<serde_json::Value, BusinessError> = async {
+        let (host, entry) = target(&state, &headers, &slug)?;
+        if unique_header(&headers, header::ORIGIN)? != Some(entry.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        let key = unique_header(&headers, KEY_HEADER.clone())?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(key_required)?;
+        let (Some(source), Some(stage), Some(store), Some(identifiers)) = (
+            &state.download_source,
+            &state.upload_stage,
+            &state.upload_store,
+            &state.identifiers,
+        ) else {
+            return Err(portal_unavailable());
+        };
+        let name = unique_header(&headers, HeaderName::from_static("x-file-name"))?
+            .map(decode_name)
+            .unwrap_or_else(|| "Document".to_owned());
+        let media_type = unique_header(&headers, header::CONTENT_TYPE)?.unwrap_or("");
+        let bytes = to_bytes(request.into_body(), UPLOAD_BODY_LIMIT + 1)
+            .await
+            .map_err(|_| too_large())?;
+        portal_upload(
+            state.authority.as_ref(),
+            source.as_ref(),
+            stage.as_ref(),
+            store.as_ref(),
+            identifiers.as_ref(),
+            state.predicate.as_ref(),
+            PortalUploadRequest {
+                host: &host,
+                holding_slug: &slug,
+                headers: &headers,
+                share_id: &share_id,
+                name: &name,
+                media_type,
+                body: &bytes,
+                key,
+            },
+        )
+        .await
+    }
+    .await;
+    match result {
+        Ok(value) => private_json(serde_json::json!({"data": value})),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Ports for the download/command/upload continuations. Each route is
+/// installed only when its full port set is present; a partial set never
+/// serves a half-owned continuation.
+#[derive(Default)]
+pub struct PortalActionPorts {
+    pub download_source: Option<Arc<dyn PortalDownloadSource>>,
+    pub file_bytes: Option<Arc<dyn PortalFileBytes>>,
+    pub download_audit: Option<Arc<dyn PortalDownloadAudit>>,
+    pub command_store: Option<Arc<dyn PortalCommandStore>>,
+    pub upload_stage: Option<Arc<dyn PortalUploadStage>>,
+    pub upload_store: Option<Arc<dyn PortalUploadStore>>,
+    pub identifiers: Option<Arc<dyn PortalIdentifiers>>,
+}
+
 /// Build the bounded native router. Composition supplies verified authority,
 /// the share reader and the existing preference owner; duplicate or malformed
 /// targets are rejected before any route is installed.
@@ -289,7 +521,16 @@ pub fn router(
             "Use exact distinct registered portal targets.",
         ));
     }
-    Ok(build(configured, predicate.as_ref(), authority, source, preferences, None, None))
+    Ok(build(
+        configured,
+        predicate.as_ref(),
+        authority,
+        source,
+        preferences,
+        None,
+        None,
+        PortalActionPorts::default(),
+    ))
 }
 
 /// The bounded router plus the one-segment detail read. Composition supplies
@@ -341,6 +582,62 @@ pub fn router_with_detail(
         preferences,
         Some(detail_source),
         Some(detail_audit),
+        PortalActionPorts::default(),
+    ))
+}
+
+/// The bounded router plus detail and whichever action continuations carry
+/// their full port set: download (source + Files bytes + audit), command
+/// (store + identifiers) and upload (source + stage + store + identifiers).
+/// A route without its complete set is not installed, never half-served.
+#[allow(clippy::too_many_arguments)]
+pub fn router_with_actions(
+    targets: Vec<PortalTarget>,
+    predicate: impl AsRef<str>,
+    authority: Arc<dyn PortalAuthority>,
+    source: Arc<dyn PortalSource>,
+    preferences: Arc<dyn PortalPreferences>,
+    detail_source: Arc<dyn PortalDetailSource>,
+    detail_audit: Arc<dyn PortalDetailAudit>,
+    actions: PortalActionPorts,
+) -> Result<Router, BusinessError> {
+    if !valid_predicate(predicate.as_ref()) {
+        return Err(invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use the verified unenforced purchase predicate.",
+        ));
+    }
+    let mut configured = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty()
+            || target.origin.is_empty()
+            || target.context_key.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || configured
+                .insert((target.host, target.holding_slug), Entry { origin: target.origin })
+                .is_some()
+        {
+            return Err(invalid(
+                "LEGAL_PORTAL_CONFIG_INVALID",
+                "Use exact distinct registered portal targets.",
+            ));
+        }
+    }
+    if configured.is_empty() {
+        return Err(invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use exact distinct registered portal targets.",
+        ));
+    }
+    Ok(build(
+        configured,
+        predicate.as_ref(),
+        authority,
+        source,
+        preferences,
+        Some(detail_source),
+        Some(detail_audit),
+        actions,
     ))
 }
 
@@ -353,7 +650,16 @@ fn build(
     preferences: Arc<dyn PortalPreferences>,
     detail_source: Option<Arc<dyn PortalDetailSource>>,
     detail_audit: Option<Arc<dyn PortalDetailAudit>>,
+    actions: PortalActionPorts,
 ) -> Router {
+    let download_ready = actions.download_source.is_some()
+        && actions.file_bytes.is_some()
+        && actions.download_audit.is_some();
+    let command_ready = actions.command_store.is_some() && actions.identifiers.is_some();
+    let upload_ready = actions.download_source.is_some()
+        && actions.upload_stage.is_some()
+        && actions.upload_store.is_some()
+        && actions.identifiers.is_some();
     let mut router = Router::new()
         .route("/api/legal-portal/{holding_slug}", get(list))
         .route(
@@ -363,6 +669,21 @@ fn build(
     if detail_source.is_some() {
         router = router.route("/api/legal-portal/{holding_slug}/{share_id}", get(detail));
     }
+    if download_ready {
+        router = router.route(
+            "/api/legal-portal/{holding_slug}/{share_id}/download",
+            get(download),
+        );
+    }
+    if command_ready {
+        router = router.route("/api/legal-portal/{holding_slug}", post(command));
+    }
+    if upload_ready {
+        router = router.route(
+            "/api/legal-portal/{holding_slug}/{share_id}/upload",
+            post(upload),
+        );
+    }
     router.with_state(Arc::new(StateData {
         targets: configured,
         predicate: Arc::from(predicate),
@@ -371,6 +692,13 @@ fn build(
         preferences,
         detail_source,
         detail_audit,
+        download_source: actions.download_source,
+        file_bytes: actions.file_bytes,
+        download_audit: actions.download_audit,
+        command_store: actions.command_store,
+        upload_stage: actions.upload_stage,
+        upload_store: actions.upload_store,
+        identifiers: actions.identifiers,
     }))
 }
 
@@ -472,6 +800,13 @@ mod tests {
             preferences,
             detail_source: None,
             detail_audit: None,
+            download_source: None,
+            file_bytes: None,
+            download_audit: None,
+            command_store: None,
+            upload_stage: None,
+            upload_store: None,
+            identifiers: None,
         })
     }
 
@@ -562,6 +897,13 @@ mod tests {
                 preferences: Arc::new(Preferences::default()),
                 detail_source: Some(Arc::new(DetailSource)),
                 detail_audit: Some(dynamic_audit),
+                download_source: None,
+                file_bytes: None,
+                download_audit: None,
+                command_store: None,
+                upload_stage: None,
+                upload_store: None,
+                identifiers: None,
             }),
             audit,
         )
@@ -760,5 +1102,300 @@ mod tests {
         )
         .await;
         assert_eq!(unregistered.status(), StatusCode::NOT_FOUND);
+    }
+
+    struct ActionDownloadSource;
+    impl PortalDownloadSource for ActionDownloadSource {
+        fn share_full<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalActor,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<super::super::domain::PortalShareFullWire>> {
+            Box::pin(async move {
+                Ok(Some(super::super::domain::PortalShareFullWire {
+                    id: "s1".into(),
+                    item_id: "i1".into(),
+                    document_id: "d1".into(),
+                    company_id: "c1".into(),
+                    branch_id: None,
+                    department_id: None,
+                    item_version: 3,
+                    kind: "standard".into(),
+                }))
+            })
+        }
+        fn retention_frozen<'a>(&'a self, _: &'a str, _: &'a str) -> PortalFuture<'a, bool> {
+            Box::pin(async move { Ok(false) })
+        }
+        fn document<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<super::super::domain::PortalDocumentWire>> {
+            Box::pin(async move {
+                Ok(Some(super::super::domain::PortalDocumentWire {
+                    id: "d1".into(),
+                    name: "Draft v1.pdf".into(),
+                    object_key: None,
+                    attachment_link_id: Some("link-1".into()),
+                }))
+            })
+        }
+    }
+
+    struct ActionFiles;
+    impl PortalFileBytes for ActionFiles {
+        fn read_canonical<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalFileReadFacts,
+        ) -> PortalFuture<'a, super::super::application::PortalFileBytesWire> {
+            Box::pin(async move {
+                Ok(super::super::application::PortalFileBytesWire {
+                    bytes: b"%PDF-bytes".to_vec(),
+                    media_type: "application/pdf".into(),
+                })
+            })
+        }
+    }
+
+    struct ActionDownloadAudit;
+    impl PortalDownloadAudit for ActionDownloadAudit {
+        fn record_download<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalViewFacts,
+        ) -> PortalFuture<'a, ()> {
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    struct ActionCommandStore;
+    impl PortalCommandStore for ActionCommandStore {
+        fn execute<'a>(
+            &'a self,
+            input: &'a super::super::application::PortalCommandInput,
+        ) -> PortalFuture<'a, serde_json::Value> {
+            let id = input.share_id.clone();
+            Box::pin(async move { Ok(serde_json::json!({"id": id})) })
+        }
+    }
+
+    struct ActionStage;
+    impl PortalUploadStage for ActionStage {
+        fn stage<'a>(
+            &'a self,
+            input: &'a super::super::application::PortalStageInput<'a>,
+        ) -> PortalFuture<'a, super::super::application::StagedPortalAttachment> {
+            Box::pin(async move {
+                Ok(super::super::application::StagedPortalAttachment {
+                    set_id: "set-1".into(),
+                    link_id: "link-1".into(),
+                    source_id: "source-1".into(),
+                    object_key: "k".into(),
+                    checksum: "sum".into(),
+                    media_type: input.media_type.to_owned(),
+                    bytes: 9,
+                    expected_target_version: input.item_version,
+                })
+            })
+        }
+    }
+
+    struct ActionUploadStore;
+    impl PortalUploadStore for ActionUploadStore {
+        fn receipt<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<super::super::application::PortalReceipt>> {
+            Box::pin(async move { Ok(None) })
+        }
+        fn execute<'a>(
+            &'a self,
+            input: &'a super::super::application::PortalUploadInput,
+        ) -> PortalFuture<'a, serde_json::Value> {
+            let id = input.key.clone();
+            Box::pin(async move { Ok(serde_json::json!({"id": id})) })
+        }
+    }
+
+    struct ActionIds;
+    impl PortalIdentifiers for ActionIds {
+        fn next(&self) -> String {
+            "id-1".into()
+        }
+    }
+
+    fn action_ports() -> PortalActionPorts {
+        PortalActionPorts {
+            download_source: Some(Arc::new(ActionDownloadSource)),
+            file_bytes: Some(Arc::new(ActionFiles)),
+            download_audit: Some(Arc::new(ActionDownloadAudit)),
+            command_store: Some(Arc::new(ActionCommandStore)),
+            upload_stage: Some(Arc::new(ActionStage)),
+            upload_store: Some(Arc::new(ActionUploadStore)),
+            identifiers: Some(Arc::new(ActionIds)),
+        }
+    }
+
+    fn action_state() -> Arc<StateData> {
+        Arc::new(StateData {
+            targets: BTreeMap::from([(
+                ("legal.example.test".to_owned(), "acme".to_owned()),
+                Entry { origin: "https://legal.example.test".to_owned() },
+            )]),
+            predicate: Arc::from("TRUE"),
+            authority: Arc::new(Authority),
+            source: Arc::new(Source),
+            preferences: Arc::new(Preferences::default()),
+            detail_source: None,
+            detail_audit: None,
+            download_source: Some(Arc::new(ActionDownloadSource)),
+            file_bytes: Some(Arc::new(ActionFiles)),
+            download_audit: Some(Arc::new(ActionDownloadAudit)),
+            command_store: Some(Arc::new(ActionCommandStore)),
+            upload_stage: Some(Arc::new(ActionStage)),
+            upload_store: Some(Arc::new(ActionUploadStore)),
+            identifiers: Some(Arc::new(ActionIds)),
+        })
+    }
+
+    const ACTION_KEY: &str = "123e4567-e89b-12d3-a456-426614174000";
+
+    fn action_request(
+        method: &str,
+        content_type: Option<&str>,
+        body: &'static [u8],
+    ) -> Request {
+        let mut builder = Request::builder()
+            .method(method)
+            .header(header::HOST, "legal.example.test")
+            .header(header::ORIGIN, "https://legal.example.test")
+            .header(KEY_HEADER.clone(), ACTION_KEY)
+            .header("x-file-name", "Reply%20v2.pdf");
+        if let Some(content_type) = content_type {
+            builder = builder.header(header::CONTENT_TYPE, content_type);
+        }
+        builder.body(Body::from(body.to_vec())).expect("request")
+    }
+
+    #[tokio::test]
+    async fn download_emits_bytes_with_attachment_headers() {
+        let response = download(
+            State(action_state()),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            request("GET", None, None, b""),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers().clone();
+        assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "application/pdf");
+        assert_eq!(
+            headers.get(header::CONTENT_DISPOSITION).unwrap(),
+            "attachment; filename=\"document\"; filename*=UTF-8''Draft%20v1.pdf"
+        );
+        assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "private, no-store");
+        assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(body.as_ref(), b"%PDF-bytes");
+        // Unmounted actions state (plain router state) fails closed.
+        let unmounted = download(
+            State(state(Arc::new(Preferences::default()))),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            request("GET", None, None, b""),
+        )
+        .await;
+        assert_eq!(unmounted.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn command_and_upload_use_origin_key_and_exact_shapes() {
+        let shared = action_state();
+        let accepted = command(
+            State(shared.clone()),
+            Path("acme".to_owned()),
+            action_request("POST", None, br#"{"shareId":"s1","action":"accept"}"#),
+        )
+        .await;
+        assert_eq!(accepted.status(), StatusCode::OK);
+        let body = to_bytes(accepted.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"data":{"id":"s1"}})
+        );
+        // Signing refusal surfaces from the application layer unchanged.
+        let signing = command(
+            State(shared.clone()),
+            Path("acme".to_owned()),
+            action_request("POST", None, br#"{"shareId":"s1","action":"sign"}"#),
+        )
+        .await;
+        assert_eq!(signing.status(), StatusCode::CONFLICT);
+        let uploaded = upload(
+            State(shared.clone()),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            action_request("POST", Some("application/pdf"), b"%PDF-1.7"),
+        )
+        .await;
+        assert_eq!(uploaded.status(), StatusCode::OK);
+        let body = to_bytes(uploaded.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"data":{"id":ACTION_KEY}})
+        );
+        // Wrong origin is forbidden before any port runs.
+        let mut evil =
+            action_request("POST", None, br#"{"shareId":"s1","action":"accept"}"#);
+        evil.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example.test"),
+        );
+        let forbidden =
+            command(State(shared.clone()), Path("acme".to_owned()), evil).await;
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+        // Missing key is the retired 422 before the store runs.
+        let no_key = Request::builder()
+            .method("POST")
+            .header(header::HOST, "legal.example.test")
+            .header(header::ORIGIN, "https://legal.example.test")
+            .body(Body::from(br#"{"shareId":"s1","action":"accept"}"#.to_vec()))
+            .expect("request");
+        let refused = command(State(shared), Path("acme".to_owned()), no_key).await;
+        assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
+    fn actions_router_installs_only_complete_port_sets() {
+        let pref: Arc<dyn PortalPreferences> = Arc::new(Preferences::default());
+        let target = PortalTarget {
+            host: "legal.example.test".into(),
+            origin: "https://legal.example.test".into(),
+            holding_slug: "acme".into(),
+            context_key: "holding-1".into(),
+        };
+        assert!(router_with_actions(
+            vec![target.clone()],
+            "TRUE",
+            Arc::new(Authority),
+            Arc::new(Source),
+            pref.clone(),
+            Arc::new(DetailSource),
+            Arc::new(Audit::default()),
+            action_ports(),
+        )
+        .is_ok());
+        assert!(router_with_actions(
+            vec![target],
+            "TRUE",
+            Arc::new(Authority),
+            Arc::new(Source),
+            pref,
+            Arc::new(DetailSource),
+            Arc::new(Audit::default()),
+            PortalActionPorts::default(),
+        )
+        .is_ok());
     }
 }

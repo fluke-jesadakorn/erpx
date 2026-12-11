@@ -10,10 +10,14 @@ use std::{future::Future, pin::Pin};
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 
+use sha2::{Digest, Sha256};
+
 use super::domain::{
-    BODY_LIMIT, QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, PortalDetailWire,
-    PortalShareFactsWire, PortalShareWire, valid_body, valid_key, valid_predicate, valid_share_id,
-    valid_slug,
+    BODY_LIMIT, COMMAND_BODY_LIMIT, MAX_BILLING_MINUTES, MAX_BILLING_TEXT_UNITS,
+    MAX_COMMAND_BODY_UNITS, MAX_UPLOAD_NAME_UNITS, QUICK_ACCESS_SURFACE, QuickAccessBody,
+    QuickAccessPreferenceWire, PortalDetailWire, PortalDocumentWire, PortalShareFactsWire,
+    PortalShareFullWire, PortalShareWire, UPLOAD_BODY_LIMIT, valid_body, valid_key,
+    valid_predicate, valid_share_id, valid_slug, valid_upload_media, valid_uuid,
 };
 
 pub type PortalFuture<'a, T> =
@@ -458,6 +462,599 @@ pub async fn portal_quick_access_post<
         request_key: request.key.to_owned(),
     };
     preferences.save(&input).await
+}
+
+/// Owner reads behind the download continuation, one method per retired
+/// unit read. Every method runs on the verified Holding's own database
+/// (`context_key` dispatch, exactly like `PortalDetailSource`).
+pub trait PortalDownloadSource: Send + Sync {
+    fn share_full<'a>(
+        &'a self,
+        actor: &'a PortalActor,
+        context_key: &'a str,
+        predicate: &'a str,
+        share_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalShareFullWire>>;
+    fn retention_frozen<'a>(
+        &'a self,
+        context_key: &'a str,
+        item_id: &'a str,
+    ) -> PortalFuture<'a, bool>;
+    fn document<'a>(
+        &'a self,
+        context_key: &'a str,
+        document_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalDocumentWire>>;
+}
+
+/// The canonical attachment byte read (`portalAttachmentBytes`): the Files
+/// owner verifies the readable source and checksum and writes its allowed /
+/// denied access audit. Composition supplies it; this crate owns no object
+/// storage and never reads a stored object directly.
+pub trait PortalFileBytes: Send + Sync {
+    fn read_canonical<'a>(
+        &'a self,
+        facts: &'a PortalFileReadFacts,
+    ) -> PortalFuture<'a, PortalFileBytesWire>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalFileReadFacts {
+    pub company_id: String,
+    pub item_id: String,
+    pub link_id: String,
+    pub actor_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PortalFileBytesWire {
+    pub bytes: Vec<u8>,
+    pub media_type: String,
+}
+
+/// The `portal.download` access-event write, exactly like the detail view
+/// audit port. Download fails closed when no audit port is mounted.
+pub trait PortalDownloadAudit: Send + Sync {
+    fn record_download<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()>;
+}
+
+/// Fresh identifiers for the event/audit/outbox rows a continuation writes,
+/// supplied by composition (the in-crate stores never mint ids they cannot
+/// attribute to a caller-owned source).
+pub trait PortalIdentifiers: Send + Sync {
+    fn next(&self) -> String;
+}
+
+pub struct PortalDownloadRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub share_id: &'a str,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PortalDownloadResult {
+    pub bytes: Vec<u8>,
+    pub media_type: String,
+    pub filename: String,
+}
+
+fn document_unavailable() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "LEGAL_NOT_FOUND", "Document unavailable.")
+}
+
+fn attachment_link_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "LEGAL_ATTACHMENT_LINK_REQUIRED",
+        "This document has not been migrated to the current attachment lifecycle.",
+    )
+}
+
+async fn share_full<S: PortalDownloadSource + ?Sized>(
+    source: &S,
+    verified: &PortalVerified,
+    predicate: &str,
+    share_id: &str,
+) -> Result<PortalShareFullWire, BusinessError> {
+    if !valid_share_id(share_id) {
+        return Err(share_unavailable());
+    }
+    let share = source
+        .share_full(&verified.actor, &verified.context_key, predicate, share_id)
+        .await?
+        .ok_or_else(share_unavailable)?;
+    if source
+        .retention_frozen(&verified.context_key, &share.item_id)
+        .await?
+    {
+        return Err(retention_frozen_error());
+    }
+    Ok(share)
+}
+
+/// `GET /api/legal-portal/{holdingSlug}/{shareId}/download`: share and
+/// retention gate, document row, canonical attachment bytes (Files owner),
+/// a fresh share re-read, then the `portal.download` access event. The
+/// retired original-read transaction's purchase locks and source image are
+/// composition facts; enforced predicates fail closed via `valid_predicate`.
+pub async fn portal_download<
+    A: PortalAuthority + ?Sized,
+    S: PortalDownloadSource + ?Sized,
+    F: PortalFileBytes + ?Sized,
+    U: PortalDownloadAudit + ?Sized,
+>(
+    authority: &A,
+    source: &S,
+    files: &F,
+    audit: &U,
+    predicate: &str,
+    request: PortalDownloadRequest<'_>,
+) -> Result<PortalDownloadResult, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    let verified = verified(
+        authority,
+        &PortalReadRequest {
+            host: request.host,
+            holding_slug: request.holding_slug,
+            headers: request.headers,
+        },
+    )
+    .await?;
+    let share =
+        share_full(source, &verified, predicate, request.share_id).await?;
+    let document = source
+        .document(&verified.context_key, &share.document_id)
+        .await?
+        .ok_or_else(document_unavailable)?;
+    if document.object_key.is_some() && document.attachment_link_id.is_none() {
+        return Err(attachment_link_required());
+    }
+    let link_id = document.attachment_link_id.clone().ok_or_else(attachment_link_required)?;
+    let canonical = files
+        .read_canonical(&PortalFileReadFacts {
+            company_id: share.company_id.clone(),
+            item_id: share.item_id.clone(),
+            link_id,
+            actor_id: verified.actor.user_id.clone(),
+        })
+        .await?;
+    share_full(source, &verified, predicate, request.share_id).await?;
+    audit
+        .record_download(&PortalViewFacts {
+            company_id: share.company_id.clone(),
+            item_id: share.item_id.clone(),
+            document_id: share.document_id.clone(),
+            actor_id: verified.actor.user_id.clone(),
+        })
+        .await?;
+    Ok(PortalDownloadResult {
+        bytes: canonical.bytes,
+        media_type: canonical.media_type,
+        filename: document.name,
+    })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn legal_invalid(message: &'static str) -> BusinessError {
+    invalid("LEGAL_INVALID", message)
+}
+
+/// Validated counsel billing payload (`billing.submit` second Zod schema).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalBillingInput {
+    pub entry_type: String,
+    pub description: String,
+    pub minutes: i64,
+    pub amount: i64,
+    pub evidence: String,
+}
+
+/// Everything the command store needs to replay or apply one command in its
+/// single Holding transaction. `identifiers` were minted by the handler so
+/// the store never invents ids.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalCommandInput {
+    pub actor: PortalActor,
+    pub context_key: String,
+    pub share_id: String,
+    pub action: String,
+    pub envelope_id: Option<String>,
+    pub body: Option<String>,
+    pub billing: Option<PortalBillingInput>,
+    pub key: String,
+    pub digest: String,
+    pub comment_id: String,
+    pub interaction_id: String,
+    pub audit_id: String,
+    pub outbox_id: String,
+}
+
+/// The transactional command owner (`portalCommand`): share re-read under
+/// the company lock, receipt replay, enabled gate, the action write, the
+/// interaction event, the receipt and the audit/outbox journal on the
+/// verified Holding's own database. Composition supplies the store; the
+/// handler owns validation and the signing refusal, exactly like the
+/// retired application layer.
+pub trait PortalCommandStore: Send + Sync {
+    fn execute<'a>(
+        &'a self,
+        input: &'a PortalCommandInput,
+    ) -> PortalFuture<'a, serde_json::Value>;
+}
+
+pub struct PortalCommandRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub body: &'a [u8],
+    pub key: &'a str,
+}
+
+fn signing_refused() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "LEGAL_SIGNING_DISABLED",
+        "Signing through ERPX is unavailable in this release. Import the signed original for independent review.",
+    )
+}
+
+fn units(value: &str) -> usize {
+    value.encode_utf16().count()
+}
+
+fn coerce_int(value: &serde_json::Value) -> Option<i64> {
+    match value {
+        serde_json::Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_u64().and_then(|n| i64::try_from(n).ok())),
+        serde_json::Value::String(text) => text.trim().parse::<i64>().ok(),
+        _ => None,
+    }
+}
+
+fn billing_input(
+    object: &serde_json::Map<String, serde_json::Value>,
+) -> Result<PortalBillingInput, BusinessError> {
+    let text = |field: &str| -> Result<String, BusinessError> {
+        let value = object
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| legal_invalid("Invalid billing submission."))?;
+        let trimmed = value.trim();
+        if units(trimmed) < 3 || units(trimmed) > MAX_BILLING_TEXT_UNITS {
+            return Err(legal_invalid("Invalid billing submission."));
+        }
+        Ok(trimmed.to_owned())
+    };
+    let entry_type = object
+        .get("entryType")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| matches!(*value, "time" | "fee" | "invoice"))
+        .ok_or_else(|| legal_invalid("Invalid billing submission."))?
+        .to_owned();
+    let minutes = object
+        .get("minutes")
+        .and_then(coerce_int)
+        .filter(|value| (0..=MAX_BILLING_MINUTES).contains(value))
+        .ok_or_else(|| legal_invalid("Invalid billing submission."))?;
+    let amount = object
+        .get("amount")
+        .and_then(coerce_int)
+        .filter(|value| *value >= 0)
+        .ok_or_else(|| legal_invalid("Invalid billing submission."))?;
+    if entry_type == "time" && amount != 0 {
+        return Err(legal_invalid("Submit charges separately as a fee or invoice."));
+    }
+    Ok(PortalBillingInput {
+        entry_type,
+        description: text("description")?,
+        minutes,
+        amount,
+        evidence: text("evidence")?,
+    })
+}
+
+/// `POST /api/legal-portal/{holdingSlug}`: accept, comment, envelope view
+/// and counsel billing submission. Signing actions are refused before any
+/// store call, exactly like the retired application. The receipt digest is
+/// the Rust-canonical JSON of `{user, input}` (serde_json orders object
+/// keys); a TypeScript-era receipt whose key order differs surfaces as an
+/// idempotency conflict in the store, never a silent replay.
+pub async fn portal_command<
+    A: PortalAuthority + ?Sized,
+    C: PortalCommandStore + ?Sized,
+    I: PortalIdentifiers + ?Sized,
+>(
+    authority: &A,
+    store: &C,
+    identifiers: &I,
+    predicate: &str,
+    request: PortalCommandRequest<'_>,
+) -> Result<serde_json::Value, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    if request.body.len() > COMMAND_BODY_LIMIT {
+        return Err(invalid("INPUT_TOO_LARGE", "Shorten the content before saving."));
+    }
+    let raw: serde_json::Value =
+        serde_json::from_slice(request.body).map_err(|_| invalid_json())?;
+    let object = raw.as_object().ok_or_else(invalid_json)?.clone();
+    let share_id = object
+        .get("shareId")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| legal_invalid("Invalid portal command."))?
+        .to_owned();
+    let action = object
+        .get("action")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| {
+            matches!(*value, "accept" | "comment" | "view" | "sign" | "decline" | "billing.submit")
+        })
+        .ok_or_else(|| legal_invalid("Invalid portal command."))?
+        .to_owned();
+    let optional_text = |field: &str| -> Result<Option<String>, BusinessError> {
+        match object.get(field) {
+            None | Some(serde_json::Value::Null) => Ok(None),
+            Some(serde_json::Value::String(text)) => Ok(Some(text.clone())),
+            Some(_) => Err(legal_invalid("Invalid portal command.")),
+        }
+    };
+    let envelope_id = optional_text("envelopeId")?;
+    let body = optional_text("body")?;
+    let _consent = optional_text("consent")?;
+    if let Some(text) = &body {
+        if text.is_empty() || units(text) > MAX_COMMAND_BODY_UNITS {
+            return Err(legal_invalid("Invalid portal command."));
+        }
+    }
+    if !valid_uuid(request.key) {
+        return Err(legal_invalid("Invalid portal command."));
+    }
+    if action == "sign" || action == "decline" {
+        return Err(signing_refused());
+    }
+    if action == "comment" && body.is_none() {
+        return Err(legal_invalid("Enter a comment."));
+    }
+    let billing = if action == "billing.submit" {
+        Some(billing_input(&object)?)
+    } else {
+        None
+    };
+    let verified = verified(
+        authority,
+        &PortalReadRequest {
+            host: request.host,
+            holding_slug: request.holding_slug,
+            headers: request.headers,
+        },
+    )
+    .await?;
+    let digest = sha256_hex(
+        serde_json::json!({"user": verified.actor.user_id, "input": raw}).to_string().as_bytes(),
+    );
+    store
+        .execute(&PortalCommandInput {
+            actor: verified.actor,
+            context_key: verified.context_key,
+            share_id,
+            action,
+            envelope_id,
+            body,
+            billing,
+            key: request.key.to_owned(),
+            digest,
+            comment_id: identifiers.next(),
+            interaction_id: identifiers.next(),
+            audit_id: identifiers.next(),
+            outbox_id: identifiers.next(),
+        })
+        .await
+}
+
+/// A staged portal attachment as returned by the Files staging owner
+/// (`stagePortalAttachment`): durable quarantined bytes are already stored
+/// and scanned; only the Legal binding below remains.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StagedPortalAttachment {
+    pub set_id: String,
+    pub link_id: String,
+    pub source_id: String,
+    pub object_key: String,
+    pub checksum: String,
+    pub media_type: String,
+    pub bytes: i64,
+    pub expected_target_version: i64,
+}
+
+pub struct PortalStageInput<'a> {
+    pub actor_id: &'a str,
+    pub company_id: &'a str,
+    pub branch_id: Option<&'a str>,
+    pub department_id: Option<&'a str>,
+    pub item_id: &'a str,
+    pub item_version: i64,
+    pub share_id: &'a str,
+    pub name: &'a str,
+    pub media_type: &'a str,
+    pub bytes: &'a [u8],
+    pub key: &'a str,
+}
+
+/// The Files-owned staging port (storage put, scanner readiness, quota and
+/// the draft set/link/source writes). Composition supplies it; the upload
+/// store below owns only the Legal binding transaction and its receipt.
+pub trait PortalUploadStage: Send + Sync {
+    fn stage<'a>(
+        &'a self,
+        input: &'a PortalStageInput<'a>,
+    ) -> PortalFuture<'a, StagedPortalAttachment>;
+}
+
+/// One upload receipt row (`legal_portal_upload_receipt`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalReceipt {
+    pub request_hash: String,
+    pub result_json: String,
+}
+
+/// Everything the upload store needs for one binding transaction.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalUploadInput {
+    pub actor: PortalActor,
+    pub context_key: String,
+    pub share_id: String,
+    pub name: String,
+    pub media_type: String,
+    pub checksum: String,
+    pub digest: String,
+    pub key: String,
+    /// `None` is the replay-only path (a prior receipt already exists): the
+    /// store re-locks, re-reads the share and the receipt, and returns the
+    /// stored result without repeating any storage or business write.
+    pub staged: Option<StagedPortalAttachment>,
+    pub upload_event_id: String,
+    pub audit_id: String,
+    pub outbox_id: String,
+}
+
+/// The transactional upload binding owner (`portalUpload`): company lock,
+/// share re-read, enabled gate, replay check, version check, the external
+/// upload row, the attachment bind batch, the upload event, the receipt
+/// and the audit/outbox journal. The read-only recovery witness
+/// (`portalUploadRecovery`, the `X-Legal-Upload-Recovery` continuation)
+/// has no owner-local Files port yet and remains a TypeScript blocker.
+pub trait PortalUploadStore: Send + Sync {
+    fn receipt<'a>(
+        &'a self,
+        context_key: &'a str,
+        key: &'a str,
+        actor_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalReceipt>>;
+    fn execute<'a>(
+        &'a self,
+        input: &'a PortalUploadInput,
+    ) -> PortalFuture<'a, serde_json::Value>;
+}
+
+pub struct PortalUploadRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub share_id: &'a str,
+    pub name: &'a str,
+    pub media_type: &'a str,
+    pub body: &'a [u8],
+    pub key: &'a str,
+}
+
+/// `POST /api/legal-portal/{holdingSlug}/{shareId}/upload`: validates the
+/// bounded PDF/DOCX body, reads the share, short-circuits on an exact
+/// receipt replay, stages through the Files port, then binds in the store
+/// transaction. `checksum` is the sha256 of the bytes and `digest` the
+/// sha256 of `{userId, shareId, name, mediaType, checksum}` JSON, exactly
+/// like the retired application.
+#[allow(clippy::too_many_arguments)]
+pub async fn portal_upload<
+    A: PortalAuthority + ?Sized,
+    S: PortalDownloadSource + ?Sized,
+    T: PortalUploadStage + ?Sized,
+    U: PortalUploadStore + ?Sized,
+    I: PortalIdentifiers + ?Sized,
+>(
+    authority: &A,
+    source: &S,
+    stage: &T,
+    store: &U,
+    identifiers: &I,
+    predicate: &str,
+    request: PortalUploadRequest<'_>,
+) -> Result<serde_json::Value, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    if !valid_uuid(request.key) {
+        return Err(legal_invalid("Invalid portal upload."));
+    }
+    if request.name.is_empty() || units(request.name) > MAX_UPLOAD_NAME_UNITS {
+        return Err(legal_invalid("Invalid portal upload."));
+    }
+    if request.body.is_empty() || request.body.len() > UPLOAD_BODY_LIMIT {
+        return Err(legal_invalid("Upload between 1 byte and 10 MB."));
+    }
+    if !valid_upload_media(request.media_type, request.body) {
+        return Err(legal_invalid("Upload a PDF or DOCX."));
+    }
+    let verified = verified(
+        authority,
+        &PortalReadRequest {
+            host: request.host,
+            holding_slug: request.holding_slug,
+            headers: request.headers,
+        },
+    )
+    .await?;
+    let share =
+        share_full(source, &verified, predicate, request.share_id).await?;
+    let checksum = sha256_hex(request.body);
+    let digest = sha256_hex(
+        serde_json::json!({
+            "userId": verified.actor.user_id,
+            "shareId": request.share_id,
+            "name": request.name,
+            "mediaType": request.media_type,
+            "checksum": checksum,
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    let base = |staged: Option<StagedPortalAttachment>| PortalUploadInput {
+        actor: verified.actor.clone(),
+        context_key: verified.context_key.clone(),
+        share_id: request.share_id.to_owned(),
+        name: request.name.to_owned(),
+        media_type: request.media_type.to_owned(),
+        checksum: checksum.clone(),
+        digest: digest.clone(),
+        key: request.key.to_owned(),
+        staged,
+        upload_event_id: identifiers.next(),
+        audit_id: identifiers.next(),
+        outbox_id: identifiers.next(),
+    };
+    if let Some(receipt) = store
+        .receipt(&verified.context_key, request.key, &verified.actor.user_id)
+        .await?
+    {
+        if receipt.request_hash != digest {
+            return Err(legal_invalid("Upload key conflict."));
+        }
+        return store.execute(&base(None)).await;
+    }
+    let staged = stage
+        .stage(&PortalStageInput {
+            actor_id: &verified.actor.user_id,
+            company_id: &share.company_id,
+            branch_id: share.branch_id.as_deref(),
+            department_id: share.department_id.as_deref(),
+            item_id: &share.item_id,
+            item_version: share.item_version,
+            share_id: request.share_id,
+            name: request.name,
+            media_type: request.media_type,
+            bytes: request.body,
+            key: request.key,
+        })
+        .await?;
+    store.execute(&base(Some(staged))).await
 }
 
 #[cfg(test)]
@@ -933,5 +1530,458 @@ mod tests {
             "LEGAL_PORTAL_UNAVAILABLE"
         );
         assert_eq!(authority.seen.lock().unwrap().len(), seen_before);
+    }
+
+    struct DownloadSource {
+        share: Option<PortalShareFullWire>,
+        document: Option<PortalDocumentWire>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    fn full_share() -> PortalShareFullWire {
+        PortalShareFullWire {
+            id: "s1".into(),
+            item_id: "i1".into(),
+            document_id: "d1".into(),
+            company_id: "c1".into(),
+            branch_id: None,
+            department_id: None,
+            item_version: 3,
+            kind: "standard".into(),
+        }
+    }
+
+    impl PortalDownloadSource for DownloadSource {
+        fn share_full<'a>(
+            &'a self,
+            _: &'a PortalActor,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalShareFullWire>> {
+            self.calls.lock().unwrap().push("share".into());
+            let share = self.share.clone();
+            Box::pin(async move { Ok(share) })
+        }
+        fn retention_frozen<'a>(&'a self, _: &'a str, _: &'a str) -> PortalFuture<'a, bool> {
+            self.calls.lock().unwrap().push("frozen".into());
+            Box::pin(async move { Ok(false) })
+        }
+        fn document<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalDocumentWire>> {
+            self.calls.lock().unwrap().push("document".into());
+            let document = self.document.clone();
+            Box::pin(async move { Ok(document) })
+        }
+    }
+
+    struct Files;
+    impl PortalFileBytes for Files {
+        fn read_canonical<'a>(
+            &'a self,
+            facts: &'a PortalFileReadFacts,
+        ) -> PortalFuture<'a, PortalFileBytesWire> {
+            assert_eq!(facts.link_id, "link-1");
+            Box::pin(async move {
+                Ok(PortalFileBytesWire {
+                    bytes: b"%PDF-bytes".to_vec(),
+                    media_type: "application/pdf".into(),
+                })
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct DownloadAudit {
+        seen: Mutex<Vec<PortalViewFacts>>,
+    }
+    impl PortalDownloadAudit for DownloadAudit {
+        fn record_download<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()> {
+            self.seen.lock().unwrap().push(facts.clone());
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    fn download_request<'a>(headers: &'a HeaderMap) -> PortalDownloadRequest<'a> {
+        PortalDownloadRequest {
+            host: "legal.example.test",
+            holding_slug: "acme",
+            headers,
+            share_id: "s1",
+        }
+    }
+
+    #[tokio::test]
+    async fn download_reads_bytes_then_rechecks_share_and_audits() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = DownloadSource {
+            share: Some(full_share()),
+            document: Some(PortalDocumentWire {
+                id: "d1".into(),
+                name: "Draft v1.pdf".into(),
+                object_key: Some("k".into()),
+                attachment_link_id: Some("link-1".into()),
+            }),
+            calls: Mutex::new(Vec::new()),
+        };
+        let audit = DownloadAudit::default();
+        let headers = HeaderMap::new();
+        let result = portal_download(
+            &authority,
+            &source,
+            &Files,
+            &audit,
+            "TRUE",
+            download_request(&headers),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.bytes, b"%PDF-bytes");
+        assert_eq!(result.media_type, "application/pdf");
+        assert_eq!(result.filename, "Draft v1.pdf");
+        assert_eq!(
+            source.calls.lock().unwrap().as_slice(),
+            ["share", "frozen", "document", "share", "frozen"]
+        );
+        assert_eq!(audit.seen.lock().unwrap().len(), 1);
+        assert_eq!(audit.seen.lock().unwrap()[0].company_id, "c1");
+    }
+
+    #[tokio::test]
+    async fn download_refuses_unmigrated_and_missing_documents() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let headers = HeaderMap::new();
+        for (document, code) in [
+            (
+                Some(PortalDocumentWire {
+                    id: "d1".into(),
+                    name: "n".into(),
+                    object_key: Some("k".into()),
+                    attachment_link_id: None,
+                }),
+                "LEGAL_ATTACHMENT_LINK_REQUIRED",
+            ),
+            (None, "LEGAL_NOT_FOUND"),
+        ] {
+            let source = DownloadSource {
+                share: Some(full_share()),
+                document,
+                calls: Mutex::new(Vec::new()),
+            };
+            let audit = DownloadAudit::default();
+            assert_eq!(
+                portal_download(
+                    &authority,
+                    &source,
+                    &Files,
+                    &audit,
+                    "TRUE",
+                    download_request(&headers),
+                )
+                .await
+                .unwrap_err()
+                .code,
+                code
+            );
+            assert!(audit.seen.lock().unwrap().is_empty());
+        }
+    }
+
+    struct CommandStore {
+        seen: Mutex<Vec<PortalCommandInput>>,
+        result: serde_json::Value,
+    }
+    impl PortalCommandStore for CommandStore {
+        fn execute<'a>(
+            &'a self,
+            input: &'a PortalCommandInput,
+        ) -> PortalFuture<'a, serde_json::Value> {
+            self.seen.lock().unwrap().push(input.clone());
+            let result = self.result.clone();
+            Box::pin(async move { Ok(result) })
+        }
+    }
+
+    struct Ids {
+        next: std::sync::atomic::AtomicUsize,
+    }
+    impl PortalIdentifiers for Ids {
+        fn next(&self) -> String {
+            let n = self.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            format!("id-{n}")
+        }
+    }
+
+    const COMMAND_KEY: &str = "123e4567-e89b-12d3-a456-426614174000";
+
+    fn command_request<'a>(
+        headers: &'a HeaderMap,
+        body: &'a [u8],
+    ) -> PortalCommandRequest<'a> {
+        PortalCommandRequest {
+            host: "legal.example.test",
+            holding_slug: "acme",
+            headers,
+            body,
+            key: COMMAND_KEY,
+        }
+    }
+
+    #[tokio::test]
+    async fn command_validates_actions_and_refuses_signing_before_the_store() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let store = CommandStore {
+            seen: Mutex::new(Vec::new()),
+            result: serde_json::json!({"id": "s1"}),
+        };
+        let ids = Ids { next: std::sync::atomic::AtomicUsize::new(0) };
+        let headers = HeaderMap::new();
+        for (body, code) in [
+            (br#"{"shareId":"s1","action":"sign"}"#.as_slice(), "LEGAL_SIGNING_DISABLED"),
+            (br#"{"shareId":"s1","action":"decline"}"#.as_slice(), "LEGAL_SIGNING_DISABLED"),
+            (br#"{"shareId":"s1","action":"comment"}"#.as_slice(), "LEGAL_INVALID"),
+            (br#"{"shareId":"s1","action":"teleport"}"#.as_slice(), "LEGAL_INVALID"),
+            (br#"{"action":"accept"}"#.as_slice(), "LEGAL_INVALID"),
+            (
+                br#"{"shareId":"s1","action":"billing.submit","entryType":"time","description":"Work done","minutes":30,"amount":5,"evidence":"notes"}"#
+                    .as_slice(),
+                "LEGAL_INVALID",
+            ),
+            (
+                br#"{"shareId":"s1","action":"billing.submit","entryType":"fee","description":"ab","minutes":0,"amount":5,"evidence":"notes"}"#
+                    .as_slice(),
+                "LEGAL_INVALID",
+            ),
+        ] {
+            assert_eq!(
+                portal_command(
+                    &authority,
+                    &store,
+                    &ids,
+                    "TRUE",
+                    command_request(&headers, body),
+                )
+                .await
+                .unwrap_err()
+                .code,
+                code,
+                "{}",
+                String::from_utf8_lossy(body)
+            );
+        }
+        assert!(store.seen.lock().unwrap().is_empty());
+        // A valid comment reaches the store once, digest bound to actor+raw.
+        let body = br#"{"shareId":"s1","action":"comment","body":"Please review"}"#;
+        let result = portal_command(
+            &authority,
+            &store,
+            &ids,
+            "TRUE",
+            command_request(&headers, body),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, serde_json::json!({"id": "s1"}));
+        let seen = store.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].action, "comment");
+        assert_eq!(seen[0].body.as_deref(), Some("Please review"));
+        assert_eq!(seen[0].key, COMMAND_KEY);
+        assert_eq!(seen[0].digest.len(), 64);
+        assert_eq!(seen[0].comment_id, "id-0");
+        drop(seen);
+        // Bad key never reaches the store.
+        let mut bad = command_request(&headers, body);
+        bad.key = "not-a-uuid";
+        assert_eq!(
+            portal_command(&authority, &store, &ids, "TRUE", bad)
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_INVALID"
+        );
+        assert_eq!(store.seen.lock().unwrap().len(), 1);
+    }
+
+    #[derive(Default)]
+    struct Stage {
+        calls: Mutex<Vec<String>>,
+    }
+    impl PortalUploadStage for Stage {
+        fn stage<'a>(
+            &'a self,
+            input: &'a PortalStageInput<'a>,
+        ) -> PortalFuture<'a, StagedPortalAttachment> {
+            self.calls.lock().unwrap().push(input.key.to_owned());
+            let checksum = sha256_hex(input.bytes);
+            Box::pin(async move {
+                Ok(StagedPortalAttachment {
+                    set_id: "set-1".into(),
+                    link_id: "link-1".into(),
+                    source_id: "source-1".into(),
+                    object_key: "legal/c1/i1/quarantine/u1/original".into(),
+                    checksum,
+                    media_type: input.media_type.to_owned(),
+                    bytes: input.bytes.len() as i64,
+                    expected_target_version: input.item_version,
+                })
+            })
+        }
+    }
+
+    struct UploadStore {
+        receipt: Option<PortalReceipt>,
+        executed: Mutex<Vec<PortalUploadInput>>,
+    }
+    impl PortalUploadStore for UploadStore {
+        fn receipt<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalReceipt>> {
+            let receipt = self.receipt.clone();
+            Box::pin(async move { Ok(receipt) })
+        }
+        fn execute<'a>(
+            &'a self,
+            input: &'a PortalUploadInput,
+        ) -> PortalFuture<'a, serde_json::Value> {
+            self.executed.lock().unwrap().push(input.clone());
+            Box::pin(async move { Ok(serde_json::json!({"id": input.key})) })
+        }
+    }
+
+    fn upload_request<'a>(
+        headers: &'a HeaderMap,
+        body: &'a [u8],
+    ) -> PortalUploadRequest<'a> {
+        PortalUploadRequest {
+            host: "legal.example.test",
+            holding_slug: "acme",
+            headers,
+            share_id: "s1",
+            name: "Reply.pdf",
+            media_type: "application/pdf",
+            body,
+            key: COMMAND_KEY,
+        }
+    }
+
+    #[tokio::test]
+    async fn upload_stages_then_binds_and_replays_without_staging() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = DownloadSource {
+            share: Some(full_share()),
+            document: None,
+            calls: Mutex::new(Vec::new()),
+        };
+        let stage = Stage::default();
+        let store = UploadStore { receipt: None, executed: Mutex::new(Vec::new()) };
+        let ids = Ids { next: std::sync::atomic::AtomicUsize::new(0) };
+        let headers = HeaderMap::new();
+        let body = b"%PDF-1.7 payload";
+        // Wrong magic and oversize fail before staging.
+        for bad in [b"not a pdf".as_slice(), b"".as_slice()] {
+            assert_eq!(
+                portal_upload(
+                    &authority,
+                    &source,
+                    &stage,
+                    &store,
+                    &ids,
+                    "TRUE",
+                    upload_request(&headers, bad),
+                )
+                .await
+                .unwrap_err()
+                .code,
+                "LEGAL_INVALID"
+            );
+        }
+        assert!(stage.calls.lock().unwrap().is_empty());
+        let result = portal_upload(
+            &authority,
+            &source,
+            &stage,
+            &store,
+            &ids,
+            "TRUE",
+            upload_request(&headers, body),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, serde_json::json!({"id": COMMAND_KEY}));
+        assert_eq!(stage.calls.lock().unwrap().as_slice(), [COMMAND_KEY]);
+        let executed = store.executed.lock().unwrap();
+        assert_eq!(executed.len(), 1);
+        let staged = executed[0].staged.as_ref().unwrap();
+        assert_eq!(staged.expected_target_version, 3);
+        assert_eq!(executed[0].checksum.len(), 64);
+        assert_eq!(executed[0].digest.len(), 64);
+        drop(executed);
+        // Exact receipt replay skips staging and executes replay-only.
+        let digest = {
+            let checksum = sha256_hex(body);
+            sha256_hex(
+                serde_json::json!({
+                    "userId": "user-1",
+                    "shareId": "s1",
+                    "name": "Reply.pdf",
+                    "mediaType": "application/pdf",
+                    "checksum": checksum,
+                })
+                .to_string()
+                .as_bytes(),
+            )
+        };
+        let replay = UploadStore {
+            receipt: Some(PortalReceipt {
+                request_hash: digest,
+                result_json: format!(r#"{{"id":"{COMMAND_KEY}"}}"#),
+            }),
+            executed: Mutex::new(Vec::new()),
+        };
+        let stage2 = Stage::default();
+        portal_upload(
+            &authority,
+            &source,
+            &stage2,
+            &replay,
+            &ids,
+            "TRUE",
+            upload_request(&headers, body),
+        )
+        .await
+        .unwrap();
+        assert!(stage2.calls.lock().unwrap().is_empty());
+        assert!(replay.executed.lock().unwrap()[0].staged.is_none());
+        // A digest mismatch is a conflict before staging.
+        let conflict = UploadStore {
+            receipt: Some(PortalReceipt {
+                request_hash: "0".repeat(64),
+                result_json: "{}".into(),
+            }),
+            executed: Mutex::new(Vec::new()),
+        };
+        assert_eq!(
+            portal_upload(
+                &authority,
+                &source,
+                &stage2,
+                &conflict,
+                &ids,
+                "TRUE",
+                upload_request(&headers, body),
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "LEGAL_INVALID"
+        );
+        assert!(stage2.calls.lock().unwrap().is_empty());
     }
 }

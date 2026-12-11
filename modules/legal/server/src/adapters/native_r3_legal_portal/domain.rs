@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 
 pub const LIST_OPERATION: &str = "legal.portal.list.read";
 pub const DETAIL_OPERATION: &str = "legal.portal.detail.read";
+pub const DOWNLOAD_OPERATION: &str = "legal.portal.download.read";
+pub const COMMAND_OPERATION: &str = "legal.portal.command";
+pub const UPLOAD_OPERATION: &str = "legal.portal.upload";
 pub const QUICK_ACCESS_OPERATION: &str = "legal.portal.quick-access";
 pub const QUICK_ACCESS_SURFACE: &str = "legal_portal";
 pub const BODY_LIMIT: usize = 4096;
@@ -115,6 +118,66 @@ pub struct PortalShareFactsWire {
     pub document_id: String,
     pub company_id: String,
     pub kind: String,
+}
+
+/// Body bounds copied from the retired route wrappers: the command JSON
+/// read is capped at 500_000 bytes and the upload body at 10 MiB.
+pub const COMMAND_BODY_LIMIT: usize = 500_000;
+pub const UPLOAD_BODY_LIMIT: usize = 10 * 1024 * 1024;
+pub const MAX_COMMAND_BODY_UNITS: usize = 20_000;
+pub const MAX_UPLOAD_NAME_UNITS: usize = 200;
+pub const MAX_BILLING_TEXT_UNITS: usize = 12_000;
+pub const MAX_BILLING_MINUTES: i64 = 100_000;
+
+/// The only media types the retired upload accepts, each with its magic
+/// prefix check (`portalUpload`): PDF bytes must start `%PDF-`, DOCX must
+/// start `PK`.
+pub const UPLOAD_PDF_MEDIA: &str = "application/pdf";
+pub const UPLOAD_DOCX_MEDIA: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+pub fn valid_upload_media(media_type: &str, bytes: &[u8]) -> bool {
+    (media_type == UPLOAD_PDF_MEDIA && bytes.starts_with(b"%PDF-"))
+        || (media_type == UPLOAD_DOCX_MEDIA && bytes.first() == Some(&b'P') && bytes.get(1) == Some(&b'K'))
+}
+
+/// The retired command/upload keys are Zod UUID strings. Any version nibble
+/// is accepted; the hyphenated 8-4-4-4-12 hex shape is the whole contract.
+pub fn valid_uuid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                *byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+}
+
+/// Full share facts (`legal_rd_portal_share_open` consumed columns) behind
+/// the download, command and upload continuations.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalShareFullWire {
+    pub id: String,
+    pub item_id: String,
+    pub document_id: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub item_version: i64,
+    pub kind: String,
+}
+
+/// Consumed columns of the download document row
+/// (`legal_rd_portal_document`): a document with an `object_key` but no
+/// attachment link has not migrated to the attachment lifecycle.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalDocumentWire {
+    pub id: String,
+    pub name: String,
+    pub object_key: Option<String>,
+    pub attachment_link_id: Option<String>,
 }
 
 /// Exact `portalDetail` result shape. `doc` is the raw document-summary row
@@ -226,5 +289,21 @@ mod tests {
             pref,
             serde_json::json!({"pinnedIds": ["share:s1"], "version": 3})
         );
+    }
+
+    #[test]
+    fn uuid_and_upload_media_bounds_match_the_retired_guards() {
+        assert!(valid_uuid("123e4567-e89b-12d3-a456-426614174000"));
+        assert!(valid_uuid("123E4567-E89B-12D3-A456-426614174000"));
+        assert!(!valid_uuid("123e4567e89b12d3a456426614174000"));
+        assert!(!valid_uuid("123e4567-e89b-12d3-a456"));
+        assert!(!valid_uuid("zze4567-e89b-12d3-a456-426614174000"));
+        assert!(!valid_uuid(""));
+        assert!(valid_upload_media(UPLOAD_PDF_MEDIA, b"%PDF-1.7"));
+        assert!(!valid_upload_media(UPLOAD_PDF_MEDIA, b"%PD"));
+        assert!(!valid_upload_media(UPLOAD_PDF_MEDIA, b"PK\x03\x04"));
+        assert!(valid_upload_media(UPLOAD_DOCX_MEDIA, b"PK\x03\x04"));
+        assert!(!valid_upload_media(UPLOAD_DOCX_MEDIA, b"P"));
+        assert!(!valid_upload_media("text/plain", b"%PDF-"));
     }
 }

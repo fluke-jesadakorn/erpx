@@ -17,11 +17,13 @@ use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use sqlx::{PgConnection, Row};
 
 use super::application::{
-    PortalActor, PortalDetailSource, PortalFuture, PortalPreferences, PortalSaveInput,
-    PortalSource,
+    PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailSource, PortalDownloadSource,
+    PortalFuture, PortalPreferences, PortalReceipt, PortalSaveInput, PortalSource,
+    PortalUploadInput, PortalUploadStore,
 };
 use super::domain::{
-    PURCHASE_PREDICATE_OPEN, PortalShareFactsWire, PortalShareWire, QuickAccessPreferenceWire,
+    PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalShareFactsWire, PortalShareFullWire,
+    PortalShareWire, QuickAccessPreferenceWire,
 };
 
 pub const SHARES_SQL: &str = concat!(
@@ -528,6 +530,811 @@ impl PortalPreferences for PgPortalPreferences {
     }
 }
 
+/// Full share row behind download/command/upload
+/// (`legal_rd_portal_share_open` consumed columns, list-read clock).
+pub const SHARE_FULL_SQL: &str = concat!(
+    "SELECT s.id,s.item_id,s.document_id,i.company_id,i.branch_id,i.department_id,i.version AS item_version,i.kind ",
+    "FROM legal_shares s JOIN legal_items i ON i.id=s.item_id ",
+    "JOIN legal_documents d ON d.id=s.document_id AND d.item_id=i.id ",
+    "WHERE TRUE AND s.id=$1 AND lower(s.email)=$2 AND (s.user_id IS NULL OR s.user_id=$3) ",
+    "AND s.revoked_at IS NULL ",
+    "AND s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint"
+);
+pub const DOCUMENT_SQL: &str =
+    "SELECT id,name,object_key,attachment_link_id FROM legal_documents WHERE id=$1";
+/// `legal_lock_company_advisory` with the `legal:{company}` key.
+pub const LOCK_SQL: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))";
+pub const COMMAND_RECEIPT_SQL: &str =
+    "SELECT user_id,request_hash,result_json FROM legal_portal_receipts WHERE id=$1";
+pub const UPLOAD_RECEIPT_SQL: &str =
+    "SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=$1 AND user_id=$2";
+pub const ENABLED_SQL: &str =
+    "SELECT 1 FROM legal_settings WHERE company_id=$1 AND enabled";
+pub const ACCEPT_SQL: &str =
+    "UPDATE legal_shares SET user_id=$1,version=version+1 WHERE id=$2";
+pub const COMMENT_SQL: &str = concat!(
+    "INSERT INTO legal_comments(id,item_id,document_id,body,visibility,created_by,created_at) ",
+    "VALUES($1,$2,$3,$4,'external',$5,$6)"
+);
+pub const COUNSEL_ENTRY_SQL: &str = concat!(
+    "INSERT INTO legal_counsel_entries(id,item_id,category,title,owner_id,state,version,data,created_by,updated_by,updated_at) ",
+    "VALUES($1,$2,'counsel_entry',$3,$4,'submitted',1,$5::jsonb,$6,$7,$8)"
+);
+pub const COUNSEL_HISTORY_SQL: &str = concat!(
+    "INSERT INTO legal_feature_history(id,item_id,feature_id,category,version,snapshot,actor_id,reason,created_at) ",
+    "VALUES($1,$2,$3,'counsel_entry',1,$4::jsonb,$5,'External counsel submission',$6)"
+);
+pub const ADVANCE_ITEM_SQL: &str =
+    "UPDATE legal_items SET version=version+1,updated_at=$1 WHERE id=$2";
+pub const ACTIONABLE_ENVELOPE_SQL: &str = concat!(
+    "SELECT e.id FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id ",
+    "WHERE e.id=$1 AND e.item_id=$2 AND e.document_id=$3 AND s.user_id=$4 ",
+    "AND e.state='sent' AND s.state='pending' AND e.expires_at>$5"
+);
+pub const SIGNER_VIEW_SQL: &str =
+    "UPDATE legal_signers SET viewed_at=$1 WHERE envelope_id=$2 AND user_id=$3";
+pub const INTERACTION_EVENT_SQL: &str = concat!(
+    "INSERT INTO legal_events(id,item_id,action,actor_id,note,version,created_at) ",
+    "SELECT $1,id,$2,$3,$4,version,$5 FROM legal_items WHERE id=$6"
+);
+pub const RECEIPT_INSERT_SQL: &str =
+    "INSERT INTO legal_portal_receipts VALUES($1,$2,$3,$4,$5)";
+pub const ITEM_SQL: &str =
+    "SELECT company_id,branch_id,department_id,version FROM legal_items WHERE id=$1";
+pub const AUDIT_SQL: &str = concat!(
+    "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) ",
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)"
+);
+pub const OUTBOX_SQL: &str = concat!(
+    "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) ",
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8)"
+);
+pub const EXTERNAL_UPLOAD_SQL: &str = concat!(
+    "INSERT INTO legal_external_uploads(id,share_id,object_key,checksum,name,media_type,bytes,created_by,created_at,attachment_link_id,attachment_source_id) ",
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)"
+);
+pub const BIND_LINK_SQL: &str = concat!(
+    "UPDATE attachment_links SET state='bound',bound_at=$1,binding_type='legal_portal_submission',binding_id=$2 ",
+    "WHERE id=$3 AND state='draft' AND attachment_id=$4"
+);
+pub const BIND_SET_SQL: &str = concat!(
+    "UPDATE attachment_sets SET state='bound',bound_at=$1,bound_command_id=$2,updated_at=$3 ",
+    "WHERE id=$4 AND state='draft' AND expected_target_version=$5"
+);
+pub const ADVANCE_UPLOAD_SQL: &str =
+    "UPDATE legal_items SET version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4";
+pub const BIND_EVENT_SQL: &str = concat!(
+    "INSERT INTO attachment_events(id,company_id,attachment_id,link_id,set_id,actor_id,action,details_json,created_at) ",
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)"
+);
+pub const UPLOAD_EVENT_SQL: &str = concat!(
+    "INSERT INTO legal_events(id,item_id,action,actor_id,note,version,created_at) ",
+    "SELECT $1,id,'portal.upload',$2,$3,version,$4 FROM legal_items WHERE id=$5"
+);
+
+fn share_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "LEGAL_SHARE_UNAVAILABLE",
+        "This share expired or is unavailable.",
+    )
+}
+
+fn retention_frozen() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "LEGAL_RETENTION_FROZEN",
+        "Document retention is in progress.",
+    )
+}
+
+fn store_invalid(message: &'static str) -> BusinessError {
+    BusinessError::invalid("LEGAL_INVALID", message)
+}
+
+fn pools_for_holdings(
+    entries: Vec<(String, DatabasePool)>,
+) -> Result<BTreeMap<String, DatabasePool>, BusinessError> {
+    let mut pools = BTreeMap::new();
+    for (holding_id, pool) in entries {
+        if holding_id.is_empty() || pools.insert(holding_id, pool).is_some() {
+            return Err(BusinessError::invalid(
+                "LEGAL_PORTAL_CONFIG_INVALID",
+                "Use exact distinct per-Holding portal pools.",
+            ));
+        }
+    }
+    if pools.is_empty() {
+        return Err(BusinessError::invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use exact distinct per-Holding portal pools.",
+        ));
+    }
+    Ok(pools)
+}
+
+fn share_full_row(row: &sqlx::postgres::PgRow) -> Result<PortalShareFullWire, BusinessError> {
+    Ok(PortalShareFullWire {
+        id: row.try_get("id").map_err(|_| corrupt())?,
+        item_id: row.try_get("item_id").map_err(|_| corrupt())?,
+        document_id: row.try_get("document_id").map_err(|_| corrupt())?,
+        company_id: row.try_get("company_id").map_err(|_| corrupt())?,
+        branch_id: row.try_get("branch_id").map_err(|_| corrupt())?,
+        department_id: row.try_get("department_id").map_err(|_| corrupt())?,
+        item_version: i64::from(row.try_get::<i32, _>("item_version").map_err(|_| corrupt())?),
+        kind: row.try_get("kind").map_err(|_| corrupt())?,
+    })
+}
+
+async fn share_full_on(
+    connection: &mut PgConnection,
+    actor: &PortalActor,
+    share_id: &str,
+) -> Result<PortalShareFullWire, BusinessError> {
+    let row = sqlx::query(SHARE_FULL_SQL)
+        .bind(share_id.to_owned())
+        .bind(actor.email.clone())
+        .bind(actor.user_id.clone())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?
+        .ok_or_else(share_unavailable)?;
+    let share = share_full_row(&row)?;
+    let frozen = sqlx::query(RETENTION_FROZEN_SQL)
+        .bind(share.item_id.clone())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    if frozen.is_some() {
+        return Err(retention_frozen());
+    }
+    Ok(share)
+}
+
+async fn lock_company(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> Result<(), BusinessError> {
+    sqlx::query(LOCK_SQL)
+        .bind(format!("legal:{company_id}"))
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    Ok(())
+}
+
+struct ReceiptRow {
+    user_id: String,
+    request_hash: String,
+    result_json: String,
+}
+
+async fn receipt_on(
+    connection: &mut PgConnection,
+    key: &str,
+) -> Result<Option<ReceiptRow>, BusinessError> {
+    let row = sqlx::query(COMMAND_RECEIPT_SQL)
+        .bind(key.to_owned())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    row.map(|r| {
+        Ok(ReceiptRow {
+            user_id: r.try_get("user_id").map_err(|_| corrupt())?,
+            request_hash: r.try_get("request_hash").map_err(|_| corrupt())?,
+            result_json: r.try_get("result_json").map_err(|_| corrupt())?,
+        })
+    })
+    .transpose()
+}
+
+async fn enabled_on(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> Result<bool, BusinessError> {
+    let row = sqlx::query(ENABLED_SQL)
+        .bind(company_id.to_owned())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    Ok(row.is_some())
+}
+
+fn parse_result(result_json: &str) -> Result<serde_json::Value, BusinessError> {
+    serde_json::from_str(result_json).map_err(|_| corrupt())
+}
+
+/// The `portalOutbox` journal: one audit row and one outbox row for the
+/// verified external-share actor, on the caller's transaction.
+#[allow(clippy::too_many_arguments)]
+async fn write_audit_outbox(
+    connection: &mut PgConnection,
+    actor: &PortalActor,
+    item_id: &str,
+    key: &str,
+    action: &str,
+    audit_id: &str,
+    outbox_id: &str,
+    now: i64,
+) -> Result<(), BusinessError> {
+    let item = sqlx::query(ITEM_SQL)
+        .bind(item_id.to_owned())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?
+        .ok_or_else(|| store_invalid("Record unavailable."))?;
+    let company_id: String = item.try_get("company_id").map_err(|_| corrupt())?;
+    let branch_id: Option<String> = item.try_get("branch_id").map_err(|_| corrupt())?;
+    let department_id: Option<String> =
+        item.try_get("department_id").map_err(|_| corrupt())?;
+    let version = i64::from(item.try_get::<i32, _>("version").map_err(|_| corrupt())?);
+    let authority = serde_json::json!({
+        "kind": "external-share",
+        "userId": actor.user_id,
+        "sessionId": actor.session_id,
+    })
+    .to_string();
+    sqlx::query(AUDIT_SQL)
+        .bind(audit_id.to_owned())
+        .bind(key.to_owned())
+        .bind(actor.user_id.clone())
+        .bind("external-share")
+        .bind(format!("portal.{action}"))
+        .bind("legal")
+        .bind(item_id.to_owned())
+        .bind(version)
+        .bind("Shared document interaction")
+        .bind(now)
+        .bind(authority)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    let payload = serde_json::json!({
+        "id": item_id,
+        "companyId": company_id,
+        "branchId": branch_id,
+        "departmentId": department_id,
+        "version": version,
+    })
+    .to_string();
+    sqlx::query(OUTBOX_SQL)
+        .bind(outbox_id.to_owned())
+        .bind(key.to_owned())
+        .bind(format!("legal.portal.{action}"))
+        .bind("legal")
+        .bind(item_id.to_owned())
+        .bind(version)
+        .bind(payload)
+        .bind(now)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    Ok(())
+}
+
+fn execute_one(result: sqlx::postgres::PgQueryResult) -> Result<(), BusinessError> {
+    if result.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(unavailable())
+    }
+}
+
+/// Per-Holding download reader over the fixed statements above.
+pub struct PgPortalDownloadSource {
+    pools: BTreeMap<String, DatabasePool>,
+}
+
+impl PgPortalDownloadSource {
+    pub fn for_holdings(entries: Vec<(String, DatabasePool)>) -> Result<Self, BusinessError> {
+        Ok(Self { pools: pools_for_holdings(entries)? })
+    }
+}
+
+impl PortalDownloadSource for PgPortalDownloadSource {
+    fn share_full<'a>(
+        &'a self,
+        actor: &'a PortalActor,
+        context_key: &'a str,
+        predicate: &'a str,
+        share_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalShareFullWire>> {
+        let pool = detail_pool(&self.pools, context_key);
+        let actor = actor.clone();
+        let share_id = share_id.to_owned();
+        let predicate_ok = predicate == PURCHASE_PREDICATE_OPEN;
+        Box::pin(async move {
+            let pool = pool?;
+            if !predicate_ok {
+                return Err(unavailable());
+            }
+            let row = sqlx::query(SHARE_FULL_SQL)
+                .bind(share_id)
+                .bind(actor.email)
+                .bind(actor.user_id)
+                .fetch_optional(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            row.map(|r| share_full_row(&r)).transpose()
+        })
+    }
+
+    fn retention_frozen<'a>(
+        &'a self,
+        context_key: &'a str,
+        item_id: &'a str,
+    ) -> PortalFuture<'a, bool> {
+        let pool = detail_pool(&self.pools, context_key);
+        let item_id = item_id.to_owned();
+        Box::pin(async move {
+            let pool = pool?;
+            let row = sqlx::query(RETENTION_FROZEN_SQL)
+                .bind(item_id)
+                .fetch_optional(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            Ok(row.is_some())
+        })
+    }
+
+    fn document<'a>(
+        &'a self,
+        context_key: &'a str,
+        document_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalDocumentWire>> {
+        let pool = detail_pool(&self.pools, context_key);
+        let document_id = document_id.to_owned();
+        Box::pin(async move {
+            let pool = pool?;
+            let row = sqlx::query(DOCUMENT_SQL)
+                .bind(document_id)
+                .fetch_optional(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            row.map(|r| {
+                Ok(PortalDocumentWire {
+                    id: r.try_get("id").map_err(|_| corrupt())?,
+                    name: r.try_get("name").map_err(|_| corrupt())?,
+                    object_key: r.try_get("object_key").map_err(|_| corrupt())?,
+                    attachment_link_id: r
+                        .try_get("attachment_link_id")
+                        .map_err(|_| corrupt())?,
+                })
+            })
+            .transpose()
+        })
+    }
+}
+
+fn store_business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => unavailable(),
+    }
+}
+
+/// Per-Holding transactional command store. The transaction runs on the
+/// verified Holding's own pool; the company lock key comes from the share
+/// row, never from caller input.
+pub struct PgPortalCommandStore {
+    pools: BTreeMap<String, DatabasePool>,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl PgPortalCommandStore {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+        clock: Arc<dyn Clock + Send + Sync>,
+    ) -> Result<Self, BusinessError> {
+        Ok(Self { pools: pools_for_holdings(entries)?, clock })
+    }
+}
+
+impl PortalCommandStore for PgPortalCommandStore {
+    fn execute<'a>(
+        &'a self,
+        input: &'a PortalCommandInput,
+    ) -> PortalFuture<'a, serde_json::Value> {
+        let pool = detail_pool(&self.pools, &input.context_key);
+        let clock = self.clock.clone();
+        let input = input.clone();
+        Box::pin(async move {
+            let pool = pool?;
+            let now = clock.now().get();
+            PgUnitOfWork::new(pool)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let input = input.clone();
+                    Box::pin(async move {
+                        let connection = &mut *connection;
+                        let first =
+                            share_full_on(connection, &input.actor, &input.share_id).await?;
+                        lock_company(connection, &first.company_id).await?;
+                        let share =
+                            share_full_on(connection, &input.actor, &input.share_id).await?;
+                        if let Some(prior) = receipt_on(connection, &input.key).await? {
+                            if prior.user_id != input.actor.user_id
+                                || prior.request_hash != input.digest
+                            {
+                                return Err(PgTransactionError::Business(BusinessError::new(
+                                    FailureKind::Conflict,
+                                    "IDEMPOTENCY_CONFLICT",
+                                    "This command key belongs to another request.",
+                                )));
+                            }
+                            return parse_result(&prior.result_json).map_err(PgTransactionError::Business);
+                        }
+                        if !enabled_on(connection, &share.company_id).await? {
+                            return Err(PgTransactionError::Business(store_invalid("Legal is currently read-only.")));
+                        }
+                        match input.action.as_str() {
+                            "accept" => {
+                                sqlx::query(ACCEPT_SQL)
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(share.id.clone())
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                            }
+                            "comment" => {
+                                let body = input
+                                    .body
+                                    .clone()
+                                    .ok_or_else(|| store_invalid("Enter a comment."))?;
+                                sqlx::query(COMMENT_SQL)
+                                    .bind(input.comment_id.clone())
+                                    .bind(share.item_id.clone())
+                                    .bind(share.document_id.clone())
+                                    .bind(body)
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(now)
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                            }
+                            "billing.submit" => {
+                                if share.kind != "counsel" {
+                                    return Err(PgTransactionError::Business(store_invalid(
+                                        "Billing submissions require a counsel engagement share.",
+                                    )));
+                                }
+                                let billing = input.billing.clone().ok_or_else(|| {
+                                    store_invalid("Invalid billing submission.")
+                                })?;
+                                let title: String =
+                                    billing.description.chars().take(200).collect();
+                                let data = serde_json::json!({
+                                    "entryType": billing.entry_type,
+                                    "description": billing.description,
+                                    "minutes": billing.minutes.to_string(),
+                                    "amount": billing.amount.to_string(),
+                                    "evidence": billing.evidence,
+                                });
+                                sqlx::query(COUNSEL_ENTRY_SQL)
+                                    .bind(input.key.clone())
+                                    .bind(share.item_id.clone())
+                                    .bind(title.clone())
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(data.to_string())
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(now)
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                                let entry = serde_json::json!({
+                                    "id": input.key,
+                                    "item_id": share.item_id,
+                                    "category": "counsel_entry",
+                                    "title": title,
+                                    "owner_id": input.actor.user_id,
+                                    "due_date": serde_json::Value::Null,
+                                    "state": "submitted",
+                                    "version": 1,
+                                    "data": data,
+                                    "created_by": input.actor.user_id,
+                                    "updated_by": input.actor.user_id,
+                                    "updated_at": now,
+                                });
+                                sqlx::query(COUNSEL_HISTORY_SQL)
+                                    .bind(input.key.clone())
+                                    .bind(share.item_id.clone())
+                                    .bind(input.key.clone())
+                                    .bind(entry.to_string())
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(now)
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                                sqlx::query(ADVANCE_ITEM_SQL)
+                                    .bind(now)
+                                    .bind(share.item_id.clone())
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                            }
+                            "view" => {
+                                let row = sqlx::query(ACTIONABLE_ENVELOPE_SQL)
+                                    .bind(input.envelope_id.clone())
+                                    .bind(share.item_id.clone())
+                                    .bind(share.document_id.clone())
+                                    .bind(input.actor.user_id.clone())
+                                    .bind(now)
+                                    .fetch_optional(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?
+                                    .ok_or_else(|| {
+                                        BusinessError::new(
+                                            FailureKind::Conflict,
+                                            "LEGAL_ENVELOPE_STATE",
+                                            "Envelope is no longer actionable.",
+                                        )
+                                    })?;
+                                let envelope_id: String =
+                                    row.try_get("id").map_err(|_| corrupt())?;
+                                sqlx::query(SIGNER_VIEW_SQL)
+                                    .bind(now)
+                                    .bind(envelope_id)
+                                    .bind(input.actor.user_id.clone())
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                            }
+                            _ => return Err(PgTransactionError::Business(store_invalid("Invalid portal command."))),
+                        }
+                        sqlx::query(INTERACTION_EVENT_SQL)
+                            .bind(input.interaction_id.clone())
+                            .bind(format!("portal.{}", input.action))
+                            .bind(input.actor.user_id.clone())
+                            .bind(share.document_id.clone())
+                            .bind(now)
+                            .bind(share.item_id.clone())
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        sqlx::query(RECEIPT_INSERT_SQL)
+                            .bind(input.key.clone())
+                            .bind(input.actor.user_id.clone())
+                            .bind(input.digest.clone())
+                            .bind(serde_json::json!({"id": share.id}).to_string())
+                            .bind(now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        write_audit_outbox(
+                            connection,
+                            &input.actor,
+                            &share.item_id,
+                            &input.key,
+                            &input.action,
+                            &input.audit_id,
+                            &input.outbox_id,
+                            now,
+                        )
+                        .await?;
+                        Ok(serde_json::json!({"id": share.id}))
+                    })
+                })
+                .await
+                .map_err(store_business)
+        })
+    }
+}
+
+/// Per-Holding transactional upload binding store (see
+/// `PortalUploadStore`); staging itself stays with the Files port.
+pub struct PgPortalUploadStore {
+    pools: BTreeMap<String, DatabasePool>,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl PgPortalUploadStore {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+        clock: Arc<dyn Clock + Send + Sync>,
+    ) -> Result<Self, BusinessError> {
+        Ok(Self { pools: pools_for_holdings(entries)?, clock })
+    }
+}
+
+impl PortalUploadStore for PgPortalUploadStore {
+    fn receipt<'a>(
+        &'a self,
+        context_key: &'a str,
+        key: &'a str,
+        actor_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalReceipt>> {
+        let pool = detail_pool(&self.pools, context_key);
+        let key = key.to_owned();
+        let actor_id = actor_id.to_owned();
+        Box::pin(async move {
+            let pool = pool?;
+            let row = sqlx::query(UPLOAD_RECEIPT_SQL)
+                .bind(key)
+                .bind(actor_id)
+                .fetch_optional(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            row.map(|r| {
+                Ok(PortalReceipt {
+                    request_hash: r.try_get("request_hash").map_err(|_| corrupt())?,
+                    result_json: r.try_get("result_json").map_err(|_| corrupt())?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn execute<'a>(
+        &'a self,
+        input: &'a PortalUploadInput,
+    ) -> PortalFuture<'a, serde_json::Value> {
+        let pool = detail_pool(&self.pools, &input.context_key);
+        let clock = self.clock.clone();
+        let input = input.clone();
+        Box::pin(async move {
+            let pool = pool?;
+            let now = clock.now().get();
+            PgUnitOfWork::new(pool)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let input = input.clone();
+                    Box::pin(async move {
+                        let connection = &mut *connection;
+                        let first =
+                            share_full_on(connection, &input.actor, &input.share_id).await?;
+                        lock_company(connection, &first.company_id).await?;
+                        let current =
+                            share_full_on(connection, &input.actor, &input.share_id).await?;
+                        let Some(staged) = &input.staged else {
+                            if current.company_id != first.company_id
+                                || current.item_id != first.item_id
+                                || current.document_id != first.document_id
+                            {
+                                return Err(PgTransactionError::Business(BusinessError::new(
+                                    FailureKind::Conflict,
+                                    "LEGAL_SHARE_CHANGED",
+                                    "The original shared upload source changed.",
+                                )));
+                            }
+                            let prior = receipt_on(connection, &input.key).await?;
+                            let Some(prior) = prior.filter(|row| {
+                                row.user_id == input.actor.user_id
+                            }) else {
+                                return Err(PgTransactionError::Business(store_invalid("Upload key conflict.")));
+                            };
+                            if prior.request_hash != input.digest {
+                                return Err(PgTransactionError::Business(store_invalid("Upload key conflict.")));
+                            }
+                            return parse_result(&prior.result_json).map_err(PgTransactionError::Business);
+                        };
+                        if !enabled_on(connection, &current.company_id).await? {
+                            return Err(PgTransactionError::Business(store_invalid("Legal is read-only.")));
+                        }
+                        if let Some(prior) = receipt_on(connection, &input.key).await? {
+                            if prior.user_id == input.actor.user_id
+                                && prior.request_hash == input.digest
+                            {
+                                return parse_result(&prior.result_json).map_err(PgTransactionError::Business);
+                            }
+                            return Err(PgTransactionError::Business(store_invalid("Upload key conflict.")));
+                        }
+                        if current.item_version != staged.expected_target_version {
+                            return Err(PgTransactionError::Business(BusinessError::new(
+                                FailureKind::Conflict,
+                                "LEGAL_VERSION_CONFLICT",
+                                "The legal record changed while the upload was being scanned. Upload it again.",
+                            )));
+                        }
+                        sqlx::query(EXTERNAL_UPLOAD_SQL)
+                            .bind(input.key.clone())
+                            .bind(input.share_id.clone())
+                            .bind(staged.object_key.clone())
+                            .bind(staged.checksum.clone())
+                            .bind(input.name.clone())
+                            .bind(input.media_type.clone())
+                            .bind(staged.bytes)
+                            .bind(input.actor.user_id.clone())
+                            .bind(now)
+                            .bind(staged.link_id.clone())
+                            .bind(staged.source_id.clone())
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        execute_one(
+                            sqlx::query(BIND_LINK_SQL)
+                                .bind(now)
+                                .bind(input.key.clone())
+                                .bind(staged.link_id.clone())
+                                .bind(staged.source_id.clone())
+                                .execute(&mut *connection)
+                                .await
+                                .map_err(|_| unavailable())?,
+                        )?;
+                        execute_one(
+                            sqlx::query(BIND_SET_SQL)
+                                .bind(now)
+                                .bind(input.key.clone())
+                                .bind(now)
+                                .bind(staged.set_id.clone())
+                                .bind(staged.expected_target_version)
+                                .execute(&mut *connection)
+                                .await
+                                .map_err(|_| unavailable())?,
+                        )?;
+                        let advanced = sqlx::query(ADVANCE_UPLOAD_SQL)
+                            .bind(now)
+                            .bind(current.item_id.clone())
+                            .bind(current.company_id.clone())
+                            .bind(staged.expected_target_version)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        if advanced.rows_affected() != 1 {
+                            return Err(PgTransactionError::Business(BusinessError::new(
+                                FailureKind::Conflict,
+                                "LEGAL_VERSION_CONFLICT",
+                                "The legal record changed while the upload was being scanned. Upload it again.",
+                            )));
+                        }
+                        let binding = serde_json::json!({
+                            "bindingType": "legal_portal_submission",
+                            "bindingId": input.key,
+                            "portalShareId": input.share_id,
+                        })
+                        .to_string();
+                        sqlx::query(BIND_EVENT_SQL)
+                            .bind(format!("attachment-bind-{}", input.key))
+                            .bind(current.company_id.clone())
+                            .bind(staged.source_id.clone())
+                            .bind(staged.link_id.clone())
+                            .bind(staged.set_id.clone())
+                            .bind(input.actor.user_id.clone())
+                            .bind("set.bound")
+                            .bind(binding)
+                            .bind(now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        sqlx::query(UPLOAD_EVENT_SQL)
+                            .bind(input.upload_event_id.clone())
+                            .bind(input.actor.user_id.clone())
+                            .bind(format!(
+                                "{} · {}",
+                                input.name, staged.checksum
+                            ))
+                            .bind(now)
+                            .bind(current.item_id.clone())
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        sqlx::query(RECEIPT_INSERT_SQL)
+                            .bind(input.key.clone())
+                            .bind(input.actor.user_id.clone())
+                            .bind(input.digest.clone())
+                            .bind(serde_json::json!({"id": input.key}).to_string())
+                            .bind(now)
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        write_audit_outbox(
+                            connection,
+                            &input.actor,
+                            &current.item_id,
+                            &input.key,
+                            "upload",
+                            &input.audit_id,
+                            &input.outbox_id,
+                            now,
+                        )
+                        .await?;
+                        Ok(serde_json::json!({"id": input.key}))
+                    })
+                })
+                .await
+                .map_err(store_business)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,8 +1443,70 @@ mod tests {
         assert_eq!(asserts.len(), 2, "{asserts:?}");
         let lock = at("LOCK TABLE session IN EXCLUSIVE MODE");
         let save = at(".save(&mut *connection, &input, now)");
-        let flush = at("SET CONSTRAINTS ALL IMMEDIATE");
+        let flush = at("sqlx::query(\"SET CONSTRAINTS ALL IMMEDIATE\")");
         assert!(lock < asserts[0] && asserts[0] < save, "first re-assert");
         assert!(save < flush && flush < asserts[1], "deferred re-assert");
+    }
+
+    #[test]
+    fn action_statements_are_fixed_with_exact_binds() {
+        assert!(SHARE_FULL_SQL.contains("s.id=$1 AND lower(s.email)=$2"));
+        assert!(SHARE_FULL_SQL.contains("i.version AS item_version"));
+        assert_eq!(
+            DOCUMENT_SQL,
+            "SELECT id,name,object_key,attachment_link_id FROM legal_documents WHERE id=$1"
+        );
+        assert_eq!(LOCK_SQL, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))");
+        assert_eq!(
+            UPLOAD_RECEIPT_SQL,
+            "SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=$1 AND user_id=$2"
+        );
+        assert!(ACCEPT_SQL.contains("UPDATE legal_shares SET user_id=$1"));
+        assert!(COMMENT_SQL.contains("visibility,created_by,created_at"));
+        assert!(COMMENT_SQL.contains("'external'"));
+        assert!(COUNSEL_ENTRY_SQL.contains("'counsel_entry'"));
+        assert!(COUNSEL_ENTRY_SQL.contains("$5::jsonb"));
+        assert!(COUNSEL_HISTORY_SQL.contains("'External counsel submission'"));
+        assert!(ACTIONABLE_ENVELOPE_SQL.contains("e.state='sent' AND s.state='pending'"));
+        assert!(SIGNER_VIEW_SQL.contains("UPDATE legal_signers SET viewed_at=$1"));
+        assert!(INTERACTION_EVENT_SQL.contains("SELECT $1,id,$2,$3,$4,version,$5"));
+        assert_eq!(RECEIPT_INSERT_SQL, "INSERT INTO legal_portal_receipts VALUES($1,$2,$3,$4,$5)");
+        assert!(AUDIT_SQL.contains("assignment_id,action,record_type"));
+        assert!(OUTBOX_SQL.contains("legal.portal") || OUTBOX_SQL.contains("event_type"));
+        assert!(EXTERNAL_UPLOAD_SQL.contains("attachment_link_id,attachment_source_id"));
+        assert!(BIND_LINK_SQL.contains("binding_type='legal_portal_submission'"));
+        assert!(BIND_LINK_SQL.contains("state='draft' AND attachment_id=$4"));
+        assert!(BIND_SET_SQL.contains("expected_target_version=$5"));
+        assert!(ADVANCE_UPLOAD_SQL.contains("company_id=$3 AND version=$4"));
+        assert!(BIND_EVENT_SQL.contains("INSERT INTO attachment_events"));
+        assert!(UPLOAD_EVENT_SQL.contains("'portal.upload'"));
+        for (sql, binds) in [
+            (SHARE_FULL_SQL, 3),
+            (DOCUMENT_SQL, 1),
+            (LOCK_SQL, 1),
+            (COMMAND_RECEIPT_SQL, 1),
+            (UPLOAD_RECEIPT_SQL, 2),
+            (ENABLED_SQL, 1),
+            (ACCEPT_SQL, 2),
+            (COMMENT_SQL, 6),
+            (COUNSEL_ENTRY_SQL, 8),
+            (COUNSEL_HISTORY_SQL, 6),
+            (ADVANCE_ITEM_SQL, 2),
+            (ACTIONABLE_ENVELOPE_SQL, 5),
+            (SIGNER_VIEW_SQL, 3),
+            (INTERACTION_EVENT_SQL, 6),
+            (RECEIPT_INSERT_SQL, 5),
+            (ITEM_SQL, 1),
+            (AUDIT_SQL, 11),
+            (OUTBOX_SQL, 8),
+            (EXTERNAL_UPLOAD_SQL, 11),
+            (BIND_LINK_SQL, 4),
+            (BIND_SET_SQL, 5),
+            (ADVANCE_UPLOAD_SQL, 4),
+            (BIND_EVENT_SQL, 9),
+            (UPLOAD_EVENT_SQL, 5),
+        ] {
+            assert_eq!(sql.matches('$').count(), binds, "{sql}");
+        }
     }
 }
