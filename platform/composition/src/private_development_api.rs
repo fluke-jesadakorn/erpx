@@ -5194,6 +5194,8 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut projects_targets = Vec::new();
         #[cfg(feature = "existing-business")]
+        let mut project_read_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
         let mut project_graph_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut project_command_targets = Vec::new();
@@ -6895,6 +6897,18 @@ async fn assemble_checked(
                     Arc::new(FinanceJournalReadScopeHeaders),
                     projects_service.clone(),
                 ));
+                #[cfg(feature = "existing-business")]
+                project_read_targets.push(
+                    erpx_projects_server::public::project_read_http::ProjectReadHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(crate::project_read::ProjectReadBackend::new(
+                            pools[i + 1].clone(),
+                            Arc::new(SharedClock(clock.clone())),
+                        )),
+                    },
+                );
                 #[cfg(feature = "existing-business")]
                 projects_targets.push(
                     erpx_projects_server::public::project_wbs_http::ProjectWbsHttpTarget {
@@ -10927,6 +10941,15 @@ async fn assemble_checked(
             router = router.merge(
                 crate::files_wave1b::mounted_router(files_command_targets)
                     .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !project_read_targets.is_empty() {
+            router = router.merge(
+                erpx_projects_server::public::project_read_http::projects_read_router(
+                    project_read_targets,
+                )
+                .map_err(|_| "PRIVATE_API_PROJECTS_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]

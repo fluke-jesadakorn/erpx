@@ -33,6 +33,18 @@
     },
     {
       "method": "GET",
+      "path": "projects"
+    },
+    {
+      "method": "GET",
+      "path": "projects/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "projects/{id}/milestones"
+    },
+    {
+      "method": "GET",
       "path": "pos/checkout/return"
     },
     {

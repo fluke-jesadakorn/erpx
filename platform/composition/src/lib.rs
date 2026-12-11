@@ -297,6 +297,7 @@ mod procurement_rfq_request;
 mod procurement_rfq_target;
 #[cfg(feature = "existing-business")]
 pub mod project_members;
+pub mod project_read;
 pub mod projects;
 pub mod quality;
 pub mod quality_commands;
