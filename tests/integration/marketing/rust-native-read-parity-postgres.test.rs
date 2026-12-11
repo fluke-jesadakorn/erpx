@@ -167,10 +167,12 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_CRM_SOURCES.contains("nativeMarketingLock('marketing-lock-crm-purchase-source-read'"));
     assert!(!TS_CRM_SOURCES.contains("SELECT candidate.* FROM marketing_lead_candidates"));
     assert!(!TS_CRM_SOURCES.contains("SELECT id,company_id FROM marketing_campaigns"));
-    // The retired candidate SELECT family is now rendered from the two shared
-    // owner heads; their fragments must still compose the frozen byte oracle.
-    assert!(TS_PACKAGE.contains("candidates:marketingSelectHeadSql(`c.*,valid.id IS NOT NULL AND EXISTS(${marketingPointExistsSql(`marketing_assets form"));
-    assert!(TS_PACKAGE.contains("'form.id=c.form_id AND form.company_id=c.company_id')}) source_valid`,` FROM marketing_lead_candidates c LEFT JOIN (${crmMarketingCandidateSources}) valid ON valid.id=c.id AND valid.company_id=c.company_id`)"));
+    // The retired candidate SELECT family is now native-owned wholesale;
+    // no TS candidate SQL remains in the package adapter. Its frozen byte
+    // oracle above must still equal the registered native plan.
+    assert!(!TS_PACKAGE.contains("marketingSelectHeadSql(`c.*,valid.id IS NOT NULL"));
+    assert!(!TS_PACKAGE.contains("marketingPointExistsSql(`marketing_assets form"));
+    assert!(!TS_PACKAGE.contains("FROM marketing_lead_candidates c LEFT JOIN"));
     assert!(!TS_PACKAGE.contains("candidates:`SELECT c.*"));
     assert!(TS_PACKAGE.contains("nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>('marketing-package-obligations'"));
     assert!(TS_PACKAGE.contains("nativeMarketingLock('marketing-lock-package-obligation'"));

@@ -22,7 +22,8 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * is exactly `{checkout}` (the retired `RD_CHECKOUT_DETAIL` row). The
  * Commerce order, fulfillment/return links and purchase controls of
  * the retired TypeScript detail view are separate owner reads and are
- * not part of this reply.
+ * not part of this reply; the ecommerce API route merges them from a
+ * separate TS fetch under the native checkout core.
  */
 export type NativeEcommerceCheckoutDetail = Readonly<{
   checkout: Record<string, unknown>;

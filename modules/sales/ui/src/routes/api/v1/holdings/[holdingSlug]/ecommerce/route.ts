@@ -8,6 +8,7 @@ import {
   checkoutCart,
   createCart,
   createChannel,
+  ecommerceDetail,
   ecommerceWorkspace,
 } from "@erpx/ecommerce-server/public/ecommerce";
 import { nativeEcommerceCheckoutDetail } from "../../../../../../adapters/server/native-ecommerce-checkout";
@@ -24,14 +25,24 @@ export async function GET(request: Request, context: Context) {
     const holdingSlug = (await context.params).holdingSlug;
     const actor = await requireWorkContext(holdingSlug);
     const id = new URL(request.url).searchParams.get("id");
-    // Native fence: the checkout-detail read is owner-complete in Rust
-    // (`native_checkout_detail`). An absent native transport fails
-    // closed (503) instead of reaching the TypeScript detail read.
+    if (!id) {
+      return Response.json(
+        canonicalDestinationLinks({ data: await ecommerceWorkspace(actor) }),
+        { headers },
+      );
+    }
+    // Checkout core comes from the native `{checkout}` reply only. An
+    // absent native transport fails this detail section closed (503);
+    // the workspace branch above is unaffected and there is no TS
+    // checkout fallback. The retired TS view also carried `order`,
+    // `fulfillmentLinks`, `returnLinks` and `purchase`, which journey
+    // and snapshot consumers still read, so those parts keep a
+    // separate TS fetch; its `checkout` field is discarded.
+    const native = await nativeEcommerceCheckoutDetail(request, holdingSlug, id);
+    const { checkout: _tsCheckout, ...ownerParts } = await ecommerceDetail(actor, id);
     return Response.json(
       canonicalDestinationLinks({
-        data: id
-          ? await nativeEcommerceCheckoutDetail(request, holdingSlug, id)
-          : await ecommerceWorkspace(actor),
+        data: { checkout: native.checkout, ...ownerParts },
       }),
       { headers },
     );

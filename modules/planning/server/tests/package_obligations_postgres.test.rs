@@ -4,13 +4,12 @@
 //! reads the registered `package.obligations` snapshot, and a source failure
 //! must surface `SOURCE_REQUIRED` with the unit rolled back.
 //!
-//! Owner-local harness note: this crate carries no fixture module of its own
-//! under `server/tests/`; the only support is the shared leased-database
-//! fixture at repo-root `tests/support/rust-postgres.rs`, included read-only
-//! via `#[path]` exactly as the registered root parity suite does. Like that
+//! Owner-local harness note: this crate carries its own leased-database
+//! fixture at `server/tests/support.rs` (minimal duplicate of repo-root
+//! `tests/support/rust-postgres.rs`), included via `#[path]`. Like that
 //! suite, the test skips when `ERPX_TEST_ADMIN_URL` is absent.
 #![allow(dead_code)]
-#[path = "../../../../tests/support/rust-postgres.rs"]
+#[path = "support.rs"]
 mod fixture;
 
 use erpx_planning_server::public::package_obligations::{
