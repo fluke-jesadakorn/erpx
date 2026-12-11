@@ -4837,6 +4837,19 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut learning_targets = Vec::new();
         let mut executive_reads_targets = Vec::new();
+        let mut executive_generation_targets = Vec::new();
+        let executive_generation_provider = Arc::new(
+            erpx_agent_server::public::guided_intake_ports::AiProviderEnv {
+                production: std::env::var("NODE_ENV").as_deref() == Ok("production"),
+                deployment_base_url: std::env::var("AI_BASE_URL").ok(),
+                deployment_model: std::env::var("AI_MODEL").ok(),
+                deployment_api_key: std::env::var("AI_API_KEY").ok(),
+                simulation_enabled: std::env::var("NODE_ENV").as_deref() == Ok("development")
+                    && std::env::var("ERPX_ENVIRONMENT").as_deref() == Ok("local")
+                    && std::env::var("ERPX_AI_ADAPTER").as_deref() == Ok("deterministic-v1")
+                    && std::env::var("ERPX_BROWSER_SIMULATION").is_ok(),
+            },
+        );
         let mut quality_targets = Vec::new();
         let mut quality_work_context_targets = Vec::new();
         let mut hold_statement_targets = Vec::new();
@@ -7340,6 +7353,17 @@ async fn assemble_checked(
                         )),
                     },
                 );
+                executive_generation_targets.push(crate::executive_generation::ExecutiveGenerationTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    holding: holding.registration.holding_id.clone(),
+                    company: company.clone(),
+                    policy: config.policy.clone(),
+                    scopes: Arc::new(FinanceJournalReadScopeHeaders),
+                    authorizer: authorizer.clone(),
+                    clock: Arc::new(SharedClock(clock.clone())),
+                    provider: executive_generation_provider.clone(),
+                });
                 executive_reads_targets.push(crate::executive_reads::ExecutiveReadsTarget {
                     host: holding.host.clone(),
                     holding_slug: holding.registration.slug.clone(),
@@ -9089,6 +9113,14 @@ async fn assemble_checked(
             router = router.merge(
                 crate::executive_reads::executive_reads_router(executive_reads_targets)
                     .map_err(|_| "PRIVATE_API_EXECUTIVE_READS_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !executive_generation_targets.is_empty() {
+            router = router.merge(
+                crate::executive_generation::executive_generation_router(
+                    executive_generation_targets,
+                )
+                .map_err(|_| "PRIVATE_API_EXECUTIVE_GENERATION_CONFIGURATION_INVALID")?,
             );
         }
         if !quality_targets.is_empty() {

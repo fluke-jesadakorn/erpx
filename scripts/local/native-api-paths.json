@@ -113,6 +113,10 @@
     },
     {
       "method": "POST",
+      "path": "executive/{id}/generate"
+    },
+    {
+      "method": "POST",
       "path": "executive/connections"
     },
     {

@@ -1120,7 +1120,7 @@ async fn enqueue<C: Clock + Send + Sync + 'static>(
         .map_err(business)
 }
 
-type Targets<C> = Arc<BTreeMap<(String, String), ExecutiveGenerationTarget<C>>>;
+type Targets<C> = Arc<BTreeMap<(String, String, String), ExecutiveGenerationTarget<C>>>;
 
 pub fn executive_generation_router<C: Clock + Send + Sync + 'static>(
     targets: Vec<ExecutiveGenerationTarget<C>>,
@@ -1130,7 +1130,14 @@ pub fn executive_generation_router<C: Clock + Send + Sync + 'static>(
         if target.host.is_empty()
             || target.holding_slug.is_empty()
             || configured
-                .insert((target.host.clone(), target.holding_slug.clone()), target)
+                .insert(
+                    (
+                        target.host.clone(),
+                        target.holding_slug.clone(),
+                        target.company.as_str().to_owned(),
+                    ),
+                    target,
+                )
                 .is_some()
         {
             return Err(unavailable());
@@ -1152,9 +1159,27 @@ async fn handle<C: Clock + Send + Sync + 'static>(
     let result = async {
         let headers = request.headers().clone();
         let host = unique_request_header(&headers, "host")?.ok_or_else(missing)?;
-        let target = targets
-            .get(&(host.to_owned(), holding_slug))
-            .ok_or_else(missing)?;
+        let target = {
+            let requested = unique_request_header(&headers, "x-erpx-context-company")?;
+            if let Some(company) = requested {
+                targets
+                    .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
+                    .ok_or_else(missing)?
+            } else {
+                let mut candidates = targets
+                    .iter()
+                    .filter(|((h, s, _), _)| h == &host && s == &holding_slug);
+                let (_, target) = candidates.next().ok_or_else(missing)?;
+                if candidates.next().is_some() {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "WORK_COMPANY_REQUIRED",
+                        "Select the Company before reading this Holding workspace.",
+                    ));
+                }
+                target
+            }
+        };
         RecordId::new(report_id.clone()).map_err(|_| missing())?;
         let invalid = || {
             BusinessError::invalid(
