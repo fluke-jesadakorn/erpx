@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 
-import { financePostingGuard, financeReferenceOptions, nativeFinanceLane4Configured, type Lane4Actor } from '../../../modules/finance/server/src/adapters/native-lane-4/client';
+import { financePostingGuard, financeReferenceOptions, type Lane4Actor } from '../../../modules/finance/server/src/adapters/native-lane-4/client';
 import { pmsFinanceFacts } from '../../../modules/finance/server/src/public/pms-command-facts';
 
 const ENV = 'ERPX_NATIVE_FINANCE_LANE4_CONFIG';
@@ -81,7 +81,6 @@ function stubFetch() {
 
 describe('native Finance lane-4 reference options', () => {
   it('has no SQL on the wire and pins the retired SQL/result oracles', () => {
-    expect(nativeFinanceLane4Configured()).toBe(true);
     expect(Object.keys(SQL_ORACLE).sort()).toEqual(['accounts', 'charts', 'parties']);
     for (const sql of Object.values(SQL_ORACLE)) {
       expect(sql).toMatch(/^SELECT /);

@@ -8,7 +8,6 @@ import {
   expensePostingAccounts,
   LANE_01_JOURNAL_LINES,
   LANE_01_POSTING_ACCOUNTS,
-  nativeLane1Configured,
   type Lane1Actor,
 } from '../../../modules/finance/server/src/adapters/native-lane-1/client';
 import {
@@ -82,7 +81,6 @@ describe('native Finance lane 1 expense posting projection', () => {
       expect(calls[i * 2]!.init.body).toBe(JSON.stringify({ kind: 'journal-lines', journal_id: 'journal-1' }));
       expect(calls[i * 2 + 1]!.init.body).toBe(JSON.stringify({ kind: 'posting-accounts' }));
     }
-    expect(nativeLane1Configured()).toBe(true);
   });
 
   it('takes the Company from the WorkContext when the target omits it', async () => {

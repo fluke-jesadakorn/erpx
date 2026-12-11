@@ -14,7 +14,6 @@ export const calculationRunSchema = calculationInput;
 export const calculationDecisionSchema = z.object({ expectedVersion: z.number().int().positive(), reason: z.string().trim().min(3).max(1000) });
 export const labels: Record<CalculationKind, string> = { allocation: "Allocation", cash_flow: "Cash flow", consolidation: "NCI / Equity / Goodwill", thai_statutory: "Thai statutory", manufacturing_cost: "Manufacturing cost", reconciliation: "Reconciliation" };
 export type CalculationInput = z.infer<typeof calculationRunSchema>;
-export type CalculationRaw = z.input<typeof calculationRunSchema>;
 export type CalculationDecision = z.infer<typeof calculationDecisionSchema>;
 export type EngineRow = Record<string, string | number | null>;
 export type CloseCount = {

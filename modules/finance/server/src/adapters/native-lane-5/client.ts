@@ -235,9 +235,4 @@ export async function nativeCustomerRead<T>(
   return payload.value as T;
 }
 
-/** True when the native Finance customer read consumer switch is configured. */
-export function nativeCustomerReadConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
+

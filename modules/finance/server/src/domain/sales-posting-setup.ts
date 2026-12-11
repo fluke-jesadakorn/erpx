@@ -11,12 +11,6 @@ export const salesPostingPeriodSchema=z.object({...initial,input:createPeriodSch
 export const salesPostingRateSchema=z.object({...initial,input:manualRateSchema}).strict();
 export const salesPostingDefaultsSchema=z.object({...initial,input:salesDefaultsSchema}).strict();
 export const salesPostingDecisionSchema=z.object({contextKey,input:salesDefaultsDecisionSchema}).strict();
-export type SalesPostingChartInput=z.infer<typeof salesPostingChartSchema>;
-export type SalesPostingAccountInput=z.infer<typeof salesPostingAccountSchema>;
-export type SalesPostingPeriodInput=z.infer<typeof salesPostingPeriodSchema>;
-export type SalesPostingRateInput=z.infer<typeof salesPostingRateSchema>;
-export type SalesPostingDefaultsInput=z.infer<typeof salesPostingDefaultsSchema>;
-export type SalesPostingDecisionInput=z.infer<typeof salesPostingDecisionSchema>;
 export type SalesPostingSetupView={
  companyId:string;available:boolean;contextKey:string|null;
  unavailableReason:'authority-required'|'purchase-required'|null;

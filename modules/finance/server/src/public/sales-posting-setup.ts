@@ -3,5 +3,5 @@ export {createSalesPostingChart,createSalesPostingAccount,createSalesPostingPeri
 export {confirmSalesPostingRate} from '@erpx/finance-server/adapters/sales-posting-rate';
 export {prepareSalesPostingDefaults,decideSalesPostingDefaults} from '@erpx/finance-server/adapters/sales';
 export {salesPostingChartSchema,salesPostingAccountSchema,salesPostingPeriodSchema,salesPostingRateSchema,salesPostingDefaultsSchema,salesPostingDecisionSchema} from '@erpx/finance-server/domain/sales-posting-setup';
-export type {SalesPostingSetupView,SalesPostingChartInput,SalesPostingAccountInput,SalesPostingPeriodInput,SalesPostingRateInput,SalesPostingDefaultsInput,SalesPostingDecisionInput} from '@erpx/finance-server/domain/sales-posting-setup';
+export type {SalesPostingSetupView} from '@erpx/finance-server/domain/sales-posting-setup';
 export type {SalesPostingSetupProductScope} from '@erpx/finance-server/adapters/sales-posting-setup';

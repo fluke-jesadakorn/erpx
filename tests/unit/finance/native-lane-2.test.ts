@@ -10,7 +10,6 @@ import {
   financeInvoicesPageNative,
   financeOverviewCountsNative,
   nativeLane2Config,
-  nativeLane2Configured,
 } from '../../../modules/finance/server/src/adapters/native-lane-2/client';
 
 const actor = { holdingId: 'h001', holdingSlug: 'acme', companyId: 'acme:co-1' };
@@ -158,7 +157,6 @@ describe('native Finance lane 2 overview counts', () => {
 
   it('fails closed on missing configuration', async () => {
     delete process.env[NATIVE_FINANCE_LANE_2_CONFIG_KEY];
-    expect(nativeLane2Configured()).toBe(false);
     await expect(financeOverviewCountsNative(actor)).rejects.toMatchObject({
       code: 'FINANCE_NATIVE_LANE_2_UNAVAILABLE',
       status: 503,

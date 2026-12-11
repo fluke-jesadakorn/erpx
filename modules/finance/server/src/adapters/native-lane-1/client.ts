@@ -231,9 +231,4 @@ export async function expensePostingAccounts(
   return read(LANE_01_POSTING_ACCOUNTS, actor);
 }
 
-/** True when the native lane 1 consumer switch is configured. */
-export function nativeLane1Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[LANE_01_CONFIG_KEY] !== undefined;
-}
+

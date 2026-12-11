@@ -1,16 +1,14 @@
 import "server-only";
 import {nativeFinanceLockEffect} from './native-finance-lock';
 import {nativeFinanceReadFirst} from './native-finance-read';
-import { CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r15-sql';
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
-import { CHART_ID_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import {one,all,run} from '@erpx/platform-runtime-server/public/runtime/sql';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 type PosRow = Record<string,string|number|boolean|null>;
 export function posCoreFinanceFacts(db:SqlDatabase){return {
 readFinancePeriods1:(facts:{companyId:string;date:string;date2:string;})=>nativeFinanceLockEffect('finance_lock_periods_open_dates_rows', [facts.companyId,facts.date,facts.date2], db).raw<PosRow>(),
-readFinanceCharts1:(facts:{chartId:string;companyId:string;})=>one(db,CHART_ID_BY_COMPANY_SQL,facts.chartId,facts.companyId),
+readFinanceCharts1:(facts:{chartId:string;companyId:string;})=>nativeFinanceReadFirst<PosRow>('finance_rd_report_chart_exists',[facts.chartId,facts.companyId],db),
 readFinanceAccounts1:(facts:{account:string;companyId:string;chartId:string;})=>one(db,ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND chart_id=? AND status='active'",facts.account,facts.companyId,facts.chartId),
 writeFinanceJournals1:async(facts:{journal:`${string}-${string}-${string}-${string}-${string}`;companyId:string;chartId:string;period:string;fact4:string;date:string;currency:string;sourceId:string;sourceKey:string;actorId:string;actorId2:string;now:number;now2:number;now3:number;})=>(await nativeFinanceOwnerWriteSystem(db, facts.companyId, 'pos_journal_insert', [facts.journal,facts.companyId,facts.chartId,facts.period,facts.fact4,facts.date,facts.currency,facts.sourceId,facts.sourceKey,facts.actorId,facts.actorId2,facts.now,facts.now2,facts.now3])).run(),
 writeFinanceJournalLines1:async(facts:{fact0:`${string}-${string}-${string}-${string}-${string}`;journal:`${string}-${string}-${string}-${string}-${string}`;account:string;debit:number;credit:number;debit2:number;credit2:number;fact7:string;i:number;})=>(await nativeFinanceOwnerWriteSystem(db, 'system', 'pos_journal_lines_insert', [facts.fact0,facts.journal,facts.account,facts.debit,facts.credit,facts.debit2,facts.credit2,facts.fact7,facts.i])).run(),
@@ -25,7 +23,7 @@ readFinanceAccounts3:(facts:{company:string;chartId:string;currency:string;})=>n
 readFinanceAccounts4:(facts:{chartId:string;code:string;})=>one(db,ACCOUNT_SELECT_PREFIX + 'chart_id=? AND code=?',facts.chartId,facts.code),
 writeFinanceAccounts1:async(facts:{accountId:`${string}-${string}-${string}-${string}-${string}`;chartId:string;company:string;code:string;name:"POS bank deposits" | "POS EDC clearing" | "POS Stripe clearing" | "POS customer advances" | "POS work in progress" | "POS waste expense" | "POS customer refunds payable" | "POS fees and losses" | "POS cash variance" | "POS cash transfers" | "POS disputes pending";category:"asset" | "liability" | "expense";fact6:string | null;fact7:0 | 1;controlKind:"bank" | "none";now:number;now2:number;})=>(await nativeFinanceOwnerWriteSystem(db, String(facts.company ?? 'system'), 'pos_account_insert', [facts.accountId,facts.chartId,facts.company,facts.code,facts.name,facts.category,facts.fact6,facts.fact7,facts.controlKind,facts.now,facts.now2])).run(),
 readFinanceAccounts5:(facts:{fact0:string;company:string;chartId:string;})=>one(db,ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND chart_id=? AND status='active'",facts.fact0,facts.company,facts.chartId),
-readFinanceCharts3:(facts:{chartId:string;company:string;})=>one(db,CHART_BASE_CURRENCY_BY_ID_SQL,facts.chartId,facts.company),
+readFinanceCharts3:(facts:{chartId:string;company:string;})=>nativeFinanceReadFirst<PosRow>('finance_rd_fin5_chart_currency',[facts.chartId,facts.company],db),
 readCompanyFxRates1:(facts:{company:string;currency:string;})=>one(db,'SELECT id FROM company_fx_rates WHERE company_id=? AND currency=? ORDER BY effective_date DESC,confirmed_at DESC LIMIT 1',facts.company,facts.currency),
 readFinanceParties1:(facts:{partyId:string;company:string;})=>nativeFinanceReadFirst<PosRow>('finance_rd_pos_customer_party_active',[facts.partyId,facts.company],db),
 readFinanceParties2:(facts:{partyId:string;company:string;})=>nativeFinanceReadFirst<PosRow>('finance_rd_pos_customer_party_active',[facts.partyId,facts.company],db),

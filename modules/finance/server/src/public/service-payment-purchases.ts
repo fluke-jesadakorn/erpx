@@ -1,1 +1,1 @@
-export {servicePaymentPurchase,servicePaymentControls} from "@erpx/finance-server/adapters/service-payment-purchases";
+export {servicePaymentPurchase} from "@erpx/finance-server/adapters/service-payment-purchases";

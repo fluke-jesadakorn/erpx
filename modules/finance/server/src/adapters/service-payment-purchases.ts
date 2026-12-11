@@ -39,4 +39,4 @@ export async function servicePaymentPurchase(database:SqlDatabase,actor:WorkCont
  return {capability:"finance.service-invoice",settleExisting:access.settleExisting,history:access.history,revision:access.revision};
 }
 
-export async function servicePaymentControls(actor:WorkContext,target:Target){return servicePaymentPurchase((await holdingResources(actor.holdingId)).write,actor,target);}
+

@@ -375,9 +375,4 @@ export async function financeAgingBalancesNative(
   return parseAging(await nativeGet(actor, 'aging', { kind, asOf, chartId }));
 }
 
-/** True when the native lane consumer switch is configured. */
-export function nativeLane2Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[NATIVE_FINANCE_LANE_2_CONFIG_KEY] !== undefined;
-}
+

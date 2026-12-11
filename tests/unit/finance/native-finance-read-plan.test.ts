@@ -14,7 +14,6 @@ import { commercialOwnerProjectionSources } from '../../../modules/finance/serve
 import { hospitalityOwnerProjectionSources } from '../../../modules/finance/server/src/adapters/hospitality-owner-projection-sources';
 import { FINANCE_INVOICES_PROJECTION_SQL, FINANCE_PARTIES_PROJECTION_SQL, FINANCE_ACCOUNTS_PROJECTION_SQL } from '../../../modules/finance/server/src/adapters/finance-tail-dedupe-sql';
 import {
-  CHART_BASE_CURRENCY_BY_ID_SQL,
   FINANCE_JOURNALS_JOIN_SQL,
 } from '../../../modules/finance/server/src/adapters/finance-read-tail-r15-sql';
 import { OPEN_PERIOD_IDS_SQL } from '../../../modules/finance/server/src/adapters/finance-read-tail-r16-sql';
@@ -27,9 +26,6 @@ import { journalLineEvidenceSql } from '../../../modules/finance/server/src/adap
 import { bookRootUnionSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r23-sql';
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from '../../../modules/finance/server/src/adapters/finance-read-tail-r24-sql';
 import { ACCOUNT_SELECT_PREFIX } from '../../../modules/finance/server/src/adapters/finance-read-tail-r30-sql';
-import {
-  CHART_ID_BY_COMPANY_SQL,
-} from '../../../modules/finance/server/src/adapters/finance-read-tail-r36-sql';
 import {
   bankCashLinesSql,
   posDailyAccountNetSql,
@@ -462,15 +458,14 @@ const R15_CURRENCY_SQL = 'SELECT base_currency FROM finance_charts WHERE id=? AN
 const R15_JOURNALS_JOIN_SQL = 'JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j';
 
 const R15_GROUPS: [string, string, string, string[]][] = [
-  ['CHART_BASE_CURRENCY_BY_ID_SQL', CHART_BASE_CURRENCY_BY_ID_SQL, R15_CURRENCY_SQL, ['pos-core-facts.ts']],
   ['FINANCE_JOURNALS_JOIN_SQL', FINANCE_JOURNALS_JOIN_SQL, R15_JOURNALS_JOIN_SQL, ['workflow-final-owner-projections.ts']],
 ];
 
 describe('finance read-tail r15 byte-identical SQL dedupe', () => {
   it('keeps one byte-identical literal per family with no inline duplicates', async () => {
     const shared = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-read-tail-r15-sql.ts', import.meta.url), 'utf8');
-    expect(shared.split('SELECT ').length - 1).toBe(2);
-    for (const name of ['OPEN_PERIOD_LIST_SQL', 'APPROVED_SECONDARY_CHART_RULE_SQL', 'COMMAND_RECEIPT_RECORD_IMAGE_SQL']) expect(shared).not.toContain('export const ' + name + ' =');
+    expect(shared.split('SELECT ').length - 1).toBe(1);
+    for (const name of ['OPEN_PERIOD_LIST_SQL', 'APPROVED_SECONDARY_CHART_RULE_SQL', 'COMMAND_RECEIPT_RECORD_IMAGE_SQL', 'CHART_BASE_CURRENCY_BY_ID_SQL']) expect(shared).not.toContain('export const ' + name + ' =');
     for (const [name, actual, literal, files] of R15_GROUPS) {
       expect(actual).toBe(literal);
       const sourceLiteral = literal.includes('"') ? literal.replace(/"/g, '\\"') : literal;
@@ -1043,7 +1038,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1252,7 +1247,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1299,7 +1294,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1346,7 +1341,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1394,7 +1389,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1467,7 +1462,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1524,7 +1519,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1535,7 +1530,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
   const FAMILIES = [
     {
       sql: 'SELECT id FROM finance_charts WHERE id=? AND company_id=?',
-      constant: CHART_ID_BY_COMPANY_SQL,
+      constant: 'SELECT id FROM finance_charts WHERE id=? AND company_id=?',
       sites: ['pos-core-facts.ts'],
     },
   ];
@@ -1588,7 +1583,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1626,10 +1621,9 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     expect(pos).not.toContain('FOR SHARE');
     expect(pos).toContain("'finance_lock_bank_transactions_s_rowu'");
     expect(pos).not.toContain('FOR UPDATE');
-    const r36 = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-read-tail-r36-sql.ts', import.meta.url), 'utf8');
-    expect(r36).not.toContain('CHART_EXISTS_BY_COMPANY_SQL');
-    expect(r36).not.toContain('CHART_IMAGE_BY_COMPANY_SQL');
-    expect(r36).not.toContain('PAYROLL_LINE_IMAGE_SQL');
+    await expect(readFile(new URL('../../../modules/finance/server/src/adapters/finance-read-tail-r36-sql.ts', import.meta.url), 'utf8')).rejects.toThrow();
+    expect(pos).toContain("'finance_rd_report_chart_exists'");
+    expect(pos).not.toContain('CHART_ID_BY_COMPANY_SQL');
     const r24 = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-read-tail-r24-sql.ts', import.meta.url), 'utf8');
     expect(r24).toContain('TAX_SOURCE_APPROVED_INVOICE_SQL');
   });
@@ -1646,7 +1640,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1741,7 +1735,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1862,7 +1856,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 
@@ -1990,7 +1984,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(130);
+    expect(total).toBe(128);
   });
 });
 

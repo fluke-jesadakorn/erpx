@@ -8,7 +8,6 @@ vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeReque
 
 import {
   nativeCustomerRead,
-  nativeCustomerReadConfigured,
   FINANCE_LANE5_RD_CUSTOMER_DIRECTORY,
 } from '../../../modules/finance/server/src/adapters/native-lane-5/client';
 import {
@@ -134,13 +133,11 @@ describe('native Finance lane 5 customer read transport', () => {
 
   it('fails closed when configuration is absent', async () => {
     delete process.env[ENV];
-    expect(nativeCustomerReadConfigured()).toBe(false);
     await expect(salesCustomerProfile(db, actor as never, 'party-1')).rejects.toMatchObject({
       status: 503,
       code: 'NATIVE_FINANCE_CUSTOMER_READ_CONFIGURATION_REQUIRED',
     });
     process.env[ENV] = config();
-    expect(nativeCustomerReadConfigured()).toBe(true);
   });
 
   it('fails closed on a malformed native response', async () => {

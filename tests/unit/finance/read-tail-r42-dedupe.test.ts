@@ -113,7 +113,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(read('finance-tax-register.ts')).toContain('SELECT');
     expect(read('finance.ts')).toContain("nativeFinanceGuard('finance_guard_payment_credited_source', id, 'credited-payment-source'");
     expect(readRepo('modules/collaboration/server/src/adapters/native-finance-billing-corrections.ts')).toContain('Native-owned finance billing correction statements.');
-    expect(read('finance-read-tail-r15-sql.ts')).toContain('CHART_BASE_CURRENCY_BY_ID_SQL');
+    expect(read('finance-read-tail-r15-sql.ts')).not.toContain('CHART_BASE_CURRENCY_BY_ID_SQL');
+    expect(read('pos-core-facts.ts')).toContain("'finance_rd_fin5_chart_currency'");
     expect(read('native_finance_read_sql.rs')).toContain("SELECT id,base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'");
     expect(() => read('finance-read-tail-r38-sql.ts')).toThrow();
     expect(() => read('finance-read-tail-r40-sql.ts')).toThrow();

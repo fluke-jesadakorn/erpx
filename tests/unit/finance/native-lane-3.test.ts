@@ -7,7 +7,6 @@ vi.mock("server-only", () => ({}));
 import {
   lane3Config,
   nativeCurrentInvoiceLines,
-  nativeLane3Configured,
 } from "../../../modules/finance/server/src/adapters/native-lane-3/client";
 import type { Lane3Actor } from "../../../modules/finance/server/src/adapters/native-lane-3/client";
 import { nativeSetupCounts } from "../../../modules/finance/server/src/adapters/native-lane-3/setup-client";
@@ -181,7 +180,6 @@ describe("native Finance lane 3 multi-Holding invoice-line read", () => {
       status: 503,
       code: "LANE3_INVOICE_LINES_CONFIGURATION_REQUIRED",
     });
-    expect(nativeLane3Configured()).toBe(false);
   });
 
   it("fails closed when the native route is unavailable", async () => {

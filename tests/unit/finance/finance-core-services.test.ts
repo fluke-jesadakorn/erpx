@@ -12,7 +12,6 @@ import { createOwnedJournalReversal } from "@erpx/finance-server/application/own
 import { createRequireFinanceMoneyScale } from "@erpx/finance-server/application/money-policy";
 import { createFinanceEngines, type FinanceEnginePorts } from "@erpx/finance-server/application/engines";
 import { createLedgerService, type LedgerPorts } from "@erpx/finance-server/application/ledger";
-import type { CalculationRaw } from "@erpx/finance-server/domain/engines";
 import type { WorkContext } from "@erpx/identity-access-server/domain/authorization";
 const error = (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code });
 function strict<T extends object>(facts: Partial<T>): T { return new Proxy(facts, { get(target, key) { if (!(key in target))
@@ -61,7 +60,7 @@ describe("Invoice line revision and posting", () => {
 });
 describe("Finance read and deterministic engine orchestration", () => {
     it("does not load journal lines when scoped journal is unavailable", async () => { const ports = strict<LedgerPorts>({ error, charts: async () => [], journal: async () => null }); await expect(createLedgerService(ports).journalDetail("missing")).rejects.toMatchObject({ code: "JOURNAL_NOT_FOUND" }); });
-    const input: CalculationRaw = { kind: "allocation", currency: "USD", policyId: "policy", input: { total: "10", weights: [{ key: "a", weight: "1" }, { key: "b", weight: "1" }] } };
+    const input: Parameters<ReturnType<typeof createFinanceEngines>["createCalculationRun"]>[1] = { kind: "allocation", currency: "USD", policyId: "policy", input: { total: "10", weights: [{ key: "a", weight: "1" }, { key: "b", weight: "1" }] } };
     const base = () => ({ error, authorize: (a: WorkContext) => a, ready: async () => { } });
     it("returns an authorized receipt before reading calculation policy", async () => { const receipt = { id: "calc-key", status: "prepared", version: 1 }; const ports = strict<FinanceEnginePorts>({ ...base(), replay: async () => receipt }); expect(await createFinanceEngines(ports).createCalculationRun(actor, input, "key")).toEqual(receipt); });
     it("requires approved policy before computing or committing a result", async () => { const ports = strict<FinanceEnginePorts>({ ...base(), replay: async () => null, policyApproved: async () => false }); await expect(createFinanceEngines(ports).createCalculationRun(actor, input, "key")).rejects.toMatchObject({ code: "POLICY_NOT_APPROVED" }); });

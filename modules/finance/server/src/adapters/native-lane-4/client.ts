@@ -354,9 +354,4 @@ export async function financePostingGuard(
   return guardRow(payload.data);
 }
 
-/** True when the native lane-4 consumer switch is configured. */
-export function nativeFinanceLane4Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
+

@@ -242,9 +242,4 @@ export async function nativeCurrentInvoiceLines(
   return payload.data.lines.map((row: unknown) => line(row, companyId, invoiceId, revision));
 }
 
-/** True when the lane 3 native consumer switch is configured. */
-export function nativeLane3Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[LANE3_CONFIG_KEY] !== undefined;
-}
+

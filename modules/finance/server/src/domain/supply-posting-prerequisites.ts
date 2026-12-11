@@ -8,10 +8,6 @@ export const supplyPostingChartSchema=z.object({...envelope,input:createChartSch
 export const supplyPostingAccountSchema=z.object({...envelope,input:createAccountSchema}).strict();
 export const supplyPostingPeriodSchema=z.object({...envelope,input:createPeriodSchema}).strict();
 export const supplyPostingRateSchema=z.object({...envelope,input:manualRateSchema}).strict();
-export type SupplyPostingChartInput=z.infer<typeof supplyPostingChartSchema>;
-export type SupplyPostingAccountInput=z.infer<typeof supplyPostingAccountSchema>;
-export type SupplyPostingPeriodInput=z.infer<typeof supplyPostingPeriodSchema>;
-export type SupplyPostingRateInput=z.infer<typeof supplyPostingRateSchema>;
 export type SupplyPostingPrerequisitesView={
  companyId:string;available:boolean;configured:boolean|null;contextKey:string|null;
  canCreateChart:boolean;canCreateAccount:boolean;canCreatePeriod:boolean;canConfirmRate:boolean;

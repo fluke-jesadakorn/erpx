@@ -4,11 +4,7 @@ import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import type {prepareJournal} from '@erpx/finance-server/public/journal-planning';
-import type {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import type {SupplierPaymentRow as Row} from "@erpx/procurement-server/public/supplier-payment-contract";
-export type SupplierPaymentEvidence=Awaited<ReturnType<typeof prepareAttachmentBinding>>;
-export type SupplierPaymentJournal=Awaited<ReturnType<typeof prepareJournal>>;
 /** Bounded read port consumed by the procurement supplier-payment application.
  *  Every statement is planned by the native Finance owner and executed on the
  *  caller's already-open unit. No TypeScript SQL remains: the purchase source
