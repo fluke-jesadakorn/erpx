@@ -16,7 +16,6 @@ vi.mock('../../../modules/commercial/server/src/adapters/native-owner-read', () 
   COMMERCIAL_RD_USAGE_METER: 'usage.meter',
   COMMERCIAL_RD_USAGE_SNAPSHOT: 'usage.snapshot',
 }));
-const { drainBillingEvidenceScans } = await import('@erpx/billing-server/adapters/billing-attachments');
 const { nativeBillingEvidenceDownload, nativeBillingEvidenceUpload } = await import('@erpx/billing-server/public/native-billing-evidence-page');
 const { billingLink, applyLegacyStripeEvent } = await import('@erpx/billing-server/adapters/beta-billing');
 
@@ -28,30 +27,21 @@ const billingSrcRoot = new URL('../../../modules/billing/server/src/', import.me
 const billingTs = (p: string) => readFile(new URL(p, billingSrcRoot), 'utf8');
 const rsOwnerKinds = () => billingTs('domain/billing_owner_write.rs');
 
-function env() {
-  const query = vi.fn(async () => ({ rows: [] }));
-  return {
-    env: {
-      CONTROL_DB: { pool: { query } },
-      ERPX_DATA_DIR: '/tmp/erpx-billing-evidence-read-tail',
-      ERPX_ENVIRONMENT: 'test',
-    },
-    query,
-  };
-}
-
 describe('Billing owner-local evidence read tail', () => {
-  it('reads a scan source by typed kind with only positional values and no local SQL', async () => {
-    ownerQuery.mockReset();
-    ownerQuery.mockResolvedValueOnce({ rows: [{ id: 'job', evidence_id: 'ev-1', attempt: 1 }] } as never);
-    ownerQuery.mockResolvedValueOnce({ rows: [] } as never);
-    const { env: runtime, query } = env();
-
-    await expect(drainBillingEvidenceScans(runtime as never, 1)).rejects.toThrow('BILLING_EVIDENCE_SOURCE_MISSING');
-
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'scan_claim', [expect.any(Number), expect.any(Number), expect.any(String)]);
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'scan_source', ['ev-1']);
-    expect(query).not.toHaveBeenCalled();
+  it('has no TypeScript scan drain; the jobs sweep calls the native drain route per Holding', async () => {
+    const application = await billingTs('application/evidence.ts');
+    const adapter = await billingTs('adapters/billing-attachments.ts');
+    for (const retired of ['drainBillingEvidenceScans', 'claimScan', 'scanSource', 'markScanning', 'completeScan', 'retryScan', 'scanAttachmentBytes']) {
+      expect(application).not.toContain(retired);
+    }
+    expect(adapter).not.toContain('export const drainBillingEvidenceScans');
+    expect(adapter).not.toContain("'scan_claim'");
+    expect(adapter).toContain('nativeDrainBillingEvidenceScans');
+    expect(adapter).toContain('/billing/evidence/scans/drain');
+    const jobs = await readFile(new URL('../../../platform/runtime/server/src/adapters/runtime/jobs.ts', import.meta.url), 'utf8');
+    expect(jobs).toContain("isolate('billing_evidence_scans_failed',");
+    expect(jobs).toContain('nativeDrainBillingEvidenceScans(new Headers(),binding.slug,host)');
+    expect(jobs).not.toContain('public/billing-attachments');
   });
 
   it('has no TypeScript evidence repository chain; transfer is native-authoritative', async () => {

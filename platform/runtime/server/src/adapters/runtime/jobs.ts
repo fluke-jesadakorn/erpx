@@ -173,8 +173,21 @@ let usageProjectionNextAt = 0;
 let usageHistoryBootstrapped = false;
 export async function billingWork(env: JobEnv) {
   if(!env.CONTROL_DB)return;
+  const controlDb=env.CONTROL_DB;
   await isolate('billing_failed',undefined,async()=>{await (await import("@erpx/billing-server/public/billing-jobs")).drainBilling(env as import("@erpx/billing-server/public/billing-jobs").BillingJobEnv);});
-  await isolate('billing_evidence_scans_failed',undefined,async()=>{await (await import("@erpx/billing-server/public/billing-attachments")).drainBillingEvidenceScans(env as import("@erpx/platform-runtime-server/adapters/runtime/env").RuntimeEnv);});
+  await isolate('billing_evidence_scans_failed',undefined,async()=>{
+    const bindings=(await controlDb.prepare(holdingBindingsSql('holding_id id,slug'," WHERE status='active' ORDER BY holding_id"))
+      .all<{id:string;slug:string}>()).results
+      .filter(binding=>resourceSlots(env).some(slot=>slot.id===binding.id));
+    const hosts=new Map<string,string>();
+    for(const host of activeHoldingHosts()) hosts.set(host.holdingSlug,host.hostname);
+    const {nativeDrainBillingEvidenceScans}=await import("@erpx/billing-server/adapters/billing-attachments");
+    for(const binding of bindings){
+      const host=hosts.get(binding.slug); if(!host) continue;
+      const drained=await nativeDrainBillingEvidenceScans(new Headers(),binding.slug,host);
+      if(drained.processed>0) console.warn(JSON.stringify({event:'billing_evidence_scans_drained',holdingId:binding.id,processed:drained.processed}));
+    }
+  });
   if(Date.now()>=usageProjectionNextAt) {
     try {
       const bindings=(await env.CONTROL_DB.prepare(holdingBindingsSql('holding_id id,slug,display_name "displayName"', " WHERE status='active' ORDER BY holding_id"))

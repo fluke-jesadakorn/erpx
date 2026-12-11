@@ -176,7 +176,9 @@ describe('billing residual writers: TS owner kinds parity with the Rust allow-li
     for (const m of beta.matchAll(/first(?:<[\s\S]*?>)?\('([^']+)'/g)) called.add(m[1]!);
     // Pass-2: the TS app-finance wrapper was retired (no prod importer); the
     // kind and SQL stay Rust-owned and are pinned in the finance read-tail test.
-    const rustOnlyKinds = new Set(['app_finance_projection']);
+    // The scan kinds likewise stay Rust-owned: the native scan backend owns
+    // the drain since the TypeScript drain retired.
+    const rustOnlyKinds = new Set(['app_finance_projection', 'scan_claim', 'scan_clean_attempt', 'scan_clean_event', 'scan_clean_evidence', 'scan_error_attempt', 'scan_error_event', 'scan_error_evidence', 'scan_infected_attempt', 'scan_infected_event', 'scan_infected_evidence', 'scan_mark_scanning', 'scan_retry_attempt', 'scan_source']);
     expect([...kinds].filter((kind) => !rustOnlyKinds.has(kind)).sort(), 'registered but never TS-called').toEqual([...called].sort());
   });
 
@@ -223,8 +225,9 @@ describe('billing residual writers: TS owner kinds parity with the Rust allow-li
   // The adapter-level mirrorInvoice / recordBillingEvidenceReconciliation
   // writers had zero prod consumers (only integration tests imported them);
   // the application methods and their repository owner kinds stay, reached
-  // through drainBilling / drainBillingEvidenceScans. The two native page
-  // helpers likewise had zero consumers anywhere.
+  // through drainBilling. The TypeScript evidence scan drain is retired:
+  // the jobs sweep calls the native drain route per Holding. The two native
+  // page helpers likewise had zero consumers anywhere.
   it('retires the zero-consumer adapter mirror and reconciliation writers', async () => {
     const jobsAdapter = await src('adapters/billing-jobs.ts');
     const jobsBarrel = await src('public/billing-jobs.ts');
@@ -238,6 +241,10 @@ describe('billing residual writers: TS owner kinds parity with the Rust allow-li
     expect(applicationJobs).toContain('async function mirrorInvoice(');
     expect(jobsAdapter).toContain("'mirror_invoice_state'");
     expect(attachmentsAdapter).toContain("'reconciliation_run'");
+    expect(attachmentsAdapter).not.toContain('export const drainBillingEvidenceScans');
+    expect(attachmentsAdapter).toContain('nativeDrainBillingEvidenceScans');
+    const evidenceApplication = await src('application/evidence.ts');
+    expect(evidenceApplication).not.toContain('drainBillingEvidenceScans');
     const nativePage = await src('public/native-billing-page.ts');
     expect(nativePage).not.toContain('nativeBillingHoldingId');
     expect(nativePage).not.toContain('nativeBillingOwnedFailure');
