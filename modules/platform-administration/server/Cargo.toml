@@ -79,3 +79,7 @@ path = "tests/native_system_evidence.rs"
 [[test]]
 name = "native_release_acceptance_write"
 path = "tests/native_release_acceptance_write.rs"
+
+[[test]]
+name = "native_pms_rollout_guards"
+path = "tests/native_pms_rollout_guards.rs"

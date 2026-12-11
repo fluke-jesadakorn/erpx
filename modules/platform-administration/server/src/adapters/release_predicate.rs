@@ -141,7 +141,13 @@ pub fn accepted_release_predicate_with_artifact(
     let branch_currency = if scope == ReleaseScopeVersion::Production {
         format!(
             "AND ({})=1 AND {}",
-            active_branch_count_sql("release.company_id"),
+            active_branch_count_sql(
+                "release.company_id",
+                ActiveBranchCountOptions {
+                    qualifier: Some("branch"),
+                    count_alias: None,
+                },
+            ),
             release_currency_predicate("release.company_id")
         )
     } else {
@@ -168,36 +174,71 @@ pub fn accepted_release_predicate_with_artifact(
 }
 
 /// `releaseTableExistsSql(from, where)` from the TS generator.
-pub(crate) fn release_table_exists_sql(from: &str, predicate: &str) -> String {
+pub fn release_table_exists_sql(from: &str, predicate: &str) -> String {
+    release_table_exists_sql_with_gap(from, predicate, " ")
+}
+
+/// `releaseTableExistsSql(from, where, gap)` with the caller's exact
+/// separator (the PMS feature-release guard passes a newline gap).
+pub fn release_table_exists_sql_with_gap(from: &str, predicate: &str, gap: &str) -> String {
     format!(
         "EXISTS({})",
-        render_select_one_from_where(from, predicate, " ")
+        render_select_one_from_where(from, predicate, gap)
     )
 }
 
-fn derived_source_exists_sql(source: &str, alias: &str, predicate: &str) -> String {
+/// `releaseAcceptanceExistsSql(where)`: the single acceptance-table
+/// EXISTS guard shared by the version, latest and attachment-owner
+/// checks (attachments-finance-facts `versionGuard`).
+pub fn release_acceptance_exists_sql(predicate: &str) -> String {
+    release_table_exists_sql("company_release_acceptances", predicate)
+}
+
+/// The finance-attachment owner version guard of
+/// `attachments-finance-facts.ts`: target `company_release_acceptance`
+/// exists at `(id, company_id, version)`; binds stay with the caller
+/// as `(targetId, companyId, version)`.
+pub fn release_acceptance_version_guard_sql() -> String {
+    release_acceptance_exists_sql("id=? AND company_id=? AND version=?")
+}
+
+/// `derivedSourceExistsSql(source, alias, predicate)`.
+pub fn derived_source_exists_sql(source: &str, alias: &str, predicate: &str) -> String {
     render_select_one_from_where(&format!("({source}) {alias}"), predicate, " ")
 }
 
-fn projection_source_head_sql(columns: &str, projection: &str, alias: &str, predicate: &str) -> String {
-    render_projection_from_head(columns, projection, alias, predicate)
+/// `releaseAcceptanceRowSql(columns, predicate, suffix, table)` with
+/// the TS defaults (`suffix=""`, acceptance table).
+pub fn release_acceptance_row_sql(
+    columns: &str,
+    predicate: &str,
+    suffix: &str,
+    table: &str,
+) -> String {
+    render_row_head(columns, predicate, suffix, table)
 }
 
-fn active_branch_count_sql(company_expression: &str) -> String {
-    projection_source_head_sql(
-        "count(*)",
-        ORGANIZATION_NODES,
-        "branch",
-        &format!(
-            "branch.company_id={company_expression} AND branch.kind='branch' AND branch.status='active'"
-        ),
+/// `releaseRevisionReadSql(scope, suffix)`: the row head over the
+/// scope revision table.
+pub fn release_revision_read_sql(scope: ReleaseScopeVersion, suffix: &str) -> String {
+    release_acceptance_row_sql("revision", "company_id=?", suffix, release_revision_table(scope))
+}
+
+/// `latestReleaseRowSql(columns, idPredicate)`.
+pub fn latest_release_row_sql(columns: &str, id_predicate: &str) -> String {
+    release_acceptance_row_sql(
+        columns,
+        &format!("company_id=? {id_predicate}"),
+        " ORDER BY created_at DESC,id DESC LIMIT 1",
+        "company_release_acceptances",
     )
 }
 
-fn latest_release_id_sql(company_expression: &str, scope_expression: &str) -> String {
+/// `latestReleaseIdSql(companyExpression, scopeExpression)`.
+pub fn latest_release_id_sql(company_expression: &str, scope_expression: &str) -> String {
     format!(
         "({})",
-        render_row_head(
+        release_acceptance_row_sql(
             "latest.id",
             &format!(
                 "latest.company_id={company_expression} AND latest.scope_version={scope_expression}"
@@ -206,6 +247,75 @@ fn latest_release_id_sql(company_expression: &str, scope_expression: &str) -> St
             "company_release_acceptances latest",
         )
     )
+}
+
+/// Options of TS `activeBranchCountSql(companyExpression, options)`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ActiveBranchCountOptions<'a> {
+    pub qualifier: Option<&'a str>,
+    pub count_alias: Option<&'a str>,
+}
+
+/// `activeBranchCountSql(companyExpression, options)`: the
+/// exactly-one-active-branch count subquery. Default alias is
+/// `organization_nodes`; a qualifier renames both alias and columns.
+pub fn active_branch_count_sql(
+    company_expression: &str,
+    options: ActiveBranchCountOptions<'_>,
+) -> String {
+    let qualifier = options.qualifier.unwrap_or_default();
+    let prefix = if qualifier.is_empty() {
+        String::new()
+    } else {
+        format!("{qualifier}.")
+    };
+    let count = match options.count_alias {
+        Some(alias) => format!("count(*) {alias}"),
+        None => "count(*)".to_owned(),
+    };
+    let alias = if qualifier.is_empty() {
+        "organization_nodes"
+    } else {
+        qualifier
+    };
+    projection_source_head_sql(
+        &count,
+        ORGANIZATION_NODES,
+        alias,
+        &format!(
+            "{prefix}company_id={company_expression} AND {prefix}kind='branch' AND {prefix}status='active'"
+        ),
+    )
+}
+
+/// Options of TS `businessAcceptanceSetupSql(companyExpression, options)`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BusinessAcceptanceSetupOptions<'a> {
+    pub columns: Option<&'a str>,
+    pub accepted_version: Option<&'a str>,
+}
+
+/// `businessAcceptanceSetupSql(companyExpression, options)`: the
+/// Company setup projection read (default columns `1`, optional
+/// accepted-status/version suffix).
+pub fn business_acceptance_setup_sql(
+    company_expression: &str,
+    options: BusinessAcceptanceSetupOptions<'_>,
+) -> String {
+    let suffix = match options.accepted_version {
+        Some(version) => format!(" AND status='accepted' AND version={version}"),
+        None => String::new(),
+    };
+    projection_source_head_sql(
+        options.columns.unwrap_or("1"),
+        COMPANY_BUSINESS_ACCEPTANCE,
+        "company_business_acceptance",
+        &format!("company_id={company_expression}{suffix}"),
+    )
+}
+
+fn projection_source_head_sql(columns: &str, projection: &str, alias: &str, predicate: &str) -> String {
+    render_projection_from_head(columns, projection, alias, predicate)
 }
 
 fn thb_currency_probe_sql(source: &str, condition: &str) -> String {
@@ -217,7 +327,8 @@ fn thb_currency_probe_sql(source: &str, condition: &str) -> String {
     )
 }
 
-pub(crate) fn release_currency_predicate(company_expression: &str) -> String {
+/// `releaseCurrencyPredicate(companyExpression)`.
+pub fn release_currency_predicate(company_expression: &str) -> String {
     format!(
         "(SELECT NOT EXISTS({})\n    AND NOT EXISTS({})\n    AND NOT EXISTS({})\n    AND NOT EXISTS({})\n    AND NOT EXISTS({})\n    FROM (SELECT {company_expression}::text AS id) scope_company)",
         thb_currency_probe_sql(FINANCE_CHARTS, "c.base_currency<>'THB'"),
@@ -362,5 +473,113 @@ mod tests {
         assert!(rendered.contains("release.software_version='o''brien'"));
         assert_eq!(release_revision_table(ReleaseScopeVersion::Legal), "company_legal_release_revisions");
         assert_eq!(release_revision_table(ReleaseScopeVersion::Production), "company_release_revisions");
+    }
+
+    #[test]
+    fn generators_are_byte_identical_to_typescript() {
+        // Oracle hashes/lengths from the retained TS generators rendered
+        // 2026-12-11 over the frozen read-head contract.
+        let guard = release_acceptance_version_guard_sql();
+        assert_eq!(guard.len(), 91);
+        assert_eq!(
+            sha(&guard),
+            "fde374f27683a8bad1f37e77e79da57ef3a05b31f52ce4f0f443b15531bff1d6"
+        );
+        assert_eq!(release_acceptance_exists_sql("id=? AND company_id=? AND version=?"), guard);
+
+        let revision = release_revision_read_sql(ReleaseScopeVersion::Production, "");
+        assert_eq!(revision, "SELECT revision FROM company_release_revisions WHERE company_id=?");
+        assert_eq!(
+            sha(&revision),
+            "9f5d714fa5d12f33e63c1944be307c245d7f63f365c6592607d638006308d535"
+        );
+        assert_eq!(
+            release_revision_read_sql(ReleaseScopeVersion::Legal, " /*probe*/"),
+            "SELECT revision FROM company_legal_release_revisions WHERE company_id=? /*probe*/"
+        );
+
+        let active_default = active_branch_count_sql("?", ActiveBranchCountOptions::default());
+        assert_eq!(active_default.len(), 230);
+        assert_eq!(
+            sha(&active_default),
+            "e46c250bef3d514a9259d1ac230a6226f214e030c16d183c91a850cb402db25e"
+        );
+        let active_qualified = active_branch_count_sql(
+            "release.company_id",
+            ActiveBranchCountOptions { qualifier: Some("branch"), count_alias: None },
+        );
+        assert_eq!(active_qualified.len(), 256);
+        assert_eq!(
+            sha(&active_qualified),
+            "941818271f235a274393911220fdd458f7b4dd8f4d02c5ce4403a17060543ade"
+        );
+        let active_alias = active_branch_count_sql(
+            "?",
+            ActiveBranchCountOptions { qualifier: None, count_alias: Some("n") },
+        );
+        assert_eq!(active_alias.len(), 232);
+        assert_eq!(
+            sha(&active_alias),
+            "0a97af7a0a6229dfb63a7db3ecc6fa95b836690f3986ed1d7238a12d70614e37"
+        );
+
+        let biz = business_acceptance_setup_sql("?", BusinessAcceptanceSetupOptions::default());
+        assert_eq!(biz.len(), 134);
+        assert_eq!(
+            sha(&biz),
+            "cc4a2624216749b270aed4a501aa5a1ea42ab5c9775cfa02d9fc212c646a1689"
+        );
+        let biz_accepted = business_acceptance_setup_sql(
+            "?",
+            BusinessAcceptanceSetupOptions { columns: None, accepted_version: Some("?") },
+        );
+        assert_eq!(biz_accepted.len(), 170);
+        assert_eq!(
+            sha(&biz_accepted),
+            "ea7245f3cd1a9d182bdbbf54b407b6827dc4d660b1b2889ff0768f7110c92ce0"
+        );
+        let biz_cols = business_acceptance_setup_sql(
+            "c.id",
+            BusinessAcceptanceSetupOptions {
+                columns: Some("status,version"),
+                accepted_version: Some("3"),
+            },
+        );
+        assert_eq!(biz_cols.len(), 186);
+        assert_eq!(
+            sha(&biz_cols),
+            "22957e516700a0782275a1643a6b8b6918c23f80a397573ba2bdeefb53c942c7"
+        );
+
+        let latest = latest_release_id_sql("?", "?");
+        assert_eq!(latest.len(), 166);
+        assert_eq!(
+            sha(&latest),
+            "099f18d97a6dd957438d0b19f9eb58bb8b092de9d7cafe500023c251dcfdeaee"
+        );
+        let latest_row = latest_release_row_sql("id,name", "id=?");
+        assert_eq!(latest_row.len(), 112);
+        assert_eq!(
+            sha(&latest_row),
+            "27e7beb4a8cf349ae2415644bb07b297b2b0ac23c5f810ba1a1dfbd59227a5f2"
+        );
+        let derived = derived_source_exists_sql("VALUES (1)", "AS required(id,permission)", "x=1");
+        assert_eq!(derived.len(), 63);
+        assert_eq!(
+            sha(&derived),
+            "52802043fa82e20cc2c4248fd88aa7c6f5b990215bd997d20a04c14f59e47f41"
+        );
+
+        // Table-exists default gap is a single space; the newline gap
+        // used by the PMS guard renders verbatim.
+        assert_eq!(
+            release_table_exists_sql("t", "x=?"),
+            "EXISTS(SELECT 1 FROM t WHERE x=?)"
+        );
+        assert_eq!(
+            release_table_exists_sql_with_gap("t", "x=?", "\n  "),
+            "EXISTS(SELECT 1 FROM t\n  WHERE x=?)"
+        );
+        assert!(release_currency_predicate("release.company_id").contains("scope_company"));
     }
 }

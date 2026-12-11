@@ -12,6 +12,7 @@ pub mod platform_executive_postgres;
 pub mod platform_http;
 pub mod platform_operations_projection_http;
 pub mod platform_postgres;
+pub mod pms_rollout_guards;
 pub mod production_release;
 pub mod release_command_http;
 pub mod release_command_postgres;

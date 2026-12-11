@@ -317,6 +317,69 @@ fn child_directory(input: &Path) -> Option<PathBuf> {
     (directory == resolved).then_some(directory)
 }
 
+/// `isEngineeringVerificationOrigin(url, context)` from the TS
+/// domain: a context is present, the URL is plain `http:` on the
+/// explicit simulation port `3104`, and the host is loopback
+/// (`127.0.0.1` or `localhost`) or a `dev-*.localhost` browser host.
+/// Absolute-URL parsing follows JS `URL` normalisation for the
+/// parts this check reads (scheme and host lower-cased, explicit
+/// port verbatim); anything malformed refuses.
+pub fn is_engineering_verification_origin(url: &str, has_context: bool) -> bool {
+    if !has_context {
+        return false;
+    }
+    let Some(rest) = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("HTTP://"))
+    else {
+        return false;
+    };
+    if rest.is_empty()
+        || rest.bytes().any(|b| b <= b' ' || b == 0x7f)
+    {
+        return false;
+    }
+    let authority = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.is_empty() {
+        return false;
+    }
+    // Strip any userinfo; the host:port tail is what URL exposes.
+    let host_port = authority.rsplit('@').next().unwrap_or_default();
+    let (host, port) = match host_port.rsplit_once(':') {
+        Some((host, port)) if !host.starts_with('[') => (host, Some(port)),
+        _ if host_port.starts_with('[') => {
+            // IPv6 literal: hostname never matches the allowed set,
+            // but keep the port rule intact for completeness.
+            match host_port.rsplit_once("]:") {
+                Some((host, port)) => (host, Some(port)),
+                None => (host_port, None),
+            }
+        }
+        _ => (host_port, None),
+    };
+    if port != Some("3104") || host.is_empty() {
+        return false;
+    }
+    let host = host.to_ascii_lowercase();
+    if host == "127.0.0.1" || host == "localhost" {
+        return true;
+    }
+    // /^dev-[a-z0-9-]+\.localhost$/
+    let Some(middle) = host
+        .strip_prefix("dev-")
+        .and_then(|rest| rest.strip_suffix(".localhost"))
+    else {
+        return false;
+    };
+    !middle.is_empty()
+        && middle
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 fn hexadecimal(value: &str, length: usize) -> bool {
     value.len() == length
         && value
@@ -947,5 +1010,36 @@ mod tests {
         let fixture = write_child_fixture("isolated-engineering-service-only", None, false);
         let entry_text = fixture.entry.to_string_lossy().into_owned();
         assert!(child_context(&child_env(&fixture), Some(&entry_text)).is_none());
+    }
+
+    #[test]
+    fn origin_check_matches_typescript_domain() {
+        // Accepted: http, explicit 3104, loopback or dev-*.localhost.
+        for url in [
+            "http://127.0.0.1:3104/",
+            "http://localhost:3104/path?q=1",
+            "http://dev-browser-01.localhost:3104/",
+            "HTTP://LOCALHOST:3104/",
+        ] {
+            assert!(is_engineering_verification_origin(url, true), "{url}");
+        }
+        // Refused: no context, https, wrong/missing port, other hosts,
+        // malformed dev hosts and non-URLs.
+        for url in [
+            "http://127.0.0.1:3104/",
+            "https://127.0.0.1:3104/",
+            "http://127.0.0.1:3100/",
+            "http://127.0.0.1/",
+            "http://example.com:3104/",
+            "http://dev-.localhost:3104/",
+            "http://dev-a_b.localhost:3104/",
+            "http://localhost.evil.com:3104/",
+            "http://[::1]:3104/",
+            "not a url",
+            "http://:3104/",
+        ] {
+            let has_context = url != "http://127.0.0.1:3104/";
+            assert!(!is_engineering_verification_origin(url, has_context), "{url}");
+        }
     }
 }

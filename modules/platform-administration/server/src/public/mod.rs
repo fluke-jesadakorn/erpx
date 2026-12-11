@@ -10,6 +10,7 @@ pub mod release_predicate;
 pub mod platform_executive;
 pub mod platform_operations;
 pub mod platform_operations_projection;
+pub mod pms_rollout_guards;
 pub mod production_release;
 pub mod release_command;
 pub mod scheduled_engineering_sources;
