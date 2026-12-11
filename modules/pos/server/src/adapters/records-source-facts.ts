@@ -1,17 +1,8 @@
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
-import type { SourceRow, AuthorizedSourceRecord } from '@erpx/records-server/public/source-record-contract';
-import { posPackageEnforcementMode, readPurchasedAccess } from '@erpx/commercial-server/public/purchase-command-boundary';
+import { posPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
 import { purchasedCapabilityPredicate, packageClockSql } from '@erpx/commercial-server/public/purchased-capability-sql';
-import {nativePosRecordSourceSaleGuard, nativePosRecordSourceSaleLock, nativePosRecordSourceSaleReadStatement} from './native-pos-core-statement';
-type Kind = 'pos_sale';
-export function ownedRecordSource(database: SqlDatabase) {
-    return { async read(a: WorkContext, kind: Kind, id: string) { if(!(await readPurchasedAccess(database,await posPackageEnforcementMode(),{companyId:a.companyId,capability:'pos.sales'})).history)return null; void kind; return nativePosRecordSourceSaleReadStatement<SourceRow>(database, a.companyId, { id, company: a.companyId, branch: a.branchId, branch2: a.branchId, department: a.departmentId, department2: a.departmentId, assignmentId: a.assignmentId, userId: a.userId, role: a.role }); }, async guards(a: WorkContext, key: string, source: AuthorizedSourceRecord & {
-            kind: Kind;
-        }, step: string) { return [await nativePosRecordSourceSaleLock(database, a.companyId, source.id), nativePosRecordSourceSaleGuard(database, a.companyId, key, step, { id: source.id, company: a.companyId, version: source.version, branch: a.branchId, branch2: a.branchId, department: a.departmentId, department2: a.departmentId, assignmentId: a.assignmentId, userId: a.userId, role: a.role })]; } };
-}
 
 /** Minimal source identifiers, with the same current authority as the record reader. */
 export async function readableRecordSourceIds(a: WorkContext) {
