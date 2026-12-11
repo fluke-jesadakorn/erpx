@@ -7,8 +7,7 @@ import {
 } from "@erpx/legal-server/public/legal/portal";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {legalPortalDownloadRequest} from '@erpx/legal-server/public/portal-download-request';
-import {nativeLegalPortalDetail,nativeLegalPortalList} from '../native-portal';
+import {nativeLegalPortalDetail,nativeLegalPortalDownload,nativeLegalPortalList} from '../native-portal';
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(req: Request, ctx: Context) {
@@ -16,7 +15,7 @@ export async function GET(req: Request, ctx: Context) {
     const p = await ctx.params,
       path = p.path ?? [];
     if (path.length === 2 && path[1] === "download")
-      return await legalPortalDownloadRequest(p.holdingSlug,path[0]);
+      return await nativeLegalPortalDownload(req,p.holdingSlug,path[0]);
     if(path.length===1)return Response.json(canonicalDestinationLinks({data:await nativeLegalPortalDetail(req,p.holdingSlug,path[0])}),{headers:{'Cache-Control':'private, no-store'}});
     if(!path.length)return Response.json(canonicalDestinationLinks({data:await nativeLegalPortalList(req,p.holdingSlug)}),{headers:{'Cache-Control':'private, no-store'}});
     await portalContext(p.holdingSlug);

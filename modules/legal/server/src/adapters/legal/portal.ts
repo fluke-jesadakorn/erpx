@@ -1,4 +1,3 @@
-import {withLegalPortalOriginalRead} from '@erpx/legal-server/adapters/portal-original-read';
 import {withLegalPortalSnapshotRead} from '@erpx/legal-server/adapters/portal-snapshot-read';
 import {legalPortalPurchasePredicate,withLegalPortalPurchasedCommand,legalPortalPurchaseControls} from '@erpx/legal-server/adapters/portal-purchases';
 import {legalPackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
@@ -80,9 +79,6 @@ export async function portalSnapshot(db:SqlDatabase,a:PortalActor,selectedId?:st
  const detail=await portal.portalDetail(selectedId),purchase=await legalPortalPurchaseControls(database,a,selectedId);
  return {initial,initialDetail:{...detail,signingEnabled:false as const,...(purchase?{purchase}:{})}};
 },assertCurrent);}
-/** Retained for the TS download route consumer (portal-download-request);
- * portal-original-read stays for its denied-audit retention. */
-export async function portalDownload(db:SqlDatabase,files:FileStore,a:PortalActor,id:string,assertCurrent?:()=>Promise<void>){return withLegalPortalOriginalRead(db,a,id,async database=>{const content=await application(database,a,files).portalDownload(id);return new Response(new Uint8Array(content.bytes),{headers:{"Content-Type":content.mediaType,"Content-Disposition":`attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(content.filename)}`,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});},assertCurrent);}
 export function portalCommand(db:PostgresDatabase,a:PortalActor,raw:unknown,key:string,assertCurrent?:()=>Promise<void>){const shareId=raw&&typeof raw==="object"&&"shareId" in raw&&typeof raw.shareId==="string"?raw.shareId:null;return application(db,a,undefined,shareId?{shareId,key,assertCurrent}:undefined).portalCommand(raw,key);}
 export function portalUpload(db:PostgresDatabase,files:FileStore,a:PortalActor,shareId:string,name:string,mediaType:string,bytes:Uint8Array,key:string,assertCurrent?:()=>Promise<void>){return application(db,a,files,{shareId,key,assertCurrent}).portalUpload(shareId,name,mediaType,bytes,key);}
 /** No storage or business write is repeated. Its private File/receipt witness

@@ -7,7 +7,8 @@ import {nativeRequest} from "@erpx/platform-runtime-server/public/native-http";
 // and the preference transaction; this bridge emits no SQL and has no
 // TypeScript fallback: missing/invalid config, an unmatched Holding, a
 // transport failure or a drifted reply all fail closed. The native detail
-// view records the portal.view audit owner-side; download, upload and
+// view records the portal.view audit owner-side; the native download
+// returns raw bytes (see nativeLegalPortalDownload below). Upload and
 // command consumers remain TypeScript-retained in the route.
 type Holding={origin:string;holdingSlug:string;holdingId:string};
 type Settings={privateBaseUrl:string;timeoutMs:number;holdings:Holding[]};
@@ -35,6 +36,7 @@ function settings():Settings{
  }
  return{privateBaseUrl:base.origin,timeoutMs:timeoutMs as number,holdings:value.holdings as Holding[]};
 }
+async function fail(response:Response){const value=await response.json().catch(()=>null) as {error?:{code?:unknown;message?:unknown}}|null;const code=typeof value?.error?.code==='string'&&value.error.code?value.error.code:'NATIVE_LEGAL_PORTAL_FAILED';const message=typeof value?.error?.message==='string'&&value.error.message?value.error.message:'The native Legal portal service is unavailable.';throw new ApiError(response.status,code,message);}
 async function call(request:Request,holdingSlug:string,suffix:string,method:'GET'|'POST',body?:string,key?:string):Promise<unknown>{
  const config=settings();
  const host=request.headers.get('host');
@@ -48,16 +50,43 @@ async function call(request:Request,holdingSlug:string,suffix:string,method:'GET
  let response:Response;
  try{response=await nativeRequest(new URL(`/api/legal-portal/${encodeURIComponent(holdingSlug)}${suffix}`,config.privateBaseUrl),{method,headers:out,body},config.timeoutMs);}
  catch{throw unavailable();}
- if(!response.ok){
-  const value=await response.json().catch(()=>null) as {error?:{code?:unknown;message?:unknown}}|null;
-  const code=typeof value?.error?.code==='string'&&value.error.code?value.error.code:'NATIVE_LEGAL_PORTAL_FAILED';
-  const message=typeof value?.error?.message==='string'&&value.error.message?value.error.message:'The native Legal portal service is unavailable.';
-  throw new ApiError(response.status,code,message);
- }
+ if(!response.ok)await fail(response);
  let value:unknown;
  try{value=await response.json();}catch{throw invalidReply();}
  if(!value||typeof value!=='object'||Array.isArray(value)||!('data' in value))throw invalidReply();
  return (value as {data:unknown}).data;
+}
+// Raw-byte sibling of call(): the native download returns the original file
+// bytes (not a JSON {data} envelope) with Content-Type/Content-Disposition
+// headers the native owner sets. Same fail-closed config, Holding target
+// and host/origin/cookie forwarding; error replies map through fail() so a
+// native denial keeps its status/code (the native handler records the
+// denied audit owner-side before replying).
+async function callRaw(request:Request,holdingSlug:string,suffix:string):Promise<Response>{
+ const config=settings();
+ const host=request.headers.get('host');
+ const target=config.holdings.find(h=>new URL(h.origin).host===host&&h.holdingSlug===holdingSlug);
+ if(!target)throw new ApiError(404,'NOT_FOUND','Not found.');
+ const out:Record<string,string>={host:new URL(target.origin).host,accept:'*/*','cache-control':'no-cache'};
+ const origin=request.headers.get('origin');if(origin)out.origin=origin;
+ const cookie=request.headers.get('cookie');if(cookie)out.cookie=cookie;
+ let response:Response;
+ try{response=await nativeRequest(new URL(`/api/legal-portal/${encodeURIComponent(holdingSlug)}${suffix}`,config.privateBaseUrl),{method:'GET',headers:out},config.timeoutMs);}
+ catch{throw unavailable();}
+ if(!response.ok)await fail(response);
+ return response;
+}
+const DOWNLOAD_HEADERS=['content-type','content-disposition','cache-control','x-content-type-options'];
+/** Native Legal portal download: raw original bytes with the native
+ * attachment headers preserved; never a TypeScript substitute. */
+export async function nativeLegalPortalDownload(request:Request,holdingSlug:string,shareId:string){
+ const response=await callRaw(request,holdingSlug,`/${encodeURIComponent(shareId)}/download`);
+ const headers:Record<string,string>={};
+ for(const name of DOWNLOAD_HEADERS){const value=response.headers.get(name);if(value)headers[name]=value;}
+ if(!headers['content-type']||!headers['content-disposition'])throw invalidReply();
+ let body:ArrayBuffer;
+ try{body=await response.arrayBuffer();}catch{throw invalidReply();}
+ return new Response(body,{status:200,headers});
 }
 const SHARE_KEYS=['checksum','document_id','expires_at','id','name','user_id','version'];
 function shares(value:unknown):value is Record<string,unknown>[]{

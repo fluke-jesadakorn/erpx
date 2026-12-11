@@ -48,18 +48,20 @@ describe('legal read-tail r49 share/document and clean-document guard head reuse
   it('keeps no definition, no prod caller (native reads own both families), and no inline literals', async () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r49-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r41-sources.ts'))).toBe(false);
-    const [original, snapshot, queued, nativeReads, plan] = await Promise.all([
-      src('portal-original-read.ts'), src('portal-purchases.ts'),
+    const [snapshot, queued, nativeReads, plan] = await Promise.all([
+      src('portal-purchases.ts'),
       src('queued-purchases.ts'), src('native-legal-read.ts'), src('native_read_plan.rs'),
     ]);
-    for (const text of [original, snapshot]) {
+    // Deletion pin: the TS portal-original-read chain is retired; the native
+    // download owner (native_r3_legal_portal) owns original-image reads.
+    expect(existsSync(resolve(srcRoot, 'adapters/portal-original-read.ts'))).toBe(false);
+    for (const text of [snapshot]) {
       expect(text).not.toContain(`SELECT i.company_id,d.attachment_link_id,`);
       expect(text).not.toContain('SELECT COALESCE(jsonb_agg(jsonb_build_object(');
       expect(text).not.toContain(shareDocumentSpine);
       expect(text, 'portal').not.toContain('legalShareDocumentImageHead');
       expect(text, 'portal').not.toContain('legalShareDocumentReadHead');
     }
-    expect(original).toContain('legal_rd_portal_original_image_open'); expect(original).not.toContain('LEGAL_RD_PORTAL_ORIGINAL_IMAGE');
     expect(snapshot).toContain('legal_rd_portal_snapshot_image_open'); expect(snapshot).not.toContain('LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN');
     expect(queued).not.toContain('SELECT 1 FROM legal_documents d WHERE d.id=?');
     expect(queued, 'queued').not.toContain('legalCleanDocumentGuardHead');

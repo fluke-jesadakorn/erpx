@@ -10,7 +10,7 @@ vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({holdingBindingBySlu
 vi.mock("@erpx/identity-access-server/public/native-quick-access",()=>({readNativeQuickAccessPreferenceForRequest:owner.preferences}));
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn(),prefetch:vi.fn()}),usePathname:()=>'/legal-portal/tenant',useSearchParams:()=>new URLSearchParams(),redirect:(href:string)=>{throw Error(`REDIRECT:${href}`);}}));
 import Page from '@erpx/product-legal-portal-ui/routes/legal-portal/[holdingSlug]/page';
-import {nativeLegalPortalDetail} from '../../../products/legal-portal/ui/src/routes/api/legal-portal/[holdingSlug]/native-portal';
+import {nativeLegalPortalDetail,nativeLegalPortalDownload} from '../../../products/legal-portal/ui/src/routes/api/legal-portal/[holdingSlug]/native-portal';
 import {LegalPortal} from '@erpx/legal-ui/components/legal-portal';
 const privateMarker='PRIVATE_LEGAL_PORTAL_UNUSED_SOURCE';
 const share={id:'share-1',name:'Reviewed shared agreement',version:7,expires_at:1890000000000,document_id:privateMarker,user_id:privateMarker,checksum:privateMarker,privateSnapshot:privateMarker};
@@ -51,4 +51,27 @@ it('native portal detail maps native errors and fails closed on drift, unknown H
  await expect(nativeLegalPortalDetail(nativeDetailRequest(),'unknown','share-1')).rejects.toMatchObject({status:404,code:'NOT_FOUND'});
  vi.stubEnv('ERPX_NATIVE_LEGAL_PORTAL_CONFIG','');
  await expect(nativeLegalPortalDetail(nativeDetailRequest(),'tenant','share-1')).rejects.toMatchObject({status:503,code:'NATIVE_LEGAL_PORTAL_CONFIGURATION_INVALID'});
+});
+it('native portal download forwards the session headers and returns raw bytes with the native attachment headers',async()=>{
+ vi.stubEnv('ERPX_NATIVE_LEGAL_PORTAL_CONFIG',nativePortalConfig);
+ owner.request.mockResolvedValue(new Response(new Uint8Array([37,80,68,70,45,49]),{status:200,headers:{'content-type':'application/pdf','content-disposition':"attachment; filename*=UTF-8''fictional-original.pdf",'cache-control':'private, no-store','x-content-type-options':'nosniff'}}));
+ const response=await nativeLegalPortalDownload(nativeDetailRequest(),'tenant','share-1');
+ expect(response.status).toBe(200);expect(response.headers.get('content-type')).toBe('application/pdf');
+ expect(response.headers.get('content-disposition')).toContain('attachment;');expect(response.headers.get('cache-control')).toBe('private, no-store');expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+ expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([37,80,68,70,45,49]);
+ const [url,init]=owner.request.mock.calls[0] as [URL,{method:string;headers:Record<string,string>}];
+ expect(String(url)).toBe('http://127.0.0.1:3199/api/legal-portal/tenant/share-1/download');expect(init.method).toBe('GET');
+ expect(init.headers).toMatchObject({host:'tenant.example.test',origin:'https://tenant.example.test',cookie:'session=value'});
+});
+it('native portal download maps native denials and fails closed on drift, unknown Holding, bad config and transport failure',async()=>{
+ vi.stubEnv('ERPX_NATIVE_LEGAL_PORTAL_CONFIG',nativePortalConfig);
+ owner.request.mockResolvedValue(new Response(JSON.stringify({error:{code:'LEGAL_SHARE_UNAVAILABLE',message:'This share expired or is unavailable.'}}),{status:404}));
+ await expect(nativeLegalPortalDownload(nativeDetailRequest(),'tenant','share-1')).rejects.toMatchObject({status:404,code:'LEGAL_SHARE_UNAVAILABLE',message:'This share expired or is unavailable.'});
+ owner.request.mockResolvedValue(new Response(new Uint8Array([1]),{status:200,headers:{'content-type':'application/pdf'}}));
+ await expect(nativeLegalPortalDownload(nativeDetailRequest(),'tenant','share-1')).rejects.toMatchObject({status:503,code:'NATIVE_LEGAL_PORTAL_RESPONSE_INVALID'});
+ await expect(nativeLegalPortalDownload(nativeDetailRequest(),'unknown','share-1')).rejects.toMatchObject({status:404,code:'NOT_FOUND'});
+ owner.request.mockRejectedValue(new Error('transport down'));
+ await expect(nativeLegalPortalDownload(nativeDetailRequest(),'tenant','share-1')).rejects.toMatchObject({status:503,code:'NATIVE_LEGAL_PORTAL_UNAVAILABLE'});
+ vi.stubEnv('ERPX_NATIVE_LEGAL_PORTAL_CONFIG','');
+ await expect(nativeLegalPortalDownload(nativeDetailRequest(),'tenant','share-1')).rejects.toMatchObject({status:503,code:'NATIVE_LEGAL_PORTAL_CONFIGURATION_INVALID'});
 });

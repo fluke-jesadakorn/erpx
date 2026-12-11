@@ -265,7 +265,7 @@ it("requires completion evidence for an obligation", async () => {
   ).rejects.toMatchObject({ code: "LEGAL_INVALID" });
 });
 it("limits external readers to shared versions and hides internal comments", async () => {
-  const { portalDetail, portalSnapshot } =
+  const { portalSnapshot } =
     await import("@erpx/legal-server/adapters/legal/portal");
   const portalList = async (...args: Parameters<typeof portalSnapshot>) =>
     (await portalSnapshot(...args)).initial;
@@ -296,7 +296,7 @@ it("limits external readers to shared versions and hides internal comments", asy
   expect(legalPortalQuickAccess("h001", list)).toMatchObject([
     { id: `share:${String(list[0].id)}`, tone: "brand" },
   ]);
-  const shared = await portalDetail(db, actor, String(list[0].id));
+  const shared = (await portalSnapshot(db, actor, String(list[0].id))).initialDetail!;
   expect(shared.doc?.body).toBe("Shared text");
   expect(shared.comments).toHaveLength(0);
   expect(
@@ -311,7 +311,7 @@ it("limits external readers to shared versions and hides internal comments", asy
   await cmd(r.id, "share.revoke", { shareId: list[0].id });
   expect(legalPortalQuickAccess("h001", await portalList(db, actor))).toEqual([]);
   await expect(
-    portalDetail(db, actor, String(list[0].id)),
+    portalSnapshot(db, actor, String(list[0].id)),
   ).rejects.toMatchObject({ code: "LEGAL_SHARE_UNAVAILABLE" });
 });
 it("validates and imports records atomically and replays an import", async () => {
@@ -499,7 +499,7 @@ it("accepts only human-reviewed AI content and keeps approval separate with repl
   );
 });
 it("shares staff discussion only with the explicitly selected document version", async () => {
-  const { portalDetail, portalSnapshot } =
+  const { portalSnapshot } =
     await import("@erpx/legal-server/adapters/legal/portal");
   const portalList = async (...args: Parameters<typeof portalSnapshot>) =>
     (await portalSnapshot(...args)).initial;
@@ -533,7 +533,7 @@ it("shares staff discussion only with the explicitly selected document version",
     sessionId: "test",
   };
   const shares = await portalList(db, actor);
-  const d = await portalDetail(db, actor, String(shares[0].id));
+  const d = (await portalSnapshot(db, actor, String(shares[0].id))).initialDetail!;
   expect(d.comments.map((c) => c.body)).toEqual(["Visible discussion"]);
 });
 it("prevents the latest editor approving their own content on someone else's record", async () => {
@@ -1085,7 +1085,7 @@ it("preserves original file bytes under a hold and blocks overwrite and generic 
 });
 
 it("accepts external counsel billing once without exposing another submitter's entries", async () => {
-  const { portalDetail, portalSnapshot } = await import("@erpx/legal-server/adapters/legal/portal");
+  const { portalSnapshot } = await import("@erpx/legal-server/adapters/legal/portal");
   const portalList = async (...args: Parameters<typeof portalSnapshot>) =>
     (await portalSnapshot(...args)).initial;
   const { portalCommand } = await import("@erpx/legal-server/adapters/legal/portal");
@@ -1099,13 +1099,13 @@ it("accepts external counsel billing once without exposing another submitter's e
   const k=key();
   await portalCommand(db,actor,body,k);
   await portalCommand(db,actor,body,k);
-  const visible=await portalDetail(db,actor,shareId);
+  const visible=(await portalSnapshot(db,actor,shareId)).initialDetail!;
   expect(visible.billing).toHaveLength(1);
   expect(visible.billing[0].state).toBe("submitted");
   await expect(portalCommand(db,actor,{...body,amount:9999},k)).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
   await cmd(r.id,"share",{documentId,email:"other-billing@example.test",expiresAt:Date.now()+86400000});
   const other={...actor,userId:"billing-other",email:"other-billing@example.test"};
-  expect((await portalDetail(db,other,String((await portalList(db,other))[0].id))).billing).toHaveLength(0);
+  expect((await portalSnapshot(db,other,String((await portalList(db,other))[0].id))).initialDetail!.billing).toHaveLength(0);
 });
 
 it("rechecks AI policy after generation and refuses unsupported citations without executing document instructions", async () => {
@@ -1140,8 +1140,8 @@ it('enforces actual Legal kind and documents in complete owner units while retai
  }finally{vi.unstubAllEnvs();}
 });
 it('keeps Portal reads and retained comments on actual current share, purchased history and final source without granting a Company role',async()=>{
- try{const {portalDetail,portalSnapshot}=await import('@erpx/legal-server/adapters/legal/portal'),{portalCommand}=await import('@erpx/legal-server/adapters/legal/portal'),portalList=async(...args:Parameters<typeof portalSnapshot>)=>(await portalSnapshot(...args)).initial,created=await create();await cmd(created.id,'document',{name:'Actual portal document',body:'Only this shared revision is visible.'});const d=await detail(db,f.manager,created.id);await cmd(created.id,'share',{documentId:d.documents[0].id,email:'outside-owner@example.test',expiresAt:Date.now()+86400000});const actor={userId:'outside-owner',email:'outside-owner@example.test',sessionId:'existing-native-portal-contract'},shareId=String((await portalList(db,actor))[0].id);vi.stubEnv('ERPX_LEGAL_PACKAGE_ENFORCEMENT','enforced');expect(await portalList(db,actor)).toEqual([]);await expect(portalDetail(db,actor,shareId)).rejects.toMatchObject({code:'LEGAL_SHARE_UNAVAILABLE'});await legalPurchaseGrant();await portalCommand(db,actor,{action:'accept',shareId},key());await legalPurchaseGrant('draining');const commandKey=key(),body={action:'comment',shareId,body:'Retained source recipient response'};await portalCommand(db,actor,body,commandKey);await portalCommand(db,actor,body,commandKey);expect((await portalDetail(db,actor,shareId)).comments).toHaveLength(1);
- const lateKey=key(),name='legal_portal_'+key().replaceAll('-','');await db.prepare(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE legal_shares SET revoked_at=1 WHERE id='${shareId}'; RETURN NEW; END $$`).run();await db.prepare(`CREATE CONSTRAINT TRIGGER ${name} AFTER INSERT ON legal_comments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.item_id='${created.id}' AND NEW.visibility='external') EXECUTE FUNCTION ${name}()`).run();try{await expect(portalCommand(db,actor,{action:'comment',shareId,body:'Revoke source late, roll back all effects'},lateKey)).rejects.toMatchObject({code:'LEGAL_SHARE_CHANGED'});}finally{await db.prepare(`DROP TRIGGER ${name} ON legal_comments`).run();await db.prepare(`DROP FUNCTION ${name}()`).run();}expect((await portalDetail(db,actor,shareId)).comments).toHaveLength(1);expect(await db.prepare('SELECT 1 FROM legal_portal_receipts WHERE id=?').bind(lateKey).first()).toBeNull();await cmd(created.id,'share.revoke',{shareId});expect(await portalList(db,actor)).toEqual([]);await expect(portalCommand(db,actor,body,commandKey)).rejects.toMatchObject({code:'LEGAL_SHARE_UNAVAILABLE'});expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['legal']);
+ try{const {portalSnapshot}=await import('@erpx/legal-server/adapters/legal/portal'),{portalCommand}=await import('@erpx/legal-server/adapters/legal/portal'),portalList=async(...args:Parameters<typeof portalSnapshot>)=>(await portalSnapshot(...args)).initial,created=await create();await cmd(created.id,'document',{name:'Actual portal document',body:'Only this shared revision is visible.'});const d=await detail(db,f.manager,created.id);await cmd(created.id,'share',{documentId:d.documents[0].id,email:'outside-owner@example.test',expiresAt:Date.now()+86400000});const actor={userId:'outside-owner',email:'outside-owner@example.test',sessionId:'existing-native-portal-contract'},shareId=String((await portalList(db,actor))[0].id);vi.stubEnv('ERPX_LEGAL_PACKAGE_ENFORCEMENT','enforced');expect(await portalList(db,actor)).toEqual([]);await expect(portalSnapshot(db,actor,shareId)).rejects.toMatchObject({code:'LEGAL_SHARE_UNAVAILABLE'});await legalPurchaseGrant();await portalCommand(db,actor,{action:'accept',shareId},key());await legalPurchaseGrant('draining');const commandKey=key(),body={action:'comment',shareId,body:'Retained source recipient response'};await portalCommand(db,actor,body,commandKey);await portalCommand(db,actor,body,commandKey);expect((await portalSnapshot(db,actor,shareId)).initialDetail!.comments).toHaveLength(1);
+ const lateKey=key(),name='legal_portal_'+key().replaceAll('-','');await db.prepare(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE legal_shares SET revoked_at=1 WHERE id='${shareId}'; RETURN NEW; END $$`).run();await db.prepare(`CREATE CONSTRAINT TRIGGER ${name} AFTER INSERT ON legal_comments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.item_id='${created.id}' AND NEW.visibility='external') EXECUTE FUNCTION ${name}()`).run();try{await expect(portalCommand(db,actor,{action:'comment',shareId,body:'Revoke source late, roll back all effects'},lateKey)).rejects.toMatchObject({code:'LEGAL_SHARE_CHANGED'});}finally{await db.prepare(`DROP TRIGGER ${name} ON legal_comments`).run();await db.prepare(`DROP FUNCTION ${name}()`).run();}expect((await portalSnapshot(db,actor,shareId)).initialDetail!.comments).toHaveLength(1);expect(await db.prepare('SELECT 1 FROM legal_portal_receipts WHERE id=?').bind(lateKey).first()).toBeNull();await cmd(created.id,'share.revoke',{shareId});expect(await portalList(db,actor)).toEqual([]);await expect(portalCommand(db,actor,body,commandKey)).rejects.toMatchObject({code:'LEGAL_SHARE_UNAVAILABLE'});expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['legal']);
  }finally{vi.unstubAllEnvs();}
 });
 
@@ -1203,7 +1203,7 @@ it('opens an actual Legal invitation through central invited signup, sandbox ver
   const {nativeAccountHttp}=await import("@erpx/identity-access-server/public/native-account-http"),verified=await nativeAccountHttp(request(account,verifyUrl.pathname+verifyUrl.search,cookies(unverified)));expect([302,303]).toContain(verified.status);const deviceCookie=cookies(unverified).split('; ').find(value=>value.startsWith('__Host-erpx-device='))??'',centralCookie=[deviceCookie,cookies(verified)].filter(Boolean).join('; '),centralResponse=await nativeAccountHttp(request(account,'/api/auth/get-session',centralCookie)),central=await centralResponse.json() as {session:{id:string};user:{email:string;emailVerified:boolean}};expect(central?.user.email).toBe(email);expect(central?.user.emailVerified).toBe(true);expect(await env.CONTROL_DB.prepare('SELECT audience FROM sso_session_bindings WHERE session_id=?').bind(central!.session.id).first('audience')).toBe('account');
   publicPortalHeaders.value=request(account,continuation,centralCookie).headers;const before=await db.prepare('SELECT user_id,version FROM legal_shares WHERE id=?').bind(share.id).first(),eventsBefore=await db.prepare('SELECT count(*)::int count FROM legal_access_events WHERE actor_id=?').bind(user.id).first('count'),continued=await continueInvite(request(account,continuation,centralCookie));expect(continued.status).toBe(303);expect(await db.prepare('SELECT user_id,version FROM legal_shares WHERE id=?').bind(share.id).first()).toEqual(before);expect(await db.prepare('SELECT count(*)::int count FROM legal_access_events WHERE actor_id=?').bind(user.id).first('count')).toBe(eventsBefore);
   const {nativeTestSsoRequest}=await import('../../support/native-account-sso'),ssoUrl=new URL(continued.headers.get('location')!);expect(ssoUrl.origin).toBe(portal);const started=await nativeTestSsoRequest(request(portal,ssoUrl.pathname+ssoUrl.search),'start'),authorizeUrl=new URL(started.headers.get('location')!),authorized=await nativeTestSsoRequest(request(account,authorizeUrl.pathname+authorizeUrl.search,centralCookie),'authorize'),callbackUrl=new URL(authorized.headers.get('location')!),consumed=await nativeTestSsoRequest(request(portal,callbackUrl.pathname+callbackUrl.search,cookies(started)),'callback');expect(consumed.status).toBe(303);const childCookie=cookies(consumed),bridgeUrl=new URL(consumed.headers.get('location')!);expect(bridgeUrl.pathname).toBe('/public/launch');
-  publicPortalHeaders.value=request(portal,bridgeUrl.pathname+bridgeUrl.search,childCookie).headers;const {GET:openTenant}=await import('@erpx/platform-workplace/routes/public/launch/route'),opened=await openTenant(request(portal,bridgeUrl.pathname+bridgeUrl.search,childCookie));expect(opened.headers.get('location')).toBe(portal+'/legal-portal/h001?'+new URLSearchParams({share:share.id}));const {portalContext}=await import('@erpx/legal-server/public/legal/portal'),{portalDetail}=await import('@erpx/legal-server/adapters/legal/portal'),{portalCommand}=await import('@erpx/legal-server/adapters/legal/portal'),context=await portalContext('h001');expect((await portalDetail(context.write,context.actor,share.id)).doc?.body).toBe(document.body);await portalCommand(db,context.actor,{action:'accept',shareId:share.id},key());expect(await db.prepare('SELECT user_id FROM legal_shares WHERE id=?').bind(share.id).first('user_id')).toBe(user.id);
+  publicPortalHeaders.value=request(portal,bridgeUrl.pathname+bridgeUrl.search,childCookie).headers;const {GET:openTenant}=await import('@erpx/platform-workplace/routes/public/launch/route'),opened=await openTenant(request(portal,bridgeUrl.pathname+bridgeUrl.search,childCookie));expect(opened.headers.get('location')).toBe(portal+'/legal-portal/h001?'+new URLSearchParams({share:share.id}));const {portalContext}=await import('@erpx/legal-server/public/legal/portal'),{portalSnapshot}=await import('@erpx/legal-server/adapters/legal/portal'),{portalCommand}=await import('@erpx/legal-server/adapters/legal/portal'),context=await portalContext('h001');expect((await portalSnapshot(context.write,context.actor,share.id)).initialDetail!.doc?.body).toBe(document.body);await portalCommand(db,context.actor,{action:'accept',shareId:share.id},key());expect(await db.prepare('SELECT user_id FROM legal_shares WHERE id=?').bind(share.id).first('user_id')).toBe(user.id);
   publicPortalHeaders.value=request(account,continuation,centralCookie).headers;await cmd(record.id,'share.revoke',{shareId:share.id});expect((await continueInvite(request(account,continuation,centralCookie))).status).toBe(404);await expect(enrollmentAccess(token)).rejects.toMatchObject({code:'LEGAL_INVITATION_UNAVAILABLE'});
  }finally{for(const [name,value] of [['RESEND_API_KEY',originalSettings.api],['RESEND_FROM',originalSettings.from],['ERPX_EMAIL_ADAPTER',originalSettings.adapter]] as const){if(value===undefined)Reflect.deleteProperty(env,name);else Reflect.set(env,name,value);}publicPortalHeaders.value=new Headers();vi.unstubAllEnvs();}
 },30000);
