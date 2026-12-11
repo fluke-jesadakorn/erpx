@@ -108,12 +108,14 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(operational).toContain('"marketing_guard_attachment_asset_version"');
   });
 
-  it('keeps one fixed owner projection for the public-submission receipt witness', async () => {
+  it('keeps the public-submission receipt witness on the native owner port with no TS consumer', async () => {
     const { readFile } = await import('node:fs/promises');
     const base = new URL('../../../modules/marketing/server/src/adapters/', import.meta.url);
     const sources = await readFile(new URL('crm-purchase-sources.ts', base), 'utf8');
     const purchases = await readFile(new URL('purchases.ts', base), 'utf8');
     const form = await readFile(new URL('public-form.ts', base), 'utf8');
+    const transport = await readFile(new URL('native-marketing-read.ts', base), 'utf8');
+    const registry = await readFile(new URL('../public/native_read.rs', base), 'utf8');
 
     const witness = 'SELECT 1 FROM marketing_public_receipts receipt JOIN (${crmMarketingCandidateSources}) candidate ON candidate.id=receipt.candidate_id WHERE receipt.key=? AND candidate.company_id=? AND candidate.form_id=? AND candidate.form_version=?';
     // r44: the witness now renders from the shared point-existence head.
@@ -124,13 +126,24 @@ describe('Marketing owner-local campaign read tail', () => {
     for (const consumer of [purchases, form]) {
       expect(consumer).not.toContain('database.prepare(publicSubmissionReceiptWitness)');
       expect(consumer).not.toContain('database.prepare(`SELECT 1 FROM marketing_public_receipts receipt');
+      expect(consumer).not.toContain('marketing-public-submission-receipt-witness');
     }
-    expect(form).toContain("nativeMarketingReadFirst<unknown>('marketing-public-submission-receipt-witness'");
+    // W161 deleted the public-form load branch that read the witness to
+    // pick purpose 'history'; it now always checks 'new-work' and no
+    // longer imports the read helper. The purchase path guards replay on
+    // command-receipt-prior, never on this witness.
+    expect(form).not.toContain('nativeMarketingReadFirst');
+    expect(form).toContain("purpose:'new-work'");
+    expect(form).not.toContain('purpose:retained');
     expect(purchases).not.toContain('MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS');
-    // The purchase path guards the replay before and after the command; both
-    // must read the same canonical witness inside the caller's transaction.
+    expect(purchases).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(purchases).not.toContain('withMarketingPublicSubmission');
-    expect(form.match(/marketing-public-submission-receipt-witness/g)).toHaveLength(1);
+    // The native-owned plan and its TS transport kind stay registered
+    // even though no TS consumer calls them now.
+    expect(transport).toContain("'marketing-public-submission-receipt-witness'");
+    expect(registry).toContain('pub const RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS');
+    expect(registry).toContain('pub const PUBLIC_SUBMISSION_RECEIPT_WITNESS_READ');
+    expect(registry).toContain('PLAN_PUBLIC_SUBMISSION_RECEIPT_WITNESS');
   });
 
   it('routes attachment source-witness and image reads through the native owner port', async () => {

@@ -207,8 +207,8 @@ fn retired_package_obligations_statement_is_byte_identical() {
 }
 /// The retired public-submission receipt witness has no live TypeScript
 /// caller left; the frozen TS oracle above composes the exact former
-/// statement, which must equal the registered native plan. Both former
-/// callers plan it on the owner port inside their own transaction.
+/// statement, which must equal the registered native plan. W161 deleted
+/// the last TS caller, so the plan is now native-owned with no consumer.
 #[test]
 fn retired_public_submission_receipt_witness_is_byte_identical() {
     let plan = plans::plan(plans::RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS).expect("registered plan");
@@ -223,10 +223,18 @@ fn retired_public_submission_receipt_witness_is_byte_identical() {
         ]
     );
     assert_eq!(plan.sql.matches('?').count(), 4);
-    for consumer in [TS_PURCHASE_COMMAND, TS_PUBLIC_FORM] {
-        assert!(consumer.contains("nativeMarketingReadFirst<unknown>('marketing-public-submission-receipt-witness'"));
-        assert!(!consumer.contains("database.prepare(publicSubmissionReceiptWitness)"));
-    }
+    // W161 deleted the public-form branch that read this witness to pick
+    // purpose 'history'; load now always checks 'new-work' and no longer
+    // imports the read helper. The purchase path never read the witness;
+    // it guards replay on command-receipt-prior. Pin the honest absence:
+    // the native plan stays registered with no TS consumer.
+    assert!(!TS_PUBLIC_FORM.contains("marketing-public-submission-receipt-witness"));
+    assert!(!TS_PUBLIC_FORM.contains("nativeMarketingReadFirst"));
+    assert!(TS_PUBLIC_FORM.contains("purpose:'new-work'"));
+    assert!(!TS_PUBLIC_FORM.contains("purpose:retained"));
+    assert!(!TS_PURCHASE_COMMAND.contains("marketing-public-submission-receipt-witness"));
+    assert!(TS_PURCHASE_COMMAND.contains("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'"));
+    assert!(!TS_PUBLIC_FORM.contains("database.prepare(publicSubmissionReceiptWitness)"));
 }
 
 /// The registry must hold the exact statements the TypeScript caller runs.

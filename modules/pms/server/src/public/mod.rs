@@ -5,6 +5,7 @@ pub mod feature_availability;
 pub mod scheduled_legal;
 
 pub mod booking;
+pub mod booking_changes;
 pub mod front_desk;
 pub mod guest_account;
 pub mod home_metrics;

@@ -399,7 +399,9 @@ pub trait PmsRefundEffectsPoster: Send {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UnavailablePmsRefundEffectsPoster;
 
-fn unavailable_poster_outcome(effects: &PmsRefundEffectsOut) -> Result<(), BusinessError> {
+pub(crate) fn unavailable_poster_outcome(
+    effects: &PmsRefundEffectsOut,
+) -> Result<(), BusinessError> {
     if effects.postings.is_empty() && effects.documents.is_empty() {
         Ok(())
     } else {

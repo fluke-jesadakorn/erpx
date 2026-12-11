@@ -4409,9 +4409,10 @@ where
                     .find(|(entry_id, _)| entry_id == &source.entry_id)
                     .map(|(_, amount)| amount)
                     .unwrap_or(0);
-                let amount = refund
-                    .min(source.amount_minor - source.refunded)
-                    .min(traced);
+                let amount = crate::application::booking_changes::booking_change_refund_leg_amount(
+                    refund,
+                    (source.amount_minor - source.refunded).min(traced),
+                );
                 if amount > 0 {
                     repository
                         .request_booking_refund(

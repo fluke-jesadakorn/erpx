@@ -1,4 +1,5 @@
 pub mod booking;
+pub mod booking_changes;
 pub mod front_desk;
 pub mod home_metrics;
 pub mod import_batches;
