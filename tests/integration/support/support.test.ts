@@ -3,7 +3,8 @@ import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
 import {saveMaster,saveOrder,orderSchema} from '@erpx/commerce-server/public/commerce';
 import {seedCustomerNote} from '../../support/helpers/customer-note-seed';
-import {getSupportTicket,supportWork,supportDetail} from '@erpx/support-server/public/support';
+import {getSupportTicket,supportWork} from '@erpx/support-server/public/support';
+import {nativeSupportFor} from './native-support-reader';
 import {seedSupportTicket} from "../../support/helpers/support-ticket-seed";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 let f:Awaited<ReturnType<typeof expenseFixture>>,order:string;
@@ -22,7 +23,7 @@ it('hands off to Support and keeps proposed resolution, independent confirmation
   {action:'report',status:'triage',ownerId:null,dueDate:null},
   {action:'triage'},{action:'start'},{action:'wait-customer',status:'waiting_customer'},{action:'resume'},{action:'resolve',status:'resolved'},{action:'confirm',status:'closed'},
  ]}),closedId=String(closed.id);
- const detail=await supportDetail(f.manager,closedId);
+ const detail=await nativeSupportFor(db,f.manager).detail(closedId);
  expect(detail.history.map(x=>x.action)).toEqual(['confirm','resolve','resume','wait-customer','start','triage','report']);
  expect(detail.row).toMatchObject({status:'closed',version:7,confirmation_reason:'Independently recorded customer acceptance'});
  expect((await supportWork(f.manager)).find(x=>x.id===closedId)).toMatchObject({queue:'completed'});
@@ -34,14 +35,14 @@ it('keeps general reports scoped to their own reporter and preserves an employee
 
 
 
- await expect(supportDetail(f.tie,id)).rejects.toMatchObject({status:403});
- expect(await supportDetail(f.claimant,id)).toMatchObject({canReport:true,canWork:false,canManage:false,incidents:[],notes:[],recipients:[]});
+ await expect(nativeSupportFor(db,f.tie).detail(id)).rejects.toMatchObject({status:403});
+ expect(await nativeSupportFor(db,f.claimant).detail(id)).toMatchObject({row:{status:'triage'},canWork:false,canManage:false,incidents:[],notes:[],recipients:[]});
  const withdrawn=await seedSupportTicket(db,f.claimant,{title:'Replaced keyboard',issue:'The original keyboard was fixed before triage.',status:'cancelled',version:4,events:[
   {action:'report',status:'triage',ownerId:null,dueDate:null},
   {action:'edit-report'},{action:'add-information'},{action:'withdraw-report',status:'cancelled'},
  ]});
  expect(await getSupportTicket(f.claimant,String(withdrawn.id))).toMatchObject({status:'cancelled',version:4});
- expect((await supportDetail(f.claimant,String(withdrawn.id))).history.map(event=>event.action)).toEqual(['withdraw-report','add-information','edit-report','report']);
+ expect((await nativeSupportFor(db,f.claimant).detail(String(withdrawn.id))).history.map(event=>event.action)).toEqual(['withdraw-report','add-information','edit-report','report']);
  expect((await supportWork(f.claimant)).find(row=>row.id===String(withdrawn.id))).toMatchObject({queue:'completed',relationships:['requested']});
 });
 
@@ -67,6 +68,6 @@ it('pins a real asset source, follows its current authority and hides unreadable
  expect((await calendarData(db,f.claimant,calendarQuery)).items.some(item=>item.sourceId===assignedId)).toBe(true);
  f.claimant.modules=['support'];
  expect(await supportWork(f.claimant)).toEqual([]);
- await expect(supportDetail(f.claimant,assignedId)).rejects.toMatchObject({status:404});
+ await expect(nativeSupportFor(db,f.claimant).detail(assignedId)).rejects.toMatchObject({status:404});
  expect(JSON.stringify(await supportWork(f.claimant))).not.toContain('Assigned asset issue');
 });

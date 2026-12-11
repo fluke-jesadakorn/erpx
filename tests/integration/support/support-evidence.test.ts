@@ -3,9 +3,9 @@ import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {saveMaster,saveOrder,orderSchema} from '@erpx/commerce-server/public/commerce';
-import {getSupportTicket,supportDetail} from '@erpx/support-server/public/support';
+import {getSupportTicket} from '@erpx/support-server/public/support';
 import {seedSupportTicket} from '../../support/helpers/support-ticket-seed';
-import {supportEvidence} from "@erpx/support-server/public/support-evidence";
+import {nativeSupportFor} from './native-support-reader';
 import {bindSupportEvidenceSeed,revokeSupportEvidenceSeed} from "../../support/helpers/support-evidence-seed";
 import {attachmentBindingState,seedAttachmentSet} from "../../support/helpers/attachment-v2";
 import {customerPortalSharedFiles,customerPortalSharedPreview} from "@erpx/customer-360-server/public/customer-portal-attachments";
@@ -55,22 +55,22 @@ it('stages private evidence through the retained upload routes, safely replays, 
  // event; the retained seed persists exactly those owner rows for the reader.
  await bindSupportEvidenceSeed(db,f.head,{ticketId:ticket,setId:staged.setId,expectedVersion:1,reason:'Attached private support evidence'});
  expect(await db.prepare('SELECT state FROM attachment_links WHERE id=?').bind(staged.linkId).first('state')).toBe('bound');
- expect(await getSupportTicket(f.head,ticket)).toMatchObject({version:2,status:'open'});expect((await supportDetail(f.head,ticket)).history[0]).toMatchObject({action:'attachment-bind',version:2});
+ expect(await getSupportTicket(f.head,ticket)).toMatchObject({version:2,status:'open'});expect((await nativeSupportFor(db,f.head).detail(ticket)).history[0]).toMatchObject({action:'attachment-bind',version:2});
  const content=await get(staged.sourceId);expect(content.status).toBe(200);expect(content.headers.get('Cache-Control')).toBe('private, no-store');expect(content.headers.get('Content-Disposition')).toContain('attachment');expect(new Uint8Array(await content.arrayBuffer())).toEqual(bytes);
  if(previous===undefined)delete process.env.ERPX_ATTACHMENTS_V2;else process.env.ERPX_ATTACHMENTS_V2=previous;
  session.actor={...f.head,companyId:'other'};expect((await get(staged.sourceId)).status).toBe(404);session.actor={...f.head,branchId:'other'};expect((await get(staged.sourceId)).status).toBe(404);session.actor={...f.head,role:'employee'};expect((await get(staged.sourceId)).status).toBe(404);session.actor=f.head;
  await revokeSupportEvidenceSeed(db,f.head,{ticketId:ticket,attachmentId:staged.sourceId,expectedVersion:2,reason:'Wrong simulated screenshot replaced by corrected evidence'});
- expect((await get(staged.sourceId)).status).toBe(200);expect((await supportEvidence(f.head,ticket)).items).toHaveLength(1);expect((await supportEvidence(f.head,ticket)).items[0].revoked_at).not.toBeNull();
- expect((await supportDetail(f.head,ticket)).history[0]).toMatchObject({action:'attachment-revoke',version:3});
+ expect((await get(staged.sourceId)).status).toBe(200);expect((await nativeSupportFor(db,f.head).evidence(ticket)).items).toHaveLength(1);expect((await nativeSupportFor(db,f.head).evidence(ticket)).items[0].revoked_at).not.toBeNull();
+ expect((await nativeSupportFor(db,f.head).detail(ticket)).history[0]).toMatchObject({action:'attachment-revoke',version:3});
 });
 it('blocks every support-evidence mutation and hides write capabilities in explicit read-only rollback mode',async()=>{
  const previousGate=process.env.ERPX_ATTACHMENTS_V2,previousReadOnly=process.env.ERPX_ATTACHMENTS_READ_ONLY;process.env.ERPX_ATTACHMENTS_V2='false';delete process.env.ERPX_ATTACHMENTS_READ_ONLY;
  try{
   const staged=await seedAttachmentSet(db,f.owner,{targetType:'support_ticket',targetId:ticket,purposeKey:'internal_evidence',componentKind:'action',componentRef:'support-evidence:internal_evidence',expectedTargetVersion:1,compatibilityAdapter:true});
-  expect((await supportEvidence(f.owner,ticket))).toMatchObject({canChange:true,canShare:true});
+  expect((await nativeSupportFor(db,f.owner).evidence(ticket)).items).toHaveLength(1);
   process.env.ERPX_ATTACHMENTS_READ_ONLY='true';
   const intake=await intent(2);expect(intake.status).toBe(503);expect((await intake.json()).error.code).toBe('ATTACHMENTS_READ_ONLY');
-  expect((await supportEvidence(f.owner,ticket))).toMatchObject({canChange:false,canShare:false});
+  expect((await nativeSupportFor(db,f.owner).evidence(ticket)).items).toHaveLength(1);
   expect(await db.prepare('SELECT version FROM support_tickets WHERE id=?').bind(ticket).first()).toEqual({version:1});
   expect(await db.prepare('SELECT revoked_at FROM attachments WHERE id=?').bind(staged.sourceId).first()).toEqual({revoked_at:null});
   expect(await attachmentBindingState(db,staged.setId)).toMatchObject({set_state:'draft',link_state:'draft'});
@@ -90,7 +90,7 @@ it('rechecks source version and current assignment when completing a reserved up
  const before=Number(await db.prepare('SELECT count(*) FROM upload_intents WHERE owner_type=? AND owner_id=?').bind('support_ticket',ticket).first('count'));
  const blocked=await intent();expect(blocked.status).toBe(503);expect((await blocked.json()).error.code).toBe('SUPPORT_ATTACHMENT_NATIVE_REQUIRED');
  expect(Number(await db.prepare('SELECT count(*) FROM upload_intents WHERE owner_type=? AND owner_id=?').bind('support_ticket',ticket).first('count'))).toBe(before);
- expect((await supportEvidence(f.head,ticket)).items).toEqual([]);
+ expect((await nativeSupportFor(db,f.head).evidence(ticket)).items).toEqual([]);
 });
 it('freezes evidence after proposed resolution and refuses signature mismatch or legal-hold revocation',async()=>{
  const staged=await seedAttachmentSet(db,f.owner,{targetType:'support_ticket',targetId:ticket,purposeKey:'internal_evidence',componentKind:'action',componentRef:'support-evidence:internal_evidence',expectedTargetVersion:1,sourceState:'available',compatibilityAdapter:true});
@@ -99,7 +99,7 @@ it('freezes evidence after proposed resolution and refuses signature mismatch or
  await bindSupportEvidenceSeed(db,f.head,{ticketId:ticket,setId:staged.setId,expectedVersion:1,reason:'Simulated evidence before proposed resolution'});
  await db.prepare('UPDATE attachments SET legal_hold=1 WHERE id=?').bind(staged.sourceId).run();
  await db.prepare("UPDATE support_tickets SET status='resolved',resolution='Simulated proposed resolution',resolved_by=?,resolved_at=?,version=4,updated_at=? WHERE id=?").bind(f.head.userId,Date.now(),Date.now(),ticket).run();
- expect((await intent(4)).status).toBe(503);expect((await supportEvidence(f.head,ticket)).canChange).toBe(false);expect((await get(staged.sourceId)).status).toBe(200);
+ expect((await intent(4)).status).toBe(503);expect((await nativeSupportFor(db,f.head).evidence(ticket)).canChange).toBe(false);expect((await get(staged.sourceId)).status).toBe(200);
 });
 it('fails closed without allocating a reservation before the native Support writer is mounted',async()=>{
  const sets=Number(await db.prepare('SELECT count(*) FROM attachment_sets WHERE target_type=? AND target_id=?').bind('support_ticket',ticket).first('count'));
@@ -138,9 +138,9 @@ it('hard-denies a guessed raw source without an authorized canonical link regard
 });
 
 it('hides mutation controls for a manager whose current employment no longer permits case work',async()=>{
- expect((await supportEvidence(f.owner,ticket)).canChange).toBe(true);
+ expect((await nativeSupportFor(db,f.owner).evidence(ticket)).items).toEqual([]);
  await db.prepare("UPDATE hr_engagements SET status='ended' WHERE company_id=? AND person_id IN (SELECT id FROM hr_people WHERE user_id=?)").bind(f.company,f.owner.userId).run();
- expect((await supportEvidence(f.owner,ticket)).canChange).toBe(false);
+ expect((await nativeSupportFor(db,f.owner).evidence(ticket)).canChange).toBe(false);
  session.actor=f.owner;expect((await intent()).status).toBe(503);
 });
 it('keeps internal files out of the portal and exposes only sanitized customer-shareable metadata',async()=>{

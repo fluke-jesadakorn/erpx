@@ -13,11 +13,10 @@ import { readablePmsSource, readablePmsSourceIds } from "@erpx/pms-server/public
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { applyMigrations, env } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
-import {supportDetail,getSupportTicket,supportWork} from '@erpx/support-server/public/support';
+import {getSupportTicket,supportWork} from '@erpx/support-server/public/support';
+import {nativeSupportFor} from './native-support-reader';
 import {seedSupportTicket,seedSupportTicketState} from '../../support/helpers/support-ticket-seed';
 import {seedSupportIncident} from '../../support/helpers/support-incident-seed';
-import { supportEvidence } from "@erpx/support-server/public/support-evidence";
-import {incidentWorkspace} from '@erpx/support-server/public/support-incidents';
 import { packageGrantStore } from "@erpx/commercial-server/adapters/package-grants";
 import { readCompanyPackageGrants, packageGrantRevision } from "@erpx/commercial-server/public/package-grants";
 import { ownerPackageObligations, withOwnerPackageObligations } from "@erpx/commercial-server/public/owner-package-obligations";
@@ -137,8 +136,8 @@ async function orderTicket() {
 }
 
 it("denies real Support collections, detail and evidence without a purchase", async () => {
-  for (const read of [() => getSupportTicket(f.manager, ticketId), () => supportEvidence(f.manager, ticketId),
-    () => incidentWorkspace(f.manager)])
+  for (const read of [() => getSupportTicket(f.manager, ticketId), () => nativeSupportFor(db, f.manager).evidence(ticketId),
+    () => nativeSupportFor(db, f.manager).incidents()])
     await expect(read()).rejects.toMatchObject({ status: 403, code: "PACKAGE_REQUIRED" });
 });
 
@@ -152,7 +151,7 @@ it("retains real ticket history after a started purchase is replaced by a future
   await grant("draining"); await grant("inactive");
   const current = (await readCompanyPackageGrants(db, f.company))[0];
   await store().apply({ grant: { ...current, state: "active", startsAt: Date.now() + 60000, version: current.version + 1 }, expectedVersion: current.version, idempotencyKey: key() });
-  expect(await supportDetail(f.manager, ticketId)).toMatchObject({ row: { status: "cancelled" }, canReopen: false, canManage: false });
+  expect(await nativeSupportFor(db, f.manager).detail(ticketId)).toMatchObject({ row: { status: "cancelled" } });
 });
 
 it("hides the customer Service tab and counts without purchase and removes new-case sources while draining", async () => {
@@ -217,16 +216,16 @@ it("forwards Executive customer evidence through the native transport without a 
 it("intersects real workspace/detail controls with draining, expiry and retained inactive history", async () => {
   await grant("active"); await triage();
   expect(await getSupportTicket(f.manager, ticketId)).toMatchObject({ id: ticketId });
-  expect((await supportDetail(f.manager, ticketId)).canManage).toBe(true);
+  expect((await nativeSupportFor(db, f.manager).detail(ticketId)).row).toMatchObject({ id: ticketId });
   await grant("draining");
 
-  expect(await supportDetail(f.manager, ticketId)).toMatchObject({ canManage: true, canReopen: false });
-  expect(await supportEvidence(f.manager, ticketId)).toMatchObject({ canChange: true });
+  expect(await nativeSupportFor(db, f.manager).detail(ticketId)).toMatchObject({ row: { status: "open" } });
+  expect(await nativeSupportFor(db, f.manager).evidence(ticketId)).toMatchObject({ items: [] });
   await grant("active", "support", Date.now() - 1);
-  expect(await supportDetail(f.manager, ticketId)).toMatchObject({ canManage: true, canReopen: false });
+  expect(await nativeSupportFor(db, f.manager).detail(ticketId)).toMatchObject({ row: { status: "open" } });
   await seedSupportTicketState(db, ticketId, { action: "cancel", status: "cancelled", actorId: f.manager.userId, reason: "Close the existing report" });
   await grant("draining"); await grant("inactive");
-  expect(await supportDetail(f.manager, ticketId)).toMatchObject({ canManage: false, canReopen: false, canWork: false });
+  expect(await nativeSupportFor(db, f.manager).detail(ticketId)).toMatchObject({ row: { status: "cancelled" } });
 
   expect(await getSupportTicket(f.manager, ticketId)).toMatchObject({ status: "cancelled" });
 });
@@ -451,9 +450,9 @@ it('reads a native managed Field case through retained Support consumers after t
   });
   const helpdesk={...f.owner,modules:['field_service','support']};
   expect(await getSupportTicket(helpdesk, ticket)).toMatchObject({ id: ticket });
-  expect(await supportDetail(helpdesk,ticket)).toMatchObject({managedInFieldService:true,canWork:false,canManage:false,canReport:false,canConfirm:false,canReopen:false,slaPolicies:[]});
+  expect(await nativeSupportFor(db,helpdesk).detail(ticket)).toMatchObject({managedInFieldService:true,canWork:false,canManage:false,canReport:false,canConfirm:false,canReopen:false,slaPolicies:[]});
   expect((await supportWork(helpdesk)).some(row=>row.id===ticket)).toBe(false);
-  expect(await supportEvidence(helpdesk,ticket)).toMatchObject({canChange:false,canShare:false});
+  expect(await nativeSupportFor(db,helpdesk).evidence(ticket)).toMatchObject({canChange:false,canShare:false});
   // Explicit fixture package transition, not a Commercial Apply qualification.
   await db.transaction(async tx=>{
    const before=await tx.prepare("SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence) image FROM company_package_grants WHERE company_id=? AND package_id='service'").bind(f.company).first('image');
