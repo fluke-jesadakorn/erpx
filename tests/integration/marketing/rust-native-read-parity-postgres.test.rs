@@ -16,20 +16,16 @@ use erpx_marketing_server::public::{bind, ReadScope};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
 /// Retained TypeScript authority, read at compile time for source parity.
-const TS_LOCAL: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/marketing-local-point-read-sql.ts");
+/// W177 census: the five point-read authorities pinned below were deleted in
+/// 58dac1c709 with native successors (all RETIRE). They stay pinned absent
+/// (see `live_statements_match_typescript_authority`) instead of being read.
 const TS_TAIL: &str =
     include_str!("../../../modules/marketing/server/src/adapters/read-tail-sql.ts");
-const TS_LIST: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/marketing-company-list-sql.ts");
-const TS_OWNER: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/owner-point-read-sql.ts");
-const TS_ACTIVE: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/form-asset-read-head.ts");
-const TS_CONTENT: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/public-form-content-source.ts");
-const TS_HEAD: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/form-asset-read-head.ts");
+const RETIRED_TS_LOCAL: &str = "marketing-local-point-read-sql.ts";
+const RETIRED_TS_LIST: &str = "marketing-company-list-sql.ts";
+const RETIRED_TS_OWNER: &str = "owner-point-read-sql.ts";
+const RETIRED_TS_FORM_HEAD: &str = "form-asset-read-head.ts";
+const RETIRED_TS_CONTENT: &str = "public-form-content-source.ts";
 const TS_MARKETING: &str =
     include_str!("../../../modules/marketing/server/src/adapters/marketing.ts");
 const TS_CAMPAIGN: &str =
@@ -117,27 +113,33 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_TAIL.contains("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)"));
     assert!(!TS_TAIL.contains("SELECT * FROM ${table}${tail}"));
     assert!(!TS_TAIL.contains("WHERE ${predicate}"));
-    assert!(TS_LOCAL.contains("marketingReadTailSql(table, ` WHERE ${predicate}${order}${forUpdate}`)"));
-    assert!(TS_LOCAL.contains("marketing_assets"));
-    assert!(TS_LOCAL.contains("id=? AND company_id=?"));
-    assert!(TS_ACTIVE.contains("projection: 'source' | 'public'; company?: boolean; version?: boolean"));
-    assert!(TS_CONTENT.contains("formAssetReadHead({ kind: 'content', projection })"));
-    assert!(TS_HEAD.contains("marketingSelectHeadSql(projection, ` FROM marketing_assets WHERE ${predicate}`)"));
-    assert!(TS_HEAD.contains("`id=?${read.company ? ' AND company_id=?' : ''}${read.version ? ' AND version=?' : ''} AND kind='form' AND status='active'`"));
-    assert!(TS_HEAD.contains("id=? AND company_id=? AND kind='content' AND status='active' AND version=?"));
+    // W177: the five TS point-read authorities were deleted in 58dac1c709;
+    // pin their absence and freeze the native successors byte-identically.
+    let retired_absent = |file: &str| {
+        !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../modules/marketing/server/src/adapters")
+            .join(file)
+            .exists()
+    };
+    assert!(retired_absent(RETIRED_TS_LOCAL), "{RETIRED_TS_LOCAL}");
+    assert!(retired_absent(RETIRED_TS_LIST), "{RETIRED_TS_LIST}");
+    assert!(retired_absent(RETIRED_TS_OWNER), "{RETIRED_TS_OWNER}");
+    assert!(retired_absent(RETIRED_TS_FORM_HEAD), "{RETIRED_TS_FORM_HEAD}");
+    assert!(retired_absent(RETIRED_TS_CONTENT), "{RETIRED_TS_CONTENT}");
+    assert_eq!(plans::plan(plans::RD_ASSET_POINT).expect("registered plan").sql, LIVE_ASSET_POINT);
+    assert_eq!(plans::plan(plans::RD_ASSET_LIST).expect("registered plan").sql, LIVE_ASSET_LIST);
+    assert_eq!(plans::plan(plans::RD_FORM_CONTENT_ROW).expect("registered plan").sql, LIVE_FORM_CONTENT_ROW);
     // r55 cut the workspace asset point/list reads over to the native owner
     // read ports; no TypeScript fallback statement remains in the repository.
     assert!(TS_MARKETING.contains("nativeMarketingReadAll<Row>('marketing-asset-list',{companyId:a.companyId},write)"));
     assert!(TS_MARKETING.contains("nativeMarketingReadFirst<Row>('marketing-asset-point',{assetId:id,companyId:a.companyId},write)"));
     assert!(!TS_MARKETING.contains("nativeMarketingReadConfigured"));
     assert!(!TS_MARKETING.contains("marketingCompanyListSql('marketing_assets','')"));
-    assert!(TS_LIST.contains("marketingReadTailSql(table, ` WHERE company_id=?${scope} ORDER BY updated_at DESC`)"));
     // r56 deleted the campaign-existence TS wrapper; the campaign consumer
     // plans the byte-exact statement on the registered native owner read
     // port, and the submission adapter now delegates wholesale to the
     // native public-submission route (no TS campaign read remains).
     assert!(TS_CAMPAIGN.contains("nativeMarketingPlan('campaign-exists')"));
-    assert!(TS_OWNER.contains("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)"));
     assert!(TS_PURCHASE.contains("const head = `${id}.id,${id}.company_id,${spec.scope},${spec.witness} witness`"));
     assert!(TS_PURCHASE.contains("marketingSelectHeadSql(head, ` FROM ${spec.source}`)"));
     assert!(TS_PURCHASE.contains("NULL::text branch_id,NULL::text department_id"));
@@ -156,10 +158,11 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_PUBLIC_FORM.contains("LANE40_FORM_CONTENT_ROW"));
     assert!(!TS_PUBLIC_FORM.contains("marketingFormContentSql('id,version,preview_json')"));
     assert!(!TS_PUBLIC_FORM.contains("MARKETING_RD_FORM_PUBLIC"));
-    // r67 delegates both CRM projection literals to the shared owner head;
-    // only their byte-identical fragments remain in the TS source.
+    // r67 delegates the candidate projection to the shared owner head; the
+    // campaign id,company_id head is absent from the TS source (native-owned).
     assert!(TS_CRM_SOURCES.contains("candidate.* FROM marketing_lead_candidates candidate"));
-    assert!(TS_CRM_SOURCES.contains("marketingSelectHeadSql('id,company_id',' FROM marketing_campaigns')"));
+    assert!(!TS_CRM_SOURCES.contains("marketingSelectHeadSql('id,company_id',' FROM marketing_campaigns')"));
+    assert!(!TS_CRM_SOURCES.contains("FROM marketing_campaigns"));
     assert!(!TS_CRM_SOURCES.contains("publicSubmissionReceiptWitness="));
     assert!(TS_CRM_SOURCES.contains("nativeMarketingLock('marketing-lock-crm-purchase-source-read'"));
     assert!(!TS_CRM_SOURCES.contains("SELECT candidate.* FROM marketing_lead_candidates"));

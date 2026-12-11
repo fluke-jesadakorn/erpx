@@ -8,9 +8,9 @@ import {
   checkoutCart,
   createCart,
   createChannel,
-  ecommerceDetail,
   ecommerceWorkspace,
 } from "@erpx/ecommerce-server/public/ecommerce";
+import { nativeEcommerceCheckoutDetail } from "../../../../../../adapters/server/native-ecommerce-checkout";
 import {
   nativeEcommerceListingOrThrow,
   nativeEcommerceListingRequired,
@@ -21,12 +21,16 @@ const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request, context: Context) {
   try {
-    const actor = await requireWorkContext((await context.params).holdingSlug);
+    const holdingSlug = (await context.params).holdingSlug;
+    const actor = await requireWorkContext(holdingSlug);
     const id = new URL(request.url).searchParams.get("id");
+    // Native fence: the checkout-detail read is owner-complete in Rust
+    // (`native_checkout_detail`). An absent native transport fails
+    // closed (503) instead of reaching the TypeScript detail read.
     return Response.json(
       canonicalDestinationLinks({
         data: id
-          ? await ecommerceDetail(actor, id)
+          ? await nativeEcommerceCheckoutDetail(request, holdingSlug, id)
           : await ecommerceWorkspace(actor),
       }),
       { headers },

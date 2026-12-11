@@ -7,8 +7,10 @@
 //! package scope, then run one serializable Holding transaction that locks
 //! the purchase sources and reads the obligation snapshot through
 //! [`read_package_obligations`] and [`PgPlanningPackageObligations`].
-//! Session resolution stays a composition port; the shipped default denies
-//! every request until composition supplies a real session resolver.
+//! Session resolution stays behind the composition port; the shipped
+//! owner-local header resolver reads the forwarded context headers the
+//! composition gateway sets from the authenticated session, and the
+//! deny-by-default port remains for mounts without a resolver.
 use crate::adapters::package_obligations::PgPlanningPackageObligations;
 use crate::adapters::package_obligations::lock_planning_package_obligation_sources;
 use crate::adapters::package_obligations_http::{
@@ -20,6 +22,7 @@ use crate::domain::package_obligations::{
     PackageObligationInput, PackageObligationReport, require_planning_package_scope,
     source_required,
 };
+use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
@@ -74,6 +77,61 @@ impl PlanningPackageObligationsSession for DenyPlanningPackageObligationsSession
     ) -> PlanningPackageObligationsFuture<'a, PlanningPackageObligationsActor> {
         Box::pin(async move { Err(session_required()) })
     }
+}
+
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
+
+/// Session port backed by the forwarded context headers the composition
+/// gateway sets from the authenticated session, mirroring the Ecommerce
+/// `HeaderCheckoutDetailSession` precedent. Exactly one bounded user and
+/// the registered target Company are required; anything missing,
+/// duplicated, malformed or foreign fails closed and no actor is minted.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeaderPlanningPackageObligationsSession;
+
+impl PlanningPackageObligationsSession for HeaderPlanningPackageObligationsSession {
+    fn resolve<'a>(
+        &'a self,
+        request: PlanningPackageObligationsRequest<'a>,
+    ) -> PlanningPackageObligationsFuture<'a, PlanningPackageObligationsActor> {
+        Box::pin(
+            async move { actor_from_headers(request.headers, request.company_id) },
+        )
+    }
+}
+
+/// The one value of a header, or `None` when it is absent, duplicated or
+/// not visible-ASCII text, so callers fail closed on every drift shape.
+fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    first.to_str().ok()
+}
+
+/// The current actor from the forwarded headers plus the registered
+/// target Company the request exposes. A missing, duplicated, empty or
+/// overlong user is a session failure; a missing, duplicated, empty or
+/// foreign Company is the company failure, matching `validate_actor`.
+pub(crate) fn actor_from_headers(
+    headers: &HeaderMap,
+    company_id: &str,
+) -> Result<PlanningPackageObligationsActor, BusinessError> {
+    let user_id = unique_header(headers, CONTEXT_USER)
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .ok_or_else(session_required)?
+        .to_owned();
+    let company = unique_header(headers, CONTEXT_COMPANY)
+        .filter(|value| !value.is_empty() && *value == company_id)
+        .ok_or_else(company_invalid)?
+        .to_owned();
+    Ok(PlanningPackageObligationsActor {
+        user_id,
+        company_id: company,
+    })
 }
 
 /// One serializable Holding transaction: source locks, then the snapshot.
@@ -151,6 +209,13 @@ impl PgPlanningPackageObligationsBackend {
         Self::new(pool, Arc::new(DenyPlanningPackageObligationsSession))
     }
 
+    /// Production wiring with the owner-local forwarded-header session
+    /// resolver: the gateway-set context user/company headers, checked
+    /// against the registered target Company on every request.
+    pub fn new_with_header_session(pool: DatabasePool) -> Self {
+        Self::new(pool, Arc::new(HeaderPlanningPackageObligationsSession))
+    }
+
     /// Injected transaction runner (owner tests, single-pool mounts).
     pub fn with_tx(
         tx: Arc<dyn PlanningPackageObligationsTx>,
@@ -219,7 +284,7 @@ impl PlanningPackageObligationsBackend for PgPlanningPackageObligationsBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use erpx_platform_runtime_server::public::http_support::HeaderMap;
+    use erpx_platform_runtime_server::public::http_support::HeaderValue;
     use crate::domain::package_obligations::{
         PackageObligationFact, SCOPE_CODE, SOURCE_CODE, build_report,
     };
@@ -306,16 +371,61 @@ mod tests {
         package_version: i64,
         module_id: &str,
     ) -> Result<PlanningPackageObligationsResponse, BusinessError> {
-        let headers = HeaderMap::new();
+        call_with_headers(backend, &HeaderMap::new(), package_id, package_version, module_id).await
+    }
+
+    async fn call_with_headers(
+        backend: &PgPlanningPackageObligationsBackend,
+        headers: &HeaderMap,
+        package_id: &str,
+        package_version: i64,
+        module_id: &str,
+    ) -> Result<PlanningPackageObligationsResponse, BusinessError> {
         backend
             .obligations(PlanningPackageObligationsRequest {
                 host: "acme.example.test",
                 holding_slug: "acme",
-                headers: &headers,
+                headers,
                 company_id: COMPANY,
                 package_id,
                 package_version,
                 module_id,
+                now: 99,
+            })
+            .await
+    }
+
+    fn header_map(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(
+                HeaderName::from_static(name),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        map
+    }
+
+    fn good_headers() -> HeaderMap {
+        header_map(&[
+            ("x-erpx-context-user", "planner"),
+            ("x-erpx-context-company", COMPANY),
+        ])
+    }
+
+    async fn resolve_with(
+        headers: &HeaderMap,
+        company_id: &str,
+    ) -> Result<PlanningPackageObligationsActor, BusinessError> {
+        HeaderPlanningPackageObligationsSession
+            .resolve(PlanningPackageObligationsRequest {
+                host: "acme.example.test",
+                holding_slug: "acme",
+                headers,
+                company_id,
+                package_id: "manufacturing",
+                package_version: 1,
+                module_id: "planning",
                 now: 99,
             })
             .await
@@ -429,5 +539,123 @@ mod tests {
         assert_eq!(response.data["outstanding"], 1);
         assert_eq!(response.context, json!({"userId": "planner"}));
         assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn header_session_resolves_the_forwarded_actor_for_the_target_company() {
+        let actor = resolve_with(&good_headers(), COMPANY).await.unwrap();
+        assert_eq!(
+            actor,
+            PlanningPackageObligationsActor {
+                user_id: "planner".into(),
+                company_id: COMPANY.into(),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn header_session_rejects_missing_blank_duplicate_and_foreign_headers() {
+        let overlong_user = "u".repeat(201);
+        let mut duplicate_user = good_headers();
+        duplicate_user.append(CONTEXT_USER, HeaderValue::from_static("other"));
+        let mut duplicate_company = good_headers();
+        duplicate_company.append(CONTEXT_COMPANY, HeaderValue::from_static("foreign"));
+        for (map, code, kind) in [
+            (header_map(&[]), SESSION_CODE, FailureKind::Unauthenticated),
+            (
+                header_map(&[("x-erpx-context-company", COMPANY)]),
+                SESSION_CODE,
+                FailureKind::Unauthenticated,
+            ),
+            (
+                header_map(&[("x-erpx-context-user", "planner")]),
+                "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID",
+                FailureKind::Forbidden,
+            ),
+            (
+                header_map(&[
+                    ("x-erpx-context-user", ""),
+                    ("x-erpx-context-company", COMPANY),
+                ]),
+                SESSION_CODE,
+                FailureKind::Unauthenticated,
+            ),
+            (
+                header_map(&[
+                    ("x-erpx-context-user", "planner"),
+                    ("x-erpx-context-company", ""),
+                ]),
+                "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID",
+                FailureKind::Forbidden,
+            ),
+            (
+                header_map(&[
+                    ("x-erpx-context-user", overlong_user.as_str()),
+                    ("x-erpx-context-company", COMPANY),
+                ]),
+                SESSION_CODE,
+                FailureKind::Unauthenticated,
+            ),
+            (
+                header_map(&[
+                    ("x-erpx-context-user", "planner"),
+                    ("x-erpx-context-company", "foreign"),
+                ]),
+                "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID",
+                FailureKind::Forbidden,
+            ),
+            (
+                duplicate_user,
+                SESSION_CODE,
+                FailureKind::Unauthenticated,
+            ),
+            (
+                duplicate_company,
+                "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID",
+                FailureKind::Forbidden,
+            ),
+        ] {
+            let error = resolve_with(&map, COMPANY).await.unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(error.kind, kind);
+        }
+        // The same forwarded company is foreign to a different target.
+        let error = resolve_with(&good_headers(), "foreign")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PLANNING_PACKAGE_OBLIGATIONS_COMPANY_INVALID");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+    }
+
+    #[tokio::test]
+    async fn header_session_backend_runs_the_transaction_only_for_a_valid_actor() {
+        let (tx, calls) = fake_tx();
+        let backend = backend(
+            Arc::new(HeaderPlanningPackageObligationsSession),
+            tx,
+        );
+        let response = call_with_headers(
+            &backend,
+            &good_headers(),
+            "manufacturing",
+            1,
+            "planning",
+        )
+        .await
+        .expect("response");
+        assert_eq!(response.context, json!({"userId": "planner"}));
+        assert_eq!(calls.lock().unwrap().len(), 1);
+
+        let error = call_with_headers(
+            &backend,
+            &header_map(&[("x-erpx-context-company", COMPANY)]),
+            "manufacturing",
+            1,
+            "planning",
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, SESSION_CODE);
+        assert_eq!(calls.lock().unwrap().len(), 1, "no second transaction ran");
     }
 }

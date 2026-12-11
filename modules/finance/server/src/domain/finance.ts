@@ -51,10 +51,6 @@ export const reversePaymentSchema = z.object({
     entryDate: z.string().date(),
     reason: z.string().trim().min(3).max(500),
 });
-export const journalBatchSchema = z.object({
-    journals: z.array(z.object({ id: z.string().min(1).max(128), expectedVersion: z.number().int().positive() })).min(1).max(100),
-    reason: z.string().trim().min(10).max(2000),
-});
 export const reportDateSchema = z.object({ startDate: z.string().date().optional(), endDate: z.string().date().optional() })
     .refine(value => !value.startDate || !value.endDate || value.startDate <= value.endDate, { message: "Report start must not follow its end date." });
 export const prepareFxRevaluationSchema = z.object({
