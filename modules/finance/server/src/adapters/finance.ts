@@ -19,7 +19,7 @@ import {withSupplierPaymentCorrection,supplierPaymentCorrectionPurchase,supplier
 import {withLegacyPaymentCommand,servicePaymentPurchase} from "@erpx/finance-server/adapters/service-payment-purchases";
 import {requireFinanceDocumentHistory,withFinanceDocumentPost} from "@erpx/finance-server/adapters/document-purchases";
 
-import { withFinancePurchasedCommand, requireFinancePurchasedRead, requireFinanceReferenceRead, withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
+import { withFinancePurchasedCommand, requireFinancePurchasedRead, withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import type {BankImportInput} from "@erpx/finance-server/application/bank";
 import { financePackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -103,16 +103,8 @@ async function purchasedFinanceRead<Result>(actor: WorkContext, run: (database?:
     await requireFinancePurchasedRead(write, actor, capability);
     return run(write);
 }
-async function purchasedFinanceReferenceRead<Result>(actor: WorkContext, run: (database?: SqlDatabase) => Promise<Result>) {
-    if (await financePackageEnforcementMode() === "disabled") return run();
-    const { write } = await resources(actor, true);
-    await requireFinanceReferenceRead(write, actor);
-    return run(write);
-}
-
 export async function createSupplyPostingChart(actor:WorkContext,raw:unknown,key:string){const request=supplyPostingChartSchema.parse(raw);return withSupplyPostingPrerequisiteCommand(actor,'chart',request,key,tx=>configurationService(tx,request).createChart(actor,request.input,key));}
 export async function createSalesPostingChart(actor:WorkContext,raw:unknown,key:string){const request=salesPostingChartSchema.parse(raw);return withSalesPostingCommand(actor,'chart',request,key,tx=>configurationService(tx,request).createChart(actor,request.input,key));}
-export async function listAccounts(actor: WorkContext, chartId: string) { return purchasedFinanceReferenceRead(actor, db => financeReadService(db).listAccounts(actor, chartId)); }
 export async function createSupplyPostingAccount(actor:WorkContext,raw:unknown,key:string){const request=supplyPostingAccountSchema.parse(raw);return withSupplyPostingPrerequisiteCommand(actor,'account',request,key,tx=>configurationService(tx,request).createAccount(actor,request.input,key));}
 export async function createSalesPostingAccount(actor:WorkContext,raw:unknown,key:string){const request=salesPostingAccountSchema.parse(raw);return withSalesPostingCommand(actor,'account',request,key,tx=>configurationService(tx,request).createAccount(actor,request.input,key));}
 export async function createPeriod(actor: WorkContext, input: z.infer<typeof createPeriodSchema>, id: string) { return withFinanceConfigurationCommand(actor,{key:id,operation:"finance.period.create",purpose:"new-work"},tx=>configurationService(tx).createPeriod(actor,input,id)); }

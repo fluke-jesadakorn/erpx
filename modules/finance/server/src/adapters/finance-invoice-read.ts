@@ -42,7 +42,6 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
             const write = await db(actor);
             const period = periodId || null, chart = chartId || null, from = dates.startDate || null, to = dates.endDate || null;
             return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_trial_balance',[actor.companyId, period, period, Boolean(options.excludeYearClose), chart, chart, from, from, to, to], write)).results;        },
-        accounts: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_accounts', [actor.companyId, chartId], await db(actor))).results; },
         invoices: async (facts) => financeInvoiceListNative(facts.actor, facts.limit),
         workInvoices: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_work_rows',[actor.companyId],write)).results; },
         invoice: async (facts) => {

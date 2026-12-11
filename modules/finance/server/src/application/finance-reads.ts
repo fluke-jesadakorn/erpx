@@ -39,10 +39,6 @@ export interface FinanceReadPorts {
             excludeYearClose?: boolean;
         };
     }): Promise<FinanceRow[]>;
-    accounts(facts: {
-        actor: WorkContext;
-        chartId: string;
-    }): Promise<FinanceRow[]>;
     invoices(facts: {
         actor: WorkContext;
         limit: number;
@@ -151,11 +147,6 @@ export interface FinanceReadPorts {
 }
 export function createFinanceReads(ports: FinanceReadPorts) {
     const { decimalToMinor } = createFinancePolicy(ports.error);
-    async function listAccounts(actor: WorkContext, chartId: string) {
-        actor = ports.authorize(actor, "finance.read");
-        await ports.ready(actor);
-        return (await ports.accounts({ actor, chartId }));
-    }
     async function listInvoices(actor: WorkContext, limit = 100) {
         actor = ports.authorize(actor, "finance.read");
         await ports.ready(actor);
@@ -293,5 +284,5 @@ export function createFinanceReads(ports: FinanceReadPorts) {
         q?: string;
     }) { actor = ports.authorize(actor, 'finance.read'); await ports.ready(actor); const result = await ports.bankWorkspace(actor, query); if (query?.match && !result.selectedTransaction)
         throw ports.error(404, 'BANK_TRANSACTION_NOT_FOUND', 'Bank movement not found in this Company.'); return result; }
-    return { listAccounts, listInvoices, workInvoiceRows, getInvoice, listPayments, getPayment, invoiceWorkspace, bankStatementDetail, aging, trialBalance, statements, financeOverviewCounts, invoicesPage, bankWorkspace };
+    return { listInvoices, workInvoiceRows, getInvoice, listPayments, getPayment, invoiceWorkspace, bankStatementDetail, aging, trialBalance, statements, financeOverviewCounts, invoicesPage, bankWorkspace };
 }
