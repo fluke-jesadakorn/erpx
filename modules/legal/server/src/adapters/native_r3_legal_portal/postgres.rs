@@ -19,10 +19,10 @@ use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use super::application::{
-    PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailSource, PortalDownloadSource,
-    PortalFuture, PortalPreferences, PortalReceipt, PortalRecoveryReceipt,
-    PortalRecoveryStageFacts, PortalSaveInput, PortalSource, PortalUploadInput,
-    PortalUploadRecoverySource, PortalUploadStore,
+    PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailAudit, PortalDetailSource,
+    PortalDownloadSource, PortalFuture, PortalIdentifiers, PortalPreferences, PortalReceipt,
+    PortalRecoveryReceipt, PortalRecoveryStageFacts, PortalSaveInput, PortalSource,
+    PortalUploadInput, PortalUploadRecoverySource, PortalUploadStore, PortalViewFacts,
 };
 use super::domain::{
     PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalRecoveryStageWire, PortalShareFactsWire,
@@ -385,6 +385,64 @@ impl PortalDetailSource for PgPortalDetailSource {
                 .await
                 .map_err(|_| unavailable())?;
             rows.iter().map(json_row).collect()
+        })
+    }
+}
+
+/// The `portal.view` audit row: the retired TypeScript `viewRead` executed
+/// the collaboration `legal_portal_access_event` statement
+/// (`INSERT INTO legal_access_events VALUES(?,?,?,?,?,?)`, binds identifier,
+/// item, document, actor, `portal.view`, now) on the Holding unit. The
+/// named-column form below is that same insert on `legal_access_events`.
+pub const DETAIL_VIEW_SQL: &str = concat!(
+    "INSERT INTO legal_access_events(id,item_id,document_id,actor_id,action,created_at) ",
+    "VALUES($1,$2,$3,$4,'portal.view',$5)"
+);
+
+/// Per-Holding `portal.view` audit writer, dispatched exactly like
+/// `PgPortalDetailSource`: the row lands on the verified Holding's own
+/// database (`PortalViewFacts.context_key`), never another Holding's, and a
+/// missing pool fails closed instead of skipping the audit. Composition
+/// supplies the clock and identifier source the retired owner read its
+/// `now` and event id from; this writer mints nothing on its own.
+pub struct PgPortalDetailAudit {
+    pools: BTreeMap<String, DatabasePool>,
+    clock: Arc<dyn Clock + Send + Sync>,
+    identifiers: Arc<dyn PortalIdentifiers>,
+}
+
+impl PgPortalDetailAudit {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        identifiers: Arc<dyn PortalIdentifiers>,
+    ) -> Result<Self, BusinessError> {
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+            clock,
+            identifiers,
+        })
+    }
+}
+
+impl PortalDetailAudit for PgPortalDetailAudit {
+    fn record_view<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()> {
+        let pool = detail_pool(&self.pools, &facts.context_key);
+        let clock = self.clock.clone();
+        let identifiers = self.identifiers.clone();
+        let facts = facts.clone();
+        Box::pin(async move {
+            let pool = pool?;
+            sqlx::query(DETAIL_VIEW_SQL)
+                .bind(identifiers.next())
+                .bind(facts.item_id)
+                .bind(facts.document_id)
+                .bind(facts.actor_id)
+                .bind(clock.now().get())
+                .execute(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            Ok(())
         })
     }
 }
@@ -1487,6 +1545,44 @@ mod tests {
                 assert!(!sql.contains(write), "{write} in {sql}");
             }
         }
+    }
+
+    #[test]
+    fn detail_view_statement_is_the_fixed_portal_view_access_insert() {
+        assert_eq!(
+            DETAIL_VIEW_SQL,
+            concat!(
+                "INSERT INTO legal_access_events(id,item_id,document_id,actor_id,action,created_at) ",
+                "VALUES($1,$2,$3,$4,'portal.view',$5)"
+            )
+        );
+        assert_eq!(DETAIL_VIEW_SQL.matches('$').count(), 5);
+        assert!(DETAIL_VIEW_SQL.contains("'portal.view'"));
+        assert!(!DETAIL_VIEW_SQL.contains("company_id"));
+    }
+
+    struct FixedClock(i64);
+    impl Clock for FixedClock {
+        fn now(&self) -> erpx_platform_shared_server::public::TimestampMillis {
+            erpx_platform_shared_server::public::TimestampMillis::new(self.0)
+        }
+    }
+
+    struct FixedIdentifiers;
+    impl PortalIdentifiers for FixedIdentifiers {
+        fn next(&self) -> String {
+            "event-1".into()
+        }
+    }
+
+    #[test]
+    fn detail_audit_for_holdings_rejects_an_empty_dispatch_table() {
+        let result = PgPortalDetailAudit::for_holdings(
+            Vec::new(),
+            Arc::new(FixedClock(7)),
+            Arc::new(FixedIdentifiers),
+        );
+        assert!(matches!(result, Err(error) if error.code == "LEGAL_PORTAL_CONFIG_INVALID"));
     }
 
     #[test]

@@ -244,20 +244,23 @@ pub struct PortalSaveRequest<'a> {
     pub key: &'a str,
 }
 
-/// Facts handed to the composition audit port for the detail read.
+/// Facts handed to the audit port for the detail read. `context_key` is
+/// the verified Holding binding id: the write dispatches to that Holding's
+/// own database, exactly like every detail read.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortalViewFacts {
     pub company_id: String,
     pub item_id: String,
     pub document_id: String,
     pub actor_id: String,
+    pub context_key: String,
 }
 
 /// The `portal.view` access-event write. The retired owner executed it
 /// through the collaboration `legal_portal_access_event` statement on the
-/// same Holding unit; the legal crate owns no such statement builder, so
-/// composition supplies the write. It is never skipped silently: detail
-/// fails closed when no audit port is mounted.
+/// same Holding unit; the legal-owned `PgPortalDetailAudit` (`postgres.rs`)
+/// now executes that insert on the verified Holding's pool. It is never
+/// skipped silently: detail fails closed when no audit port is mounted.
 pub trait PortalDetailAudit: Send + Sync {
     fn record_view<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()>;
 }
@@ -415,6 +418,7 @@ pub async fn portal_detail<
             item_id: share.item_id.clone(),
             document_id: share.document_id.clone(),
             actor_id: verified.actor.user_id.clone(),
+            context_key: verified.context_key.clone(),
         })
         .await?;
     let billing = if share.kind == "counsel" {
@@ -727,6 +731,7 @@ pub async fn portal_download<
             item_id: share.item_id.clone(),
             document_id: share.document_id.clone(),
             actor_id: verified.actor.user_id.clone(),
+            context_key: verified.context_key.clone(),
         })
         .await?;
     Ok(PortalDownloadResult {
@@ -1850,6 +1855,7 @@ mod tests {
                 item_id: "i1".into(),
                 document_id: "d1".into(),
                 actor_id: "user-1".into(),
+                context_key: "holding-1".into(),
             }]
         );
     }

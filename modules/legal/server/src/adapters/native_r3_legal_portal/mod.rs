@@ -4,8 +4,10 @@
 //! in Rust. `GET,POST .../{holdingSlug}/quick-access` uses the existing owner
 //! preference SQL through composition-supplied ports.
 //! `GET .../{holdingSlug}/{shareId}` (`router_with_detail`) reads the detail
-//! aggregate owner SQL in Rust and audits the view through a
-//! composition-supplied port (the collaboration access-event statement).
+//! aggregate owner SQL in Rust and audits the view through the
+//! composition-supplied `PortalDetailAudit` port; the legal-owned
+//! `PgPortalDetailAudit` executes the retired collaboration access-event
+//! insert on the verified Holding's pool.
 //! `router_with_actions` additionally mounts the download read, the
 //! accept/comment/view/billing command and the upload binding continuation
 //! when their complete port sets are supplied: owner SQL runs in
@@ -65,13 +67,13 @@ pub use http::{PortalActionPorts, PortalTarget, router, router_with_actions, rou
 pub use postgres::{
     ACCEPT_SQL, ACTIONABLE_ENVELOPE_SQL, ADVANCE_ITEM_SQL, ADVANCE_UPLOAD_SQL, AUDIT_SQL,
     BILLING_SQL, BIND_EVENT_SQL, BIND_LINK_SQL, BIND_SET_SQL, COMMAND_RECEIPT_SQL, COMMENT_SQL,
-    COMMENTS_SQL, COUNSEL_ENTRY_SQL, COUNSEL_HISTORY_SQL, DOCUMENT_SQL, DOCUMENT_SUMMARY_SQL,
-    ENABLED_SQL, ENVELOPES_SQL, EXTERNAL_UPLOAD_SQL, INTERACTION_EVENT_SQL, ITEM_SQL, LOCK_SQL,
-    OUTBOX_SQL, PgPortalCommandStore, PgPortalDetailSource, PgPortalDownloadSource,
-    PgPortalPreferences, PgPortalSource, PgPortalUploadRecoverySource, PgPortalUploadStore,
-    PortalPreferenceStore, RECEIPT_INSERT_SQL, RETENTION_FROZEN_SQL, SHARE_DETAIL_SQL,
-    SHARE_FULL_SQL, SHARES_SQL, SIGNER_VIEW_SQL, UPLOAD_EVENT_SQL, UPLOAD_RECEIPT_SQL,
-    share_detail_sql, share_full_sql, shares_sql,
+    COMMENTS_SQL, COUNSEL_ENTRY_SQL, COUNSEL_HISTORY_SQL, DETAIL_VIEW_SQL, DOCUMENT_SQL,
+    DOCUMENT_SUMMARY_SQL, ENABLED_SQL, ENVELOPES_SQL, EXTERNAL_UPLOAD_SQL, INTERACTION_EVENT_SQL,
+    ITEM_SQL, LOCK_SQL, OUTBOX_SQL, PgPortalCommandStore, PgPortalDetailAudit,
+    PgPortalDetailSource, PgPortalDownloadSource, PgPortalPreferences, PgPortalSource,
+    PgPortalUploadRecoverySource, PgPortalUploadStore, PortalPreferenceStore, RECEIPT_INSERT_SQL,
+    RETENTION_FROZEN_SQL, SHARE_DETAIL_SQL, SHARE_FULL_SQL, SHARES_SQL, SIGNER_VIEW_SQL,
+    UPLOAD_EVENT_SQL, UPLOAD_RECEIPT_SQL, share_detail_sql, share_full_sql, shares_sql,
 };
 pub use purchase_ports::{
     PURCHASE_PORT_BLOCKERS, PgPortalPurchasePorts, PortalCapabilityCandidate,
