@@ -17,6 +17,7 @@ vi.mock('../../../modules/commercial/server/src/adapters/native-owner-read', () 
   COMMERCIAL_RD_USAGE_SNAPSHOT: 'usage.snapshot',
 }));
 const { drainBillingEvidenceScans } = await import('@erpx/billing-server/adapters/billing-attachments');
+const { nativeBillingEvidenceDownload, nativeBillingEvidenceUpload } = await import('@erpx/billing-server/public/native-billing-evidence-page');
 const { billingLink, applyLegacyStripeEvent } = await import('@erpx/billing-server/adapters/beta-billing');
 
 // The adapter repositories are file-local (their only consumers are the
@@ -53,40 +54,62 @@ describe('Billing owner-local evidence read tail', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('opens, commits and rolls back the quarantine unit through owner transaction kinds', async () => {
-    const ts = await billingTs('adapters/billing-api.ts');
-    const rs = await rsOwnerKinds();
-    expect(ts).not.toContain('export function billingApiRepository');
-    const sequence = [
-      "'billing_rd_tx_begin',[]",
-      "'evidence_retain', [id,holdingId,filename,mime,size,sha,actorId,now,objectKey,detected,'quarantined']",
-      "'evidence_storage_ledger', [`billing-storage-${id}`,now,id]",
-      "'evidence_scan_attempt', [`billing-scan-${id}`,id,now]",
-      "'evidence_event_quarantined', [`billing-event-${id}`,id,holdingId,actorId,JSON.stringify({sha256:sha,bytes:size,detectedMime:detected}),now]",
-      "'billing_rd_tx_commit',[]",
-    ];
-    const positions = sequence.map(snippet => ts.indexOf(snippet));
-    for (const position of positions) expect(position).toBeGreaterThanOrEqual(0);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
-    expect(ts.indexOf("'billing_rd_tx_rollback',[]")).toBeGreaterThan(positions[positions.length - 1]);
-    expect(ts).toContain('finally{client.release()}');
-    expect(ts).not.toContain('.query(');
-    for (const kind of ['billing_rd_tx_begin', 'evidence_retain', 'evidence_storage_ledger', 'evidence_scan_attempt', 'evidence_event_quarantined', 'billing_rd_tx_commit', 'billing_rd_tx_rollback'])
-      expect(rs).toContain(`"${kind}"`);
+  it('has no TypeScript evidence repository chain; transfer is native-authoritative', async () => {
+    const adapter = await billingTs('adapters/billing-api.ts');
+    const application = await billingTs('application/api.ts');
+    for (const retired of ['scopedEvidence', 'deniedUnavailable', 'deniedMissingFile', 'allowedEvidence', 'existingEvidence', 'billingAccountExists', 'retainQuarantine', 'nativeEvidenceAccessEvent', 'evidence_retain', 'evidence_scoped_read', 'evidence_existing_read']) {
+      expect(adapter).not.toContain(retired);
+      expect(application).not.toContain(retired);
+    }
+    expect(adapter).not.toContain('.query(');
+    expect(adapter).toContain('nativeEvidenceUpload:(request,holdingSlug)=>nativeBillingEvidenceUpload(request,holdingSlug)');
+    expect(adapter).toContain('nativeEvidenceDownload:(request,holdingSlug,evidenceId)=>nativeBillingEvidenceDownload(request,holdingSlug,evidenceId)');
+    expect(application.split('NATIVE_BILLING_EVIDENCE_UNAVAILABLE').length - 1).toBe(2);
+    expect(application).toContain('nativeEvidenceUpload?');
+    expect(application).toContain('nativeEvidenceDownload?');
   });
 
-  it('reads API evidence and account existence by typed kinds with only positional values and no local SQL', async () => {
-    const ts = await billingTs('adapters/billing-api.ts');
-    const rs = await rsOwnerKinds();
-    for (const [method, kind] of [
-      ['scopedEvidence:(v0,v1)=>nativeBillingOwnerQuery(database().pool,\'evidence_scoped_read\',[v0,v1])', 'evidence_scoped_read'],
-      ['existingEvidence:(v0)=>nativeBillingOwnerQuery(database().pool,\'evidence_existing_read\',[v0])', 'evidence_existing_read'],
-      ['billingAccountExists:(v0)=>nativeBillingOwnerQuery(database().pool,\'billing_account_exists\',[v0])', 'billing_account_exists'],
-    ] as const) {
-      expect(ts).toContain(method);
-      expect(rs).toContain(`"${kind}"`);
+  it('fails closed when native evidence configuration is missing or invalid', async () => {
+    const previous = process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+    const upload = () => new Request('https://fixture.example/api', { method: 'POST', body: new Uint8Array([1, 2, 3]) });
+    try {
+      delete process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+      await expect(nativeBillingEvidenceDownload(new Request('https://fixture.example/api'), 'slug', 'source')).rejects.toMatchObject({ status: 503, code: 'NATIVE_BILLING_EVIDENCE_UNAVAILABLE' });
+      await expect(nativeBillingEvidenceUpload(upload(), 'slug')).rejects.toMatchObject({ status: 503, code: 'NATIVE_BILLING_EVIDENCE_UNAVAILABLE' });
+      process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG = 'not-json';
+      await expect(nativeBillingEvidenceDownload(new Request('https://fixture.example/api'), 'slug', 'source')).rejects.toMatchObject({ status: 503, code: 'NATIVE_BILLING_EVIDENCE_CONFIGURATION_INVALID' });
+      await expect(nativeBillingEvidenceUpload(upload(), 'slug')).rejects.toMatchObject({ status: 503, code: 'NATIVE_BILLING_EVIDENCE_CONFIGURATION_INVALID' });
+    } finally {
+      if (previous === undefined) delete process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+      else process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG = previous;
     }
-    expect(ts).not.toContain('.query(');
+  });
+
+  it('maps native evidence failures and returns native upload and download replies', async () => {
+    const previous = process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+    process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG = JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:3456', timeoutMs: 1000 });
+    const fetchMock = vi.fn(async () => Response.json({ error: { code: 'EVIDENCE_NOT_AVAILABLE', message: 'quarantined' } }, { status: 423 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(nativeBillingEvidenceDownload(new Request('https://fixture.example/api'), 'slug', 'source')).rejects.toMatchObject({ status: 423, code: 'EVIDENCE_NOT_AVAILABLE' });
+      fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 'NOT_FOUND', message: 'missing' } }, { status: 404 }));
+      await expect(nativeBillingEvidenceDownload(new Request('https://fixture.example/api'), 'slug', 'source')).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+      fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 'KEY_CONFLICT', message: 'used' } }, { status: 409 }));
+      await expect(nativeBillingEvidenceUpload(new Request('https://fixture.example/api', { method: 'POST', body: new Uint8Array([1, 2, 3]) }), 'slug')).rejects.toMatchObject({ status: 409, code: 'KEY_CONFLICT' });
+      fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'application/pdf', 'content-disposition': "attachment; filename*=UTF-8''source.pdf" } }));
+      const download = await nativeBillingEvidenceDownload(new Request('https://fixture.example/api'), 'slug', 'source');
+      expect(download.bytes).toEqual(new Uint8Array([1, 2, 3]));
+      expect(download.contentType).toBe('application/pdf');
+      expect(download.contentDisposition).toContain('source.pdf');
+      fetchMock.mockResolvedValueOnce(Response.json({ data: { id: 'hash', state: 'quarantined' } }, { status: 202 }));
+      const uploadResult = await nativeBillingEvidenceUpload(new Request('https://fixture.example/api', { method: 'POST', body: new Uint8Array([1, 2, 3]) }), 'slug');
+      expect(uploadResult).toEqual({ data: { id: 'hash', state: 'quarantined' }, status: 202 });
+      expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('/api/v1/holdings/slug/billing/evidence');
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous === undefined) delete process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+      else process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG = previous;
+    }
   });
 });
 
