@@ -130,6 +130,7 @@ pub mod finance_report_http;
 
 pub mod finance_chart_accounts_backend;
 pub mod finance_chart_accounts_http;
+pub mod native_r3_posting_prereq;
 
 /// Finance owner WHERE port for the native Records Search read. Composition
 /// supplies the actor CTE and Company scope; this module carries no binds.
