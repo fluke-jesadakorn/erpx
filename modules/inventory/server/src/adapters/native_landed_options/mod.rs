@@ -10,6 +10,7 @@
 //! behind a gateway entry.
 
 pub mod application;
+pub mod backend;
 pub mod domain;
 pub mod http;
 pub mod postgres;
@@ -18,6 +19,11 @@ pub use application::{
     LandedCostOptionsData, LandedOptionsActor, LandedOptionsFinancePort,
     UnavailableLandedOptionsFinancePort, read_landed_cost_options_pg,
     read_landed_costs_for_order_pg,
+};
+pub use backend::{
+    LandedOptionsActorFuture, LandedOptionsActorPort, LocalLandedOptionsBackend,
+    SystemLandedOptionsClock, UnavailableLandedOptionsActorPort,
+    UnavailableLandedOptionsPurchasePort,
 };
 pub use domain::{
     BLOCKER_MESSAGE, FOR_ORDER_PATH, OPTIONS_PATH,
