@@ -238,7 +238,6 @@
 @source "../../../../modules/customer-360/server/src/adapters/shared-preview-request.ts";
 @source "../../../../modules/customer-360/server/src/application/portal-attachments.ts";
 @source "../../../../modules/customer-360/server/src/application/portal-session.ts";
-@source "../../../../modules/customer-360/server/src/public/customer-portal-attachments.ts";
 @source "../../../../modules/customer-360/server/src/public/portal-quick-access-request.ts";
 @source "../../../../modules/customer-360/server/src/public/portal-source-locks.ts";
 @source "../../../../modules/customer-360/server/src/public/verified-portal-account.ts";

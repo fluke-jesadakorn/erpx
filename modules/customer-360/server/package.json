@@ -9,7 +9,6 @@
     "./adapters/executive-main-evidence-sources": "./src/adapters/executive-main-evidence-sources.ts",
     "./adapters/portal-source-locks": "./src/adapters/portal-source-locks.ts",
     "./public/customer-timeline": "./src/public/customer-timeline.ts",
-    "./public/customer-portal-attachments": "./src/public/customer-portal-attachments.ts",
     "./public/verified-portal-account": "./src/public/verified-portal-account.ts",
     "./public/portal-quick-access-request": "./src/public/portal-quick-access-request.ts",
     "./public/package-obligations": "./src/public/package-obligations.ts",

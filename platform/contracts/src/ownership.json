@@ -933,7 +933,6 @@
       ],
       "source": [
         "modules/customer-360/server/src/**",
-        "modules/customer-360/server/src/public/customer-portal-attachments.ts",
         "modules/customer-360/server/src/public/customer-portal.ts",
         "modules/customer-360/server/src/public/customer-timeline.ts"
       ],
