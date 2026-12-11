@@ -10,10 +10,14 @@
 //! accept/comment/view/billing command and the upload binding continuation
 //! when their complete port sets are supplied: owner SQL runs in
 //! `postgres.rs`, while Files byte reads/staging, the download access
-//! event and identifier minting stay composition-supplied ports.
-//! Purchase-enforced predicates, the upload recovery witness and the
-//! ordered session/guest-share continuations remain TypeScript blockers;
-//! this module never duplicates them and never falls back to them.
+//! event and identifier minting stay composition-supplied ports. The
+//! upload recovery witness (`portal_upload_recovery`, the
+//! `X-Legal-Upload-Recovery: status-v1` continuation on a version conflict)
+//! is read-only: its receipt read is owner SQL, its staged-source read is
+//! the Files port, and it serves nothing without that port.
+//! Purchase-enforced predicates and the atomic presentation snapshot
+//! remain TypeScript blockers; this module never duplicates them and
+//! never falls back to them.
 
 mod application;
 mod domain;
@@ -25,20 +29,22 @@ pub use application::{
     PortalCommandStore, PortalDetailAudit, PortalDetailRequest, PortalDetailSource,
     PortalDownloadAudit, PortalDownloadRequest, PortalDownloadResult, PortalDownloadSource,
     PortalFileBytes, PortalFileBytesWire, PortalFileReadFacts, PortalFuture, PortalIdentifiers,
-    PortalPreferences, PortalReadRequest, PortalReceipt, PortalSaveInput, PortalSaveRequest,
-    PortalSource, PortalStageInput, PortalUploadInput, PortalUploadRequest, PortalUploadStage,
-    PortalUploadStore,
-    PortalVerifyRequest, PortalVerified, PortalViewFacts, StagedPortalAttachment, portal_command,
-    portal_detail, portal_download, portal_list, portal_quick_access_get, portal_quick_access_post,
-    portal_upload,
+    PortalPreferences, PortalReadRequest, PortalReceipt, PortalRecoveryReceipt,
+    PortalRecoveryStageFacts, PortalSaveInput, PortalSaveRequest, PortalSource, PortalStageInput,
+    PortalUploadInput, PortalUploadRecoverySource, PortalUploadRequest, PortalUploadStage,
+    PortalUploadStore, PortalVerifyRequest, PortalVerified, PortalViewFacts,
+    StagedPortalAttachment, portal_command, portal_detail, portal_download, portal_list,
+    portal_quick_access_get, portal_quick_access_post, portal_upload, portal_upload_recovery,
 };
 pub use domain::{
     BODY_LIMIT, COMMAND_BODY_LIMIT, COMMAND_OPERATION, DETAIL_OPERATION, DOWNLOAD_OPERATION,
-    LIST_OPERATION, MAX_SHARE_ID_UNITS, PortalDetailWire, PortalDocumentWire, PortalShareFactsWire,
-    PortalShareFullWire, PortalShareWire, PURCHASE_PREDICATE_OPEN, QUICK_ACCESS_OPERATION,
-    QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT,
-    UPLOAD_OPERATION, valid_body, valid_key, valid_predicate, valid_share_id, valid_slug,
-    valid_upload_media, valid_uuid,
+    LIST_OPERATION, MAX_SHARE_ID_UNITS, PortalDetailWire, PortalDocumentWire, PortalRecoveryStageWire,
+    PortalShareFactsWire, PortalShareFullWire, PortalShareWire, PortalUploadAppliedWire,
+    PortalUploadNotAppliedEnvelope, PortalUploadNotAppliedWire, PortalUploadRecoveryWire,
+    PURCHASE_PREDICATE_OPEN, QUICK_ACCESS_OPERATION, QUICK_ACCESS_SURFACE, QuickAccessBody,
+    QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT, UPLOAD_OPERATION, UPLOAD_RECOVERY_HEADER,
+    UPLOAD_RECOVERY_VALUE, stage_proves_not_applied, upload_fingerprint_input, valid_body,
+    valid_key, valid_predicate, valid_share_id, valid_slug, valid_upload_media, valid_uuid,
 };
 pub use http::{PortalActionPorts, PortalTarget, router, router_with_actions, router_with_detail};
 pub use postgres::{
@@ -47,7 +53,8 @@ pub use postgres::{
     COMMAND_RECEIPT_SQL, COUNSEL_ENTRY_SQL, COUNSEL_HISTORY_SQL, DOCUMENT_SQL,
     DOCUMENT_SUMMARY_SQL, ENABLED_SQL, ENVELOPES_SQL, EXTERNAL_UPLOAD_SQL, INTERACTION_EVENT_SQL,
     ITEM_SQL, LOCK_SQL, OUTBOX_SQL, PgPortalCommandStore, PgPortalDetailSource,
-    PgPortalDownloadSource, PgPortalPreferences, PgPortalSource, PgPortalUploadStore,
-    PortalPreferenceStore, RECEIPT_INSERT_SQL, RETENTION_FROZEN_SQL, SHARE_DETAIL_SQL,
-    SHARE_FULL_SQL, SHARES_SQL, SIGNER_VIEW_SQL, UPLOAD_EVENT_SQL, UPLOAD_RECEIPT_SQL,
+    PgPortalDownloadSource, PgPortalPreferences, PgPortalSource, PgPortalUploadRecoverySource,
+    PgPortalUploadStore, PortalPreferenceStore, RECEIPT_INSERT_SQL, RETENTION_FROZEN_SQL,
+    SHARE_DETAIL_SQL, SHARE_FULL_SQL, SHARES_SQL, SIGNER_VIEW_SQL, UPLOAD_EVENT_SQL,
+    UPLOAD_RECEIPT_SQL,
 };

@@ -22,3 +22,4 @@ pub mod retirement_work;
 pub mod native_lane_39;
 pub mod financial_assets_http;
 pub mod asset_accounting_http;
+pub mod asset_metric;

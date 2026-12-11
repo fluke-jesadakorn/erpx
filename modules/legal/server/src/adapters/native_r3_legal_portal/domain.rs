@@ -141,6 +141,91 @@ pub fn valid_upload_media(media_type: &str, bytes: &[u8]) -> bool {
         || (media_type == UPLOAD_DOCX_MEDIA && bytes.first() == Some(&b'P') && bytes.get(1) == Some(&b'K'))
 }
 
+/// The upload-recovery continuation header values (`portal-upload-request`):
+/// recovery runs only when the caller sent `status-v1` and the upload failed
+/// with `LEGAL_VERSION_CONFLICT`.
+pub const UPLOAD_RECOVERY_HEADER: &str = "x-legal-upload-recovery";
+pub const UPLOAD_RECOVERY_VALUE: &str = "status-v1";
+
+/// Consumed columns of the Files-owned staged-source read
+/// (`RD_FILES_LEGAL_PORTAL_STAGED`, `PortalAttachmentRecoverySource`): the
+/// exact still-unbound draft this recovery witness judges. `image` is part
+/// of the private witness only and is never returned as presentation data.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct PortalRecoveryStageWire {
+    pub scope_matches: i64,
+    pub recovery_draft: i64,
+    pub checksum_sha256: String,
+    pub media_type: String,
+    pub bytes: i64,
+    pub expected_target_version: Option<i64>,
+    pub image: Option<String>,
+}
+
+/// A staged draft proves `not-applied` only when it is the exact scoped
+/// recovery draft for these bytes and its captured target version is a safe
+/// integer strictly below the share's current item version: owner versions
+/// only advance, so that draft can no longer bind (`portalUploadRecovery`).
+pub fn stage_proves_not_applied(
+    stage: &PortalRecoveryStageWire,
+    checksum: &str,
+    media_type: &str,
+    byte_len: usize,
+    item_version: i64,
+) -> bool {
+    stage.scope_matches == 1
+        && stage.recovery_draft == 1
+        && stage.checksum_sha256 == checksum
+        && stage.media_type == media_type
+        && stage.bytes == byte_len as i64
+        && stage
+            .expected_target_version
+            .is_some_and(|version| version.abs() <= 9_007_199_254_740_991 && version < item_version)
+}
+
+/// `legalPortalUploadFingerprintInput`: the JSON array of only the fields
+/// already captured in the caller's upload draft. The recovery fingerprint
+/// is the sha256 of this exact string; it is not an authority token.
+pub fn upload_fingerprint_input(
+    share_id: &str,
+    name: &str,
+    media_type: &str,
+    byte_len: usize,
+    checksum: &str,
+) -> String {
+    serde_json::json!([share_id, name, media_type, byte_len, checksum]).to_string()
+}
+
+/// Exact `LegalPortalUploadNotApplied` outcome object.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalUploadNotAppliedWire {
+    pub id: String,
+    pub outcome: String,
+    pub request_fingerprint: String,
+}
+
+/// Exact `portalUploadRecovery` result shape: the applied receipt replay
+/// (`{id}`) or the proven not-applied outcome. No outcome is `None` in the
+/// application handler (the retired adapter's `null`), never this shape.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PortalUploadRecoveryWire {
+    Applied(PortalUploadAppliedWire),
+    NotApplied(PortalUploadNotAppliedEnvelope),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct PortalUploadAppliedWire {
+    pub id: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalUploadNotAppliedEnvelope {
+    pub upload_outcome: PortalUploadNotAppliedWire,
+}
+
 /// The retired command/upload keys are Zod UUID strings. Any version nibble
 /// is accepted; the hyphenated 8-4-4-4-12 hex shape is the whole contract.
 pub fn valid_uuid(value: &str) -> bool {
@@ -305,5 +390,68 @@ mod tests {
         assert!(valid_upload_media(UPLOAD_DOCX_MEDIA, b"PK\x03\x04"));
         assert!(!valid_upload_media(UPLOAD_DOCX_MEDIA, b"P"));
         assert!(!valid_upload_media("text/plain", b"%PDF-"));
+    }
+
+    fn stage(expected_target_version: Option<i64>) -> PortalRecoveryStageWire {
+        PortalRecoveryStageWire {
+            scope_matches: 1,
+            recovery_draft: 1,
+            checksum_sha256: "sum".into(),
+            media_type: UPLOAD_PDF_MEDIA.into(),
+            bytes: 9,
+            expected_target_version,
+            image: Some("img".into()),
+        }
+    }
+
+    #[test]
+    fn recovery_stage_predicate_and_fingerprint_match_the_retired_witness() {
+        assert!(stage_proves_not_applied(&stage(Some(2)), "sum", UPLOAD_PDF_MEDIA, 9, 3));
+        for (candidate, item_version) in [
+            (stage(Some(3)), 3),
+            (stage(Some(4)), 3),
+            (stage(None), 3),
+            (stage(Some(9_007_199_254_740_992)), i64::MAX),
+        ] {
+            assert!(!stage_proves_not_applied(
+                &candidate, "sum", UPLOAD_PDF_MEDIA, 9, item_version
+            ));
+        }
+        let mut unscoped = stage(Some(2));
+        unscoped.scope_matches = 0;
+        assert!(!stage_proves_not_applied(&unscoped, "sum", UPLOAD_PDF_MEDIA, 9, 3));
+        let mut bound = stage(Some(2));
+        bound.recovery_draft = 0;
+        assert!(!stage_proves_not_applied(&bound, "sum", UPLOAD_PDF_MEDIA, 9, 3));
+        assert!(!stage_proves_not_applied(&stage(Some(2)), "other", UPLOAD_PDF_MEDIA, 9, 3));
+        assert!(!stage_proves_not_applied(&stage(Some(2)), "sum", UPLOAD_DOCX_MEDIA, 9, 3));
+        assert!(!stage_proves_not_applied(&stage(Some(2)), "sum", UPLOAD_PDF_MEDIA, 8, 3));
+        assert_eq!(
+            upload_fingerprint_input("s1", "Reply.pdf", UPLOAD_PDF_MEDIA, 9, "sum"),
+            r#"["s1","Reply.pdf","application/pdf",9,"sum"]"#
+        );
+    }
+
+    #[test]
+    fn recovery_wire_shapes_are_the_exact_retired_results() {
+        let applied = serde_json::to_value(PortalUploadRecoveryWire::Applied(
+            PortalUploadAppliedWire { id: "k1".into() },
+        ))
+        .unwrap();
+        assert_eq!(applied, serde_json::json!({"id":"k1"}));
+        let not_applied = serde_json::to_value(PortalUploadRecoveryWire::NotApplied(
+            PortalUploadNotAppliedEnvelope {
+                upload_outcome: PortalUploadNotAppliedWire {
+                    id: "k1".into(),
+                    outcome: "not-applied".into(),
+                    request_fingerprint: "fp".into(),
+                },
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            not_applied,
+            serde_json::json!({"uploadOutcome":{"id":"k1","outcome":"not-applied","requestFingerprint":"fp"}})
+        );
     }
 }

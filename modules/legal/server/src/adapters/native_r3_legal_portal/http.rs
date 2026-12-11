@@ -22,13 +22,14 @@ use super::application::{
     PortalAuthority, PortalCommandRequest, PortalCommandStore, PortalDetailAudit,
     PortalDetailRequest, PortalDetailSource, PortalDownloadAudit, PortalDownloadRequest,
     PortalDownloadSource, PortalFileBytes, PortalIdentifiers, PortalPreferences, PortalReadRequest,
-    PortalSaveRequest, PortalSource, PortalUploadRequest, PortalUploadStage, PortalUploadStore,
-    portal_command, portal_detail, portal_download, portal_list, portal_quick_access_get,
-    portal_quick_access_post, portal_upload,
+    PortalSaveRequest, PortalSource, PortalUploadRecoverySource, PortalUploadRequest,
+    PortalUploadStage, PortalUploadStore, portal_command, portal_detail, portal_download,
+    portal_list, portal_quick_access_get, portal_quick_access_post, portal_upload,
+    portal_upload_recovery,
 };
 use super::domain::{
     BODY_LIMIT, COMMAND_BODY_LIMIT, PortalDetailWire, PortalShareWire, QuickAccessPreferenceWire,
-    UPLOAD_BODY_LIMIT, valid_predicate, valid_slug,
+    UPLOAD_BODY_LIMIT, UPLOAD_RECOVERY_HEADER, UPLOAD_RECOVERY_VALUE, valid_predicate, valid_slug,
 };
 
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
@@ -61,6 +62,7 @@ struct StateData {
     command_store: Option<Arc<dyn PortalCommandStore>>,
     upload_stage: Option<Arc<dyn PortalUploadStage>>,
     upload_store: Option<Arc<dyn PortalUploadStore>>,
+    upload_recovery: Option<Arc<dyn PortalUploadRecoverySource>>,
     identifiers: Option<Arc<dyn PortalIdentifiers>>,
 }
 
@@ -439,10 +441,14 @@ async fn upload(
             .map(decode_name)
             .unwrap_or_else(|| "Document".to_owned());
         let media_type = unique_header(&headers, header::CONTENT_TYPE)?.unwrap_or("");
+        let recovery_requested = unique_header(
+            &headers,
+            HeaderName::from_static(UPLOAD_RECOVERY_HEADER),
+        )? == Some(UPLOAD_RECOVERY_VALUE);
         let bytes = to_bytes(request.into_body(), UPLOAD_BODY_LIMIT + 1)
             .await
             .map_err(|_| too_large())?;
-        portal_upload(
+        let outcome = portal_upload(
             state.authority.as_ref(),
             source.as_ref(),
             stage.as_ref(),
@@ -460,7 +466,45 @@ async fn upload(
                 key,
             },
         )
-        .await
+        .await;
+        // The recovery continuation runs only on its header plus the exact
+        // version-conflict failure, exactly like the retired request layer:
+        // a proven outcome replaces the error, no proof rethrows it, and a
+        // recovery failure propagates. Without the port it fails closed.
+        match outcome {
+            Err(error)
+                if error.code == "LEGAL_VERSION_CONFLICT" && recovery_requested =>
+            {
+                let Some(recovery) = &state.upload_recovery else {
+                    return Err(error);
+                };
+                match portal_upload_recovery(
+                    state.authority.as_ref(),
+                    source.as_ref(),
+                    recovery.as_ref(),
+                    state.predicate.as_ref(),
+                    PortalUploadRequest {
+                        host: &host,
+                        holding_slug: &slug,
+                        headers: &headers,
+                        share_id: &share_id,
+                        name: &name,
+                        media_type,
+                        body: &bytes,
+                        key,
+                    },
+                )
+                .await
+                {
+                    Ok(Some(wire)) => {
+                        serde_json::to_value(&wire).map_err(|_| portal_unavailable())
+                    }
+                    Ok(None) => Err(error),
+                    Err(recovery_error) => Err(recovery_error),
+                }
+            }
+            other => other,
+        }
     }
     .await;
     match result {
@@ -471,7 +515,9 @@ async fn upload(
 
 /// Ports for the download/command/upload continuations. Each route is
 /// installed only when its full port set is present; a partial set never
-/// serves a half-owned continuation.
+/// serves a half-owned continuation. The upload-recovery port does not gate
+/// the upload route (W73): it only enables the `status-v1` continuation on
+/// a version conflict, and without it that conflict is rethrown unchanged.
 #[derive(Default)]
 pub struct PortalActionPorts {
     pub download_source: Option<Arc<dyn PortalDownloadSource>>,
@@ -480,6 +526,7 @@ pub struct PortalActionPorts {
     pub command_store: Option<Arc<dyn PortalCommandStore>>,
     pub upload_stage: Option<Arc<dyn PortalUploadStage>>,
     pub upload_store: Option<Arc<dyn PortalUploadStore>>,
+    pub upload_recovery: Option<Arc<dyn PortalUploadRecoverySource>>,
     pub identifiers: Option<Arc<dyn PortalIdentifiers>>,
 }
 
@@ -698,6 +745,7 @@ fn build(
         command_store: actions.command_store,
         upload_stage: actions.upload_stage,
         upload_store: actions.upload_store,
+        upload_recovery: actions.upload_recovery,
         identifiers: actions.identifiers,
     }))
 }
@@ -806,6 +854,7 @@ mod tests {
             command_store: None,
             upload_stage: None,
             upload_store: None,
+            upload_recovery: None,
             identifiers: None,
         })
     }
@@ -903,6 +952,7 @@ mod tests {
                 command_store: None,
                 upload_stage: None,
                 upload_store: None,
+                upload_recovery: None,
                 identifiers: None,
             }),
             audit,
@@ -1202,6 +1252,65 @@ mod tests {
         }
     }
 
+    struct ConflictUploadStore;
+    impl PortalUploadStore for ConflictUploadStore {
+        fn receipt<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<super::super::application::PortalReceipt>> {
+            Box::pin(async move { Ok(None) })
+        }
+        fn execute<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalUploadInput,
+        ) -> PortalFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "LEGAL_VERSION_CONFLICT",
+                    "The legal record changed while the upload was being scanned. Upload it again.",
+                ))
+            })
+        }
+    }
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    struct ActionRecovery {
+        expected_target_version: i64,
+    }
+    impl PortalUploadRecoverySource for ActionRecovery {
+        fn receipt_by_key<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<super::super::application::PortalRecoveryReceipt>> {
+            Box::pin(async move { Ok(None) })
+        }
+        fn stage_source<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalRecoveryStageFacts,
+        ) -> PortalFuture<'a, Option<super::super::domain::PortalRecoveryStageWire>> {
+            let expected = self.expected_target_version;
+            Box::pin(async move {
+                Ok(Some(super::super::domain::PortalRecoveryStageWire {
+                    scope_matches: 1,
+                    recovery_draft: 1,
+                    checksum_sha256: sha256_hex(b"%PDF-1.7"),
+                    media_type: "application/pdf".into(),
+                    bytes: 8,
+                    expected_target_version: Some(expected),
+                    image: Some("img".into()),
+                }))
+            })
+        }
+    }
+
     struct ActionUploadStore;
     impl PortalUploadStore for ActionUploadStore {
         fn receipt<'a>(
@@ -1236,6 +1345,7 @@ mod tests {
             command_store: Some(Arc::new(ActionCommandStore)),
             upload_stage: Some(Arc::new(ActionStage)),
             upload_store: Some(Arc::new(ActionUploadStore)),
+            upload_recovery: None,
             identifiers: Some(Arc::new(ActionIds)),
         }
     }
@@ -1258,6 +1368,32 @@ mod tests {
             command_store: Some(Arc::new(ActionCommandStore)),
             upload_stage: Some(Arc::new(ActionStage)),
             upload_store: Some(Arc::new(ActionUploadStore)),
+            upload_recovery: None,
+            identifiers: Some(Arc::new(ActionIds)),
+        })
+    }
+
+    fn conflict_state(
+        upload_recovery: Option<Arc<dyn PortalUploadRecoverySource>>,
+    ) -> Arc<StateData> {
+        Arc::new(StateData {
+            targets: BTreeMap::from([(
+                ("legal.example.test".to_owned(), "acme".to_owned()),
+                Entry { origin: "https://legal.example.test".to_owned() },
+            )]),
+            predicate: Arc::from("TRUE"),
+            authority: Arc::new(Authority),
+            source: Arc::new(Source),
+            preferences: Arc::new(Preferences::default()),
+            detail_source: None,
+            detail_audit: None,
+            download_source: Some(Arc::new(ActionDownloadSource)),
+            file_bytes: None,
+            download_audit: None,
+            command_store: None,
+            upload_stage: Some(Arc::new(ActionStage)),
+            upload_store: Some(Arc::new(ConflictUploadStore)),
+            upload_recovery,
             identifiers: Some(Arc::new(ActionIds)),
         })
     }
@@ -1364,6 +1500,80 @@ mod tests {
             .expect("request");
         let refused = command(State(shared), Path("acme".to_owned()), no_key).await;
         assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn upload_recovery_runs_only_on_header_and_version_conflict() {
+        let proven = conflict_state(Some(Arc::new(ActionRecovery {
+            expected_target_version: 2,
+        })));
+        let mut with_header =
+            action_request("POST", Some("application/pdf"), b"%PDF-1.7");
+        with_header.headers_mut().insert(
+            HeaderName::from_static("x-legal-upload-recovery"),
+            HeaderValue::from_static("status-v1"),
+        );
+        let recovered = upload(
+            State(proven.clone()),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            with_header,
+        )
+        .await;
+        assert_eq!(recovered.status(), StatusCode::OK);
+        let body = to_bytes(recovered.into_body(), 4096).await.unwrap();
+        let fingerprint = sha256_hex(
+            super::super::domain::upload_fingerprint_input(
+                "s1",
+                "Reply v2.pdf",
+                "application/pdf",
+                8,
+                &sha256_hex(b"%PDF-1.7"),
+            )
+            .as_bytes(),
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"data":{"uploadOutcome":{"id":ACTION_KEY,"outcome":"not-applied","requestFingerprint":fingerprint}}})
+        );
+        // Without the header the exact conflict surfaces unchanged.
+        let plain = upload(
+            State(proven.clone()),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            action_request("POST", Some("application/pdf"), b"%PDF-1.7"),
+        )
+        .await;
+        assert_eq!(plain.status(), StatusCode::CONFLICT);
+        let body = to_bytes(plain.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap()["error"]["code"],
+            serde_json::json!("LEGAL_VERSION_CONFLICT")
+        );
+        // Unproven (draft still bindable) and absent ports both rethrow it.
+        for state in [
+            conflict_state(Some(Arc::new(ActionRecovery {
+                expected_target_version: 3,
+            }))),
+            conflict_state(None),
+        ] {
+            let mut request =
+                action_request("POST", Some("application/pdf"), b"%PDF-1.7");
+            request.headers_mut().insert(
+                HeaderName::from_static("x-legal-upload-recovery"),
+                HeaderValue::from_static("status-v1"),
+            );
+            let refused = upload(
+                State(state),
+                Path(("acme".to_owned(), "s1".to_owned())),
+                request,
+            )
+            .await;
+            assert_eq!(refused.status(), StatusCode::CONFLICT);
+            let body = to_bytes(refused.into_body(), 4096).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&body).unwrap()["error"]["code"],
+                serde_json::json!("LEGAL_VERSION_CONFLICT")
+            );
+        }
     }
 
     #[test]

@@ -18,12 +18,13 @@ use sqlx::{PgConnection, Row};
 
 use super::application::{
     PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailSource, PortalDownloadSource,
-    PortalFuture, PortalPreferences, PortalReceipt, PortalSaveInput, PortalSource,
-    PortalUploadInput, PortalUploadStore,
+    PortalFuture, PortalPreferences, PortalReceipt, PortalRecoveryReceipt, PortalRecoveryStageFacts,
+    PortalSaveInput, PortalSource, PortalUploadInput, PortalUploadRecoverySource,
+    PortalUploadStore,
 };
 use super::domain::{
-    PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalShareFactsWire, PortalShareFullWire,
-    PortalShareWire, QuickAccessPreferenceWire,
+    PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalRecoveryStageWire, PortalShareFactsWire,
+    PortalShareFullWire, PortalShareWire, QuickAccessPreferenceWire,
 };
 
 pub const SHARES_SQL: &str = concat!(
@@ -1335,6 +1336,56 @@ impl PortalUploadStore for PgPortalUploadStore {
     }
 }
 
+/// Per-Holding recovery receipt reader over the fixed key-scoped statement.
+/// The staged-source half stays fail-closed here: `RD_FILES_LEGAL_PORTAL_STAGED`
+/// is the Files owner's read plan, so composition supplies that half through
+/// the same port instead of this crate duplicating another owner's SQL.
+pub struct PgPortalUploadRecoverySource {
+    pools: BTreeMap<String, DatabasePool>,
+}
+
+impl PgPortalUploadRecoverySource {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+    ) -> Result<Self, BusinessError> {
+        Ok(Self { pools: pools_for_holdings(entries)? })
+    }
+}
+
+impl PortalUploadRecoverySource for PgPortalUploadRecoverySource {
+    fn receipt_by_key<'a>(
+        &'a self,
+        context_key: &'a str,
+        key: &'a str,
+    ) -> PortalFuture<'a, Option<PortalRecoveryReceipt>> {
+        let pool = detail_pool(&self.pools, context_key);
+        let key = key.to_owned();
+        Box::pin(async move {
+            let pool = pool?;
+            let row = sqlx::query(COMMAND_RECEIPT_SQL)
+                .bind(key)
+                .fetch_optional(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            row.map(|r| {
+                Ok(PortalRecoveryReceipt {
+                    user_id: r.try_get("user_id").map_err(|_| corrupt())?,
+                    request_hash: r.try_get("request_hash").map_err(|_| corrupt())?,
+                    result_json: r.try_get("result_json").map_err(|_| corrupt())?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn stage_source<'a>(
+        &'a self,
+        _facts: &'a PortalRecoveryStageFacts,
+    ) -> PortalFuture<'a, Option<PortalRecoveryStageWire>> {
+        Box::pin(async move { Err(unavailable()) })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1460,6 +1511,11 @@ mod tests {
         assert_eq!(
             UPLOAD_RECEIPT_SQL,
             "SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=$1 AND user_id=$2"
+        );
+        // Recovery judges the receipt owner itself, so its read is key-scoped.
+        assert_eq!(
+            COMMAND_RECEIPT_SQL,
+            "SELECT user_id,request_hash,result_json FROM legal_portal_receipts WHERE id=$1"
         );
         assert!(ACCEPT_SQL.contains("UPDATE legal_shares SET user_id=$1"));
         assert!(COMMENT_SQL.contains("visibility,created_by,created_at"));

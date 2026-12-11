@@ -15,8 +15,10 @@ use sha2::{Digest, Sha256};
 use super::domain::{
     BODY_LIMIT, COMMAND_BODY_LIMIT, MAX_BILLING_MINUTES, MAX_BILLING_TEXT_UNITS,
     MAX_COMMAND_BODY_UNITS, MAX_UPLOAD_NAME_UNITS, QUICK_ACCESS_SURFACE, QuickAccessBody,
-    QuickAccessPreferenceWire, PortalDetailWire, PortalDocumentWire, PortalShareFactsWire,
-    PortalShareFullWire, PortalShareWire, UPLOAD_BODY_LIMIT, valid_body, valid_key,
+    QuickAccessPreferenceWire, PortalDetailWire, PortalDocumentWire, PortalRecoveryStageWire,
+    PortalShareFactsWire, PortalShareFullWire, PortalShareWire, PortalUploadAppliedWire,
+    PortalUploadNotAppliedEnvelope, PortalUploadNotAppliedWire, PortalUploadRecoveryWire,
+    UPLOAD_BODY_LIMIT, stage_proves_not_applied, upload_fingerprint_input, valid_body, valid_key,
     valid_predicate, valid_share_id, valid_slug, valid_upload_media, valid_uuid,
 };
 
@@ -930,8 +932,7 @@ pub struct PortalUploadInput {
 /// share re-read, enabled gate, replay check, version check, the external
 /// upload row, the attachment bind batch, the upload event, the receipt
 /// and the audit/outbox journal. The read-only recovery witness
-/// (`portalUploadRecovery`, the `X-Legal-Upload-Recovery` continuation)
-/// has no owner-local Files port yet and remains a TypeScript blocker.
+/// (`portalUploadRecovery`) is `PortalUploadRecoverySource` below.
 pub trait PortalUploadStore: Send + Sync {
     fn receipt<'a>(
         &'a self,
@@ -981,18 +982,12 @@ pub async fn portal_upload<
     if !valid_predicate(predicate) {
         return Err(unavailable());
     }
-    if !valid_uuid(request.key) {
-        return Err(legal_invalid("Invalid portal upload."));
-    }
-    if request.name.is_empty() || units(request.name) > MAX_UPLOAD_NAME_UNITS {
-        return Err(legal_invalid("Invalid portal upload."));
-    }
-    if request.body.is_empty() || request.body.len() > UPLOAD_BODY_LIMIT {
-        return Err(legal_invalid("Upload between 1 byte and 10 MB."));
-    }
-    if !valid_upload_media(request.media_type, request.body) {
-        return Err(legal_invalid("Upload a PDF or DOCX."));
-    }
+    let checksum = validated_upload_checksum(
+        request.key,
+        request.name,
+        request.media_type,
+        request.body,
+    )?;
     let verified = verified(
         authority,
         &PortalReadRequest {
@@ -1004,7 +999,6 @@ pub async fn portal_upload<
     .await?;
     let share =
         share_full(source, &verified, predicate, request.share_id).await?;
-    let checksum = sha256_hex(request.body);
     let digest = sha256_hex(
         serde_json::json!({
             "userId": verified.actor.user_id,
@@ -1055,6 +1049,267 @@ pub async fn portal_upload<
         })
         .await?;
     store.execute(&base(Some(staged))).await
+}
+
+/// The retired `uploadInput` bounds shared by upload and its recovery
+/// witness; returns the sha256 checksum of the bounded bytes.
+fn validated_upload_checksum(
+    key: &str,
+    name: &str,
+    media_type: &str,
+    body: &[u8],
+) -> Result<String, BusinessError> {
+    if !valid_uuid(key) {
+        return Err(legal_invalid("Invalid portal upload."));
+    }
+    if name.is_empty() || units(name) > MAX_UPLOAD_NAME_UNITS {
+        return Err(legal_invalid("Invalid portal upload."));
+    }
+    if body.is_empty() || body.len() > UPLOAD_BODY_LIMIT {
+        return Err(legal_invalid("Upload between 1 byte and 10 MB."));
+    }
+    if !valid_upload_media(media_type, body) {
+        return Err(legal_invalid("Upload a PDF or DOCX."));
+    }
+    Ok(sha256_hex(body))
+}
+
+/// One upload receipt row by key alone (`legal_rd_portal_receipt`): recovery
+/// judges ownership itself, unlike the actor-scoped upload replay read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalRecoveryReceipt {
+    pub user_id: String,
+    pub request_hash: String,
+    pub result_json: String,
+}
+
+/// Deterministic staged-draft facts for one recovery observation, derived
+/// from the command key exactly like `stagePortalAttachment` derived them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalRecoveryStageFacts {
+    pub source_id: String,
+    pub company_id: String,
+    pub item_id: String,
+    pub share_id: String,
+    pub actor_id: String,
+    pub set_id: String,
+    pub link_id: String,
+    pub upload_id: String,
+    pub command_id: String,
+    pub object_key: String,
+    pub name: String,
+}
+
+/// Read-only recovery ports (`portalUploadRecovery`): the key-scoped receipt
+/// read runs on the verified Holding's own database; the staged-source read
+/// is the Files owner's `RD_FILES_LEGAL_PORTAL_STAGED`, which composition
+/// supplies. No storage or business write is ever repeated through them.
+pub trait PortalUploadRecoverySource: Send + Sync {
+    fn receipt_by_key<'a>(
+        &'a self,
+        context_key: &'a str,
+        key: &'a str,
+    ) -> PortalFuture<'a, Option<PortalRecoveryReceipt>>;
+    fn stage_source<'a>(
+        &'a self,
+        facts: &'a PortalRecoveryStageFacts,
+    ) -> PortalFuture<'a, Option<PortalRecoveryStageWire>>;
+}
+
+fn recovery_conflict(message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Conflict, "IDEMPOTENCY_CONFLICT", message)
+}
+
+fn recovery_stage_facts(
+    actor_id: &str,
+    share: &PortalShareFullWire,
+    share_id: &str,
+    name: &str,
+    key: &str,
+) -> PortalRecoveryStageFacts {
+    let upload_id = format!("attachment-upload-legal-portal-{key}");
+    PortalRecoveryStageFacts {
+        source_id: format!("attachment-{upload_id}"),
+        company_id: share.company_id.clone(),
+        item_id: share.item_id.clone(),
+        share_id: share_id.to_owned(),
+        actor_id: actor_id.to_owned(),
+        set_id: format!("attachment-set-legal-portal-{key}"),
+        link_id: format!("attachment-link-legal-portal-{key}"),
+        object_key: format!(
+            "legal/{}/{}/quarantine/{upload_id}/original",
+            share.company_id, share.item_id
+        ),
+        upload_id,
+        command_id: key.to_owned(),
+        name: name.to_owned(),
+    }
+}
+
+/// One recovery observation: the full share (retention-gated), then either
+/// the exact receipt replay or the staged-draft proof. The witness is the
+/// canonical JSON of everything observed, private to this handler.
+#[allow(clippy::too_many_arguments)]
+async fn upload_recovery_observation<
+    S: PortalDownloadSource + ?Sized,
+    R: PortalUploadRecoverySource + ?Sized,
+>(
+    source: &S,
+    recovery: &R,
+    verified: &PortalVerified,
+    predicate: &str,
+    request: &PortalUploadRequest<'_>,
+    checksum: &str,
+    digest: &str,
+) -> Result<(Option<PortalUploadRecoveryWire>, String), BusinessError> {
+    let share = share_full(source, verified, predicate, request.share_id).await?;
+    let share_json = serde_json::json!({
+        "id": share.id,
+        "item_id": share.item_id,
+        "document_id": share.document_id,
+        "company_id": share.company_id,
+        "branch_id": share.branch_id,
+        "department_id": share.department_id,
+        "item_version": share.item_version,
+        "kind": share.kind,
+    });
+    let receipt = recovery
+        .receipt_by_key(&verified.context_key, request.key)
+        .await?;
+    if let Some(receipt) = &receipt {
+        if receipt.user_id != verified.actor.user_id || receipt.request_hash != digest {
+            return Err(recovery_conflict("Upload key conflict."));
+        }
+        let saved: serde_json::Value = serde_json::from_str(&receipt.result_json)
+            .map_err(|_| recovery_conflict("The original upload receipt could not be confirmed."))?;
+        if saved.as_object().is_none() || saved["id"] != serde_json::json!(request.key) {
+            return Err(recovery_conflict("The original upload receipt could not be confirmed."));
+        }
+        let witness = serde_json::json!({"current": share_json, "receipt": {
+            "user_id": receipt.user_id,
+            "request_hash": receipt.request_hash,
+            "result_json": receipt.result_json,
+        }})
+        .to_string();
+        return Ok((
+            Some(PortalUploadRecoveryWire::Applied(PortalUploadAppliedWire {
+                id: request.key.to_owned(),
+            })),
+            witness,
+        ));
+    }
+    let facts = recovery_stage_facts(
+        &verified.actor.user_id,
+        &share,
+        request.share_id,
+        request.name,
+        request.key,
+    );
+    let stage = recovery.stage_source(&facts).await?;
+    let witness = serde_json::json!({
+        "current": share_json,
+        "receipt": serde_json::Value::Null,
+        "stage": serde_json::to_value(&stage).unwrap_or(serde_json::Value::Null),
+    })
+    .to_string();
+    let proven = stage.as_ref().is_some_and(|stage| {
+        stage_proves_not_applied(stage, checksum, request.media_type, request.body.len(), share.item_version)
+    });
+    if !proven {
+        return Ok((None, witness));
+    }
+    let fingerprint = sha256_hex(
+        upload_fingerprint_input(
+            request.share_id,
+            request.name,
+            request.media_type,
+            request.body.len(),
+            checksum,
+        )
+        .as_bytes(),
+    );
+    Ok((
+        Some(PortalUploadRecoveryWire::NotApplied(
+            PortalUploadNotAppliedEnvelope {
+                upload_outcome: PortalUploadNotAppliedWire {
+                    id: request.key.to_owned(),
+                    outcome: "not-applied".to_owned(),
+                    request_fingerprint: fingerprint,
+                },
+            },
+        )),
+        witness,
+    ))
+}
+
+/// `portalUploadRecovery`, the `X-Legal-Upload-Recovery: status-v1`
+/// continuation: read-only. One observation proves either the exact receipt
+/// replay or that the still-unbound staged draft can no longer bind; a
+/// second observation must witness byte-identical facts or the outcome is
+/// refused with `LEGAL_UPLOAD_RECOVERY_CHANGED`. `None` proves nothing, so
+/// the caller rethrows its original `LEGAL_VERSION_CONFLICT`. The retired
+/// adapter flushed finance deferred effects between observations inside its
+/// snapshot transaction; no such flush exists in this crate, so the double
+/// observation here is the whole witness and deferred-effect flushing
+/// remains a composition transaction fact. The share read is this slice's
+/// open share; the retired strict-history enforced share stays behind the
+/// unenforced-predicate blocker (`valid_predicate` fails closed).
+pub async fn portal_upload_recovery<
+    A: PortalAuthority + ?Sized,
+    S: PortalDownloadSource + ?Sized,
+    R: PortalUploadRecoverySource + ?Sized,
+>(
+    authority: &A,
+    source: &S,
+    recovery: &R,
+    predicate: &str,
+    request: PortalUploadRequest<'_>,
+) -> Result<Option<PortalUploadRecoveryWire>, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    let checksum = validated_upload_checksum(
+        request.key,
+        request.name,
+        request.media_type,
+        request.body,
+    )?;
+    let verified = verified(
+        authority,
+        &PortalReadRequest {
+            host: request.host,
+            holding_slug: request.holding_slug,
+            headers: request.headers,
+        },
+    )
+    .await?;
+    let digest = sha256_hex(
+        serde_json::json!({
+            "userId": verified.actor.user_id,
+            "shareId": request.share_id,
+            "name": request.name,
+            "mediaType": request.media_type,
+            "checksum": checksum,
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    let (_, first) = upload_recovery_observation(
+        source, recovery, &verified, predicate, &request, &checksum, &digest,
+    )
+    .await?;
+    let (result, second) = upload_recovery_observation(
+        source, recovery, &verified, predicate, &request, &checksum, &digest,
+    )
+    .await?;
+    if first != second {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "LEGAL_UPLOAD_RECOVERY_CHANGED",
+            "The original shared upload could not be confirmed.",
+        ));
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -1983,5 +2238,294 @@ mod tests {
             "LEGAL_INVALID"
         );
         assert!(stage2.calls.lock().unwrap().is_empty());
+    }
+
+    struct RecoverySource {
+        receipt: Option<PortalRecoveryReceipt>,
+        stage: Option<PortalRecoveryStageWire>,
+        images: Mutex<Vec<String>>,
+        stage_calls: std::sync::atomic::AtomicUsize,
+        facts: Mutex<Vec<PortalRecoveryStageFacts>>,
+        receipt_calls: Mutex<usize>,
+    }
+
+    impl RecoverySource {
+        fn new(stage: Option<PortalRecoveryStageWire>) -> Self {
+            Self {
+                receipt: None,
+                stage,
+                images: Mutex::new(Vec::new()),
+                stage_calls: std::sync::atomic::AtomicUsize::new(0),
+                facts: Mutex::new(Vec::new()),
+                receipt_calls: Mutex::new(0),
+            }
+        }
+    }
+
+    impl PortalUploadRecoverySource for RecoverySource {
+        fn receipt_by_key<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalRecoveryReceipt>> {
+            *self.receipt_calls.lock().unwrap() += 1;
+            let receipt = self.receipt.clone();
+            Box::pin(async move { Ok(receipt) })
+        }
+        fn stage_source<'a>(
+            &'a self,
+            facts: &'a PortalRecoveryStageFacts,
+        ) -> PortalFuture<'a, Option<PortalRecoveryStageWire>> {
+            self.facts.lock().unwrap().push(facts.clone());
+            let call = self
+                .stage_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut stage = self.stage.clone();
+            let images = self.images.lock().unwrap();
+            if !images.is_empty() {
+                if let Some(stage) = &mut stage {
+                    stage.image = Some(images[call.min(images.len() - 1)].clone());
+                }
+            }
+            Box::pin(async move { Ok(stage) })
+        }
+    }
+
+    fn recovery_stage(body: &[u8], expected_target_version: i64) -> PortalRecoveryStageWire {
+        PortalRecoveryStageWire {
+            scope_matches: 1,
+            recovery_draft: 1,
+            checksum_sha256: sha256_hex(body),
+            media_type: "application/pdf".into(),
+            bytes: body.len() as i64,
+            expected_target_version: Some(expected_target_version),
+            image: Some("img".into()),
+        }
+    }
+
+    fn recovery_digest(body: &[u8]) -> String {
+        sha256_hex(
+            serde_json::json!({
+                "userId": "user-1",
+                "shareId": "s1",
+                "name": "Reply.pdf",
+                "mediaType": "application/pdf",
+                "checksum": sha256_hex(body),
+            })
+            .to_string()
+            .as_bytes(),
+        )
+    }
+
+    fn recovery_source(body: &[u8]) -> DownloadSource {
+        let _ = body;
+        DownloadSource {
+            share: Some(full_share()),
+            document: None,
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    #[tokio::test]
+    async fn recovery_proves_not_applied_from_the_exact_staged_draft_twice() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = recovery_source(b"%PDF-1.7 payload");
+        let body = b"%PDF-1.7 payload";
+        let recovery = RecoverySource::new(Some(recovery_stage(body, 2)));
+        let headers = HeaderMap::new();
+        let result = portal_upload_recovery(
+            &authority,
+            &source,
+            &recovery,
+            "TRUE",
+            upload_request(&headers, body),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let fingerprint = sha256_hex(
+            upload_fingerprint_input(
+                "s1",
+                "Reply.pdf",
+                "application/pdf",
+                body.len(),
+                &sha256_hex(body),
+            )
+            .as_bytes(),
+        );
+        assert_eq!(
+            serde_json::to_value(&result).unwrap(),
+            serde_json::json!({"uploadOutcome":{"id":COMMAND_KEY,"outcome":"not-applied","requestFingerprint":fingerprint}})
+        );
+        // Two full observations: share+retention, receipt, stage each time.
+        assert_eq!(
+            source.calls.lock().unwrap().as_slice(),
+            ["share", "frozen", "share", "frozen"]
+        );
+        assert_eq!(*recovery.receipt_calls.lock().unwrap(), 2);
+        let facts = recovery.facts.lock().unwrap();
+        assert_eq!(facts.len(), 2);
+        assert_eq!(facts[0].set_id, format!("attachment-set-legal-portal-{COMMAND_KEY}"));
+        assert_eq!(facts[0].link_id, format!("attachment-link-legal-portal-{COMMAND_KEY}"));
+        assert_eq!(facts[0].upload_id, format!("attachment-upload-legal-portal-{COMMAND_KEY}"));
+        assert_eq!(facts[0].source_id, format!("attachment-attachment-upload-legal-portal-{COMMAND_KEY}"));
+        assert_eq!(
+            facts[0].object_key,
+            format!("legal/c1/i1/quarantine/attachment-upload-legal-portal-{COMMAND_KEY}/original")
+        );
+        assert_eq!(facts[0].company_id, "c1");
+        assert_eq!(facts[0].item_id, "i1");
+        assert_eq!(facts[0].share_id, "s1");
+        assert_eq!(facts[0].actor_id, "user-1");
+        assert_eq!(facts[0].command_id, COMMAND_KEY);
+        assert_eq!(facts[0].name, "Reply.pdf");
+    }
+
+    #[tokio::test]
+    async fn recovery_replays_the_exact_receipt_and_refuses_conflicts() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = recovery_source(b"%PDF-1.7 payload");
+        let body = b"%PDF-1.7 payload";
+        let headers = HeaderMap::new();
+        let mut recovery = RecoverySource::new(None);
+        recovery.receipt = Some(PortalRecoveryReceipt {
+            user_id: "user-1".into(),
+            request_hash: recovery_digest(body),
+            result_json: format!(r#"{{"id":"{COMMAND_KEY}"}}"#),
+        });
+        let applied = portal_upload_recovery(
+            &authority,
+            &source,
+            &recovery,
+            "TRUE",
+            upload_request(&headers, body),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&applied).unwrap(),
+            serde_json::json!({"id": COMMAND_KEY})
+        );
+        assert!(recovery.facts.lock().unwrap().is_empty());
+        for receipt in [
+            PortalRecoveryReceipt {
+                user_id: "other".into(),
+                request_hash: recovery_digest(body),
+                result_json: format!(r#"{{"id":"{COMMAND_KEY}"}}"#),
+            },
+            PortalRecoveryReceipt {
+                user_id: "user-1".into(),
+                request_hash: "0".repeat(64),
+                result_json: format!(r#"{{"id":"{COMMAND_KEY}"}}"#),
+            },
+            PortalRecoveryReceipt {
+                user_id: "user-1".into(),
+                request_hash: recovery_digest(body),
+                result_json: r#"{"id":"different"}"#.into(),
+            },
+            PortalRecoveryReceipt {
+                user_id: "user-1".into(),
+                request_hash: recovery_digest(body),
+                result_json: "not json".into(),
+            },
+        ] {
+            let mut recovery = RecoverySource::new(None);
+            recovery.receipt = Some(receipt);
+            assert_eq!(
+                portal_upload_recovery(
+                    &authority,
+                    &source,
+                    &recovery,
+                    "TRUE",
+                    upload_request(&headers, body),
+                )
+                .await
+                .unwrap_err()
+                .code,
+                "IDEMPOTENCY_CONFLICT"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn recovery_unproven_and_changed_witnesses_fail_closed() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = recovery_source(b"%PDF-1.7 payload");
+        let body = b"%PDF-1.7 payload";
+        let headers = HeaderMap::new();
+        // A draft captured at the current version can still bind: no proof.
+        let still_bindable = RecoverySource::new(Some(recovery_stage(body, 3)));
+        assert!(
+            portal_upload_recovery(
+                &authority,
+                &source,
+                &still_bindable,
+                "TRUE",
+                upload_request(&headers, body),
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        // No staged draft at all: no proof.
+        let absent = RecoverySource::new(None);
+        assert!(
+            portal_upload_recovery(
+                &authority,
+                &source,
+                &absent,
+                "TRUE",
+                upload_request(&headers, body),
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        // The witness changed between the two observations.
+        let mut changed = RecoverySource::new(Some(recovery_stage(body, 2)));
+        changed.images = Mutex::new(vec!["before".into(), "after".into()]);
+        let error = portal_upload_recovery(
+            &authority,
+            &source,
+            &changed,
+            "TRUE",
+            upload_request(&headers, body),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "LEGAL_UPLOAD_RECOVERY_CHANGED");
+        assert_eq!(error.kind, FailureKind::Conflict);
+        // Guards run before authority or any recovery read.
+        let seen_before = authority.seen.lock().unwrap().len();
+        let guarded = RecoverySource::new(Some(recovery_stage(body, 2)));
+        assert_eq!(
+            portal_upload_recovery(
+                &authority,
+                &source,
+                &guarded,
+                "TRUE",
+                upload_request(&headers, b"not a pdf"),
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "LEGAL_INVALID"
+        );
+        assert_eq!(
+            portal_upload_recovery(
+                &authority,
+                &source,
+                &guarded,
+                "TRUE OR 1=1",
+                upload_request(&headers, body),
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert_eq!(authority.seen.lock().unwrap().len(), seen_before);
+        assert_eq!(*guarded.receipt_calls.lock().unwrap(), 0);
     }
 }
