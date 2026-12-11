@@ -4,7 +4,7 @@ import type {ComponentProps} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 vi.mock('server-only',()=>({}));
 const owner=vi.hoisted(()=>({binding:vi.fn(),queries:vi.fn(),list:vi.fn(),detail:vi.fn(),preferences:vi.fn(),snapshot:vi.fn()}));
-vi.mock("@erpx/legal-server/public/presentation-context-queries",()=>({legalPortalPresentationQueries:owner.queries,legalPortalPresentationSnapshot:owner.snapshot}));
+vi.mock("@erpx/legal-server/public/presentation-context-queries",()=>({legalPortalPresentationSnapshot:owner.snapshot}));
 vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({holdingBindingBySlug:owner.binding}));
 vi.mock("@erpx/identity-access-server/public/native-quick-access",()=>({readNativeQuickAccessPreferenceForRequest:owner.preferences}));
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn(),prefetch:vi.fn()}),usePathname:()=>'/legal-portal/tenant',useSearchParams:()=>new URLSearchParams(),redirect:(href:string)=>{throw Error(`REDIRECT:${href}`);}}));

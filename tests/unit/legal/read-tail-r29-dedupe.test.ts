@@ -3,10 +3,11 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPurchaseClockExistsSql, legalPurchaseClockCteSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r29-sources';
+import { legalPurchaseClockExistsSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r29-sources';
 import contract from '../../../modules/legal/server/src/adapters/legal-read-tail-r29-sources.json' with {
   type: 'json',
 };
+const legalPurchaseClockCteSql = contract.purchaseClockCte;
 
 /** Lane 829: the r21/r29 purchase-clock SQL text retired from TypeScript into
  * the JSON owner contract, also bound into Rust by `legal_read_tail_r29.rs`.
@@ -72,7 +73,7 @@ describe('legal read-tail r29 parameterized family dedupe', () => {
        'legal/law-corpus.ts', 'legal/citations.ts',
       'legal/access.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = ['legalPurchaseClockCteSql', 'legalPurchaseClockExistsSql'];
+    const symbols = ['legalPurchaseClockExistsSql'];
     for (const symbol of symbols) {
       expect(texts.slice(0, 4).join('\n')).toContain(`export const ${symbol}`);
     }

@@ -66,7 +66,7 @@ describe('legal read-tail r51 law state guard reuse', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
-    const symbols = [       'legalPurchaseClockCteSql', 
+    const symbols = [        
       'legalPurchaseClockExistsSql', 
       
        ];

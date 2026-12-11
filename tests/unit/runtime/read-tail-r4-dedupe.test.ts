@@ -95,15 +95,19 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     expect((await denied.json()).error).toMatchObject({ code: 'EZZE_DEMO_ACCESS_REQUIRED', message: 'Select the Ezze Demo Owner work role.' });
   });
 
-  test('metric-sources delegates caller-supplied owner SQL to the native endpoint and owns no table read', () => {
-    const metric = src('executive/metric-sources.ts');
-    // Field-service trio is dispatched to readFieldExecutiveMetric (native
-    // report sources) in adapters/executive/metrics.ts, never to
-    // readMetricSources; its projection entry was unreachable and is deleted.
-    for (const dead of ['open-service-orders', 'service-billing-releases', 'field-visit-completion', 'field_service'])
-      expect(metric).not.toContain(dead);
-    expect(metric).toContain('export async function readMetricSources(actor: WorkContext');
+  test('metric-sources facade deleted: metrics.ts delegates owner SQL to the native endpoint and owns no table read', () => {
+    // W274 cutover: the adapters/executive/metric-sources facade is deleted;
+    // its only in-scope consumer (support/brand source closures in
+    // adapters/executive/metrics.ts) now calls the native client directly,
+    // keeping the legacy ApiError mapping and page shape local. Rust owner:
+    // read_metric_sources/dispatch_metric_sources (executive_reads.rs),
+    // route POST executive/metric-sources, composition-mounted.
+    expect(existsSync(resolve(adapterDir, 'executive/metric-sources.ts'))).toBe(false);
+    const metric = src('executive/metrics.ts');
+    expect(metric).toContain('async function readMetricSources(actor: WorkContext');
     expect(metric).toContain('nativeMetricSources(actor');
+    expect(metric).toContain('METRIC_GROUP_NOT_FOUND');
+    expect(metric).not.toContain('public/executive/metric-sources');
     expect(metric).not.toContain('metricSourceQuery');
     expect(selectCount(metric)).toBe(0);
     expect(metric).not.toMatch(writePattern);
@@ -143,10 +147,15 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
   // The Rust successor (adapters/executive_reads.rs + public facade) is now
   // exposed over composition HTTP (`executive_reads_ezze_router` mounted
   // beside `executive_reads_router`). The ezze consumers (4) now call the
-  // native endpoints directly and the ezze carrier is deleted; the
-  // metric-source carrier still delegates to the native client in
-  // native-reads.ts and carries no SQL.
-  test('retention audit: Rust successor exists; ezze cut over, metric-source consumers block deletion', () => {
+  // native endpoints directly and the ezze carrier is deleted. W274: module
+  // metric-source consumers now import the native client
+  // (adapters/executive/native-reads) directly, so no module imports the
+  // public metric-sources facade; the adapter facade is deleted and its
+  // in-scope consumer repointed in metrics.ts. W261 (0e9305c016) deleted
+  // the public facade and repointed the 27 module consumers to the native
+  // client. Remaining blocker outside W274 scope: the package.json
+  // metric-sources exports (lead) dangle until removed.
+  test('retention audit: Rust successor exists; ezze and adapter metric-source facade cut over', () => {
     const root = resolve(srcRoot, '../../../..');
     const walkFiles = (dir: string, exts: string[]) => {
       const found: string[] = [];
@@ -176,13 +185,18 @@ describe('Runtime read-tail r4 closure: no runtime-owned TS read remains', () =>
     expect(ezzeConsumers.length).toBe(0);
     const metricConsumers = walkFiles(resolve(root, 'modules'), ['.ts'])
       .filter(f => readFileSync(f, 'utf8').includes('public/executive/metric-sources'));
-    expect(metricConsumers.length).toBe(30);
+    expect(metricConsumers.length).toBe(0);
     const pkg = JSON.parse(readFileSync(
       resolve(root, 'platform/runtime/server/package.json'), 'utf8')) as { exports: Record<string, string> };
-    for (const key of ['./adapters/executive/metric-sources', './domain/executive/metric-sources',
+    // './domain/executive/metric-sources' types stay (live TS contract).
+    // W261 deleted the public facade file; both './public/...' and
+    // './adapters/executive/metric-sources' package exports dangle until
+    // the lead removes them (package.json outside W274 scope).
+    for (const key of ['./domain/executive/metric-sources',
       './public/executive/metric-sources']) {
       expect(pkg.exports[key], key).toBeDefined();
     }
+    expect(existsSync(resolve(adapterDir, 'executive/metric-sources.ts'))).toBe(false);
     expect(pkg.exports['./public/executive/ezze-demo']).toBeUndefined();
   }, 30_000);
 

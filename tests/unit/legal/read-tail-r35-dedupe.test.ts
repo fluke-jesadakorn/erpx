@@ -66,7 +66,7 @@ describe('legal read-tail r35 item-scoped ordered-list family', () => {
       'legal-read-tail-r29-sources.ts',
 ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [      'legalPurchaseClockCteSql',
+    const symbols = [      
       'legalPurchaseClockExistsSql',
 ];
     for (const symbol of symbols) {

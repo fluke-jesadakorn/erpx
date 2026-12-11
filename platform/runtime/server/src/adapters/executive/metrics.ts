@@ -34,7 +34,7 @@ import { readExecutiveMetricProjection as owner11 } from '@erpx/customer-authori
 import { nativeSupportRuntime } from "@erpx/support-server/adapters/command-runtime";
 import { nativeSupportReadPlan } from "@erpx/support-server/adapters/native-support-read";
 import { supportTicketSourceIdSets } from "@erpx/support-server/adapters/ticket-source-read-policy";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { nativeMetricSources } from './native-reads';
 import { readExecutiveMetricProjection as owner13 } from '@erpx/assets-server/public/executive-metric-projections';
 import { readExecutiveMetricProjection as owner14 } from '@erpx/maintenance-server/public/executive-metric-projections';
 import { readExecutiveMetricProjection as owner15 } from '@erpx/quality-server/public/executive-metric-projections';
@@ -58,6 +58,34 @@ import { readExecutiveMetricProjection as owner28 } from '@erpx/agent-server/pub
 import { readExecutiveMetricProjection as owner29 } from '@erpx/legal-server/public/executive-metric-projections';
 import { executiveBillingWatermarks } from '@erpx/billing-server/public/executive-metric-watermarks';
 import { nativeWorkAll, WP_RD_WORK_CACHE_REVISIONS_FILTERED } from '@erpx/work-projection-server/adapters/native-work-plan';
+/** Metric-source drilldown via the native Executive endpoint (Rust
+ * `read_metric_sources`, mounted at `executive/metric-sources`): the former
+ * `adapters/executive/metric-sources` facade contract is kept local — coded
+ * native failures map back to their legacy ApiError status/message and the
+ * page is rebuilt in the exact former shape and field order. */
+const legacyMetricSourceErrors: Record<string, { status: number; message: string }> = {
+    METRIC_GROUP_NOT_FOUND: { status: 404, message: 'The selected group is no longer in this report.' },
+    METRIC_SOURCES_UNAVAILABLE: { status: 422, message: 'Sources are unavailable for this metric.' },
+    METRIC_SOURCE_QUERY_INVALID: { status: 500, message: 'The metric source query could not be read.' },
+    METRIC_SOURCE_LABEL_INVALID: { status: 500, message: 'The metric grouping could not be read.' },
+};
+async function readMetricSources(actor: WorkContext, metric: MetricId, owner: string, kind: string, values: unknown[], selection: MetricSourceGroup, raw: RawMetricRow[], description: string, reported?: string, breakdown?: string): Promise<MetricSourcePage> {
+    let page: MetricSourcePage;
+    try {
+        page = await nativeMetricSources(actor, { metric, owner, kind, values, selection, raw, description, reported, breakdown });
+    } catch (error) {
+        const code = error instanceof Error ? error.message : undefined;
+        const legacy = code ? legacyMetricSourceErrors[code] : undefined;
+        if (code && legacy) throw new ApiError(legacy.status, code, legacy.message);
+        throw error;
+    }
+    return {
+        row: { name: selection.label, reported_total: reported, description },
+        rows: page.rows.map(row => ({ id: row.id, facts: row.facts, owner_kind: row.owner_kind, owner_id: row.owner_id, owner_args: row.owner_args })),
+        page: page.page,
+        hasNext: page.hasNext,
+    };
+}
 const supportMetricCapabilities = { "open-support-tickets": "support.tickets", "overdue-support-sla": "support.sla", "active-support-incidents": "support.incidents" } as const;
 /** Support metric history via the native Support runtime purchase gate. */
 export async function supportMetricHistoryAccess(db: SqlDatabase, actor: WorkContext) {

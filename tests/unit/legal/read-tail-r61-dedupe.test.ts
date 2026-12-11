@@ -75,7 +75,7 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
-    const symbols = [      'legalPurchaseClockCteSql',  
+    const symbols = [        
       'legalPurchaseClockExistsSql', ];
     for (const symbol of symbols) {
       expect(others.join('\n')).toContain(`export const ${symbol}`);

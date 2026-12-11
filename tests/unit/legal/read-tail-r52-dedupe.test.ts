@@ -94,7 +94,7 @@ describe('legal read-tail r52 ordered, point and destruction guard delegation', 
     const texts = await Promise.all(
       names.map(round => src(`legal-read-tail-${round}-sources.ts`)),
     );
-    const symbols = [      'legalPurchaseClockCteSql',  
+    const symbols = [        
       'legalPurchaseClockExistsSql',  
             ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);

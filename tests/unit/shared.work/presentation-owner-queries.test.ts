@@ -30,7 +30,6 @@ vi.mock("@erpx/brand-server/public/branding", async (importOriginal) => ({
 import { peoplePayrollPresentationQueries } from "@erpx/people-payroll-server/public/presentation-queries";
 import { iamPresentationQueries } from "@erpx/identity-access-server/public/presentation-context-queries";
 import { staffPresentationQueries } from "@erpx/work-projection-server/public/presentation-context-queries";
-import { legalPortalPresentationQueries } from "@erpx/legal-server/public/presentation-context-queries";
 import { bookingPresentationQueries, bookingPaymentPresentationQueries } from "@erpx/pms-server/public/presentation-context-queries";
 import { operationsPresentationQueries } from "@erpx/operations-server/public/presentation-queries";
 import { publicBetaEnabled } from "@erpx/platform-runtime-server/public/presentation-configuration";
@@ -92,12 +91,6 @@ describe("Owner presentation query composition", () => {
   it('requests optional Project choices explicitly for standalone Tasks without exposing the server-only picker mode',async()=>{
     state.staff.mockResolvedValueOnce({write:state.db,actor,base:'/holdings/acme',options:{levels:[]},projects:[],staff:null,projectPickerStrict:true});
     const query=await staffPresentationQueries('acme',{projectOptions:'optional'});expect(state.staff).toHaveBeenCalledExactlyOnceWith('acme',{projectOptions:'optional'});expect(query).not.toHaveProperty('projectPickerStrict');expect(query).not.toHaveProperty('write');
-  });
-  it("removes every portal resource while retaining its actor and same-connection document read", async () => {
-    const query = await legalPortalPresentationQueries("acme");
-    expect(Object.keys(query).sort()).toEqual(["actor", "queries"]);
-    await query.queries.portalList(query.actor);
-    expect(state.portalList).toHaveBeenCalledExactlyOnceWith(state.db, actor);
   });
   it("separates booking resource resolution from catalogue reading and preserves each error", async () => {
     const missing = Error("HOLDING_NOT_FOUND"); state.booking.mockRejectedValueOnce(missing);

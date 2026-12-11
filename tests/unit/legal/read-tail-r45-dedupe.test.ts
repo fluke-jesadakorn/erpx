@@ -41,7 +41,7 @@ describe('legal read-tail r45 parameterized item-by-id-and-company head family',
        'legal-read-tail-r29-sources.ts',
               ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [        'legalPurchaseClockCteSql',
+    const symbols = [        
        'legalPurchaseClockExistsSql',
        
       ];

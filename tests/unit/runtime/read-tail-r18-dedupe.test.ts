@@ -528,10 +528,12 @@ describe('runtime read-tail builders and report guards own a native include_str!
   });
 
   test('the cross-owner dynamic metric-source builder delegates to the native endpoint', () => {
-    const metric = src('executive/metric-sources.ts');
+    // W274: adapters/executive/metric-sources facade deleted; the local
+    // readMetricSources helper in adapters/executive/metrics.ts delegates.
+    const metric = src('executive/metrics.ts');
     expect(selectCount(metric)).toBe(0);
     expect(metric).not.toContain('metricSourceQuery');
-    expect(metric).toContain('export async function readMetricSources(actor: WorkContext');
+    expect(metric).toContain('async function readMetricSources(actor: WorkContext');
     expect(metric).toContain('nativeMetricSources(actor');
   });
 

@@ -119,11 +119,17 @@ describe('native Legal package-obligation cutover', () => {
     const { legalPackageObligations } = await import(
       '../../../modules/legal/server/src/public/package-obligations'
     );
-    const { withLegalPackageObligations } = await import(
+    const { lockLegalPackageObligationSources } = await import(
       '../../../modules/legal/server/src/adapters/package-obligations'
     );
-    const result = await withLegalPackageObligations(db, 'company-a', transaction =>
-      legalPackageObligations(db, transaction, input(123)),
+    const { withPackageSettlementSources } = await import(
+      '../../../modules/commercial/server/src/public/package-settlement-sources'
+    );
+    const result = await withPackageSettlementSources(
+      db,
+      'company-a',
+      [lock => lockLegalPackageObligationSources(db, lock)],
+      transaction => legalPackageObligations(db, transaction, input(123)),
     );
     expect(Object.keys(result).sort()).toEqual(
       ['companyId', 'moduleId', 'observedAt', 'outstanding', 'packageId', 'revision'].sort(),

@@ -16,7 +16,6 @@
     "./adapters/evidence-attachment-read": "./src/adapters/evidence-attachment-read.ts",
     "./adapters/hospitality-owner-projection-sources": "./src/adapters/hospitality-owner-projection-sources.ts",
     "./adapters/presentation-queries": "./src/adapters/presentation-queries.ts",
-    "./adapters/presentation-context-queries": "./src/adapters/presentation-context-queries.ts",
     "./adapters/portal-command-request": "./src/adapters/portal-command-request.ts",
     "./adapters/attachment-migration-facts": "./src/adapters/attachment-migration-facts.ts",
     "./adapters/enrollment-continuation": "./src/adapters/enrollment-continuation.ts",

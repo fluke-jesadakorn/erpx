@@ -4,7 +4,7 @@ const mocks=vi.hoisted(()=>({session:vi.fn(),host:'legal-portal-dev-erpx.jesadak
 vi.mock("@erpx/identity-access-server/adapters/authorization",()=>({currentSession:mocks.session}));
 vi.mock('next/headers',()=>({headers:async()=>new Headers({host:mocks.host}),cookies:async()=>({get:()=>undefined})}));
 vi.mock('next/navigation',()=>({redirect:mocks.redirect,forbidden:vi.fn(),notFound:vi.fn(),useRouter:()=>({refresh:vi.fn(),push:vi.fn()}),usePathname:()=>'/legal-portal/h001',useSearchParams:()=>new URLSearchParams()}));
-vi.mock("@erpx/legal-server/public/presentation-context-queries",()=>({legalPortalPresentationQueries:mocks.legal,legalPortalPresentationSnapshot:mocks.legal}));
+vi.mock("@erpx/legal-server/public/presentation-context-queries",()=>({legalPortalPresentationSnapshot:mocks.legal}));
 vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({holdingBindingBySlug:async()=>({id:'h001'})}));
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
 import {publicSurfaceTarget,publicSurfaceLaunchPath,legalEnrollmentReturnPath,legalEnrollmentEntryTarget} from '@erpx/identity-access-server/public/rules/public-surface-entry';

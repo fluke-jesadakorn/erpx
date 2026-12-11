@@ -89,7 +89,7 @@ describe('legal read-tail r39 fragment families', () => {
       
       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [      'legalPurchaseClockCteSql',
+    const symbols = [      
       'legalPurchaseClockExistsSql',
       
         ];

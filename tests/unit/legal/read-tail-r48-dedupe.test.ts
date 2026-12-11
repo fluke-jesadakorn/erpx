@@ -116,7 +116,7 @@ describe('legal read-tail r48 compound corpus source-clean and members/settings 
         'legal-read-tail-r29-sources.ts',
        ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [        'legalPurchaseClockCteSql',
+    const symbols = [        
        'legalPurchaseClockExistsSql',
        
         ];

@@ -6,7 +6,7 @@ import contract from './legal-read-tail-r29-sources.json' with { type: 'json' };
  * Rust by `legal_read_tail_r29.rs`; this shim only substitutes the fixed
  * clock name, the caller's composed predicate and the original separator,
  * in that order, and every call site still prepares its own statement. */
-export const legalPurchaseClockCteSql = contract.purchaseClockCte;
+const legalPurchaseClockCteSql = contract.purchaseClockCte;
 export const legalPurchaseClockExistsSql = (clock: string, predicate: string, separator = ' ') =>
   contract.purchaseClockExists
     .split('{purchaseClockCte}').join(legalPurchaseClockCteSql)

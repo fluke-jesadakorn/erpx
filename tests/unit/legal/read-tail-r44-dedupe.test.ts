@@ -143,7 +143,7 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
         'legal-read-tail-r29-sources.ts',
        ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [        'legalPurchaseClockCteSql',
+    const symbols = [        
        'legalPurchaseClockExistsSql',
        
       ];
