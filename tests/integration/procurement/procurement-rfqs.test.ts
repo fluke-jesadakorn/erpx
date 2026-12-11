@@ -1,5 +1,4 @@
 import {verifyProcurementProjections,verifyRfqFiles} from "../../support/helpers/procurement-sources";
-import {recordSupplierPromise} from "@erpx/procurement-server/public/supplier-promises";
 import {beforeAll,beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
@@ -58,7 +57,8 @@ it('uses only Supply for independent RFQ award and the actual PO handoff, fences
 
 
 it('keeps actual RFQ and supplier promise projections behind purchase and current source authority before shared cursor limits',async()=>{
- const rfqId=await create(),po=await saveOrder(f.owner,null,orderSchema.parse({kind:'purchase',partyId:suppliers[0],warehouseId:warehouse,orderDate:'2026-09-20',dueDate:'2026-10-01',lines:[{productId:product,quantity:'3',price:'10',taxBps:0}]}),key()),id=String(po.id);await transitionOrder(f.owner,id,{action:'submit',expectedVersion:1},key());await transitionOrder(f.head,id,{action:'approve',expectedVersion:2},key());const line=String((await getOrder(f.owner,id)).lines[0].id);await recordSupplierPromise(f.owner,id,{expectedVersion:3,kind:'confirmed',confirmationDate:'2026-09-21',supplierReference:'Projection promise',evidence:'Actual supplier commitment used by source Calendar',lines:[{orderLineId:line,quantity:'3',promisedDate:'2026-10-02'}]},key());
+ const rfqId=await create(),po=await saveOrder(f.owner,null,orderSchema.parse({kind:'purchase',partyId:suppliers[0],warehouseId:warehouse,orderDate:'2026-09-20',dueDate:'2026-10-01',lines:[{productId:product,quantity:'3',price:'10',taxBps:0}]}),key()),id=String(po.id);await transitionOrder(f.owner,id,{action:'submit',expectedVersion:1},key());await transitionOrder(f.head,id,{action:'approve',expectedVersion:2},key());const line=String((await getOrder(f.owner,id)).lines[0].id);// Seeded rows only: the promise writer is the native POST route (Rust suites cover it); projections read these rows.
+const promiseId=`supplier-promise-${key()}`;await db.prepare("INSERT INTO procurement_delivery_promises(id,order_id,company_id,order_version,supplier_id,currency,required_date,kind,confirmation_date,supplier_reference,evidence,recorded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(promiseId,id,f.company,3,suppliers[0],'THB','2026-10-01','confirmed','2026-09-21','Projection promise','Actual supplier commitment used by source Calendar',f.owner.userId,Date.now()).run();await db.prepare("INSERT INTO procurement_delivery_promise_lines(id,promise_id,order_line_id,ordinal,quantity_milli,fulfilled_snapshot_milli,promised_date) VALUES(?,?,?,?,?,?,?)").bind(`${promiseId}-0`,promiseId,line,0,3000,0,'2026-10-02').run();
  await verifyProcurementProjections(f,rfqId,id);
 });
 it('keeps actual RFQ Files and held private bytes through final source and authority rollback and draining history',async()=>{await verifyRfqFiles(f,await create());});

@@ -1,40 +1,34 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSupplierPromiseApplication, type SupplierPromisePorts, type PromiseMutation } from "@erpx/procurement-server/application/supplier-promises";
+import { createSupplierPromiseApplication, type SupplierPromisePorts } from "@erpx/procurement-server/application/supplier-promises";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createPurchaseProgressApplication } from "@erpx/procurement-server/application/request-progress";
 import { projectPurchaseProgress, type PurchaseProgressRequest, type PurchaseProgressFacts } from "@erpx/procurement-server/domain/request-progress";
 import type { PromiseRow } from "@erpx/procurement-server/domain/supplier-promises";
 import {createProcurementAttempts,procurementFormUnchanged,sendProcurementCommand,validProcurementReceipt,type ProcurementAttempt} from "@erpx/procurement-ui/lib/command";
 
-const input = { expectedVersion: 7, kind: "confirmed", confirmationDate: "2026-10-06", supplierReference: "Supplier confirmation", evidence: "Recorded supplier confirmation evidence", lines: [{ orderLineId: "line", quantity: "2", promisedDate: "2026-10-10" }] };
 function promiseFixture() {
-  const mutations: PromiseMutation<string>[] = [], source: PromiseRow[] = [{ id: "line", quantity_milli: 5000, fulfilled_milli: 2000 }];
-  const ports: SupplierPromisePorts<string> = { canRead: true, canPurchase: true, clock: { now: () => 42 }, authorizeRead: vi.fn(async () => {}), authorizePurchase: vi.fn(async () => {}), order: vi.fn(async () => ({ id: "order", state: "confirmed", order_date: "2026-10-01" })), sourceLines: vi.fn(async () => source), detail: vi.fn(async () => ({ lines: source, history: [], schedule: [], open: [{ order_line_id: "line", remaining_milli: 1000 }] })), evidenceSets: vi.fn(async () => []), prepareEvidence: vi.fn(async () => "bound-evidence"), replay: vi.fn(async () => null), workRows: vi.fn(async () => []), async commit(mutation, result) { mutations.push(mutation); return result; } };
-  return { ports, source, mutations, app: createSupplierPromiseApplication(ports) };
+  const source: PromiseRow[] = [{ id: "line", quantity_milli: 5000, fulfilled_milli: 2000 }];
+  const ports: SupplierPromisePorts = { canRead: true, canPurchase: true, authorizeRead: vi.fn(async () => {}), order: vi.fn(async () => ({ id: "order", state: "confirmed", order_date: "2026-10-01" })), detail: vi.fn(async () => ({ lines: source, history: [], schedule: [], open: [{ order_line_id: "line", remaining_milli: 1000 }] })), workRows: vi.fn(async () => []) };
+  return { ports, source, app: createSupplierPromiseApplication(ports) };
 }
 const request: PurchaseProgressRequest = { id: "request", kind: "purchase", state: "in_progress", blocked_reason: null, approval_json: '{"decision":"approved"}', items_json: '[{"quantity":"5"}]', purchase_order_id: "order" };
 const facts: PurchaseProgressFacts = { rfqs: [{ id: "rfq", status: "ordered" }], orders: [{ id: "order", number: "PO1", state: "fulfilled" }], quantities: { ordered_milli: 5000, received_milli: 5000 }, receipts: { receipt_count: 2 }, bills: { bill_count: 1, posted_count: 1, invoice_count: 1, paid_count: 1, matched_receipt_count: 2 }, payments: { instruction_count: 1, confirmed_count: 1, batch_id: "batch" }, allocations: [{ ordinal: 0, allocated_milli: 5000 }] };
 
 describe("Procurement supplier promise application", () => {
-  it("keeps source quantity snapshots and the original command receipt identity", async () => {
-    const f = promiseFixture(); expect(await f.app.record("order", input, "key")).toEqual({ id: "order", promiseId: "supplier-promise-key", version: 8 });
-    expect(f.mutations[0]).toMatchObject({ operation: "procurement.promise.record", promiseId: "supplier-promise-key", now: 42, lines: [{ ordinal: 0, orderLineId: "line", quantityMilli: 2000, fulfilledSnapshot: 2000, promisedDate: "2026-10-10" }] });
-  });
-  it("requires current purchasing authority before returning a replay", async () => {
-    const f = promiseFixture(); f.ports.authorizePurchase = vi.fn(async () => { throw new Error("revoked"); });
-    await expect(f.app.record("order", input, "key")).rejects.toThrow("revoked"); expect(f.ports.replay).not.toHaveBeenCalled();
-    f.ports.authorizePurchase = vi.fn(async () => {}); f.ports.replay = vi.fn(async () => ({ id: "original" }));
-    expect(await f.app.record("order", input, "key")).toEqual({ id: "original" }); expect(f.ports.order).not.toHaveBeenCalled(); expect(f.mutations).toEqual([]);
-  });
-  it("refuses aggregate over-promise and duplicate line/date before mutation", async () => {
+  it("exposes no TypeScript record path after W216; the write lives only in the native POST route", () => {
     const f = promiseFixture();
-    await expect(f.app.record("order", { ...input, lines: [...input.lines, { ...input.lines[0], promisedDate: "2026-10-11" }] }, "exceeded")).rejects.toMatchObject({ code: "PROMISE_QUANTITY_EXCEEDED" });
-    await expect(f.app.record("order", { ...input, lines: [...input.lines, input.lines[0]] }, "duplicate")).rejects.toMatchObject({ code: "PROMISE_LINE_INVALID" }); expect(f.mutations).toEqual([]);
-  });
-  it("binds only the supplier promise action's File-owned evidence descriptors", async () => {
-    const f = promiseFixture();
-    await expect(f.app.record("order", { ...input, attachmentSetIds: ["evidence"] }, "wrong")).rejects.toMatchObject({ code: "SUPPLIER_PROMISE_ATTACHMENT_PURPOSE" }); expect(f.ports.prepareEvidence).not.toHaveBeenCalled();
-    f.ports.evidenceSets = vi.fn(async () => [{ id: "evidence", purpose_key: "supplier_promise", component_kind: "action", component_ref: "supplier-promise" }]);
-    await f.app.record("order", { ...input, attachmentSetIds: ["evidence"] }, "bound"); expect(f.mutations[0].evidence).toBe("bound-evidence");
+    expect(Object.keys(f.app).sort()).toEqual(["detail", "order", "work"]);
+    const read = (path: string) => readFileSync(resolve(__dirname, "../../..", path), "utf8");
+    expect(read("modules/procurement/server/src/application/supplier-promises.ts")).not.toContain("async record(");
+    expect(read("modules/procurement/server/src/public/supplier-promises.ts")).not.toContain("recordSupplierPromise");
+    expect(read("modules/procurement/server/src/domain/supplier-promises.ts")).not.toContain("supplierPromiseSchema");
+    const http = read("modules/procurement/server/src/adapters/supplier_promise_command_http.rs");
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/supplier-promises/{order_id}"');
+    expect(http).toContain("get(read_detail).post(record_promise)");
+    const transport = read("modules/procurement/ui/src/public/native-supplier-promise-history.ts");
+    expect(transport).toContain("supplier-promises/${encodeURIComponent(orderId)}");
+    expect(transport).toContain("idempotency-key");
   });
   it("projects only outstanding unconfirmed quantities without changing the source", async () => {
     const f = promiseFixture(); expect((await f.app.detail("order")).lines[0]).toMatchObject({ outstanding_milli: 3000, unconfirmed_milli: 2000 }); expect(f.source[0]).not.toHaveProperty("outstanding_milli");
