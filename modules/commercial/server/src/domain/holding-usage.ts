@@ -1,4 +1,4 @@
-import type {UsageMetrics} from '@erpx/commercial-server/domain/usage';
+import type {UsageMetrics,UsageItem} from '@erpx/commercial-server/domain/usage';
 import type {MonthlySeatSummary,ActiveSeatSnapshot} from '@erpx/commercial-server/domain/seats';
 type UsageBranch = { branchId: string; branchName: string; totals: UsageMetrics };
 export type UsageCompany = {
