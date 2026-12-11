@@ -366,7 +366,7 @@ export function respondToPostOnlyMethod(response: ServerResponse, method?: strin
   return true;
 }
 
-export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile" | undefined {
+export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "commerce-order-transition" | "company-selection" | "assignment-selection" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile" | undefined {
   const [path] = url.split("?", 1);
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
   if (!path?.startsWith(prefix)) return;
@@ -379,6 +379,9 @@ export function holdingNativeCutoverPath(url: string, holdingSlug: string, metho
   if (method === "POST" && isHoldingCompanySelectionPath(url, holdingSlug)) return "company-selection";
   if (isHoldingAssignmentSelectionPath(url, holdingSlug) && ["GET", "HEAD", "POST"].includes(method ?? "")) return "assignment-selection";
   if (owner === "commerce" && segment === "pending-quotations" && tail.length === 0 && ["GET", "HEAD"].includes(method ?? "")) return "quotation-summary";
+  if (owner === "commerce" && segment === "orders" && method === "POST" && tail.length === 2 && tail[1] === "transition") {
+    try { if (validId(tail[0]!)) return "commerce-order-transition"; } catch { return; }
+  }
   if (owner === "navigation" && segment === undefined) {
     if (method === "POST") return "navigation-command";
     // Native navigation GET still hardcodes expense_available=true and

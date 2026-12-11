@@ -15858,6 +15858,27 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         }
         _ => false,
     };
+    let inbox = request.method() == axum::http::Method::GET
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            ["", "api", "v1", "holdings", _, "inbox", "summary"]
+            | ["", "api", "v1", "holdings", _, "inbox", "notifications"]
+            | ["", "api", "v1", "holdings", _, "inbox", "people"]
+            | ["", "api", "v1", "holdings", _, "inbox", "notices"] => {
+                state.policy.audience(host).is_some()
+            }
+            ["", "api", "v1", "holdings", _, "inbox", "notices", notice_id]
+                if !notice_id.is_empty() =>
+            {
+                state.policy.audience(host).is_some()
+            }
+            _ => false,
+        };
     let directory_source = state.directory_source
         && request.method() == axum::http::Method::POST
         && match request
@@ -16195,6 +16216,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || procurement
         || ecommerce
         || identity_access
+        || inbox
         || projects
         || talent
         || benefits

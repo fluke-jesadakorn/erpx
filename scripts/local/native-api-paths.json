@@ -242,6 +242,26 @@
     {
       "method": "POST",
       "path": "landed-costs/{id}/{action}"
+    },
+    {
+      "method": "GET",
+      "path": "inbox/summary"
+    },
+    {
+      "method": "GET",
+      "path": "inbox/notifications"
+    },
+    {
+      "method": "GET",
+      "path": "inbox/people"
+    },
+    {
+      "method": "GET",
+      "path": "inbox/notices"
+    },
+    {
+      "method": "GET",
+      "path": "inbox/notices/{id}"
     }
   ],
   "platform": [
