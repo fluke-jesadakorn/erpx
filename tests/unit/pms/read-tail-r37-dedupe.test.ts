@@ -1,9 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  PMS_STRIPE_PAYMENT_ID_HEAD_SQL,
-} from '../../../modules/pms/server/src/adapters/pms-read-tail-r37-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -20,8 +17,8 @@ const ORIGINALS = [
     file: 'adapters/pms-stripe.ts',
     full: "SELECT id FROM pms_stripe_payments WHERE refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20",
     sha256: '605799c7cc4be71d300032859a7ad0f80416b4ca23f26c8b2b36ae510a05c6d5',
-    recomposed: `${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20`,
-    routed: '${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} refund_state IN (',
+    recomposed: `${STRIPE} refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20`,
+    routed: "'pms_rd_stripe_refund_queue'",
   },
   {
     file: 'adapters/pms-booking.ts',
@@ -48,15 +45,15 @@ const ORIGINALS = [
     file: 'adapters/pos-stripe-facts.ts',
     full: "SELECT id FROM pms_stripe_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'",
     sha256: 'e62dd6b8f3b957d4e008a95fceee39c002e142e7ea1e5f6009569db27723ecd0',
-    recomposed: `${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'`,
-    routed: '${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} id=?',
+    recomposed: `${STRIPE} id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'`,
+    routed: "'pms_rd_pos_stripe_payment_id_succeeded'",
   },
   {
     file: 'adapters/pos-stripe-facts.ts',
     full: "SELECT id FROM pms_stripe_payments WHERE refund_id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'",
     sha256: '80dcb973e889b2387d465c84a9cf8db2e4b6eefaa75f64becff3921d5d35a41e',
-    recomposed: `${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} refund_id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'`,
-    routed: '${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} refund_id=?',
+    recomposed: `${STRIPE} refund_id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'`,
+    routed: "'pms_rd_pos_stripe_payment_refund_id_succeeded'",
   },
 ] as const;
 
@@ -69,23 +66,24 @@ async function tsFiles(directory: URL): Promise<string[]> {
   return found;
 }
 
-describe('pms read-tail r37 payment-id head dedupe', () => {
-  it('declares each byte-identical head exactly once in the shared module', async () => {
-    const shared = await src(SHARED);
-    expect(shared.split(STRIPE).length - 1).toBe(1);
-    expect(shared.split(BOOKING).length - 1).toBe(0); // booking head retired to the native registry
-    expect(shared.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(1);
-    expect(shared.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(0);
+describe('pms read-tail r37 payment-id head cutover', () => {
+  it('retires the shared r37 module and every TS head reference', async () => {
+    await expect(src(SHARED)).rejects.toThrow();
+    for (const file of await tsFiles(dir)) {
+      const text = await readFile(file, 'utf8');
+      expect(text, file).not.toContain('PMS_STRIPE_PAYMENT_ID_HEAD_SQL');
+      expect(text, file).not.toContain('pms-read-tail-r37-sql');
+    }
   });
 
-  it('exports the exact byte-identical heads', async () => {
-    expect(PMS_STRIPE_PAYMENT_ID_HEAD_SQL).toBe(STRIPE);
-    // The booking head retired to the native registry (pms_rd_pos_booking_payment_id_status).
-    const shared = await src(SHARED);
-    expect(shared).not.toContain(BOOKING);
+  it('pins the byte-identical heads in the Rust registry', async () => {
     const rust = await src('adapters/native_read_sql.rs');
     expect(rust).toContain('pub const PMS_RD_POS_BOOKING_PAYMENT_ID_STATUS: &str = "pms_rd_pos_booking_payment_id_status";');
     expect(rust).toContain("SELECT id FROM pms_booking_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=? AND status IN ('confirmed','cancelled','refund_review')");
+    expect(rust).toContain('pub const PMS_RD_POS_STRIPE_PAYMENT_ID_SUCCEEDED: &str = "pms_rd_pos_stripe_payment_id_succeeded";');
+    expect(rust).toContain("SELECT id FROM pms_stripe_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'");
+    expect(rust).toContain('"pms_rd_pos_stripe_payment_refund_id_succeeded";');
+    expect(rust).toContain("SELECT id FROM pms_stripe_payments WHERE refund_id=? AND company_id=? AND account_id=? AND livemode=? AND state='succeeded'");
   });
 
   it('recomposes the six retained original SQL literals byte-for-byte with unchanged binds', () => {
@@ -96,7 +94,7 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
     }
   });
 
-  it('routes every retained call site through the shared heads and removes inline heads', async () => {
+  it('routes every retained call site to native kinds and removes inline heads', async () => {
     for (const oracle of ORIGINALS) {
       if (oracle.file === 'adapters/pms-stripe.ts' || oracle.file === 'adapters/pms-booking.ts') continue;
       expect(await src(oracle.file), oracle.routed).toContain(oracle.routed);
@@ -112,15 +110,16 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
     expect(booking).not.toContain('PMS_RD_BOOKING_PAYMENT_REFUNDS');
     expect(booking.split(BOOKING).length - 1).toBe(0);
     const pos = await src('adapters/pos-stripe-facts.ts');
-    expect(pos.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(3); // import + 2 uses
+    expect(pos.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(0);
+    expect(pos).toContain("'pms_rd_pos_stripe_payment_id_succeeded'");
+    expect(pos).toContain("'pms_rd_pos_stripe_payment_refund_id_succeeded'");
     expect(pos.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(0); // sole use moved to the native plan
     expect(pos).toContain("nativePmsReadFirst<Record<string,string|number|boolean|null>>('pms_rd_pos_booking_payment_id_status',[facts.bookingId,facts.company_id,facts.account_id,facts.livemode],db)");
     expect(pos.split(STRIPE).length - 1).toBe(0);
     expect(pos.split(BOOKING).length - 1).toBe(0);
   });
 
-  it('routes the r29 probe through the shared head and keeps locks/native registry untouched', async () => {
-    // r54 folds the byte-identical booking head into this owner-local renderer.
+  it('retires the r29 probe head and keeps locks/native registry untouched', async () => {
     const r29 = await src('adapters/pms-read-tail-r29-sql.ts');
     expect(r29.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(0); // r29 probe retired to the native registry
     expect(r29.split(BOOKING).length - 1).toBe(0);
@@ -138,10 +137,9 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
     expect(await src('adapters/pms-stripe.ts')).toContain("'pms_rd_stripe_payment_by_id'");
   });
 
-  it('leaves the r18-r36 shared fragments untouched', async () => {
-    const shared = await src(SHARED);
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    for (const n of [20, 22, 27, 29, 31, 34]) {
+  it('leaves the retained shared fragments untouched', async () => {
+    await expect(src(SHARED)).rejects.toThrow();
+    for (const n of [20, 22, 27, 29, 31]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -153,8 +151,8 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(328);
   });
 });

@@ -708,7 +708,13 @@ describe('native PMS pos-stripe byte-identical read retirement', () => {
       expect(adapter).toMatch(new RegExp(method + '[^\\n]*pms_rd_pos_booking_payment'));
     // Dedicated refund-state reads and lock clauses stay in the caller's TS unit.
     expect(adapter).toContain('readPmsBookingRefundRequests1');
-    expect(adapter).toContain("refund_id=?");
+    expect(adapter).toContain("'pms_rd_pos_booking_refund_request'");
+    expect(adapter).toMatch(/readPmsBookingRefundRequests1[^\n]*pms_rd_pos_booking_refund_request/);
+    expect(adapter).toContain("'pms_rd_pos_stripe_payment_id_succeeded'");
+    expect(adapter).toMatch(/readPmsStripePayments3[^\n]*pms_rd_pos_stripe_payment_id_succeeded/);
+    expect(adapter).toContain("'pms_rd_pos_stripe_payment_refund_id_succeeded'");
+    expect(adapter).toMatch(/readPmsStripePayments4[^\n]*pms_rd_pos_stripe_payment_refund_id_succeeded/);
+    expect(adapter).not.toContain("refund_id=?");
     expect(adapter).not.toContain('FOR UPDATE');
     expect(adapter).not.toContain('FOR SHARE');
   });
