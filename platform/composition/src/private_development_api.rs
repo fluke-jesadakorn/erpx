@@ -10937,7 +10937,7 @@ async fn assemble_checked(
                 }
             }
             router = router.merge(
-                erpx_legal_server::public::native_r3_legal_portal::router_with_actions(
+                erpx_legal_server::public::native_r3_legal_portal::router_with_snapshot(
                     legal_portal_targets,
                     predicate,
                     Arc::new(crate::legal_portal_authority::LegalPortalAuthority::new(
@@ -10975,6 +10975,15 @@ async fn assemble_checked(
                         )
                         .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
                     ),
+                    Arc::new(
+                        erpx_legal_server::public::native_r3_legal_portal::PgPortalSnapshotSource::for_holdings(portal_pools.clone(), pools[0].clone(), clock.clone(), Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers), None)
+                            .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                    ),
+                    Arc::new(erpx_legal_server::public::native_r3_legal_portal::PgPortalPurchasePorts::new(
+                        std::env::var("ERPX_LEGAL_PACKAGE_ENFORCEMENT").ok(),
+                        Some(if config.environment() == "development" { "local".to_owned() } else { config.environment().to_owned() }),
+                        config.environment() == "production",
+                    )),
                     erpx_legal_server::public::native_r3_legal_portal::PortalActionPorts {
                         download_source: Some(Arc::new(
                             erpx_legal_server::public::native_r3_legal_portal::PgPortalDownloadSource::for_holdings(portal_pools.clone())

@@ -786,6 +786,7 @@ pub fn router_with_snapshot(
     detail_audit: Arc<dyn PortalDetailAudit>,
     snapshot_source: Arc<dyn PortalSnapshotSource>,
     purchase_ports: Arc<dyn PortalPurchasePorts>,
+    actions: PortalActionPorts,
 ) -> Result<Router, BusinessError> {
     if !valid_predicate(predicate.as_ref()) {
         return Err(invalid(
@@ -828,7 +829,7 @@ pub fn router_with_snapshot(
         preferences,
         Some(detail_source),
         Some(detail_audit),
-        PortalActionPorts::default(),
+        actions,
         Some(snapshot_source),
         purchase_ports,
     ))
@@ -1542,6 +1543,7 @@ mod tests {
                     seen: Mutex::new(Vec::new()),
                 }),
                 ports.clone(),
+                PortalActionPorts::default(),
             )
             .is_ok()
         );
@@ -1558,6 +1560,7 @@ mod tests {
                     seen: Mutex::new(Vec::new()),
                 }),
                 ports,
+                PortalActionPorts::default(),
             )
             .is_err()
         );
