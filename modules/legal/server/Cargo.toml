@@ -156,3 +156,7 @@ path = "../../../tests/integration/legal/rust-processing-maintenance-postgres.te
 [[test]]
 name = "auxiliary_postgres"
 path = "../../../tests/integration/legal/rust-auxiliary-postgres.test.rs"
+
+[[test]]
+name = "legal_destruction_fence_postgres"
+path = "tests/legal_destruction_fence_postgres.test.rs"
