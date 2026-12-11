@@ -2642,7 +2642,7 @@ fn date_ordinal(value: &str) -> Option<i64> {
     let mp = (month + 9) % 12;
     let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146_097 + doe)
+    Some(era * 146_097 + doe - 719_468)
 }
 
 /// The retained `searchSchema` (`pms-booking-domain.ts:90-99`) after Zod
@@ -8860,7 +8860,7 @@ mod tests {
         snapshot.records.push(record(
             "account-1",
             "guest_account",
-            json!({"reservationId": "reservation-1", "advance": 0, "due": 1_000, "state": "open"}),
+            json!({"reservationId": "reservation-1", "advance": 0, "advanceTax": 0, "deposit": 0, "due": 1_000, "state": "open"}),
         ));
         snapshot
     }
