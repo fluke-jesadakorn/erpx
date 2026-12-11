@@ -1514,7 +1514,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/pms-source-recipients.ts";
 @source "../../../../modules/identity-access/server/src/adapters/pos-core-facts.ts";
 @source "../../../../modules/identity-access/server/src/adapters/pos-stripe-facts.ts";
-@source "../../../../modules/identity-access/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/identity-access/server/src/adapters/product-sso-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/product-sso-store.ts";
 @source "../../../../modules/identity-access/server/src/adapters/product-workspace.ts";
@@ -1697,7 +1696,6 @@
 @source "../../../../modules/identity-access/server/src/public/pms-source-recipients.ts";
 @source "../../../../modules/identity-access/server/src/public/pos-core-facts.ts";
 @source "../../../../modules/identity-access/server/src/public/pos-stripe-facts.ts";
-@source "../../../../modules/identity-access/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/identity-access/server/src/public/private-file-denial-authority.ts";
 @source "../../../../modules/identity-access/server/src/public/product-workspace.ts";
 @source "../../../../modules/identity-access/server/src/public/profile-account.ts";

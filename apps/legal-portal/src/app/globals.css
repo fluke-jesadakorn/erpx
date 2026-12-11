@@ -677,9 +677,7 @@
 @source "../../../../modules/legal/server/src/adapters/portal-original-read.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-snapshot-read.ts";
-@source "../../../../modules/legal/server/src/adapters/portal-snapshot-request.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-upload-request.ts";
-@source "../../../../modules/legal/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/legal/server/src/adapters/purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts";
 @source "../../../../modules/legal/server/src/application/access.ts";
@@ -706,7 +704,6 @@
 @source "../../../../modules/legal/server/src/public/portal-detail-request.ts";
 @source "../../../../modules/legal/server/src/public/portal-download-request.ts";
 @source "../../../../modules/legal/server/src/public/portal-upload-request.ts";
-@source "../../../../modules/legal/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/legal/server/src/public/runtime-minio-mutation-authority.ts";
 @source "../../../../modules/legal/ui/src/components/legal-enrollment.tsx";
 @source "../../../../modules/legal/ui/src/components/legal-portal-draft-boundary.tsx";

@@ -2009,7 +2009,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/pms-hospitality-setup-facts.ts";
 @source "../../../../modules/identity-access/server/src/adapters/pms-source-authorization.ts";
 @source "../../../../modules/identity-access/server/src/adapters/pms-source-recipients.ts";
-@source "../../../../modules/identity-access/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/identity-access/server/src/adapters/private-session-read.ts";
 @source "../../../../modules/identity-access/server/src/adapters/product-front-launch.ts";
 @source "../../../../modules/identity-access/server/src/adapters/product-sso-context.ts";
@@ -2181,7 +2180,6 @@
 @source "../../../../modules/identity-access/server/src/public/pms-hospitality-setup-facts.ts";
 @source "../../../../modules/identity-access/server/src/public/pms-source-authorization.ts";
 @source "../../../../modules/identity-access/server/src/public/pms-source-recipients.ts";
-@source "../../../../modules/identity-access/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/identity-access/server/src/public/private-file-denial-authority.ts";
 @source "../../../../modules/identity-access/server/src/public/private-session-read.ts";
 @source "../../../../modules/identity-access/server/src/public/product-front-launch.ts";
@@ -2512,8 +2510,6 @@
 @source "../../../../modules/legal/server/src/adapters/portal-original-read.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-snapshot-read.ts";
-@source "../../../../modules/legal/server/src/adapters/portal-snapshot-request.ts";
-@source "../../../../modules/legal/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/legal/server/src/adapters/presentation-queries.ts";
 @source "../../../../modules/legal/server/src/adapters/purchases.ts";
 @source "../../../../modules/legal/server/src/adapters/record-purchases.ts";
@@ -2553,7 +2549,6 @@
 @source "../../../../modules/legal/server/src/public/legal/service.ts";
 @source "../../../../modules/legal/server/src/public/metric-purchases.ts";
 @source "../../../../modules/legal/server/src/public/pms-rollout-facts.ts";
-@source "../../../../modules/legal/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/legal/server/src/public/presentation-queries.ts";
 @source "../../../../modules/legal/server/src/public/record-purchases.ts";
 @source "../../../../modules/legal/server/src/public/rules/deadlines.ts";
@@ -3875,7 +3870,6 @@
 @source "../../../../modules/pms/server/src/adapters/pms/source-query.ts";
 @source "../../../../modules/pms/server/src/adapters/pms/source.ts";
 @source "../../../../modules/pms/server/src/adapters/pos-guest-account-interface.ts";
-@source "../../../../modules/pms/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/pms/server/src/adapters/presentation-queries.ts";
 @source "../../../../modules/pms/server/src/adapters/property-purchase-boundary.ts";
 @source "../../../../modules/pms/server/src/adapters/provider-authority.ts";
@@ -3939,7 +3933,6 @@
 @source "../../../../modules/pms/server/src/public/pms/source-policy.ts";
 @source "../../../../modules/pms/server/src/public/pms/source.ts";
 @source "../../../../modules/pms/server/src/public/pos-guest-account-interface.ts";
-@source "../../../../modules/pms/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/pms/server/src/public/presentation-queries.ts";
 @source "../../../../modules/pms/server/src/public/public-booking-directory.ts";
 @source "../../../../modules/pms/server/src/public/rules/attachment-purchases.ts";
@@ -5099,7 +5092,6 @@
 @source "../../../../modules/work-projection/server/src/adapters/navigation-counts.ts";
 @source "../../../../modules/work-projection/server/src/adapters/navigation-snapshot.ts";
 @source "../../../../modules/work-projection/server/src/adapters/page-error.ts";
-@source "../../../../modules/work-projection/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/work-projection/server/src/adapters/presentation-queries.ts";
 @source "../../../../modules/work-projection/server/src/adapters/product-launcher.ts";
 @source "../../../../modules/work-projection/server/src/adapters/staff-page.ts";
@@ -5177,7 +5169,6 @@
 @source "../../../../modules/work-projection/server/src/public/navigation-snapshot.ts";
 @source "../../../../modules/work-projection/server/src/public/page-error.ts";
 @source "../../../../modules/work-projection/server/src/public/portal-quick-access.ts";
-@source "../../../../modules/work-projection/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/work-projection/server/src/public/presentation-queries.ts";
 @source "../../../../modules/work-projection/server/src/public/product-launcher.ts";
 @source "../../../../modules/work-projection/server/src/public/rules/calendar-date-domain.ts";

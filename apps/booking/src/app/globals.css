@@ -1204,7 +1204,6 @@
 @source "../../../../modules/pms/server/src/adapters/pms/source-policy.ts";
 @source "../../../../modules/pms/server/src/adapters/pms/source-query.ts";
 @source "../../../../modules/pms/server/src/adapters/pms/source.ts";
-@source "../../../../modules/pms/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/pms/server/src/adapters/property-purchase-boundary.ts";
 @source "../../../../modules/pms/server/src/adapters/provider-authority.ts";
 @source "../../../../modules/pms/server/src/adapters/public-booking-directory.ts";
@@ -1250,7 +1249,6 @@
 @source "../../../../modules/pms/server/src/public/pms/read-repository.ts";
 @source "../../../../modules/pms/server/src/public/pms/source-policy.ts";
 @source "../../../../modules/pms/server/src/public/pms/source.ts";
-@source "../../../../modules/pms/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/pms/server/src/public/public-booking-body.ts";
 @source "../../../../modules/pms/server/src/public/public-booking-directory.ts";
 @source "../../../../modules/pms/server/src/public/rules/attachment-purchases.ts";

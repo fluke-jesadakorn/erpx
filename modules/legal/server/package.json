@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     "./adapters/portal-original-read": "./src/adapters/portal-original-read.ts",
-    "./adapters/portal-snapshot-request": "./src/adapters/portal-snapshot-request.ts",
     "./adapters/canonical-attachment-read": "./src/adapters/canonical-attachment-read.ts",
     "./adapters/portal-upload-request": "./src/adapters/portal-upload-request.ts",
     "./adapters/portal-snapshot-read": "./src/adapters/portal-snapshot-read.ts",
@@ -73,7 +72,6 @@
     "./public/evidence-attachment-read": "./src/public/evidence-attachment-read.ts",
     "./public/hospitality-owner-projection-sources": "./src/public/hospitality-owner-projection-sources.ts",
     "./public/presentation-queries": "./src/public/presentation-queries.ts",
-    "./public/presentation-context-queries": "./src/public/presentation-context-queries.ts",
     "./public/portal-command-request": "./src/public/portal-command-request.ts",
     "./public/attachment-migration-facts": "./src/public/attachment-migration-facts.ts",
     "./public/enrollment-continuation": "./src/public/enrollment-continuation.ts",
