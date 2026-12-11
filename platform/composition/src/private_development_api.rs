@@ -4958,6 +4958,7 @@ async fn assemble_checked(
         let mut work_cursor_targets: Vec<(String, String, String)> = Vec::new();
         let mut executive_evidence_targets = Vec::new();
         let mut billing_evidence_targets = Vec::new();
+        let mut billing_evidence_scan_targets = Vec::new();
         let billing_evidence_intake = erpx_billing_server::public::evidence_transfer_backend::ClamdBillingEvidenceScanner::from_env().ok().map(|scanner| {
             Arc::new(
                 erpx_billing_server::public::evidence_transfer_backend::BillingEvidenceIntake::environment(
@@ -5959,6 +5960,33 @@ async fn assemble_checked(
                             ),
                         },
                     );
+                    if let Ok(scan_port) =
+                        erpx_billing_server::public::evidence_scan_backend::ClamdBillingEvidenceScanPort::from_env()
+                    {
+                        billing_evidence_scan_targets.push(
+                            erpx_billing_server::public::evidence_scan_http::BillingEvidenceScanHttpTarget {
+                                host: holding.host.clone(),
+                                holding_slug: holding.registration.slug.clone(),
+                                origin: format!("https://{}", holding.host),
+                                backend: Arc::new(
+                                    erpx_billing_server::public::evidence_scan_backend::BillingEvidenceScanBackend::new(
+                                        holding.registration.holding_id.clone(),
+                                        pools[0].clone(),
+                                        Arc::new(
+                                            erpx_billing_server::public::evidence_transfer_backend::HeaderBillingEvidenceSessionPort,
+                                        ),
+                                        Arc::new(
+                                            erpx_billing_server::public::evidence_transfer_backend::FilesystemEvidenceByteStore::new(
+                                                root.clone(),
+                                            ),
+                                        ),
+                                        Arc::new(scan_port),
+                                        intake.clone(),
+                                    ),
+                                ),
+                            },
+                        );
+                    }
                 }
                 ecommerce_native_targets.push(
                     erpx_ecommerce_server::public::wave2_http::CheckoutWave2HttpTarget {
@@ -9349,6 +9377,14 @@ async fn assemble_checked(
                     billing_evidence_targets,
                 )
                 .map_err(|_| "PRIVATE_API_BILLING_EVIDENCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !billing_evidence_scan_targets.is_empty() {
+            router = router.merge(
+                erpx_billing_server::public::evidence_scan_http::billing_evidence_scan_router(
+                    billing_evidence_scan_targets,
+                )
+                .map_err(|_| "PRIVATE_API_BILLING_EVIDENCE_SCAN_CONFIGURATION_INVALID")?,
             );
         }
         if !billing_rate_targets.is_empty() {
