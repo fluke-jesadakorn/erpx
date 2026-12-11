@@ -261,6 +261,11 @@ it("the TS portal attachment byte read is retired; the native owner serves it (d
  const application=await portalAttachmentApplication();
  expect(application).not.toHaveProperty("portalAttachmentBytes");
 });
+it("the TS portal attachment readable/allowed/denied read ports are retired; the native owner serves them (deletion pin)",async()=>{
+ const [unit,repository]=await Promise.all([readFile(resolve("modules/legal/server/src/application/portal-attachments.ts"),"utf8"),readFile(resolve("modules/files/server/src/adapters/legal-portal-repository.ts"),"utf8")]);
+ for(const port of ["readableSource","allowedRead","deniedRead"]){expect(unit).not.toContain(port);expect(repository).not.toContain(port);}
+ expect(unit).toContain("stagePortalAttachment");
+});
 it("a changed Legal import digest cannot open its unit of work",async()=>{
  const application=await operationsApplication();
  await expect(application.importCommit({rows:[{kind:"contract",title:"Isolated agreement",data:{contractType:"Supply",parties:"Company and Supplier"}}],digest:"changed"},portalKey)).rejects.toThrow("LEGAL_INVALID");

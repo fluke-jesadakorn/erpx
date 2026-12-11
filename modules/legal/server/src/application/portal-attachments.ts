@@ -2,7 +2,6 @@ import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/applicat
 import type {PortalScope,PortalAttachment} from "@erpx/legal-server/domain/portal-attachments";
 type PortalMediaType="application/pdf" | "image/png" | "image/jpeg" | "image/webp" | "image/heic" | "image/heif" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "text/csv";
 export type PortalAttachmentWrite={owner:"files"};
-type PortalAttachmentRows<Row>={results:Row[]};
 export type PortalAttachmentStageScope={sourceId:string;companyId:string;itemId:string;shareId:string;actorId:string;setId:string;linkId:string;uploadId:string;commandId:string;objectKey:string;name:string};
 type PortalAttachmentStagedSource={object_key:string;checksum_sha256:string;media_type:string;bytes:number;expected_target_version:number|null;scope_matches:number};
 export type PortalAttachmentRecoverySource=PortalAttachmentStagedSource&{recovery_draft:number;image:string};
@@ -21,9 +20,6 @@ linkUpload(facts:{uploadId:string;sourceId:string;linkId:string;companyId:string
 pendingScan(facts:{fact0:string;sourceId:string;now:number;companyId:string;}):Promise<PortalAttachmentWrite>;
 storedOriginal(facts:{fact0:string;companyId:string;sourceId:string;objectKey:string;byteLength:number;now:number;}):Promise<PortalAttachmentWrite>;
 quarantineEvent(facts:{fact0:string;companyId:string;sourceId:string;linkId:string;setId:string;actorId:string;fact6:"file.quarantined";fact7:string;now:number;}):Promise<PortalAttachmentWrite>;
-readableSource(facts:{linkId:string;companyId:string;itemId:string;purposeKey:"legal_document";}):Promise<{ link_id: string; attachment_id: string; object_key: string; media_type: string; original_name: string; checksum_sha256: string; source_state: string; } | null>;
-allowedRead(facts:{fact0:string;companyId:string;attachment_id:string;link_id:string;actorId:string;now:number;}):Promise<PortalAttachmentRows<Record<string, unknown>>>;
-deniedRead(facts:{fact0:string;companyId:string;attachment_id:string;link_id:string;actorId:string;fact5:string;now:number;}):Promise<PortalAttachmentRows<Record<string, unknown>>>;
 batch(writes:PortalAttachmentWrite[]):Promise<unknown>;
 };
 export type PortalAttachmentRepository=PortalAttachmentUnit&{transaction<Result>(work:(unit:PortalAttachmentUnit)=>Promise<Result>):Promise<Result>};
