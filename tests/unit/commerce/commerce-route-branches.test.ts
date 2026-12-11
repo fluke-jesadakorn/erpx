@@ -18,15 +18,16 @@ const cutoverRoutes = read('scripts/local/native-cutover-routes.ts');
 // and the private-development gate arm all cover the exact method + path.
 const stillOwned = [
   // GET reads (TS owner functions).
-  'salesServiceProducts', 'salesGoodsPostingSetup', 'salesPostingSetup',
-  'supplyPostingPrerequisites', 'commercePostingSetup', 'pricingWorkspace',
+  'salesServiceProducts', 'salesGoodsPostingSetup',
+  'commercePostingSetup', 'pricingWorkspace',
   'listInventoryReorderPolicies', 'commerceOverview',
-  // POST setup writes (TS owner functions).
+  // POST setup writes (TS owner functions). Supply/sales posting-setup
+  // prerequisites views and chart/account/period creates moved to the
+  // native posting-prerequisites router; rates and sales defaults have
+  // no native equivalent and stay on TS here.
   'createSalesServiceProduct', 'initializeCommercePostingSetup',
-  'createSupplyPostingChart', 'createSupplyPostingAccount',
-  'createSupplyPostingPeriod', 'confirmSupplyPostingRate',
-  'initializeSalesGoodsPostingSetup', 'createSalesPostingChart',
-  'createSalesPostingAccount', 'createSalesPostingPeriod',
+  'confirmSupplyPostingRate',
+  'initializeSalesGoodsPostingSetup',
   'confirmSalesPostingRate', 'prepareSalesPostingDefaults',
   'decideSalesPostingDefaults',
   // POST order writes. The orders save branch stays whole because the
@@ -39,7 +40,7 @@ const stillOwned = [
   'decideCommerceReturn', 'completeCommerceReturn', 'saveMaster',
   // POST native delegates owned by other modules. The Next branch is their
   // only browser transport, so it stays until a gateway arm replaces it.
-  'nativeReorderCommand', "nativePricing(actor,'create'",
+  'nativeReorderCommand', 'nativePostingPrerequisites', "nativePricing(actor,'create'",
   "nativePricing(actor,'update'", "nativePricing(actor,'decide'",
   'nativeQueueDeliveryNotification', 'nativeUpdateCustomerNotificationSettings',
   'nativeSalesNotificationReconcile', 'nativeRetryCustomerNotification',
@@ -62,6 +63,44 @@ describe('commerce catch-all route branch ownership', () => {
     // native handler, so the deleted Next branch stays deleted.
     expect(cutoverRoutes).toContain('"commerce-order-transition"');
     expect(cutoverRoutes).toContain('tail[1] === "transition"');
+  });
+
+  it('repoints posting prerequisites and chart/account/period creates to the native router, proven mounted and gated', () => {
+    for (const token of [
+      'supplyPostingPrerequisites', 'createSupplyPostingChart',
+      'createSupplyPostingAccount', 'createSupplyPostingPeriod',
+      'salesPostingSetup', 'createSalesPostingChart',
+      'createSalesPostingAccount', 'createSalesPostingPeriod',
+    ]) expect(route, token).not.toContain(token);
+    expect(route).toContain('nativePostingPrerequisites');
+    expect(route).toContain("ERPX_NATIVE_FINANCE_SETUP_CONFIG");
+    for (const path of [
+      "'commerce/posting-setup/prerequisites'",
+      "'commerce/posting-setup/charts'",
+      "'commerce/posting-setup/accounts'",
+      "'commerce/posting-setup/periods'",
+      "'commerce/sales-posting-setup'",
+      "'commerce/sales-posting-setup/charts'",
+      "'commerce/sales-posting-setup/accounts'",
+      "'commerce/sales-posting-setup/periods'",
+    ]) expect(route, path).toContain(path);
+    // Rates and sales defaults have no native equivalent; they stay on TS.
+    expect(route).toContain('confirmSupplyPostingRate');
+    expect(route).toContain('confirmSalesPostingRate');
+    expect(route).toContain('prepareSalesPostingDefaults');
+    expect(route).toContain('decideSalesPostingDefaults');
+    const http = read('modules/finance/server/src/adapters/native_r3_posting_prereq_http.rs');
+    for (const path of [
+      '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/prerequisites"',
+      '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/charts"',
+      '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/accounts"',
+      '"/api/v1/holdings/{holding_slug}/commerce/posting-setup/periods"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/charts"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/accounts"',
+      '"/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/periods"',
+    ]) expect(http, path).toContain(path);
+    expect(gate).toContain('posting_prerequisites_router');
   });
 
   it('pins every remaining branch the Next route still owns', () => {
