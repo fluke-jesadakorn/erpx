@@ -5,10 +5,12 @@
 //! That route resolved a work context, validated `{confirmed:true,note}`, and
 //! called the Files owner service, which executed real SQL through the
 //! `holdingResources(write)` unit. This module executes those Files-owned
-//! statements itself with SQLx: advisory lock, idempotency receipt read,
-//! set row lock, evidence-link read, scan/sensitive-material checks, event
-//! insert and set touch, then returns the exact `{ data: AttachmentSetDto }`
-//! envelope and JSON content type. No TypeScript SQL, no fallback, no stub.
+//! statements itself with SQLx, in the TS service order: eager set image,
+//! target/note preflight, owning-record authority, eager draft check, then
+//! the atomic phase (advisory lock, idempotency receipt read, set row lock,
+//! evidence-link read, scan/sensitive-material checks, event insert and set
+//! touch), then returns the exact `{ data: AttachmentSetDto }` envelope and
+//! JSON content type. No TypeScript SQL, no fallback, no stub.
 //!
 //! Composition owns account/Holding/Company authority and the owning-record
 //! write grant; both are fail-closed ports. The module is standalone: a lead
@@ -275,6 +277,35 @@ pub struct EvidenceLink<'a> {
 pub struct PriorAttestation<'a> {
     pub set_id: &'a str,
     pub details_json: &'a str,
+}
+
+/// Eager owner-service preflight, in the TS service order: generic-target
+/// guard, sanitized-evidence applicability, then the note policy. Confirmation
+/// is the HTTP layer's literal-`true` schema, so the executor always passes
+/// confirmed. The SQL adapter runs this on the unlocked set image before the
+/// owning-record authority, exactly as the TS service validated before
+/// `authorizeTarget`.
+pub fn preflight_attestation(target_type: &str, note: &str) -> Result<(), BusinessError> {
+    if target_type == "project" {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "NATIVE_PROJECT_FILES_REQUIRED",
+            "Project files are served by the native project file service.",
+        ));
+    }
+    if !crate::domain::attachment_read::requires_sanitization_attestation(target_type) {
+        return Err(BusinessError::invalid(
+            "ATTACHMENT_ATTESTATION_NOT_APPLICABLE",
+            "This file purpose does not use the sanitized-system-evidence review.",
+        ));
+    }
+    normalize_note(note).map_err(|_| {
+        BusinessError::invalid(
+            "ATTACHMENT_ATTESTATION_NOTE",
+            "Record a concise review note of 10 to 1,000 characters.",
+        )
+    })?;
+    Ok(())
 }
 
 /// Pure Files-owned attestation policy. Owner/record write authority is a
@@ -649,15 +680,9 @@ impl AttestationExecutor for PgAttestationExecutor {
                         let key = key.to_owned();
                         let authority = authority.clone();
                         Box::pin(async move {
-                            let lock_key =
-                                format!("attachment-attestation:{company}:{user}:{key}");
-                            sqlx::query(ADVISORY_LOCK_SQL)
-                                .bind(lock_key)
-                                .execute(&mut *connection)
-                                .await?;
-
-                            // Authority precedes the Files row lock; a stale or
-                            // out-of-scope actor can never reach the write.
+                            // TS eager phase: set image, target/note preflight,
+                            // owning-record authority, eager draft check. The
+                            // advisory lock opens the atomic phase, as in TS.
                             let before = sqlx::query(SET_IMAGE_SQL)
                                 .bind(set_id.as_str())
                                 .bind(company.as_str())
@@ -672,6 +697,7 @@ impl AttestationExecutor for PgAttestationExecutor {
                                 .into());
                             };
                             let before = SetImage::from_row(&before).map_err(|_| inaccessible())?;
+                            preflight_attestation(&before.target_type, note.as_str())?;
                             let target = AttestationTarget {
                                 company_id: company.as_str(),
                                 branch_id: before.branch_id.as_deref(),
@@ -687,6 +713,21 @@ impl AttestationExecutor for PgAttestationExecutor {
                             authority
                                 .authorize_attestation(connection, user.as_str(), &target)
                                 .await?;
+                            if before.state != "draft" {
+                                return Err(BusinessError::new(
+                                    FailureKind::Conflict,
+                                    "ATTACHMENT_SET_LOCKED",
+                                    "This file set is already bound or closed.",
+                                )
+                                .into());
+                            }
+
+                            let lock_key =
+                                format!("attachment-attestation:{company}:{user}:{key}");
+                            sqlx::query(ADVISORY_LOCK_SQL)
+                                .bind(lock_key)
+                                .execute(&mut *connection)
+                                .await?;
 
                             let event_id = attestation_event_id(&company, &user, &key);
                             let prior: Option<(String, String)> =
@@ -700,6 +741,16 @@ impl AttestationExecutor for PgAttestationExecutor {
                                 set_id: set_id.as_str(),
                                 details_json: details.as_str(),
                             });
+                            if let Some(prior) = prior.as_ref() {
+                                if prior.set_id != set_id.as_str() {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Conflict,
+                                        "IDEMPOTENCY_CONFLICT",
+                                        "This command key was already used for another sanitization attestation.",
+                                    )
+                                    .into());
+                                }
+                            }
 
                             let locked_state: Option<String> =
                                 sqlx::query_scalar(SET_STATE_LOCK_SQL)
@@ -1051,6 +1102,27 @@ mod tests {
         assert!(text.starts_with("{\"note\":\"reviewed \\u003call> artifacts\","));
         assert!(text.contains("\"checklist\":{\"noPasswords\":true"));
         assert_eq!(text, details_json("reviewed <all> artifacts", &links));
+    }
+
+    #[test]
+    fn preflight_matches_ts_eager_order_and_codes() {
+        let project = preflight_attestation("project", "short").expect_err("project");
+        assert_eq!(project.code, "NATIVE_PROJECT_FILES_REQUIRED");
+        assert_eq!(project.kind, FailureKind::Unavailable);
+        let inapplicable = preflight_attestation("other", "short").expect_err("inapplicable");
+        assert_eq!(inapplicable.code, "ATTACHMENT_ATTESTATION_NOT_APPLICABLE");
+        let note = preflight_attestation(TARGET, "short").expect_err("note");
+        assert_eq!(note.code, "ATTACHMENT_ATTESTATION_NOTE");
+        assert_eq!(note.kind, FailureKind::InvalidInput);
+        assert!(preflight_attestation(TARGET, "reviewed all artifacts").is_ok());
+        for target in [
+            "iam_migration",
+            "company_release_acceptance",
+            "people_provision_operation",
+            "company_provisioning",
+        ] {
+            assert!(preflight_attestation(target, "reviewed all artifacts").is_ok(), "{target}");
+        }
     }
 
     #[test]
