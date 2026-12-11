@@ -171,6 +171,12 @@ pub use crate::adapters::postgres_destruction::{
 pub use crate::adapters::postgres_destruction_bridge::{
     FailClosedLegalDestructionBridge, PgLegalDestruction, PgLegalDestructionExternalFence,
 };
+pub use crate::adapters::postgres_destruction_fence::{
+    FailClosedDestructionIamPort, FailClosedDestructionPurchasePort,
+    FailClosedDestructionReleasePort, LEGAL_DESTRUCTION_FENCE_BLOCKERS, LegalDestructionIamPort,
+    LegalDestructionPurchasePort, LegalDestructionReleasePort, PgLegalDestructionFence,
+    destruction_history_requirements,
+};
 
 pub use crate::adapters::destruction_queued_authority::{
     CurrentLegalQueuedAuthority, LegalQueuedIdentity, read_legal_queued_authority,

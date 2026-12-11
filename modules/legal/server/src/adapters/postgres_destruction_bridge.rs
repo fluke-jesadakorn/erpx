@@ -7,8 +7,10 @@
 //! (`PgAttachmentDestruction`), and the Files byte store
 //! (`OriginalDestructionStore`). Live IAM assignment and Commercial
 //! purchase/history rights are not decidable inside this crate, so they stay
-//! behind [`PgLegalDestructionExternalFence`], supplied by composition; there
-//! is no successful fallback for a missing fence. Composition callers that
+//! behind [`PgLegalDestructionExternalFence`]; the owner-local
+//! `PgLegalDestructionFence` (see `postgres_destruction_fence`) runs the
+//! Legal-owned re-reads and delegates cross-owner facts to nested ports with
+//! fail-closed defaults. There is no successful fallback for a missing fence. Composition callers that
 //! cannot supply the real fence and store yet must use
 //! [`FailClosedLegalDestructionBridge`], which refuses every operation.
 use erpx_files_server::public::attachment_destruction::{
