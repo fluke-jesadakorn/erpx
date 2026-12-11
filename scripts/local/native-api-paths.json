@@ -32,6 +32,10 @@
       "path": "stock-transit/{id}/{action}"
     },
     {
+      "method": "POST",
+      "path": "attachments/{id}/derivatives"
+    },
+    {
       "method": "GET",
       "path": "record-details"
     },

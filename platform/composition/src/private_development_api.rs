@@ -4870,6 +4870,34 @@ async fn assemble_checked(
         let mut billing_provider_targets = Vec::new();
         let mut billing_retry_targets = Vec::new();
         let mut billing_evidence_targets = Vec::new();
+        let mut document_derivative_targets = Vec::new();
+        let document_derivative_ports = {
+            let attachments_v2 = std::env::var("ERPX_ATTACHMENTS_V2").as_deref() == Ok("true");
+            let read_only = !attachments_v2
+                && std::env::var("ERPX_ATTACHMENTS_READ_ONLY").as_deref() == Ok("true");
+            let uploads_frozen =
+                std::env::var("ERPX_ATTACHMENT_UPLOAD_FREEZE").as_deref() == Ok("true");
+            erpx_files_server::public::document_derivative::PgDocumentDerivativePorts::new(
+                erpx_files_server::public::document_derivative::PgExpenseDerivativeAuthority,
+                read_only,
+                uploads_frozen,
+            )
+        };
+        let document_derivative_minio = {
+            let configured = |name: &str| {
+                std::env::var(name).ok().filter(|value| !value.is_empty())
+            };
+            (|| {
+                Some(erpx_files_server::public::document_derivative::MinioDerivativeConfig {
+                    endpoint: url::Url::parse(&configured("ERPX_MINIO_ENDPOINT")?).ok()?,
+                    bucket: configured("ERPX_MINIO_BUCKET")?,
+                    access: configured("ERPX_MINIO_ACCESS_KEY")?,
+                    secret: configured("ERPX_MINIO_SECRET_KEY")?,
+                    region: configured("ERPX_MINIO_REGION")
+                        .unwrap_or_else(|| "us-east-1".to_owned()),
+                })
+            })()
+        };
         let mut billing_rate_targets = Vec::new();
         // Wave-1 native axum command routers.
         let mut billing_access_event_targets = Vec::new();
@@ -5857,6 +5885,55 @@ async fn assemble_checked(
                         ),
                     },
                 );
+                {
+                    let holding_id = holding.registration.holding_id.clone();
+                    let resolver: Arc<
+                        dyn erpx_files_server::public::document_derivative::DocumentDerivativeActorResolver,
+                    > = Arc::new(
+                        erpx_files_server::public::document_derivative::SessionDocumentDerivativeActorResolver::new(
+                            Arc::new(
+                                erpx_files_server::public::document_derivative::HoldingDerivativeIdentityPort::new(
+                                    authorizer.clone(),
+                                    (*config.policy).clone(),
+                                ),
+                            ),
+                            holding.registration.slug.clone(),
+                        ),
+                    );
+                    let store: Arc<
+                        dyn erpx_files_server::public::document_derivative::DocumentDerivativeByteStore,
+                    > = match &document_derivative_minio {
+                        Some(minio) => match erpx_files_server::public::document_derivative::MinioDerivativeByteStore::for_holding(
+                            minio.clone(),
+                            config.environment(),
+                            &holding_id,
+                        ) {
+                            Ok(store) => Arc::new(store),
+                            Err(_) => Arc::new(
+                                erpx_files_server::public::document_derivative::UnavailableDocumentDerivativeByteStore,
+                            ),
+                        },
+                        None => Arc::new(
+                            erpx_files_server::public::document_derivative::UnavailableDocumentDerivativeByteStore,
+                        ),
+                    };
+                    document_derivative_targets.push(
+                        erpx_files_server::public::document_derivative::DocumentDerivativeTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: format!("https://{}", holding.host),
+                            backend: Arc::new(
+                                erpx_files_server::public::document_derivative::PgDocumentDerivativeBackend::new(
+                                    pools[i + 1].clone(),
+                                    document_derivative_ports.clone(),
+                                    store,
+                                    resolver,
+                                    holding_id.as_str().to_owned(),
+                                ),
+                            ),
+                        },
+                    );
+                }
                 if let (Some(intake), Some(root)) =
                     (&billing_evidence_intake, &billing_evidence_root)
                 {
@@ -10241,6 +10318,14 @@ async fn assemble_checked(
                     billing_evidence_targets,
                 )
                 .map_err(|_| "PRIVATE_API_BILLING_EVIDENCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !document_derivative_targets.is_empty() {
+            router = router.merge(
+                erpx_files_server::public::document_derivative::document_derivative_router(
+                    document_derivative_targets,
+                )
+                .map_err(|_| "PRIVATE_API_DOCUMENT_DERIVATIVE_CONFIGURATION_INVALID")?,
             );
         }
         if !commercial_grant_save_targets.is_empty() {
