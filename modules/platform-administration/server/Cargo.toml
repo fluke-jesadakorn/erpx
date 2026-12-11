@@ -71,3 +71,7 @@ path = "../../../tests/integration/agent/rust-agent-evidence-postgres.test.rs"
 [[test]]
 name = "native_platform_usage"
 path = "../../../tests/unit/platform_administration/rust-native-platform-usage.test.rs"
+
+[[test]]
+name = "native_system_evidence"
+path = "tests/native_system_evidence.rs"

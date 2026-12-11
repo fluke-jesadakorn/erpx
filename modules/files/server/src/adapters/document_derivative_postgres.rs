@@ -8,8 +8,16 @@
 use crate::application::document_derivative::{
     DocumentDerivativeByteStore, DocumentDerivativePorts, SaveDocumentPage,
 };
+use crate::adapters::document_derivative_authority_sql::{
+    CLAIM_GUARD_CONDITION, EVIDENCE_V1_GUARD_CONDITION, EVIDENCE_V2_BOUND_GUARD_CONDITION,
+    EVIDENCE_V2_DRAFT_GUARD_CONDITION, PAYMENT_GUARD_CONDITION,
+};
 use crate::domain::document_derivative::{
     DERIVATIVE_OPERATION, DerivativeAuthority, DocumentDerivativeResult, DocumentPageSource,
+    EvidenceVariant,
+};
+use crate::domain::files_wave1b::{
+    FILES_GUARD_DOCUMENT_PAGE_COUNT, FILES_GUARD_DOCUMENT_STORAGE, guard_statement,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -60,6 +68,12 @@ INSERT INTO attachment_storage_ledger(
 ) VALUES($1,$2,$3,'derivative',$4,$5,'stored',$6) ON CONFLICT(id) DO NOTHING
 "#;
 
+/// Retained `people_payroll_rd_expense_payment_draft_expense_id`
+/// (`document_derivative_authority_sql::PAYMENT_EXPENSE_ID_SQL`, pinned equal
+/// by test after renumbering).
+const PAYMENT_EXPENSE_SQL: &str =
+    "SELECT expense_id FROM expense_payment_drafts WHERE id=$1 AND company_id=$2";
+
 fn unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
@@ -76,6 +90,65 @@ fn conflict() -> BusinessError {
     )
 }
 
+fn source_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "DOCUMENT_SOURCE_CHANGED",
+        "The expense source changed. Reload before preparing pages.",
+    )
+}
+
+/// One guard bind, in retained bind order.
+enum GuardBind {
+    Text(String),
+    Int(i64),
+    OptText(Option<String>),
+}
+
+/// Renumber `?` placeholders to `$1..$n` in bind order.
+fn renumber(condition: &str) -> String {
+    let mut out = String::with_capacity(condition.len() + 8);
+    let mut index = 0usize;
+    for ch in condition.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Evaluate one retained guard condition on the caller's unit. The retained
+/// TypeScript staged these as `command_assertions` inserts whose trigger
+/// rejected a false condition inside the committing batch; evaluating the
+/// same condition here fails the unit closed before any effect is written.
+async fn eval_guard(
+    c: &mut PgConnection,
+    condition: &str,
+    binds: &[GuardBind],
+) -> Result<bool, Error> {
+    debug_assert_eq!(condition.matches('?').count(), binds.len(), "guard bind drift");
+    if condition.matches('?').count() != binds.len() {
+        return Err(PgTransactionError::Business(unavailable()));
+    }
+    let sql = format!("SELECT ({})", renumber(condition));
+    let mut query = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(sql));
+    for bind in binds {
+        query = match bind {
+            GuardBind::Text(value) => query.bind(value.clone()),
+            GuardBind::Int(value) => query.bind(*value),
+            GuardBind::OptText(value) => query.bind(value.clone()),
+        };
+    }
+    query
+        .fetch_one(&mut *c)
+        .await
+        .map_err(|_| PgTransactionError::Business(unavailable()))
+}
+
 async fn require_serializable(c: &mut PgConnection) -> Result<(), Error> {
     if !c.is_in_transaction() {
         return Err(PersistenceError::new("FILES_TRANSACTION_REQUIRED").into());
@@ -89,16 +162,18 @@ async fn require_serializable(c: &mut PgConnection) -> Result<(), Error> {
     Ok(())
 }
 
-/// Composition supplies the current owning expense authority. It receives only
-/// Files-owned owner facts and returns no request-derived grant.
+/// Composition supplies the current owning expense authority. It receives the
+/// current actor plus the resolved expense/payment facts and returns the full
+/// guard-ready authority image; it never mints a request-derived grant.
+/// [`PgExpenseDerivativeAuthority`](crate::adapters::document_derivative_authority::PgExpenseDerivativeAuthority)
+/// is the in-crate implementation mirroring the retained TypeScript ports.
 pub trait ExpenseDerivativeAuthority: Send + Sync {
     fn prepare<'a>(
         &'a self,
         c: &'a mut PgConnection,
-        company_id: &'a str,
-        owner_id: &'a str,
+        actor: &'a CommandActor,
+        expense_id: &'a str,
         payment_id: Option<&'a str>,
-        actor_id: &'a str,
     ) -> PgWorkFuture<'a, DerivativeAuthority, BusinessError>;
 }
 
@@ -154,16 +229,33 @@ impl<A: ExpenseDerivativeAuthority> DocumentDerivativePorts<PgConnection>
         })
     }
 
-    fn authority<'a>(
+    fn payment_expense<'a>(
         &'a self,
         c: &'a mut PgConnection,
         company_id: &'a str,
-        owner_id: &'a str,
+        payment_id: &'a str,
+    ) -> PgWorkFuture<'a, Option<String>, BusinessError> {
+        Box::pin(async move {
+            // Retained `people_payroll_rd_expense_payment_draft_expense_id`:
+            // SELECT expense_id FROM expense_payment_drafts WHERE id=? AND company_id=?
+            let row: Option<String> = sqlx::query_scalar(PAYMENT_EXPENSE_SQL)
+            .bind(payment_id)
+            .bind(company_id)
+            .fetch_optional(&mut *c)
+            .await
+            .map_err(|_| PgTransactionError::Business(unavailable()))?;
+            Ok(row)
+        })
+    }
+
+    fn authority<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        actor: &'a CommandActor,
+        expense_id: &'a str,
         payment_id: Option<&'a str>,
-        actor_id: &'a str,
     ) -> PgWorkFuture<'a, DerivativeAuthority, BusinessError> {
-        self.authority
-            .prepare(c, company_id, owner_id, payment_id, actor_id)
+        self.authority.prepare(c, actor, expense_id, payment_id)
     }
 
     fn replay<'a>(
@@ -229,8 +321,7 @@ impl<A: ExpenseDerivativeAuthority> DocumentDerivativePorts<PgConnection>
         &'a self,
         c: &'a mut PgConnection,
         actor: &'a CommandActor,
-        record_id: &'a str,
-        version: i64,
+        authority: &'a DerivativeAuthority,
         fingerprint: &'a str,
         result: &'a DocumentDerivativeResult,
         object_key: &'a str,
@@ -239,6 +330,123 @@ impl<A: ExpenseDerivativeAuthority> DocumentDerivativePorts<PgConnection>
     ) -> PgWorkFuture<'a, (), BusinessError> {
         Box::pin(async move {
             require_serializable(c).await?;
+            let company = actor.company_id.as_str();
+            let bytes = command.bytes.len() as i64;
+            // Retained guard order (native-files-commit effects):
+            // authority snapshot, source guards (claim, payment, evidence),
+            // page-count, storage — all before any written effect.
+            if authority.authority_args.len() != 7 {
+                return Err(PgTransactionError::Business(unavailable()));
+            }
+            let mut authority_binds: Vec<GuardBind> = authority
+                .authority_args
+                .iter()
+                .map(|arg| GuardBind::Text(arg.clone()))
+                .collect();
+            authority_binds.push(GuardBind::Text(authority.authority_snapshot.clone()));
+            let condition =
+                crate::adapters::document_derivative_authority_sql::expense_authority_condition();
+            if !eval_guard(c, &condition, &authority_binds).await? {
+                return Err(source_changed().into());
+            }
+            let claim_ok = eval_guard(
+                c,
+                CLAIM_GUARD_CONDITION,
+                &[
+                    GuardBind::Text(authority.expense_id.clone()),
+                    GuardBind::Text(company.to_owned()),
+                    GuardBind::Text(authority.workflow_stage.clone()),
+                    GuardBind::Int(authority.version),
+                ],
+            )
+            .await?;
+            if !claim_ok {
+                return Err(source_changed().into());
+            }
+            if let Some(payment_version) = authority.payment_version {
+                let payment_id = authority.payment_id.clone().ok_or_else(|| {
+                    PgTransactionError::Business(unavailable())
+                })?;
+                let payment_ok = eval_guard(
+                    c,
+                    PAYMENT_GUARD_CONDITION,
+                    &[GuardBind::Text(payment_id), GuardBind::Int(payment_version)],
+                )
+                .await?;
+                if !payment_ok {
+                    return Err(source_changed().into());
+                }
+            }
+            let (evidence_condition, mut evidence_binds) = match authority.evidence_variant {
+                EvidenceVariant::V1 => (
+                    EVIDENCE_V1_GUARD_CONDITION,
+                    vec![
+                        GuardBind::Text(authority.expense_id.clone()),
+                        GuardBind::OptText(authority.payment_id.clone()),
+                    ],
+                ),
+                EvidenceVariant::V2Bound => (
+                    EVIDENCE_V2_BOUND_GUARD_CONDITION,
+                    vec![
+                        GuardBind::Text(authority.expense_id.clone()),
+                        GuardBind::OptText(authority.payment_id.clone()),
+                        GuardBind::Text(company.to_owned()),
+                    ],
+                ),
+                EvidenceVariant::V2Draft => (
+                    EVIDENCE_V2_DRAFT_GUARD_CONDITION,
+                    vec![
+                        GuardBind::Text(authority.expense_id.clone()),
+                        GuardBind::OptText(authority.payment_id.clone()),
+                        GuardBind::Text(company.to_owned()),
+                    ],
+                ),
+            };
+            evidence_binds.push(GuardBind::OptText(authority.evidence_raw.clone()));
+            if !eval_guard(c, evidence_condition, &evidence_binds).await? {
+                return Err(source_changed().into());
+            }
+            let page_count_guard = guard_statement(FILES_GUARD_DOCUMENT_PAGE_COUNT)
+                .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+            let page_count_ok = eval_guard(
+                c,
+                page_count_guard.condition,
+                &[
+                    GuardBind::Text(command.attachment_id.to_owned()),
+                    GuardBind::Text(command.original_checksum.to_owned()),
+                    GuardBind::Int(command.page_count as i64),
+                ],
+            )
+            .await?;
+            if !page_count_ok {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "DOCUMENT_PAGE_COUNT_CHANGED",
+                    "The document page count changed. Reload before preparing pages.",
+                )
+                .into());
+            }
+            let storage_guard = guard_statement(FILES_GUARD_DOCUMENT_STORAGE)
+                .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+            let storage_ok = eval_guard(
+                c,
+                storage_guard.condition,
+                &[
+                    GuardBind::Text(company.to_owned()),
+                    GuardBind::Text(company.to_owned()),
+                    GuardBind::Int(bytes),
+                    GuardBind::Text(company.to_owned()),
+                ],
+            )
+            .await?;
+            if !storage_ok {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "DOCUMENT_STORAGE_CAP",
+                    "The holding storage cap would be exceeded by this page.",
+                )
+                .into());
+            }
             let authority_json = actor.receipt_authority().map_err(|_| PgTransactionError::Business(unavailable()))?;
             let result_json = serde_json::to_string(result).map_err(|_| PgTransactionError::Business(unavailable()))?;
             let stored: String = sqlx::query_scalar(RECEIPT_INSERT_SQL)
@@ -246,7 +454,7 @@ impl<A: ExpenseDerivativeAuthority> DocumentDerivativePorts<PgConnection>
                 .bind(DERIVATIVE_OPERATION)
                 .bind(actor.user_id.as_str())
                 .bind(fingerprint)
-                .bind(record_id)
+                .bind(authority.expense_id.as_str())
                 .bind(&result_json)
                 .bind(now)
                 .bind(authority_json.as_str())
@@ -256,36 +464,7 @@ impl<A: ExpenseDerivativeAuthority> DocumentDerivativePorts<PgConnection>
             if stored != fingerprint {
                 return Err(conflict().into());
             }
-            // The source claim version must be a real current revision; a zero
-            // or negative value is an unfenced authority and fails closed.
-            if version < 1 {
-                return Err(BusinessError::new(
-                    FailureKind::Forbidden,
-                    "DOCUMENT_PREPARATION_FORBIDDEN",
-                    "Only the person preparing or reviewing the current stage can prepare document pages.",
-                )
-                .into());
-            }
-            let page_count_ok: bool = sqlx::query_scalar(
-                "SELECT NOT EXISTS(SELECT 1 FROM attachment_documents \
-                 WHERE attachment_id=$1 AND (original_checksum!=$2 OR page_count!=$3))",
-            )
-            .bind(command.attachment_id)
-            .bind(command.original_checksum)
-            .bind(command.page_count as i64)
-            .fetch_one(&mut *c)
-            .await
-            .map_err(|_| PgTransactionError::Business(unavailable()))?;
-            if !page_count_ok {
-                return Err(BusinessError::new(
-                    FailureKind::Conflict,
-                    "DOCUMENT_PAGE_COUNT_CHANGED",
-                    "The document page count changed. Reload before preparing pages.",
-                )
-                .into());
-            }
             let checksum = hex::encode(Sha256::digest(command.bytes));
-            let bytes = command.bytes.len() as i64;
             sqlx::query(DOCUMENT_SQL)
                 .bind(command.attachment_id)
                 .bind(actor.company_id.as_str())
@@ -321,5 +500,36 @@ impl<A: ExpenseDerivativeAuthority> DocumentDerivativePorts<PgConnection>
                 .map_err(|_| PgTransactionError::Business(unavailable()))?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::document_derivative_authority_sql::PAYMENT_EXPENSE_ID_SQL;
+
+    #[test]
+    fn payment_expense_sql_matches_retained_plan() {
+        assert_eq!(renumber(PAYMENT_EXPENSE_ID_SQL), PAYMENT_EXPENSE_SQL);
+    }
+
+    #[test]
+    fn guard_conditions_keep_retained_bind_counts() {
+        assert_eq!(CLAIM_GUARD_CONDITION.matches('?').count(), 4);
+        assert_eq!(PAYMENT_GUARD_CONDITION.matches('?').count(), 2);
+        assert_eq!(EVIDENCE_V1_GUARD_CONDITION.matches('?').count(), 3);
+        assert_eq!(EVIDENCE_V2_BOUND_GUARD_CONDITION.matches('?').count(), 4);
+        assert_eq!(EVIDENCE_V2_DRAFT_GUARD_CONDITION.matches('?').count(), 4);
+        let condition =
+            crate::adapters::document_derivative_authority_sql::expense_authority_condition();
+        assert_eq!(condition.matches('?').count(), 8);
+        assert!(condition.ends_with("=?::jsonb"));
+        let page = guard_statement(FILES_GUARD_DOCUMENT_PAGE_COUNT).unwrap();
+        assert_eq!(page.bind_count, 3);
+        assert_eq!(page.condition.matches('?').count(), 3);
+        let storage = guard_statement(FILES_GUARD_DOCUMENT_STORAGE).unwrap();
+        assert_eq!(storage.bind_count, 4);
+        assert_eq!(storage.condition.matches('?').count(), 4);
+        assert_eq!(renumber("a=? AND b=?"), "a=$1 AND b=$2");
     }
 }

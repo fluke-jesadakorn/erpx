@@ -39,14 +39,144 @@ pub struct DocumentDerivativeResult {
     pub page: u32,
 }
 
-/// Cross-owner facts resolved by the composition authority, never minted by a
-/// request. `allowed` is the People Payroll preparation decision for the current
-/// claim/stage; `version` is the claim version fenced at commit.
+/// Retained evidence-manifest variant, selected by the attachments-v2
+/// feature flags exactly as `expenseEvidenceVariant` did: unreadable v2 is
+/// legacy v1, readable+read-only is v2-bound, otherwise v2-draft.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EvidenceVariant {
+    V1,
+    V2Bound,
+    V2Draft,
+}
+
+/// Cross-owner facts resolved by the expense authority, never minted by a
+/// request. `allowed` is the People Payroll preparation decision for the
+/// current claim/stage; `version` is the claim version fenced at commit.
+/// The remaining fields are the exact guard binds the retained TypeScript
+/// commit staged after the authority guard: claim exists
+/// (`workflow_stage`, `version`), payment draft (`payment_version`), the
+/// evidence manifest image (`evidence_raw` under `evidence_variant`) and the
+/// expense-authority snapshot image (`authority_snapshot` over the seven
+/// company `authority_args` binds).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DerivativeAuthority {
     pub expense_id: String,
     pub version: i64,
     pub allowed: bool,
+    pub payment_id: Option<String>,
+    pub workflow_stage: String,
+    pub payment_version: Option<i64>,
+    pub evidence_raw: Option<String>,
+    pub evidence_variant: EvidenceVariant,
+    pub authority_snapshot: String,
+    pub authority_args: Vec<String>,
+}
+
+/// The finance-expenses claim facts the retained `expenseAiAllowed` decision
+/// and source guards read (`people_payroll_rd_expense_ai_claim`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AiClaimFacts {
+    pub id: String,
+    pub company_id: String,
+    pub workflow_stage: String,
+    pub version: i64,
+    pub cancelled_at: Option<i64>,
+    pub claimant_user_id: String,
+    pub created_by: String,
+    pub prepared_by: String,
+    pub accounting_json: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+}
+
+/// The actor facts `samePerson` reads: the user id plus the IAM
+/// `personUserIds` expansion (the same person under merged accounts).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AiActorFacts {
+    pub user_id: String,
+    pub company_id: String,
+    pub role: String,
+    pub assignment_scope_kind: String,
+    pub person_user_ids: Vec<String>,
+    /// `iam.permissions` when the IAM image carries the key at all; `None`
+    /// keeps the retained role fallback in `hasPermission`.
+    pub permissions: Option<Vec<String>>,
+}
+
+/// Owner reads behind `createExpenseAiAllowed`, filled lazily by the caller
+/// in retained order (each input is only read when the branch needs it).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AiAllowedInputs {
+    pub current_actor: bool,
+    pub can_decide: bool,
+    pub draft_payment: bool,
+    pub approved_people: Vec<String>,
+    pub treasury_users: Vec<String>,
+    pub may_pay: bool,
+}
+
+/// Retained `samePerson`: the actor is the same person when the claimed user
+/// id matches either directly or through the IAM person expansion.
+pub fn same_person(actor: &AiActorFacts, user_id: Option<&str>) -> bool {
+    user_id.is_some_and(|id| actor.user_id == id || actor.person_user_ids.iter().any(|p| p == id))
+}
+
+/// Retained `accounting_json.preparedBy` extraction; an absent or non-object
+/// image yields no prepared-by identity, exactly like the optional chain.
+pub fn accounting_prepared_by(accounting_json: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(accounting_json)
+        .ok()
+        .and_then(|value| value.get("preparedBy").and_then(serde_json::Value::as_str).map(str::to_owned))
+}
+
+/// Pure port of `createExpenseAiAllowed` (people-payroll application),
+/// purpose `new-work` as the derivative route used. Branch order and
+/// short-circuits are the retained ones; the inputs are read by the caller
+/// only for the branch that needs them.
+pub fn expense_ai_allowed(
+    actor: &AiActorFacts,
+    claim: &AiClaimFacts,
+    payment_id: Option<&str>,
+    inputs: &AiAllowedInputs,
+) -> bool {
+    if !inputs.current_actor {
+        return false;
+    }
+    if claim.cancelled_at.is_some() || claim.company_id != actor.company_id {
+        return false;
+    }
+    if claim.workflow_stage == "draft" {
+        return payment_id.is_none()
+            && (same_person(actor, Some(claim.claimant_user_id.as_str()))
+                || same_person(actor, Some(claim.created_by.as_str())));
+    }
+    if matches!(
+        claim.workflow_stage.as_str(),
+        "department_approval" | "accounts_review" | "accounts_approval"
+    ) {
+        return payment_id.is_none() && inputs.can_decide;
+    }
+    if claim.workflow_stage != "payment" || payment_id.is_none() {
+        return false;
+    }
+    let prepared_by = accounting_prepared_by(&claim.accounting_json);
+    let forbidden: Vec<Option<&str>> = vec![
+        Some(claim.claimant_user_id.as_str()),
+        Some(claim.created_by.as_str()),
+        Some(claim.prepared_by.as_str()),
+        prepared_by.as_deref(),
+    ];
+    let forbidden_hit = forbidden
+        .iter()
+        .any(|id| same_person(actor, *id))
+        || inputs
+            .approved_people
+            .iter()
+            .any(|id| same_person(actor, Some(id.as_str())));
+    inputs.draft_payment
+        && inputs.may_pay
+        && !forbidden_hit
+        && inputs.treasury_users.iter().any(|id| id == &actor.user_id)
 }
 
 /// Validate page bounds and the JPEG signature exactly as the retained route.
@@ -155,6 +285,121 @@ mod tests {
         let mut input = page();
         input.bytes = b"%PDF-1.4 not a jpeg".to_vec();
         assert_eq!(validate_page(&input).unwrap_err().code, "PAGE_TYPE");
+    }
+
+    fn claim(stage: &str) -> AiClaimFacts {
+        AiClaimFacts {
+            id: "claim-1".into(),
+            company_id: "co-1".into(),
+            workflow_stage: stage.into(),
+            version: 3,
+            cancelled_at: None,
+            claimant_user_id: "claimant-1".into(),
+            created_by: "creator-1".into(),
+            prepared_by: "preparer-1".into(),
+            accounting_json: "{\"preparedBy\":\"accounting-preparer\"}".into(),
+            branch_id: None,
+            department_id: None,
+        }
+    }
+
+    fn ai_actor() -> AiActorFacts {
+        AiActorFacts {
+            user_id: "user-1".into(),
+            company_id: "co-1".into(),
+            role: "treasury".into(),
+            assignment_scope_kind: "holding".into(),
+            person_user_ids: vec!["alias-1".into()],
+            permissions: None,
+        }
+    }
+
+    #[test]
+    fn allowed_draft_only_for_claimant_or_creator_same_person() {
+        let inputs = AiAllowedInputs { current_actor: true, ..Default::default() };
+        let mut c = claim("draft");
+        c.claimant_user_id = "user-1".into();
+        assert!(expense_ai_allowed(&ai_actor(), &c, None, &inputs));
+        c.claimant_user_id = "alias-1".into();
+        assert!(expense_ai_allowed(&ai_actor(), &c, None, &inputs));
+        c.claimant_user_id = "other".into();
+        c.created_by = "other".into();
+        assert!(!expense_ai_allowed(&ai_actor(), &c, None, &inputs));
+        // A payment-scoped draft page is never allowed at draft stage.
+        c.claimant_user_id = "user-1".into();
+        assert!(!expense_ai_allowed(&ai_actor(), &c, Some("pay-1"), &inputs));
+    }
+
+    #[test]
+    fn allowed_review_stages_require_can_decide_without_payment() {
+        for stage in ["department_approval", "accounts_review", "accounts_approval"] {
+            let yes = AiAllowedInputs { current_actor: true, can_decide: true, ..Default::default() };
+            assert!(expense_ai_allowed(&ai_actor(), &claim(stage), None, &yes), "{stage}");
+            assert!(!expense_ai_allowed(&ai_actor(), &claim(stage), Some("pay-1"), &yes), "{stage}");
+            let no = AiAllowedInputs { current_actor: true, can_decide: false, ..Default::default() };
+            assert!(!expense_ai_allowed(&ai_actor(), &claim(stage), None, &no), "{stage}");
+        }
+    }
+
+    #[test]
+    fn allowed_payment_stage_requires_treasury_separation() {
+        let ok = AiAllowedInputs {
+            current_actor: true,
+            draft_payment: true,
+            approved_people: vec!["approver-1".into()],
+            treasury_users: vec!["user-1".into()],
+            may_pay: true,
+            ..Default::default()
+        };
+        assert!(expense_ai_allowed(&ai_actor(), &claim("payment"), Some("pay-1"), &ok));
+        // Each retained conjunct denies on its own.
+        let mut denied = ok.clone();
+        denied.may_pay = false;
+        assert!(!expense_ai_allowed(&ai_actor(), &claim("payment"), Some("pay-1"), &denied));
+        let mut denied = ok.clone();
+        denied.draft_payment = false;
+        assert!(!expense_ai_allowed(&ai_actor(), &claim("payment"), Some("pay-1"), &denied));
+        let mut denied = ok.clone();
+        denied.treasury_users = vec!["someone-else".into()];
+        assert!(!expense_ai_allowed(&ai_actor(), &claim("payment"), Some("pay-1"), &denied));
+        // Separation: claimant, creator, preparer, accounting preparer and
+        // approved deciders are all forbidden identities.
+        for forbidden in ["claimant-1", "creator-1", "preparer-1", "accounting-preparer", "approver-1"] {
+            let mut c = claim("payment");
+            c.claimant_user_id = "user-1".into();
+            if forbidden != "claimant-1" {
+                c.claimant_user_id = "x".into();
+            }
+            match forbidden {
+                "creator-1" => c.created_by = "user-1".into(),
+                "preparer-1" => c.prepared_by = "user-1".into(),
+                "accounting-preparer" => c.accounting_json = "{\"preparedBy\":\"user-1\"}".into(),
+                "approver-1" => {}
+                _ => {}
+            }
+            let inputs = if forbidden == "approver-1" {
+                AiAllowedInputs { approved_people: vec!["user-1".into()], ..ok.clone() }
+            } else {
+                ok.clone()
+            };
+            assert!(!expense_ai_allowed(&ai_actor(), &c, Some("pay-1"), &inputs), "{forbidden}");
+        }
+        // Unknown stages and payment stage without a payment deny.
+        assert!(!expense_ai_allowed(&ai_actor(), &claim("payment"), None, &ok));
+        assert!(!expense_ai_allowed(&ai_actor(), &claim("posted"), Some("pay-1"), &ok));
+    }
+
+    #[test]
+    fn allowed_never_for_cancelled_stale_or_other_company_claims() {
+        let inputs = AiAllowedInputs { current_actor: true, can_decide: true, ..Default::default() };
+        let mut c = claim("accounts_review");
+        c.cancelled_at = Some(7);
+        assert!(!expense_ai_allowed(&ai_actor(), &c, None, &inputs));
+        let mut c = claim("accounts_review");
+        c.company_id = "co-2".into();
+        assert!(!expense_ai_allowed(&ai_actor(), &c, None, &inputs));
+        let stale = AiAllowedInputs::default();
+        assert!(!expense_ai_allowed(&ai_actor(), &claim("draft"), None, &stale));
     }
 
     #[test]

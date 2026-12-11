@@ -28,6 +28,7 @@ erpx-learning-server.workspace = true
 erpx-benefits-server.workspace = true
 erpx-projects-server.workspace = true
 erpx-collaboration-server.workspace = true
+erpx-commercial-server.workspace = true
 sqlx.workspace = true
 serde.workspace = true
 serde_json.workspace = true

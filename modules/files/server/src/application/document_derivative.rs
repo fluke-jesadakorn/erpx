@@ -69,14 +69,22 @@ pub trait DocumentDerivativePorts<C>: Send + Sync {
         attachment_id: &'a str,
     ) -> PgWorkFuture<'a, Option<DocumentPageSource>, BusinessError>;
 
+    /// Retained `paymentExpense` read: draft payment id to its expense id
+    /// (`people_payroll_rd_expense_payment_draft_expense_id`), company scoped.
+    fn payment_expense<'a>(
+        &'a self,
+        c: &'a mut C,
+        company_id: &'a str,
+        payment_id: &'a str,
+    ) -> PgWorkFuture<'a, Option<String>, BusinessError>;
+
     /// Cross-owner expense/payment authority resolved at the composition root.
     fn authority<'a>(
         &'a self,
         c: &'a mut C,
-        company_id: &'a str,
-        owner_id: &'a str,
+        actor: &'a CommandActor,
+        expense_id: &'a str,
         payment_id: Option<&'a str>,
-        actor_id: &'a str,
     ) -> PgWorkFuture<'a, DerivativeAuthority, BusinessError>;
 
     /// Exact prior command receipt; a conflicting key fails closed in the adapter.
@@ -97,12 +105,14 @@ pub trait DocumentDerivativePorts<C>: Send + Sync {
     ) -> PgWorkFuture<'a, Option<DocumentDerivativeResult>, BusinessError>;
 
     /// Receipt, document record, derivative row and storage ledger in one unit.
+    /// The full authority facts ride along so the adapter evaluates every
+    /// retained guard (authority snapshot, claim, payment, evidence,
+    /// page-count, storage) inside the committing unit.
     fn commit<'a, 'b>(
         &'a self,
         c: &'a mut C,
         actor: &'a CommandActor,
-        record_id: &'a str,
-        version: i64,
+        authority: &'a DerivativeAuthority,
         fingerprint: &'a str,
         result: &'a DocumentDerivativeResult,
         object_key: &'a str,
@@ -129,7 +139,7 @@ pub async fn save_document_page<C, P, S>(
 where
     C: Send,
     P: DocumentDerivativePorts<C>,
-    S: DocumentDerivativeByteStore,
+    S: DocumentDerivativeByteStore + ?Sized,
 {
     if ports.read_only() {
         return Err(unavailable(
@@ -165,14 +175,25 @@ where
     } else {
         None
     };
+    let expense_id_owned;
+    let expense_id: &str = match payment_id {
+        Some(payment_id) => {
+            expense_id_owned = ports
+                .payment_expense(c, command.actor.company_id.as_str(), payment_id)
+                .await?
+                .ok_or_else(|| {
+                    PgTransactionError::Business(BusinessError::new(
+                        FailureKind::NotFound,
+                        "DOCUMENT_NOT_FOUND",
+                        "The document is not in this company.",
+                    ))
+                })?;
+            &expense_id_owned
+        }
+        None => source.owner_id.as_str(),
+    };
     let authority = ports
-        .authority(
-            c,
-            command.actor.company_id.as_str(),
-            &source.owner_id,
-            payment_id,
-            command.actor.user_id.as_str(),
-        )
+        .authority(c, command.actor, expense_id, payment_id)
         .await?;
     if !authority.allowed {
         return Err(forbidden().into());
@@ -221,8 +242,7 @@ where
         .commit(
             c,
             command.actor,
-            &authority.expense_id,
-            authority.version,
+            &authority,
             &fingerprint,
             &result,
             &object_key,
@@ -289,6 +309,7 @@ mod tests {
     struct FakePorts {
         source: DocumentPageSource,
         authority: DerivativeAuthority,
+        payment_expense: Option<String>,
         prior: Option<DocumentDerivativeResult>,
         existing: Option<DocumentDerivativeResult>,
         commit_error: bool,
@@ -312,7 +333,15 @@ mod tests {
                     expense_id: "claim-1".into(),
                     version: 1,
                     allowed: true,
+                    payment_id: None,
+                    workflow_stage: "draft".into(),
+                    payment_version: None,
+                    evidence_raw: None,
+                    evidence_variant: crate::domain::document_derivative::EvidenceVariant::V1,
+                    authority_snapshot: "{}".into(),
+                    authority_args: vec!["co-1".into(); 7],
                 },
+                payment_expense: Some("claim-1".into()),
                 prior: None,
                 existing: None,
                 commit_error: false,
@@ -336,14 +365,25 @@ mod tests {
         ) -> PgWorkFuture<'a, Option<DocumentPageSource>, BusinessError> {
             future(Ok(Some(self.source.clone())))
         }
-        fn authority<'a>(
+        fn payment_expense<'a>(
             &'a self,
             _: &'a mut (),
             _: &'a str,
             _: &'a str,
-            _: Option<&'a str>,
-            _: &'a str,
+        ) -> PgWorkFuture<'a, Option<String>, BusinessError> {
+            future(Ok(self.payment_expense.clone()))
+        }
+        fn authority<'a>(
+            &'a self,
+            _: &'a mut (),
+            _: &'a CommandActor,
+            expense_id: &'a str,
+            payment_id: Option<&'a str>,
         ) -> PgWorkFuture<'a, DerivativeAuthority, BusinessError> {
+            self.reads
+                .lock()
+                .unwrap()
+                .push(format!("authority:{expense_id}:{}", payment_id.unwrap_or("-")));
             future(Ok(self.authority.clone()))
         }
         fn replay<'a>(
@@ -368,15 +408,17 @@ mod tests {
             &'a self,
             _: &'a mut (),
             _: &'a CommandActor,
-            _: &'a str,
-            _: i64,
+            authority: &'a DerivativeAuthority,
             _: &'a str,
             _: &'a DocumentDerivativeResult,
             _: &'a str,
             _: &'a SaveDocumentPage<'b>,
             _: i64,
         ) -> PgWorkFuture<'a, (), BusinessError> {
-            self.reads.lock().unwrap().push("commit".into());
+            self.reads
+                .lock()
+                .unwrap()
+                .push(format!("commit:{}:{}", authority.expense_id, authority.version));
             if self.commit_error {
                 future(Err(unavailable("COMMIT_FAILED", "Commit failed.")))
             } else {
@@ -413,7 +455,10 @@ mod tests {
             .unwrap();
         assert_eq!(result.id, "derivative-1");
         assert_eq!(result.page, 1);
-        assert_eq!(*ports.reads.lock().unwrap(), vec!["replay", "commit"]);
+        assert_eq!(
+            *ports.reads.lock().unwrap(),
+            vec!["authority:claim-1:-", "replay", "commit:claim-1:1"]
+        );
         assert_eq!(
             *writes.lock().unwrap(),
             vec!["put:acme/document-pages/derivative-1"]
@@ -438,7 +483,57 @@ mod tests {
             .unwrap();
         assert_eq!(result.id, "prior");
         assert!(writes.lock().unwrap().is_empty());
-        assert_eq!(*ports.reads.lock().unwrap(), vec!["replay"]);
+        assert_eq!(
+            *ports.reads.lock().unwrap(),
+            vec!["authority:claim-1:-", "replay"]
+        );
+    }
+
+    #[tokio::test]
+    async fn payment_owner_resolves_expense_before_authority() {
+        let mut ports = FakePorts::ok();
+        ports.source.owner_type = "expense_payment".into();
+        ports.source.owner_id = "pay-1".into();
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let store = FakeStore {
+            writes: writes.clone(),
+        };
+        let actor = actor();
+        let checksum = "a".repeat(64);
+        let result = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
+            .await
+            .unwrap();
+        assert_eq!(result.id, "derivative-1");
+        assert_eq!(
+            *ports.reads.lock().unwrap(),
+            vec!["authority:claim-1:pay-1", "replay", "commit:claim-1:1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn payment_owner_without_expense_is_not_found_before_authority() {
+        let mut ports = FakePorts::ok();
+        ports.source.owner_type = "expense_payment".into();
+        ports.source.owner_id = "pay-1".into();
+        ports.payment_expense = None;
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let store = FakeStore {
+            writes: writes.clone(),
+        };
+        let actor = actor();
+        let checksum = "a".repeat(64);
+        let error = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
+            .await
+            .unwrap_err();
+        match error {
+            PgTransactionError::Business(e) => {
+                assert_eq!(e.code, "DOCUMENT_NOT_FOUND");
+                assert_eq!(e.message, "The document is not in this company.");
+            }
+            other => panic!("expected business 404, got {other:?}"),
+        }
+        assert!(ports.reads.lock().unwrap().is_empty());
+        assert!(writes.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

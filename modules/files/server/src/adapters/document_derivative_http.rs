@@ -100,7 +100,10 @@ fn valid_attachment_id(value: &str) -> bool {
             .any(|byte| byte.is_ascii_control() || matches!(byte, b'/' | b'\\' | b'?' | b'#'))
 }
 
-fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, BusinessError> {
+pub(crate) fn unique_header(
+    headers: &HeaderMap,
+    name: HeaderName,
+) -> Result<Option<&str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
