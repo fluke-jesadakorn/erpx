@@ -1,9 +1,11 @@
 //! Real sqlx execution for the native Legal portal list read.
 //!
-//! The statement is fixed: the purchase predicate is the owner-verified `TRUE`
-//! fragment, the two binds are the verified actor's lowercased email and user
-//! id, and the expiry clock is the same PostgreSQL expression the retired read
-//! used. Enforced commercial predicates are not executed here.
+//! The statements are fixed apart from the purchase slot: the predicate is
+//! the open `TRUE` fragment or a port-resolved enforced composition
+//! validated by `domain::valid_predicate`, the binds are the verified
+//! actor's lowercased email and user id, and the expiry clock is the same
+//! PostgreSQL expression the retired read used. The enforced fragment is
+//! bind-free, so bind numbering is identical on both branches.
 
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -14,7 +16,7 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
-use sqlx::{PgConnection, Row};
+use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use super::application::{
     PortalActor, PortalCommandInput, PortalCommandStore, PortalDetailSource, PortalDownloadSource,
@@ -24,7 +26,7 @@ use super::application::{
 };
 use super::domain::{
     PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalRecoveryStageWire, PortalShareFactsWire,
-    PortalShareFullWire, PortalShareWire, QuickAccessPreferenceWire,
+    PortalShareFullWire, PortalShareWire, QuickAccessPreferenceWire, valid_predicate,
 };
 
 pub const SHARES_SQL: &str = concat!(
@@ -89,6 +91,35 @@ fn corrupt() -> BusinessError {
     )
 }
 
+/// Splice a validated purchase predicate into the fixed `WHERE TRUE AND`
+/// slot of one share statement. The open predicate returns the statement
+/// byte-for-byte; anything `valid_predicate` rejects never reaches SQL.
+fn purchase_sql(template: &str, predicate: &str) -> Result<String, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    Ok(template.replacen(
+        "WHERE TRUE AND",
+        &format!("WHERE {predicate} AND"),
+        1,
+    ))
+}
+
+/// The share-list statement under `predicate` (open or enforced).
+pub fn shares_sql(predicate: &str) -> Result<String, BusinessError> {
+    purchase_sql(SHARES_SQL, predicate)
+}
+
+/// The detail share statement under `predicate` (open or enforced).
+pub fn share_detail_sql(predicate: &str) -> Result<String, BusinessError> {
+    purchase_sql(SHARE_DETAIL_SQL, predicate)
+}
+
+/// The full share statement under `predicate` (open or enforced).
+pub fn share_full_sql(predicate: &str) -> Result<String, BusinessError> {
+    purchase_sql(SHARE_FULL_SQL, predicate)
+}
+
 impl PortalSource for PgPortalSource {
     fn shares<'a>(
         &'a self,
@@ -99,17 +130,15 @@ impl PortalSource for PgPortalSource {
         let pool = self.pools.get(context_key).cloned();
         let email = actor.email.clone();
         let user_id = actor.user_id.clone();
-        let predicate_ok = predicate == PURCHASE_PREDICATE_OPEN;
+        let sql = shares_sql(predicate);
         Box::pin(async move {
             // Fail closed when the verified Holding has no registered pool:
             // reading another Holding's `legal_shares` would leak its shares.
             let Some(pool) = pool else {
                 return Err(unavailable());
             };
-            if !predicate_ok {
-                return Err(unavailable());
-            }
-            let rows = sqlx::query(SHARES_SQL)
+            let sql = sql?;
+            let rows = sqlx::query(AssertSqlSafe(sql.as_str()))
                 .bind(email)
                 .bind(user_id)
                 .fetch_all(pool.raw())
@@ -198,8 +227,7 @@ fn json_row(row: &sqlx::postgres::PgRow) -> Result<serde_json::Value, BusinessEr
 }
 
 /// Per-Holding detail reader over the fixed statements above. The share
-/// SELECT carries the same open purchase fragment as the list read;
-/// enforced predicates never reach SQL.
+/// SELECT carries the same validated purchase slot as the list read.
 pub struct PgPortalDetailSource {
     pools: BTreeMap<String, DatabasePool>,
 }
@@ -239,13 +267,11 @@ impl PortalDetailSource for PgPortalDetailSource {
         let email = actor.email.clone();
         let user_id = actor.user_id.clone();
         let share_id = share_id.to_owned();
-        let predicate_ok = predicate == PURCHASE_PREDICATE_OPEN;
+        let sql = share_detail_sql(predicate);
         Box::pin(async move {
             let pool = pool?;
-            if !predicate_ok {
-                return Err(unavailable());
-            }
-            let row = sqlx::query(SHARE_DETAIL_SQL)
+            let sql = sql?;
+            let row = sqlx::query(AssertSqlSafe(sql.as_str()))
                 .bind(share_id)
                 .bind(email)
                 .bind(user_id)
@@ -843,13 +869,11 @@ impl PortalDownloadSource for PgPortalDownloadSource {
         let pool = detail_pool(&self.pools, context_key);
         let actor = actor.clone();
         let share_id = share_id.to_owned();
-        let predicate_ok = predicate == PURCHASE_PREDICATE_OPEN;
+        let sql = share_full_sql(predicate);
         Box::pin(async move {
             let pool = pool?;
-            if !predicate_ok {
-                return Err(unavailable());
-            }
-            let row = sqlx::query(SHARE_FULL_SQL)
+            let sql = sql?;
+            let row = sqlx::query(AssertSqlSafe(sql.as_str()))
                 .bind(share_id)
                 .bind(actor.email)
                 .bind(actor.user_id)
@@ -1563,6 +1587,47 @@ mod tests {
             (UPLOAD_EVENT_SQL, 5),
         ] {
             assert_eq!(sql.matches('$').count(), binds, "{sql}");
+        }
+    }
+
+    #[test]
+    fn enforced_builders_splice_only_the_where_slot_with_identical_binds() {
+        use super::super::domain::{PortalPurchaseFragments, portal_purchase_predicate};
+        assert_eq!(shares_sql("TRUE").unwrap(), SHARES_SQL);
+        assert_eq!(share_detail_sql("TRUE").unwrap(), SHARE_DETAIL_SQL);
+        assert_eq!(share_full_sql("TRUE").unwrap(), SHARE_FULL_SQL);
+        let probe = "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
+        let fragments = PortalPurchaseFragments {
+            contracts: probe.into(),
+            matters: probe.into(),
+            obligations: probe.into(),
+            documents: probe.into(),
+            access: probe.into(),
+            scheduled: "TRUE".into(),
+        };
+        let enforced = portal_purchase_predicate("i", &fragments).unwrap();
+        for (built, open, binds) in [
+            (shares_sql(&enforced).unwrap(), SHARES_SQL, 2),
+            (share_detail_sql(&enforced).unwrap(), SHARE_DETAIL_SQL, 3),
+            (share_full_sql(&enforced).unwrap(), SHARE_FULL_SQL, 3),
+        ] {
+            assert!(built.contains(&format!("WHERE {enforced} AND")), "{built}");
+            assert!(!built.contains("WHERE TRUE AND"), "{built}");
+            assert_eq!(built.matches(&enforced).count(), 1, "{built}");
+            assert_eq!(built.matches('$').count(), binds, "{built}");
+            // Everything after the purchase slot is the open statement tail.
+            let tail = open.splitn(2, "WHERE TRUE AND").nth(1).unwrap();
+            assert!(built.ends_with(tail), "{built}");
+        }
+        for invalid in [
+            "TRUE OR 1=1",
+            "TRUE; DROP TABLE legal_shares",
+            "EXISTS(SELECT 1) AND TRUE; DELETE FROM legal_shares",
+            "",
+        ] {
+            for build in [shares_sql, share_detail_sql, share_full_sql] {
+                assert_eq!(build(invalid).unwrap_err().code, "LEGAL_PORTAL_READ_UNAVAILABLE");
+            }
         }
     }
 }

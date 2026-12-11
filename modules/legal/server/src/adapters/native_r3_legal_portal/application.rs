@@ -14,12 +14,14 @@ use sha2::{Digest, Sha256};
 
 use super::domain::{
     BODY_LIMIT, COMMAND_BODY_LIMIT, MAX_BILLING_MINUTES, MAX_BILLING_TEXT_UNITS,
-    MAX_COMMAND_BODY_UNITS, MAX_UPLOAD_NAME_UNITS, QUICK_ACCESS_SURFACE, QuickAccessBody,
-    QuickAccessPreferenceWire, PortalDetailWire, PortalDocumentWire, PortalRecoveryStageWire,
-    PortalShareFactsWire, PortalShareFullWire, PortalShareWire, PortalUploadAppliedWire,
-    PortalUploadNotAppliedEnvelope, PortalUploadNotAppliedWire, PortalUploadRecoveryWire,
-    UPLOAD_BODY_LIMIT, stage_proves_not_applied, upload_fingerprint_input, valid_body, valid_key,
-    valid_predicate, valid_share_id, valid_slug, valid_upload_media, valid_uuid,
+    MAX_COMMAND_BODY_UNITS, MAX_UPLOAD_NAME_UNITS, PORTAL_COMPANY_EXPR, PORTAL_ITEM_ALIAS,
+    PORTAL_PURCHASE_CLOCK_EXPR, QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire,
+    PortalDetailWire, PortalDocumentWire, PortalEnforcementMode, PortalPurchaseFragments,
+    PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire, PortalShareWire,
+    PortalUploadAppliedWire, PortalUploadNotAppliedEnvelope, PortalUploadNotAppliedWire,
+    PortalUploadRecoveryWire, UPLOAD_BODY_LIMIT, portal_purchase_predicate_for,
+    stage_proves_not_applied, upload_fingerprint_input, valid_body, valid_key, valid_predicate,
+    valid_share_id, valid_slug, valid_upload_media, valid_uuid,
 };
 
 pub type PortalFuture<'a, T> =
@@ -102,6 +104,91 @@ pub trait PortalSource: Send + Sync {
         context_key: &'a str,
         predicate: &'a str,
     ) -> PortalFuture<'a, Vec<PortalShareWire>>;
+}
+
+/// Cross-owner facts behind the enforced portal predicate
+/// (`legalPortalPurchasePredicate`): the commercial enforcement mode and
+/// `history` capability fragments, and the PMS scheduled-feature fragment.
+/// Composition mounts real builders; every method returns `None` until
+/// then, and resolution fails closed — an unresolved mode never reads as
+/// disabled and a missing fragment never falls back to the open predicate.
+pub trait PortalPurchasePorts: Send + Sync {
+    fn enforcement_mode(&self) -> Option<PortalEnforcementMode>;
+    fn capability_fragment(
+        &self,
+        company_expr: &str,
+        capability: &str,
+        purpose: &str,
+        clock_expr: &str,
+    ) -> Option<String>;
+    fn scheduled_fragment(&self, company_expr: &str) -> Option<String>;
+}
+
+/// The unmounted purchase ports: strict-history and enforced resolution
+/// always fail closed through them.
+pub struct UnavailablePortalPurchasePorts;
+
+impl PortalPurchasePorts for UnavailablePortalPurchasePorts {
+    fn enforcement_mode(&self) -> Option<PortalEnforcementMode> {
+        None
+    }
+    fn capability_fragment(&self, _: &str, _: &str, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    fn scheduled_fragment(&self, _: &str) -> Option<String> {
+        None
+    }
+}
+
+fn purchase_fragments(
+    ports: &dyn PortalPurchasePorts,
+) -> Option<PortalPurchaseFragments> {
+    let capability = |code: &str| {
+        ports.capability_fragment(
+            PORTAL_COMPANY_EXPR,
+            code,
+            "history",
+            PORTAL_PURCHASE_CLOCK_EXPR,
+        )
+    };
+    Some(PortalPurchaseFragments {
+        contracts: capability("legal.contracts")?,
+        matters: capability("legal.matters")?,
+        obligations: capability("legal.obligations")?,
+        documents: capability("legal.documents")?,
+        access: capability("legal.access")?,
+        scheduled: ports.scheduled_fragment(PORTAL_COMPANY_EXPR)?,
+    })
+}
+
+/// `legalPortalPurchasePredicate('i', strictHistory)` through the ports:
+/// an unresolved mode fails closed on every branch; the open branch needs
+/// no fragments, exactly like the retired predicate.
+pub fn resolve_portal_purchase_predicate(
+    ports: &dyn PortalPurchasePorts,
+    strict_history: bool,
+) -> Result<String, BusinessError> {
+    let mode = ports.enforcement_mode().ok_or_else(unavailable)?;
+    if !strict_history && mode != PortalEnforcementMode::Enforced {
+        return Ok(super::domain::PURCHASE_PREDICATE_OPEN.to_owned());
+    }
+    let fragments = purchase_fragments(ports);
+    portal_purchase_predicate_for(
+        Some(mode),
+        strict_history,
+        PORTAL_ITEM_ALIAS,
+        fragments.as_ref(),
+    )
+    .ok_or_else(unavailable)
+}
+
+/// The strict-history predicate (`shareRecord(..., true)`): enforced
+/// history even when the resolved mode is disabled, used by the upload
+/// recovery share.
+pub fn resolve_strict_history_predicate(
+    ports: &dyn PortalPurchasePorts,
+) -> Result<String, BusinessError> {
+    resolve_portal_purchase_predicate(ports, true)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -269,8 +356,8 @@ fn normalize_billing(rows: Vec<serde_json::Value>) -> Result<Vec<serde_json::Val
 /// document summary, external comments and signer envelopes, the
 /// `portal.view` access event, then counsel billing rows. The retired
 /// wrapper's purchase controls and signing flag are composition facts and
-/// are not reproduced here; enforced predicates fail closed via
-/// `valid_predicate`.
+/// are not reproduced here; only open or port-resolved enforced predicates
+/// pass `valid_predicate`.
 pub async fn portal_detail<
     A: PortalAuthority + ?Sized,
     S: PortalDetailSource + ?Sized,
@@ -579,7 +666,8 @@ async fn share_full<S: PortalDownloadSource + ?Sized>(
 /// retention gate, document row, canonical attachment bytes (Files owner),
 /// a fresh share re-read, then the `portal.download` access event. The
 /// retired original-read transaction's purchase locks and source image are
-/// composition facts; enforced predicates fail closed via `valid_predicate`.
+/// composition facts; only open or port-resolved enforced predicates pass
+/// `valid_predicate`.
 pub async fn portal_download<
     A: PortalAuthority + ?Sized,
     S: PortalDownloadSource + ?Sized,
@@ -1251,9 +1339,10 @@ async fn upload_recovery_observation<
 /// adapter flushed finance deferred effects between observations inside its
 /// snapshot transaction; no such flush exists in this crate, so the double
 /// observation here is the whole witness and deferred-effect flushing
-/// remains a composition transaction fact. The share read is this slice's
-/// open share; the retired strict-history enforced share stays behind the
-/// unenforced-predicate blocker (`valid_predicate` fails closed).
+/// remains a composition transaction fact. This entry point reads the
+/// share under the caller's predicate; `portal_upload_recovery_strict`
+/// resolves the retired strict-history enforced share through the purchase
+/// ports and fails closed without them.
 pub async fn portal_upload_recovery<
     A: PortalAuthority + ?Sized,
     S: PortalDownloadSource + ?Sized,
@@ -1268,6 +1357,40 @@ pub async fn portal_upload_recovery<
     if !valid_predicate(predicate) {
         return Err(unavailable());
     }
+    portal_upload_recovery_with_predicate(authority, source, recovery, predicate, request).await
+}
+
+/// The strict-history recovery (`uploadRecoveryShare`): the share is read
+/// under the strict-history enforced predicate resolved through the
+/// purchase ports, even when the enforcement mode is disabled. Without
+/// mounted ports it fails closed before any owner read.
+pub async fn portal_upload_recovery_strict<
+    A: PortalAuthority + ?Sized,
+    S: PortalDownloadSource + ?Sized,
+    R: PortalUploadRecoverySource + ?Sized,
+    P: PortalPurchasePorts,
+>(
+    authority: &A,
+    source: &S,
+    recovery: &R,
+    ports: &P,
+    request: PortalUploadRequest<'_>,
+) -> Result<Option<PortalUploadRecoveryWire>, BusinessError> {
+    let predicate = resolve_strict_history_predicate(ports as &dyn PortalPurchasePorts)?;
+    portal_upload_recovery_with_predicate(authority, source, recovery, &predicate, request).await
+}
+
+async fn portal_upload_recovery_with_predicate<
+    A: PortalAuthority + ?Sized,
+    S: PortalDownloadSource + ?Sized,
+    R: PortalUploadRecoverySource + ?Sized,
+>(
+    authority: &A,
+    source: &S,
+    recovery: &R,
+    predicate: &str,
+    request: PortalUploadRequest<'_>,
+) -> Result<Option<PortalUploadRecoveryWire>, BusinessError> {
     let checksum = validated_upload_checksum(
         request.key,
         request.name,
@@ -2527,5 +2650,195 @@ mod tests {
         );
         assert_eq!(authority.seen.lock().unwrap().len(), seen_before);
         assert_eq!(*guarded.receipt_calls.lock().unwrap(), 0);
+    }
+
+    struct PurchasePorts {
+        mode: Option<PortalEnforcementMode>,
+        missing: Option<&'static str>,
+        hostile: bool,
+        calls: Mutex<Vec<String>>,
+    }
+
+    const CAPABILITY_PROBE: &str =
+        "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
+
+    impl PurchasePorts {
+        fn new(mode: PortalEnforcementMode) -> Self {
+            Self {
+                mode: Some(mode),
+                missing: None,
+                hostile: false,
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl PortalPurchasePorts for PurchasePorts {
+        fn enforcement_mode(&self) -> Option<PortalEnforcementMode> {
+            self.mode
+        }
+        fn capability_fragment(
+            &self,
+            company_expr: &str,
+            capability: &str,
+            purpose: &str,
+            clock_expr: &str,
+        ) -> Option<String> {
+            self.calls.lock().unwrap().push(format!(
+                "{company_expr}|{capability}|{purpose}|{clock_expr}"
+            ));
+            if self.missing == Some(capability) {
+                return None;
+            }
+            if self.hostile {
+                return Some("TRUE; DROP TABLE legal_shares".into());
+            }
+            Some(CAPABILITY_PROBE.into())
+        }
+        fn scheduled_fragment(&self, company_expr: &str) -> Option<String> {
+            self.calls.lock().unwrap().push(format!("scheduled|{company_expr}"));
+            Some("TRUE".into())
+        }
+    }
+
+    #[test]
+    fn purchase_resolution_matches_the_retired_branches_and_fails_closed() {
+        use PortalEnforcementMode::{Disabled, Enforced, Shadow};
+        // Open branch: resolved disabled/shadow needs no fragments at all.
+        let mut ports = PurchasePorts::new(Disabled);
+        ports.missing = Some("legal.documents");
+        assert_eq!(resolve_portal_purchase_predicate(&ports, false).unwrap(), "TRUE");
+        assert!(ports.calls.lock().unwrap().is_empty());
+        let ports = PurchasePorts::new(Shadow);
+        assert_eq!(resolve_portal_purchase_predicate(&ports, false).unwrap(), "TRUE");
+        // Strict history is enforced even in disabled mode, with the exact
+        // port inputs the retired predicate used.
+        let ports = PurchasePorts::new(Disabled);
+        let strict = resolve_strict_history_predicate(&ports).unwrap();
+        let expected_fragments = PortalPurchaseFragments {
+            contracts: CAPABILITY_PROBE.into(),
+            matters: CAPABILITY_PROBE.into(),
+            obligations: CAPABILITY_PROBE.into(),
+            documents: CAPABILITY_PROBE.into(),
+            access: CAPABILITY_PROBE.into(),
+            scheduled: "TRUE".into(),
+        };
+        assert_eq!(
+            strict,
+            super::super::domain::portal_purchase_predicate("i", &expected_fragments).unwrap()
+        );
+        assert!(valid_predicate(&strict));
+        assert_eq!(
+            ports.calls.lock().unwrap().as_slice(),
+            [
+                "i.company_id|legal.contracts|history|legal_portal_purchase_clock.now_ms",
+                "i.company_id|legal.matters|history|legal_portal_purchase_clock.now_ms",
+                "i.company_id|legal.obligations|history|legal_portal_purchase_clock.now_ms",
+                "i.company_id|legal.documents|history|legal_portal_purchase_clock.now_ms",
+                "i.company_id|legal.access|history|legal_portal_purchase_clock.now_ms",
+                "scheduled|i.company_id",
+            ]
+        );
+        // Enforced mode without strict resolves the same predicate.
+        let ports = PurchasePorts::new(Enforced);
+        assert_eq!(resolve_portal_purchase_predicate(&ports, false).unwrap(), strict);
+        // Missing fragment, hostile fragment and unmounted ports fail closed.
+        let mut ports = PurchasePorts::new(Enforced);
+        ports.missing = Some("legal.access");
+        assert_eq!(
+            resolve_portal_purchase_predicate(&ports, false).unwrap_err().code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        let mut ports = PurchasePorts::new(Enforced);
+        ports.hostile = true;
+        assert_eq!(
+            resolve_strict_history_predicate(&ports).unwrap_err().code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert_eq!(
+            resolve_strict_history_predicate(&UnavailablePortalPurchasePorts)
+                .unwrap_err()
+                .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert_eq!(
+            resolve_portal_purchase_predicate(&UnavailablePortalPurchasePorts, false)
+                .unwrap_err()
+                .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+    }
+
+    struct StrictSource {
+        predicates: Mutex<Vec<String>>,
+    }
+
+    impl PortalDownloadSource for StrictSource {
+        fn share_full<'a>(
+            &'a self,
+            _: &'a PortalActor,
+            _: &'a str,
+            predicate: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalShareFullWire>> {
+            self.predicates.lock().unwrap().push(predicate.to_owned());
+            Box::pin(async move { Ok(Some(full_share())) })
+        }
+        fn retention_frozen<'a>(&'a self, _: &'a str, _: &'a str) -> PortalFuture<'a, bool> {
+            Box::pin(async move { Ok(false) })
+        }
+        fn document<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalDocumentWire>> {
+            Box::pin(async move { Ok(None) })
+        }
+    }
+
+    #[tokio::test]
+    async fn strict_recovery_reads_the_share_under_the_enforced_predicate() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = StrictSource { predicates: Mutex::new(Vec::new()) };
+        let body = b"%PDF-1.7 payload";
+        let recovery = RecoverySource::new(Some(recovery_stage(body, 2)));
+        let headers = HeaderMap::new();
+        // Disabled mode still resolves the strict-history predicate.
+        let ports = PurchasePorts::new(PortalEnforcementMode::Disabled);
+        let result = portal_upload_recovery_strict(
+            &authority,
+            &source,
+            &recovery,
+            &ports,
+            upload_request(&headers, body),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(matches!(result, PortalUploadRecoveryWire::NotApplied(_)));
+        let seen = source.predicates.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen.iter().all(|predicate| predicate != "TRUE" && valid_predicate(predicate)));
+        drop(seen);
+        // Unmounted ports fail before authority or any owner read.
+        let source = StrictSource { predicates: Mutex::new(Vec::new()) };
+        let recovery = RecoverySource::new(Some(recovery_stage(body, 2)));
+        let seen_before = authority.seen.lock().unwrap().len();
+        assert_eq!(
+            portal_upload_recovery_strict(
+                &authority,
+                &source,
+                &recovery,
+                &UnavailablePortalPurchasePorts,
+                upload_request(&headers, body),
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert!(source.predicates.lock().unwrap().is_empty());
+        assert_eq!(authority.seen.lock().unwrap().len(), seen_before);
+        assert_eq!(*recovery.receipt_calls.lock().unwrap(), 0);
     }
 }

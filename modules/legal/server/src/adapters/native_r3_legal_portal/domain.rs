@@ -22,10 +22,83 @@ pub const MAX_PINS: usize = 6;
 pub const MAX_KEY_UNITS: usize = 200;
 pub const MAX_SHARE_ID_UNITS: usize = 200;
 
-/// The unenforced purchase predicate is the only one this slice executes. In
-/// enforced mode the Legal owner supplies a dynamic commercial predicate that
-/// cannot yet be reproduced without a cross-owner bridge.
+/// The unenforced purchase predicate (`legalPortalPurchasePredicate`
+/// non-enforced, non-strict branch). Enforced and strict-history predicates
+/// are built by [`portal_purchase_predicate_for`] from legal-owned
+/// composition plus cross-owner fragments supplied through ports; see
+/// [`ENFORCED_PREDICATE_BLOCKERS`].
 pub const PURCHASE_PREDICATE_OPEN: &str = "TRUE";
+
+/// Facts that stay cross-owner even with the legal-owned composition below:
+/// the commercial capability fragments and enforcement mode, the PMS
+/// scheduled-feature fragment, the production/engineering scheduled shapes
+/// the original-read plan distinguishes, and the finance/snapshot
+/// transaction facts around the original read. Until composition mounts
+/// those ports the builders fail closed (`None`), never open.
+pub const ENFORCED_PREDICATE_BLOCKERS: &[&str] = &[
+    "commercial purchasedCapabilityPredicate history fragments for legal.contracts, legal.matters, legal.obligations, legal.documents and legal.access",
+    "pms scheduledFeaturePredicate fragment for i.company_id and module legal",
+    "commercial legalPackageEnforcementMode (ERPX_LEGAL_PACKAGE_ENFORCEMENT: disabled, shadow or enforced)",
+    "portal-original-read production and engineering scheduled shapes (company_feature_rollouts prod form and engineering_verification_contexts eng form)",
+    "finance deferred-effect flush and snapshot/purchase locks around the original read (composition transaction ports)",
+];
+
+/// The portal purchase clock sampled once for every fragment, exactly like
+/// `legalPortalPurchasePredicate` (`legal_portal_purchase_clock.now_ms`).
+pub const PORTAL_PURCHASE_CLOCK_NAME: &str = "legal_portal_purchase_clock";
+pub const PORTAL_PURCHASE_CLOCK_EXPR: &str = "legal_portal_purchase_clock.now_ms";
+/// Every retired portal caller qualifies the item alias as `i`.
+pub const PORTAL_ITEM_ALIAS: &str = "i";
+pub const PORTAL_COMPANY_EXPR: &str = "i.company_id";
+pub const MAX_PURCHASE_FRAGMENT_UNITS: usize = 16_384;
+const ENFORCED_PREDICATE_PREFIX: &str = "EXISTS(WITH legal_portal_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM legal_portal_purchase_clock WHERE ";
+
+/// `legalPackageEnforcementMode` values (commercial-owned resolution; the
+/// port supplies the already-resolved mode, this owner only compares it).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortalEnforcementMode {
+    Disabled,
+    Shadow,
+    Enforced,
+}
+
+impl PortalEnforcementMode {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "disabled" => Some(Self::Disabled),
+            "shadow" => Some(Self::Shadow),
+            "enforced" => Some(Self::Enforced),
+            _ => None,
+        }
+    }
+}
+
+/// Legal kind groups bound to purchased capabilities (`purchases.ts`):
+/// contracts own contract/template, matters own request/matter/counsel/ip
+/// and obligations own the remaining kinds. Documents and access carry no
+/// kinds; the portal predicate requires them separately.
+pub const CONTRACT_KINDS: &[&str] = &["contract", "template"];
+pub const MATTER_KINDS: &[&str] = &["request", "matter", "counsel", "ip"];
+pub const OBLIGATION_KINDS: &[&str] = &[
+    "obligation",
+    "compliance",
+    "license",
+    "corporate",
+    "privacy",
+    "rule",
+];
+
+/// `legalKindCapability`: any kind outside the contract/matter groups is an
+/// obligations kind, exactly like the retired mapping.
+pub fn legal_kind_capability(kind: &str) -> &'static str {
+    if CONTRACT_KINDS.contains(&kind) {
+        "legal.contracts"
+    } else if MATTER_KINDS.contains(&kind) {
+        "legal.matters"
+    } else {
+        "legal.obligations"
+    }
+}
 
 /// Exact `legalPortalListRequest` row projection. `canonicalDestinationLinks`
 /// rewrites only `href`-named fields, so this shape passes through unchanged.
@@ -96,8 +169,241 @@ pub fn valid_key(value: &str) -> bool {
     !value.is_empty() && value.encode_utf16().count() <= MAX_KEY_UNITS
 }
 
+/// Parentheses balance outside single-quoted literals (`''` is an escaped
+/// quote), so a fragment cannot smuggle an unbalanced tail past the shape
+/// checks.
+fn balanced_parens(value: &str) -> bool {
+    let mut depth: i64 = 0;
+    let mut quoted = false;
+    let mut chars = value.chars().peekable();
+    while let Some(char) = chars.next() {
+        if quoted {
+            if char == '\'' {
+                if chars.peek() == Some(&'\'') {
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            }
+            continue;
+        }
+        match char {
+            '\'' => quoted = true,
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    depth == 0 && !quoted
+}
+
+fn sql_fragment_shape_ok(value: &str) -> bool {
+    !value.contains(';')
+        && !value.contains("--")
+        && !value.contains("/*")
+        && !value.contains("*/")
+        && !value.contains('?')
+        && !value.contains('$')
+        && value
+            .chars()
+            .all(|char| !char.is_control() || matches!(char, ' ' | '\t' | '\n' | '\r'))
+}
+
+/// One cross-owner predicate fragment as supplied by its port. The retired
+/// history fragments are bind-free parenthesised probes (or `TRUE`/`FALSE`
+/// for an empty candidate set / non-production schedule); anything else is
+/// rejected fail-closed instead of being spliced into owner SQL.
+pub fn valid_purchase_fragment(value: &str) -> bool {
+    let trimmed = value.trim();
+    !trimmed.is_empty()
+        && value.encode_utf16().count() <= MAX_PURCHASE_FRAGMENT_UNITS
+        && (trimmed.starts_with('(')
+            || trimmed == "TRUE"
+            || trimmed == "FALSE"
+            || trimmed.starts_with("EXISTS("))
+        && sql_fragment_shape_ok(value)
+        && balanced_parens(value)
+}
+
+/// The resolved cross-owner fragments of one enforced portal predicate:
+/// `history` capability probes for the three kind groups, the documents
+/// and access probes, and the scheduled-feature guard. All are built by
+/// their owners for company expression `i.company_id`, purpose `history`
+/// and clock [`PORTAL_PURCHASE_CLOCK_EXPR`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalPurchaseFragments {
+    pub contracts: String,
+    pub matters: String,
+    pub obligations: String,
+    pub documents: String,
+    pub access: String,
+    pub scheduled: String,
+}
+
+impl PortalPurchaseFragments {
+    pub fn valid(&self) -> bool {
+        [
+            &self.contracts,
+            &self.matters,
+            &self.obligations,
+            &self.documents,
+            &self.access,
+            &self.scheduled,
+        ]
+        .iter()
+        .all(|fragment| valid_purchase_fragment(fragment))
+    }
+}
+
+/// Only the retired portal alias `i` is composed here; any other alias is a
+/// caller bug and fails closed rather than interpolating request text.
+pub fn valid_portal_alias(alias: &str) -> bool {
+    alias == PORTAL_ITEM_ALIAS
+}
+
+fn kind_group_predicate(alias: &str, kinds: &[&str], fragment: &str) -> String {
+    let list: Vec<String> = kinds.iter().map(|kind| format!("'{kind}'")).collect();
+    format!("({alias}.kind IN ({}) AND {fragment})", list.join(","))
+}
+
+/// `legalItemPurchasePredicate(alias, 'history', clock)` composition with
+/// the clock already sampled by the portal wrapper: one parenthesised
+/// kind-group disjunction, fragments used verbatim.
+pub fn portal_item_predicate(alias: &str, fragments: &PortalPurchaseFragments) -> Option<String> {
+    if !valid_portal_alias(alias) || !fragments.valid() {
+        return None;
+    }
+    Some(format!(
+        "({} OR {} OR {})",
+        kind_group_predicate(alias, CONTRACT_KINDS, &fragments.contracts),
+        kind_group_predicate(alias, MATTER_KINDS, &fragments.matters),
+        kind_group_predicate(alias, OBLIGATION_KINDS, &fragments.obligations),
+    ))
+}
+
+/// The enforced portal predicate (`legalPortalPurchasePredicate` enforced
+/// branch): the item predicate AND the documents and access history probes
+/// AND the scheduled guard, sampled once under the portal purchase clock.
+pub fn portal_purchase_predicate(
+    alias: &str,
+    fragments: &PortalPurchaseFragments,
+) -> Option<String> {
+    let item = portal_item_predicate(alias, fragments)?;
+    let inner = format!(
+        "{item} AND {} AND {} AND {}",
+        fragments.documents, fragments.access, fragments.scheduled
+    );
+    Some(
+        crate::adapters::legal_read_tail_r29::render_legal_purchase_clock_exists(
+            PORTAL_PURCHASE_CLOCK_NAME,
+            &inner,
+        ),
+    )
+}
+
+/// `legalPortalPurchasePredicate(alias, strictHistory)` branch selection:
+/// open only when not strict and the resolved mode is not enforced. An
+/// unresolved mode (`None`) or missing/invalid fragments fail closed even
+/// on the open branch, so an unmounted port never reads as disabled.
+pub fn portal_purchase_predicate_for(
+    mode: Option<PortalEnforcementMode>,
+    strict_history: bool,
+    alias: &str,
+    fragments: Option<&PortalPurchaseFragments>,
+) -> Option<String> {
+    let mode = mode?;
+    if !valid_portal_alias(alias) {
+        return None;
+    }
+    if !strict_history && mode != PortalEnforcementMode::Enforced {
+        return Some(PURCHASE_PREDICATE_OPEN.to_owned());
+    }
+    portal_purchase_predicate(alias, fragments?)
+}
+
+/// The open predicate or a [`portal_purchase_predicate`] composition under
+/// the portal clock. Anything else is rejected before SQL is built.
 pub fn valid_predicate(value: &str) -> bool {
-    value == PURCHASE_PREDICATE_OPEN
+    if value == PURCHASE_PREDICATE_OPEN {
+        return true;
+    }
+    value.starts_with(ENFORCED_PREDICATE_PREFIX)
+        && value.ends_with(')')
+        && value.encode_utf16().count() <= MAX_PURCHASE_FRAGMENT_UNITS * 8
+        && sql_fragment_shape_ok(value)
+        && balanced_parens(value)
+}
+
+/// Retired native-read kinds of `portal-original-read.ts`, selected by
+/// [`portal_original_plan`].
+pub const ORIGINAL_OPEN_KIND: &str = "legal_rd_portal_original_image_open";
+pub const ORIGINAL_ENFORCED_KIND: &str = "legal_rd_portal_original_image_enf";
+pub const ORIGINAL_PROD_KIND: &str = "legal_rd_portal_original_image_prod";
+pub const ORIGINAL_ENG_KIND: &str = "legal_rd_portal_original_image_eng";
+
+/// Which original-image statement the retired dispatch selects. `Eng`
+/// additionally binds the scheduled fragment, so its execution stays behind
+/// the composition blocker; selection itself is legal-owned and pure.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortalOriginalPlan {
+    Open,
+    Enforced,
+    Prod,
+    Eng,
+}
+
+impl PortalOriginalPlan {
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Open => ORIGINAL_OPEN_KIND,
+            Self::Enforced => ORIGINAL_ENFORCED_KIND,
+            Self::Prod => ORIGINAL_PROD_KIND,
+            Self::Eng => ORIGINAL_ENG_KIND,
+        }
+    }
+}
+
+/// `originalImage` kind selection, branch for branch: open purchase first,
+/// then a `TRUE` schedule, then the production rollout shape, then the
+/// engineering-context shape. Both non-trivial branches require the portal
+/// predicate to end with the scheduled fragment it was composed from; no
+/// match is `None` (the retired `NATIVE_LEGAL_READ_PLAN_INVALID`).
+pub fn portal_original_plan(
+    purchase: &str,
+    scheduled: &str,
+    production: bool,
+    engineering_predicate_is_false: bool,
+    has_engineering_context: bool,
+) -> Option<PortalOriginalPlan> {
+    if purchase == PURCHASE_PREDICATE_OPEN {
+        return Some(PortalOriginalPlan::Open);
+    }
+    if scheduled == PURCHASE_PREDICATE_OPEN {
+        return Some(PortalOriginalPlan::Enforced);
+    }
+    let composed_tail = format!("{scheduled})");
+    if production
+        && engineering_predicate_is_false
+        && scheduled.starts_with("EXISTS(")
+        && scheduled.contains(
+            "FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal'",
+        )
+        && purchase.ends_with(&composed_tail)
+    {
+        return Some(PortalOriginalPlan::Prod);
+    }
+    if has_engineering_context
+        && scheduled.contains("engineering_verification_contexts")
+        && purchase.ends_with(&composed_tail)
+    {
+        return Some(PortalOriginalPlan::Eng);
+    }
+    None
 }
 
 /// Bounded share id path segment. The retired detail reader accepted any
@@ -452,6 +758,151 @@ mod tests {
         assert_eq!(
             not_applied,
             serde_json::json!({"uploadOutcome":{"id":"k1","outcome":"not-applied","requestFingerprint":"fp"}})
+        );
+    }
+
+    fn fragments() -> PortalPurchaseFragments {
+        PortalPurchaseFragments {
+            contracts: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
+            matters: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
+            obligations: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
+            documents: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
+            access: "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))".into(),
+            scheduled: "TRUE".into(),
+        }
+    }
+
+    #[test]
+    fn enforced_predicate_composition_matches_the_retired_ts_shape() {
+        let probe = "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
+        let item = portal_item_predicate("i", &fragments()).unwrap();
+        assert_eq!(
+            item,
+            format!(
+                "((i.kind IN ('contract','template') AND {probe}) OR (i.kind IN ('request','matter','counsel','ip') AND {probe}) OR (i.kind IN ('obligation','compliance','license','corporate','privacy','rule') AND {probe}))"
+            )
+        );
+        let enforced = portal_purchase_predicate("i", &fragments()).unwrap();
+        assert_eq!(
+            enforced,
+            format!(
+                "EXISTS(WITH legal_portal_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM legal_portal_purchase_clock WHERE {item} AND {probe} AND {probe} AND TRUE)"
+            )
+        );
+        assert!(valid_predicate(&enforced));
+        // Tampered compositions fail closed.
+        assert!(!valid_predicate(&enforced.replace("legal_portal_purchase_clock", "other_clock")));
+        assert!(!valid_predicate(&format!("{enforced}; DROP TABLE legal_shares")));
+        assert!(!valid_predicate(&enforced[..enforced.len() - 1]));
+        assert!(!valid_predicate("EXISTS(WITH legal_portal_purchase_clock AS MATERIALIZED (SELECT 1) SELECT 1 FROM legal_portal_purchase_clock WHERE TRUE)"));
+    }
+
+    #[test]
+    fn predicate_branches_fail_closed_without_mode_or_fragments() {
+        use PortalEnforcementMode::{Disabled, Enforced, Shadow};
+        let frags = fragments();
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Disabled), false, "i", None).as_deref(),
+            Some("TRUE")
+        );
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Shadow), false, "i", None).as_deref(),
+            Some("TRUE")
+        );
+        // Strict history is enforced even when the mode is disabled.
+        let strict = portal_purchase_predicate_for(Some(Disabled), true, "i", Some(&frags)).unwrap();
+        assert!(valid_predicate(&strict));
+        assert_eq!(
+            portal_purchase_predicate_for(Some(Enforced), false, "i", Some(&frags)).as_deref(),
+            Some(strict.as_str())
+        );
+        // Unresolved mode, missing fragments, bad alias and hostile or
+        // unbalanced fragments all fail closed on every branch.
+        assert_eq!(portal_purchase_predicate_for(None, false, "i", Some(&frags)), None);
+        assert_eq!(portal_purchase_predicate_for(None, true, "i", Some(&frags)), None);
+        assert_eq!(portal_purchase_predicate_for(Some(Enforced), false, "i", None), None);
+        assert_eq!(portal_purchase_predicate_for(Some(Disabled), true, "i", None), None);
+        assert_eq!(portal_purchase_predicate_for(Some(Enforced), false, "x", Some(&frags)), None);
+        assert_eq!(portal_purchase_predicate_for(Some(Enforced), false, "i; DROP", Some(&frags)), None);
+        for hostile in [
+            "TRUE; DROP TABLE legal_shares",
+            "((EXISTS(SELECT 1))", // unbalanced
+            "((EXISTS(SELECT 1 FROM t WHERE x=?)))", // bind placeholder
+            "((EXISTS(SELECT 1 FROM t WHERE x=$1)))", // bind placeholder
+            "1=1 -- comment",
+            "",
+        ] {
+            let mut bad = frags.clone();
+            bad.documents = hostile.into();
+            assert!(!bad.valid(), "{hostile}");
+            assert_eq!(
+                portal_purchase_predicate_for(Some(Enforced), false, "i", Some(&bad)),
+                None,
+                "{hostile}"
+            );
+        }
+        assert_eq!(PortalEnforcementMode::parse("enforced"), Some(Enforced));
+        assert_eq!(PortalEnforcementMode::parse("Enforced"), None);
+        assert_eq!(PortalEnforcementMode::parse(""), None);
+    }
+
+    #[test]
+    fn kind_capability_mapping_matches_the_retired_groups() {
+        for kind in ["contract", "template"] {
+            assert_eq!(legal_kind_capability(kind), "legal.contracts");
+        }
+        for kind in ["request", "matter", "counsel", "ip"] {
+            assert_eq!(legal_kind_capability(kind), "legal.matters");
+        }
+        for kind in ["obligation", "compliance", "license", "corporate", "privacy", "rule", "standard"] {
+            assert_eq!(legal_kind_capability(kind), "legal.obligations", "{kind}");
+        }
+    }
+
+    #[test]
+    fn original_plan_selection_matches_every_retired_branch() {
+        let enforced = portal_purchase_predicate("i", &fragments()).unwrap();
+        // Open purchase wins first, whatever the schedule looks like.
+        assert_eq!(
+            portal_original_plan("TRUE", "EXISTS(SELECT 1 FROM engineering_verification_contexts)", false, false, true),
+            Some(PortalOriginalPlan::Open)
+        );
+        // Enforced purchase with a TRUE schedule selects the enforced kind.
+        assert_eq!(
+            portal_original_plan(&enforced, "TRUE", false, false, false),
+            Some(PortalOriginalPlan::Enforced)
+        );
+        assert_eq!(PortalOriginalPlan::Enforced.kind(), ORIGINAL_ENFORCED_KIND);
+        let prod_scheduled = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal' AND f.rollout_state IN ('pilot','available') AND FALSE)";
+        let mut prod_frags = fragments();
+        prod_frags.scheduled = prod_scheduled.into();
+        let prod_purchase = portal_purchase_predicate("i", &prod_frags).unwrap();
+        assert_eq!(
+            portal_original_plan(&prod_purchase, prod_scheduled, true, true, false),
+            Some(PortalOriginalPlan::Prod)
+        );
+        // Production shape outside production, or with a non-FALSE
+        // engineering predicate, is no plan at all.
+        assert_eq!(portal_original_plan(&prod_purchase, prod_scheduled, false, true, false), None);
+        assert_eq!(portal_original_plan(&prod_purchase, prod_scheduled, true, false, false), None);
+        let eng_scheduled = "EXISTS(SELECT 1 FROM engineering_verification_contexts c WHERE c.company_id=i.company_id)";
+        let mut eng_frags = fragments();
+        eng_frags.scheduled = eng_scheduled.into();
+        let eng_purchase = portal_purchase_predicate("i", &eng_frags).unwrap();
+        assert_eq!(
+            portal_original_plan(&eng_purchase, eng_scheduled, false, false, true),
+            Some(PortalOriginalPlan::Eng)
+        );
+        assert_eq!(PortalOriginalPlan::Eng.kind(), "legal_rd_portal_original_image_eng");
+        assert_eq!(portal_original_plan(&eng_purchase, eng_scheduled, false, false, false), None);
+        // A predicate not composed from this scheduled fragment never matches.
+        assert_eq!(
+            portal_original_plan(&enforced, prod_scheduled, true, true, false),
+            None
+        );
+        assert_eq!(
+            portal_original_plan("EXISTS(SELECT 1)", "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal')", true, true, false),
+            None
         );
     }
 }
