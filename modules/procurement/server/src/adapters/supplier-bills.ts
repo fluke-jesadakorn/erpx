@@ -66,7 +66,7 @@ async function invoke<T>(call:()=>Promise<T>):Promise<T>{try{return await call()
 export const getSupplierBill=(a:WorkContext,id:string,provided?:SqlDatabase)=>withSupplierBillPurchasedRead(a,db=>invoke(()=>application(a,db).get(id)),provided,id);
 export const supplierBillWorkspace=(a:WorkContext)=>withSupplierBillPurchasedRead(a,db=>invoke(()=>application(a,db).workspace()));
 export const supplierBillCaptureOptions=(a:WorkContext)=>withSupplierBillPurchasedRead(a,db=>invoke(()=>application(a,db).captureOptions()));
-export {nativeSupplierBillPolicy,nativeSupplierBillPolicy as supplierInvoicePolicy} from "./native-supplier-bill-policy-read";
+export {nativeSupplierBillPolicy} from "./native-supplier-bill-policy-read";
 export const supplierBillDetail=(a:WorkContext,id:string)=>withSupplierBillPurchasedRead(a,async(db,purchase)=>({...await invoke(()=>application(a,db).detail(id)),purchase}),undefined,id);
 export const supplierBillInvoiceHandoff=(db:SqlDatabase,a:WorkContext,fulfillment:Row,input:z.infer<typeof invoiceFromDeliverySchema>,invoiceId:string,key:string)=>invoke(()=>application(a,db).invoiceHandoff(fulfillment,input,invoiceId,key));
 export const matchedInvoicePosting=(db:SqlDatabase,a:WorkContext,invoice:Row,key:string)=>invoke(()=>application(a,db).invoicePosting(invoice,key));

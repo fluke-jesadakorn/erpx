@@ -11,7 +11,7 @@ import {useState} from "react";
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import type {Row} from '@erpx/commerce-server/public/commerce';
-import type { supplierInvoicePolicy } from "@erpx/procurement-server/public/supplier-bill-matching";
+import type { nativeSupplierBillPolicy } from "@erpx/procurement-server/public/native/supplier-bills";
 import type { NativeSupplierBillDetail } from "../public/native-supplier-bill-detail-owned";
 import { Card, FormGrid, TableFrame } from "@erpx/platform-ui/components/foundation";
 function BillCommandState({command}:{command:ReturnType<typeof useSupplierBillCommand>}){return <>{command.error&&<InlineNotice tone="danger" role="alert">{command.error}</InlineNotice>}{command.notice&&<InlineNotice>{command.notice}</InlineNotice>}{command.uncertain&&<Button appearance="standard" type="button" disabled={command.busy} onClick={()=>void command.retry()}>Retry submitted supplier invoice change</Button>}{command.savedHref&&command.notice&&<Link href={command.savedHref}>Open saved supplier invoice</Link>}</>;}
@@ -20,7 +20,7 @@ export function SupplierInvoicePolicy({
   policy,
 }: {
   base: string;
-  policy: Awaited<ReturnType<typeof supplierInvoicePolicy>>;
+  policy: Awaited<ReturnType<typeof nativeSupplierBillPolicy>>;
 }) {
   const command=useSupplierBillCommand(base,policy.purchase,policy.companyId),{busy,ready}=command,[revision,setRevision]=useState(0),[draft,setDraft]=useState({version:policy.version,matchingMode:policy.matchingMode});
   const reset=()=>{setDraft({version:policy.version,matchingMode:policy.matchingMode});setRevision(value=>value+1);};

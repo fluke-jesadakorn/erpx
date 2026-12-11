@@ -34,7 +34,7 @@ type NativeSupplierBillPolicyPurchase = {
   revision: string;
 };
 
-/** Exact `supplierInvoicePolicy` `data` payload projected by the owner. */
+/** Exact native policy-read `data` payload projected by the owner. */
 type NativeSupplierBillPolicy = {
   matchingMode: 'optional' | 'required';
   version: number;
