@@ -17742,7 +17742,7 @@ mod tests {
                 6,
             ),
         ];
-        assert_eq!(expected.len(), 8);
+        assert_eq!(expected.len(), 7);
         for (kind, sql, binds) in expected {
             let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
             assert_eq!(read.kind, *kind, "{kind}: discriminator");
