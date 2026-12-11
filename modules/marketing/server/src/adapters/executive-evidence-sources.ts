@@ -9,7 +9,7 @@ export function executiveEvidenceSources(database: SqlDatabase) {
     const db = database;
     return { async searchRows0(actor: WorkContext, input: z.infer<typeof inputSchema>, cursor: ReturnType<typeof parseCursor>, query: string): Promise<MarketingEvidenceRow[]> {
             const purchased=await marketingMetricSource(db,actor,input.metric);
-            const enforced = purchased.args.length === 4;
+            const enforced = purchased.enforced;
             let rows: MarketingEvidenceRow[];
             if (input.metric === "marketing-lead-candidates") {
                 const scope: NativeMarketingReadScope = {companyId:actor.companyId, branchId:actor.branchId, departmentId:actor.departmentId, version:input.limit+1,
@@ -19,7 +19,7 @@ export function executiveEvidenceSources(database: SqlDatabase) {
                 const kind = enforced
                     ? query ? cursor ? 'marketing-evidence-search-candidate-enforced-query-cursor' : 'marketing-evidence-search-candidate-enforced-query'
                         : cursor ? 'marketing-evidence-search-candidate-enforced-cursor' : 'marketing-evidence-search-candidate-enforced-default'
-                    : purchased.args.length === 0
+                    : !purchased.enforced
                         ? query ? cursor ? 'marketing-evidence-search-candidate-open-query-cursor' : 'marketing-evidence-search-candidate-open-query'
                             : cursor ? 'marketing-evidence-search-candidate-open-cursor' : 'marketing-evidence-search-candidate-open-default'
                         : '';
@@ -34,7 +34,7 @@ export function executiveEvidenceSources(database: SqlDatabase) {
                 const kind = enforced
                     ? query ? cursor ? 'marketing-evidence-search-event-enforced-query-cursor' : 'marketing-evidence-search-event-enforced-query'
                         : cursor ? 'marketing-evidence-search-event-enforced-cursor' : 'marketing-evidence-search-event-enforced-default'
-                    : purchased.args.length === 0
+                    : !purchased.enforced
                         ? query ? cursor ? 'marketing-evidence-search-event-open-query-cursor' : 'marketing-evidence-search-event-open-query'
                             : cursor ? 'marketing-evidence-search-event-open-cursor' : 'marketing-evidence-search-event-open-default'
                         : '';

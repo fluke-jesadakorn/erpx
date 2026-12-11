@@ -22,12 +22,12 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const referenceAtOverride: number | null = null;
     let kind = '';
     if (id === "marketing-lead-candidates") {
-        kind = purchased.args.length === 4
+        kind = purchased.enforced
             ? breakdown === "month" ? 'marketing-exec-metric-candidate-enforced-month'
                 : breakdown === "branch" ? 'marketing-exec-metric-candidate-enforced-branch'
                     : breakdown === "department" ? 'marketing-exec-metric-candidate-enforced-department'
                         : 'marketing-exec-metric-candidate-enforced-status'
-            : purchased.args.length === 0
+            : !purchased.enforced
                 ? breakdown === "month" ? 'marketing-exec-metric-candidate-open-month'
                     : breakdown === "branch" ? 'marketing-exec-metric-candidate-open-branch'
                         : breakdown === "department" ? 'marketing-exec-metric-candidate-open-department'
@@ -35,12 +35,12 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
                 : '';
     }
     if (id === "marketing-engagement-events") {
-        kind = purchased.args.length === 4
+        kind = purchased.enforced
             ? breakdown === "status" ? 'marketing-exec-metric-engagement-enforced-status'
                 : breakdown === "branch" ? 'marketing-exec-metric-engagement-enforced-branch'
                     : breakdown === "department" ? 'marketing-exec-metric-engagement-enforced-department'
                         : 'marketing-exec-metric-engagement-enforced-month'
-            : purchased.args.length === 0
+            : !purchased.enforced
                 ? breakdown === "status" ? 'marketing-exec-metric-engagement-open-status'
                     : breakdown === "branch" ? 'marketing-exec-metric-engagement-open-branch'
                         : breakdown === "department" ? 'marketing-exec-metric-engagement-open-department'
@@ -51,7 +51,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         companyId: a.companyId,
         branchId: a.branchId,
         departmentId: a.departmentId,
-        ...(purchased.args.length === 4 ? { assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}),
+        ...(purchased.enforced ? { assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}),
         ...(id === "marketing-engagement-events" ? { fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 } : {}),
     };
     const planned = await nativeMarketingPlan(kind, scope);
