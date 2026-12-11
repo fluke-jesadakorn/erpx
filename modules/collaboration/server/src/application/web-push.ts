@@ -1,6 +1,6 @@
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { defaultPreferences, preferenceInput, categoryEnabled, quietDelayMs, type PushConfig, Subscription, Preference, StoredSubscription, DeliveryJob, Send } from '@erpx/collaboration-server/domain/web-push';
+import { defaultPreferences, preferenceInput, type PushConfig, Subscription, Preference } from '@erpx/collaboration-server/domain/web-push';
 interface CurrentPushSessionCleanupPorts {
     session(): Promise<{ userId: string; sessionId: string } | null>;
     holdingId(slug: string): Promise<string>;
@@ -88,62 +88,6 @@ export interface WebPushRepository {
             changes: number;
         };
     }>;
-    fanoutSubscriptions(): Promise<{
-        results: (StoredSubscription & Preference)[];
-    }>;
-    removeInvalidSubscription(id: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    newDeliveries(company_id: string, user_id: string, cursor_at: number, cursor_id: string): Promise<{
-        results: {
-            id: string;
-            delivered_at: number;
-            category: string;
-        }[];
-    }>;
-    queueDelivery(value: string, company_id: string, id: string, id2: string, now: number, now2: number, id3: string, company_id2: string, user_id: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    advanceSubscriptionCursor(now: number, value: number, value2: string, id: string, cursor_at: number, cursor_id: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    leasePendingDelivery(value: string, value2: number, now: number, now2: number): Promise<DeliveryJob | null>;
-    currentDelivery(id: string, lease_token: string): Promise<DeliveryJob & Preference & {
-        category: string;
-        read_at: number | null;
-        archived_at: number | null;
-    } | null>;
-    deadDelivery(id: string, lease_token: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    deferQuietDelivery(value: number, id: string, lease_token: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    completeDelivery(now: number, statusCode: number, id: string, lease_token: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    removeGoneSubscription(subscription_id: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
-    retryDelivery(value: "dead" | "pending", value2: number, value3: number | null, id: string, lease_token: string): Promise<{
-        meta: {
-            changes: number;
-        };
-    }>;
 }
 interface WebPushPorts {
     repository: WebPushRepository;
@@ -154,9 +98,6 @@ interface WebPushPorts {
     validate(raw: unknown): Subscription;
     hashEndpoint(endpoint: string): string;
     seal(config: PushConfig, value: Subscription): string;
-    open(config: PushConfig, value: string): Subscription;
-    currentSession(subscription: Pick<StoredSubscription, 'session_id' | 'user_id' | 'company_id'>, now: number): Promise<boolean>;
-    send: Send;
 }
 export function createWebPushApplication(ports: WebPushPorts) {
     const r = ports.repository;
@@ -220,67 +161,5 @@ export function createWebPushApplication(ports: WebPushPorts) {
             await r.disableRevokedSessionOwner(ports.clock.now(), companyId, userId, companyId, userId);
         return { removed: true };
     }
-    async function fanout(now: number) {
-        let queued = 0;
-        const subscriptions = (await r.fanoutSubscriptions()).results;
-        for (const s of subscriptions) {
-            if (!ports.allowedOrigin(s.origin) || !await ports.currentSession(s, now)) {
-                await r.removeInvalidSubscription(s.id);
-                continue;
-            }
-            const rows = (await r.newDeliveries(s.company_id, s.user_id, s.cursor_at, s.cursor_id)).results;
-            for (const row of rows)
-                if (categoryEnabled(s, row.category))
-                    queued += (await r.queueDelivery(ports.identifiers.next(), s.company_id, row.id, s.id, now, now, row.id, s.company_id, s.user_id)).meta.changes;
-            const last = rows.at(-1);
-            await r.advanceSubscriptionCursor(now, last?.delivered_at ?? s.cursor_at, last?.id ?? s.cursor_id, s.id, s.cursor_at, s.cursor_id);
-        }
-        return queued;
-    }
-    async function drainWebPush(now = ports.clock.now(), send: Send = ports.send) {
-        const config = ports.configuration();
-        if (!config)
-            return { disabled: true, queued: 0, sent: 0 };
-        const queued = await fanout(now);
-        let sent = 0;
-        for (let i = 0; i < 25; i++) {
-            const job = await r.leasePendingDelivery(ports.identifiers.next(), now + 30000, now, now);
-            if (!job)
-                break;
-            const row = await r.currentDelivery(job.id, job.lease_token);
-            if (!row)
-                continue;
-            const active = row.enabled && categoryEnabled(row, row.category) && row.read_at === null && row.archived_at === null &&
-                ports.allowedOrigin(row.origin) && await ports.currentSession(row, now);
-            if (!active) {
-                await r.deadDelivery(job.id, job.lease_token);
-                continue;
-            }
-            const quiet = quietDelayMs(now, row.quiet_start_minute, row.quiet_end_minute);
-            if (quiet > 0) {
-                await r.deferQuietDelivery(now + quiet, job.id, job.lease_token);
-                continue;
-            }
-            try {
-                const payload = JSON.stringify({ tag: job.id, path: row.inbox_path });
-                const result = await send(ports.open(config, row.sealed_subscription), payload, config);
-                await r.completeDelivery(now, result.statusCode, job.id, job.lease_token);
-                sent++;
-            }
-            catch (error) {
-                const status = Number((error as {
-                    statusCode?: number;
-                }).statusCode) || 0;
-                if (status === 404 || status === 410) {
-                    await r.removeGoneSubscription(job.subscription_id);
-                }
-                else {
-                    const dead = job.attempts >= 5 || status >= 400 && status < 500 && status !== 429;
-                    await r.retryDelivery(dead ? "dead" : "pending", now + Math.min(3600000, 1000 * 2 ** Math.min(job.attempts, 10)), status || null, job.id, job.lease_token);
-                }
-            }
-        }
-        return { disabled: false, queued, sent };
-    }
-    return { pushSettings, registerPush, savePushPreferences, removePushDevice, removePushSession, drainWebPush };
+    return { pushSettings, registerPush, savePushPreferences, removePushDevice, removePushSession };
 }

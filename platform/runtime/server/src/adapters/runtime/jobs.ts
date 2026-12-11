@@ -127,12 +127,8 @@ export async function scheduledWork(env: JobEnv) {
     // staff_task_alert_worker; no TS writer remains.
     await drain('inbox_notices_failed',slot.id,async()=>{await (await import("@erpx/collaboration-server/public/inbox")).drainInboxNotices(write);});
     await drain('calendar_reminders_failed',slot.id,async()=>{await (await import("@erpx/work-projection-server/public/calendar/reminders")).drainCalendarReminders(write as PostgresDatabase);});
-    if(env.CONTROL_DB)try{
-      await (await import("@erpx/collaboration-server/public/web-push")).drainWebPush(write,env.CONTROL_DB);
-    }catch(error){
-      console.warn(JSON.stringify({event:"web_push_work_failed",holdingId:slot.id,
-        code:error instanceof Error?error.name:"PushError"}));
-    }
+    // Generic web-push fanout and delivery are owned by the native
+    // generic_push_worker; no TS drain remains in this sweep.
     await drain('inbox_metrics_failed',slot.id,async()=>{
       const inbox=await import("@erpx/collaboration-server/public/inbox");
       const {inboxFailedScope}=await import("@erpx/workflow-server/public/collaboration-inbox-sources");

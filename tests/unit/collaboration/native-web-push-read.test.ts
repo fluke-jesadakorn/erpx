@@ -27,9 +27,10 @@ describe('Web-push read oracles on the native planner', () => {
     expect(push).not.toContain("SELECT to_regclass('push_subscriptions')");
     expect(push).not.toContain('SELECT s.*,p.* FROM push_subscriptions');
     expect(push).toContain("ownerRead(db, 'system', 'web_push_subscription_table', [])");
-    expect(push).toContain("ownerRead(db, 'system', 'web_push_fanout_subscriptions', [])");
-    expect(push).toContain("ownerRead(db, company_id, 'web_push_new_deliveries', [company_id, user_id, cursor_at, cursor_id])");
-    expect(push).toContain("ownerRead(db, 'system', 'web_push_current_delivery', [id, lease_token])");
+    // Generic drain retired to the native generic_push_worker: no TS fanout reads remain.
+    expect(push).not.toContain('web_push_fanout_subscriptions');
+    expect(push).not.toContain('web_push_new_deliveries');
+    expect(push).not.toContain('web_push_current_delivery');
     expect(push).toContain('nativeSystemNotificationStatement(db, company,');
     expect(push).toContain('values_json: JSON.stringify(values)');
   });

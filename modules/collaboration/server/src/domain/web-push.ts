@@ -34,24 +34,6 @@ export type StoredSubscription = {
     cursor_at: number;
     cursor_id: string;
 };
-export type DeliveryJob = {
-    id: string;
-    subscription_id: string;
-    inbox_delivery_id: string;
-    company_id: string;
-    user_id: string;
-    session_id: string;
-    origin: string;
-    inbox_path: string;
-    sealed_subscription: string;
-    attempts: number;
-    lease_token: string;
-    quiet_start_minute: number | null;
-    quiet_end_minute: number | null;
-};
-export type Send = (subscription: Subscription, payload: string, config: PushConfig) => Promise<{
-    statusCode: number;
-}>;
 export const b64 = /^[A-Za-z0-9_-]+$/;
 const subscriptionInput = z.object({
     endpoint: z.string().url().max(2048),

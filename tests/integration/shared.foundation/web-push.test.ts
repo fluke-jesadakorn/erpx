@@ -5,7 +5,7 @@ import { hashPassword } from "better-auth/crypto";
 import { env,applyMigrations } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { publishInboxEvent } from "@erpx/collaboration-server/public/inbox";
-import { allowedPushOrigin,drainWebPush,pushSettings,quietDelayMs,registerPush,removePushDevice,removePushSession,savePushPreferences,validatePushSubscription } from "@erpx/collaboration-server/public/web-push";
+import { allowedPushOrigin,pushSettings,quietDelayMs,registerPush,removePushDevice,removePushSession,validatePushSubscription } from "@erpx/collaboration-server/public/web-push";
 import { leavePushForWorkspaceChange } from "@erpx/platform-shared-ui/lib/push-client";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/adapters/runtime/types";
@@ -84,28 +84,6 @@ it("retires every company subscription for the current account session on worksp
     .bind(actor.userId).first<{n:number}>())?.n).toBe(0);
 });
 
-it("sends one generic push per existing unread Inbox delivery and stops on session removal",async()=>{
-  await registerPush(db,actor,"http://localhost:3100","/holdings/test/inbox?tab=updates",subscription);
-  const stored=await db.prepare("SELECT sealed_subscription FROM push_subscriptions WHERE company_id=? AND user_id=?")
-    .bind(actor.companyId,actor.userId).first<{sealed_subscription:string}>();
-  expect(stored?.sealed_subscription).not.toContain(subscription.endpoint);
-  await publishInboxEvent(db,{key:`push:${crypto.randomUUID()}`,companyId:actor.companyId,
-    sourceType:"task",sourceId:"test-task",sourceVersion:1,category:"work",
-    preview:"Sensitive task text",recipientIds:[actor.userId]});
-  const payloads:string[]=[];
-  const send=vi.fn(async(_subscription:unknown,payload:string)=>{payloads.push(payload);return {statusCode:201};});
-  const first=await drainWebPush(db,control,Date.now()+1000,send);
-  expect(first.sent).toBe(1);
-  expect(payloads).toHaveLength(1);
-  expect(payloads[0]).not.toContain("Sensitive task text");
-  expect(JSON.parse(payloads[0])).toMatchObject({path:"/holdings/test/inbox?tab=updates"});
-  await drainWebPush(db,control,Date.now()+2000,send);
-  expect(send).toHaveBeenCalledTimes(1);
-  await removePushDevice(db,actor,subscription.endpoint);
-  expect((await db.prepare("SELECT count(*)::int n FROM push_subscriptions WHERE company_id=? AND user_id=?")
-    .bind(actor.companyId,actor.userId).first<{n:number}>())?.n).toBe(0);
-});
-
 it("keeps pending work and its cursor when the same session registers its endpoint again",async()=>{
   await registerPush(db,actor,"http://localhost:3100","/holdings/test/inbox?tab=updates",subscription);
   await publishInboxEvent(db,{key:`push:${crypto.randomUUID()}`,companyId:actor.companyId,
@@ -125,23 +103,6 @@ it("keeps pending work and its cursor when the same session registers its endpoi
     .bind(stored!.id).first()).toMatchObject({id:stored!.id,cursor_at:cursorAt,cursor_id:cursorId});
   expect((await db.prepare("SELECT count(*)::int n FROM push_delivery_jobs WHERE subscription_id=? AND status='pending'")
     .bind(stored!.id).first<{n:number}>())?.n).toBe(1);
-  const send=vi.fn(async()=>({statusCode:201}));
-  expect((await drainWebPush(db,control,Date.now()+1000,send)).sent).toBe(1);
-  expect(send).toHaveBeenCalledTimes(1);
-});
-
-it("drops a device when its active work context is revoked before delivery",async()=>{
-  await registerPush(db,actor,"http://localhost:3100","/holdings/test/inbox?tab=updates",subscription);
-  await publishInboxEvent(db,{key:`push:${crypto.randomUUID()}`,companyId:actor.companyId,
-    sourceType:"task",sourceId:"test-task",sourceVersion:1,category:"work",
-    preview:"Do not send",recipientIds:[actor.userId]});
-  await db.prepare("DELETE FROM active_work_contexts WHERE session_id=? AND company_id=?")
-    .bind(session,actor.companyId).run();
-  const send=vi.fn(async()=>({statusCode:201}));
-  await drainWebPush(db,control,Date.now()+1000,send);
-  expect(send).not.toHaveBeenCalled();
-  expect((await db.prepare("SELECT count(*)::int n FROM push_subscriptions WHERE session_id=?")
-    .bind(session).first<{n:number}>())?.n).toBe(0);
 });
 
 it("transfers an endpoint to the new account without carrying over queued jobs",async()=>{
@@ -172,44 +133,6 @@ it("transfers an endpoint to the new account without carrying over queued jobs",
   await publishInboxEvent(db,{key:`push:${crypto.randomUUID()}`,companyId:next.companyId,
     sourceType:"task",sourceId:"new-task",sourceVersion:1,category:"work",
     preview:"New account",recipientIds:[next.userId]});
-  const send=vi.fn(async()=>({statusCode:201}));
-  expect((await drainWebPush(db,control,Date.now()+1000,send)).sent).toBe(1);
-  expect(send).toHaveBeenCalledTimes(1);
-});
-
-it("honors a category turned off before an already-queued push is sent",async()=>{
-  await registerPush(db,actor,"http://localhost:3100","/holdings/test/inbox?tab=updates",subscription);
-  await publishInboxEvent(db,{key:`push:${crypto.randomUUID()}`,companyId:actor.companyId,
-    sourceType:"task",sourceId:"queued-task",sourceVersion:1,category:"work",
-    preview:"Queued",recipientIds:[actor.userId]});
-  const delivery=await db.prepare("SELECT id FROM inbox_deliveries WHERE company_id=? AND user_id=? ORDER BY delivered_at DESC LIMIT 1")
-    .bind(actor.companyId,actor.userId).first<{id:string}>();
-  const stored=await db.prepare("SELECT id FROM push_subscriptions WHERE company_id=? AND user_id=?")
-    .bind(actor.companyId,actor.userId).first<{id:string}>();
-  await db.prepare("INSERT INTO push_delivery_jobs(id,company_id,inbox_delivery_id,subscription_id,next_attempt_at,created_at) VALUES(?,?,?,?,?,?)")
-    .bind(crypto.randomUUID(),actor.companyId,delivery!.id,stored!.id,Date.now(),Date.now()).run();
-  await savePushPreferences(db,actor,{work:false,mention:true,system:true,calendar:false,notice:false,
-    quietStartMinute:null,quietEndMinute:null});
-  const send=vi.fn(async()=>({statusCode:201}));
-  expect((await drainWebPush(db,control,Date.now()+1000,send)).sent).toBe(0);
-  expect(send).not.toHaveBeenCalled();
-});
-
-it("retries a temporary provider failure without another Inbox event",async()=>{
-  await registerPush(db,actor,"http://localhost:3100","/holdings/test/inbox?tab=updates",subscription);
-  await publishInboxEvent(db,{key:`push:${crypto.randomUUID()}`,companyId:actor.companyId,
-    sourceType:"task",sourceId:"retry-task",sourceVersion:1,category:"work",
-    preview:"Retry",recipientIds:[actor.userId]});
-  const failure=vi.fn(async()=>{throw Object.assign(new Error("provider unavailable"),{statusCode:503});});
-  expect((await drainWebPush(db,control,Date.now()+1000,failure)).sent).toBe(0);
-  const job=await db.prepare("SELECT status,attempts,next_attempt_at FROM push_delivery_jobs WHERE company_id=?")
-    .bind(actor.companyId).first<{status:string;attempts:number;next_attempt_at:number}>();
-  expect(job).toMatchObject({status:"pending",attempts:1});
-  const success=vi.fn(async()=>({statusCode:201}));
-  expect((await drainWebPush(db,control,job!.next_attempt_at+1,success)).sent).toBe(1);
-  expect(success).toHaveBeenCalledTimes(1);
-  expect((await db.prepare("SELECT count(*)::int n FROM push_delivery_jobs WHERE company_id=?")
-    .bind(actor.companyId).first<{n:number}>())?.n).toBe(1);
 });
 
 const pushOrigin="http://localhost:3100";
@@ -361,11 +284,6 @@ it("uses Work/POS/Hotel owner origins and stops old Console Push at retirement w
       expect(allowedPushOrigin(`https://${owner}-dev-erpx.jesadakorn.com`)).toBe(false);
     expect(allowedPushOrigin("https://acme.jesadakorn.com.foreign.example")).toBe(false);
     expect(allowedPushOrigin("https://console-dev-erpx.jesadakorn.com")).toBe(false);
-    const sentEndpoints:string[]=[];
-    const send=vi.fn(async(device:{endpoint:string})=>{sentEndpoints.push(device.endpoint);return {statusCode:201};});
-    await drainWebPush(db,control,Date.now()+1000,send);
-    expect(sentEndpoints).not.toContain(retiredDevice.endpoint);
-    expect(await db.prepare("SELECT count(*)::int n FROM push_subscriptions WHERE company_id=? AND user_id=?").bind(actor.companyId,actor.userId).first("n")).toBe(0);
     expect((await db.prepare("SELECT * FROM inbox_deliveries WHERE company_id=? AND user_id=? ORDER BY id").bind(actor.companyId,actor.userId).all()).results).toEqual(before);
   } finally { keys.forEach((key,index)=>previous[index]===undefined?delete process.env[key]:process.env[key]=previous[index]); }
 });

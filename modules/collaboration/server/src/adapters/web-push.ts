@@ -1,11 +1,10 @@
 import 'server-only';
 import {holdingRoutingEnabled,holdingHosts} from '@erpx/platform-contracts/holding-hosts';
-import { createCipheriv, createDecipheriv, createECDH, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createECDH, createHash, randomBytes } from 'node:crypto';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
-import { currentPushSession } from '@erpx/identity-access-server/public/collaboration-push-session';
 import { sessionFromRequest } from '@erpx/identity-access-server/public/account-session';
 import { holdingBindingBySlug, holdingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { requestPublicOrigin } from '@erpx/manage-erpx-server/public/public-origin';
@@ -19,7 +18,7 @@ import { nativeSystemNotificationStatement } from './native-system-notification'
 const ownerRead = (db: SqlDatabase, company: string, kind: string, values: unknown[]): Promise<SqlStatement> =>
     nativeSystemNotificationStatement(db, company,
         { userId: '', recordType: '', recordId: '', recordVersion: 0, message: '', kind, values_json: JSON.stringify(values) }, '', 0);
-import { pushOriginAllowed, b64, validatePushSubscription as validateSubscription, type PushConfig, Subscription, Preference, StoredSubscription, DeliveryJob, Send } from '@erpx/collaboration-server/domain/web-push';
+import { pushOriginAllowed, b64, validatePushSubscription as validateSubscription, type PushConfig, Subscription, Preference } from '@erpx/collaboration-server/domain/web-push';
 async function exposed<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -62,17 +61,7 @@ function seal(config: PushConfig, value: Subscription) {
     const body = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
     return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
 }
-function open(config: PushConfig, value: string): Subscription {
-    const bytes = Buffer.from(value, "base64url");
-    const decipher = createDecipheriv("aes-256-gcm", config.dataKey, bytes.subarray(0, 12));
-    decipher.setAuthTag(bytes.subarray(12, 28));
-    return validatePushSubscription(JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8")));
-}
-async function sendWebPush(subscription: Subscription, payload: string, config: PushConfig) {
-    const webPush = await import("web-push");
-    return webPush.sendNotification(subscription, payload, { vapidDetails: { subject: config.subject,
-            publicKey: config.publicKey, privateKey: config.privateKey }, TTL: 300, timeout: 8000, urgency: "normal" });
-}
+
 const hashEndpoint = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex');
 export function validatePushSubscription(raw: unknown) {
     try {
@@ -84,7 +73,7 @@ export function validatePushSubscription(raw: unknown) {
         throw error;
     }
 }
-function application(db: SqlDatabase, control?: SqlDatabase, contextCompanyId = 'owner-system', actor?: WorkContext) {
+function application(db: SqlDatabase, contextCompanyId = 'owner-system', actor?: WorkContext) {
     // Every write is owned by the native axum service; no TS SQL literal remains.
     const write = (companyId: string, kind: string, values: unknown[], key: string, now = Date.now()) =>
         companyId === 'owner-system'
@@ -134,46 +123,14 @@ function application(db: SqlDatabase, control?: SqlDatabase, contextCompanyId = 
         async disableRevokedSessionOwner(now: number, companyId: string, userId: string, companyId2: string, userId2: string) {
             return (await write(companyId, 'push_disable_owner', [now, companyId, userId, companyId2, userId2], `push-disable:${companyId}:${userId}`, now)).run();
         },
-        async fanoutSubscriptions() {
-            return (await ownerRead(db, 'system', 'web_push_fanout_subscriptions', [])).all<StoredSubscription & Preference>();
-        },
-        async removeInvalidSubscription(id: string) { return (await scoped('push_subscription_remove', [id], `push-sub:${id}`)).run(); },
-        async newDeliveries(company_id: string, user_id: string, cursor_at: number, cursor_id: string) {
-            return (await ownerRead(db, company_id, 'web_push_new_deliveries', [company_id, user_id, cursor_at, cursor_id])).all<{ id: string; delivered_at: number; category: string; }>();
-        },
-        async queueDelivery(value: unknown, company_id: string, id: string, id2: string, now: number, now2: number, id3: string, company_id2: string, user_id: string) {
-            return (await write(company_id, 'push_delivery_queue', [value, company_id, id, id2, now, now2, id3, company_id2, user_id], `push-queue:${value}`, now)).run();
-        },
-        async advanceSubscriptionCursor(now: number, value: number, value2: string, id: string, cursor_at: number, cursor_id: string) {
-            return (await scoped('push_cursor_advance', [now, value, value2, id, cursor_at, cursor_id], `push-cursor:${id}`, now)).run();
-        },
-        async leasePendingDelivery(value: unknown, value2: number, now: number, now2: number) {
-            return (await scoped('push_delivery_lease', [value, value2, now, now2], `push-lease:${value}`)).first<DeliveryJob>();
-        },
-        async currentDelivery(id: string, lease_token: string) {
-            return (await ownerRead(db, 'system', 'web_push_current_delivery', [id, lease_token])).first<DeliveryJob & Preference & { category: string; read_at: number | null; archived_at: number | null; }>();
-        },
-        async deadDelivery(id: string, lease_token: string) {
-            return (await scoped('push_delivery_dead', [id, lease_token], `push-dead:${id}`)).run();
-        },
-        async deferQuietDelivery(value: number, id: string, lease_token: string) {
-            return (await scoped('push_delivery_defer', [value, id, lease_token], `push-defer:${id}`)).run();
-        },
-        async completeDelivery(now: number, statusCode: number, id: string, lease_token: string) {
-            return (await scoped('push_delivery_complete', [now, statusCode, id, lease_token], `push-complete:${id}`, now)).run();
-        },
-        async removeGoneSubscription(subscription_id: string) { return (await scoped('push_subscription_remove', [subscription_id], `push-sub:${subscription_id}`)).run(); },
-        async retryDelivery(value: "dead" | "pending", value2: number, value3: number | null, id: string, lease_token: string) {
-            return (await scoped('push_delivery_retry', [value, value2, value3, id, lease_token], `push-retry:${id}`)).run();
-        },
     };
-    return createWebPushApplication({ repository, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, configuration: pushConfig, allowedOrigin: allowedPushOrigin, validate: validateSubscription, hashEndpoint, seal, open, currentSession: (s, now) => currentPushSession(control!, db, s, now), send: sendWebPush });
+    return createWebPushApplication({ repository, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, configuration: pushConfig, allowedOrigin: allowedPushOrigin, validate: validateSubscription, hashEndpoint, seal });
 }
-export function pushSettings(db: SqlDatabase, actor: WorkContext) { return exposed(() => application(db, undefined, actor.companyId, actor).pushSettings(actor)); }
-export function registerPush(db: SqlDatabase, actor: WorkContext, origin: string, inboxPath: string, raw: unknown) { return exposed(() => application(db, undefined, actor.companyId, actor).registerPush(actor, origin, inboxPath, raw)); }
-export function savePushPreferences(db: SqlDatabase, actor: WorkContext, raw: unknown) { return exposed(() => application(db, undefined, actor.companyId, actor).savePushPreferences(actor, raw)); }
-export function removePushDevice(db: SqlDatabase, actor: WorkContext, endpoint?: string) { return exposed(() => application(db, undefined, actor.companyId, actor).removePushDevice(actor, endpoint)); }
-export function removePushSession(db: SqlDatabase, userId: string, sid: string) { return exposed(() => application(db, undefined, 'owner-system').removePushSession(userId, sid)); }
+export function pushSettings(db: SqlDatabase, actor: WorkContext) { return exposed(() => application(db, actor.companyId, actor).pushSettings(actor)); }
+export function registerPush(db: SqlDatabase, actor: WorkContext, origin: string, inboxPath: string, raw: unknown) { return exposed(() => application(db, actor.companyId, actor).registerPush(actor, origin, inboxPath, raw)); }
+export function savePushPreferences(db: SqlDatabase, actor: WorkContext, raw: unknown) { return exposed(() => application(db, actor.companyId, actor).savePushPreferences(actor, raw)); }
+export function removePushDevice(db: SqlDatabase, actor: WorkContext, endpoint?: string) { return exposed(() => application(db, actor.companyId, actor).removePushDevice(actor, endpoint)); }
+export function removePushSession(db: SqlDatabase, userId: string, sid: string) { return exposed(() => application(db, 'owner-system').removePushSession(userId, sid)); }
 export function removeCurrentPushSession(request: Request, holdingSlug: string) {
     return exposed(() => createCurrentPushSessionCleanup({
         session: async () => {
@@ -184,5 +141,4 @@ export function removeCurrentPushSession(request: Request, holdingSlug: string) 
         remove: async (holdingId, userId, sessionId) => removePushSession((await holdingResources(holdingId)).write, userId, sessionId),
     })({ holdingSlug, origin: request.headers.get('origin'), expectedOrigin: requestPublicOrigin(request) }));
 }
-export function drainWebPush(db: SqlDatabase, control: SqlDatabase, now = Date.now(), send: Send = sendWebPush) { return exposed(() => application(db, control, 'owner-system').drainWebPush(now, send)); }
 export { quietDelayMs } from '@erpx/collaboration-server/domain/web-push';

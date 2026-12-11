@@ -39,9 +39,6 @@ function ports(preferences: Preference | null, count: number | null): WebPushPor
     validate: (raw: unknown) => raw as never,
     hashEndpoint: (value: string) => value,
     seal: () => '',
-    open: (value: string) => ({ endpoint: value, keys: { p256dh: '', auth: '' } }),
-    currentSession: async () => true,
-    send: async () => ({ statusCode: 201 }),
   } as unknown as WebPushPorts;
 }
 
