@@ -17,6 +17,7 @@ use crate::domain::native_r3_rfq::{
     RfqOfferCommand, RfqProductFact, RfqRecordReceipt, RfqSource, RfqSupplierFact,
     RfqWarehouseFact, OPERATION_CREATE,
 };
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -331,6 +332,90 @@ pub struct RfqEvidenceBinding {
     pub expected_version: i64,
     pub command_id: String,
     pub attachment_set_ids: Vec<String>,
+}
+
+/// Files `supplier_quotation` attachment-binding port, run on the RFQ
+/// write unit's own connection. Mirrors the retained TypeScript
+/// `prepareAttachmentBinding(db, actor, {attachmentSetIds,
+/// bindingContract: {targetType: "procurement_rfq",
+/// bindingType: "procurement_rfq_offer", contexts: [{purposeKey:
+/// "supplier_quotation", componentKind: "action", componentRef:
+/// "supplier-offer"}]}, targetId, expectedTargetVersion, commandId,
+/// bindingId})` from `adapters/rfqs.ts`, split at the exact retained
+/// commit positions in `act_offer`:
+///
+/// - `prepare_evidence_on` validates and authorizes every set before
+///   any write: deduped 1–20 sets scoped to the RFQ's Company, each
+///   `target_type = "procurement_rfq"` with `target_id = binding.
+///   target_id`, matching the `supplier_quotation` / `action` /
+///   `supplier-offer` context, still `draft`, prepared against
+///   `binding.expected_version`, with at least the required count of
+///   `available` (scan-passed) links, and the target authorized for
+///   bind (`commerce.purchase`). It returns the normalized binding
+///   (deduped ids) the guards and steps then consume.
+/// - `stage_evidence_guards_on` re-asserts the set/link guards
+///   (legacy-writer, target-version, set-state and link-checksum
+///   guards) at the retained position before the supplier guard and
+///   the offer insert.
+/// - `stage_evidence_steps_on` binds at the retained position after
+///   the offer lines: links bound under `bindingType
+///   "procurement_rfq_offer"` / `bindingId = binding.offer_id`, sets
+///   marked bound, and the `set.bound` event with the manifest.
+///
+/// The implementation executes only on the supplied connection inside
+/// the caller's serializable unit; it never opens a connection or
+/// transaction of its own. Company scope is re-derived from the RFQ
+/// row (`binding.target_id`) on that connection, since the binding
+/// carries no company or actor facts.
+pub trait RfqEvidenceBindingPort: Send + Sync {
+    fn prepare_evidence_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, RfqEvidenceBinding, PgTransactionError<BusinessError>>;
+
+    fn stage_evidence_guards_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), PgTransactionError<BusinessError>>;
+
+    fn stage_evidence_steps_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), PgTransactionError<BusinessError>>;
+}
+
+/// Collaboration RFQ notice port, run on the RFQ write unit's own
+/// connection at the retained notify position (after the event
+/// insert, before the receipt/audit/outbox commit evidence, on
+/// create, offer and every transition).
+///
+/// Retained TypeScript semantics (`nativeRfqNotification` →
+/// Collaboration `rfq_notification_statement`): one
+/// `staff_notifications` row per recipient with
+/// `id = "{key}-{user_id}"`, `company_id` / `record_id` /
+/// `record_version` / `created_at` taken from the current RFQ row
+/// (`company_id`, `id`, `version`, `updated_at` on this connection,
+/// not the TS placeholder version 1), `record_type =
+/// "procurement_rfq"`, message "Supplier quotation review changed:
+/// review the next action", `ON CONFLICT DO NOTHING`. Recipients are
+/// the user ids of active IAM assignments in the RFQ's Company whose
+/// role allows `commerce.purchase` and whose scope is holding, the
+/// RFQ's branch, or the RFQ's department. `actor` is the
+/// proof-derived [`RfqActor`] (Company scope authority); `key` is the
+/// command idempotency key. The implementation reads the RFQ row and
+/// the IAM assignments and inserts the rows only on the supplied
+/// connection inside the caller's serializable unit.
+pub trait RfqNoticePort: Send + Sync {
+    fn notify_rfq_on<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a RfqActor,
+        rfq_id: &'a str,
+        key: &'a str,
+    ) -> RfqFuture<'a, (), PgTransactionError<BusinessError>>;
 }
 
 /// Cross-owner staging for the RFQ writes. Composition must supply the
