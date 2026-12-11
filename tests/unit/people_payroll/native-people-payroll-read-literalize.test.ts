@@ -881,7 +881,6 @@ const literalized609: Array<[string, string, string]> = [
   ['records-record-details-owned-facts.ts', 'PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS', 'people_payroll_rd_record_supplement_rows'],
   ['expense-ai-purchases.ts', 'PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE', 'people_payroll_rd_expense_ai_job_source'],
   ['commerce-expense-payment-effects.ts', 'PEOPLE_PAYROLL_RD_COMMERCE_EXPENSE_EFFECTS_READ', 'people_payroll_rd_commerce_expense_effects_read'],
-  ['learning-worker-references.ts', 'PEOPLE_PAYROLL_RD_LEARNING_WORKER_WITNESS', 'people_payroll_rd_learning_worker_witness'],
   ['payroll-deductions.ts', 'PEOPLE_PAYROLL_RD_PAYROLL_DEDUCTION_ITEMS', 'people_payroll_rd_payroll_deduction_items'],
   ['people-directory.ts', 'PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF', 'people_payroll_rd_people_access_cutoff'],
   ['organization-roster-facts.ts', 'PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS', 'people_payroll_rd_org_roster_exit_engagement_ids'],
@@ -933,6 +932,14 @@ describe('People Payroll lane609 literalized read kinds', () => {
 
   test('the bridge exports no read-kind constants', () => {
     expect(src('native-people-payroll-read.ts').match(/export const PEOPLE_PAYROLL_RD_/g) ?? []).toHaveLength(0);
+  });
+
+  test('the retired learning worker witness is owned by the Rust read registry, not TS', () => {
+    const reads = src('native_read_sql.rs');
+    expect(reads).toContain('pub const RD_LEARNING_WORKER_WITNESS: &str = "people_payroll_rd_learning_worker_witness";');
+    expect(reads).toContain('READ_RD_LEARNING_WORKER_WITNESS');
+    expect(src('learning-worker-references.ts')).not.toContain('people_payroll_rd_learning_worker_witness');
+    expect(src('learning-worker-references.ts')).not.toContain('learningWorkerReferenceWitness');
   });
 });
 

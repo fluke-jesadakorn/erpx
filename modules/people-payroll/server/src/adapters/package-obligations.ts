@@ -1,7 +1,4 @@
 import { PP_LOCK_TABLE_PACKAGE_OBLIGATION, ppLockRows } from './pp-lock-tail-r68-native';
-import { PP_RD20_PAYROLL_RUNS_SQL, PP_RD20_PAYROLL_POSTINGS_SQL, PP_RD20_STATUTORY_REMITTANCES_SQL, PP_RD20_PAYROLL_ITEMS_SQL, PP_RD20_PAYMENT_BATCHES_SQL, PP_RD20_PAYMENT_BATCH_ITEMS_SQL, PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL, PP_RD20_PAYROLL_RECOVERIES_SQL, PP_RD20_PAYROLL_ADVANCES_SQL, PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL } from './pp-read-tail-r20-sources';
-import {PP_RD15_PEOPLE_SNAPSHOT_SQL} from './pp-read-tail-r15-sources';
-import {ppRd45CompRevisionProjection,ppRd45EngagementProjection} from './pp-read-tail-r45-sources';
 import {finalPayCancellationTerminalSourceReadLocks} from '@erpx/people-payroll-server/adapters/final-pay-cancellation-terminal-sources';
 import "server-only";
 import {createHash} from "node:crypto";
@@ -12,16 +9,6 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/co
 import {peoplePackageReviewSources as reviews,peoplePackageReviewSourceReadLocks} from "@erpx/identity-access-server/public/people-package-obligation-sources";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
-/** Closed raw owner relations for the Benefits/Finance observers. None is a
- * purchase-filtered Work projection or an authority decision. */
-export const peoplePackageSettlementSources={
- people:PP_RD15_PEOPLE_SNAPSHOT_SQL,
- engagements:ppRd45EngagementProjection("*"),compensation:ppRd45CompRevisionProjection("*"),
- runs:PP_RD20_PAYROLL_RUNS_SQL,items:PP_RD20_PAYROLL_ITEMS_SQL,postings:PP_RD20_PAYROLL_POSTINGS_SQL,
- batches:PP_RD20_PAYMENT_BATCHES_SQL,batchItems:PP_RD20_PAYMENT_BATCH_ITEMS_SQL,
- settlements:PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL,remittances:PP_RD20_STATUTORY_REMITTANCES_SQL,
- recoveries:PP_RD20_PAYROLL_RECOVERIES_SQL,advances:PP_RD20_PAYROLL_ADVANCES_SQL,repayments:PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL,
-} as const;
 export async function lockPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
  await finalPayCancellationTerminalSourceReadLocks(database);
