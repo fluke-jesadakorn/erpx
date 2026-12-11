@@ -1,9 +1,9 @@
 /* eslint-disable @next/next/no-img-element -- Private brand assets use authenticated routes and must print without optimizer indirection. */
-import type { DocumentBrand } from "@erpx/brand-server/public/branding";
+import type { DocumentBrand } from "@erpx/brand-server/domain/branding";
 import { PrintControls } from "@erpx/brand-ui/components/print-controls";
 import styles from "@erpx/brand-ui/components/business-document.module.css";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { nativeBrandRecordBranch, nativeResolveDocumentBrand } from "@erpx/brand-server/public/branding";
+import { nativeBrandRecordBranch, nativeResolveDocumentBrand } from "@erpx/brand-ui/adapters/server/native-brand-presentation";
 
 function Mark({ brand }: { brand: DocumentBrand["holding"] }) {
   return <div className={styles.identity}>{brand.primaryUrl ? <img src={brand.primaryUrl} alt="" /> : <span aria-hidden="true">{brand.initials}</span>}<strong>{brand.label}</strong></div>;

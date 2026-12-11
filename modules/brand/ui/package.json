@@ -16,6 +16,7 @@
     "./components/business-document.module.css": "./src/components/business-document.module.css",
     "./components/workspace-brand.module.css": "./src/components/workspace-brand.module.css",
     "./adapters/server/native-brand-identity": "./src/adapters/server/native-brand-identity.ts",
+    "./adapters/server/native-brand-presentation": "./src/adapters/server/native-brand-presentation.ts",
     "./adapters/server/native-brand-identity-page": "./src/adapters/server/native-brand-identity-page.ts",
     "./lib/native-brand-identity": "./src/lib/native-brand-identity.ts"
   },
@@ -31,6 +32,8 @@
     "@erpx/work-projection-ui": "workspace:*",
     "@erpx/brand-server": "workspace:*",
     "@erpx/identity-access-server": "workspace:*",
+    "@erpx/platform-runtime-server": "workspace:*",
+    "@erpx/platform-shared-server": "workspace:*",
     "@erpx/platform-ui": "workspace:*",
     "next": "16.4.3",
     "react": "19.3.1"
