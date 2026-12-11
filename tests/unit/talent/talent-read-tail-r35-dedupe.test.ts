@@ -24,10 +24,11 @@ describe('talent read-tail r35 application-projection head family dedupe', () =>
     expect(native).toContain("'ownerEligible'");
   });
 
-  it('routes workspace and work reads through the native transport', async () => {
+  it('retires the TypeScript workspace and work reads to the native transport', async () => {
     const text = await readFile(file, 'utf8');
-    expect(text).toContain('nativeTalentReadAll<Row>("talent_rd_workspace_applications"');
-    expect(text).toContain('nativeTalentReadAll<Row>("talent_rd_work_applications"');
+    expect(text).not.toContain('nativeTalentReadAll');
+    expect(text).not.toContain('talent_rd_workspace_applications');
+    expect(text).not.toContain('talent_rd_work_applications');
     expect(text).not.toContain('applicationProjection');
     expect(text).not.toContain('ownedApps');
     expect(text).not.toContain('eligibleOwner');
@@ -36,9 +37,11 @@ describe('talent read-tail r35 application-projection head family dedupe', () =>
 
   it('keeps native requisition and candidate reads unchanged', async () => {
     const text = await readFile(file, 'utf8');
-    expect(text).toContain('nativeTalentReadAll<Row>(\'talent_rd_workspace_requisitions\'');
-    expect(text).toContain('nativeTalentReadAll<Row>(\'talent_rd_workspace_candidates\'');
-    expect(text).toContain('talent_rd_recruiter_references');
+    expect(text).not.toContain('nativeTalentReadAll');
+    const native = await readFile(registry, 'utf8');
+    expect(native).toContain('pub const RD_WORKSPACE_REQUISITIONS: &str = "talent_rd_workspace_requisitions"');
+    expect(native).toContain('pub const RD_WORKSPACE_CANDIDATES: &str = "talent_rd_workspace_candidates"');
+    expect(native).toContain('talent_rd_recruiter_references');
   });
 
   it('lowers the talent owner SELECT KPI strictly below BEFORE=46 to 0', async () => {

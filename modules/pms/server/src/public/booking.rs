@@ -16,8 +16,12 @@
 //! settle-existing purchase wrapper and the snapshot
 //! receipt-allocation hydrate step remain caller-side gaps. Change
 //! settlement rides the same reconcile when a payment's purpose is
-//! `change`; the change quote/confirm creators have no native producer
-//! yet (see the booking-change state lane note in its adapter).
+//! `change`; the guest change quote/confirm producers
+//! ([`public_change_quote`]/[`confirm_booking_change`]) and the
+//! composite [`cancel_public_reservation`] are landed with their
+//! PostgreSQL adapter (`pms_w002`–`pms_w004` binds plus the write-context
+//! guard). Staff proposals keep the retained TypeScript producer: the
+//! guest confirm refuses any proposal carrying staff authority.
 pub use crate::adapters::booking_postgres::{
     PgPmsBookingMailRepository, drain_booking_mail_turn, queue_booking_mail_on_postgres,
 };
@@ -26,15 +30,18 @@ pub use crate::application::booking::{
     PmsBookingCatalogRow, PmsBookingDeliveryReport, PmsBookingMailCipher, PmsBookingMailConfig,
     PmsBookingMailProvider, PmsBookingMailRepository, PmsBookingPurchaseGuard,
     PmsBookingSettlementOutcome, PmsPosConnection, PmsPublicBookingAllocationInsert,
+    PmsPublicBookingChangeInsert, PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert,
     PmsPublicBookingChangeRow, PmsPublicBookingCheckoutFacts, PmsPublicBookingCheckoutRequest,
     PmsPublicBookingCheckoutSession, PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentIntentFacts,
     PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
     PmsPublicBookingRepository,
     PmsPublicBookingSnapshot, PmsPublicBookingStripe, PmsPublicBookingStripeReader,
-    PmsPublicOffersHotel, PublicBookingPaymentStatus, PublicBookingResponse, PublicQuoteResponse,
+    PmsPublicOffersHotel, PublicBookingPaymentStatus, PublicBookingResponse, PublicChangeQuoteResponse,
+    PublicQuoteResponse,
     UnavailablePmsBookingStripeReader, authorize_booking_link, booking_mail_body,
     booking_mail_idempotency_key, booking_management_summary, booking_payment_status,
-    booking_rate_limit, create_public_reservation, deliver_booking_emails, public_offers,
+    booking_rate_limit, cancel_public_reservation, confirm_booking_change,
+    create_public_reservation, deliver_booking_emails, public_change_quote, public_offers,
     public_quote, queue_booking_mail, reconcile_booking_payment,
 };
 pub use crate::application::room_board::PmsBoardFuture;

@@ -247,6 +247,16 @@ pub fn sign_booking_value(secret: &str, value: &str) -> String {
     ))
 }
 
+/// Retained change-proposal signature (`adapters/pms-booking-changes.ts`
+/// `signed`): base64url HMAC-SHA256 under the separate `pms-change:` domain
+/// prefix, so a change proposal never verifies as a quote or link token.
+pub fn sign_booking_change_value(secret: &str, value: &str) -> String {
+    base64url_encode(&hmac_sha256(
+        secret.as_bytes(),
+        format!("pms-change:{value}").as_bytes(),
+    ))
+}
+
 /// Retained `tokenValue`: `{id}.{sign(secret, "access:{id}")}`.
 pub fn booking_link_token(secret: &str, kind: PmsBookingLinkKind, id: &str) -> String {
     format!(

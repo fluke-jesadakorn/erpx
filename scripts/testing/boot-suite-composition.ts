@@ -592,6 +592,7 @@ function printEnvMatrix(port: number, suite: string, fixturePrefix: string): voi
       ERPX_NATIVE_PROVIDER_CONTEXT_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', timeoutMs: 10000 },
       ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', timeoutMs: 10000 },
       ERPX_NATIVE_CUSTOMER_PORTAL_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', timeoutMs: 10000 },
+      ERPX_NATIVE_LEGAL_PORTAL_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }] },
       ERPX_NATIVE_IDENTITY_WRITE_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ host: 'acme.jesadakorn.com', holdingSlug: 'acme', origin: acme.origin, companyId: 'acme-co', holdingId: 'h001' }] },
       // Mirrors tests/support/native-account-sso.ts: the historical 'test'
       // Holding slug (seedExpenseCompany actors) rides the acme registration;

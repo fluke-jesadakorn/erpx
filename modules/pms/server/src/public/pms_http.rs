@@ -1,7 +1,9 @@
 //! Native PMS room-board and front-desk HTTP ingress and owner-local router.
 pub use crate::adapters::pms_http::{
     PmsHttpBackend, PmsHttpBookingPaymentStatusRequest, PmsHttpCreateReservationRequest,
-    PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicOffersRequest, PmsHttpPublicQuoteRequest,
+    PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
+    PmsHttpPublicChangeConfirmRequest, PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
+    PmsHttpPublicQuoteRequest,
     PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest, PmsHttpResponse,
     PmsHttpTarget, REFUND_ACTIONS, parse_booking_payment_status_attempt,
     parse_create_reservation_command, parse_public_offers_command, parse_public_quote_command,

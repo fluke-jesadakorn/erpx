@@ -48,7 +48,11 @@ describe('field_service read-tail r3 native record probe', () => {
     const records = readRepo(RECORDS);
     expect(records).toContain('function fieldServiceSourceReadScope(');
     expect(records).toContain('function requireFieldServiceWorkspaceRecordRead(');
-    expect(records).toContain(`"(workspace_records.module_id<>'field_service')"`);
+    expect(records).toContain('RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS');
+    expect(records).not.toContain(`"(workspace_records.module_id<>'field_service')"`);
+    const scope = readRepo('modules/records/server/src/adapters/field_service_record_scope.rs');
+    expect(scope).toContain('FIELD_SERVICE_SOURCE_FRAGMENT_SQL');
+    expect(scope).toContain("(workspace_records.module_id<>'field_service' AND NOT EXISTS(SELECT 1 FROM (SELECT id FROM field_service_agreements UNION SELECT id FROM field_service_orders) native_field_record WHERE native_field_record.id=workspace_records.id))");
     expect(records).toContain('FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED');
     expect(records.match(/fieldServiceSourceReadScope\(database,actor,"records"\)/g)).toHaveLength(3);
   });

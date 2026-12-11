@@ -71,17 +71,24 @@ async function requireManufacturingWorkspaceRecordRead(database: SqlDatabase, ac
     if (row) await requireManufacturingPurchasedRead(database, actor, { target: { kind: row.kind, id }, module: row.module_id });
     else if (await nativeManufacturingReadFirst(MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE, { id }, database)) throw new NativeApiError(404, "PRODUCTION_SOURCE_NOT_FOUND", "The original production source is unavailable in this workspace.");
 }
-/** Records-owned Field partition successor: generic workspace reads never
- * expose field_service rows, and point reads fail closed to the native
- * Records transaction. The legacy cross-module native-id probe has no
- * Records command-plan kind yet; module partition identity is retained. */
-async function fieldServiceSourceReadScope(_database: SqlDatabase, _actor: WorkContext, _surface: "records") {
-    void _database; void _actor; void _surface;
-    return { where: "(workspace_records.module_id<>'field_service')", args: [] as (string | number | null)[] };
+/** Records-surface Field partition scope: the fragment delegates to the
+ * Rust plan route (partition wrapper around the owner-fixed scope probe,
+ * no binds), exactly as the retired Field `serviceSourceReadScope`
+ * rendered it. Database and surface stay ignored by the retained
+ * semantics; the plan route resolves the holding from the company. */
+async function fieldServiceSourceReadScope(_database: SqlDatabase, actor: WorkContext, _surface: "records") {
+    void _database; void _surface;
+    return nativeRecordsFieldServiceSourceFragment(RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS, [], actor.companyId);
 }
-async function requireFieldServiceWorkspaceRecordRead(_database: SqlDatabase, _actor: WorkContext, moduleId: string, _id: string) {
-    void _database; void _actor; void _id;
+/** In-file Field point-read require: a `field_service` module fails closed
+ * without executing the probe (retained short-circuit); any other module
+ * executes the fixed workspace-record probe once through the Rust plan
+ * route and fails closed on a cross-module match. Mirrors the retired
+ * Field `requireServiceWorkspaceRecordRead` exactly. */
+async function requireFieldServiceWorkspaceRecordRead(database: SqlDatabase, actor: WorkContext, moduleId: string, id: string) {
     if (moduleId === "field_service")
+        throw new NativeApiError(503, "FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED", "This Field document requires the native Records transaction.");
+    if (await nativeRecordsReadFirst(RECORDS_RD_FIELD_WORKSPACE_RECORD_PROBE, [id], actor.companyId, database))
         throw new NativeApiError(503, "FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED", "This Field document requires the native Records transaction.");
 }
 import type { RecordScopeSelection } from "@erpx/records-server/domain/records";
@@ -100,7 +107,7 @@ import { type RecordRow } from '@erpx/records-server/domain/records';
 import { createRecordsApplication, type RecordsRepository } from '@erpx/records-server/application/records';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { RecordsIdentityAccessFacts } from '@erpx/identity-access-server/public/records-records-facts';
-import { nativeRecordsFragmentReadAll, nativeRecordsReadFirst, nativeRecordsTalentSourceFragment, nativeRecordsManufacturingSourceFragment, RECORDS_FRAG_TALENT_SOURCE_RECORDS, RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS, RECORDS_FRAG_TALENT_SOURCE_RECORDS_UNPERMITTED, RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE, RECORDS_RD_TALENT_WORKSPACE_RECORD_READ, RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED, RECORDS_RD_WORKSPACE_LIST_BRANCH, RECORDS_RD_WORKSPACE_LIST_COMPANY, RECORDS_RD_WORKSPACE_LIST_DEPARTMENT, RECORDS_RD_WORKSPACE_RECORD_BRANCH, RECORDS_RD_WORKSPACE_RECORD_COMPANY, RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT, RECORDS_RD_WORKSPACE_SEARCH_CLOCK_BRANCH, RECORDS_RD_WORKSPACE_SEARCH_CLOCK_COMPANY, RECORDS_RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT, RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH, RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY, RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT } from './native-records-read';
+import { nativeRecordsFragmentReadAll, nativeRecordsReadFirst, nativeRecordsTalentSourceFragment, nativeRecordsManufacturingSourceFragment, nativeRecordsFieldServiceSourceFragment, RECORDS_FRAG_TALENT_SOURCE_RECORDS, RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS, RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS, RECORDS_RD_FIELD_WORKSPACE_RECORD_PROBE, RECORDS_FRAG_TALENT_SOURCE_RECORDS_UNPERMITTED, RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE, RECORDS_RD_TALENT_WORKSPACE_RECORD_READ, RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED, RECORDS_RD_WORKSPACE_LIST_BRANCH, RECORDS_RD_WORKSPACE_LIST_COMPANY, RECORDS_RD_WORKSPACE_LIST_DEPARTMENT, RECORDS_RD_WORKSPACE_RECORD_BRANCH, RECORDS_RD_WORKSPACE_RECORD_COMPANY, RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT, RECORDS_RD_WORKSPACE_SEARCH_CLOCK_BRANCH, RECORDS_RD_WORKSPACE_SEARCH_CLOCK_COMPANY, RECORDS_RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT, RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH, RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY, RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT } from './native-records-read';
 export type { RecordField } from '@erpx/records-server/domain/records';
 export type { WorkspaceRecord } from '@erpx/records-server/domain/records';
 // Shared owner-local workspace-record projection for list/get/page reads. The

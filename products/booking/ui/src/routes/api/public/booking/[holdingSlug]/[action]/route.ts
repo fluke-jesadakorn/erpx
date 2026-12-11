@@ -7,9 +7,11 @@ import {
   bookingError,
   bookingRateLimit,
   bookingPaymentStatus,
-  cancelPublicReservation,
   createPublicReservation,
   manageBooking,
+  nativeCancelReservationCommand,
+  nativePublicChangeConfirmCommand,
+  nativePublicChangeQuoteCommand,
   publicOffers,
   publicQuote,
   recoverBooking,
@@ -17,7 +19,6 @@ import {
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import {guestBookingDocument} from "@erpx/pms-server/public/pms/guest-document";
-import { publicChangeQuote, confirmBookingChange } from "@erpx/pms-server/public/pms-booking-changes";
 import { readBoundedPublicBookingBody } from "@erpx/pms-server/public/public-booking-body";
 export const dynamic = "force-dynamic";
 // Surface partition (migrate.surface.booking): catalog/manage/recover/document
@@ -27,19 +28,29 @@ export const dynamic = "force-dynamic";
 // and Bearer tokens are bounded at the native 200-char cap before crossover.
 // The poll requires exactly one non-empty attempt, like the SSR payment-return
 // page (missing/repeated values are rejected before any DB or owner call).
-// The actions in BLOCKED_ACTIONS still call the retained TypeScript PMS owner
-// because their native producers do not exist yet (public quote/offers pricing,
-// reservation creation, Stripe payment settlement/allocation, refunds, change
-// settlement). GET reservations (payment-status poll) is in the same blocked
-// set: it settles via the missing Stripe producer, not a native read. Blocked
-// actions stay callable for pilot consumers behind PMS_STRIPE_BOOKING_ENABLED
-// and must NOT be reported as native-wired. PMS_PUBLIC_BOOKING_NATIVE_ONLY=true
-// fails blocked actions closed with a typed 503 (no retained-TS fallback);
-// drop the retained calls below when those producers land in composition.
+// The guest change actions (change-quote, cancel-quote, change-confirm,
+// cancel-confirm, and the whole-booking cancel composite) dispatch to the
+// native Rust producers through the native-public-booking-command client
+// and are no longer blocked: their producers (proposal quote/confirm plus
+// change settlement on the poll) are mounted in composition. The remaining
+// actions in BLOCKED_ACTIONS still call the retained TypeScript PMS owner
+// in this route even though native producers are mounted for them (public
+// quote/offers pricing, reservation creation, Stripe payment
+// settlement/allocation), because their route branches have not dispatched
+// to the native clients yet. GET reservations (payment-status poll) is in
+// the same blocked set: the branch below still reads through the retained
+// TS settlement, not the native poll. Blocked actions stay callable for
+// pilot consumers behind PMS_STRIPE_BOOKING_ENABLED and must NOT be
+// reported as native-wired. PMS_PUBLIC_BOOKING_NATIVE_ONLY=true fails the
+// remaining blocked actions closed with a typed 503 (no retained-TS
+// fallback); the gate is deliberately NOT flipped wholesale until every
+// branch below dispatches natively.
 const BLOCKED_ACTIONS = new Set([
   "availability",
   "quote",
   "reservations",
+]);
+const NATIVE_CHANGE_ACTIONS = new Set([
   "cancel",
   "change-quote",
   "change-confirm",
@@ -48,6 +59,7 @@ const BLOCKED_ACTIONS = new Set([
 ]);
 const POST_ACTIONS = new Set([
   ...BLOCKED_ACTIONS,
+  ...NATIVE_CHANGE_ACTIONS,
   "manage",
   "recover",
   "document",
@@ -172,13 +184,13 @@ export async function POST(request: Request, { params }: Context) {
       );
     else if (action === "manage") data = await manageBooking(db, token);
     else if(action === "document")data=await guestBookingDocument(db,token,body);
-    else if (action === "change-quote" || action === "cancel-quote") data = await publicChangeQuote(db, token, action === "change-quote" ? "change" : "cancel", body, env);
+    else if (action === "change-quote" || action === "cancel-quote") data = await nativePublicChangeQuoteCommand(request.headers, holdingSlug, token, action === "change-quote" ? "change" : "cancel", body);
     else if (action === "change-confirm" || action === "cancel-confirm") {
       const v = z.object({proposalToken:z.string().min(1).max(100000)}).parse(body);
-      data = await confirmBookingChange(db, holdingSlug, token, v.proposalToken, request.headers.get("Idempotency-Key") ?? "", env,Date.now(),undefined,action.startsWith("cancel")?"cancel":"change");
+      data = await nativePublicChangeConfirmCommand(request.headers, holdingSlug, token, v.proposalToken, request.headers.get("Idempotency-Key") ?? "", action.startsWith("cancel")?"cancel":"change");
     }
     else if (action === "cancel")
-      data = await cancelPublicReservation(db, holdingSlug, token, env);
+      data = await nativeCancelReservationCommand(request.headers, holdingSlug, token);
     else if (action === "recover")
       data = await recoverBooking(db, holdingSlug, body, env);
     else throw new ApiError(404, "NOT_FOUND", "Page not found");

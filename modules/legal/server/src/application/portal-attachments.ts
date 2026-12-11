@@ -31,6 +31,7 @@ export type PortalAttachmentPolicy={version:number;classification:"public"|"inte
 export type PortalAttachmentStorage={put(key:string,bytes:Uint8Array,mediaType:string,checksum:string):Promise<unknown>;head(key:string):Promise<{customMetadata:Record<string,string>}|null>;get(key:string):Promise<{arrayBuffer():Promise<ArrayBuffer>}|null>};
 export function createPortalAttachmentApplication(ports:{repository:PortalAttachmentRepository;storage:PortalAttachmentStorage;clock:Clock;identifiers:IdentifierSource;hash(bytes:Uint8Array):string;reservationMs:number;readOnly():boolean;uploadsFrozen():boolean;readiness():Promise<[{enabled:boolean;ready:boolean},{ready:boolean}]>;policy():PortalAttachmentPolicy;assertMedia(policy:PortalAttachmentPolicy,mediaType:string,bytes:number):void;detectMedia(bytes:Uint8Array,mediaType:string):PortalMediaType|null;scan(id:string):Promise<string>;error(status:number,code:string,message:string):Error;errorCode(error:unknown):string|null}){
 const PORTAL_PURPOSE="legal_portal_submission";
+const denied=()=>ports.error(503,"FILE_UNAVAILABLE","The private file is temporarily unavailable.");
 async function stagePortalAttachment(
   actorId: string,
   scope: PortalScope,
@@ -176,11 +177,7 @@ async function portalAttachmentBytes(
   try {
     const object = await ports.storage.get(row.object_key);
     if (!object)
-      throw ports.error(
-        503,
-        "FILE_UNAVAILABLE",
-        "The private file is temporarily unavailable.",
-      );
+      throw denied();
     const bytes = new Uint8Array(await object.arrayBuffer());
     if (ports.hash(bytes) !== row.checksum_sha256)
       throw ports.error(

@@ -14,7 +14,6 @@ import {
 } from "../../support/helpers/expense-fixture";
 import {
   talentWork,
-  talentWorkspace,
 } from "@erpx/talent-server/public/talent";
 import {nativeTalentDetailPage} from "@erpx/talent-server/public/native-talent-detail-page";
 import { talentPurchaseControls } from "@erpx/talent-server/public/purchases";
@@ -403,11 +402,10 @@ it("preserves candidate privacy holds, requires independent erasure after withdr
   await expect(db.prepare("DELETE FROM talent_candidate_privacy_events WHERE candidate_id=?").bind(id).run()).rejects.toThrow("PEOPLE_CONSUMPTION_EVIDENCE_IMMUTABLE");
   const retained=await candidatePrivacyWorkspace(legal,id);expect(retained.candidate).toMatchObject({status:"erased",privacyHold:false,version:5});expect(retained.history.map(event=>event.action)).toEqual(["hold","withdraw","release","erase"]);expect(Object.values(retained.actions).some(Boolean)).toBe(false);expect(JSON.stringify(retained)).not.toMatch(/@erased|Contact|contact|source_digest|reason/);await db.prepare("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?").bind(legal.assignmentId).run();await expect(candidatePrivacyWorkspace(legal,id)).rejects.toMatchObject({code:"TALENT_ACCESS_CHANGED"});expect(await talentCandidatePrivacyProductSourceEntry(db,privacyScope,id)).toBeNull();
 });
-it("fails closed on the retired TS talent workspace path", async () => {
-  await application();
-  await expect(
-    talentWorkspace({ ...f.claimant, modules: ["talent"] }),
-  ).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
+it("retires the TS talentWorkspace export; native talent_workspace owns the rows", async () => {
+  const talentPublic = await import("@erpx/talent-server/public/talent");
+  expect(talentPublic).not.toHaveProperty("talentWorkspace");
+  expect(Object.keys(talentPublic)).toEqual(["talentWork"]);
 });
 it("withdraws an interviewed application",async()=>{
  const {app,candidate}=await application(),input={action:"interview",expectedVersion:1,reason:"Candidate and recruiter scheduled an interview"},command=key();

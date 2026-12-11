@@ -66,6 +66,10 @@ export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX =
   'records_frag_manufacturing_source_inbox';
 export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED =
   'records_frag_manufacturing_source_inbox_unenforced';
+export const RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS =
+  'records_frag_field_service_source_records';
+export const RECORDS_RD_FIELD_WORKSPACE_RECORD_PROBE =
+  'records_rd_field_workspace_record_probe';
 
 export type NativeRecordsReadTransport = (
   method: 'POST',
@@ -143,6 +147,22 @@ const talentPointHeads: Record<string, { head: string; binds: number }> = {
   [RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED]: {
     head: "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH ",
     binds: 10,
+  },
+};
+
+/** Closed fragment-producing Field Service kind and its exact Rust head.
+ * The partition fragment binds nothing. */
+const fieldServiceFragmentHeads: Record<string, string> = {
+  [RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS]:
+    "(workspace_records.module_id<>'field_service' AND NOT EXISTS(SELECT ",
+};
+
+/** Closed Field Service point-probe kind (the `records.ts` require path)
+ * and its exact Rust head/binds: `[id]` (1). */
+const fieldServicePointHeads: Record<string, { head: string; binds: number }> = {
+  [RECORDS_RD_FIELD_WORKSPACE_RECORD_PROBE]: {
+    head: 'SELECT 1 FROM (',
+    binds: 1,
   },
 };
 
@@ -330,6 +350,22 @@ export async function nativeRecordsReadPlan(
     (sql.match(/\?/g)?.length ?? 0) === values.length &&
     !sql.includes('--') &&
     !sql.includes('/*');
+  const fieldHead = fieldServiceFragmentHeads[kind];
+  const fieldOk =
+    fieldHead !== undefined &&
+    values.length === 0 &&
+    sql.startsWith(fieldHead) &&
+    (sql.match(/\?/g)?.length ?? 0) === 0 &&
+    !sql.includes('--') &&
+    !sql.includes('/*');
+  const fieldPoint = fieldServicePointHeads[kind];
+  const fieldPointOk =
+    fieldPoint !== undefined &&
+    values.length === fieldPoint.binds &&
+    sql.startsWith(fieldPoint.head) &&
+    (sql.match(/\?/g)?.length ?? 0) === values.length &&
+    !sql.includes('--') &&
+    !sql.includes('/*');
   if (
     !(
       sql.startsWith(selectHead) ||
@@ -337,9 +373,13 @@ export async function nativeRecordsReadPlan(
       sql.startsWith(clockHead) ||
       talentOk ||
       manufacturingOk ||
-      talentPointOk
+      talentPointOk ||
+      fieldOk ||
+      fieldPointOk
     ) ||
     (talentPoint !== undefined && !talentPointOk) ||
+    (fieldHead !== undefined && !fieldOk) ||
+    (fieldPoint !== undefined && !fieldPointOk) ||
     sql.includes(';') ||
     /(?:INSERT|UPDATE|DELETE|LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE)\b/i.test(sql) ||
     statement.values.length !== values.length ||
@@ -492,6 +532,23 @@ export async function nativeRecordsManufacturingSourceFragment(
   if (raw === undefined) return unavailable();
   const plan = await nativeRecordsReadPlan(raw, kind, values, companyId);
   return { where: plan.sql, args: values as (string | number | null)[] };
+}
+
+/** Plan the fragment-producing Field Service source scope from its zero
+ * binds. The Rust owner revalidates and renders the partition fragment;
+ * this bridge accepts no SQL, checks the planned head/bind count in
+ * `nativeRecordsReadPlan` and returns the fragment for the caller to
+ * splice exactly where the retired TypeScript fragment was spliced. */
+export async function nativeRecordsFieldServiceSourceFragment(
+  kind: string,
+  values: readonly unknown[],
+  companyId: string,
+): Promise<{ where: string; args: (string | number | null)[] }> {
+  if (!(kind in fieldServiceFragmentHeads) || values.length !== 0) return unavailable();
+  const raw = process.env.ERPX_NATIVE_RECORDS_CONFIG;
+  if (raw === undefined) return unavailable();
+  const plan = await nativeRecordsReadPlan(raw, kind, values, companyId);
+  return { where: plan.sql, args: [] };
 }
 
 /**

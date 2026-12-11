@@ -5,17 +5,19 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
 
 /**
  * Fail-closed native transport for the anonymous public-booking
- * producers (`POST …/pms/public-booking/quote|offers|reservations`,
+ * producers (`POST …/pms/public-booking/quote|offers|reservations|change-quote|cancel-quote|change-confirm|cancel-confirm|cancel`,
  * `GET …/pms/public-booking/payment-status`). The Rust owner owns
- * pricing, reservation creation, Stripe settlement/allocation and the
- * money capture; composition binds the real Stripe reader/creator,
- * booking-mail cipher and Finance capture, so every action runs
- * native-only. No SQL and no TypeScript fallback: missing/invalid
- * configuration (the same slug-keyed holding configuration the refund
- * transport reads), an unknown Holding or any unexpected payload
- * throws, never a success path. The public route lane decides when to
- * call these clients; until it dispatches here, the retained TS owners
- * keep serving behind `PMS_PUBLIC_BOOKING_NATIVE_ONLY` unset.
+ * pricing, reservation creation, Stripe settlement/allocation, the
+ * guest change/cancel proposal flow and the money capture; composition
+ * binds the real Stripe reader/creator, booking-mail cipher and
+ * Finance capture, so every action runs native-only. No SQL and no
+ * TypeScript fallback: missing/invalid configuration (the same
+ * slug-keyed holding configuration the refund transport reads), an
+ * unknown Holding or any unexpected payload throws, never a success
+ * path. The public route lane decides when to call these clients; the
+ * change actions dispatch here unconditionally, the remaining actions
+ * keep their retained TS owners behind `PMS_PUBLIC_BOOKING_NATIVE_ONLY`
+ * unset until their route branches dispatch.
  */
 export type NativePublicQuoteResult = Readonly<{
   quote: Readonly<Record<string, unknown>>;
@@ -25,6 +27,10 @@ export type NativePublicOffersResult = readonly Readonly<{
   hotel: Readonly<Record<string, unknown>>;
   offers: readonly unknown[];
 }>[];
+export type NativePublicChangeQuoteResult = Readonly<{
+  proposal: Readonly<Record<string, unknown>>;
+  token: string;
+}>;
 export type NativePublicBookingCommandTransport = (
   url: URL,
   init: Readonly<{ method: string; headers: Record<string, string>; body?: string }>,
@@ -43,6 +49,18 @@ const identifier = (value: unknown): value is string =>
   text(value) && !/[\u0000-\u001f/?#\\]/.test(value as string);
 const slug = (value: unknown): value is string =>
   text(value, 128) && /^[a-z0-9_-]+$/.test(value as string);
+/**
+ * The presented management token exactly as the public route presents
+ * it: an empty string stays empty (the owner refuses it as an expired
+ * link); a non-empty value must fit the native 200-char cap with no
+ * whitespace or control characters (the route collapses anything else
+ * to empty before dispatch, so this guard only fires for direct
+ * callers).
+ */
+const presentedToken = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length <= 200 &&
+  !/[\s\u0000-\u001f\u007f]/.test(value);
 
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
@@ -231,6 +249,73 @@ export function createNativePublicBookingCommandClient(
         return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
       return data;
     },
+    async changeQuote(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+      token: string,
+      kind: 'change' | 'cancel',
+      raw: unknown,
+    ): Promise<NativePublicChangeQuoteResult> {
+      if (!slug(holdingSlug) || !presentedToken(token) || !record(raw))
+        invalid('Use one bounded public booking change quote request.');
+      const data = await call(incoming, holdingSlug, kind === 'change' ? 'change-quote' : 'cancel-quote', {
+        method: 'POST',
+        body: raw,
+        extraHeaders: { authorization: `Bearer ${token}` },
+      });
+      if (!record(data) || !record(data.proposal) || !text(data.token, 100_000))
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return { proposal: data.proposal, token: data.token as string };
+    },
+    async changeConfirm(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+      token: string,
+      proposalToken: string,
+      idempotencyKey: string,
+      kind: 'change' | 'cancel',
+    ): Promise<Readonly<Record<string, unknown>>> {
+      if (
+        !slug(holdingSlug) ||
+        !presentedToken(token) ||
+        !text(proposalToken, 100_000) ||
+        !text(idempotencyKey) ||
+        (kind !== 'change' && kind !== 'cancel')
+      )
+        invalid('Use one bounded public booking change confirm request.');
+      const data = await call(
+        incoming,
+        holdingSlug,
+        kind === 'change' ? 'change-confirm' : 'cancel-confirm',
+        {
+          method: 'POST',
+          body: { proposalToken },
+          extraHeaders: {
+            authorization: `Bearer ${token}`,
+            'idempotency-key': idempotencyKey,
+          },
+        },
+      );
+      if (!record(data) || !text(data.id) || !text(data.state, 100))
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return data;
+    },
+    async cancelReservation(
+      incoming: Pick<Headers, 'get'>,
+      holdingSlug: string,
+      token: string,
+    ): Promise<Readonly<Record<string, unknown>>> {
+      if (!slug(holdingSlug) || !presentedToken(token))
+        invalid('Use one bounded public booking cancel request.');
+      const data = await call(incoming, holdingSlug, 'cancel', {
+        method: 'POST',
+        body: {},
+        extraHeaders: { authorization: `Bearer ${token}` },
+      });
+      if (!record(data) || !text(data.id) || !text(data.state, 100))
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return data;
+    },
   };
 }
 
@@ -283,4 +368,36 @@ export async function nativeCreateReservationCommand(
   idempotencyKey: string,
 ): Promise<Readonly<Record<string, unknown>>> {
   return envClient().createReservation(incoming, holdingSlug, raw, idempotencyKey);
+}
+
+/** Env-bound guest change/cancel quote entry: native-only; no TS fallback. */
+export async function nativePublicChangeQuoteCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+  token: string,
+  kind: 'change' | 'cancel',
+  raw: unknown,
+): Promise<NativePublicChangeQuoteResult> {
+  return envClient().changeQuote(incoming, holdingSlug, token, kind, raw);
+}
+
+/** Env-bound guest change/cancel confirm entry: native-only; no TS fallback. */
+export async function nativePublicChangeConfirmCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+  token: string,
+  proposalToken: string,
+  idempotencyKey: string,
+  kind: 'change' | 'cancel',
+): Promise<Readonly<Record<string, unknown>>> {
+  return envClient().changeConfirm(incoming, holdingSlug, token, proposalToken, idempotencyKey, kind);
+}
+
+/** Env-bound guest whole-booking cancel entry: native-only; no TS fallback. */
+export async function nativeCancelReservationCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingSlug: string,
+  token: string,
+): Promise<Readonly<Record<string, unknown>>> {
+  return envClient().cancelReservation(incoming, holdingSlug, token);
 }

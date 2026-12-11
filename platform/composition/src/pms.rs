@@ -19,13 +19,15 @@ use erpx_pms_server::public::booking::{
     PgPmsBookingMailRepository, PmsBookingCatalog, PmsBookingEmailClaim, PmsBookingEmailRow,
     PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailFacts, PmsBookingMailKind,
     PmsBookingMailRepository, PmsBookingPurchaseGuard, PmsBookingTokenRef, PmsBookingTokenRow,
-    PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeRow,
+    PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert,
+    PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
     PmsPublicBookingCheckoutFacts, PmsPublicBookingCheckoutRequest,
     PmsPublicBookingCheckoutSession, PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentIntentFacts,
     PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
     PmsPublicBookingRepository, PmsPublicBookingSnapshot, PmsPublicBookingStripe,
     PmsPublicBookingStripeReader, PmsPublicOffersHotel, PublicBookingPaymentStatus,
-    PublicBookingResponse, PublicQuoteResponse, booking_payment_status, create_public_reservation,
+    PublicBookingResponse, PublicChangeQuoteResponse, PublicQuoteResponse, booking_payment_status,
+    cancel_public_reservation, confirm_booking_change, create_public_reservation, public_change_quote,
     public_offers, public_quote, queue_booking_mail_on_postgres,
 };
 use erpx_pms_server::public::money_capture::PmsMoneyQuote;
@@ -40,9 +42,10 @@ use erpx_pms_server::public::guest_account::{
 };
 use erpx_pms_server::public::pms_http::{
     PmsHttpBackend, PmsHttpBookingPaymentStatusRequest, PmsHttpCreateReservationRequest,
-    PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicOffersRequest, PmsHttpPublicQuoteRequest,
-    PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest, PmsHttpResponse,
-    PmsRefundContextSelection,
+    PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
+    PmsHttpPublicChangeConfirmRequest, PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
+    PmsHttpPublicQuoteRequest, PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest,
+    PmsHttpResponse, PmsRefundContextSelection,
 };
 use erpx_finance_server::public::{
     FinanceActor, FinanceCollation, JournalAuthority, JournalDraft, JournalError, JournalLineInput,
@@ -1243,6 +1246,61 @@ impl<C: Clock + Send + Sync + 'static> PmsPublicBookingRepository for CapturingB
         attempt_id: &'a str,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<String>, Self::Error> {
         self.inner.read_attempt_receipt_response(reservation_id, attempt_id)
+    }
+
+    fn write_context<'a>(
+        &'a mut self,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.write_context()
+    }
+
+    fn read_booking_change_by_key<'a>(
+        &'a mut self,
+        key: &'a str,
+        reservation_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<
+        'a,
+        Option<PmsPublicBookingChangeLookup>,
+        Self::Error,
+    > {
+        self.inner.read_booking_change_by_key(key, reservation_id)
+    }
+
+    fn read_change_payment_id<'a>(
+        &'a mut self,
+        proposal_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<String>, Self::Error> {
+        self.inner.read_change_payment_id(proposal_id)
+    }
+
+    fn read_pending_booking_change<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<String>, Self::Error> {
+        self.inner.read_pending_booking_change(reservation_id, now)
+    }
+
+    fn expire_pending_booking_changes<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.expire_pending_booking_changes(reservation_id, now)
+    }
+
+    fn insert_booking_change<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingChangeInsert,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.insert_booking_change(row)
+    }
+
+    fn insert_change_payment<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingChangePaymentInsert,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.insert_change_payment(row)
     }
 }
 
@@ -2795,6 +2853,133 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
         .map_err(business)?;
         unit.commit().await.map_err(|_| unavailable())?;
         Ok(created)
+    }
+
+    /// Pool-bound guest change/cancel quote (anonymous, like the
+    /// poll above): signed-proposal issuance on the Holding pool unit
+    /// with the history guard bound as at the payment-status call
+    /// site. The presented management-token hash is the authority;
+    /// fails closed without pool or booking-mail config (the signing
+    /// secret lives there). Trial-only — no capture, so the plain
+    /// PostgreSQL adapter suffices.
+    pub async fn public_change_quote(
+        &self,
+        token: String,
+        kind: String,
+        raw: Value,
+    ) -> Result<PublicChangeQuoteResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let guard = PmsBookingPurchaseGuardImpl;
+        let now = self.clock.now().get();
+        let quoted = public_change_quote(&mut repository, &guard, &config, &token, &kind, &raw, now)
+            .await
+            .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(quoted)
+    }
+
+    /// Pool-bound guest change/cancel confirm (anonymous, like the
+    /// creation above): inline apply or the `purpose='change'`
+    /// attempt insert, money capture and checkout-session creation run
+    /// on the Holding pool unit with the capture-bound repository and
+    /// both real Stripe ports. Fails closed without pool, mail config
+    /// or cipher env.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn confirm_booking_change(
+        &self,
+        slug: String,
+        token: String,
+        proposal_token: String,
+        key: String,
+        kind: String,
+    ) -> Result<PublicBookingResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = CapturingBookingRepository::new(
+            PgPmsBookingMailRepository::new(&mut unit),
+            Arc::clone(&self.clock),
+        );
+        let guard = PmsBookingPurchaseGuardImpl;
+        let stripe = PmsBookingStripeImpl::from_env();
+        let reader = PmsBookingStripeReaderImpl::from_env();
+        let now = self.clock.now().get();
+        let confirmed = confirm_booking_change(
+            &mut repository,
+            &stripe,
+            &reader,
+            &cipher,
+            &guard,
+            &config,
+            &slug,
+            &token,
+            &proposal_token,
+            &key,
+            Some(kind.as_str()),
+            now,
+        )
+        .await
+        .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(confirmed)
+    }
+
+    /// Pool-bound guest whole-booking cancel (anonymous composite):
+    /// the cancel quote + inline confirm run on the Holding pool unit
+    /// with the same bindings as the confirm above. Fails closed
+    /// without pool, mail config or cipher env.
+    pub async fn cancel_public_reservation(
+        &self,
+        slug: String,
+        token: String,
+    ) -> Result<PublicBookingResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = CapturingBookingRepository::new(
+            PgPmsBookingMailRepository::new(&mut unit),
+            Arc::clone(&self.clock),
+        );
+        let guard = PmsBookingPurchaseGuardImpl;
+        let stripe = PmsBookingStripeImpl::from_env();
+        let reader = PmsBookingStripeReaderImpl::from_env();
+        let now = self.clock.now().get();
+        let cancelled = cancel_public_reservation(
+            &mut repository,
+            &stripe,
+            &reader,
+            &cipher,
+            &guard,
+            &config,
+            &slug,
+            &token,
+            now,
+        )
+        .await
+        .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(cancelled)
     }
 
     pub async fn read<Input>(
@@ -4355,6 +4540,100 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
             })
         })
     }
+
+    fn public_change_quote<'a>(
+        &'a self,
+        request: PmsHttpPublicChangeQuoteRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            // Anonymous public surface: pool-bound issuance (see
+            // `PmsService::public_change_quote`); the HTTP target
+            // already resolved host + slug and checked origin, and the
+            // router presented the bounded management token.
+            let quoted = self
+                .service
+                .public_change_quote(
+                    request.token.clone(),
+                    request.kind.to_owned(),
+                    request.raw,
+                )
+                .await?;
+            Ok(PmsHttpResponse {
+                data: serde_json::json!({
+                    "proposal": quoted.proposal,
+                    "token": quoted.token,
+                }),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_change_confirm<'a>(
+        &'a self,
+        request: PmsHttpPublicChangeConfirmRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let confirmed = self
+                .service
+                .confirm_booking_change(
+                    request.holding_slug.to_owned(),
+                    request.token,
+                    request.proposal_token,
+                    request.idempotency_key,
+                    request.kind.to_owned(),
+                )
+                .await?;
+            Ok(PmsHttpResponse {
+                data: booking_response_data(&confirmed),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_cancel<'a>(
+        &'a self,
+        request: PmsHttpPublicCancelRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let cancelled = self
+                .service
+                .cancel_public_reservation(request.holding_slug.to_owned(), request.token)
+                .await?;
+            Ok(PmsHttpResponse {
+                data: booking_response_data(&cancelled),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+}
+
+/// Render one public-booking response exactly as the reservation
+/// creation backend renders it: the summary object plus the optional
+/// management/attempt/checkout fields only when present.
+fn booking_response_data(response: &PublicBookingResponse) -> Value {
+    let mut data = serde_json::to_value(&response.summary)
+        .ok()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    if let Some(token) = &response.management_token {
+        data.insert("managementToken".to_owned(), Value::String(token.clone()));
+    }
+    if let Some(attempt_token) = &response.attempt_token {
+        data.insert("attemptToken".to_owned(), Value::String(attempt_token.clone()));
+        data.insert(
+            "checkoutUrl".to_owned(),
+            response
+                .checkout_url
+                .clone()
+                .map(Value::String)
+                .unwrap_or(Value::Null),
+        );
+        data.insert(
+            "expiresAt".to_owned(),
+            response.expires_at.map(Value::from).unwrap_or(Value::Null),
+        );
+    }
+    Value::Object(data)
 }
 
 pub struct PmsPaymentStatusBackend<C> {

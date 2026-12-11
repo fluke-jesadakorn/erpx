@@ -63,7 +63,7 @@ describe('field_service retained cross-owner records/finance tail', () => {
     expect(evidence).toContain('@erpx/platform-native-sdk/field-service-parts');
     expect(evidence).not.toContain('createNativeFieldEvidenceReader');
     expect(evidence).toContain('await nativeFieldEvidenceRequest({baseUrl:config.privateBaseUrl');
-    expect(evidence).toContain('async function nativeFieldEvidence(');
+    expect(evidence).toContain('async function nativeFieldEvidence<');
   });
 
   test('collaboration staff notifications fail closed without the legacy native-source-record bridge', () => {

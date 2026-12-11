@@ -104,6 +104,43 @@ pub struct PmsHttpCreateReservationRequest<'a> {
     pub idempotency_key: String,
 }
 
+/// One unauthenticated guest change/cancel quote. Transport facts only:
+/// the registered Holding target, the presented management token
+/// (already collapsed to empty by the ingress when oversized or
+/// whitespace-bearing, exactly as the public route presents it), the
+/// proposal kind and the JSON body forwarded untouched for the backend
+/// owner (its item schema still gates every field).
+pub struct PmsHttpPublicChangeQuoteRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub kind: &'a str,
+    pub token: String,
+    pub raw: serde_json::Value,
+}
+
+/// One unauthenticated guest change/cancel confirm. Transport facts
+/// only: the presented token, the bounded signed proposal token and
+/// the bounded `Idempotency-Key` header.
+pub struct PmsHttpPublicChangeConfirmRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub kind: &'a str,
+    pub token: String,
+    pub proposal_token: String,
+    pub idempotency_key: String,
+}
+
+/// One unauthenticated guest whole-booking cancel (the retained
+/// composite over the cancel quote/confirm producers).
+pub struct PmsHttpPublicCancelRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub token: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct PmsHttpResponse {
     /// Owner read data. The backend adds the validated current context.
@@ -225,6 +262,48 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_PUBLIC_RESERVATION_UNAVAILABLE",
                 "The native public reservation creation is unavailable.",
+            ))
+        })
+    }
+    /// Guest change/cancel quote issuance. Composition opts in
+    /// explicitly; the default fails closed until a backend does so.
+    fn public_change_quote<'a>(
+        &'a self,
+        _request: PmsHttpPublicChangeQuoteRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_CHANGE_QUOTE_UNAVAILABLE",
+                "The native public booking change quote is unavailable.",
+            ))
+        })
+    }
+    /// Guest change/cancel confirm. Composition opts in explicitly;
+    /// the default fails closed until a backend does so.
+    fn public_change_confirm<'a>(
+        &'a self,
+        _request: PmsHttpPublicChangeConfirmRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_CHANGE_CONFIRM_UNAVAILABLE",
+                "The native public booking change confirm is unavailable.",
+            ))
+        })
+    }
+    /// Guest whole-booking cancel composite. Composition opts in
+    /// explicitly; the default fails closed until a backend does so.
+    fn public_cancel<'a>(
+        &'a self,
+        _request: PmsHttpPublicCancelRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_CANCEL_UNAVAILABLE",
+                "The native public booking cancel is unavailable.",
             ))
         })
     }
@@ -742,6 +821,105 @@ pub fn parse_create_reservation_command(
     Ok((value, key.to_owned()))
 }
 
+fn public_change_quote_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_CHANGE_QUOTE_REQUEST_INVALID",
+        "Use one bounded public booking change quote request.",
+    )
+}
+
+/// Bounded transport parser for guest change/cancel quotes: the JSON
+/// body must be one object (the backend item schema gates its fields).
+pub fn parse_public_change_quote_command(
+    bytes: &[u8],
+) -> Result<serde_json::Value, BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(public_change_quote_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| public_change_quote_malformed())?;
+    if value.as_object().is_none() {
+        return Err(public_change_quote_malformed());
+    }
+    Ok(value)
+}
+
+fn public_change_confirm_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_CHANGE_CONFIRM_REQUEST_INVALID",
+        "Use one bounded public booking change confirm request.",
+    )
+}
+
+/// Bounded transport parser for guest change/cancel confirms: one
+/// object with one bounded signed `proposalToken` (the retained route
+/// zod bound) and a present bounded idempotency key (the backend UUID
+/// rule still gates its shape).
+pub fn parse_public_change_confirm_command(
+    bytes: &[u8],
+    idempotency_key: Option<&str>,
+) -> Result<(String, String), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(public_change_confirm_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| public_change_confirm_malformed())?;
+    let proposal_token = value
+        .get("proposalToken")
+        .and_then(serde_json::Value::as_str)
+        .filter(|token| !token.is_empty() && token.len() <= 100_000)
+        .ok_or_else(public_change_confirm_malformed)?;
+    let key = idempotency_key
+        .filter(|key| !key.is_empty() && key.len() <= 200)
+        .ok_or_else(public_change_confirm_malformed)?;
+    Ok((proposal_token.to_owned(), key.to_owned()))
+}
+
+fn public_cancel_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_CANCEL_REQUEST_INVALID",
+        "Use one bounded public booking cancel request.",
+    )
+}
+
+/// Bounded transport parser for the whole-booking cancel: the retained
+/// route parses (and bounds) the JSON body but the action consumes no
+/// field, so any one JSON value — or an empty body — passes untouched.
+pub fn parse_public_cancel_command(bytes: &[u8]) -> Result<(), BusinessError> {
+    if bytes.len() > BODY_LIMIT {
+        return Err(public_cancel_malformed());
+    }
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .map_err(|_| public_cancel_malformed())?;
+    Ok(())
+}
+
+/// Presented management token from the `Authorization` header, mirroring
+/// the public route exactly: the RFC 6750 scheme is case-insensitive,
+/// anything else stays an empty token, and a value over the native
+/// 200-char cap or bearing whitespace/control characters collapses to
+/// that same empty token (the owner then refuses it as expired).
+fn bearer_token(headers: &HeaderMap) -> Result<String, BusinessError> {
+    let Some(raw) = unique_header(headers, header::AUTHORIZATION)? else {
+        return Ok(String::new());
+    };
+    let presented = match raw.split_once([' ', '\t']) {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("bearer") => rest.trim(),
+        _ => "",
+    };
+    if presented.len() > 200
+        || presented
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Ok(String::new());
+    }
+    Ok(presented.to_owned())
+}
+
 fn front_desk_selection(request: &Request) -> Result<PmsFrontDeskSelection, BusinessError> {
     let Some(query) = request.uri().query() else {
         return Ok(PmsFrontDeskSelection::default());
@@ -945,6 +1123,26 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
         .route(
             "/api/v1/holdings/{holding_slug}/pms/public-booking/reservations",
             post(create_reservation_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/change-quote",
+            post(change_quote_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/cancel-quote",
+            post(cancel_quote_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/change-confirm",
+            post(change_confirm_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/cancel-confirm",
+            post(cancel_confirm_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/cancel",
+            post(public_cancel_command),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/pms/public-booking/payment-status",
@@ -1232,6 +1430,158 @@ async fn create_reservation_command(
     }
 }
 
+async fn public_change_quote_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+    kind: &'static str,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(
+            request.headers(),
+            target,
+            public_change_quote_malformed,
+        )?;
+        if request.uri().query().is_some() {
+            return Err(public_change_quote_malformed());
+        }
+        let headers = request.headers().clone();
+        let token = bearer_token(&headers)?;
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_change_quote_malformed())?;
+        let raw = parse_public_change_quote_command(&bytes)?;
+        target
+            .backend
+            .public_change_quote(PmsHttpPublicChangeQuoteRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                kind,
+                token,
+                raw,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn public_change_confirm_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+    kind: &'static str,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(
+            request.headers(),
+            target,
+            public_change_confirm_malformed,
+        )?;
+        if request.uri().query().is_some() {
+            return Err(public_change_confirm_malformed());
+        }
+        let headers = request.headers().clone();
+        let token = bearer_token(&headers)?;
+        let idempotency_key =
+            unique_header(&headers, HeaderName::from_static("idempotency-key"))?.map(str::to_owned);
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_change_confirm_malformed())?;
+        let (proposal_token, idempotency_key) =
+            parse_public_change_confirm_command(&bytes, idempotency_key.as_deref())?;
+        target
+            .backend
+            .public_change_confirm(PmsHttpPublicChangeConfirmRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                kind,
+                token,
+                proposal_token,
+                idempotency_key,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn public_cancel_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, public_cancel_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(public_cancel_malformed());
+        }
+        let headers = request.headers().clone();
+        let token = bearer_token(&headers)?;
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_cancel_malformed())?;
+        parse_public_cancel_command(&bytes)?;
+        target
+            .backend
+            .public_cancel(PmsHttpPublicCancelRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                token,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn change_quote_command(
+    state: State<Arc<PmsHttpState>>,
+    slug: Path<String>,
+    request: Request,
+) -> Response {
+    public_change_quote_command(state, slug, request, "change").await
+}
+
+async fn cancel_quote_command(
+    state: State<Arc<PmsHttpState>>,
+    slug: Path<String>,
+    request: Request,
+) -> Response {
+    public_change_quote_command(state, slug, request, "cancel").await
+}
+
+async fn change_confirm_command(
+    state: State<Arc<PmsHttpState>>,
+    slug: Path<String>,
+    request: Request,
+) -> Response {
+    public_change_confirm_command(state, slug, request, "change").await
+}
+
+async fn cancel_confirm_command(
+    state: State<Arc<PmsHttpState>>,
+    slug: Path<String>,
+    request: Request,
+) -> Response {
+    public_change_confirm_command(state, slug, request, "cancel").await
+}
+
 async fn booking_payment_status_read(
     State(state): State<Arc<PmsHttpState>>,
     Path(slug): Path<String>,
@@ -1265,7 +1615,9 @@ async fn booking_payment_status_read(
 mod tests {
     use super::{
         parse_booking_payment_status_attempt, parse_create_reservation_command,
-        parse_public_offers_command, parse_refund_command, plan_read_command,
+        parse_public_cancel_command, parse_public_change_confirm_command,
+        parse_public_change_quote_command, parse_public_offers_command, parse_refund_command,
+        plan_read_command,
     };
 
     #[test]
@@ -1435,5 +1787,44 @@ mod tests {
                 "PMS_PUBLIC_RESERVATION_REQUEST_INVALID"
             );
         }
+    }
+
+    #[test]
+    fn change_parsers_require_object_bounded_proposal_and_key() {
+        let raw = parse_public_change_quote_command(br#"{"items":[{"stayId":"s1"}]}"#)
+            .expect("object body");
+        assert_eq!(raw["items"][0]["stayId"], "s1");
+        for body in [br#"[]"#.as_slice(), br#""#.as_slice()] {
+            assert_eq!(
+                parse_public_change_quote_command(body)
+                    .expect_err("malformed change quote")
+                    .code,
+                "PMS_PUBLIC_CHANGE_QUOTE_REQUEST_INVALID"
+            );
+        }
+        let (proposal, key) =
+            parse_public_change_confirm_command(br#"{"proposalToken":"tok"}"#, Some("k1"))
+                .expect("object and key");
+        assert_eq!(proposal, "tok");
+        assert_eq!(key, "k1");
+        for (body, key) in [
+            (br#"{"proposalToken":""}"#.as_slice(), Some("k1")),
+            (br#"{}"#.as_slice(), Some("k1")),
+            (br#"{"proposalToken":"tok"}"#.as_slice(), None),
+            (br#"{"proposalToken":"tok"}"#.as_slice(), Some("")),
+        ] {
+            assert_eq!(
+                parse_public_change_confirm_command(body, key)
+                    .expect_err("malformed change confirm")
+                    .code,
+                "PMS_PUBLIC_CHANGE_CONFIRM_REQUEST_INVALID"
+            );
+        }
+        assert!(parse_public_cancel_command(b"").is_ok());
+        assert!(parse_public_cancel_command(br#"{}"#).is_ok());
+        assert_eq!(
+            parse_public_cancel_command(b"not json").expect_err("malformed cancel").code,
+            "PMS_PUBLIC_CANCEL_REQUEST_INVALID"
+        );
     }
 }

@@ -873,6 +873,99 @@ fn native_customer_portal_holdings() -> Result<Vec<NativeCustomerPortalHolding>,
         holding: None,
     }])
 }
+/// Opt-in native Legal Portal transport (`ERPX_NATIVE_LEGAL_PORTAL_CONFIG`),
+/// mirroring the Customer Portal configuration above: absence keeps the
+/// legal-portal list/quick-access routes unmounted; a present value must be
+/// exact or assembly fails closed. The document shape is the one the
+/// TypeScript portal bridge validates (`privateBaseUrl`, `timeoutMs`,
+/// `holdings` with `origin`/`holdingSlug`/`holdingId`): host uniqueness is
+/// the bridge's only cross-entry rule (the fixture repeats one slug/id
+/// across product hosts), and an origin port is retained in the host exactly
+/// as the bridge's `URL.host`, because the published development envelope
+/// carries `:3443`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeLegalPortalHoldingDocument {
+    origin: String,
+    holding_slug: String,
+    holding_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativeLegalPortalConfigurationDocument {
+    private_base_url: String,
+    timeout_ms: u64,
+    holdings: Vec<NativeLegalPortalHoldingDocument>,
+}
+struct NativeLegalPortalHolding {
+    host: String,
+    holding_slug: String,
+    holding: HoldingId,
+}
+fn native_legal_portal_holdings() -> Result<Vec<NativeLegalPortalHolding>, &'static str> {
+    const INVALID: &str = "PRIVATE_API_LEGAL_PORTAL_CONFIGURATION_INVALID";
+    let raw = match std::env::var("ERPX_NATIVE_LEGAL_PORTAL_CONFIG") {
+        Ok(raw) => raw,
+        Err(std::env::VarError::NotPresent) => return Ok(Vec::new()),
+        Err(_) => return Err(INVALID),
+    };
+    let doc: NativeLegalPortalConfigurationDocument =
+        serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    if !(250..=30_000).contains(&doc.timeout_ms)
+        || doc.holdings.is_empty()
+        || doc.holdings.len() > 64
+    {
+        return Err(INVALID);
+    }
+    let base = url::Url::parse(&doc.private_base_url).map_err(|_| INVALID)?;
+    let port = base.port().ok_or(INVALID)?;
+    if base.scheme() != "http"
+        || !base.username().is_empty()
+        || base.password().is_some()
+        || matches!(port, 3000 | 3001 | 3100 | 3101 | 3103 | 5432 | 5433 | 5435 | 8080)
+        || (3200..=3299).contains(&port)
+    {
+        return Err(INVALID);
+    }
+    let base_origin = match base.host_str() {
+        Some("127.0.0.1") => format!("http://127.0.0.1:{port}"),
+        Some("::1") => format!("http://[::1]:{port}"),
+        _ => return Err(INVALID),
+    };
+    if base_origin != doc.private_base_url {
+        return Err(INVALID);
+    }
+    let mut hosts = BTreeSet::new();
+    let mut holdings = Vec::new();
+    for holding in doc.holdings {
+        let origin = url::Url::parse(&holding.origin).map_err(|_| INVALID)?;
+        let host_name = origin.host_str().ok_or(INVALID)?;
+        let host = match origin.port() {
+            Some(port) => format!("{host_name}:{port}"),
+            None => host_name.to_owned(),
+        };
+        if origin.scheme() != "https"
+            || !origin.username().is_empty()
+            || origin.password().is_some()
+            || format!("https://{host}") != holding.origin
+            || holding.holding_slug.is_empty()
+            || holding.holding_slug.len() > 128
+            || !holding.holding_slug.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+            })
+            || !hosts.insert(host.clone())
+        {
+            return Err(INVALID);
+        }
+        let holding_id = HoldingId::new(&holding.holding_id).map_err(|_| INVALID)?;
+        holdings.push(NativeLegalPortalHolding {
+            host,
+            holding_slug: holding.holding_slug,
+            holding: holding_id,
+        });
+    }
+    Ok(holdings)
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ConfigurationDocument {
@@ -4861,6 +4954,7 @@ async fn assemble_checked(
         let native_pms_refund_context_holdings = native_pms_refund_context_holdings()?;
         let native_account_profile_configuration = native_account_profile_configuration()?;
         let native_customer_portal_holdings = native_customer_portal_holdings()?;
+        let native_legal_portal_holdings = native_legal_portal_holdings()?;
         let mut pms_refund_context_targets = Vec::new();
         let mut pos_targets = Vec::new();
         let mut pos_command_targets = Vec::new();
@@ -6096,14 +6190,38 @@ async fn assemble_checked(
                             )),
                         )),
                     });
-                    legal_portal_targets.push(
-                        erpx_legal_server::public::native_r3_legal_portal::PortalTarget {
-                            host: holding.host.clone(),
-                            holding_slug: holding.registration.slug.clone(),
-                            origin: format!("https://{}", holding.host),
-                            context_key: holding.registration.holding_id.as_str().to_owned(),
-                        },
-                    );
+                    let legal_portal_product = config.policy.products.iter().find(|product| {
+                        product.holding_id == holding.registration.holding_id
+                            && product.audience == "legal-portal"
+                    });
+                    let legal_portal_configured =
+                        native_legal_portal_holdings.iter().any(|configured| {
+                            configured.holding_slug == holding.registration.slug
+                                && configured.holding == holding.registration.holding_id
+                                && (configured.host == holding.host
+                                    || legal_portal_product
+                                        .is_some_and(|portal| portal.host == configured.host))
+                        });
+                    if legal_portal_configured {
+                        legal_portal_targets.push(
+                            erpx_legal_server::public::native_r3_legal_portal::PortalTarget {
+                                host: holding.host.clone(),
+                                holding_slug: holding.registration.slug.clone(),
+                                origin: format!("https://{}", holding.host),
+                                context_key: holding.registration.holding_id.as_str().to_owned(),
+                            },
+                        );
+                        if let Some(legal_portal) = legal_portal_product {
+                            legal_portal_targets.push(
+                                erpx_legal_server::public::native_r3_legal_portal::PortalTarget {
+                                    host: legal_portal.host.clone(),
+                                    holding_slug: holding.registration.slug.clone(),
+                                    origin: legal_portal.origin.clone(),
+                                    context_key: holding.registration.holding_id.as_str().to_owned(),
+                                },
+                            );
+                        }
+                    }
                 }
                 #[cfg(feature = "existing-business")]
                 {

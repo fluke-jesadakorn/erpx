@@ -41,11 +41,14 @@ describe('field_service read-tail r5 native guard cutover', () => {
     expect(records).not.toContain('probes.workspaceRecordProbe');
   });
 
-  test('records successor scope builder stays partition-only and executes nothing', () => {
+  test('records successor scope builder resolves the probe-backed native fragment', () => {
     const records = readRepo(RECORDS);
     expect(records).toContain('function fieldServiceSourceReadScope(');
-    expect(records).toContain(`"(workspace_records.module_id<>'field_service')"`);
+    expect(records).toContain('nativeRecordsFieldServiceSourceFragment(RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS, [], actor.companyId)');
+    expect(records).not.toContain(`"(workspace_records.module_id<>'field_service')"`);
     expect(records).not.toContain('NOT EXISTS(SELECT 1 FROM (SELECT id FROM field_service_agreements');
+    const scope = readRepo('modules/records/server/src/adapters/field_service_record_scope.rs');
+    expect(scope).toContain('FIELD_SERVICE_SOURCE_FRAGMENT_SQL');
   });
 
   test('the owner JSON contract and its Rust binding stay byte-identical', () => {

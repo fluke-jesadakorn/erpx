@@ -4,6 +4,10 @@
 //! retained TypeScript callers. Native consumers call the connection-bound
 //! port directly. Neither path owns the File or Legal read authorization.
 
+use crate::adapters::field_service_record_scope::{
+    FIELD_SERVICE_SOURCE_FRAGMENT_SQL, FIELD_WORKSPACE_RECORD_PROBE_SQL,
+    FRAG_FIELD_SERVICE_SOURCE_RECORDS, RD_FIELD_WORKSPACE_RECORD_PROBE,
+};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId};
 use sqlx::{Connection, PgConnection};
@@ -288,6 +292,27 @@ const READ_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT: NativeReadStatement = NativeRead
     bind_count: 4,
     scope: "holding",
 };
+/// Field Service partition fragment kind (`records_frag_field_service_*`):
+/// the statement is the rendered predicate fragment itself, binds `[]`.
+/// The fragment planner dispatches it in `plan_read` with the same
+/// zero-bind validation; the listed statement keeps the kind resolvable
+/// here byte-identically (it carries no fragment marker, so it never
+/// assembles as a fragment template read).
+const READ_FIELD_SERVICE_SOURCE_RECORDS: NativeReadStatement = NativeReadStatement {
+    kind: FRAG_FIELD_SERVICE_SOURCE_RECORDS,
+    sql: FIELD_SERVICE_SOURCE_FRAGMENT_SQL,
+    bind_count: 0,
+    scope: "holding",
+};
+/// Field Service workspace-record point probe (`records_rd_field_*`):
+/// the owner-fixed `workspaceRecordProbe` statement, binds `[id]`.
+/// `plan_read` additionally validates the non-empty id before resolving.
+const READ_FIELD_WORKSPACE_RECORD_PROBE: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIELD_WORKSPACE_RECORD_PROBE,
+    sql: FIELD_WORKSPACE_RECORD_PROBE_SQL,
+    bind_count: 1,
+    scope: "holding",
+};
 
 const READS: &[NativeReadStatement] = &[
     READ_LEGAL_REQUEST_SOURCE_IMAGE,
@@ -314,6 +339,8 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKSPACE_SEARCH_NOCLOCK_COMPANY,
     READ_WORKSPACE_SEARCH_NOCLOCK_BRANCH,
     READ_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT,
+    READ_FIELD_SERVICE_SOURCE_RECORDS,
+    READ_FIELD_WORKSPACE_RECORD_PROBE,
 ];
 
 /// Resolve an allow-listed owner read kind to its planned statement.
@@ -438,6 +465,10 @@ pub async fn legal_request_attachment_source_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::field_service_record_scope::{
+        FIELD_SERVICE_SOURCE_FRAGMENT_SQL, FRAG_FIELD_SERVICE_SOURCE_RECORDS,
+        RD_FIELD_WORKSPACE_RECORD_PROBE,
+    };
 
     #[test]
     fn legal_request_source_image_is_holding_scoped_and_ledger_free() {
@@ -473,17 +504,23 @@ mod tests {
 
     #[test]
     fn every_registered_read_is_a_bounded_select() {
-        assert_eq!(READS.len(), 24);
+        assert_eq!(READS.len(), 26);
         for read in READS {
             let upper = read.sql.to_ascii_uppercase();
-            assert!(
-                upper.starts_with("SELECT")
-                    || upper.starts_with(
-                        "WITH FINANCE_SEARCH_CLOCK AS MATERIALIZED(SELECT "
-                    ),
-                "{}",
-                read.kind
-            );
+            if read.kind == FRAG_FIELD_SERVICE_SOURCE_RECORDS {
+                // The Field partition kind registers the rendered
+                // predicate fragment itself, not a SELECT statement.
+                assert_eq!(read.sql, FIELD_SERVICE_SOURCE_FRAGMENT_SQL, "{}", read.kind);
+            } else {
+                assert!(
+                    upper.starts_with("SELECT")
+                        || upper.starts_with(
+                            "WITH FINANCE_SEARCH_CLOCK AS MATERIALIZED(SELECT "
+                        ),
+                    "{}",
+                    read.kind
+                );
+            }
             assert!(!upper.contains("INSERT"), "{}", read.kind);
             assert!(!upper.contains(" UPDATE "), "{}", read.kind);
             assert!(!upper.contains("DELETE"), "{}", read.kind);
@@ -501,6 +538,30 @@ mod tests {
             assert!(read_statement(read.kind).is_some(), "{}", read.kind);
         }
         assert!(read_statement("records_rd_unknown").is_none());
+    }
+
+    #[test]
+    fn field_service_kinds_keep_the_owner_probe_bytes_and_binds() {
+        use crate::adapters::field_service_record_scope::{
+            FIELD_SERVICE_SOURCE_SCOPE_BIND_COUNT, FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT,
+        };
+        let fragment = read_statement(FRAG_FIELD_SERVICE_SOURCE_RECORDS).expect("frag kind");
+        assert_eq!(fragment.sql, FIELD_SERVICE_SOURCE_FRAGMENT_SQL);
+        assert_eq!(fragment.bind_count, FIELD_SERVICE_SOURCE_SCOPE_BIND_COUNT);
+        assert_eq!(fragment.scope, "holding");
+        assert!(!is_fragment_read(FRAG_FIELD_SERVICE_SOURCE_RECORDS));
+        assert_eq!(
+            assembled_fragment_read(FRAG_FIELD_SERVICE_SOURCE_RECORDS, "TRUE"),
+            Some(Err(()))
+        );
+        let probe = read_statement(RD_FIELD_WORKSPACE_RECORD_PROBE).expect("probe kind");
+        assert_eq!(probe.sql, FIELD_WORKSPACE_RECORD_PROBE_SQL);
+        assert_eq!(probe.bind_count, FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT);
+        assert_eq!(probe.scope, "holding");
+        assert!(probe
+            .sql
+            .starts_with("SELECT 1 FROM (SELECT id FROM field_service_agreements UNION SELECT id FROM field_service_orders) native_field_record WHERE id=?"));
+        assert!(!is_fragment_read(RD_FIELD_WORKSPACE_RECORD_PROBE));
     }
 
     #[test]

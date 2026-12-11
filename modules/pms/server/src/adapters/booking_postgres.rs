@@ -10,9 +10,10 @@
 //! `FOR UPDATE SKIP LOCKED` lease.
 use crate::application::booking::{
     PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingMailRepository, PmsPosConnection,
-    PmsPublicBookingAllocationInsert, PmsPublicBookingChangeRow, PmsPublicBookingPaymentInsert,
-    PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
-    PmsPublicBookingRepository, PmsPublicBookingSnapshot,
+    PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert, PmsPublicBookingChangeLookup,
+    PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
+    PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentRow, PmsPublicBookingReceipt,
+    PmsPublicBookingRefundSourceRow, PmsPublicBookingRepository, PmsPublicBookingSnapshot,
 };
 use crate::application::room_board::PmsBoardFuture;
 use crate::domain::booking::PmsBookingQueuedMail;
@@ -1250,6 +1251,157 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
                 Some(row) => Ok(row.try_get::<Option<String>, _>("response_json")?),
                 None => Ok(None),
             }
+        })
+    }
+
+    fn write_context<'a>(&'a mut self) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_WRITE_CONTEXT` (`native_read_sql.rs`), the retained
+            // `readWriteContext` call before the confirm producer's first
+            // mutation.
+            sqlx::query("SELECT set_config('erpx.pms_write','on',true)")
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn read_booking_change_by_key<'a>(
+        &'a mut self,
+        key: &'a str,
+        reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPublicBookingChangeLookup>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_BOOKING_CHANGE` (`native_read_sql.rs`)
+            let row = sqlx::query(
+                "SELECT request_hash,state FROM pms_booking_changes \
+                 WHERE id=$1 AND reservation_id=$2",
+            )
+            .bind(key)
+            .bind(reservation_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(PmsPublicBookingChangeLookup {
+                    request_hash: row.try_get("request_hash")?,
+                    state: row.try_get("state")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn read_change_payment_id<'a>(
+        &'a mut self,
+        proposal_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_BOOKING_PAYMENT` (`native_read_sql.rs`)
+            let row = sqlx::query(
+                "SELECT id FROM pms_booking_payments WHERE proposal_id=$1",
+            )
+            .bind(proposal_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| Ok(row.try_get::<String, _>("id")?))
+                .transpose()
+        })
+    }
+
+    fn read_pending_booking_change<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_BOOKING_CHANGE_PENDING` (`native_read_sql.rs`)
+            let row = sqlx::query(
+                "SELECT id FROM pms_booking_changes WHERE reservation_id=$1 \
+                 AND state='payment_pending' AND expires_at>$2 LIMIT 1",
+            )
+            .bind(reservation_id)
+            .bind(now)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| Ok(row.try_get::<String, _>("id")?))
+                .transpose()
+        })
+    }
+
+    fn expire_pending_booking_changes<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w002`
+            sqlx::query(
+                "UPDATE pms_booking_changes SET state='expired' \
+                 WHERE reservation_id=$1 AND state='payment_pending' AND expires_at<=$2",
+            )
+            .bind(reservation_id)
+            .bind(now)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn insert_booking_change<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingChangeInsert,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w003`; `reservation_version` is INTEGER (widened on read).
+            let version = i32::try_from(row.reservation_version)
+                .map_err(|_| Error::from(record_invalid()))?;
+            sqlx::query(
+                "INSERT INTO pms_booking_changes(id,property_id,reservation_id,request_hash,reservation_version,proposal_json,state,expires_at,created_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            )
+            .bind(&row.id)
+            .bind(&row.property_id)
+            .bind(&row.reservation_id)
+            .bind(&row.request_hash)
+            .bind(version)
+            .bind(&row.proposal_json)
+            .bind(&row.state)
+            .bind(row.expires_at)
+            .bind(row.created_at)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn insert_change_payment<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingChangePaymentInsert,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w004`
+            sqlx::query(
+                "INSERT INTO pms_booking_payments(id,property_id,reservation_id,company_id,holding_slug,account_id,livemode,amount_minor,currency,status,expires_at,created_at,updated_at,allocation_json,methods_json,clearing_account,purpose,proposal_id) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,'THB','payment_pending',$9,$10,$11,$12,$13,$14,'change',$15)",
+            )
+            .bind(&row.attempt_id)
+            .bind(&row.property_id)
+            .bind(&row.reservation_id)
+            .bind(&row.company_id)
+            .bind(&row.holding_slug)
+            .bind(&row.account_id)
+            .bind(row.livemode)
+            .bind(row.amount_minor)
+            .bind(row.expires_at)
+            .bind(row.created_at)
+            .bind(row.updated_at)
+            .bind(&row.allocation_json)
+            .bind(&row.methods_json)
+            .bind(&row.clearing_account)
+            .bind(&row.proposal_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
         })
     }
 }

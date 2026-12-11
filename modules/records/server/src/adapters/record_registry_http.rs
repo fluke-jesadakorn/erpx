@@ -386,6 +386,51 @@ fn manufacturing_source_scope_from_values(
     Some(manufacturing_source_read_scope(&actor, surface, true))
 }
 
+/// Render the Field Service partition fragment from its planned binds:
+/// the kind binds nothing (`values` must be empty, exactly as the
+/// retired TypeScript `args: []`); the holding slug/company resolution
+/// already ran in [`plan_read`] via the registered target, and the
+/// caller-side company reaches the route only through that resolution.
+/// Anything else fails closed (`None`).
+fn field_service_source_fragment_from_values(
+    kind: &str,
+    values: &[Value],
+) -> Option<crate::adapters::field_service_record_scope::FieldServiceSourceReadScope> {
+    use crate::adapters::field_service_record_scope::{
+        field_service_source_read_scope, field_service_source_scope_fragment_kind,
+    };
+    field_service_source_scope_fragment_kind(kind)?;
+    if !values.is_empty() {
+        return None;
+    }
+    Some(field_service_source_read_scope())
+}
+
+/// Render the Field workspace-record point probe from its planned binds
+/// `[id]`: exactly one non-empty string bind, mirroring the Talent
+/// source-probe validation. Anything else fails closed (`None`).
+fn field_workspace_record_probe_from_values(
+    kind: &str,
+    values: &[Value],
+) -> Option<(&'static str, usize)> {
+    use crate::adapters::field_service_record_scope::{
+        FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT, RD_FIELD_WORKSPACE_RECORD_PROBE,
+        field_workspace_record_probe_sql,
+    };
+    if kind != RD_FIELD_WORKSPACE_RECORD_PROBE {
+        return None;
+    }
+    if values.len() != FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT
+        || values[0].as_str().is_none_or(|value| value.is_empty())
+    {
+        return None;
+    }
+    Some((
+        field_workspace_record_probe_sql(),
+        FIELD_WORKSPACE_RECORD_PROBE_BIND_COUNT,
+    ))
+}
+
 /// Plan an allow-listed caller-unit read or guard. No SQL is accepted from the
 /// wire: the kind resolves to the exact owner statement, which the TypeScript
 /// caller prepares and executes on its own already-open unit.
@@ -484,6 +529,14 @@ async fn plan_read(
                     let scope = manufacturing_source_scope_from_values(&values, surface, enforced)
                         .ok_or_else(malformed)?;
                     (scope.where_clause, scope.args.len())
+                } else if let Some(scope) =
+                    field_service_source_fragment_from_values(kind, &values)
+                {
+                    (scope.where_clause, scope.args.len())
+                } else if let Some((sql, bind_count)) =
+                    field_workspace_record_probe_from_values(kind, &values)
+                {
+                    (sql.to_string(), bind_count)
                 } else if crate::adapters::native_records_read_sql::is_fragment_read(kind) {
                     return Err(malformed());
                 } else {
@@ -1606,6 +1659,90 @@ mod wire_parity_tests {
             manufacturing_source_scope_fragment_kind("records_frag_manufacturing_source_unknown")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn field_service_kinds_render_from_planned_binds() {
+        use crate::adapters::field_service_record_scope::{
+            FRAG_FIELD_SERVICE_SOURCE_RECORDS, RD_FIELD_WORKSPACE_RECORD_PROBE,
+            field_service_source_scope_fragment_kind,
+        };
+        // Fragment kind: zero binds render the partition wrapper around
+        // the owner-fixed scope probe; any bind fails closed.
+        assert_eq!(
+            field_service_source_scope_fragment_kind(FRAG_FIELD_SERVICE_SOURCE_RECORDS),
+            Some(())
+        );
+        let scope = field_service_source_fragment_from_values(
+            FRAG_FIELD_SERVICE_SOURCE_RECORDS,
+            &[],
+        )
+        .expect("empty field binds");
+        assert!(scope.args.is_empty());
+        assert_eq!(scope.where_clause.matches('?').count(), 0);
+        assert!(scope.where_clause.starts_with(
+            "(workspace_records.module_id<>'field_service' AND NOT EXISTS(SELECT 1 FROM (SELECT id FROM field_service_agreements UNION SELECT id FROM field_service_orders) native_field_record WHERE native_field_record.id=workspace_records.id))"
+        ));
+        assert!(field_service_source_fragment_from_values(
+            FRAG_FIELD_SERVICE_SOURCE_RECORDS,
+            &[Value::String("company-1".to_string())],
+        )
+        .is_none());
+        assert!(field_service_source_fragment_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[],
+        )
+        .is_none());
+        // Point probe: exactly one non-empty string id bind renders the
+        // owner-fixed probe; wrong counts, null/empty/non-string ids and
+        // unknown kinds all fail closed.
+        let (sql, count) = field_workspace_record_probe_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[Value::String("order-1".to_string())],
+        )
+        .expect("id bind");
+        assert_eq!(count, 1);
+        assert_eq!(
+            sql,
+            "SELECT 1 FROM (SELECT id FROM field_service_agreements UNION SELECT id FROM field_service_orders) native_field_record WHERE id=?"
+        );
+        assert!(field_workspace_record_probe_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[],
+        )
+        .is_none());
+        assert!(field_workspace_record_probe_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[
+                Value::String("order-1".to_string()),
+                Value::String("extra".to_string()),
+            ],
+        )
+        .is_none());
+        assert!(field_workspace_record_probe_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[Value::Null],
+        )
+        .is_none());
+        assert!(field_workspace_record_probe_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[Value::String(String::new())],
+        )
+        .is_none());
+        assert!(field_workspace_record_probe_from_values(
+            RD_FIELD_WORKSPACE_RECORD_PROBE,
+            &[Value::from(7)],
+        )
+        .is_none());
+        assert!(field_workspace_record_probe_from_values(
+            "records_rd_field_unknown",
+            &[Value::String("order-1".to_string())],
+        )
+        .is_none());
+        assert!(field_service_source_scope_fragment_kind(
+            "records_frag_field_service_unknown"
+        )
+        .is_none());
     }
 
     #[tokio::test]
