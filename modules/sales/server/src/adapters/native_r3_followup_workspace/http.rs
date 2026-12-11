@@ -41,6 +41,7 @@ pub trait FollowupWorkspaceBackend: Send + Sync {
 
 /// Produced by the composition backend after its session, selection and
 /// purchase checks. `None` purchase is reserved for disabled package mode.
+#[derive(Debug)]
 pub struct AuthorizedFollowupWorkspace {
     pub data: serde_json::Value,
     pub purchase: Option<serde_json::Value>,

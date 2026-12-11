@@ -1,10 +1,12 @@
 //! Additive native read for `GET /api/v1/holdings/{holding_slug}/customer-followups`.
 //!
-//! Owner-local read building blocks only. The HTTP route requires a separate
-//! composition backend for current IAM and purchase authority; the pool-backed
-//! store is not a same-transaction authority boundary and must not be mounted
-//! until the composition backend and PostgreSQL parity are verified.
+//! Owner-local read plus the pool-backed [`PgFollowupWorkspaceBackend`],
+//! which re-derives current IAM authority and Commercial purchase admission
+//! inside its retained SERIALIZABLE transaction. Composition mounts it with
+//! [`router_for_holdings`] (one Holding pool per registered target) or by
+//! placing `backend.into_target(...)` in [`router`].
 mod application;
+mod backend;
 mod domain;
 mod http;
 mod postgres;
@@ -19,4 +21,5 @@ pub use http::{
     AuthorizedFollowupWorkspace, FollowupWorkspaceBackend, FollowupWorkspaceTarget, WORKSPACE_CONTEXT_COMPANY, WORKSPACE_CONTEXT_PERMISSIONS,
     WORKSPACE_CONTEXT_USER, WORKSPACE_DEPARTMENT, WORKSPACE_BRANCH, router,
 };
+pub use backend::{FollowupWorkspacePoolTarget, PgFollowupWorkspaceBackend, router_for_holdings};
 pub use postgres::{PgFollowupWorkspaceStore, read_workspace_on_connection};
