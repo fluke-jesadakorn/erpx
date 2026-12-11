@@ -174,7 +174,10 @@ fn access_event(
     }
 }
 
-pub async fn download_evidence<R: BillingEvidenceTransferRepository, S: EvidenceByteStore>(
+pub async fn download_evidence<
+    R: BillingEvidenceTransferRepository,
+    S: EvidenceByteStore + ?Sized,
+>(
     repository: &mut R,
     store: &S,
     actor: &BillingActor,
@@ -229,8 +232,8 @@ pub async fn download_evidence<R: BillingEvidenceTransferRepository, S: Evidence
 
 pub async fn upload_evidence<
     R: BillingEvidenceTransferRepository,
-    S: EvidenceByteStore,
-    P: EvidenceIntakePorts,
+    S: EvidenceByteStore + ?Sized,
+    P: EvidenceIntakePorts + ?Sized,
 >(
     repository: &mut R,
     store: &S,

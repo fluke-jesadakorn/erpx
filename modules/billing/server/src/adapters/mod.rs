@@ -7,6 +7,7 @@ pub mod billing_owner_write;
 pub mod cost;
 pub mod enrollment_command_http;
 pub mod enrollment_command_postgres;
+pub mod evidence_transfer_backend;
 pub mod evidence_transfer_http;
 pub mod evidence_transfer_postgres;
 pub mod forecast_http;
