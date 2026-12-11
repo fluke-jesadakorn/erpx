@@ -605,6 +605,80 @@ pub async fn read_revisions(
     .map_err(Into::into)
 }
 
+/// One published story row as the retained `listStories` reader returned it:
+/// camelCase fields, `Branch` audience only when a branch scopes the story.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryRow {
+    pub id: String,
+    pub author_id: String,
+    pub author_name: String,
+    pub title: String,
+    pub body: String,
+    pub theme: String,
+    pub audience: &'static str,
+    pub version: i64,
+    pub created_at: i64,
+}
+
+/// Published stories visible to the actor, newest first (the retained
+/// `social_stories` owner read, LIMIT 20). The scope predicate mirrors the
+/// retained `socialPostScope` split: department actors see their department
+/// stories plus unscoped stories in their branch; other actors see stories
+/// with no branch or their own branch. The caller must have authorized the
+/// actor first.
+pub async fn read_stories(
+    c: &mut PgConnection,
+    actor: &SocialActor,
+) -> Result<Vec<StoryRow>, Error> {
+    let rows = if actor.department_id.is_some() {
+        sqlx::query(
+            "SELECT id,author_id,author_name,title,body,theme,branch_id,version,created_at \
+             FROM social_stories \
+             WHERE company_id=$1 AND state='published' \
+               AND (department_id=$2 OR (department_id IS NULL AND (branch_id IS NULL OR branch_id=$3))) \
+             ORDER BY created_at DESC LIMIT 20",
+        )
+        .bind(&actor.company_id)
+        .bind(actor.department_id.as_deref())
+        .bind(actor.branch_id.as_deref())
+        .fetch_all(&mut *c)
+        .await?
+    } else {
+        sqlx::query(
+            "SELECT id,author_id,author_name,title,body,theme,branch_id,version,created_at \
+             FROM social_stories \
+             WHERE company_id=$1 AND state='published' \
+               AND (branch_id IS NULL OR $2::text IS NULL OR branch_id=$2) \
+             ORDER BY created_at DESC LIMIT 20",
+        )
+        .bind(&actor.company_id)
+        .bind(actor.branch_id.as_deref())
+        .fetch_all(&mut *c)
+        .await?
+    };
+    rows.into_iter()
+        .map(|row| {
+            Ok(StoryRow {
+                id: row.try_get(0)?,
+                author_id: row.try_get(1)?,
+                author_name: row.try_get(2)?,
+                title: row.try_get(3)?,
+                body: row.try_get(4)?,
+                theme: row.try_get(5)?,
+                audience: if row.try_get::<Option<String>, _>(6)?.is_some() {
+                    "Branch"
+                } else {
+                    "Holding"
+                },
+                version: row.try_get(7)?,
+                created_at: row.try_get(8)?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(Into::into)
+}
+
 /// One bounded comment page plus the ancestors needed to render replies. The
 /// cursor is the oldest returned `(created_at,id)` pair; callers treat it as
 /// opaque. The caller must hold the same retained transaction that authorized

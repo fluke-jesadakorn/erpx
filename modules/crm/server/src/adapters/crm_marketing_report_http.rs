@@ -127,6 +127,9 @@ pub fn crm_marketing_report_router(
             return Err(configuration_invalid());
         }
     }
+    if registered.is_empty() {
+        return Err(configuration_invalid());
+    }
     Ok(Router::new()
         .route(CRM_MARKETING_REPORT_PATH, get(read))
         .with_state(Arc::new(CrmMarketingReportState {
@@ -224,6 +227,12 @@ mod tests {
                 Box::pin(async { Ok(json!({})) })
             }
         }
+        assert_eq!(
+            crm_marketing_report_router(vec![])
+                .unwrap_err()
+                .code,
+            "CRM_MARKETING_REPORT_CONFIGURATION_INVALID"
+        );
         let target = || CrmMarketingReportTarget {
             host: "acme.jesadakorn.com".to_owned(),
             holding_slug: "acme".to_owned(),

@@ -17,7 +17,7 @@ plus the `reports/crm-marketing` sibling). No Next route was deleted.
 | `POST .../crm` native fence (reassign/disqualify/qualify/reopen, link-quote/negotiate/lose/reopen/win/win-pms) | `POST .../crm/native-command` (+ `command-plan`, `lock-plan`, company-keyed router) | Covered |
 | Activity commands from CRM UI (`crm/activities` base) | `POST .../crm/activities`, `POST .../crm/activities/{activity_id}/changes`; reads `GET .../crm/activities`, `.../activities/work` | Covered |
 | Pipeline / activities reads | `GET .../crm/leads`, `GET .../crm/activities[/work]` | Covered |
-| `GET .../reports/crm-marketing` (`kind` dispatch) | `GET .../reports/crm-marketing` (`crm_marketing_report_router`) | Covered |
+| `GET .../reports/crm-marketing` (`kind` dispatch) | `GET .../reports/crm-marketing` (`crm_marketing_report_router`, empty targets rejected) | Covered in-crate; composition mount pending |
 | Reports sibling | `GET .../reports/sales-crm` (`sales_report_http`) | Covered (Rust-only) |
 
 Other owner-local GET slices with no separate Next file (consumed through
@@ -33,3 +33,11 @@ the `native_read_*_sql` plans. Composition still owns target registration,
 session/scope/purchase admission and mounting (outside this crate's scope).
 Parity is pinned by `modules/crm/server/tests/crm-route-compat.test.rs`
 (`crm_route_compat`) and the `crm_route_http` unit tests.
+
+Composition mounts (platform/composition, outside this crate) still
+pending at census time: `crm_marketing_report_router`, the identity
+router (`crm_account_command_http_router`) and the lead-intake router
+(`crm_lead_intake_http_router`). Their ports and SQL executors
+(`read_sales_report`, `PgCrmAccountCreate`/`PgCrmIdentityFamily`,
+`PgCrmLeadCommands`) are owner-complete in-crate; only target
+registration and backend assembly remain.

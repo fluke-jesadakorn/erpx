@@ -170,6 +170,13 @@ pub struct SocialHttpRevisionsRequest<'a> {
     pub post_id: &'a str,
 }
 
+/// One published-stories list read (`GET /stories`).
+pub struct SocialHttpStoriesRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+}
+
 /// One aggregate SSR page read. The owner returns every field in one reply so
 /// the Next transport cannot accidentally render a half-native page.
 pub struct SocialHttpPageRequest<'a> {
@@ -240,6 +247,21 @@ pub trait SocialHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "SOCIAL_REVISIONS_PORT_UNAVAILABLE",
                 "The native Social revision reader is unavailable.",
+            ))
+        })
+    }
+
+    /// Published stories for `GET /stories`, with the same fail-closed
+    /// default as the other auxiliary reads.
+    fn stories<'a>(
+        &'a self,
+        _request: SocialHttpStoriesRequest<'a>,
+    ) -> SocialHttpFuture<'a, Vec<crate::adapters::social::StoryRow>> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "SOCIAL_STORIES_PORT_UNAVAILABLE",
+                "The native Social story reader is unavailable.",
             ))
         })
     }
@@ -444,7 +466,7 @@ pub fn social_router(targets: Vec<SocialHttpTarget>) -> Result<Router, BusinessE
         )
         .route(
             "/api/v1/holdings/{holding_slug}/stories",
-            post(create_story),
+            get(read_stories).post(create_story),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/stories/{story_id}/archive",
@@ -659,6 +681,32 @@ pub async fn read_post_revisions(
                 holding_slug: &target.holding_slug,
                 headers: &headers,
                 post_id: &post_id,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(rows) => bounded(rows),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Published stories for the current actor. Mirrors the retained
+/// `GET /stories` -> `listStories` contract in the `{data}` envelope.
+pub async fn read_stories(
+    State(state): State<Arc<SocialHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        target
+            .backend
+            .stories(SocialHttpStoriesRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
             })
             .await
     }
@@ -1193,6 +1241,7 @@ mod tests {
         commands: Mutex<Vec<(String, String, Change)>>,
         command_inputs: Mutex<Vec<Value>>,
         pages: Mutex<Vec<(String, String, bool, bool, bool)>>,
+        story_reads: Mutex<Vec<(String, String)>>,
         failure: Option<BusinessError>,
     }
 
@@ -1283,6 +1332,32 @@ mod tests {
                     version: 1,
                     status: "published",
                 })
+            })
+        }
+
+        fn stories<'a>(
+            &'a self,
+            request: SocialHttpStoriesRequest<'a>,
+        ) -> SocialHttpFuture<'a, Vec<crate::adapters::social::StoryRow>> {
+            self.story_reads.lock().unwrap().push((
+                request.host.into(),
+                request.holding_slug.into(),
+            ));
+            Box::pin(async move {
+                if let Some(error) = &self.failure {
+                    return Err(error.clone());
+                }
+                Ok(vec![crate::adapters::social::StoryRow {
+                    id: "story-1".into(),
+                    author_id: "user-2".into(),
+                    author_name: "Two".into(),
+                    title: "Launch".into(),
+                    body: "Hello".into(),
+                    theme: "sage".into(),
+                    audience: "Holding",
+                    version: 1,
+                    created_at: 42,
+                }])
             })
         }
 
@@ -1732,5 +1807,60 @@ mod tests {
         let (status, value) = body(response).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(value["error"]["code"], "SOCIAL_PAGE_PORT_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn stories_read_returns_camel_case_rows_for_the_bound_holding() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone()));
+        let response = read_stories(State(state.clone()), Path("acme".into()), get_request()).await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"][0]["id"], "story-1");
+        assert_eq!(value["data"][0]["authorId"], "user-2");
+        assert_eq!(value["data"][0]["authorName"], "Two");
+        assert_eq!(value["data"][0]["title"], "Launch");
+        assert_eq!(value["data"][0]["theme"], "sage");
+        assert_eq!(value["data"][0]["audience"], "Holding");
+        assert_eq!(value["data"][0]["createdAt"], 42);
+        assert!(value["data"][0].get("branchId").is_none());
+        assert_eq!(
+            backend.story_reads.lock().unwrap().as_slice(),
+            [("acme.example.test".into(), "acme".into())]
+        );
+
+        let response = read_stories(State(state), Path("other".into()), get_request()).await;
+        assert_eq!(body(response).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(backend.story_reads.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn stories_default_backend_fails_closed() {
+        #[derive(Default)]
+        struct MinimalBackend;
+        impl SocialHttpBackend for MinimalBackend {
+            fn read<'a>(
+                &'a self,
+                _request: SocialHttpReadRequest<'a>,
+            ) -> SocialHttpFuture<'a, SocialHttpReadReply> {
+                Box::pin(async { Err(BusinessError::new(FailureKind::Unavailable, "NO", "no")) })
+            }
+            fn command<'a>(
+                &'a self,
+                _request: SocialHttpCommandRequest<'a>,
+            ) -> SocialHttpFuture<'a, Receipt> {
+                Box::pin(async { Err(BusinessError::new(FailureKind::Unavailable, "NO", "no")) })
+            }
+        }
+        let state = http_state(SocialHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(MinimalBackend),
+        });
+        let response = read_stories(State(state), Path("acme".into()), get_request()).await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["error"]["code"], "SOCIAL_STORIES_PORT_UNAVAILABLE");
     }
 }

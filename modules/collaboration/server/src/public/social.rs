@@ -6,8 +6,9 @@ pub use crate::domain::social_rich_content::{
 
 pub use crate::adapters::social::{
     CommentPageRow, CurrentSocialEffects, FeedComment, FeedFilter, FeedPost, FeedRecord,
-    RevisionRow, apply_plan, lock_social_sources, read_comment, read_comment_page, read_comments,
-    read_feed, read_feed_page, read_post, read_revisions, read_thread, retain_effects,
+    RevisionRow, StoryRow, apply_plan, lock_social_sources, read_comment, read_comment_page,
+    read_comments, read_feed, read_feed_page, read_post, read_revisions, read_stories, read_thread,
+    retain_effects,
 };
 pub use crate::adapters::social_home::{
     SocialHomeAdditions, SocialHomeCandidate, SocialHomePolicy, SocialHomePolicyFuture,

@@ -8,7 +8,7 @@
 use crate::adapters::command_ledger::{self, Error, fingerprint, source_changed};
 use crate::adapters::social::{
     CurrentSocialEffects, FeedComment, FeedFilter, FeedPost, apply_plan, read_comment,
-    read_comments, read_feed, read_post, read_thread, retain_effects,
+    read_comments, read_feed, read_post, read_stories, read_thread, retain_effects,
 };
 use crate::adapters::social_home::{SocialHomePolicy, SocialHomeSelection, read_home_posts};
 use crate::adapters::social_upload_files::{SocialUploadFilesPort, UnavailableSocialUploadFiles};
@@ -417,6 +417,15 @@ impl<'c> PgSocialUnit<'c> {
     ) -> Result<Vec<crate::adapters::social::RevisionRow>, Error> {
         let actor = self.verify_authority().await?;
         crate::adapters::social::read_revisions(&mut *self.connection, &actor, post_id).await
+    }
+
+    /// Published stories visible to the current actor, with the same
+    /// authority verification as a feed read.
+    pub async fn stories(
+        &mut self,
+    ) -> Result<Vec<crate::adapters::social::StoryRow>, Error> {
+        let actor = self.verify_authority().await?;
+        read_stories(&mut *self.connection, &actor).await
     }
 
     pub async fn post(&mut self, id: &str) -> Result<Option<PostSnapshot>, Error> {
