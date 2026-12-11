@@ -1,4 +1,6 @@
 pub(crate) mod asset_acquisition_money;
+pub(crate) mod asset_accounting_backend;
+pub(crate) mod asset_accounting_memory;
 pub(crate) mod asset_purchase_source;
 pub(crate) mod attachment_target_source;
 pub(crate) mod attachment_version;
@@ -28,6 +30,7 @@ pub(crate) mod periods_list;
 pub(crate) mod periods_list_http;
 pub(crate) mod payments_list_http;
 pub(crate) mod finance_report_http;
+pub(crate) mod finance_chart_accounts_backend;
 pub(crate) mod finance_chart_accounts_http;
 pub(crate) mod money_snapshot;
 pub(crate) mod postgres_journal;

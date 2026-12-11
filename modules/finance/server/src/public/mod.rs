@@ -1,3 +1,4 @@
+pub mod asset_accounting;
 pub mod asset_acquisition_money;
 pub mod asset_purchase_source;
 pub mod attachment_target_source;
@@ -127,6 +128,7 @@ pub mod payments_list_http;
 
 pub mod finance_report_http;
 
+pub mod finance_chart_accounts_backend;
 pub mod finance_chart_accounts_http;
 
 /// Finance owner WHERE port for the native Records Search read. Composition
