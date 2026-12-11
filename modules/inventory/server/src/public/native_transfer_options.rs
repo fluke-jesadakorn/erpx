@@ -1,0 +1,12 @@
+//! Stable public export for the native transfer-options owner slice.
+//! Composition mounts `router` behind the gateway entry; no TypeScript
+//! fallback is exposed and this crate never edits composition.
+
+pub use crate::adapters::native_transfer_options::{
+    InventoryTransferOptionsHttpBackend, OPTIONS_PATH, PgTransferOptionsReadPort,
+    TRANSFER_CAPABILITIES, TransferOptionsActor, TransferOptionsCommerceData, TransferOptionsData,
+    TransferOptionsHttpFuture, TransferOptionsHttpRequest, TransferOptionsReadPort,
+    TransferOptionsTarget, UnavailableTransferOptionsReadPort, access_changed_department,
+    access_changed_permission, access_changed_stale, package_required, permission_required,
+    read_transfer_options_pg, router, scope_required, unavailable, valid_id, valid_slug,
+};
