@@ -328,6 +328,7 @@
     "@erpx/platform-catalogue": "workspace:*",
     "@erpx/platform-contracts": "workspace:*",
     "@erpx/collaboration-ui": "workspace:*",
+    "@erpx/finance-ui": "workspace:*",
     "@erpx/identity-access-ui": "workspace:*",
     "@erpx/records-ui": "workspace:*",
     "@erpx/platform-runtime-ui": "workspace:*",
