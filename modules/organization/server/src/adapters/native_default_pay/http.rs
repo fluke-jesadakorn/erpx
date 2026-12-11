@@ -246,7 +246,9 @@ mod tests {
     use super::*;
     use crate::adapters::native_default_pay::application::{SaveOutcome, StoreFuture};
 
-    struct Stub;
+    struct Stub {
+        outcome: SaveOutcome,
+    }
 
     impl DefaultPayStore for Stub {
         fn save<'a>(
@@ -256,18 +258,21 @@ mod tests {
             _: &'a DefaultPayInput,
             _: &'a str,
         ) -> StoreFuture<'a, SaveOutcome> {
-            Box::pin(async move {
-                Ok(SaveOutcome {
-                    authority: true,
-                    facts_ok: true,
-                    guard_ok: true,
-                })
-            })
+            let outcome = self.outcome.clone();
+            Box::pin(async move { Ok(outcome) })
         }
     }
 
-    fn router_with() -> Router {
-        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub);
+    fn ok_outcome() -> SaveOutcome {
+        SaveOutcome {
+            authority: true,
+            facts_ok: true,
+            guard_ok: true,
+        }
+    }
+
+    fn router_with(outcome: SaveOutcome) -> Router {
+        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome });
         router_with_stores(vec![(
             LaneTarget {
                 host: "acme.example.test".into(),
@@ -278,18 +283,50 @@ mod tests {
         .unwrap()
     }
 
+    fn header_end(bytes: &[u8]) -> Option<usize> {
+        bytes.windows(4).position(|window| window == b"\r\n\r\n")
+    }
+
+    fn content_length(headers: &[u8]) -> Option<usize> {
+        String::from_utf8_lossy(headers).lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse().ok())
+                .flatten()
+        })
+    }
+
     async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Value) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
         stream.write_all(raw.as_bytes()).await.unwrap();
+        // Read exactly the declared body length: completion never depends on
+        // the server closing the socket, so a keep-alive response cannot
+        // deadlock the test until timeout. The write side stays open until
+        // the response arrives; a half-close races the server's read of the
+        // request body and can drop the connection before any response.
         let mut bytes = Vec::new();
-        tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            stream.read_to_end(&mut bytes),
-        )
-        .await
-        .expect("native default-pay response timed out")
-        .unwrap();
+        let mut chunk = [0u8; 4096];
+        let read = async {
+            loop {
+                if let Some(end) = header_end(&bytes) {
+                    if let Some(length) = content_length(&bytes[..end]) {
+                        if bytes.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                }
+                let count = stream.read(&mut chunk).await.unwrap();
+                if count == 0 {
+                    break;
+                }
+                bytes.extend_from_slice(&chunk[..count]);
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(10), read)
+            .await
+            .expect("native default-pay response timed out");
         let text = String::from_utf8_lossy(&bytes);
         let status = text
             .lines()
@@ -313,33 +350,158 @@ mod tests {
         (addr, server)
     }
 
-    fn request(host: &str, permissions: &str, key: Option<&str>) -> String {
-        let body = r#"{"payGroupId":"group-1","currency":"THB","monthlyAmount":5000000,"expectedVersion":1}"#;
-        let key_header = key
-            .map(|value| format!("idempotency-key: {value}\r\n"))
-            .unwrap_or_default();
-        format!(
-            "POST /api/v1/holdings/acme/people/organization/positions/pos-1/default-pay HTTP/1.1\r\nHost: {host}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: user-1\r\nx-erpx-context-assignment: assignment-1\r\nx-erpx-context-permissions: {permissions}\r\nx-erpx-context-scope: holding\r\n{key_header}Connection: close\r\n\r\n{body}",
+    const BODY: &str = r#"{"payGroupId":"group-1","currency":"THB","monthlyAmount":5000000,"expectedVersion":1}"#;
+    const PATH: &str = "/api/v1/holdings/acme/people/organization/positions/pos-1/default-pay";
+    const FULL: &str = "people.manage,people.compensation.read";
+
+    fn raw_request(
+        host: &str,
+        path: &str,
+        permissions: Option<&str>,
+        keys: &[&str],
+        body: &str,
+    ) -> String {
+        let mut raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nx-erpx-context-company: acme-co\r\nx-erpx-context-user: user-1\r\nx-erpx-context-assignment: assignment-1\r\n",
             body.len()
-        )
+        );
+        if let Some(permissions) = permissions {
+            raw.push_str(&format!("x-erpx-context-permissions: {permissions}\r\n"));
+        }
+        for key in keys {
+            raw.push_str(&format!("idempotency-key: {key}\r\n"));
+        }
+        raw.push_str("x-erpx-context-scope: holding\r\nConnection: close\r\n\r\n");
+        raw.push_str(body);
+        raw
+    }
+
+    fn request(host: &str, permissions: &str, key: Option<&str>) -> String {
+        let keys: Vec<&str> = key.into_iter().collect();
+        raw_request(host, PATH, Some(permissions), &keys, BODY)
+    }
+
+    async fn stop(server: tokio::task::JoinHandle<()>) {
+        server.abort();
+        let _ = server.await;
     }
 
     #[tokio::test]
     async fn exact_holding_save_succeeds_and_failures_fail_closed() {
-        let (addr, server) = spawn(router_with()).await;
-        let full = "people.manage,people.compensation.read";
-        let (status, body) = http(addr, request("acme.example.test", full, Some("command-key-1"))).await;
+        let (addr, server) = spawn(router_with(ok_outcome())).await;
+        let (status, body) = http(addr, request("acme.example.test", FULL, Some("command-key-1"))).await;
         assert_eq!(status, 200);
         assert_eq!(body["data"]["id"], "position-pay-command-key-1");
         assert_eq!(body["data"]["version"], 2);
 
-        let wrong_host = http(addr, request("other.example.test", full, Some("command-key-1"))).await;
+        let wrong_host = http(addr, request("other.example.test", FULL, Some("command-key-1"))).await;
         assert_eq!(wrong_host.0, 404);
-        let no_key = http(addr, request("acme.example.test", full, None)).await;
+        let no_key = http(addr, request("acme.example.test", FULL, None)).await;
         assert_eq!(no_key.0, 422);
+        let duplicate_key = http(
+            addr,
+            raw_request(
+                "acme.example.test",
+                PATH,
+                Some(FULL),
+                &["command-key-1", "command-key-1"],
+                BODY,
+            ),
+        )
+        .await;
+        assert_eq!(duplicate_key.0, 422);
         let no_pay = http(addr, request("acme.example.test", "people.manage", Some("command-key-1"))).await;
         assert_eq!(no_pay.0, 403);
         assert_eq!(no_pay.1["error"]["code"], "PAY_ACCESS_REQUIRED");
-        let _ = server.abort();
+        let no_manage = http(
+            addr,
+            request("acme.example.test", "people.compensation.read", Some("command-key-1")),
+        )
+        .await;
+        assert_eq!(no_manage.0, 403);
+        assert_eq!(no_manage.1["error"]["code"], "PERMISSION_REQUIRED");
+        let with_query = http(
+            addr,
+            raw_request(
+                "acme.example.test",
+                &format!("{PATH}?refresh=1"),
+                Some(FULL),
+                &["command-key-1"],
+                BODY,
+            ),
+        )
+        .await;
+        assert_eq!(with_query.0, 422);
+        let bad_json = http(
+            addr,
+            raw_request("acme.example.test", PATH, Some(FULL), &["command-key-1"], "{not-json"),
+        )
+        .await;
+        assert_eq!(bad_json.0, 422);
+        let bad_position = http(
+            addr,
+            raw_request(
+                "acme.example.test",
+                "/api/v1/holdings/acme/people/organization/positions/..%2Fbad/default-pay",
+                Some(FULL),
+                &["command-key-1"],
+                BODY,
+            ),
+        )
+        .await;
+        assert_eq!(bad_position.0, 422);
+        assert_eq!(bad_position.1["error"]["code"], "POSITION_PAY_DEFAULT_INVALID");
+        stop(server).await;
+
+        for (outcome, status, code) in [
+            (
+                SaveOutcome { authority: false, ..ok_outcome() },
+                403,
+                "PERMISSION_REQUIRED",
+            ),
+            (
+                SaveOutcome { facts_ok: false, ..ok_outcome() },
+                422,
+                "DEFAULT_PAY_INVALID",
+            ),
+            (
+                SaveOutcome { guard_ok: false, ..ok_outcome() },
+                409,
+                "DEFAULT_CHANGED",
+            ),
+        ] {
+            let (addr, server) = spawn(router_with(outcome)).await;
+            let (actual, body) = http(addr, request("acme.example.test", FULL, Some("command-key-1"))).await;
+            assert_eq!(actual, status);
+            assert_eq!(body["error"]["code"], code);
+            stop(server).await;
+        }
+    }
+
+    #[test]
+    fn target_configuration_requires_distinct_exact_holdings() {
+        let store: Arc<dyn DefaultPayStore> = Arc::new(Stub { outcome: ok_outcome() });
+        let target = LaneTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+        };
+        match router_with_stores(Vec::new()) {
+            Err(error) => assert_eq!(error.code, "ORGANIZATION_DEFAULT_PAY_CONFIG_INVALID"),
+            Ok(_) => panic!("empty targets must fail configuration"),
+        }
+        assert!(
+            router_with_stores(vec![(target.clone(), store.clone()), (target.clone(), store.clone())])
+                .is_err()
+        );
+        assert!(
+            router_with_stores(vec![(
+                LaneTarget { holding_slug: "Acme".into(), ..target.clone() },
+                store.clone(),
+            )])
+            .is_err()
+        );
+        assert!(
+            router_with_stores(vec![(LaneTarget { host: String::new(), ..target }, store)]).is_err()
+        );
     }
 }

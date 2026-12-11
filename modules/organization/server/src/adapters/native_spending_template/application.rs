@@ -160,6 +160,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn store_failure_propagates() {
+        let error = BusinessError::new(
+            FailureKind::Unavailable,
+            "SPENDING_TEMPLATE_DOWN",
+            "The native spending-template save is unavailable.",
+        );
+        assert_eq!(
+            handle(&Stub { outcome: Err(error.clone()) }, &query(), &input(), "command-key-1").await,
+            Err(error)
+        );
+    }
+
+    #[tokio::test]
+    async fn unnamed_supervisor_and_overlong_key_fail_before_store() {
+        let mut bad = input();
+        bad.exceptions[0].action = "named_supervisor".into();
+        assert_eq!(
+            handle(&Stub { outcome: Ok(ok()) }, &query(), &bad, "command-key-1").await.unwrap_err().code,
+            "SUPERVISOR_REQUIRED"
+        );
+        let long_key = "k".repeat(181);
+        assert_eq!(
+            handle(&Stub { outcome: Ok(ok()) }, &query(), &input(), &long_key).await,
+            Err(invalid())
+        );
+    }
+
+    #[tokio::test]
     async fn malformed_key_and_narrow_scope_fail_before_store() {
         assert_eq!(handle(&Stub { outcome: Ok(ok()) }, &query(), &input(), "short").await, Err(invalid()));
         let mut scoped = query();

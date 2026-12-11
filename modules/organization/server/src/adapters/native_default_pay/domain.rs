@@ -106,6 +106,7 @@ impl DefaultPayInput {
             || self.currency.len() != 3
             || !(0..=MAX_SAFE).contains(&self.monthly_amount)
             || self.expected_version < 0
+            || self.expected_version > MAX_SAFE
         {
             return Err(invalid());
         }
@@ -187,6 +188,34 @@ mod tests {
     }
 
     #[test]
+    fn scope_mismatches_and_bad_permissions_fail() {
+        let mut branch_without_node = query();
+        branch_without_node.scope = "branch".into();
+        assert_eq!(branch_without_node.validate(), Err(invalid()));
+        let mut department_without_node = query();
+        department_without_node.scope = "department".into();
+        department_without_node.branch = Some("branch-1".into());
+        assert_eq!(department_without_node.validate(), Err(invalid()));
+        let mut holding_with_department = query();
+        holding_with_department.department = Some("dept-1".into());
+        assert_eq!(holding_with_department.validate(), Err(invalid()));
+        let mut branch_with_department = query();
+        branch_with_department.scope = "branch".into();
+        branch_with_department.branch = Some("branch-1".into());
+        branch_with_department.department = Some("dept-1".into());
+        assert_eq!(branch_with_department.validate(), Err(invalid()));
+        let mut unknown_scope = query();
+        unknown_scope.scope = "company".into();
+        assert_eq!(unknown_scope.validate(), Err(invalid()));
+        let mut bad_permission = query();
+        bad_permission.permissions = vec!["../bad".into()];
+        assert_eq!(bad_permission.validate(), Err(invalid()));
+        let mut too_many = query();
+        too_many.permissions = vec!["people.manage".into(); MAX_CONTEXT_VALUES + 1];
+        assert_eq!(too_many.validate(), Err(invalid()));
+    }
+
+    #[test]
     fn malformed_ids_and_amounts_fail() {
         let mut query = query();
         query.company = "../bad".into();
@@ -197,10 +226,16 @@ mod tests {
             |input: &mut DefaultPayInput| input.monthly_amount = -1,
             |input: &mut DefaultPayInput| input.monthly_amount = MAX_SAFE + 1,
             |input: &mut DefaultPayInput| input.expected_version = -1,
+            |input: &mut DefaultPayInput| input.expected_version = MAX_SAFE + 1,
+            |input: &mut DefaultPayInput| input.currency = "THBB".into(),
         ] {
             let mut bad = input();
             mutate(&mut bad);
             assert_eq!(bad.validate(), Err(invalid()));
         }
+        let mut boundary = input();
+        boundary.monthly_amount = MAX_SAFE;
+        boundary.expected_version = MAX_SAFE;
+        assert!(boundary.validate().is_ok());
     }
 }

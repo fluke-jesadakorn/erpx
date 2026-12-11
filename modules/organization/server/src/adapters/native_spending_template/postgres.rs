@@ -153,5 +153,15 @@ mod tests {
         assert!(ACTIVE_POSITION_SQL.to_ascii_uppercase().starts_with("SELECT 1 FROM ORGANIZATION_POSITIONS"));
         assert!(PUBLISH_SQL.to_ascii_uppercase().starts_with("INSERT INTO SPENDING_APPROVAL_TEMPLATES"));
         assert!(GUARD_SQL.contains("COALESCE"));
+        assert!(AUTHORITY_SQL.contains("scope_kind='holding'"));
+        assert!(AUTHORITY_SQL.contains("iam_role_allows(role,company_id,$3)"));
+    }
+
+    #[test]
+    fn stated_placeholder_counts_match_the_bind_order() {
+        assert_eq!(ACTIVE_POSITION_SQL.matches('$').count(), 2);
+        assert_eq!(GUARD_SQL.matches('$').count(), 2);
+        assert_eq!(PUBLISH_SQL.matches('$').count(), 6);
+        assert_eq!(AUTHORITY_SQL.matches('$').count(), 5);
     }
 }

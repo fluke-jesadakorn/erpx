@@ -7,6 +7,9 @@ use std::collections::BTreeSet;
 pub const MAX_ID: usize = 200;
 pub const MAX_EXCEPTIONS: usize = 100;
 pub const MAX_REASON: usize = 1000;
+/// Parity bound with the retained writer's `Number.MAX_SAFE_INTEGER` money
+/// and version arithmetic: `expected_version + 1` must never overflow.
+pub const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Debug)]
 pub struct SpendingQuery {
@@ -89,7 +92,11 @@ impl SpendingInput {
     /// Parity with `spendingTemplateSchema` plus the application selector and
     /// supervisor rules.
     pub fn validate(&self) -> Result<(), BusinessError> {
-        if self.expected_version < 1 || !bounded_text(&self.reason, 3) || self.exceptions.len() > MAX_EXCEPTIONS {
+        if self.expected_version < 1
+            || self.expected_version > MAX_SAFE
+            || !bounded_text(&self.reason, 3)
+            || self.exceptions.len() > MAX_EXCEPTIONS
+        {
             return Err(invalid());
         }
         let mut seen: BTreeSet<(Option<String>, Option<String>)> = BTreeSet::new();
@@ -147,6 +154,18 @@ pub struct SpendingEnvelope {
 mod tests {
     use super::*;
 
+    fn query() -> SpendingQuery {
+        SpendingQuery {
+            company: "acme-co".into(),
+            user: "user-1".into(),
+            assignment: "assignment-1".into(),
+            permissions: vec!["organization.manage".into()],
+            scope: "holding".into(),
+            branch: None,
+            department: None,
+        }
+    }
+
     fn input() -> SpendingInput {
         SpendingInput {
             expected_version: 1,
@@ -181,5 +200,62 @@ mod tests {
         let mut bad = input();
         bad.exceptions[0].supervisor_user_id = None;
         assert_eq!(bad.validate().unwrap_err().code, "SUPERVISOR_REQUIRED");
+    }
+
+    #[test]
+    fn version_reason_and_exception_bounds_fail() {
+        for mutate in [
+            |value: &mut SpendingInput| value.expected_version = 0,
+            |value: &mut SpendingInput| value.expected_version = MAX_SAFE + 1,
+            |value: &mut SpendingInput| value.reason = "no".into(),
+            |value: &mut SpendingInput| value.reason = "x".repeat(MAX_REASON + 1),
+            |value: &mut SpendingInput| {
+                value.exceptions = (0..=MAX_EXCEPTIONS)
+                    .map(|index| SpendingException {
+                        position_id: Some(format!("pos-{index}")),
+                        request_kind: None,
+                        action: "skip_supervisor".into(),
+                        supervisor_user_id: None,
+                        reason: "No supervisor needed".into(),
+                    })
+                    .collect();
+            },
+            |value: &mut SpendingInput| value.exceptions[0].request_kind = Some("refund".into()),
+            |value: &mut SpendingInput| value.exceptions[0].action = "approve".into(),
+            |value: &mut SpendingInput| value.exceptions[0].position_id = Some("../bad".into()),
+            |value: &mut SpendingInput| value.exceptions[0].supervisor_user_id = Some("../bad".into()),
+            |value: &mut SpendingInput| value.exceptions[0].reason = "no".into(),
+        ] {
+            let mut bad = input();
+            mutate(&mut bad);
+            assert_eq!(bad.validate(), Err(invalid()));
+        }
+        let mut boundary = input();
+        boundary.expected_version = MAX_SAFE;
+        assert!(boundary.validate().is_ok());
+    }
+
+    #[test]
+    fn holding_fence_and_manage_permission_are_required() {
+        assert!(query().validate().is_ok());
+        let mut bad_company = query();
+        bad_company.company = "../bad".into();
+        assert_eq!(bad_company.validate(), Err(invalid()));
+        let mut too_many = query();
+        too_many.permissions = vec!["organization.manage".into(); 129];
+        assert_eq!(too_many.validate(), Err(invalid()));
+        let mut bad_permission = query();
+        bad_permission.permissions = vec!["../bad".into()];
+        assert_eq!(bad_permission.validate(), Err(invalid()));
+        let mut branch_scoped = query();
+        branch_scoped.scope = "branch".into();
+        branch_scoped.branch = Some("branch-1".into());
+        assert_eq!(branch_scoped.validate(), Err(forbidden()));
+        let mut holding_with_branch = query();
+        holding_with_branch.branch = Some("branch-1".into());
+        assert_eq!(holding_with_branch.validate(), Err(forbidden()));
+        let mut no_permission = query();
+        no_permission.permissions = Vec::new();
+        assert_eq!(no_permission.validate(), Err(forbidden()));
     }
 }
