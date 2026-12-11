@@ -376,6 +376,7 @@ impl<'c> PgPositionMoves<'c> {
             })
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn save_receipt(
         &mut self,
         actor: &OrganizationCommandActor,
