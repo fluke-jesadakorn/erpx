@@ -10920,8 +10920,24 @@ async fn assemble_checked(
                 .enumerate()
                 .map(|(i, h)| (h.registration.holding_id.clone(), pools[i + 1].clone()))
                 .collect::<Vec<_>>();
+            struct LegalByteStore(Arc<dyn erpx_files_server::public::canonical_original::OriginalByteStore>);
+            impl erpx_legal_server::public::native_r3_legal_portal::PortalByteStore for LegalByteStore {
+                fn read_verified<'a>(&'a self, key:&'a str, size:usize, checksum:&'a str, limit:usize) -> erpx_legal_server::public::native_r3_legal_portal::PortalFuture<'a, Vec<u8>> {
+                    Box::pin(async move { self.0.read_verified(key, size, checksum, limit).await })
+                }
+            }
+            let mut legal_byte_entries: Vec<(String, erpx_platform_runtime_server::public::postgres::DatabasePool, Arc<dyn erpx_legal_server::public::native_r3_legal_portal::PortalByteStore>)> = Vec::new();
+            for (i, holding) in config.holdings.iter().enumerate() {
+                #[cfg(feature = "files-scan-worker")]
+                let local = project_files_stores.get(&holding.registration.holding_id).cloned();
+                #[cfg(not(feature = "files-scan-worker"))]
+                let local = None;
+                if let Some(store) = crate::files_object_store::HoldingOriginalStore::from_runtime(&holding.registration.holding_id, &attachment_storage_environment, local, config.profile != Profile::Test).ok().flatten() {
+                    legal_byte_entries.push((holding.registration.holding_id.as_str().to_owned(), pools[i + 1].clone(), Arc::new(LegalByteStore(store))));
+                }
+            }
             router = router.merge(
-                erpx_legal_server::public::native_r3_legal_portal::router_with_detail(
+                erpx_legal_server::public::native_r3_legal_portal::router_with_actions(
                     legal_portal_targets,
                     predicate,
                     Arc::new(crate::legal_portal_authority::LegalPortalAuthority::new(
@@ -10953,15 +10969,61 @@ async fn assemble_checked(
                     ),
                     Arc::new(
                         erpx_legal_server::public::native_r3_legal_portal::PgPortalDetailAudit::for_holdings(
-                            portal_pools,
+                            portal_pools.clone(),
                             clock.clone(),
                             Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers),
                         )
                         .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
                     ),
+                    erpx_legal_server::public::native_r3_legal_portal::PortalActionPorts {
+                        download_source: Some(Arc::new(
+                            erpx_legal_server::public::native_r3_legal_portal::PgPortalDownloadSource::for_holdings(portal_pools.clone())
+                                .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                        )),
+                        file_bytes: if legal_byte_entries.is_empty() { None } else {
+                            Some(Arc::new(
+                                erpx_legal_server::public::native_r3_legal_portal::PgPortalFileBytes::for_holdings(legal_byte_entries, clock.clone(), Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers))
+                                    .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                            ) as Arc<dyn erpx_legal_server::public::native_r3_legal_portal::PortalFileBytes>)
+                        },
+                        download_audit: Some(Arc::new(
+                            erpx_legal_server::public::native_r3_legal_portal::PgPortalDownloadAudit::for_holdings(portal_pools, clock.clone(), Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers))
+                                .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                        )),
+                        command_store: None,
+                        upload_stage: None,
+                        upload_store: None,
+                        upload_recovery: None,
+                        identifiers: None,
+                    },
                 )
                 .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
             );
+        }
+        #[cfg(feature = "existing-business")]
+        if !config.holdings.is_empty() {
+            let cust360_environment = erpx_files_server::public::attachment_create_set::AttachmentCreateSetEnvironment {
+                v2_enabled: erpx_files_server::public::attachment_features::attachments_v2_enabled(),
+                v2_read_only: erpx_files_server::public::attachment_features::attachments_v2_read_only(),
+                uploads_frozen: erpx_files_server::public::attachment_features::attachment_uploads_frozen(),
+            };
+            let mut cust360_targets = Vec::new();
+            for (i, holding) in config.holdings.iter().enumerate() {
+                let Some(root) = messaging_files_roots.get(&holding.registration.holding_id) else { continue; };
+                let commands = crate::cust360_bind::portal_commands(pools[i + 1].raw().clone(), root, holding.registration.holding_id.as_str(), cust360_environment)
+                    .map_err(|_| "PRIVATE_API_CUST360_CONFIGURATION_INVALID")?;
+                let repository = Arc::new(erpx_customer_360_server::public::customer_portal_attachments_http::PgPortalAttachmentRepository::new(pools[i + 1].raw().clone()));
+                let files = Arc::new(erpx_customer_360_server::public::customer_portal_attachments_http::ObjectReaderPortalAttachmentFiles::new(crate::cust360_bind::LocalPortalObjectReader::new(root.clone())));
+                cust360_targets.push(erpx_customer_360_server::public::customer_portal_attachments_http::CustomerPortalAttachmentsTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: Arc::new(erpx_customer_360_server::public::customer_portal_attachments_http::PgCustomerPortalAttachmentsBackend::new_with_header_session(repository, files).with_commands(Arc::new(commands))),
+                });
+            }
+            if !cust360_targets.is_empty() {
+                router = router.merge(erpx_customer_360_server::public::customer_portal_attachments_http::customer_portal_attachments_http_router(cust360_targets).map_err(|_| "PRIVATE_API_CUST360_CONFIGURATION_INVALID")?);
+            }
         }
         #[cfg(feature = "existing-business")]
         if !config.holdings.is_empty() {

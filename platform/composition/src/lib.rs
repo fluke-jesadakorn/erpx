@@ -278,6 +278,8 @@ pub mod records_wave2;
 #[cfg(feature = "existing-business")]
 pub mod rfq_bind;
 #[cfg(feature = "existing-business")]
+pub mod cust360_bind;
+#[cfg(feature = "existing-business")]
 mod procurement_rfq_access;
 #[cfg(feature = "existing-business")]
 mod procurement_rfq_approval;
