@@ -14779,13 +14779,6 @@
       "sha256": "0f98e0c0a38925f0d74e11a83915a124f26778993d49186422f2d423806fdd88"
     },
     {
-      "from": "src/server/modules/organization/application/position-moves.ts",
-      "to": "packages/server-organization/src/application/position-moves.ts",
-      "package": "@erpx/server-organization",
-      "key": "application/position-moves",
-      "sha256": "74a880c261dee6ec32d4d48d114e461f1acf13bb930afc296764d8fa2de8d507"
-    },
-    {
       "from": "src/server/modules/organization/application/department-decisions.ts",
       "to": "packages/server-organization/src/application/department-decisions.ts",
       "package": "@erpx/server-organization",
@@ -14882,13 +14875,6 @@
       "package": "@erpx/server-organization",
       "key": "domain/organization",
       "sha256": "f8c510b7173144ad492b1237b0fc13143adea6606754dd92f0b788a5402621f5"
-    },
-    {
-      "from": "src/server/modules/organization/domain/position-moves.ts",
-      "to": "packages/server-organization/src/domain/position-moves.ts",
-      "package": "@erpx/server-organization",
-      "key": "domain/position-moves",
-      "sha256": "de0057688d4a709513370df7c09df4fad9121dcd9bff13ec71225d6d34835de3"
     },
     {
       "from": "src/server/modules/organization/domain/department-decisions.ts",

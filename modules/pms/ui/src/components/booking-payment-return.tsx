@@ -5,10 +5,10 @@ import {holdingFetch} from '@erpx/platform-contracts/holding-fetch';
 import {useEffect,useState} from "react";
 import {FrontLocalizedTree} from "@erpx/platform-front/components/front-language";
 import {ActionAnchor,InlineNotice} from "@erpx/platform-ui/components/foundation";
-import type {bookingPaymentStatus} from "@erpx/pms-server/public/pms-booking";
+import type {BookingPaymentPresentationStatus} from "@erpx/pms-server/adapters/presentation-context-queries";
 import styles from "@erpx/pms-ui/components/booking.module.css";
 
-type PaymentStatus=Awaited<ReturnType<typeof bookingPaymentStatus>>;
+type PaymentStatus=BookingPaymentPresentationStatus;
 export type BookingPaymentReturnStatus=Pick<PaymentStatus,"number"|"state"|"paymentState"|"checkoutUrl"|"managementToken"|"refundState">;
 
 /** The original signed payment return retains history independently of public
