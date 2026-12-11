@@ -9,6 +9,9 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
+use erpx_files_server::public::attachment_features::{
+    ATTACHMENT_RESERVATION_MS, attachment_uploads_frozen, attachments_v2_read_only,
+};
 use erpx_files_server::public::canonical_original::ORIGINAL_LIMIT;
 use erpx_identity_access_server::public::private_session_preferences::{
     SessionPreferenceActor, assert_session_preference_authority,
@@ -19,18 +22,23 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
+use sha2::{Digest, Sha256};
+
 use super::application::{
     PortalActor, PortalByteStore, PortalCommandInput, PortalCommandStore, PortalDetailAudit,
     PortalDetailSource, PortalDownloadAudit, PortalDownloadDeniedFacts, PortalDownloadSource,
     PortalFileBytes, PortalFileBytesWire, PortalFileReadFacts, PortalFuture, PortalIdentifiers,
     PortalPreferences, PortalReceipt, PortalRecoveryReceipt, PortalRecoveryStageFacts,
-    PortalSaveInput, PortalSnapshotInput, PortalSnapshotSource, PortalSource, PortalUploadInput,
-    PortalUploadRecoverySource, PortalUploadStore, PortalViewFacts, normalize_billing,
+    PortalSaveInput, PortalSnapshotInput, PortalSnapshotSource, PortalSource, PortalStageByteStore,
+    PortalStageInput, PortalStagePutOutcome, PortalUploadInput, PortalUploadRecoverySource,
+    PortalUploadStage, PortalUploadStore, PortalViewFacts, StagedPortalAttachment,
+    normalize_billing,
 };
 use super::domain::{
     PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalEnforcementMode, PortalPurchaseWire,
     PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire, PortalShareWire,
     PortalSnapshotDetailWire, PortalSnapshotUnitWire, QuickAccessPreferenceWire, valid_predicate,
+    valid_upload_media,
 };
 
 pub const SHARES_SQL: &str = concat!(
@@ -1764,6 +1772,566 @@ impl PortalCommandStore for PgPortalCommandStore {
     }
 }
 
+/// The Files-owned staged-source read (`RD_FILES_LEGAL_PORTAL_STAGED`),
+/// byte-for-byte the retired statement. Binds are the retired order:
+/// item, actor, object key, name, upload, link, set, command, share,
+/// source, company.
+pub const STAGED_SOURCE_SQL: &str = "SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes,s.expected_target_version,\n CASE WHEN s.state='draft' AND l.state='draft' AND i.status='ready' AND a.source_state='available' AND a.revoked_at IS NULL THEN 1 ELSE 0 END recovery_draft,\n jsonb_build_object('source',to_jsonb(a),'upload',to_jsonb(i),'link',to_jsonb(l),'set',to_jsonb(s))::text image,\n CASE WHEN a.owner_type='legal_item' AND a.owner_id=$1 AND a.purpose='legal_portal_submission' AND a.created_by=$2 AND a.object_key=$3 AND a.original_name=$4\n  AND i.id=$5 AND i.company_id=a.company_id AND i.owner_type=a.owner_type AND i.owner_id=a.owner_id AND i.purpose=a.purpose\n  AND i.created_by=a.created_by AND i.owner_version=s.expected_target_version AND i.final_key=a.object_key AND i.original_name=a.original_name\n  AND i.attachment_set_id=s.id AND i.attachment_link_id=l.id\n  AND l.id=$6 AND l.created_by=a.created_by AND l.attachment_id=a.id\n  AND s.id=$7 AND s.company_id=a.company_id AND s.target_type=a.owner_type AND s.target_id=a.owner_id\n  AND s.component_kind='action' AND s.component_ref=$8 AND s.purpose_key=a.purpose AND s.created_by=a.created_by\n  AND s.audience_json::jsonb->>'portalShareId'=$9 THEN 1 ELSE 0 END scope_matches\n FROM attachments a LEFT JOIN upload_intents i ON i.id=a.upload_id\n LEFT JOIN attachment_links l ON l.id=i.attachment_link_id LEFT JOIN attachment_sets s ON s.id=l.set_id\n WHERE a.id=$10 AND a.company_id=$11";
+/// The Files used-storage read (`RD_FILES_USED_STORAGE`).
+pub const STAGED_USED_STORAGE_SQL: &str = "SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE company_id=$1 AND state IN ('reserved','stored')";
+/// The Files pending-storage read (`RD_FILES_PENDING_STORAGE`).
+pub const STAGED_PENDING_STORAGE_SQL: &str = "SELECT COALESCE(sum(declared_bytes),0) FROM upload_intents WHERE company_id=$1 AND status='pending' AND expires_at>$2";
+/// The company storage allowance (`manage_rd_beta_policy_point_storage`).
+pub const STORAGE_ALLOWANCE_SQL: &str = "SELECT storage_bytes FROM beta_policy WHERE company_id=$1";
+/// The `legal_draft_set` staging write.
+pub const STAGE_DRAFT_SET_SQL: &str = "INSERT INTO attachment_sets(id,company_id,branch_id,department_id,target_type,target_id,component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,audience_json,retention_policy_key,required_count,max_files,state,created_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'draft',$17,$18,$19)";
+/// The `legal_draft_link` staging write.
+pub const STAGE_DRAFT_LINK_SQL: &str = "INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at) VALUES($1,$2,'draft',$3,$4,$5)";
+/// The `legal_uploaded_intent` staging write.
+pub const STAGE_UPLOADED_INTENT_SQL: &str = "INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,actual_bytes,checksum_sha256,staging_key,final_key,status,created_by,expires_at,created_at,updated_at,owner_version,attachment_set_id,attachment_link_id,company_id,detected_media_type,quarantine_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'uploaded',$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)";
+/// The `legal_quarantined_source` staging write.
+pub const STAGE_QUARANTINED_SOURCE_SQL: &str = "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,source_state) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,$9,$10,$11,$12,$13,$14,'quarantined')";
+/// The `legal_link_upload` staging write.
+pub const STAGE_LINK_UPLOAD_SQL: &str =
+    "UPDATE attachment_links SET upload_intent_id=$1,attachment_id=$2 WHERE id=$3";
+/// The `legal_pending_scan` staging write.
+pub const STAGE_PENDING_SCAN_SQL: &str = "INSERT INTO attachment_scan_attempts(id,attachment_id,attempt,state,created_at) VALUES($1,$2,1,'pending',$3)";
+/// The `legal_stored_original` staging write.
+pub const STAGE_STORED_ORIGINAL_SQL: &str = "INSERT INTO attachment_storage_ledger(id,company_id,attachment_id,variant,object_key,bytes,state,created_at) VALUES($1,$2,$3,'original',$4,$5,'stored',$6)";
+/// The `legal_quarantine_event` staging write.
+pub const STAGE_QUARANTINE_EVENT_SQL: &str = "INSERT INTO attachment_events(id,company_id,attachment_id,link_id,set_id,actor_id,action,details_json,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)";
+
+/// The retired `attachmentPolicy("legal_item", "legal_portal_submission",
+/// "action")` facts the draft-set write carries.
+const STAGE_POLICY_VERSION: i64 = 1;
+const STAGE_POLICY_CLASSIFICATION: &str = "restricted";
+const STAGE_RETENTION_POLICY_KEY: &str = "legal-managed";
+const STAGE_REQUIRED_COUNT: i64 = 0;
+const STAGE_MAX_FILES: i64 = 10;
+/// `Number.MAX_SAFE_INTEGER`: the unlimited allowance when no beta policy
+/// row exists, exactly like the retired quota read.
+const STAGE_MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+
+/// The eleven staged-source scope facts, in the retired bind order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct StageScopeIds {
+    item_id: String,
+    actor_id: String,
+    object_key: String,
+    name: String,
+    upload_id: String,
+    link_id: String,
+    set_id: String,
+    command_id: String,
+    share_id: String,
+    source_id: String,
+    company_id: String,
+}
+
+impl StageScopeIds {
+    /// The deterministic ids `stagePortalAttachment` derives from the
+    /// command key, and the quarantined object key built from them.
+    fn for_stage(input: &PortalStageInput<'_>) -> Self {
+        let upload_id = format!("attachment-upload-legal-portal-{}", input.key);
+        Self {
+            item_id: input.item_id.to_owned(),
+            actor_id: input.actor_id.to_owned(),
+            object_key: format!(
+                "legal/{}/{}/quarantine/{upload_id}/original",
+                input.company_id, input.item_id
+            ),
+            name: input.name.to_owned(),
+            upload_id: upload_id.clone(),
+            link_id: format!("attachment-link-legal-portal-{}", input.key),
+            set_id: format!("attachment-set-legal-portal-{}", input.key),
+            command_id: input.key.to_owned(),
+            share_id: input.share_id.to_owned(),
+            source_id: format!("attachment-{upload_id}"),
+            company_id: input.company_id.to_owned(),
+        }
+    }
+
+    fn for_recovery(facts: &PortalRecoveryStageFacts) -> Self {
+        Self {
+            item_id: facts.item_id.clone(),
+            actor_id: facts.actor_id.clone(),
+            object_key: facts.object_key.clone(),
+            name: facts.name.clone(),
+            upload_id: facts.upload_id.clone(),
+            link_id: facts.link_id.clone(),
+            set_id: facts.set_id.clone(),
+            command_id: facts.command_id.clone(),
+            share_id: facts.share_id.clone(),
+            source_id: facts.source_id.clone(),
+            company_id: facts.company_id.clone(),
+        }
+    }
+}
+
+/// Consumed columns of one `STAGED_SOURCE_SQL` row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct StagedSourceRow {
+    checksum_sha256: String,
+    media_type: String,
+    bytes: i64,
+    expected_target_version: Option<i64>,
+    recovery_draft: i64,
+    scope_matches: i64,
+    image: Option<String>,
+}
+
+fn staged_row(row: &sqlx::postgres::PgRow) -> Result<StagedSourceRow, BusinessError> {
+    Ok(StagedSourceRow {
+        checksum_sha256: row.try_get("checksum_sha256").map_err(|_| corrupt())?,
+        media_type: row.try_get("media_type").map_err(|_| corrupt())?,
+        bytes: row.try_get("bytes").map_err(|_| corrupt())?,
+        expected_target_version: row
+            .try_get("expected_target_version")
+            .map_err(|_| corrupt())?,
+        recovery_draft: i64::from(
+            row.try_get::<i32, _>("recovery_draft")
+                .map_err(|_| corrupt())?,
+        ),
+        scope_matches: i64::from(
+            row.try_get::<i32, _>("scope_matches")
+                .map_err(|_| corrupt())?,
+        ),
+        image: row.try_get("image").map_err(|_| corrupt())?,
+    })
+}
+
+async fn staged_source_on(
+    connection: &mut PgConnection,
+    scope: &StageScopeIds,
+) -> Result<Option<StagedSourceRow>, BusinessError> {
+    let row = sqlx::query(STAGED_SOURCE_SQL)
+        .bind(scope.item_id.clone())
+        .bind(scope.actor_id.clone())
+        .bind(scope.object_key.clone())
+        .bind(scope.name.clone())
+        .bind(scope.upload_id.clone())
+        .bind(scope.link_id.clone())
+        .bind(scope.set_id.clone())
+        .bind(scope.command_id.clone())
+        .bind(scope.share_id.clone())
+        .bind(scope.source_id.clone())
+        .bind(scope.company_id.clone())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    row.map(|r| staged_row(&r)).transpose()
+}
+
+/// The recovery wire for one staged row, field for field.
+fn recovery_wire(row: StagedSourceRow) -> PortalRecoveryStageWire {
+    PortalRecoveryStageWire {
+        scope_matches: row.scope_matches,
+        recovery_draft: row.recovery_draft,
+        checksum_sha256: row.checksum_sha256,
+        media_type: row.media_type,
+        bytes: row.bytes,
+        expected_target_version: row.expected_target_version,
+        image: row.image,
+    }
+}
+
+fn stage_read_only() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ATTACHMENTS_READ_ONLY",
+        "Attachment intake is disabled during rollback. Existing clean bound evidence remains readable.",
+    )
+}
+
+fn stage_upload_frozen() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ATTACHMENT_UPLOAD_FREEZE",
+        "File intake is briefly paused for storage reconciliation.",
+    )
+}
+
+fn stage_idempotency_conflict() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "IDEMPOTENCY_CONFLICT",
+        "This upload key was already used for another file.",
+    )
+}
+
+fn stage_version_conflict() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "LEGAL_VERSION_CONFLICT",
+        "The legal record changed after this upload was staged. Upload it again with a new key.",
+    )
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// The retired `stagedVersion` gate: the existing staged draft must be the
+/// exact scoped draft for these bytes at a safe-integer captured version,
+/// and that version must still be the item version the caller staged
+/// against. Returns the captured expected target version.
+fn staged_expected_version(
+    row: &StagedSourceRow,
+    checksum: &str,
+    media_type: &str,
+    byte_len: usize,
+    item_version: i64,
+) -> Result<i64, BusinessError> {
+    let expected = row.expected_target_version;
+    if row.checksum_sha256 != checksum
+        || row.media_type != media_type
+        || row.bytes != byte_len as i64
+        || row.scope_matches != 1
+        || expected.is_none_or(|version| {
+            !(-STAGE_MAX_SAFE_INTEGER..=STAGE_MAX_SAFE_INTEGER).contains(&version)
+        })
+    {
+        return Err(stage_idempotency_conflict());
+    }
+    let expected = expected.expect("safe-integer gate above");
+    if expected != item_version {
+        return Err(stage_version_conflict());
+    }
+    Ok(expected)
+}
+
+/// The retired quota gate: `used + pending + bytes > limit` refuses, with
+/// no allowance row leaving the limit at `Number.MAX_SAFE_INTEGER`.
+fn storage_quota_refused(used: i64, pending: i64, bytes: i64, limit: Option<i64>) -> bool {
+    let limit = i128::from(limit.unwrap_or(STAGE_MAX_SAFE_INTEGER));
+    i128::from(used) + i128::from(pending) + i128::from(bytes) > limit
+}
+
+/// One exclusive quarantine put: stored and already-stored-identical both
+/// proceed; the writer's refusal (different existing bytes, or a backend
+/// failure) propagates unchanged.
+async fn put_stage_bytes(
+    store: &dyn PortalStageByteStore,
+    key: &str,
+    bytes: &[u8],
+    media_type: &str,
+    checksum: &str,
+    now: i64,
+) -> Result<(), BusinessError> {
+    match store
+        .put_once(key, bytes, media_type, checksum, now)
+        .await?
+    {
+        PortalStagePutOutcome::Stored | PortalStagePutOutcome::AlreadyStored => Ok(()),
+    }
+}
+
+/// Per-Holding Files staging owner (`stagePortalAttachment`): the intake
+/// freeze gates, the existing-draft read and storage quota, the exclusive
+/// quarantined put, then one transaction that re-reads the raced draft
+/// and writes the draft set/link, upload intent, quarantined source,
+/// link upload, pending scan, stored-original ledger and quarantine
+/// event. Dispatch is the verified Holding (`context_key`) and its
+/// composition-supplied stage byte store.
+pub struct PgPortalUploadStage {
+    pools: BTreeMap<String, DatabasePool>,
+    stores: BTreeMap<String, Arc<dyn PortalStageByteStore>>,
+    clock: Arc<dyn Clock + Send + Sync>,
+    identifiers: Arc<dyn PortalIdentifiers>,
+}
+
+impl PgPortalUploadStage {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool, Arc<dyn PortalStageByteStore>)>,
+        clock: Arc<dyn Clock + Send + Sync>,
+        identifiers: Arc<dyn PortalIdentifiers>,
+    ) -> Result<Self, BusinessError> {
+        let mut pools = BTreeMap::new();
+        let mut stores = BTreeMap::new();
+        for (holding_id, pool, store) in entries {
+            if holding_id.is_empty()
+                || pools.insert(holding_id.clone(), pool).is_some()
+                || stores.insert(holding_id, store).is_some()
+            {
+                return Err(BusinessError::invalid(
+                    "LEGAL_PORTAL_CONFIG_INVALID",
+                    "Use exact distinct per-Holding portal pools.",
+                ));
+            }
+        }
+        if pools.is_empty() {
+            return Err(BusinessError::invalid(
+                "LEGAL_PORTAL_CONFIG_INVALID",
+                "Use exact distinct per-Holding portal pools.",
+            ));
+        }
+        Ok(Self {
+            pools,
+            stores,
+            clock,
+            identifiers,
+        })
+    }
+}
+
+impl PortalUploadStage for PgPortalUploadStage {
+    fn stage<'a>(
+        &'a self,
+        input: &'a PortalStageInput<'a>,
+    ) -> PortalFuture<'a, StagedPortalAttachment> {
+        let pool = detail_pool(&self.pools, input.context_key);
+        let store = self.stores.get(input.context_key).cloned();
+        let clock = self.clock.clone();
+        let identifiers = self.identifiers.clone();
+        Box::pin(async move {
+            if attachments_v2_read_only() {
+                return Err(stage_read_only());
+            }
+            if attachment_uploads_frozen() {
+                return Err(stage_upload_frozen());
+            }
+            if !valid_upload_media(input.media_type, input.bytes) {
+                return Err(BusinessError::invalid(
+                    "LEGAL_UPLOAD_TYPE",
+                    "The file contents do not match the selected type.",
+                ));
+            }
+            let pool = pool?;
+            let store = store.ok_or_else(unavailable)?;
+            let scope = StageScopeIds::for_stage(input);
+            let checksum = sha256_hex(input.bytes);
+            let byte_len = input.bytes.len();
+            let item_version = input.item_version;
+            let media_type = input.media_type.to_owned();
+            let existing = {
+                let mut connection = pool.raw().acquire().await.map_err(|_| unavailable())?;
+                staged_source_on(&mut connection, &scope).await?
+            };
+            let expected_target_version = match &existing {
+                Some(row) => {
+                    staged_expected_version(row, &checksum, &media_type, byte_len, item_version)?
+                }
+                None => {
+                    let company_id = scope.company_id.clone();
+                    let used: i64 = sqlx::query_scalar(STAGED_USED_STORAGE_SQL)
+                        .bind(company_id.clone())
+                        .fetch_one(pool.raw())
+                        .await
+                        .map_err(|_| unavailable())?;
+                    let pending: i64 = sqlx::query_scalar(STAGED_PENDING_STORAGE_SQL)
+                        .bind(company_id.clone())
+                        .bind(clock.now().get())
+                        .fetch_one(pool.raw())
+                        .await
+                        .map_err(|_| unavailable())?;
+                    let allowance: Option<i64> = sqlx::query_scalar(STORAGE_ALLOWANCE_SQL)
+                        .bind(company_id)
+                        .fetch_optional(pool.raw())
+                        .await
+                        .map_err(|_| unavailable())?;
+                    if storage_quota_refused(used, pending, byte_len as i64, allowance) {
+                        return Err(BusinessError::invalid(
+                            "STORAGE_QUOTA",
+                            "Company file storage is full.",
+                        ));
+                    }
+                    put_stage_bytes(
+                        &*store,
+                        &scope.object_key,
+                        input.bytes,
+                        &media_type,
+                        &checksum,
+                        clock.now().get(),
+                    )
+                    .await?;
+                    let now = clock.now().get();
+                    let expires_at = now
+                        .checked_add(ATTACHMENT_RESERVATION_MS)
+                        .ok_or_else(unavailable)?;
+                    let branch_id = input.branch_id.map(ToOwned::to_owned);
+                    let department_id = input.department_id.map(ToOwned::to_owned);
+                    let tx_scope = scope.clone();
+                    let tx_checksum = checksum.clone();
+                    let tx_media_type = media_type.clone();
+                    PgUnitOfWork::new(pool)
+                        .run::<_, BusinessError, _>(
+                            TransactionOptions::default(),
+                            move |connection| {
+                                let scope = tx_scope.clone();
+                                let checksum = tx_checksum.clone();
+                                let media_type = tx_media_type.clone();
+                                let identifiers = identifiers.clone();
+                                let branch_id = branch_id.clone();
+                                let department_id = department_id.clone();
+                                Box::pin(async move {
+                                    let connection = &mut *connection;
+                                    if let Some(raced) =
+                                        staged_source_on(connection, &scope).await?
+                                    {
+                                        return staged_expected_version(
+                                            &raced,
+                                            &checksum,
+                                            &media_type,
+                                            byte_len,
+                                            item_version,
+                                        )
+                                        .map_err(PgTransactionError::Business);
+                                    }
+                                    let scan_id = format!("attachment-scan-{}", identifiers.next());
+                                    let storage_id =
+                                        format!("attachment-storage-{}", identifiers.next());
+                                    let event_id =
+                                        format!("attachment-event-{}", identifiers.next());
+                                    let audience = serde_json::json!({
+                                        "classification": STAGE_POLICY_CLASSIFICATION,
+                                        "portalShareId": scope.share_id,
+                                        "policyVersion": STAGE_POLICY_VERSION,
+                                    })
+                                    .to_string();
+                                    sqlx::query(STAGE_DRAFT_SET_SQL)
+                                        .bind(scope.set_id.clone())
+                                        .bind(scope.company_id.clone())
+                                        .bind(branch_id)
+                                        .bind(department_id)
+                                        .bind("legal_item")
+                                        .bind(scope.item_id.clone())
+                                        .bind("action")
+                                        .bind(scope.command_id.clone())
+                                        .bind("legal_portal_submission")
+                                        .bind(item_version)
+                                        .bind(STAGE_POLICY_VERSION)
+                                        .bind(STAGE_POLICY_CLASSIFICATION)
+                                        .bind(audience)
+                                        .bind(STAGE_RETENTION_POLICY_KEY)
+                                        .bind(STAGE_REQUIRED_COUNT)
+                                        .bind(STAGE_MAX_FILES)
+                                        .bind(scope.actor_id.clone())
+                                        .bind(now)
+                                        .bind(now)
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    sqlx::query(STAGE_DRAFT_LINK_SQL)
+                                        .bind(scope.link_id.clone())
+                                        .bind(scope.set_id.clone())
+                                        .bind(scope.actor_id.clone())
+                                        .bind(now)
+                                        .bind(expires_at)
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    sqlx::query(STAGE_UPLOADED_INTENT_SQL)
+                                        .bind(scope.upload_id.clone())
+                                        .bind("legal_item")
+                                        .bind(scope.item_id.clone())
+                                        .bind("legal_portal_submission")
+                                        .bind(scope.name.clone())
+                                        .bind(media_type.clone())
+                                        .bind(byte_len as i64)
+                                        .bind(byte_len as i64)
+                                        .bind(checksum.clone())
+                                        .bind(scope.object_key.clone())
+                                        .bind(scope.object_key.clone())
+                                        .bind(scope.actor_id.clone())
+                                        .bind(expires_at)
+                                        .bind(now)
+                                        .bind(now)
+                                        .bind(item_version)
+                                        .bind(scope.set_id.clone())
+                                        .bind(scope.link_id.clone())
+                                        .bind(scope.company_id.clone())
+                                        .bind(media_type.clone())
+                                        .bind(scope.object_key.clone())
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    sqlx::query(STAGE_QUARANTINED_SOURCE_SQL)
+                                        .bind(scope.source_id.clone())
+                                        .bind(scope.upload_id.clone())
+                                        .bind("legal_item")
+                                        .bind(scope.item_id.clone())
+                                        .bind("legal_portal_submission")
+                                        .bind(scope.object_key.clone())
+                                        .bind(scope.name.clone())
+                                        .bind(media_type.clone())
+                                        .bind(byte_len as i64)
+                                        .bind(checksum.clone())
+                                        .bind(scope.actor_id.clone())
+                                        .bind(now)
+                                        .bind(scope.company_id.clone())
+                                        .bind(media_type.clone())
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    sqlx::query(STAGE_LINK_UPLOAD_SQL)
+                                        .bind(scope.upload_id.clone())
+                                        .bind(scope.source_id.clone())
+                                        .bind(scope.link_id.clone())
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    sqlx::query(STAGE_PENDING_SCAN_SQL)
+                                        .bind(scan_id)
+                                        .bind(scope.source_id.clone())
+                                        .bind(now)
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    sqlx::query(STAGE_STORED_ORIGINAL_SQL)
+                                        .bind(storage_id)
+                                        .bind(scope.company_id.clone())
+                                        .bind(scope.source_id.clone())
+                                        .bind(scope.object_key.clone())
+                                        .bind(byte_len as i64)
+                                        .bind(now)
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    let details = serde_json::json!({
+                                        "checksum": checksum,
+                                        "bytes": byte_len,
+                                        "detectedMediaType": media_type,
+                                        "portalShareId": scope.share_id,
+                                    })
+                                    .to_string();
+                                    sqlx::query(STAGE_QUARANTINE_EVENT_SQL)
+                                        .bind(event_id)
+                                        .bind(scope.company_id.clone())
+                                        .bind(scope.source_id.clone())
+                                        .bind(scope.link_id.clone())
+                                        .bind(scope.set_id.clone())
+                                        .bind(scope.actor_id.clone())
+                                        .bind("file.quarantined")
+                                        .bind(details)
+                                        .bind(now)
+                                        .execute(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    Ok(item_version)
+                                })
+                            },
+                        )
+                        .await
+                        .map_err(store_business)?
+                }
+            };
+            Ok(StagedPortalAttachment {
+                set_id: scope.set_id.clone(),
+                link_id: scope.link_id.clone(),
+                source_id: scope.source_id.clone(),
+                object_key: scope.object_key.clone(),
+                checksum,
+                media_type,
+                bytes: byte_len as i64,
+                expected_target_version,
+            })
+        })
+    }
+}
+
 /// Per-Holding transactional upload binding store (see
 /// `PortalUploadStore`); staging itself stays with the Files port.
 pub struct PgPortalUploadStore {
@@ -1979,10 +2547,9 @@ impl PortalUploadStore for PgPortalUploadStore {
     }
 }
 
-/// Per-Holding recovery receipt reader over the fixed key-scoped statement.
-/// The staged-source half stays fail-closed here: `RD_FILES_LEGAL_PORTAL_STAGED`
-/// is the Files owner's read plan, so composition supplies that half through
-/// the same port instead of this crate duplicating another owner's SQL.
+/// Per-Holding recovery reader: the key-scoped receipt read over its fixed
+/// statement, and the staged-source read (`RD_FILES_LEGAL_PORTAL_STAGED`)
+/// byte-for-byte on the verified Holding's pool.
 pub struct PgPortalUploadRecoverySource {
     pools: BTreeMap<String, DatabasePool>,
 }
@@ -2023,9 +2590,16 @@ impl PortalUploadRecoverySource for PgPortalUploadRecoverySource {
 
     fn stage_source<'a>(
         &'a self,
-        _facts: &'a PortalRecoveryStageFacts,
+        facts: &'a PortalRecoveryStageFacts,
     ) -> PortalFuture<'a, Option<PortalRecoveryStageWire>> {
-        Box::pin(async move { Err(unavailable()) })
+        let pool = detail_pool(&self.pools, &facts.context_key);
+        let scope = StageScopeIds::for_recovery(facts);
+        Box::pin(async move {
+            let pool = pool?;
+            let mut connection = pool.raw().acquire().await.map_err(|_| unavailable())?;
+            let row = staged_source_on(&mut connection, &scope).await?;
+            Ok(row.map(recovery_wire))
+        })
     }
 }
 
@@ -2426,5 +3000,422 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn staged_source_statement_is_byte_for_byte_the_files_read() {
+        assert_eq!(
+            STAGED_SOURCE_SQL,
+            concat!(
+                "SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes,s.expected_target_version,\n ",
+                "CASE WHEN s.state='draft' AND l.state='draft' AND i.status='ready' AND a.source_state='available' AND a.revoked_at IS NULL THEN 1 ELSE 0 END recovery_draft,\n ",
+                "jsonb_build_object('source',to_jsonb(a),'upload',to_jsonb(i),'link',to_jsonb(l),'set',to_jsonb(s))::text image,\n ",
+                "CASE WHEN a.owner_type='legal_item' AND a.owner_id=$1 AND a.purpose='legal_portal_submission' AND a.created_by=$2 AND a.object_key=$3 AND a.original_name=$4\n",
+                "  AND i.id=$5 AND i.company_id=a.company_id AND i.owner_type=a.owner_type AND i.owner_id=a.owner_id AND i.purpose=a.purpose\n",
+                "  AND i.created_by=a.created_by AND i.owner_version=s.expected_target_version AND i.final_key=a.object_key AND i.original_name=a.original_name\n",
+                "  AND i.attachment_set_id=s.id AND i.attachment_link_id=l.id\n",
+                "  AND l.id=$6 AND l.created_by=a.created_by AND l.attachment_id=a.id\n",
+                "  AND s.id=$7 AND s.company_id=a.company_id AND s.target_type=a.owner_type AND s.target_id=a.owner_id\n",
+                "  AND s.component_kind='action' AND s.component_ref=$8 AND s.purpose_key=a.purpose AND s.created_by=a.created_by\n",
+                "  AND s.audience_json::jsonb->>'portalShareId'=$9 THEN 1 ELSE 0 END scope_matches\n",
+                " FROM attachments a LEFT JOIN upload_intents i ON i.id=a.upload_id\n",
+                " LEFT JOIN attachment_links l ON l.id=i.attachment_link_id LEFT JOIN attachment_sets s ON s.id=l.set_id\n",
+                " WHERE a.id=$10 AND a.company_id=$11"
+            )
+        );
+        assert_eq!(STAGED_SOURCE_SQL.matches('$').count(), 11);
+        assert!(
+            STAGED_SOURCE_SQL.contains("s.state='draft' AND l.state='draft' AND i.status='ready'")
+        );
+        assert!(STAGED_SOURCE_SQL.contains("s.audience_json::jsonb->>'portalShareId'=$9"));
+        assert!(STAGED_SOURCE_SQL.ends_with("WHERE a.id=$10 AND a.company_id=$11"));
+        for write in [
+            "INSERT INTO",
+            "DELETE FROM",
+            "UPDATE ",
+            "FOR UPDATE",
+            "LOCK TABLE",
+        ] {
+            assert!(!STAGED_SOURCE_SQL.contains(write), "{write}");
+        }
+    }
+
+    #[test]
+    fn stage_write_and_quota_statements_are_fixed_with_exact_binds() {
+        assert_eq!(
+            STAGED_USED_STORAGE_SQL,
+            "SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE company_id=$1 AND state IN ('reserved','stored')"
+        );
+        assert_eq!(
+            STAGED_PENDING_STORAGE_SQL,
+            "SELECT COALESCE(sum(declared_bytes),0) FROM upload_intents WHERE company_id=$1 AND status='pending' AND expires_at>$2"
+        );
+        assert_eq!(
+            STORAGE_ALLOWANCE_SQL,
+            "SELECT storage_bytes FROM beta_policy WHERE company_id=$1"
+        );
+        assert_eq!(
+            STAGE_DRAFT_LINK_SQL,
+            "INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at) VALUES($1,$2,'draft',$3,$4,$5)"
+        );
+        assert_eq!(
+            STAGE_LINK_UPLOAD_SQL,
+            "UPDATE attachment_links SET upload_intent_id=$1,attachment_id=$2 WHERE id=$3"
+        );
+        assert_eq!(
+            STAGE_PENDING_SCAN_SQL,
+            "INSERT INTO attachment_scan_attempts(id,attachment_id,attempt,state,created_at) VALUES($1,$2,1,'pending',$3)"
+        );
+        assert_eq!(
+            STAGE_STORED_ORIGINAL_SQL,
+            "INSERT INTO attachment_storage_ledger(id,company_id,attachment_id,variant,object_key,bytes,state,created_at) VALUES($1,$2,$3,'original',$4,$5,'stored',$6)"
+        );
+        assert_eq!(
+            STAGE_QUARANTINE_EVENT_SQL,
+            "INSERT INTO attachment_events(id,company_id,attachment_id,link_id,set_id,actor_id,action,details_json,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)"
+        );
+        assert!(STAGE_DRAFT_SET_SQL.starts_with("INSERT INTO attachment_sets(id,company_id,branch_id,department_id,target_type,target_id,component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,audience_json,retention_policy_key,required_count,max_files,state,"));
+        assert!(STAGE_DRAFT_SET_SQL.contains("'draft',$17,$18,$19)"));
+        assert!(
+            STAGE_UPLOADED_INTENT_SQL
+                .contains("'uploaded',$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)")
+        );
+        assert!(
+            STAGE_QUARANTINED_SOURCE_SQL.contains("1,$7,$8,$9,$10,$11,$12,$13,$14,'quarantined')")
+        );
+        for (sql, binds) in [
+            (STAGED_USED_STORAGE_SQL, 1),
+            (STAGED_PENDING_STORAGE_SQL, 2),
+            (STORAGE_ALLOWANCE_SQL, 1),
+            (STAGE_DRAFT_SET_SQL, 19),
+            (STAGE_DRAFT_LINK_SQL, 5),
+            (STAGE_UPLOADED_INTENT_SQL, 21),
+            (STAGE_QUARANTINED_SOURCE_SQL, 14),
+            (STAGE_LINK_UPLOAD_SQL, 3),
+            (STAGE_PENDING_SCAN_SQL, 3),
+            (STAGE_STORED_ORIGINAL_SQL, 6),
+            (STAGE_QUARANTINE_EVENT_SQL, 9),
+        ] {
+            assert_eq!(sql.matches('$').count(), binds, "{sql}");
+        }
+    }
+
+    fn stage_input(bytes: &[u8]) -> PortalStageInput<'_> {
+        PortalStageInput {
+            context_key: "holding-1",
+            actor_id: "user-1",
+            company_id: "company-1",
+            branch_id: Some("branch-1"),
+            department_id: None,
+            item_id: "item-1",
+            item_version: 3,
+            share_id: "share-1",
+            name: "Reply.pdf",
+            media_type: "application/pdf",
+            bytes,
+            key: "8f3b2c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b",
+        }
+    }
+
+    #[test]
+    fn stage_scope_derives_the_retired_ids_object_key_and_checksum() {
+        let input = stage_input(b"%PDF-1.7");
+        let scope = StageScopeIds::for_stage(&input);
+        let key = "8f3b2c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b";
+        assert_eq!(scope.set_id, format!("attachment-set-legal-portal-{key}"));
+        assert_eq!(scope.link_id, format!("attachment-link-legal-portal-{key}"));
+        assert_eq!(
+            scope.upload_id,
+            format!("attachment-upload-legal-portal-{key}")
+        );
+        assert_eq!(
+            scope.source_id,
+            format!("attachment-attachment-upload-legal-portal-{key}")
+        );
+        assert_eq!(
+            scope.object_key,
+            format!(
+                "legal/company-1/item-1/quarantine/attachment-upload-legal-portal-{key}/original"
+            )
+        );
+        assert_eq!(scope.command_id, key);
+        assert_eq!(scope.share_id, "share-1");
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    fn staged_test_row(checksum: &str) -> StagedSourceRow {
+        StagedSourceRow {
+            checksum_sha256: checksum.to_owned(),
+            media_type: "application/pdf".into(),
+            bytes: 8,
+            expected_target_version: Some(3),
+            recovery_draft: 1,
+            scope_matches: 1,
+            image: Some("img".into()),
+        }
+    }
+
+    #[test]
+    fn staged_version_gates_match_the_retired_stage() {
+        let checksum = sha256_hex(b"%PDF-1.7");
+        let row = staged_test_row(&checksum);
+        assert_eq!(
+            staged_expected_version(&row, &checksum, "application/pdf", 8, 3).unwrap(),
+            3
+        );
+        let conflict = |mutate: &dyn Fn(&mut StagedSourceRow)| {
+            let mut row = staged_test_row(&checksum);
+            mutate(&mut row);
+            staged_expected_version(&row, &checksum, "application/pdf", 8, 3).unwrap_err()
+        };
+        assert_eq!(
+            conflict(&|row| row.checksum_sha256 = "other".into()).code,
+            "IDEMPOTENCY_CONFLICT"
+        );
+        assert_eq!(
+            conflict(&|row| row.media_type = "image/png".into()).code,
+            "IDEMPOTENCY_CONFLICT"
+        );
+        assert_eq!(conflict(&|row| row.bytes = 9).code, "IDEMPOTENCY_CONFLICT");
+        assert_eq!(
+            conflict(&|row| row.scope_matches = 0).code,
+            "IDEMPOTENCY_CONFLICT"
+        );
+        assert_eq!(
+            conflict(&|row| row.expected_target_version = None).code,
+            "IDEMPOTENCY_CONFLICT"
+        );
+        assert_eq!(
+            conflict(&|row| row.expected_target_version = Some(STAGE_MAX_SAFE_INTEGER + 1)).code,
+            "IDEMPOTENCY_CONFLICT"
+        );
+        assert_eq!(
+            conflict(&|row| row.expected_target_version = Some(-STAGE_MAX_SAFE_INTEGER - 1)).code,
+            "IDEMPOTENCY_CONFLICT"
+        );
+        let moved = staged_expected_version(
+            &staged_test_row(&checksum),
+            &checksum,
+            "application/pdf",
+            8,
+            4,
+        )
+        .unwrap_err();
+        assert_eq!(moved.code, "LEGAL_VERSION_CONFLICT");
+        assert_eq!(moved.kind, FailureKind::Conflict);
+    }
+
+    #[test]
+    fn storage_quota_boundary_matches_the_retired_sum() {
+        assert!(!storage_quota_refused(90, 9, 1, Some(100)));
+        assert!(storage_quota_refused(90, 9, 2, Some(100)));
+        assert!(storage_quota_refused(5, 5, 5, Some(14)));
+        assert!(!storage_quota_refused(0, 0, 10, None));
+        assert!(storage_quota_refused(STAGE_MAX_SAFE_INTEGER, 1, 0, None));
+    }
+
+    #[derive(Clone, Default)]
+    struct FakeStageStore {
+        objects: Arc<std::sync::Mutex<BTreeMap<String, String>>>,
+        fail_with: Option<BusinessError>,
+    }
+
+    impl PortalStageByteStore for FakeStageStore {
+        fn put_once<'a>(
+            &'a self,
+            key: &'a str,
+            _bytes: &'a [u8],
+            _media_type: &'a str,
+            checksum: &'a str,
+            _now: i64,
+        ) -> PortalFuture<'a, PortalStagePutOutcome> {
+            if let Some(error) = &self.fail_with {
+                let error = error.clone();
+                return Box::pin(async move { Err(error) });
+            }
+            let mut objects = self.objects.lock().unwrap();
+            if let Some(existing) = objects.get(key) {
+                if existing == checksum {
+                    return Box::pin(async move { Ok(PortalStagePutOutcome::AlreadyStored) });
+                }
+                return Box::pin(async move {
+                    Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "UPLOAD_CONFLICT",
+                        "This upload key already contains different bytes.",
+                    ))
+                });
+            }
+            objects.insert(key.to_owned(), checksum.to_owned());
+            Box::pin(async move { Ok(PortalStagePutOutcome::Stored) })
+        }
+    }
+
+    #[tokio::test]
+    async fn stage_put_stores_once_then_reports_already_stored() {
+        let store = FakeStageStore::default();
+        let key = "legal/company-1/item-1/quarantine/u/original";
+        assert_eq!(
+            store
+                .put_once(key, b"%PDF-1.7", "application/pdf", "sum-1", 7)
+                .await
+                .unwrap(),
+            PortalStagePutOutcome::Stored
+        );
+        assert_eq!(
+            store
+                .put_once(key, b"%PDF-1.7", "application/pdf", "sum-1", 8)
+                .await
+                .unwrap(),
+            PortalStagePutOutcome::AlreadyStored
+        );
+        assert_eq!(
+            store
+                .put_once(key, b"%PDF-2", "application/pdf", "sum-2", 9)
+                .await
+                .unwrap_err()
+                .code,
+            "UPLOAD_CONFLICT"
+        );
+        // The Pg stage put proceeds on stored and already-stored alike.
+        let store = FakeStageStore::default();
+        put_stage_bytes(&store, key, b"%PDF-1.7", "application/pdf", "sum-1", 7)
+            .await
+            .unwrap();
+        put_stage_bytes(&store, key, b"%PDF-1.7", "application/pdf", "sum-1", 8)
+            .await
+            .unwrap();
+        let error = put_stage_bytes(&store, key, b"%PDF-2", "application/pdf", "sum-2", 9)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "UPLOAD_CONFLICT");
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn stage_put_propagates_the_writer_backend_refusal() {
+        let store = FakeStageStore {
+            fail_with: Some(unavailable()),
+            ..FakeStageStore::default()
+        };
+        let error = put_stage_bytes(&store, "k", b"%PDF-1.7", "application/pdf", "sum-1", 7)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "LEGAL_PORTAL_READ_UNAVAILABLE");
+    }
+
+    #[test]
+    fn recovery_wire_mapping_carries_the_staged_facts() {
+        let wire = recovery_wire(staged_test_row(&sha256_hex(b"%PDF-1.7")));
+        assert_eq!(
+            wire,
+            PortalRecoveryStageWire {
+                scope_matches: 1,
+                recovery_draft: 1,
+                checksum_sha256: sha256_hex(b"%PDF-1.7"),
+                media_type: "application/pdf".into(),
+                bytes: 8,
+                expected_target_version: Some(3),
+                image: Some("img".into()),
+            }
+        );
+        let key = "8f3b2c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b";
+        let facts = PortalRecoveryStageFacts {
+            context_key: "holding-1".into(),
+            source_id: format!("attachment-attachment-upload-legal-portal-{key}"),
+            company_id: "company-1".into(),
+            item_id: "item-1".into(),
+            share_id: "share-1".into(),
+            actor_id: "user-1".into(),
+            set_id: format!("attachment-set-legal-portal-{key}"),
+            link_id: format!("attachment-link-legal-portal-{key}"),
+            upload_id: format!("attachment-upload-legal-portal-{key}"),
+            command_id: key.into(),
+            object_key: format!(
+                "legal/company-1/item-1/quarantine/attachment-upload-legal-portal-{key}/original"
+            ),
+            name: "Reply.pdf".into(),
+        };
+        let recovery_scope = StageScopeIds::for_recovery(&facts);
+        let stage_scope = StageScopeIds::for_stage(&stage_input(b"%PDF-1.7"));
+        assert_eq!(recovery_scope, stage_scope);
+    }
+
+    #[test]
+    fn upload_stage_for_holdings_rejects_an_empty_dispatch_table() {
+        let result = PgPortalUploadStage::for_holdings(
+            Vec::new(),
+            Arc::new(FixedClock(7)),
+            Arc::new(FixedIdentifiers),
+        );
+        assert!(matches!(result, Err(error) if error.code == "LEGAL_PORTAL_CONFIG_INVALID"));
+    }
+
+    #[test]
+    fn stage_runs_the_retired_order_and_binds_the_staged_scope_in_order() {
+        let source = include_str!("postgres.rs");
+        let start = source
+            .find("impl PortalUploadStage for PgPortalUploadStage")
+            .expect("stage impl");
+        let end = source
+            .find("/// Per-Holding transactional upload binding store")
+            .expect("stage impl end");
+        let unit = &source[start..end];
+        let at = |needle: &str| unit.find(needle).expect(needle);
+        assert!(at("attachments_v2_read_only()") < at("attachment_uploads_frozen()"));
+        assert!(
+            at("attachment_uploads_frozen()")
+                < at("valid_upload_media(input.media_type, input.bytes)")
+        );
+        assert!(
+            at("valid_upload_media(input.media_type, input.bytes)")
+                < at("staged_source_on(&mut connection, &scope)")
+        );
+        assert!(at("staged_source_on(&mut connection, &scope)") < at("put_stage_bytes("));
+        assert!(at("put_stage_bytes(") < at("PgUnitOfWork::new(pool)"));
+        assert!(at("PgUnitOfWork::new(pool)") < at("STAGE_DRAFT_SET_SQL"));
+        assert!(at("STAGE_DRAFT_SET_SQL") < at("STAGE_DRAFT_LINK_SQL"));
+        assert!(at("STAGE_DRAFT_LINK_SQL") < at("STAGE_UPLOADED_INTENT_SQL"));
+        assert!(at("STAGE_UPLOADED_INTENT_SQL") < at("STAGE_QUARANTINED_SOURCE_SQL"));
+        assert!(at("STAGE_QUARANTINED_SOURCE_SQL") < at("STAGE_LINK_UPLOAD_SQL"));
+        assert!(at("STAGE_LINK_UPLOAD_SQL") < at("STAGE_PENDING_SCAN_SQL"));
+        assert!(at("STAGE_PENDING_SCAN_SQL") < at("STAGE_STORED_ORIGINAL_SQL"));
+        assert!(at("STAGE_STORED_ORIGINAL_SQL") < at("STAGE_QUARANTINE_EVENT_SQL"));
+        let binds_start = source
+            .find("async fn staged_source_on")
+            .expect("staged_source_on");
+        let binds_end = source
+            .find("/// The recovery wire for one staged row")
+            .expect("staged_source_on end");
+        let binds = &source[binds_start..binds_end];
+        let mut last = 0;
+        for needle in [
+            "scope.item_id",
+            "scope.actor_id",
+            "scope.object_key",
+            "scope.name",
+            "scope.upload_id",
+            "scope.link_id",
+            "scope.set_id",
+            "scope.command_id",
+            "scope.share_id",
+            "scope.source_id",
+            "scope.company_id",
+        ] {
+            let at = binds.find(needle).expect(needle);
+            assert!(at > last, "{needle}");
+            last = at;
+        }
+        let recovery_start = source
+            .find("impl PortalUploadRecoverySource for PgPortalUploadRecoverySource")
+            .expect("recovery impl");
+        let recovery_end = source.find("#[cfg(test)]").expect("recovery impl end");
+        let recovery = &source[recovery_start..recovery_end];
+        assert!(recovery.contains("staged_source_on(&mut connection, &scope)"));
+        assert!(recovery.contains("row.map(recovery_wire)"));
+        assert!(!recovery.contains("Box::pin(async move { Err(unavailable()) })"));
     }
 }

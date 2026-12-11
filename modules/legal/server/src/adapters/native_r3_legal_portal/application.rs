@@ -707,6 +707,32 @@ pub trait PortalByteStore: Send + Sync {
     ) -> PortalFuture<'a, Vec<u8>>;
 }
 
+/// Outcome of one exclusive quarantined put.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortalStagePutOutcome {
+    /// The object did not exist and was stored.
+    Stored,
+    /// The identical bytes (same checksum) were already stored.
+    AlreadyStored,
+}
+
+/// Quarantine object writer supplied by composition (the Files
+/// `onlyIf: etagDoesNotMatch: "*"` put plus its metadata head check):
+/// `put_once` stores only when the key is absent and succeeds as
+/// [`PortalStagePutOutcome::AlreadyStored`] only when the existing
+/// object's checksum equals the supplied one; any other existing bytes
+/// are an error (the retired `UPLOAD_CONFLICT`), never an overwrite.
+pub trait PortalStageByteStore: Send + Sync {
+    fn put_once<'a>(
+        &'a self,
+        key: &'a str,
+        bytes: &'a [u8],
+        media_type: &'a str,
+        checksum: &'a str,
+        now: i64,
+    ) -> PortalFuture<'a, PortalStagePutOutcome>;
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortalFileReadFacts {
     pub company_id: String,
@@ -1164,6 +1190,9 @@ pub struct StagedPortalAttachment {
 }
 
 pub struct PortalStageInput<'a> {
+    /// The verified Holding binding id: staging dispatches to that
+    /// Holding's own database and byte store, like every other portal port.
+    pub context_key: &'a str,
     pub actor_id: &'a str,
     pub company_id: &'a str,
     pub branch_id: Option<&'a str>,
@@ -1313,6 +1342,7 @@ pub async fn portal_upload<
     }
     let staged = stage
         .stage(&PortalStageInput {
+            context_key: &verified.context_key,
             actor_id: &verified.actor.user_id,
             company_id: &share.company_id,
             branch_id: share.branch_id.as_deref(),
@@ -1365,6 +1395,9 @@ pub struct PortalRecoveryReceipt {
 /// from the command key exactly like `stagePortalAttachment` derived them.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortalRecoveryStageFacts {
+    /// The verified Holding binding id: the staged-source read dispatches
+    /// to that Holding's own database, like the receipt read.
+    pub context_key: String,
     pub source_id: String,
     pub company_id: String,
     pub item_id: String,
@@ -1379,9 +1412,9 @@ pub struct PortalRecoveryStageFacts {
 }
 
 /// Read-only recovery ports (`portalUploadRecovery`): the key-scoped receipt
-/// read runs on the verified Holding's own database; the staged-source read
-/// is the Files owner's `RD_FILES_LEGAL_PORTAL_STAGED`, which composition
-/// supplies. No storage or business write is ever repeated through them.
+/// read and the staged-source read (`RD_FILES_LEGAL_PORTAL_STAGED`) both run
+/// on the verified Holding's own database. No storage or business write is
+/// ever repeated through them.
 pub trait PortalUploadRecoverySource: Send + Sync {
     fn receipt_by_key<'a>(
         &'a self,
@@ -1399,6 +1432,7 @@ fn recovery_conflict(message: &'static str) -> BusinessError {
 }
 
 fn recovery_stage_facts(
+    context_key: &str,
     actor_id: &str,
     share: &PortalShareFullWire,
     share_id: &str,
@@ -1407,6 +1441,7 @@ fn recovery_stage_facts(
 ) -> PortalRecoveryStageFacts {
     let upload_id = format!("attachment-upload-legal-portal-{key}");
     PortalRecoveryStageFacts {
+        context_key: context_key.to_owned(),
         source_id: format!("attachment-{upload_id}"),
         company_id: share.company_id.clone(),
         item_id: share.item_id.clone(),
@@ -1481,6 +1516,7 @@ async fn upload_recovery_observation<
         ));
     }
     let facts = recovery_stage_facts(
+        &verified.context_key,
         &verified.actor.user_id,
         &share,
         request.share_id,
