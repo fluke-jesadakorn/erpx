@@ -6,6 +6,7 @@ pub mod customer_directory_http;
 pub mod customer_notes;
 pub mod customer_notes_http;
 pub mod customer_portal;
+pub mod customer_portal_attachments_http;
 pub mod customer_portal_http;
 pub mod customer_portal_quick_access;
 pub mod customer_portal_quick_access_http;

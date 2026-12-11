@@ -321,3 +321,11 @@ path = "tests/iam_console.rs"
 [[test]]
 name = "iam_overview_sources"
 path = "tests/iam_overview_sources.rs"
+
+[[test]]
+name = "member_directory"
+path = "tests/member_directory.rs"
+
+[[test]]
+name = "collaboration_mention_principals"
+path = "tests/collaboration_mention_principals.rs"

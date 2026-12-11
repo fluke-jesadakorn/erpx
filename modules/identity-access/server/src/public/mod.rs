@@ -243,6 +243,8 @@ pub mod records_principal_search {
         search_principals_on,
     };
 }
+pub mod member_directory;
+pub mod collaboration_mention_principals;
 pub mod erpx_manage_authority;
 pub mod platform_assignments_active;
 pub mod portal_private_session_lease;

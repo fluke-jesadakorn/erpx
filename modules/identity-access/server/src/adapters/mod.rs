@@ -39,6 +39,8 @@ pub(crate) mod quality_scrap_approvers;
 pub(crate) mod sales_recipient;
 pub mod work_admission;
 pub(crate) mod records_principal_search;
+pub(crate) mod member_directory;
+pub(crate) mod collaboration_mention_principals;
 
 pub(crate) mod postgres_effective_authority;
 

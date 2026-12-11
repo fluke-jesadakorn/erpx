@@ -15,12 +15,12 @@ Rust composition; portal-product families are the retained Next routes under
 | `GET .../customers/{customerId}/timeline` | `GET .../customers/{customer_id}/timeline` (`customer_timeline_http_router`) | Covered |
 | `GET,POST .../customer-notes` | `GET,POST .../customer-notes` (`customer_notes_http_router`) | Covered |
 | `POST .../customer-360/read-plan` | `POST .../customer-360/read-plan` (`native_360_read_http::router_for_holdings`) | Covered |
-| `POST .../customer-360/package-obligations` | `POST .../customer-360/package-obligations` (`package_obligations_http::router_for_holdings`) | Covered |
+| `POST .../customer-360/package-obligations` | `POST .../customer-360/package-obligations` (`package_obligations_http::router_for_holdings`); the zero-consumer TS direct-facts client (`nativeC360PackageObligationsFacts`) was deleted — `package-obligations.ts` still executes the plan on its locked caller transaction until the settlement caller rewires | Covered |
 | Portal product `GET,POST /api/customer-portal/{slug}` | Next route forwards to `GET,POST .../customer-portal` (`customer_portal_http_router`: projection + acknowledgement) | Covered |
 | Portal product `GET,POST /api/customer-portal/{slug}/quick-access` | Was TS-only (`portal-quick-access-request.ts` → native session-preferences); exact path now owned by `customer_portal_quick_access_http_router` over `PortalQuickAccessAuthority` / `PortalQuickAccessSource` / `PortalQuickAccessPreferences` ports. Pins derive as `order:{binding_id}` from the verified portal items; preference SQL stays with the existing preference owner. | Closed by `portal_quick_access_http` |
-| Portal product `GET .../attachments/shared/{linkId}/content` | TS glue in this module (`shared-preview-request.ts`, `application/portal-attachments.ts`) over files-owned `RD_FILES_PORTAL_PREVIEW_ROW` reads and multi-owner source locks/audits. No Rust owner router here yet. | Blocked on files/authority ports |
-| Portal product `GET .../attachments/attachment-sets`, `attachment-links/{id}/status|content` | TS metadata/content reads delegate to files-server services. | Blocked on files ports |
-| Portal product `POST .../attachments/attachment-sets`, `.../{setId}/files`, `attachment-links/{id}/withdraw`; `PUT .../attachments/uploads/{id}/content` | TS commands delegate to files-server; the files crate already owns the native withdraw ingress (`portal_attachment_http_router`). Session/binding resolution remains composition glue. | Blocked on files/composition ports |
+| Portal product `GET .../attachments/shared/{linkId}/content` | Exact path now owned by `customer_portal_attachments_http_router` over the `CustomerPortalAttachmentsBackend` port (shared preview + sandboxed content framing). Files-owned `RD_FILES_PORTAL_PREVIEW_ROW` reads, source locks/audits and the file store stay with the files/composition backend; no files SQL is duplicated here. | Closed by `portal_attachments_http` |
+| Portal product `GET .../attachments/attachment-sets`, `attachment-links/{id}/status|content` | Same router: purpose-literal sets read, link status, and preview-only (`variant=preview`) evidence content over the backend port. | Closed by `portal_attachments_http` |
+| Portal product `POST .../attachments/attachment-sets`, `.../{setId}/files`, `attachment-links/{id}/withdraw`; `PUT .../attachments/uploads/{id}/content` | Same router: strict 32 KiB JSON bodies, command keys, optional-match origin, trimmed withdraw reason, derived `uploadUrl`, and the 10 MiB bounded upload (201/201/200/202). The files crate withdraw ingress remains the alternative native mount for composition; session/binding resolution stays composition glue behind the port. | Closed by `portal_attachments_http` |
 | Portal product `POST /api/customer-portal/enroll` | Native enrollment + account signup live in customer-authority/identity-access; this module only supplies the verified-session actor (`PortalCustomerActor`). | Owned elsewhere |
 | Portal product `GET .../tickets/{bindingId}/files/{linkId}/content` | Support-owned preview (`supportTicketPortalPreviewRequest`). | Owned elsewhere |
 
@@ -34,3 +34,12 @@ re-validation. Composition still owns session verification, the Holding
 binding resolution, the portal-item read and the preference store
 transaction. Parity is pinned by the `portal_quick_access` unit tests in
 `domain`, `application` and `adapters::portal_quick_access_http`.
+
+The attachment families are closed the same way by
+`customer_portal_attachments_http_router`: host+slug targets, retired 32 KiB-bounded strict bodies and command-key/origin guards, the
+preview-only variant, sandboxed content framing, reserve `uploadUrl`
+derivation and the bounded raw upload. Composition supplies the
+verified session, binding scope, source locks and the files-owned
+backend (including its `RD_FILES_*` SQL); this owner duplicates none of
+it. Parity is pinned by the `portal_attachments` unit tests in
+`domain::portal_attachments` and `adapters::portal_attachments_http`.
