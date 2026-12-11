@@ -22,6 +22,11 @@
 //! binding (see `PortalAttachmentAuthority`), `writer` is the Holding
 //! quarantine writer (`LocalPortalAttachmentQuarantineWriter` for a local
 //! store, or a FileStore-backed `onlyIf etagDoesNotMatch "*"` writer).
+pub use crate::adapters::portal_attachment_authority::{
+    AttachmentIntakeProbe, PgCurrentAssignmentFacts, PgPortalAttachmentAuthority,
+    PgPortalAuthority, PgPortalBindingFacts, PortalDispatcherPorts, PortalPurchaseMode,
+    UnavailableFacts, unavailable_intake_probe,
+};
 pub use crate::adapters::portal_attachment_commands::{
     LocalPortalAttachmentQuarantineWriter, PgPortalAttachmentCommands,
 };
