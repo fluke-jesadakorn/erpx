@@ -33642,7 +33642,8 @@
         "learning"
       ],
       "files": [
-        "tests/unit/files/native-attachment-cutover.test.ts"
+        "tests/unit/files/native-attachment-cutover.test.ts",
+        "tests/unit/files/attachment-sets-route-gone.test.ts"
       ],
       "fixture": "none",
       "requires": {
@@ -42728,7 +42729,8 @@
       ],
       "id": "finance.entrypoint-period-reads-native.unit",
       "files": [
-        "tests/unit/finance/entrypoint-period-reads-native.test.ts"
+        "tests/unit/finance/entrypoint-period-reads-native.test.ts",
+        "tests/unit/finance/finance-sales-route-branches.test.ts"
       ],
       "framework": "vitest"
     },
@@ -52689,7 +52691,8 @@
         "identity_access"
       ],
       "files": [
-        "tests/unit/identity_access/native-account-cutover.test.ts"
+        "tests/unit/identity_access/native-account-cutover.test.ts",
+        "tests/unit/identity_access/iam-route-branches.test.ts"
       ],
       "fixture": "none",
       "requires": {
@@ -107732,7 +107735,8 @@
       "id": "pms.native-pms-read-plan.unit",
       "files": [
         "tests/unit/pms/native-pms-read-plan.test.ts",
-        "tests/unit/pms/native-pms-dynamic-read.test.ts"
+        "tests/unit/pms/native-pms-dynamic-read.test.ts",
+        "tests/unit/pms/pms-route-branches.test.ts"
       ],
       "framework": "vitest"
     },
