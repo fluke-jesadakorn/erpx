@@ -42,7 +42,7 @@ import {talentPeoplePackageObligations,lockTalentPeoplePackageObligationSources}
 import {learningPackageObligations,lockLearningPackageObligationSources} from "@erpx/learning-server/public/package-obligations";
 import {learningPeoplePackageObligations,lockLearningPeoplePackageObligationSources} from "@erpx/people-payroll-server/public/learning-package-obligations";
 import {manufacturingPackageObligations,lockManufacturingPackageObligationSources} from "@erpx/manufacturing-server/public/package-obligations";
-import {manufacturingPlanningPackageObligations,lockManufacturingPlanningPackageObligationSources} from "@erpx/planning-server/public/package-obligations";
+import {nativePlanningPackageObligations} from "@erpx/commercial-server/adapters/native-planning-package-obligations";
 import {manufacturingQualityPackageObligations,lockManufacturingQualityPackageObligationSources} from "@erpx/quality-server/public/manufacturing-package-obligations";
 import {manufacturingInventoryPackageObligations,lockManufacturingInventoryPackageObligationSources} from "@erpx/inventory-server/public/manufacturing-package-obligations";
 import {manufacturingFinancePackageObligations,lockManufacturingFinancePackageObligationSources} from "@erpx/finance-server/public/manufacturing-package-obligations";
@@ -94,7 +94,7 @@ export function withOwnerPackageObligations<Result>(owner: PostgresDatabase,
   if(inputs.some(item=>["pos-restaurant","pos-hotel-charge","pms-minibar-linen"].includes(item.packageId)))sourceLocks.push(lock=>lockHospitalityAddonFinancePackageObligationSources(owner,lock),lock=>lockHospitalityAddonInventoryPackageObligationSources(owner,lock));
   if (inputs.some(item => ["support","support-portal"].includes(item.packageId))) sourceLocks.push(lock => lockSupportPackageObligationSources(owner, lock));
   if (inputs.some(item => item.packageId === "finance" || item.packageId === "finance-advanced")) sourceLocks.push(lock => lockFinancePackageObligationSources(owner, lock));
-  if(inputs.some(item=>item.packageId==="manufacturing"||item.packageId==="manufacturing-mrp"))sourceLocks.push(lock=>lockManufacturingPackageObligationSources(owner,lock),lock=>lockManufacturingPlanningPackageObligationSources(owner,lock),lock=>lockManufacturingQualityPackageObligationSources(owner,lock),lock=>lockManufacturingInventoryPackageObligationSources(owner,lock),lock=>lockManufacturingFinancePackageObligationSources(owner,lock));
+  if(inputs.some(item=>item.packageId==="manufacturing"||item.packageId==="manufacturing-mrp"))sourceLocks.push(lock=>lockManufacturingPackageObligationSources(owner,lock),lock=>lockManufacturingQualityPackageObligationSources(owner,lock),lock=>lockManufacturingInventoryPackageObligationSources(owner,lock),lock=>lockManufacturingFinancePackageObligationSources(owner,lock));
   if(inputs.some(item=>item.packageId==="learn"))sourceLocks.push(lock=>lockLearningPackageObligationSources(owner,lock),lock=>lockLearningPeoplePackageObligationSources(owner,lock));
   if(inputs.some(item=>item.packageId==="recruit"))sourceLocks.push(lock=>lockTalentPackageObligationSources(owner,lock),lock=>lockTalentPeoplePackageObligationSources(owner,lock));
   if(inputs.some(item=>item.packageId==="legal"))sourceLocks.push(lock=>lockLegalPackageObligationSources(owner,lock));
@@ -200,7 +200,7 @@ export function readOwnerPackageObligations(owner: PostgresDatabase, transaction
     } : {}),
     ...(["manufacturing","manufacturing-mrp"].includes(input.packageId)&&input.packageVersion===1?{
       manufacturing:(database:SqlDatabase,request:PackageObligationInput & {moduleId:string})=>manufacturingPackageObligations(owner,database,request),
-      planning:(database:SqlDatabase,request:PackageObligationInput & {moduleId:string})=>manufacturingPlanningPackageObligations(owner,database,request),
+      planning:(_database:SqlDatabase,request:PackageObligationInput & {moduleId:string})=>nativePlanningPackageObligations(request),
       quality:(database:SqlDatabase,request:PackageObligationInput & {moduleId:string})=>manufacturingQualityPackageObligations(owner,database,request),
       inventory:(database:SqlDatabase,request:PackageObligationInput & {moduleId:string})=>manufacturingInventoryPackageObligations(owner,database,request),
       finance:(database:SqlDatabase,request:PackageObligationInput & {moduleId:string})=>manufacturingFinancePackageObligations(owner,database,request),

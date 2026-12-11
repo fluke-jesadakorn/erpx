@@ -177,6 +177,15 @@ mod tests {
             project(&missing, "checkout-1").unwrap_err().code,
             "ECOMMERCE_CHECKOUT_DETAIL_RESPONSE_INVALID"
         );
+
+        // A checkout row with an empty/missing cart is refused whole,
+        // never emitted as a partial detail payload.
+        let mut empty_cart = row();
+        empty_cart["cart_id"] = json!("");
+        assert_eq!(
+            project(&empty_cart, "checkout-1").unwrap_err().code,
+            "ECOMMERCE_CHECKOUT_DETAIL_RESPONSE_INVALID"
+        );
     }
 
     #[test]

@@ -867,6 +867,151 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct FailBackend {
+        calls: std::sync::Mutex<Vec<String>>,
+        empty_media: bool,
+    }
+
+    impl FailBackend {
+        fn record(&self, call: String) {
+            self.calls.lock().unwrap().push(call);
+        }
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl CustomerPortalAttachmentsBackend for FailBackend {
+        fn shared_preview<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            link_id: &'a str,
+        ) -> CustomerPortalAttachmentsFuture<'a, PortalAttachmentContent> {
+            Box::pin(async move {
+                self.record(format!("shared:{link_id}"));
+                if self.empty_media {
+                    return Ok(PortalAttachmentContent {
+                        bytes: b"preview-bytes".to_vec(),
+                        media_type: String::new(),
+                    });
+                }
+                Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "CUSTOMER_SHARED_FILE_NOT_FOUND",
+                    "Shared file not found.",
+                ))
+            })
+        }
+        fn evidence_content<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            link_id: &'a str,
+        ) -> CustomerPortalAttachmentsFuture<'a, PortalAttachmentContent> {
+            Box::pin(async move {
+                self.record(format!("evidence:{link_id}"));
+                Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "FILE_UNAVAILABLE",
+                    "The shared preview is temporarily unavailable.",
+                ))
+            })
+        }
+        fn sets_metadata<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            target_id: &'a str,
+            _: Option<i64>,
+        ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record(format!("sets:{target_id}"));
+                Ok(serde_json::json!({"sets": []}))
+            })
+        }
+        fn link_status<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            link_id: &'a str,
+        ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record(format!("status:{link_id}"));
+                Ok(serde_json::json!({"state": "ready"}))
+            })
+        }
+        fn create_set<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: &'a PortalCreateSetBody,
+            _: &'a str,
+        ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record("create".into());
+                Ok(serde_json::json!({"setId": "set-1"}))
+            })
+        }
+        fn reserve_file<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: &'a str,
+            _: &'a PortalReserveFileBody,
+            _: &'a str,
+        ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record("reserve".into());
+                Ok(serde_json::json!({"uploadIntentId": "up-1"}))
+            })
+        }
+        fn withdraw<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record("withdraw".into());
+                Ok(serde_json::json!({"withdrawn": true}))
+            })
+        }
+        fn upload<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: &'a str,
+            _: Option<&'a str>,
+            _: &'a [u8],
+        ) -> CustomerPortalAttachmentsFuture<'a, serde_json::Value> {
+            Box::pin(async move {
+                self.record("upload".into());
+                Ok(serde_json::json!({"accepted": true}))
+            })
+        }
+    }
+
+    fn fail_target(backend: Arc<FailBackend>) -> CustomerPortalAttachmentsTarget {
+        CustomerPortalAttachmentsTarget {
+            host: HOST.into(),
+            holding_slug: SLUG.into(),
+            origin: ORIGIN.into(),
+            backend,
+        }
+    }
+
     fn target(backend: Arc<Backend>) -> CustomerPortalAttachmentsTarget {
         CustomerPortalAttachmentsTarget {
             host: HOST.into(),
@@ -1123,6 +1268,123 @@ mod tests {
                 "withdraw:link-1:duplicate upload:cmd-0003".to_owned(),
                 "upload:up-1:text/plain:data".to_owned(),
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn list_and_download_error_paths_fail_closed() {
+        let backend = Arc::new(FailBackend::default());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let addr = listener.local_addr().expect("addr");
+        let router = customer_portal_attachments_http_router(vec![fail_target(backend.clone())])
+            .expect("router");
+        let _server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        let base = format!("/api/customer-portal/{SLUG}/attachments");
+
+        let shared_missing = raw(
+            addr,
+            request("GET", &format!("{base}/shared/link-1/content"), "", ""),
+        )
+        .await;
+        assert!(
+            shared_missing.starts_with("HTTP/1.1 404"),
+            "{shared_missing}"
+        );
+        assert!(
+            shared_missing.contains("CUSTOMER_SHARED_FILE_NOT_FOUND"),
+            "{shared_missing}"
+        );
+
+        let evidence_down = raw(
+            addr,
+            request(
+                "GET",
+                &format!("{base}/attachment-links/link-1/content"),
+                "",
+                "",
+            ),
+        )
+        .await;
+        assert!(evidence_down.starts_with("HTTP/1.1 503"), "{evidence_down}");
+        assert!(
+            evidence_down.contains("FILE_UNAVAILABLE"),
+            "{evidence_down}"
+        );
+
+        let calls_before = backend.calls().len();
+        let bad_version = raw(
+            addr,
+            request(
+                "GET",
+                &format!("{base}/attachment-sets?targetType=customer_access_binding&targetId=b-1&purposeKey=customer_support_evidence&componentKind=action&expectedTargetVersion=0"),
+                "",
+                "",
+            ),
+        )
+        .await;
+        assert!(bad_version.starts_with("HTTP/1.1 422"), "{bad_version}");
+        assert!(bad_version.contains("VALIDATION_FAILED"), "{bad_version}");
+        assert_eq!(backend.calls().len(), calls_before);
+
+        let overlong_link = "x".repeat(181);
+        let overlong = raw(
+            addr,
+            request(
+                "GET",
+                &format!("{base}/attachment-links/{overlong_link}/status"),
+                "",
+                "",
+            ),
+        )
+        .await;
+        assert!(overlong.starts_with("HTTP/1.1 404"), "{overlong}");
+        assert!(overlong.contains("NOT_FOUND"), "{overlong}");
+        assert_eq!(backend.calls().len(), calls_before);
+
+        let oversized = raw(
+            addr,
+            request(
+                "POST",
+                &format!("{base}/attachment-sets"),
+                "Idempotency-Key: cmd-0001\r\n",
+                &"x".repeat(33 * 1024),
+            ),
+        )
+        .await;
+        assert!(oversized.starts_with("HTTP/1.1 413"), "{oversized}");
+        assert!(oversized.contains("BODY_TOO_LARGE"), "{oversized}");
+        assert_eq!(backend.calls().len(), calls_before);
+
+        assert_eq!(backend.calls(), vec!["shared:link-1", "evidence:link-1"]);
+
+        let empty_backend = Arc::new(FailBackend {
+            empty_media: true,
+            ..Default::default()
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let addr = listener.local_addr().expect("addr");
+        let router = customer_portal_attachments_http_router(vec![fail_target(empty_backend)])
+            .expect("router");
+        let _server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        let empty_media = raw(
+            addr,
+            request("GET", &format!("{base}/shared/link-1/content"), "", ""),
+        )
+        .await;
+        assert!(empty_media.starts_with("HTTP/1.1 503"), "{empty_media}");
+        assert!(
+            empty_media.contains("PORTAL_RESERVATION_RESULT_REQUIRED"),
+            "{empty_media}"
         );
     }
 }

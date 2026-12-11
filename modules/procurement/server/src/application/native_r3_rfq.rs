@@ -1371,7 +1371,7 @@ mod tests {
         let error = rfq_create(&purchase_actor(), &mut repo, &mut stage, &create_input(), "key-1", NOW)
             .await
             .unwrap_err();
-        assert_eq!(error.code, "COMMAND_IDEMPOTENCY_CONFLICT");
+        assert_eq!(error.code, "IDEMPOTENCY_CONFLICT");
         assert_eq!(error.kind, FailureKind::Conflict);
     }
 

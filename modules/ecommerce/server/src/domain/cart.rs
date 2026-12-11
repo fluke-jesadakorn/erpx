@@ -337,6 +337,22 @@ pub fn checkout_create_values(
     ]
 }
 
+/// Retained TS `checkoutCart` empty-lines failure (422 `EMPTY_CART`).
+/// Checked after the open-cart/version CAS and before any sales order or
+/// checkout row is created, mirroring `application/commerce.ts`.
+pub fn empty_cart() -> BusinessError {
+    BusinessError::invalid("EMPTY_CART", "Add at least one listing.")
+}
+
+/// Refuse checkout creation for a cart with no lines.
+pub fn require_non_empty_cart(line_count: usize) -> Result<(), BusinessError> {
+    if line_count == 0 {
+        Err(empty_cart())
+    } else {
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ValidatedCheckoutAction {
     ApproveOrder {
@@ -492,6 +508,7 @@ pub fn max_return_lines() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_shared_server::public::FailureKind;
 
     fn key() -> CommandKey {
         CommandKey::new("ecommerce-command-0001").unwrap()
@@ -605,6 +622,17 @@ mod tests {
             vec![json!(11), json!("cart-1"), json!(2)]
         );
         assert_eq!(kind_arities(), (11, 10, 2, 10, 4, 6, 10));
+    }
+
+    #[test]
+    fn empty_cart_guard_keeps_the_retained_ts_failure() {
+        let error = require_non_empty_cart(0).unwrap_err();
+        assert_eq!(error.code, "EMPTY_CART");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.message, "Add at least one listing.");
+        assert_eq!(empty_cart().code, "EMPTY_CART");
+        assert!(require_non_empty_cart(1).is_ok());
+        assert!(require_non_empty_cart(200).is_ok());
     }
 
     fn kind_arities() -> (usize, usize, usize, usize, usize, usize, usize) {

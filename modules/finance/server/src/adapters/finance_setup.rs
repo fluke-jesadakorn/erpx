@@ -1047,3 +1047,90 @@ async fn replay<T: serde::de::DeserializeOwned>(
         .map(Some)
         .ok_or_else(unavailable)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_date_pins_leap_years_and_shape() {
+        for valid in ["2024-02-29", "2000-02-29", "2026-01-31", "2026-04-30"] {
+            assert!(valid_date(valid), "{valid}");
+        }
+        for invalid in [
+            "2023-02-29",
+            "1900-02-29",
+            "2026-04-31",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "2026-1-01",
+            "2026/01/01",
+            "",
+            "20260101",
+        ] {
+            assert!(!valid_date(invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn valid_category_and_control_pin_the_closed_sets() {
+        for category in [
+            "asset",
+            "liability",
+            "equity",
+            "revenue",
+            "expense",
+            "other_income",
+            "other_expense",
+        ] {
+            assert!(valid_category(category), "{category}");
+        }
+        for category in ["Asset", "", "income", "other"] {
+            assert!(!valid_category(category), "{category}");
+        }
+        for control in ["none", "receivable", "payable", "bank"] {
+            assert!(valid_control(control), "{control}");
+        }
+        for control in ["None", "", "cash"] {
+            assert!(!valid_control(control), "{control}");
+        }
+    }
+
+    #[test]
+    fn create_account_input_defaults_and_rejects_unknown_fields() {
+        let input: CreateAccountInput = serde_json::from_str(
+            r#"{"chartId":"chart-1","code":"1000","name":"Cash","category":"asset"}"#,
+        )
+        .unwrap();
+        assert!(!input.is_control);
+        assert_eq!(input.control_kind, "none");
+        assert_eq!(input.parent_id, None);
+        assert_eq!(input.currency, None);
+        for raw in [
+            r#"{"chartId":"chart-1","code":"1000","name":"Cash","category":"asset","bogus":1}"#,
+            r#"{"code":"1000","name":"Cash","category":"asset"}"#,
+            r#"{"chartId":"chart-1","code":"1000","name":"Cash","category":"asset","isControl":"yes"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<CreateAccountInput>(raw).is_err(),
+                "{raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn create_chart_input_rejects_unknown_fields() {
+        let input: CreateChartInput = serde_json::from_str(
+            r#"{"name":"Main","baseCurrency":"THB","accountingBasis":"IFRS"}"#,
+        )
+        .unwrap();
+        assert_eq!(input.base_currency, "THB");
+        assert!(
+            serde_json::from_str::<CreateChartInput>(
+                r#"{"name":"Main","baseCurrency":"THB","accountingBasis":"IFRS","bogus":1}"#
+            )
+            .is_err()
+        );
+    }
+}

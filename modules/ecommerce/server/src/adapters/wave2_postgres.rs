@@ -8,6 +8,7 @@
 use crate::application::wave2::{
     LedgerEntry, MoneySnapshotWriter, OwnerWriteFuture, OwnerWriteRepository, StoredReceipt,
 };
+use crate::domain::cart::empty_cart;
 use crate::domain::wave2::{OwnerWrite, unavailable};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -356,6 +357,18 @@ impl<'c> PgOwnerWrite<'c> {
                         "Cart changed or was checked out.",
                     )
                     .into());
+                }
+                // Retained TS order: CAS first, then the empty-cart refusal,
+                // before the checkout row exists. The caller transaction
+                // rolls the cart update back with this error.
+                let has_lines: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM ecommerce_cart_lines WHERE cart_id=$1)",
+                )
+                .bind(s(v, 1)?)
+                .fetch_one(&mut *self.connection)
+                .await?;
+                if !has_lines {
+                    return Err(empty_cart().into());
                 }
                 let inserted = sqlx::query(
                     "INSERT INTO ecommerce_checkouts\

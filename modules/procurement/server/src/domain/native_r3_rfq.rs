@@ -45,9 +45,13 @@ impl RfqActor {
         self.user_id == user_id
     }
 
-    fn require(&self, permission: &str, message: &'static str, now: TimestampMillis) -> Result<(), BusinessError> {
+    fn require(&self, permission: &str, now: TimestampMillis) -> Result<(), BusinessError> {
         if !self.has(permission) {
-            return Err(BusinessError::new(FailureKind::Forbidden, "PERMISSION_REQUIRED", message));
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "PERMISSION_REQUIRED",
+                "Your selected role does not grant this permission.",
+            ));
         }
         if self.expires_at <= now.get() {
             return Err(BusinessError::new(
@@ -61,25 +65,17 @@ impl RfqActor {
 
     /// Retained `commerce.read` gate for the workspace/detail reads.
     pub fn require_read(&self, now: TimestampMillis) -> Result<(), BusinessError> {
-        self.require("commerce.read", "A current commerce.read assignment is required to list quotation requests.", now)
+        self.require("commerce.read", now)
     }
 
     /// Retained `commerce.purchase` gate for RFQ commands.
     pub fn require_purchase(&self, now: TimestampMillis) -> Result<(), BusinessError> {
-        self.require(
-            "commerce.purchase",
-            "A current commerce.purchase assignment is required to change quotation requests.",
-            now,
-        )
+        self.require("commerce.purchase", now)
     }
 
     /// Retained `commerce.approve` gate for approve/return/approved-cancel.
     pub fn require_approve(&self, now: TimestampMillis) -> Result<(), BusinessError> {
-        self.require(
-            "commerce.approve",
-            "A current commerce.approve assignment is required to approve quotation requests.",
-            now,
-        )
+        self.require("commerce.approve", now)
     }
 }
 
@@ -107,8 +103,8 @@ fn conflict(code: &'static str, message: &'static str) -> BusinessError {
 
 pub fn idempotency_conflict() -> BusinessError {
     conflict(
-        "COMMAND_IDEMPOTENCY_CONFLICT",
-        "This command was already recorded with different details. Review before retrying.",
+        "IDEMPOTENCY_CONFLICT",
+        "This command key belongs to a different request.",
     )
 }
 
@@ -609,6 +605,8 @@ pub fn map_rfq_demand(
             line.request_units_per_product_unit.as_deref().unwrap_or("1"),
         )
         .map_err(|_| mapping_required())?;
+        // Retained TS compares against `item.unit || "each"`.
+        let effective_unit = if item.unit.is_empty() { "each" } else { item.unit.as_str() };
         if item.quantity.is_empty()
             || request_milli <= 0
             || product_milli <= 0
@@ -618,7 +616,7 @@ pub fn map_rfq_demand(
             || line
                 .request_unit
                 .as_deref()
-                .is_some_and(|unit| unit != item.unit)
+                .is_some_and(|unit| unit != effective_unit)
         {
             return Err(mapping_required());
         }
@@ -897,10 +895,21 @@ pub fn validate_detail(data: &Value) -> Result<(), BusinessError> {
     }
 }
 
-fn number_text(value: Option<&Value>) -> Option<String> {
+/// Retained TS `Number(...)` coercion for version comparison: JSON null is
+/// 0, numeric strings parse, and anything unparseable or missing never
+/// compares equal (the retained comparison is `Number(a) !== Number(b)`).
+fn number_value(value: Option<&Value>) -> Option<i128> {
     match value {
-        Some(Value::Number(number)) => Some(number.to_string()),
-        Some(Value::String(text)) => Some(text.clone()),
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .map(i128::from)
+            .or_else(|| number.as_f64().map(|f| f as i128)),
+        Some(Value::String(text)) => text
+            .trim()
+            .parse::<i128>()
+            .ok()
+            .or_else(|| text.trim().parse::<f64>().ok().map(|f| f as i128)),
+        Some(Value::Null) => Some(0),
         _ => None,
     }
 }
@@ -920,7 +929,11 @@ pub fn source_blocked(rfq: &Value, source: Option<&Value>) -> bool {
     if source.get("state").and_then(Value::as_str) != Some("in_progress") {
         return true;
     }
-    if number_text(source.get("evidence_version")) != number_text(rfq.get("request_evidence_version")) {
+    let same_evidence = matches!(
+        (number_value(source.get("evidence_version")), number_value(rfq.get("request_evidence_version"))),
+        (Some(left), Some(right)) if left == right
+    );
+    if !same_evidence {
         return true;
     }
     if source.get("items_json").and_then(Value::as_str) != rfq.get("request_items_json").and_then(Value::as_str) {
@@ -936,14 +949,14 @@ pub fn source_blocked(rfq: &Value, source: Option<&Value>) -> bool {
 }
 
 /// Retained `currentRfqOffers`: one offer per supplier, keeping the first after
-/// the adapter's `rfq_version DESC` ordering.
+/// the adapter's `rfq_version DESC` ordering. A missing `supplier_id` forms
+/// its own single bucket, exactly like the retained `undefined` comparison.
 pub fn current_offers(offers: &[Value]) -> Vec<Value> {
     let mut seen = std::collections::BTreeSet::new();
     offers
         .iter()
-        .filter(|offer| match offer.get("supplier_id").and_then(Value::as_str) {
-            Some(supplier) => seen.insert(supplier.to_owned()),
-            None => true,
+        .filter(|offer| {
+            seen.insert(offer.get("supplier_id").and_then(Value::as_str).map(ToOwned::to_owned))
         })
         .cloned()
         .collect()

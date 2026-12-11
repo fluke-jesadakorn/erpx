@@ -139,4 +139,29 @@ mod tests {
         let error = read_checkout_detail(&Broken, &scope()).await.unwrap_err();
         assert_eq!(error.code, "ECOMMERCE_CHECKOUT_DETAIL_UNAVAILABLE");
     }
+
+    #[tokio::test]
+    async fn downstream_payment_failure_never_emits_a_checkout() {
+        // The detail read has no payment step of its own; a failure in the
+        // downstream sales-order/payment read behind the port must surface
+        // as the named owner unavailable error, never as a checkout payload.
+        struct PaymentDown;
+        impl CheckoutDetailRead for PaymentDown {
+            fn checkout<'a>(
+                &'a self,
+                _: &'a CheckoutDetailScope,
+            ) -> CheckoutDetailFuture<'a, Option<CheckoutRow>> {
+                Box::pin(async {
+                    Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "DOWNSTREAM_PAYMENT_FAILED",
+                        "The downstream payment read failed.",
+                    ))
+                })
+            }
+        }
+        let error = read_checkout_detail(&PaymentDown, &scope()).await.unwrap_err();
+        assert_eq!(error.code, "ECOMMERCE_CHECKOUT_DETAIL_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Unavailable);
+    }
 }

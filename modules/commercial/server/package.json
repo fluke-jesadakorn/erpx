@@ -19,6 +19,7 @@
     "./adapters/provider-page-context": "./src/adapters/provider-page-context.ts",
     "./adapters/seats": "./src/adapters/seats.ts",
     "./adapters/native-owner-read": "./src/adapters/native-owner-read.ts",
+    "./adapters/native-planning-package-obligations": "./src/adapters/native-planning-package-obligations.ts",
     "./adapters/provider-commercial": "./src/adapters/provider-commercial.ts",
     "./adapters/native-company-packages": "./src/adapters/native-company-packages.ts",
     "./adapters/package-obligations": "./src/adapters/package-obligations.ts",
