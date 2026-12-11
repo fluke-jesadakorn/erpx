@@ -13,3 +13,7 @@ pub use crate::adapters::asset_accounting_http::{
     AssetAccountingFuture, AssetAccountingTarget, DisposalDecision, asset_accounting_router,
     parse_accounting_command,
 };
+pub use crate::adapters::asset_accounting_unavailable::{
+    ASSETS_ACCOUNTING_UNAVAILABLE_CODE, ASSETS_ACCOUNTING_UNAVAILABLE_MESSAGE,
+    UnavailableAssetAccountingBackend,
+};
