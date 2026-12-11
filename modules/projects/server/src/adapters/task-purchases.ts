@@ -15,7 +15,6 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 import {nativeProjectLock,nativeProjectReadFirst} from './native-projects-read';
 
 type TaskSource={id:string;company_id:string;branch_id:string|null;department_id:string|null;creator_user_id:string;assignee_user_id:string;project_id:string|null;template_id:string|null;schedule_id:string|null;state:string;version:number};
-const taskCommands=new WeakMap<SqlDatabase,{id:string;userId:string}>();
 
 async function taskSource(database:SqlDatabase,actor:StaffActor,id:string,lock=false){
  return lock
@@ -65,8 +64,7 @@ export async function withProjectTaskPurchasedCommand<Result>(owner:SqlDatabase,
    await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
   });
   const invoke=async(index:number):Promise<Result>=>index===projects.length?run(database):withProjectPurchasedCommand(database,actor,{key:command.key,operations:command.operations,projectId:projects[index],capability:'projects.tasks',purpose:command.purpose,existing:true,member:false},()=>invoke(index+1));
-  if(projects.length)taskCommands.set(database,{id:command.id,userId:actor.userId});
-  try{const result=await invoke(0);if(result&&typeof result==='object')acknowledgement=result as Record<string,unknown>;completedImage=await taskImage();return result;}finally{taskCommands.delete(database);}
+  const result=await invoke(0);if(result&&typeof result==='object')acknowledgement=result as Record<string,unknown>;completedImage=await taskImage();return result;
  });
 }
 

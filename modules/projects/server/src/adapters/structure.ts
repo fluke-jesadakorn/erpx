@@ -10,7 +10,6 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { createProjectStructureApplication, type ProjectStructureRepository } from '@erpx/projects-server/application/structure';
 import { projectStructureSources as owner0 } from '@erpx/identity-access-server/public/project-structure-sources';
-import { projectStructureSources as owner1 } from '@erpx/operations-server/public/project-structure-sources';
 import { projectStructureSources as owner2 } from '@erpx/projects-server/public/project-structure-sources';
 import {projectPurchaseControls,requireProjectPurchasedRead} from '@erpx/projects-server/adapters/purchases';
 import type { ProjectActualsActor } from './native-lane-27/client';
@@ -31,7 +30,7 @@ catch (error) {
     throw error;
 } }
 const caller = (actor: unknown) => actor as ProjectActualsActor;
-function application(db: SqlDatabase, owner: ProjectActualsActor, purchasedCostHistory = true) { const repository: ProjectStructureRepository = { ...owner0(db), ...owner1(db), ...owner2(db, owner) }; return createProjectStructureApplication({ purchasedCostHistory, repository, clock: { now: () => Date.now() }, requirePermission: (...args) => requirePermission(...args), activeStaff: (...args) => inward(() => activeStaff(db, ...args)), getProject: (...args) => inward(() => getProject(db, ...args)) }); }
+function application(db: SqlDatabase, owner: ProjectActualsActor) { const repository: ProjectStructureRepository = { ...owner0(db), ...owner2(db, owner) }; return createProjectStructureApplication({ repository, clock: { now: () => Date.now() }, requirePermission: (...args) => requirePermission(...args), activeStaff: (...args) => inward(() => activeStaff(db, ...args)), getProject: (...args) => inward(() => getProject(db, ...args)) }); }
 /** Native Projects graph read. The mounted owner route performs the
  * Company/membership, purchase, context and serializable-boundary checks and
  * returns the complete graph; there is no TypeScript graph query or fallback.

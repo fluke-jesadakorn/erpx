@@ -28,7 +28,6 @@ export interface ProjectStructureRepository {
     }>;
 }
 interface ProjectStructurePorts {
-    purchasedCostHistory?: boolean;
     repository: ProjectStructureRepository;
     clock: Clock;
     requirePermission(actor: WorkContext, permission: string): WorkContext;
