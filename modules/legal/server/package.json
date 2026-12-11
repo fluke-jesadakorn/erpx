@@ -6,7 +6,6 @@
   "exports": {
     "./adapters/portal-original-read": "./src/adapters/portal-original-read.ts",
     "./adapters/portal-snapshot-request": "./src/adapters/portal-snapshot-request.ts",
-    "./adapters/portal-detail-request": "./src/adapters/portal-detail-request.ts",
     "./adapters/canonical-attachment-read": "./src/adapters/canonical-attachment-read.ts",
     "./adapters/portal-upload-request": "./src/adapters/portal-upload-request.ts",
     "./adapters/portal-snapshot-read": "./src/adapters/portal-snapshot-read.ts",
@@ -67,7 +66,6 @@
     "./adapters/package-obligations": "./src/adapters/package-obligations.ts",
     "./adapters/executive-main-evidence-sources": "./src/adapters/executive-main-evidence-sources.ts",
     "./adapters/portal-download-request": "./src/adapters/portal-download-request.ts",
-    "./public/portal-detail-request": "./src/public/portal-detail-request.ts",
     "./public/canonical-attachment-read": "./src/public/canonical-attachment-read.ts",
     "./public/portal-upload-request": "./src/public/portal-upload-request.ts",
     "./public/attachment-read-parent": "./src/public/attachment-read-parent.ts",

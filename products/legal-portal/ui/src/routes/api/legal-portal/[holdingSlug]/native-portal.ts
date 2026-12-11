@@ -6,8 +6,9 @@ import {nativeRequest} from "@erpx/platform-runtime-server/public/native-http";
 // authority from legal_portal_authority). The owner executes the share SELECT
 // and the preference transaction; this bridge emits no SQL and has no
 // TypeScript fallback: missing/invalid config, an unmatched Holding, a
-// transport failure or a drifted reply all fail closed. Detail, download,
-// upload and command consumers remain TypeScript-retained in the route.
+// transport failure or a drifted reply all fail closed. The native detail
+// view records the portal.view audit owner-side; download, upload and
+// command consumers remain TypeScript-retained in the route.
 type Holding={origin:string;holdingSlug:string;holdingId:string};
 type Settings={privateBaseUrl:string;timeoutMs:number;holdings:Holding[]};
 type Change={pinnedIds:string[]|null;expectedVersion:number;requestKey:string};
@@ -78,6 +79,21 @@ export async function nativeLegalPortalList(request:Request,holdingSlug:string){
  const data=await call(request,holdingSlug,'','GET');
  if(!shares(data))throw invalidReply();
  return data;
+}
+const DETAIL_KEYS=['billing','comments','doc','envelopes','kind','shareId'];
+function detail(value:unknown,shareId:string):value is Record<string,unknown>{
+ const row=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v);
+ const rows=(v:unknown)=>Array.isArray(v)&&v.every(row);
+ if(!row(value))return false;
+ const d=value as Record<string,unknown>;
+ return Object.keys(d).sort().join(',')===DETAIL_KEYS.join(',')&&d.shareId===shareId&&text(d.kind)&&(d.doc===null||row(d.doc))&&rows(d.comments)&&rows(d.envelopes)&&rows(d.billing);
+}
+/** Exact native share detail for the verified Holding actor. The native
+ * owner records the portal.view audit; signing stays disabled here. */
+export async function nativeLegalPortalDetail(request:Request,holdingSlug:string,shareId:string){
+ const data=await call(request,holdingSlug,`/${encodeURIComponent(shareId)}`,'GET');
+ if(!detail(data,shareId))throw invalidReply();
+ return {...data,signingEnabled:false as const};
 }
 /** Native Legal portal quick-access read (no change) or write (change). */
 export async function nativeLegalPortalQuickAccess(request:Request,holdingSlug:string,change?:Change){

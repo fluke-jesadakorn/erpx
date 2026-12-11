@@ -71,6 +71,8 @@ async function share(unit:LegalPortalUnit,id: string,recovery=false) {
     fail("Document retention is in progress.", "LEGAL_RETENTION_FROZEN", 409);
   return s;
 }
+/** Retained only for the adapter portalSnapshot selected detail (page
+ * consumer); the API detail route is native and audits owner-side. */
 async function portalDetail(
   id: string,
 ) {
