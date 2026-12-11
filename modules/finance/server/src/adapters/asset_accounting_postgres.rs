@@ -28,7 +28,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool, Row, pool::PoolConnection};
+use sqlx::{Connection, PgConnection, PgPool, Row, pool::PoolConnection};
 
 use super::asset_accounting_backend::unavailable;
 use super::finance_owner_write_postgres::PgFinanceOwnerWriteRepository;
@@ -39,7 +39,7 @@ use crate::application::assets_accounting::{
     CommitPrepareDisposal, DepreciationHistoryRow, DisposalAction, JournalPreparationInput,
     MoneySnapshotInput, PolicyDisposalStatus, PreparedJournal,
 };
-use crate::application::finance_owner_write::execute_command;
+use crate::application::finance_owner_write::{OwnerWriteRepository, execute_command};
 use crate::domain::assets_accounting::{
     Asset, AssetAccount, AssetDisposalInput, AssetPolicyDisposal, AssetPolicyDisposalInput,
     Disposal, DisposalAccount, changed,
@@ -472,6 +472,7 @@ pub struct PgAssetAccountingPorts {
 }
 
 impl PgAssetAccountingPorts {
+    #[allow(dead_code)] // composition entry point, wired by the lead
     pub fn new(pool: PgPool, options: PgAssetAccountingPortsOptions) -> Self {
         Self {
             pool: Some(pool),
@@ -641,7 +642,7 @@ impl AssetAccountingPorts for PgAssetAccountingPorts {
         work: AssetWork<'a>,
     ) -> AssetPortFuture<'a, Value> {
         Box::pin(async move {
-            if INSIDE_ASSET_UNIT.try_with(|| ()).is_ok() {
+            if INSIDE_ASSET_UNIT.try_with(|_| ()).is_ok() {
                 return work().await;
             }
             let Some(pool) = &self.pool else {
@@ -1278,5 +1279,367 @@ impl AssetAccountingPorts for PgAssetAccountingPorts {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::assets_accounting::{
+        AssetActivationInput, AssetDepreciationInput, AssetDecisionInput, AssetDisposalInput,
+        AssetEditInput, AssetInput,
+    };
+    use erpx_platform_runtime_server::public::http_support::HeaderMap;
+    use std::collections::BTreeMap;
+
+    fn actor() -> AssetAccountingActor {
+        AssetAccountingActor::new("user-1", "company-1")
+    }
+
+    fn asset_input() -> AssetInput {
+        AssetInput {
+            asset_number: "A-1".to_owned(),
+            name: "Press".to_owned(),
+            account_id: "acc-cost".to_owned(),
+            depreciation_account_id: Some("acc-dep".to_owned()),
+            depreciation_expense_account_id: Some("acc-exp".to_owned()),
+            currency: "THB".to_owned(),
+            cost: "1000.00".to_owned(),
+            residual: "0".to_owned(),
+            useful_life_months: 12,
+            in_service_date: "2026-01-01".to_owned(),
+        }
+    }
+
+    fn asset() -> Asset {
+        Asset {
+            id: "asset-1".to_owned(),
+            company_id: "company-1".to_owned(),
+            asset_number: "A-1".to_owned(),
+            name: "Press".to_owned(),
+            account_id: "acc-cost".to_owned(),
+            depreciation_account_id: Some("acc-dep".to_owned()),
+            depreciation_expense_account_id: Some("acc-exp".to_owned()),
+            currency: "THB".to_owned(),
+            cost_minor: 100000,
+            residual_minor: 0,
+            useful_life_months: 12,
+            in_service_date: "2026-01-01".to_owned(),
+            accumulated_depreciation_minor: 0,
+            activation_journal_id: None,
+            status: "draft".to_owned(),
+            created_by: "user-1".to_owned(),
+            version: 1,
+        }
+    }
+
+    #[test]
+    fn create_plan_matches_collab_asset_create_layout() {
+        let facts = CommitCreate {
+            actor: actor(),
+            input: asset_input(),
+            key: "k1".to_owned(),
+            id: "asset-k1".to_owned(),
+            cost_minor: 100000,
+            residual_minor: 0,
+            now: 42,
+            result: json!({"id": "asset-k1"}),
+        };
+        let plan = create_plan(&facts);
+        assert_eq!(plan.len(), 24);
+        assert_eq!(plan[0], json!("asset-k1"));
+        assert_eq!(plan[8], json!(100000));
+        assert_eq!(plan[12], json!("user-1"));
+        assert_eq!(plan[15], json!("asset-event-k1"));
+        assert_eq!(plan[18], json!("created"));
+        assert_eq!(plan[20], json!("k1"));
+    }
+
+    #[test]
+    fn edit_cancel_activate_plans_match_layouts() {
+        let edit = CommitEdit {
+            actor: actor(),
+            input: AssetEditInput {
+                asset_number: "A-2".to_owned(),
+                name: "Press".to_owned(),
+                account_id: "acc-cost".to_owned(),
+                depreciation_account_id: None,
+                depreciation_expense_account_id: None,
+                currency: "THB".to_owned(),
+                cost: "2000.00".to_owned(),
+                residual: "0".to_owned(),
+                useful_life_months: 24,
+                in_service_date: "2026-02-01".to_owned(),
+                expected_version: 1,
+                reason: "fix".to_owned(),
+            },
+            key: "k2".to_owned(),
+            id: "asset-1".to_owned(),
+            asset: asset(),
+            cost_minor: 200000,
+            residual_minor: 0,
+            next: 2,
+            now: 43,
+            result: json!({"version": 2}),
+        };
+        let plan = edit_plan(&edit);
+        assert_eq!(plan.len(), 22);
+        assert_eq!(plan[0], json!("A-2"));
+        assert_eq!(plan[10], json!(2));
+        assert_eq!(plan[16], json!("edited"));
+
+        let cancel = CommitCancel {
+            actor: actor(),
+            input: AssetDecisionInput {
+                expected_version: 1,
+                reason: "no".to_owned(),
+            },
+            key: "k3".to_owned(),
+            id: "asset-1".to_owned(),
+            asset: asset(),
+            now: 44,
+            result: json!({"version": 2}),
+        };
+        let plan = cancel_plan(&cancel);
+        assert_eq!(plan.len(), 12);
+        assert_eq!(plan[0], json!(2));
+        assert_eq!(plan[6], json!("cancelled"));
+
+        let activate = CommitActivate {
+            actor: actor(),
+            input: AssetActivationInput {
+                expected_version: 1,
+                period_id: "p1".to_owned(),
+                entry_date: "2026-01-01".to_owned(),
+                offset_account_id: "acc-off".to_owned(),
+                evidence_ref: "ev".to_owned(),
+                dimensions: None,
+            },
+            key: "k4".to_owned(),
+            id: "asset-1".to_owned(),
+            asset: asset(),
+            next: 2,
+            now: 45,
+            result: json!({"version": 2}),
+            journal_id: "j1".to_owned(),
+            decision_id: "d1".to_owned(),
+            decision_hash: "h".to_owned(),
+        };
+        let plan = activate_plan(&activate);
+        assert_eq!(plan.len(), 14);
+        assert_eq!(plan[0], json!("j1"));
+        assert_eq!(plan[8], json!("activated"));
+        let payload: Value = serde_json::from_str(plan[11].as_str().unwrap()).unwrap();
+        assert_eq!(payload["journalId"], json!("j1"));
+    }
+
+    #[test]
+    fn depreciation_and_disposal_plans_match_layouts() {
+        let depreciation = CommitDepreciation {
+            actor: actor(),
+            input: AssetDepreciationInput {
+                expected_version: 2,
+                period_id: "p1".to_owned(),
+                entry_date: "2026-01-15".to_owned(),
+                dimensions: Some(BTreeMap::new()),
+            },
+            key: "k5".to_owned(),
+            id: "asset-1".to_owned(),
+            asset: asset(),
+            next: 3,
+            index: 0,
+            amount_minor: 8333,
+            target_minor: 8333,
+            now: 46,
+            result: json!({"version": 3}),
+            journal_id: "j2".to_owned(),
+        };
+        let plan = depreciation_plan(&depreciation);
+        assert_eq!(plan.len(), 25);
+        assert_eq!(plan[0], json!("asset-depreciation-k5"));
+        assert_eq!(plan[3], json!("2026-01"));
+        assert_eq!(plan[7], json!(8333));
+        assert_eq!(plan[19], json!("depreciated"));
+
+        let prepare = CommitPrepareDisposal {
+            actor: actor(),
+            input: AssetDisposalInput {
+                expected_version: 2,
+                period_id: "p1".to_owned(),
+                entry_date: "2026-03-01".to_owned(),
+                proceeds: "10.00".to_owned(),
+                proceeds_account_id: Some("acc-proc".to_owned()),
+                gain_account_id: "acc-gain".to_owned(),
+                loss_account_id: "acc-loss".to_owned(),
+                evidence_ref: "ev".to_owned(),
+            },
+            key: "k6".to_owned(),
+            id: "asset-1".to_owned(),
+            asset: asset(),
+            disposal_id: "asset-disposal-k6".to_owned(),
+            proceeds_minor: 1000,
+            now: 47,
+            result: json!({"id": "asset-disposal-k6"}),
+            policy: AssetPolicyDisposal::default(),
+        };
+        let plan = disposal_prepare_plan(&prepare);
+        assert_eq!(plan.len(), 24);
+        assert_eq!(plan[3], json!(1));
+        assert_eq!(plan[6], json!(1000));
+        assert_eq!(plan[18], json!("disposal_prepared"));
+
+        let disposal = Disposal {
+            id: "asset-disposal-k6".to_owned(),
+            asset_id: "asset-1".to_owned(),
+            company_id: "company-1".to_owned(),
+            asset_version: 1,
+            period_id: "p1".to_owned(),
+            entry_date: "2026-03-01".to_owned(),
+            proceeds_minor: 1000,
+            proceeds_account_id: Some("acc-proc".to_owned()),
+            gain_account_id: "acc-gain".to_owned(),
+            loss_account_id: "acc-loss".to_owned(),
+            status: "draft".to_owned(),
+            created_by: "user-1".to_owned(),
+            version: 1,
+        };
+        let decide = CommitDisposal {
+            actor: actor(),
+            input: AssetDecisionInput {
+                expected_version: 1,
+                reason: "ok".to_owned(),
+            },
+            key: "k7".to_owned(),
+            id: "asset-disposal-k6".to_owned(),
+            action: DisposalAction::Post,
+            operation: "finance.asset.disposal.post",
+            disposal: disposal.clone(),
+            asset: asset(),
+            journal_id: Some("j3".to_owned()),
+            secondary_journal_ids: vec!["sj1".to_owned()],
+            now: 48,
+            result: json!({"version": 2, "assetVersion": 2}),
+            decision_id: "d2".to_owned(),
+            decision_hash: "h2".to_owned(),
+        };
+        let plan = disposal_decide_plan(&decide);
+        assert_eq!(plan.len(), 17);
+        assert_eq!(plan[2], json!("posted"));
+        assert_eq!(plan[3], json!("j3"));
+        assert_eq!(plan[11], json!("disposed"));
+    }
+
+    #[test]
+    fn replay_decision_hit_miss_and_conflict() {
+        let input = json!({"a": 1});
+        let hash = preflight_hash("k", "finance.asset.create", "asset-k", &input);
+        assert_eq!(hash.len(), 64);
+        let hit = replay_decision(Some(hash.clone()), Some(json!({"id": "x"})), &hash).unwrap();
+        assert_eq!(hit, Some(json!({"id": "x"})));
+        assert_eq!(replay_decision(None, None, &hash).unwrap(), None);
+        let err = replay_decision(Some("0".repeat(64)), Some(json!({})), &hash).unwrap_err();
+        assert_eq!(err.code, "IDEMPOTENCY_CONFLICT");
+        let other = preflight_hash("k", "finance.asset.create", "asset-k", &json!({"a": 2}));
+        assert_ne!(other, hash);
+    }
+
+    struct AllowAll;
+    impl AssetAuthorizationPort for AllowAll {
+        fn require(
+            &self,
+            actor: &AssetAccountingActor,
+            _permission: AssetPermission,
+        ) -> Result<AssetAccountingActor, BusinessError> {
+            Ok(actor.clone())
+        }
+    }
+
+    #[tokio::test]
+    async fn fail_closed_without_pool_or_ports() {
+        let ports = PgAssetAccountingPorts::fail_closed();
+        let actor = actor();
+        // require: no authorization port injected.
+        assert!(ports.require(&actor, AssetPermission::Write).is_err());
+        // ready / transaction / replay / reads: no connection.
+        assert!(ports.ready(&actor).await.is_err());
+        let tx = ports
+            .transaction(
+                &actor,
+                Box::new(|| Box::pin(async move { Ok(json!({"ok": true})) })),
+            )
+            .await;
+        assert!(tx.is_err());
+        assert!(ports.replay(&actor, "k", "op", "r", &json!({})).await.is_err());
+        assert!(ports.asset(&actor, "a1").await.is_err());
+        assert!(ports.prepare_money(&actor, &money_input()).await.is_err());
+        assert!(ports
+            .prepare_journal(&actor, &journal_input(), "k")
+            .await
+            .is_err());
+        // Session authority + configuration prerequisite defaults.
+        let headers = HeaderMap::new();
+        assert!(FailClosedAssetSessionAuthority
+            .actor("company-1", &headers)
+            .await
+            .is_err());
+        assert!(FailClosedAssetConfigurationPrerequisite
+            .confirm(
+                &actor,
+                &AssetPostingSetupRequest {
+                    kind: crate::domain::assets_posting_setup::AssetPostingSetupKind::Chart,
+                    context_key: "ctx".to_owned(),
+                    input: json!({}),
+                },
+                "k",
+            )
+            .await
+            .is_err());
+        // Clock / id minting remain usable.
+        assert_eq!(ports.now(), ports.now());
+        assert_ne!(ports.new_id(), ports.new_id());
+    }
+
+    fn money_input() -> MoneySnapshotInput {
+        MoneySnapshotInput {
+            source_type: "finance_asset".to_owned(),
+            source_id: "asset-k".to_owned(),
+            amount_kind: "cost".to_owned(),
+            transaction_date: "2026-01-01".to_owned(),
+            currency: "THB".to_owned(),
+            currency_scale: 2,
+            amount_units: "100000".to_owned(),
+        }
+    }
+
+    fn journal_input() -> JournalPreparationInput {
+        JournalPreparationInput {
+            chart_id: "chart-1".to_owned(),
+            period_id: "p1".to_owned(),
+            entry_date: "2026-01-01".to_owned(),
+            currency: "THB".to_owned(),
+            memo: "m".to_owned(),
+            source_type: "asset_acquisition".to_owned(),
+            source_id: "asset-1".to_owned(),
+            is_opening: false,
+            lines: vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn require_delegates_to_injected_authorization() {
+        let ports = PgAssetAccountingPorts {
+            pool: None,
+            options: PgAssetAccountingPortsOptions {
+                authorization: Some(Arc::new(AllowAll)),
+                fixed_now: Some(7),
+                ..Default::default()
+            },
+            slot: Arc::new(tokio::sync::Mutex::new(None)),
+            gate: Arc::new(tokio::sync::Mutex::new(())),
+            id_counter: AtomicI64::new(0),
+        };
+        assert_eq!(ports.require(&actor(), AssetPermission::Write).unwrap(), actor());
+        assert_eq!(ports.now(), 7);
+    }
+}
+
 
 

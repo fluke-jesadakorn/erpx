@@ -1,6 +1,7 @@
 pub(crate) mod asset_acquisition_money;
 pub(crate) mod asset_accounting_backend;
 pub(crate) mod asset_accounting_memory;
+pub(crate) mod asset_accounting_postgres;
 pub(crate) mod asset_purchase_source;
 pub(crate) mod attachment_target_source;
 pub(crate) mod attachment_version;
