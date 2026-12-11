@@ -36,15 +36,16 @@ num-traits.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
+# The Finance asset accounting backend implements the Assets owner's
+# AssetAccountingBackend port. Assets lists Finance only as a
+# dev-dependency, so this normal edge plus that dev edge stays acyclic in
+# the library graph.
+erpx-assets-server.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
 tokio.workspace = true
 uuid.workspace = true
-# The Asset owner image oracle reads the registered native read plan instead of
-# a deleted TypeScript literal. Assets lists Finance as a dev-dependency, so this
-# back-edge stays dev-only and never enters either library graph.
-erpx-assets-server.workspace = true
 
 [[test]]
 name = "instrument_policies"

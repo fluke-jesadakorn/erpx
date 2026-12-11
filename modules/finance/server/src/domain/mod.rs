@@ -30,3 +30,5 @@ pub(crate) mod finance_setup;
 
 pub(crate) mod finance_owner_write;
 pub(crate) mod revenue;
+pub(crate) mod assets_accounting;
+pub(crate) mod assets_posting_setup;
