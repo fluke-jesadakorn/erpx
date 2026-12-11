@@ -114,6 +114,7 @@ impl<C: Clock + Send + Sync + 'static> StripeWorkAuthority for CurrentStripeAuth
             let permission = match &payload.work {
                 StripeWork::Connect { .. }
                 | StripeWork::Refresh { .. }
+                | StripeWork::BalanceSync { .. }
                 | StripeWork::Settlement { .. } => {
                     WorkPermissionRequirement::AnyOf(vec![
                         "pos.payments.configure".into(),
@@ -524,6 +525,16 @@ impl<P: StripeProviderPort + 'static, C: Clock + Send + Sync + 'static> PosStrip
                     })
                     .await?;
                 Ok(true)
+            }
+            StripeWorkOutcome::BalanceSync {
+                account_id,
+                mode,
+                pages,
+            } => {
+                let j = job.clone();
+                let now = self.clock.now().get();
+                PgUnitOfWork::new(self.pool.clone()).run::<(),BusinessError,_>(TransactionOptions::default(),move|c|{let j=j.clone();let account_id=account_id.clone();Box::pin(async move{let mut r=PgStripeWorkRepository::new(c);r.store_result(&j,"balance_sync",&j.payload.actor.company_id,&account_id,&account_id,&serde_json::json!({"accountId":account_id,"mode":mode,"pages":pages}),now).await?;r.complete(&j,now).await})}).await?;
+                Ok(false)
             }
             StripeWorkOutcome::Refund { provider_id, state } => {
                 let j = job.clone();

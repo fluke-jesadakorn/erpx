@@ -5101,6 +5101,11 @@ async fn assemble_checked(
         let mut collaboration_inbox_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut collaboration_work_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut ecommerce_checkout_targets: Vec<(
+            erpx_ecommerce_server::public::native_checkout_detail::CheckoutDetailTarget,
+            DatabasePool,
+        )> = Vec::new();
         let mut notification_statement_targets = Vec::new();
         let mut notification_statement_system_targets = Vec::new();
         let mut notification_statement_companies = Vec::new();
@@ -6438,6 +6443,13 @@ async fn assemble_checked(
                             ),
                         },
                     );
+                    ecommerce_checkout_targets.push((
+                        erpx_ecommerce_server::public::native_checkout_detail::CheckoutDetailTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                        },
+                        pools[i + 1].clone(),
+                    ));
                 }
                 #[cfg(feature = "existing-business")]
                 {
@@ -9805,6 +9817,15 @@ async fn assemble_checked(
                     collaboration_work_targets,
                 )
                 .map_err(|_| "PRIVATE_API_COLLABORATION_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !ecommerce_checkout_targets.is_empty() {
+            router = router.merge(
+                erpx_ecommerce_server::public::native_checkout_detail::router_for_holdings(
+                    ecommerce_checkout_targets,
+                )
+                .map_err(|_| "PRIVATE_API_ECOMMERCE_CHECKOUT_CONFIGURATION_INVALID")?,
             );
         }
         if !notification_statement_targets.is_empty() {

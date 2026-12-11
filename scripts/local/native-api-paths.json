@@ -49,6 +49,10 @@
     },
     {
       "method": "GET",
+      "path": "ecommerce/checkouts/{checkout_id}"
+    },
+    {
+      "method": "GET",
       "path": "pos/checkout/return"
     },
     {
