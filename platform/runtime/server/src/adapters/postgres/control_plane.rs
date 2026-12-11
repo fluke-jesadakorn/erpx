@@ -36,6 +36,17 @@ pub mod sql {
     pub const OBJECT_XACT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))";
     pub const PAIR_LOCK: &str = "SELECT pg_advisory_lock(hashtext($1),hashtext($2))";
     pub const PAIR_UNLOCK: &str = "SELECT pg_advisory_unlock(hashtext($1),hashtext($2)) released";
+    pub const HOLDING_BINDING_BY_SLUG: &str =
+        "SELECT holding_id,status FROM holding_bindings WHERE slug=$1";
+    pub const HOLDING_SLUG_EXISTS: &str = "SELECT 1 FROM holding_bindings WHERE slug=$1";
+    pub const HOLDING_SLUG_BY_ID: &str = "SELECT slug FROM holding_bindings WHERE holding_id=$1";
+    pub const HOLDING_EXISTS: &str = "SELECT 1 FROM holding_bindings WHERE holding_id=$1";
+    pub const CUSTOMER_HOLDING_EXISTS: &str =
+        "SELECT 1 FROM holding_bindings WHERE holding_id=$1 AND holding_id<>'h003'";
+    pub const JOBS_HEARTBEAT: &str =
+        "SELECT heartbeat_at,details_json FROM runtime_health WHERE service='jobs'";
+    pub const JOBS_READY_HEARTBEAT: &str =
+        "SELECT heartbeat_at FROM runtime_health WHERE service='jobs'";
 }
 
 /// Live runtime session health projected by the retained `withObjectLocks` read.

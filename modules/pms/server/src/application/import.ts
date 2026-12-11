@@ -5,7 +5,7 @@ import { record, records, type Kind, type Snapshot } from "@erpx/pms-server/doma
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
-export type PmsImportRows<Row> = {
+type PmsImportRows<Row> = {
     results: Row[];
 };
 export type Batch = {
@@ -24,7 +24,7 @@ export type Batch = {
 };
 /** The retained apply result (`application/import.ts:375`), returned by the
  * single native applied command that owns every apply write. */
-export type AppliedImportResult = {
+type AppliedImportResult = {
     id: string;
     state: "applied";
     version: number;

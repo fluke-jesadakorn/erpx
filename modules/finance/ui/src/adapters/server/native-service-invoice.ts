@@ -68,11 +68,11 @@ export function createNativeServiceInvoiceReader(raw:string,transport?:NativeFin
   if(!object(value)||Object.keys(value).join(',')!=='data'||!object(value.data)||Object.keys(value.data).sort().join(',')!=='id,runtime'||value.data.id!==input.journalId||!['rust','legacy'].includes(String(value.data.runtime)))return invalid();
   return value.data.runtime as 'rust'|'legacy';
  });
- return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string):Promise<InvoiceWorkspace|undefined>=>{
+ return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string):Promise<InvoiceWorkspace>=>{
   if(!actor.authority||!actor.iam||actor.holdingSlug!==holdingSlug)throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
   const branchSlug=actor.scope.kind==='holding'?undefined:actor.scope.branchSlug,departmentSlug=actor.scope.kind==='department'?actor.scope.departmentSlug:undefined;
   const input={holdingSlug,journalId:id,branchSlug,departmentSlug,expected:{companyId:actor.companyId,assignmentId:actor.assignmentId,revision:actor.authority.revision,assignmentVersion:actor.authority.assignmentVersion}};
-  if(await owner(incoming,input)==='legacy')return undefined;
+  if(await owner(incoming,input)==='legacy')throw new NativeFinanceReadError('NATIVE_FINANCE_UNAVAILABLE',503);
   const result=await read(incoming,input);
   const captured={userId:actor.userId,holdingId:actor.holdingId,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,branchSlug:branchSlug??null,departmentSlug:departmentSlug??null,assignmentId:actor.assignmentId,assignmentVersion:actor.authority.assignmentVersion,revision:actor.authority.revision,role:actor.role,assignmentScopeKind:actor.assignmentScope};
   if(Object.entries(captured).some(([key,value])=>result.context[key as keyof typeof result.context]!==value)||!sameSet(actor.modules,result.context.modules)||!sameSet(actor.iam.permissions,result.context.permissions))throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
@@ -80,17 +80,16 @@ export function createNativeServiceInvoiceReader(raw:string,transport?:NativeFin
  };
 }
 export const nativeServiceInvoiceWorkspace=cache(async(actor:NativeJournalPageContext,holdingSlug:string,id:string)=>{
- const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;if(raw===undefined)return undefined;
+ const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
  return createNativeServiceInvoiceReader(raw)(actor,await headers(),holdingSlug,id);
 });
 
 /** Same native source proof for the retained REST detail shape. */
-export async function nativeServiceInvoiceReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response|undefined>{
+export async function nativeServiceInvoiceReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response>{
  const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;
  try {
   if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   const data=await createNativeServiceInvoiceReader(raw)(actor,request.headers,holdingSlug,id);
-  if(!data)return undefined;
   const {invoice,allocations,lines,lineHistory,thaiDocuments}=data;
   return Response.json({data:{invoice,allocations,lines,lineHistory,thaiDocuments}},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){
@@ -101,12 +100,12 @@ export async function nativeServiceInvoiceReadback(request:Request,actor:NativeJ
 
 /** Fresh transport read after an acknowledged command. Never reuse the
  * request-scoped SSR memo containing the earlier route version. */
-export async function nativeServiceInvoiceFlowReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string,command?:{id:string;version:number}):Promise<Response|undefined>{
+export async function nativeServiceInvoiceFlowReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string,command?:{id:string;version:number}):Promise<Response>{
  try{
   const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;
   if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   const view=await createNativeServiceInvoiceReader(raw)(actor,request.headers,holdingSlug,id);
-  if(!view){if(command)throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');return undefined;}
+  if(command&&view.invoice.id!==id)throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
   if(command&&(command.id!==id||!Number.isSafeInteger(command.version)||command.version<2))throw new NativeFinanceReadError('NATIVE_FINANCE_RESPONSE_INVALID');
   return Response.json({data:view.flow,...(command?{command}:{})},{headers:{'Cache-Control':'private, no-store',...(command?{'X-ERPX-Native-Flow':'field-invoice'}:{})}});
  }catch(error){

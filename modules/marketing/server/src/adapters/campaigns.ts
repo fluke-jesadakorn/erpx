@@ -16,9 +16,8 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {marketingExpenseSources,prepareMarketingExpenseGuard} from "@erpx/finance-server/public/marketing-expenses";
 import {createMarketingCampaignApplication,type MarketingCampaignMutation} from "@erpx/marketing-server/application/campaigns";
 import {marketingCampaignCommand} from "@erpx/marketing-server/domain/campaigns";
-import {MARKETING_RD_CAMPAIGN_EXISTS,nativeMarketingPlan} from './native-marketing-read';
+import {nativeMarketingPlan} from './native-marketing-read';
 import {requireMarketingPurchasedRead,marketingFinanceHistory,withMarketingPurchasedCommand} from "@erpx/marketing-server/adapters/purchases";
-export type {MarketingCostSource} from "@erpx/marketing-server/domain/campaigns";
 function access(a:WorkContext,write=false){requirePermission(a,write?'records.write':'records.read');if(!hasModuleAccess(a.modules,'marketing'))throw new ApiError(403,'MODULE_FORBIDDEN','Marketing access required.');}
 function application(a:WorkContext,provided?:SqlDatabase){let resource:Promise<SqlDatabase>|null=provided?Promise.resolve(provided):null;const database=()=>resource??=holdingResources(a.holdingId).then(x=>x.write);return createMarketingCampaignApplication({clock:{now:()=>Date.now()},authorize:write=>access(a,write),authorizeFinance:()=>{requirePermission(a,'finance.read');},
 async campaigns(){return (await nativeMarketingStatement('marketing_campaigns_read',{actor:a}).bind(a.companyId).all<Row>()).results;},
@@ -27,7 +26,7 @@ costSources:async()=>marketingExpenseSources(await database(),a.companyId),repla
 async function commit<Result>(write:SqlDatabase,a:WorkContext,m:MarketingCampaignMutation,result:Result):Promise<Result>{
   const {input:i,key,id,operation:op,now}=m;
   if(i.action==='create'){await nativeCreateCampaign(a,i,key);return result;}
-  const exists=await nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS);
+  const exists=await nativeMarketingPlan('campaign-exists');
   return nativeMarketingCommandCommit(write,a,key,op,i,id,1,result,[
     assertion(write,key,'campaign',`EXISTS(${exists.sql})`,[i.campaignId,a.companyId]),
     prepareMarketingExpenseGuard(write,key,a.companyId,i.journalLineId),

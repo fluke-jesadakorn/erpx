@@ -1,12 +1,8 @@
 import { PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION, PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION, PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION } from './pp-read-tail-r67-native';
-import { ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
-import { ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-r49-sources';
-import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
-import { ppRd55AttachmentPresenceV2, ppRd55AttachmentPresenceV1 } from './pp-read-tail-r55-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE_LEGACY} from './native-people-payroll-read';
-import{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase}from '@erpx/people-payroll-server/adapters/expense-payment-read';
-export{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase};
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
+import{paymentDraft,paymentFromDatabase}from '@erpx/people-payroll-server/adapters/expense-payment-read';
+export{paymentDraft};
 
 import { withExpensePurchasedCommand } from "@erpx/people-payroll-server/adapters/expense-purchases";
 import { hospitalityOwnerProjectionSources as filesProjectionSources } from "@erpx/files-server/public/hospitality-owner-projection-sources";
@@ -49,7 +45,7 @@ async function preparePaymentEvidence(
   bindingType: string,
 ) {
   if (!attachmentsV2Enabled()) return null;
-  const setIds = (await nativePeoplePayrollReadAll<{ id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_SETS,[actor.companyId,id,expectedVersion],db)).results.map((row) => row.id);
+  const setIds = (await nativePeoplePayrollReadAll<{ id: string }>('people_payroll_rd_expense_payment_slip_sets',[actor.companyId,id,expectedVersion],db)).results.map((row) => row.id);
   if (!setIds.length) return null;
   return prepareAttachmentBinding(db, actor, {
     attachmentSetIds: setIds,
@@ -76,7 +72,7 @@ export async function createExpensePayment(actor: WorkContext, id: string, expec
   const { write } = await holdingResources(actor.holdingId);
   return withExpensePurchasedCommand(write, actor, {key,purpose:"settle-existing"}, tx => nativeExpensePayments(tx).createExpensePayment(actor, id, expectedVersion, key));
 }
-export function paymentGuards(
+function paymentGuards(
   db: SqlDatabase,
   actor: WorkContext,
   key: string,
@@ -123,7 +119,7 @@ function originalNativeExpensePaymentSlipRemoval(write: SqlDatabase) {
     readOnly: attachmentsV2ReadOnly,
     payment: (actor, id) => paymentFromDatabase(write, actor, id, true),
     link: (actor, id, attachmentId) => attachmentsV2Readable()
-      ? nativePeoplePayrollReadAll<{ id: string; state: string; set_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_LINK,[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
+      ? nativePeoplePayrollReadAll<{ id: string; state: string; set_id: string }>('people_payroll_rd_expense_payment_link',[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
       : Promise.resolve(null),
     async prepareRemoval(actor, key, id, attachmentId, expectedVersion, expense, canonical) {
       const now = Date.now();
@@ -166,9 +162,9 @@ function originalNativeExpensePayments(write: SqlDatabase) {
     ]);
     },
     payment: (actor, id) => paymentFromDatabase(write, actor, id, true),
-    payable: async (actor, expense) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,[expense.invoice_id,actor.companyId,expense.id],write)).results[0],
+    payable: async (actor, expense) => (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_payment_claim_invoice',[expense.invoice_id,actor.companyId,expense.id],write)).results[0],
     paymentEvidence: (actor, id, version, key) => preparePaymentEvidence(write, actor, id, version, key, "expense_payment_confirmation"),
-    async hasPaymentSlip(id) { return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(attachmentsV2Readable()?PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE:PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_SLIP_PRESENCE_LEGACY,[id],write)).results[0]); },
+    async hasPaymentSlip(id) { return Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(attachmentsV2Readable()?'people_payroll_rd_expense_payment_slip_exists_v2':'people_payroll_rd_expense_payment_slip_exists_v1',[id],write)).results[0]); },
     async prepareConfirmation(actor, key, id, input, expense, draft, invoice, capturedEvidence) {
       const evidence = capturedEvidence as Awaited<ReturnType<typeof preparePaymentEvidence>>;
       const prepared = await prepareInvoiceSettlement(write, actor, invoice, expense, { ...input, expectedVersion: Number(invoice.version), attachmentSetIds: [] }, key);
@@ -212,11 +208,11 @@ function originalNativeExpensePayments(write: SqlDatabase) {
   });
 }
 
-export function nativeExpensePaymentPreparation(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpensePaymentPreparation>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpensePaymentPreparation(transaction)(...args));}
+function nativeExpensePaymentPreparation(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpensePaymentPreparation>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpensePaymentPreparation(transaction)(...args));}
 
-export function nativeExpensePaymentSlipRemoval(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpensePaymentSlipRemoval>>)=>withExpensePurchasedCommand(database,args[0],{key:args[5],purpose:"settle-existing"},transaction=>originalNativeExpensePaymentSlipRemoval(transaction)(...args));}
+function nativeExpensePaymentSlipRemoval(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpensePaymentSlipRemoval>>)=>withExpensePurchasedCommand(database,args[0],{key:args[5],purpose:"settle-existing"},transaction=>originalNativeExpensePaymentSlipRemoval(transaction)(...args));}
 
-export function nativeExpensePayments(database:SqlDatabase){return {
+function nativeExpensePayments(database:SqlDatabase){return {
  createExpensePayment:(...args:Parameters<ReturnType<typeof originalNativeExpensePayments>["createExpensePayment"]>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpensePayments(transaction).createExpensePayment(...args)),
  confirmExpensePayment:(...args:Parameters<ReturnType<typeof originalNativeExpensePayments>["confirmExpensePayment"]>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpensePayments(transaction).confirmExpensePayment(...args))
 };}

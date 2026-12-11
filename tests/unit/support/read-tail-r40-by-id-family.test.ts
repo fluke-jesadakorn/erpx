@@ -67,10 +67,10 @@ describe('Support read-tail r40 by-id native family', () => {
     });
 
     test('both kinds have fixed arity and the exact bind order', () => {
-        expect(bridge).toContain("SUPPORT_RD_TICKET_BY_ID = 'support_rd_ticket_by_id'");
-        expect(bridge).toContain("SUPPORT_RD_INCIDENT_BY_ID = 'support_rd_incident_by_id'");
-        expect(bridge).toContain('[SUPPORT_RD_TICKET_BY_ID]: 9');
-        expect(bridge).toContain('[SUPPORT_RD_INCIDENT_BY_ID]: 10');
+        expect(bridge).not.toContain('SUPPORT_RD_TICKET_BY_ID');
+        expect(bridge).not.toContain('SUPPORT_RD_INCIDENT_BY_ID');
+        expect(bridge).toContain("'support_rd_ticket_by_id': 9");
+        expect(bridge).toContain("'support_rd_incident_by_id': 10");
         expect(bridge).toContain('export async function nativeSupportReadFirst<T>');
         expect(registry).toContain('pub const RD_TICKET_BY_ID: &str = "support_rd_ticket_by_id";');
         expect(registry).toContain('pub const RD_INCIDENT_BY_ID: &str = "support_rd_incident_by_id";');
@@ -80,8 +80,8 @@ describe('Support read-tail r40 by-id native family', () => {
         expect(registry).toContain('(RD_INCIDENT_BY_ID, SQL_INCIDENT_BY_ID, 10usize)');
         expect((goldenTicket.match(/\?/g) ?? []).length).toBe(9);
         expect((goldenIncident.match(/\?/g) ?? []).length).toBe(10);
-        expect(ticketSource).toContain('nativeSupportReadFirst<Row>(SUPPORT_RD_TICKET_BY_ID, [id, ...args(a), ...supportTicketReadPredicate(a).bindings], write)');
-        expect(incidentSource).toContain('nativeSupportReadFirst<Row>(SUPPORT_RD_INCIDENT_BY_ID, [a.userId, id, ...args(a), ...supportIncidentReadPredicate(a).bindings], write)');
+        expect(ticketSource).toContain("nativeSupportReadFirst<Row>('support_rd_ticket_by_id', [id, ...args(a), ...supportTicketReadPredicate(a).bindings], write)");
+        expect(incidentSource).toContain("nativeSupportReadFirst<Row>('support_rd_incident_by_id', [a.userId, id, ...args(a), ...supportIncidentReadPredicate(a).bindings], write)");
         expect(['ticket-1', ...args(actor), ...supportTicketReadPredicate(actor).bindings]).toEqual([
             'ticket-1', 'company', 'branch', 'branch', 'department', 'department',
             'assignment', 'user', 'support.read',
@@ -93,14 +93,14 @@ describe('Support read-tail r40 by-id native family', () => {
     });
 
     test('locks, planned guards, advisory locks and LOCK TABLE stay untouched', () => {
-        expect(ticketSource).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
-        expect(ticketSource).toContain('nativeSupportGuard(SUPPORT_GD_TICKET_VERSION_ACCESS');
+        expect(ticketSource).toContain("nativeSupportLock('support_lock_ticket_source_row'");
+        expect(ticketSource).toContain("nativeSupportGuard('support_gd_ticket_version_access'");
         expect(ticketSource).not.toContain('ticketGuardExistsSql');
         expect(ticketSource).not.toContain('ticketEligibilitySelect');
         expect(incidentSource).not.toContain('incidentEligibilitySelect');
         expect(registry).toContain('pub const GD_TICKET_VERSION_ACCESS: &str = "support_gd_ticket_version_access";');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_unit');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(registry).not.toContain('FOR SHARE');
     });
@@ -108,8 +108,8 @@ describe('Support read-tail r40 by-id native family', () => {
     test('retains the Support SQL budget and counts the remaining wire plans', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(8);
+        expect(selectCount()).toBe(4);
         expect(selectCount()).toBeLessThan(37);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
     });
 });

@@ -11,7 +11,7 @@ import { createMemberProfileViewApplication } from "@erpx/organization-server/ap
 import { nativeOrgAll } from "./native-organization-owner-write";
 import type { MemberLevelHistory, MemberProfileReference } from "@erpx/organization-server/domain/member-profile-view";
 
-export async function memberProfileLevelHistory(write: SqlDatabase, companyId: string, engagementId: string | number): Promise<MemberLevelHistory[]> {
+async function memberProfileLevelHistory(write: SqlDatabase, companyId: string, engagementId: string | number): Promise<MemberLevelHistory[]> {
   return nativeOrgAll<MemberLevelHistory>(write, companyId, 'member_profile_level_history', [engagementId]);
 }
 

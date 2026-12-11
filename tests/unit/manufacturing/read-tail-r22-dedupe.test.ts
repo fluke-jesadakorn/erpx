@@ -3,13 +3,6 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-import {
-  MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,
-  MANUFACTURING_RD_MATERIAL_RESERVATIONS,
-  MANUFACTURING_RD_ORDER_POSTINGS,
-  MANUFACTURING_RD_ORDER_OPERATIONS,
-  MANUFACTURING_RD_LOT_GENEALOGY,
-} from '../../../modules/manufacturing/server/src/adapters/native-manufacturing-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/manufacturing/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -30,7 +23,7 @@ const FAMILY: readonly {
   {
     method: 'orderSpecificationLines',
     constant: 'MANUFACTURING_RD_ORDER_SPECIFICATION_LINES',
-    kind: MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,
+    kind: 'order-specification-lines',
     oracle: 'SELECT l.*,p.tracking_mode FROM manufacturing_specification_lines l JOIN commerce_products p ON p.id=l.product_id WHERE l.specification_id=? ORDER BY l.ordinal',
     binds: '&[BindField::SpecificationId]',
     scope: '{specificationId:String(specification_id)}',
@@ -38,7 +31,7 @@ const FAMILY: readonly {
   {
     method: 'orderReservations',
     constant: 'MANUFACTURING_RD_MATERIAL_RESERVATIONS',
-    kind: MANUFACTURING_RD_MATERIAL_RESERVATIONS,
+    kind: 'material-reservations',
     oracle: 'SELECT r.*,p.name product_name,p.tracking_mode FROM manufacturing_material_reservations r JOIN commerce_products p ON p.id=r.product_id WHERE r.order_id=? ORDER BY p.name',
     binds: '&[BindField::OrderId]',
     scope: '{orderId:id}',
@@ -46,7 +39,7 @@ const FAMILY: readonly {
   {
     method: 'orderPostings',
     constant: 'MANUFACTURING_RD_ORDER_POSTINGS',
-    kind: MANUFACTURING_RD_ORDER_POSTINGS,
+    kind: 'order-postings',
     oracle: 'SELECT p.*,j.status journal_status FROM manufacturing_order_postings p JOIN finance_journals j ON j.id=p.journal_id WHERE p.order_id=? ORDER BY p.source_order_version',
     binds: '&[BindField::OrderId]',
     scope: '{orderId:id}',
@@ -54,7 +47,7 @@ const FAMILY: readonly {
   {
     method: 'orderOperations',
     constant: 'MANUFACTURING_RD_ORDER_OPERATIONS',
-    kind: MANUFACTURING_RD_ORDER_OPERATIONS,
+    kind: 'order-operations',
     oracle: 'SELECT op.*,r.name resource_name,e.labor_minutes,e.machine_minutes,e.evidence,e.created_at completed_at FROM manufacturing_specification_operations op JOIN production_resources r ON r.id=op.resource_id LEFT JOIN manufacturing_operation_events e ON e.operation_id=op.id AND e.order_id=? WHERE op.specification_id=? ORDER BY op.ordinal',
     binds: '&[BindField::OrderId, BindField::SpecificationId]',
     scope: '{orderId:id,specificationId:String(specification_id)}',
@@ -62,7 +55,7 @@ const FAMILY: readonly {
   {
     method: 'lotGenealogy',
     constant: 'MANUFACTURING_RD_LOT_GENEALOGY',
-    kind: MANUFACTURING_RD_LOT_GENEALOGY,
+    kind: 'lot-genealogy',
     oracle: 'SELECT g.*,i.lot_id input_lot_id,il.lot_code input_lot_code,il.serial_number input_serial_number,ol.lot_id output_lot_id,l.lot_code output_lot_code,l.serial_number output_serial_number FROM manufacturing_lot_genealogy g JOIN manufacturing_material_lot_issues i ON i.id=g.input_issue_id JOIN inventory_lots il ON il.id=i.lot_id JOIN manufacturing_output_lots ol ON ol.id=g.output_lot_id JOIN inventory_lots l ON l.id=ol.lot_id WHERE g.order_id=? ORDER BY g.id',
     binds: '&[BindField::OrderId]',
     scope: '{orderId:id}',
@@ -79,7 +72,7 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
     expect(caller).toContain('nativeManufacturingReadAll<Row>');
     for (const { method, constant, kind, scope, oracle } of FAMILY) {
       expect(caller).toContain(`async ${method}`);
-      expect(caller).toContain(`nativeManufacturingReadAll<Row>(${constant},${scope},db)`);
+      expect(caller).toContain(`nativeManufacturingReadAll<Row>('${kind}',${scope},db)`);
       expect(caller).not.toContain(oracle);
       expect(kind).toMatch(/^[a-z-]+$/);
     }
@@ -107,8 +100,8 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
 
   it('admits all five kinds in the fail-closed native transport with no SQL of its own', () => {
     for (const { constant, kind } of FAMILY) {
-      expect(transport).toContain(`export const ${constant} = '${kind}'`);
-      expect(transport).toContain(`  ${constant},`);
+      expect(transport).not.toContain(`export const ${constant} = '${kind}'`);
+      expect(transport).toContain(`  '${kind}',`);
     }
     expect(transport).not.toMatch(/FROM manufacturing_(order_postings|lot_genealogy|material_reservations)/);
     expect(transport).toContain("throw new ApiError(503, 'MANUFACTURING_READ_PLAN_INVALID'");
@@ -119,11 +112,11 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
     expect(fragments).not.toContain('export const manufacturingRowsSelect');
     expect(fragments).not.toContain('export const manufacturingIdSelect'); // cutover: emitters deleted to native RD plans
     expect(fragments).not.toContain('export const manufacturingPurchaseRecordBranchSelect');
-    expect(fragments).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    expect(fragments).toContain('purchase-workspace-records');
     for (const retired of ['r16','r17','r19','r20','r21','r23','r36'] as const) expect(existsSync(resolve(srcRoot, `adapters/manufacturing-read-tail-${retired}-sql.ts`)), retired).toBe(false); // retired to native RD plans
-    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('attachment-read.ts')).toContain('MANUFACTURING_LOCK_ATTACHMENT_SOURCES');
-    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(src('package-obligations.ts')).toContain('manufacturing_lock_package_obligations');
+    expect(src('attachment-read.ts')).toContain('manufacturing_lock_attachment_sources');
+    expect(src('production-command-sources.ts')).toContain('manufacturing_lock_order');
   });
 
   it('keeps retirement:ts-statements strictly below the r21 BEFORE=77 baseline', () => {
@@ -136,7 +129,7 @@ describe('manufacturing read-tail r22 native detail-read cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r21 left 77; the r22-r37 folds reach 46; this cut retires the last r22 SELECT 46->45; purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r21 left 77; the r22-r37 folds reach 46; this cut retires the last r22 SELECT 46->45; purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(46);
     expect(total).toBeLessThan(77);
   });

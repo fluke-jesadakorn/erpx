@@ -19,7 +19,7 @@ import { postingSource } from '@erpx/finance-server/public/payroll-payslip-posti
 import { issuePayslipSchema } from '@erpx/people-payroll-server/domain/payroll-payslips';
 import { createPayrollPayslipApplication, type PayrollPayslipRepository } from '@erpx/people-payroll-server/application/payroll-payslips';
 export { issuePayslipSchema } from '@erpx/people-payroll-server/domain/payroll-payslips';
-export type { PayslipSnapshot } from '@erpx/people-payroll-server/domain/payroll-payslips';
+
 function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: PayrollPayslipRepository<SqlStatement> = { issuableRun(runId: string, companyId: string) { return readIssuableRun(database, runId, companyId); },

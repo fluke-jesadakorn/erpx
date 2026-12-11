@@ -3,8 +3,10 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -51,32 +53,30 @@ describe('legal read-tail r52 ordered, point and destruction guard delegation', 
   });
 
   it('removes every inline head from the callers', async () => {
-    const [operations, service, r9, documents] = await Promise.all([
+    const [operations, service, documents] = await Promise.all([
       src('legal/operations.ts'), src('legal/service.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal/documents.ts'),
+      src('legal/documents.ts'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r52-sources.ts'))).toBe(false);
-    expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
+    expect(operations).toContain('legal_rd_ops_accesses');
+    expect(operations).not.toContain('LEGAL_RD_OPS_ACCESSES');
     expect(operations).not.toContain(accessesSql);
-    expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
-    expect(service).toContain('LEGAL_RD_SERVICE_MEMBERS');
+    expect(service).toContain('legal_rd_service_shares');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_SHARES');
+    expect(service).toContain('legal_rd_service_members');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_MEMBERS');
     expect(service).not.toContain('legalItemOrderedSql');
     expect(service).not.toContain('legalPointByKeySql');
     expect(service).not.toContain(sharesSql);
     expect(service).not.toContain(membersSql);
-    expect(r9, 'r9').not.toContain('legalDocumentByIdSql');
-    expect(r9, 'r9').not.toContain('legalDestructionActiveSql');
-    expect(r9, 'r9').not.toContain('legalDestructionGuardSql');
-    expect(r9).not.toContain(documentByIdSql);
-    expect(r9).not.toContain(activeSql);
-    expect(documents).toContain('LEGAL_RD_DOCUMENT_DESTROYING');
+    expect(documents).toContain('legal_rd_document_destroying');
+    expect(documents).not.toContain('LEGAL_RD_DOCUMENT_DESTROYING');
     expect(documents).not.toContain("legalDestructionGuardSql('executing')");
     expect(documents).not.toContain(destroyingSql);
   });
 
   it('leaves advisory locks and corpus assertions intact', async () => {
-    const [r9, corpus, citations] = await Promise.all([
-      src('legal-read-tail-r9-sources.ts'),
+    const [corpus, citations] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
@@ -84,28 +84,21 @@ describe('legal read-tail r52 ordered, point and destruction guard delegation', 
     expect(nativeDestruction).toContain('mod destruction');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(corpus, 'corpus').not.toContain('legalCorpusSourceCleanHead');
-    expect(corpus).toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
+    expect(corpus).toContain('legal_guard_corpus_source_clean');
+    expect(corpus).not.toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
     expect(citations).toContain('export function legalCitation');
   });
 
   it('retains every r9-r51 helper symbol', async () => {
-    const names = [      'r9', 'r16', 'r21', 'r25', 'r29', 'r32', 'r36',
-      'r38', 'r39', 'r46', 'r47', 'r48',];
+    const names = [      'r29', ];
     const texts = await Promise.all(
       names.map(round => src(`legal-read-tail-${round}-sources.ts`)),
     );
-    const symbols = [       'legalManagerAvailableSql', 
-      'legalItemSelectSql',  
-      'legalPurchaseClockCteSql',  
-       'legalMemberEditExistsSql',
+    const symbols = [      'legalPurchaseClockCteSql',  
       'legalPurchaseClockExistsSql',  
-      'legalPointByIdSql',
-      'legalPointByKeySql', 'legalReleasedItemGuardSql',
-      'legalDisposedGuardSql',  
-       'legalActiveDestructionGuardHead',
-      'legalAttachmentAvailableSql',  'legalMembersWhereHead',
-      ];
+            ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=186 / AFTER=173', async () => {

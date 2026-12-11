@@ -22,7 +22,7 @@ type Holding = {
 type Settings = { privateBaseUrl: string; timeoutMs: number; holdings: Holding[] };
 type FieldActor = Pick<WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
 
-export const FIELD_COMMAND_CONFIG_ENV = 'ERPX_NATIVE_COLLABORATION_LANE15_CONFIG';
+const FIELD_COMMAND_CONFIG_ENV = 'ERPX_NATIVE_COLLABORATION_LANE15_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 const fail = (status: number, code: string, message = 'The native field-command routing read is unavailable.'): never => {

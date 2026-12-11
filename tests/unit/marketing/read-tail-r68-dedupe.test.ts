@@ -8,12 +8,12 @@ const src = (name: string) => readFile(adapter(name), 'utf8');
 describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
   it('plans every fixed lock on the closed native lock port', async () => {
     const locks: Record<string, string> = {
-      'attachment-read.ts': 'MARKETING_LK_ATTACHMENT_READ',
-      'package-obligations.ts': 'MARKETING_LK_PACKAGE_OBLIGATION',
-      'public-form-read.ts': 'MARKETING_LK_PUBLIC_FORM_READ',
-      'purchases.ts': 'MARKETING_LK_PURCHASE',
-      'public-form.ts': 'MARKETING_LK_FORM_CONTENT',
-      'crm-purchase-sources.ts': 'MARKETING_LK_CRM_PURCHASE_SOURCE_READ',
+      'attachment-read.ts': "'marketing-lock-attachment-read'",
+      'package-obligations.ts': "'marketing-lock-package-obligation'",
+      'public-form-read.ts': "'marketing-lock-public-form-read'",
+      'purchases.ts': "'marketing-lock-purchase'",
+      'public-form.ts': "'marketing-lock-form-content'",
+      'crm-purchase-sources.ts': "'marketing-lock-crm-purchase-source-read'",
     };
     for (const [name, kind] of Object.entries(locks)) {
       const source = await src(name);
@@ -67,31 +67,31 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
 
     const transport = await src('native-marketing-read.ts');
     for (const kind of [
-      'MARKETING_LK_ATTACHMENT_READ',
-      'MARKETING_LK_PACKAGE_OBLIGATION',
-      'MARKETING_LK_PUBLIC_FORM_READ',
-      'MARKETING_LK_PURCHASE',
-      'MARKETING_LK_FORM_CONTENT',
-      'MARKETING_LK_FORM_VERSIONED',
-      'MARKETING_LK_CRM_PURCHASE_SOURCE_READ',
-      'MARKETING_RD_BRANCHES',
-      'MARKETING_RD_PURCHASE_SOURCE_ASSET',
-      'MARKETING_RD_PURCHASE_SOURCE_CANDIDATE',
-      'MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN',
-      'MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST',
-      'MARKETING_RD_RECORD_POINT',
-      'MARKETING_RD_ATTACHMENT_REVIEWER',
-      'MARKETING_RD_METRIC_SCOPE',
+      "'marketing-lock-attachment-read'",
+      "'marketing-lock-package-obligation'",
+      "'marketing-lock-public-form-read'",
+      "'marketing-lock-purchase'",
+      "'marketing-lock-form-content'",
+      "'marketing-lock-crm-purchase-source-read'",
+      "'marketing-branches'",
+      "'marketing-purchase-source-asset'",
+      "'marketing-purchase-source-candidate'",
+      "'marketing-purchase-source-campaign'",
+      "'marketing-purchase-source-campaign-cost'",
+      "'marketing-record-point'",
+      "'marketing-attachment-reviewer'",
+      "'marketing-metric-scope'",
     ])
       expect(transport, kind).toContain(kind);
+    expect(transport).not.toContain('MARKETING_LK_FORM_VERSIONED');
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
   it('retires the last residual dynamic site to the native executive-metric registry (misc12 exec)', async () => {
     const executiveMetric = await src('executive-metric-projections.ts');
     expect(executiveMetric).not.toContain('sourceDb.prepare(sql)');
-    expect(executiveMetric).toContain('MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS');
-    expect(executiveMetric).toContain('MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_MONTH');
+    expect(executiveMetric).toContain("'marketing-exec-metric-candidate-open-status'");
+    expect(executiveMetric).toContain("'marketing-exec-metric-engagement-enforced-month'");
     expect(executiveMetric).toContain('nativeMarketingPlan(kind, scope)');
     expect(executiveMetric).toContain('fromMs: Date.parse(f.from)');
 
@@ -101,18 +101,18 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     const evidenceSearch = await src('executive-evidence-sources.ts');
     expect(evidenceSearch).not.toContain('marketingEvidenceCandidateRows');
     expect(evidenceSearch).not.toContain('marketingEvidenceEventRows');
-    expect(evidenceSearch).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
-    expect(evidenceSearch).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
+    expect(evidenceSearch).toContain("'marketing-evidence-search-candidate-open-default'");
+    expect(evidenceSearch).toContain("'marketing-evidence-search-event-enforced-query-cursor'");
     expect(evidenceSearch).toContain('nativeMarketingReadAll');
 
     // The three workspace sites in marketing.ts left this family: the pending
     // work list plans the disabled/purchased native variants by enforcement
     // mode, and both evidence reads plan their fixed native statements.
     const workspace = await src('marketing.ts');
-    expect(workspace).toContain('MARKETING_RD_WORK_PENDING');
-    expect(workspace).toContain('MARKETING_RD_WORK_PENDING_PURCHASED');
-    expect(workspace).toContain('MARKETING_RD_EVIDENCE_CANDIDATE');
-    expect(workspace).toContain('MARKETING_RD_EVIDENCE_EVENT');
+    expect(workspace).toContain("'marketing-work-pending'");
+    expect(workspace).toContain("'marketing-work-pending-purchased'");
+    expect(workspace).toContain("'marketing-evidence-candidate'");
+    expect(workspace).toContain("'marketing-evidence-event'");
     expect(workspace).not.toContain("marketingCompanyListSql('marketing_lead_candidates'");
     expect(workspace).not.toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
     expect(workspace).not.toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
@@ -121,8 +121,8 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     // returns the deferred native statement descriptor for the exact
     // owner-registered CAS update instead of interpolating a table name.
     const operational = await src('attachments-operational-facts.ts');
-    expect(operational).toContain('MARKETING_ATTACHMENT_ASSET_VERSION_STEP');
-    expect(operational).toContain('nativeMarketingStatement(db, MARKETING_ATTACHMENT_ASSET_VERSION_STEP, [now, targetId, expectedVersion])');
+    expect(operational).toContain('"marketing_attachment_asset_version_step"');
+    expect(operational).toContain('nativeMarketingStatement(db, "marketing_attachment_asset_version_step", [now, targetId, expectedVersion])');
     expect(operational).not.toContain('UPDATE ${table} SET version=version+1');
     const statementRegistry = await readFile(
       new URL('../../../modules/marketing/server/src/adapters/native_guard.rs', import.meta.url),
@@ -138,8 +138,8 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     // returns the deferred native statement descriptor for the exact
     // owner-registered CAS update (no updated_at bind; `now` stays unbound).
     const service = await src('attachments-service-facts.ts');
-    expect(service).toContain('MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP');
-    expect(service).toContain('nativeMarketingStatement(db, MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, [targetId, expectedVersion])');
+    expect(service).toContain('"marketing_attachment_campaign_version_step"');
+    expect(service).toContain('nativeMarketingStatement(db, "marketing_attachment_campaign_version_step", [targetId, expectedVersion])');
     expect(service).not.toContain('UPDATE ${descriptor.table} SET version=version+1');
     expect(statementRegistry).toContain('"marketing_attachment_campaign_version_step"');
     expect(statementRegistry).toContain(
@@ -154,6 +154,6 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(attachment).not.toContain('marketingActorScopeSql');
     expect(attachment).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
     expect(attachment).toContain('nativeMarketingReadFirst<{image:string}>(target===');
-    expect(attachment).toContain('nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database)');
+    expect(attachment).toContain("nativeMarketingLock('marketing-lock-attachment-read',{},database)");
   });
 });

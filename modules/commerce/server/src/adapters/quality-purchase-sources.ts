@@ -1,9 +1,9 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {COMMERCE_LOCK_QUALITY_SOURCES,nativeCommerceLockContract} from "./native-commerce-lock";
-import {nativeCommerceReadFirst,RD_QUALITY_ORIGIN_ROW} from "./native-commerce-read";
-export type QualityHoldOrigin={id:string;companyId:string;branchId:string;warehouseId:string;productId:string;lotId:string|null;sourceType:string|null;sourceId:string|null;createdBy:string;quantityMilli:number};
-export type CommerceQualityOrigin={kind:"receipt"|"customer-return";ownerId:string;sourceId:string;capabilities:readonly string[];stockCapability:"supply.stock"|"inventory.stock-core";financeCapability:"finance.inventory-valuation"|"finance.sales-posting";witness:string};
+import {nativeCommerceReadFirst} from "./native-commerce-read";
+type QualityHoldOrigin={id:string;companyId:string;branchId:string;warehouseId:string;productId:string;lotId:string|null;sourceType:string|null;sourceId:string|null;createdBy:string;quantityMilli:number};
+type CommerceQualityOrigin={kind:"receipt"|"customer-return";ownerId:string;sourceId:string;capabilities:readonly string[];stockCapability:"supply.stock"|"inventory.stock-core";financeCapability:"finance.inventory-valuation"|"finance.sales-posting";witness:string};
 /** Closed actual owner rows, reusable by Quality's correlated history scopes.
  * The expected hold identity comes from its actual approval receipt/ordinal;
  * source labels never create this relationship. */
@@ -26,7 +26,7 @@ const trackedReturnOrigins=`SELECT 'customer-return'::text kind,'quality-return-
 export const commerceQualityOriginRows=`${receiptOrigins} UNION ALL ${untrackedReturnOrigins} UNION ALL ${trackedReturnOrigins}`;
 export async function commerceQualityHoldOrigin(database:SqlDatabase,hold:QualityHoldOrigin):Promise<CommerceQualityOrigin|null>{
  const kind=hold.sourceType==='goods_receipt'?'receipt':hold.sourceType==='customer_return'?'customer-return':null;if(!kind)return null;
- const row=await nativeCommerceReadFirst<{kind:'receipt'|'customer-return';owner_id:string;source_id:string;quantity_milli:number;value_minor:number}>(RD_QUALITY_ORIGIN_ROW,[kind,hold.id,hold.companyId,hold.branchId,hold.warehouseId,hold.productId,hold.lotId,hold.quantityMilli,hold.sourceId,hold.createdBy],database);
+ const row=await nativeCommerceReadFirst<{kind:'receipt'|'customer-return';owner_id:string;source_id:string;quantity_milli:number;value_minor:number}>('commerce_rd_quality_origin_row',[kind,hold.id,hold.companyId,hold.branchId,hold.warehouseId,hold.productId,hold.lotId,hold.quantityMilli,hold.sourceId,hold.createdBy],database);
  if(!row)return null;
  return {kind:row.kind,ownerId:row.owner_id,sourceId:row.source_id,capabilities:row.kind==='receipt'?["supply.receiving","supply.stock"]:["sales.orders","inventory.stock-core"],stockCapability:row.kind==='receipt'?"supply.stock":"inventory.stock-core",financeCapability:row.kind==='receipt'?"finance.inventory-valuation":"finance.sales-posting",witness:JSON.stringify(row)};
 }

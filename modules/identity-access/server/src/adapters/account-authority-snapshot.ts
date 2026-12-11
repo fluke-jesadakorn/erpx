@@ -5,8 +5,8 @@ import type { RoleRevision } from "@erpx/identity-access-ui/lib/iam";
 import type { WorkspaceGrantFact } from '@erpx/identity-access-server/domain/authorization';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_ACCOUNT_AUTHORITY_SNAPSHOT, planIdentityControlRead } from './native-control-read-plan';
-export type AccountAuthoritySnapshot = {
+import { planIdentityControlRead } from './native-control-read-plan';
+type AccountAuthoritySnapshot = {
     revoked: boolean;
     stale: ConnectionRow | null;
     rows: WorkspaceGrantFact[];
@@ -14,7 +14,7 @@ export type AccountAuthoritySnapshot = {
 };
 /** Invocation-local authoritative gate, grants and published-role snapshot. */
 export async function accountAuthoritySnapshot(write: SqlDatabase, companyId: string, userId: string, now: number, sessionId?: string): Promise<AccountAuthoritySnapshot> {
-    const facts=await executeNativeFirst<{revoked:boolean;stale:ConnectionRow|string|null;grants:WorkspaceGrantFact[]|string;roles:RoleRevision[]|string}>(write, await planIdentityControlRead(PC_ACCOUNT_AUTHORITY_SNAPSHOT, [companyId,userId,now,sessionId??null,Date.now()-300000]));
+    const facts=await executeNativeFirst<{revoked:boolean;stale:ConnectionRow|string|null;grants:WorkspaceGrantFact[]|string;roles:RoleRevision[]|string}>(write, await planIdentityControlRead('pc_account_authority_snapshot', [companyId,userId,now,sessionId??null,Date.now()-300000]));
     if(!facts)throw new ApiError(500,'ACCOUNT_ACCESS_UNAVAILABLE','Unable to read current account access.');
     const rows=typeof facts.grants==='string'?JSON.parse(facts.grants) as WorkspaceGrantFact[]:facts.grants;
     const definitions=typeof facts.roles==='string'?JSON.parse(facts.roles) as RoleRevision[]:facts.roles;

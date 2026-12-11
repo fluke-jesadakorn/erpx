@@ -1,6 +1,6 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeFinanceReadAll,FINANCE_RD_PMS_OVERVIEW_LEDGER,FINANCE_RD_PMS_OVERVIEW_EXCEPTIONS,FINANCE_RD_PMS_OVERVIEW_DOCUMENTS} from './native-finance-read';
+import {nativeFinanceReadAll} from './native-finance-read';
 export function pmsFinancialOverviewFacts(db: SqlDatabase) {
     return {
         ledger: (facts: {
@@ -19,7 +19,7 @@ export function pmsFinancialOverviewFacts(db: SqlDatabase) {
             received: number;
             debit: number;
             credit: number;
-        }>(FINANCE_RD_PMS_OVERVIEW_LEDGER,[facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2],db),
+        }>('finance_rd_pms_overview_ledger',[facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2],db),
         exceptions: (facts: {
             companyId: string;
             branchId: string | null;
@@ -33,7 +33,7 @@ export function pmsFinancialOverviewFacts(db: SqlDatabase) {
             description: string;
             kind: string;
             total: number;
-        }>(FINANCE_RD_PMS_OVERVIEW_EXCEPTIONS,[facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2],db),
+        }>('finance_rd_pms_overview_exceptions',[facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2],db),
         documents: (facts: {
             companyId: string;
             branchId: string | null;
@@ -49,6 +49,6 @@ export function pmsFinancialOverviewFacts(db: SqlDatabase) {
             journal_id: string | null;
             finance_kind: string;
             created_at: number;
-        }>(FINANCE_RD_PMS_OVERVIEW_DOCUMENTS,[facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2],db)
+        }>('finance_rd_pms_overview_documents',[facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2],db)
     };
 }

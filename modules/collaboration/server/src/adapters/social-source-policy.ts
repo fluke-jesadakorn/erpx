@@ -2,8 +2,8 @@
 
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { handoverSourcesReadableSql } from '@erpx/operations-server/public/handover-policy';
-import { nativeOperationsReadSql, OPERATIONS_RD_PROJECT_SOCIAL_HANDOVER_SOURCES_READABLE } from '@erpx/operations-server/adapters/native-operations-read';
-import { pmsPostSourcesReadableSql } from '@erpx/pms-server/public/pms/source-policy';
+import { nativeOperationsReadSql } from '@erpx/operations-server/adapters/native-operations-read';
+import { pmsSourcesSql, pmsSourceReadableSql } from '@erpx/pms-server/public/pms/source-policy';
 
 import { socialScopeKind } from '@erpx/collaboration-server/domain/social-source';
 
@@ -22,8 +22,10 @@ export async function sourceAccessSql(alias = 'p', currentAssignment?: string,vi
     OR (${alias}.audience_kind='project' AND EXISTS(
       ${socialProjectAudienceSql(alias)}))
 `;
-    const handover = alias === 'p' ? (await nativeOperationsReadSql(OPERATIONS_RD_PROJECT_SOCIAL_HANDOVER_SOURCES_READABLE)).sql : handoverSourcesReadableSql(alias, 'a.user_id');
-    return socialAssignmentAccessSql(alias, currentAssignment ? `AND (${socialPostSourcePmsGuard(alias, '')} OR a.id=${currentAssignment})` : '', audience, `${handover} AND ${pmsPostSourcesReadableSql(alias, 'a.user_id', 'a.id')}`,viewer);
+    const handover = alias === 'p' ? (await nativeOperationsReadSql('operations_rd_project_social_handover_sources_readable')).sql : handoverSourcesReadableSql(alias, 'a.user_id');
+    return socialAssignmentAccessSql(alias, currentAssignment ? `AND (${socialPostSourcePmsGuard(alias, '')} OR a.id=${currentAssignment})` : '', audience, `${handover} AND ${socialPostSourcePmsGuard(alias, `
+    AND NOT EXISTS(SELECT 1 FROM (${pmsSourcesSql}) pr WHERE pr.id=ps.source_id
+      AND pr.company_id=${alias}.company_id AND ${pmsSourceReadableSql("pr", 'a.user_id', 'a.id')})`)}`,viewer);
 }
 export async function socialPostScope(actor: Pick<WorkContext, "companyId" | "userId" | "branchId" | "departmentId"> & Partial<Pick<WorkContext, "assignmentId">>, alias = "p") {
     const now = Date.now(), base = `${alias}.company_id=? AND ${alias}.state='published' AND ${await sourceAccessSql(alias, actor.assignmentId ? "?::text" : undefined)}`;

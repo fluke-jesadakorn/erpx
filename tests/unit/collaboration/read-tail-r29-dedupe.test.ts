@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { socialPostSourcePmsGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
@@ -6,7 +6,8 @@ import { socialPostSourcePmsGuard } from '../../../modules/collaboration/server/
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
-const authz = readFileSync(resolve(adapters, 'pms-source-authorization.ts'), 'utf8');
+const authzPath = resolve(adapters, 'pms-source-authorization.ts');
+const authz = existsSync(authzPath) ? readFileSync(authzPath, 'utf8') : '';
 const policy = readFileSync(resolve(adapters, 'social-source-policy.ts'), 'utf8');
 
 // Byte-identical PMS post-source absence guard that appeared at two read sites:
@@ -30,10 +31,13 @@ describe('Collaboration read-tail r29 parameterized PMS post-source guard family
     expect(shared.match(/export const socialPostSourcePmsGuard=/g) ?? []).toHaveLength(1);
     expect(authz).not.toContain("NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=${post}.id");
     expect(policy).not.toContain("NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=${alias}.id");
-    expect(authz).toContain('socialPostSourcePmsGuard(post, `');
+    // Lane 247 retired pmsPostSourcesReadableSql; the social-source-policy
+    // site remains the sole TS consumer of the shared guard.
+    expect(existsSync(authzPath)).toBe(false);
+    expect(authz).not.toContain('socialPostSourcePmsGuard');
+    expect(authz).not.toContain('pmsPostSourcesReadableSql');
     expect(policy).toContain("socialPostSourcePmsGuard(alias, '')");
-    expect(authz.split('socialPostSourcePmsGuard').length - 1).toBe(2); // one import + one call site
-    expect(policy.split('socialPostSourcePmsGuard').length - 1).toBe(2);
+    expect(policy.split('socialPostSourcePmsGuard').length - 1).toBe(3);
   });
 
   test('stays read-only and leaves LOCK TABLE / FOR UPDATE / notification helpers untouched', () => {

@@ -1,7 +1,7 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import type { BillingView } from '@erpx/billing-ui/lib/billing';
-import type { NativeBillingPageContext, NativeBillingReadInput } from '../../public/native-billing';
+import type { NativeBillingPageContext, NativeBillingReadInput } from '../native-billing';
 
 export function createNextNativeBillingReader(
   read: (

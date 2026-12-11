@@ -1,17 +1,15 @@
 import { describe, expect, test, it, vi, beforeEach, afterEach } from "vitest";
 import { readFile } from "node:fs/promises";
 vi.mock("server-only", () => ({}));
-import * as brandPublic from "@erpx/brand-server/public/brand-identity";
 import { authorizeWorkspaceBrand } from "@erpx/brand-ui/lib/native-brand-identity";
 
 describe("Retained Brand identity contract", () => {
   test("retires the TS brandIdentitySchema runtime to the native BrandIdentity::parse owner", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/domain/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
-    const pubSrc = await readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8");
-    expect(pubSrc).not.toContain("brandIdentitySchema");
-    expect(pubSrc).toContain("export type BrandIdentity");
-    expect(Object.hasOwn(brandPublic, "brandIdentitySchema")).toBe(false);
-    // The BrandIdentity type stays for the UI console; validation is native:
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8")).rejects.toThrow();
+    // The TS BrandIdentity type is retired (zero prod consumers; the brand-ui
+    // console derives its row from NativeBrandIdentityWorkspace["initial"]);
+    // validation is native:
     // domain/identity.rs BrandIdentity::parse, exercised by
     // tests/unit/brand/rust-brand-identity-policy.test.rs (trim/accent
     // normalisation, omitted-tagline default, unknown-field and bound rejects).
@@ -26,10 +24,9 @@ describe("Retained Brand identity contract", () => {
   test("retires the TS ActiveBrandIdentity type to the native active-row owner", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/public/native/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
     await expect(readFile(new URL("../../../modules/brand/server/src/domain/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
-    // BrandIdentity stays inline in the public entry for the live brand-ui
-    // console; the domain TS file is retired to domain/identity.rs.
-    const pubTs = await readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8");
-    expect(pubTs).toContain("export type BrandIdentity = { identity: { shortName: string; tagline: string }; visual: { accentColor: string; logoPublicationId: string | null } };");
+    // BrandIdentity is retired from the public entry (zero prod consumers);
+    // the domain TS file is retired to domain/identity.rs.
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8")).rejects.toThrow();
     // Native successor: domain/identity.rs ActiveBrandIdentity (same fields),
     // re-exported via public/identity.rs; TS consumers derive the active row
     // from the brand-ui NativeBrandIdentityWorkspace["active"] type.
@@ -64,22 +61,18 @@ describe("Retained Brand identity contract", () => {
   });
   test("retires the TS index barrel to the direct native-backed sources", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/index.ts", import.meta.url), "utf8")).rejects.toThrow();
-    // Successors: the inline BrandIdentity type in public/brand-identity.ts
-    // (domain/identity.ts retired) and the native identity workspace read
-    // (identity_read_use_cases.rs) via authorizeWorkspaceBrand in the
-    // brand-ui lib; the TS index barrel and identity adapter are retired.
-    const pub = await readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8");
-    expect(pub).toContain("export type BrandIdentity");
-    expect(pub).not.toContain('from "@erpx/brand-server/domain/identity"');
-    expect(pub).not.toContain('from "@erpx/brand-server/index"');
+    // Successors: the native BrandIdentity type in domain/identity.rs
+    // (domain/identity.ts and public/brand-identity.ts retired) and the
+    // native identity workspace read (identity_read_use_cases.rs) via
+    // authorizeWorkspaceBrand in the brand-ui lib; the TS index barrel and
+    // identity adapter are retired.
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8")).rejects.toThrow();
     await expect(readFile(new URL("../../../modules/brand/server/src/adapters/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
   });
-  test("retires every TypeScript identity writer and SQL reader from the public entrypoints", () => {
-    for (const entrypoint of [brandPublic]) for (const writer of ["saveBrandIdentityDraft", "publishBrandIdentity", "rollbackBrandIdentity", "changeBrandCategoryLock", "cancelBrandDraft"])
-      expect(Object.hasOwn(entrypoint, writer)).toBe(false);
+  test("retires every TypeScript identity writer and SQL reader from the public entrypoints", async () => {
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8")).rejects.toThrow();
     // No TS identity reader remains in the public entry; consumers bind the
     // native-backed authorizeWorkspaceBrand read directly.
-    expect(Object.hasOwn(brandPublic, "publishedBrandIdentity")).toBe(false);
     expect(typeof authorizeWorkspaceBrand).toBe("function");
   });
 });
@@ -141,7 +134,7 @@ describe("Retired TS brand image normalization", () => {
     const pub = await readFile(new URL("../../../modules/brand/server/src/public/branding.rs", import.meta.url), "utf8");
     expect(pub).toContain("BrandAttachmentTarget");
   });
-  test("retires the dead TS BrandRecordKind type and planBrandRead Flags/actor-less branch to the native owners", async () => {
+  test("retires the dead TS BrandRecordKind type and executeBrandMetric Flags/actor-less branch to the native owners", async () => {
     for (const path of ["domain/branding.ts", "adapters/native-brand-presentation.ts", "public/branding.ts"]) {
       const src = await readFile(new URL(`../../../modules/brand/server/src/${path}`, import.meta.url), "utf8");
       expect(src).not.toContain("BrandRecordKind");
@@ -156,18 +149,19 @@ describe("Retired TS brand image normalization", () => {
     expect(ports).not.toContain("Flags");
     expect(ports).not.toContain("flags");
     expect(ports).not.toContain("holdings[0]");
-    // The sole prod caller (executive-metric-projections) always passed {}
-    // flags and an actor; the evidence kind that consumes flags is refused
-    // on the read-port wire and the Rust input fields default to false.
+    // Lane 933: the dormant sql+values read-port ingress is retired; the
+    // metric reads are owner-executed on branding/executive-metric and the
+    // planner remains only as an internal byte-parity oracle.
     const http = await readFile(new URL("../../../modules/brand/server/src/adapters/branding_http.rs", import.meta.url), "utf8");
-    expect(http).toContain("struct ReadPortInput");
-    expect(http).toContain("#[serde(default)]");
+    expect(http).not.toContain("branding/read-port");
+    expect(http).not.toContain("struct ReadPortInput");
+    expect(http).not.toContain("planned.sql");
     const metric = await readFile(new URL("../../../modules/brand/server/src/adapters/executive-metric-projections.ts", import.meta.url), "utf8");
-    expect(metric).toContain("planBrandRead(kind, values, a)");
+    expect(metric).toContain("executeBrandMetric(kind, a");
   });
   test("retires the dead TS setPublishedBrandIdentityForTest test seam to the native owner", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/adapters/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
-    expect(Object.hasOwn(brandPublic, "setPublishedBrandIdentityForTest")).toBe(false);
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8")).rejects.toThrow();
     // Native successor: adapters/identity_read_use_cases.rs
     // read_published_brand_identity, exposed via public/identity.rs.
     const rust = await readFile(new URL("../../../modules/brand/server/src/adapters/identity_read_use_cases.rs", import.meta.url), "utf8");
@@ -177,9 +171,7 @@ describe("Retired TS brand image normalization", () => {
   });
   test("retires the dead TS publishedBrandIdentity delegate to the native owner", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/adapters/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
-    const pub = await readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8");
-    expect(pub).not.toContain("publishedBrandIdentity");
-    expect(Object.hasOwn(brandPublic, "publishedBrandIdentity")).toBe(false);
+    await expect(readFile(new URL("../../../modules/brand/server/src/public/brand-identity.ts", import.meta.url), "utf8")).rejects.toThrow();
     // Successors: the Rust read_published_brand_identity owns the published
     // read; the sole former runtime consumer already binds the mounted
     // authorizeWorkspaceBrand read directly (work-projection adapter).
@@ -215,17 +207,18 @@ describe("Retired TS brand image normalization", () => {
     expect(src).not.toContain("nativeBrandPresentationConfigured");
     // Successor: the internal client() fails closed with
     // NATIVE_BRAND_PRESENTATION_CONFIGURATION_REQUIRED when the switch env
-    // is unset, and createNativeBrandPresentationClient throws on invalid
-    // configuration (proven in tests/integration/brand/branding.test.ts).
+    // is unset, and the internal factory throws on invalid configuration.
     expect(src).toContain('failure("NATIVE_BRAND_PRESENTATION_CONFIGURATION_REQUIRED")');
-    expect(src).toContain("export function createNativeBrandPresentationClient(");
+    // The factory is internal-only: zero production consumers import it and
+    // its sole caller is the internal client() below. The public re-export
+    // stays retired as well.
+    expect(src).not.toContain("export function createNativeBrandPresentationClient(");
+    expect(src).toContain("function createNativeBrandPresentationClient(");
+    expect(src).toContain("return createNativeBrandPresentationClient(raw)");
     const pub = await readFile(new URL("../../../modules/brand/server/src/public/branding.ts", import.meta.url), "utf8");
     expect(pub).not.toContain("nativeBrandPresentationConfigured");
-    // The factory stays in the adapter for the internal client(); its public
-    // re-export (and the other dead presentation re-exports/types) is retired.
     // nativeListBrandProfiles and the native workspace/document/record-branch
-    // reads remain exported for their consumers; branding.test.ts imports
-    // the factory from the adapter.
+    // reads remain exported for their consumers.
     expect(pub).not.toContain("createNativeBrandPresentationClient");
     expect(pub).not.toContain("nativeBrandProfileEvidence");
     expect(pub).toContain("nativeBrandRecordBranch");
@@ -304,7 +297,7 @@ describe("native Brand pure-read cutover", () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: URL, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as typeof bodies[number];
       bodies.push(body);
-      return new Response(JSON.stringify({ data: { sql: "SELECT 1 AS row", values: body.values } }), {
+      return new Response(JSON.stringify({ rows: [{ label: "row", value: "1" }] }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -355,36 +348,20 @@ describe("native Brand pure-read cutover", () => {
     // fallback when ERPX_NATIVE_BRAND_READ_CONFIG is absent (afterEach restores it).
     expect(ports).not.toHaveProperty("nativeBrandReadConfigured");
     delete process.env[envKey];
-    await expect(ports.planBrandRead("brand_rd_metric_profiles_label", [], actor)).rejects.toMatchObject({
+    await expect(ports.executeBrandMetric("brand_rd_metric_profiles_label", actor, {})).rejects.toMatchObject({
       status: 503, code: "NATIVE_BRAND_READ_CONFIGURATION_REQUIRED",
     });
   });
 
-  it("executes the owner workspace-choice read through the native lane 39 client", async () => {
-    const { createLane39BrandClient } = await import("../../../modules/brand/server/src/adapters/native-lane-39/client");
-    const transport = vi.fn(async (_url: URL, init: RequestInit) => {
-      expect(_url.toString()).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/branding/lane39-workspace-choice");
-      expect(String(init.body)).toBe(JSON.stringify({ companyIds: ["co-a", "co-b"] }));
-      expect(new Headers(init.headers).get("x-erpx-context-company")).toBe("acme-co");
-      return new Response(JSON.stringify({ brands: [
-        { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
-        { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
-      ] }), { status: 200, headers: { "content-type": "application/json" } });
-    });
-    const client = createLane39BrandClient(JSON.stringify({
-      privateBaseUrl: "http://127.0.0.1:3198",
-      timeoutMs: 10000,
-      holdings: [
-        { origin: "https://acme.jesadakorn.com", host: "acme.jesadakorn.com", holdingId: "h001", holdingSlug: "acme", companyId: "acme-co" },
-        { origin: "https://northstar.jesadakorn.com", host: "northstar.jesadakorn.com", holdingId: "h002", holdingSlug: "northstar" },
-        { origin: "https://erpx-internal.jesadakorn.com", host: "erpx-internal.jesadakorn.com", holdingId: "h003", holdingSlug: "erpx" },
-      ],
-    }), transport);
-    expect(await client.workspaceChoices(["co-a", "co-b"], { holdingId: "h001", holdingSlug: "acme" })).toEqual([
-      { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
-      { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
-    ]);
-    expect(transport).toHaveBeenCalledOnce();
+  it("retires the exported lane39 factory to the internal client and Rust owner", async () => {
+    const client = await import("../../../modules/brand/server/src/adapters/native-lane-39/client");
+    expect(client).not.toHaveProperty("createLane39BrandClient");
+    expect(client).toHaveProperty("nativeWorkspaceChoiceBrands");
+    const src = await readFile(new URL("../../../modules/brand/server/src/adapters/native-lane-39/client.ts", import.meta.url), "utf8");
+    expect(src).not.toContain("export function createLane39BrandClient(");
+    expect(src).toContain("function createLane39BrandClient(");
+    const rust = await readFile(new URL("../../../modules/brand/server/src/adapters/native_lane_39/postgres.rs", import.meta.url), "utf8");
+    expect(rust).toContain("QueryBuilder::new(WORKSPACE_CHOICE_SQL_HEAD)");
   });
 
   it("executes evidence search on the native lane 39 owner with no TS statement", async () => {
@@ -444,18 +421,20 @@ describe("native Brand pure-read cutover", () => {
       "brand_rd_metric_profiles_branch",
       "brand_rd_metric_updates_month",
     ]);
-    expect(bodies[2].values).toEqual([
-      "company-1", "branch-1", "branch-1",
-      Date.parse("2026-01-01"), Date.parse("2026-01-31") + 86400000,
-    ]);
+    expect(bodies[2]).toEqual({
+      kind: "brand_rd_metric_updates_month",
+      branchId: "branch-1",
+      from: Date.parse("2026-01-01"),
+      toExclusive: Date.parse("2026-01-31") + 86400000,
+    });
   });
 
   it("surfaces the native 4xx code and message instead of a generic fallback", async () => {
-    const { planBrandRead } = await import("../../../modules/brand/server/src/adapters/native-brand-read-ports");
+    const { executeBrandMetric } = await import("../../../modules/brand/server/src/adapters/native-brand-read-ports");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       error: { code: "BRAND_READ_PLAN_INVALID", message: "Use one bounded native Brand read plan." },
     }), { status: 422, headers: { "content-type": "application/json" } })));
-    await expect(planBrandRead("brand_rd_metric_profiles_label", ["co"], actor))
+    await expect(executeBrandMetric("brand_rd_metric_profiles_label", actor, {}))
       .rejects.toMatchObject({ code: "BRAND_READ_PLAN_INVALID", status: 422 });
   });
 

@@ -38,11 +38,11 @@ describe('Platform Administration release child-image native cutover', () => {
 
   test('locks and cross-owner organization reads are untouched', () => {
     const text = source('adapters/company-release-attachment-read-sources.ts');
-    expect(text).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
+    expect(text).toContain("nativePlatformLock(database,'pl_lock_release_attachment_sources')");
     expect(text).toContain('foundationAttachmentOrganizationSourceLocks(database)');
     expect(text).toContain('foundationAttachmentOrganizationSourceImage(database,actor.companyId)');
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
   });
 
   test('retirement:ts-statements falls from 25 to 23', () => {
@@ -55,7 +55,7 @@ describe('Platform Administration release child-image native cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
     expect(total).toBeLessThan(25);
   });
 });

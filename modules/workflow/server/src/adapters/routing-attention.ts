@@ -12,7 +12,6 @@ import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@e
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { createRoutingAttentionApplication, type RoutingAttentionRepository } from '@erpx/workflow-server/application/routing-attention';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
-export { routingQuerySchema } from '@erpx/workflow-server/domain/routing-attention';
 function application(provided?: SqlDatabase, cookie: string | null = null) { let database = provided!; const repository: RoutingAttentionRepository = { readRoutingAttentionRows(companyId: string, after: string, query: {
         kind: FlowKind;
         after: string;

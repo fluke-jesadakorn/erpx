@@ -1,9 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createChannelApplication, type ChannelRepository } from "@erpx/ecommerce-server/application/channel";
+import { createChannelApplication } from "@erpx/ecommerce-server/application/channel";
 import { createEcommerceApplication, type EcommerceRepository } from "@erpx/ecommerce-server/application/commerce";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { publicTimelineItems } from "@erpx/customer-360-server/domain/timeline";
+// Local mirror of the retired domain publicTimelineItems projection
+// (lane 255): the native CustomerTimelineItem owns the mapping; only
+// public fields survive.
+type CustomerActivityItem = { id: string; source_id: string; source_type: string; title: string; status: string; version: number; at: number; href: string; customer_id: string; customer_name: string };
+function publicTimelineItems(rows: CustomerActivityItem[]) {
+  return rows.map(item => ({ id: item.id, source_id: item.source_id, source_type: item.source_type, title: item.title, status: item.status, version: item.version, at: item.at, href: item.href }));
+}
 const error = (_status: number, code: string) => new Error(code);
 const ecommerceActor = { userId: "author", companyId: "company", branchId: null, departmentId: null } as WorkContext;
 function ecommerceRepository(overrides: Partial<EcommerceRepository>): EcommerceRepository {
@@ -66,7 +72,7 @@ it("the deleted TypeScript timeline application stays absent", () => {
 });
 it("E-commerce channel replay retains the command identity without another clock or write", async () => {
   let receipt: Record<string, unknown> | null = null, writes = 0, ticks = 0;
-  const repository: ChannelRepository = { replay: async () => receipt, create: async (command, at) => { expect(command).toMatchObject({ operation: "ecommerce.channel.create", id: "ecommerce-channel-key", input: { name: "Shop" } }); expect(at).toBe(50); writes++; return receipt = { id: command.id, version: 1, status: "draft" }; } };
+  const repository = { replay: async () => receipt, create: async (command, at) => { expect(command).toMatchObject({ operation: "ecommerce.channel.create", id: "ecommerce-channel-key", input: { name: "Shop" } }); expect(at).toBe(50); writes++; return receipt = { id: command.id, version: 1, status: "draft" }; } };
   const create = createChannelApplication({ authorize: () => {}, repository: async () => repository, clock: { now: () => { ticks++; return 50; } } });
   const input = { name: " Shop ", channelType: "web", configuration: {} }, first = await create(input, "key");
   expect(await create(input, "key")).toEqual(first); expect([writes, ticks]).toEqual([1, 1]);

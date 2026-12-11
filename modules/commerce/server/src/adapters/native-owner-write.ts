@@ -14,11 +14,6 @@ import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { workContextGuards, financialConstraintError } from '@erpx/workflow-server/public/command-guards';
 import { resolveNativeEffects } from '@erpx/workflow-server/public/native-workflow-evidence';
 
-/** No-op statement text for native-owner write call sites that must return a
- * SqlStatement inside a caller transaction. The write itself is executed by
- * nativeCommerceOwnerWrite, never by this SQL. */
-export const COMMERCE_OWNER_WRITE_NOOP_SQL = "SELECT 1";
-
 /** Thin fail-closed transport to the single native Commerce owner axum router.
  * `values` is a positional data array, never SQL text. */
 type NativeConfig = Readonly<{ base: string; host: string; holdingSlug: string; origin: string; timeoutMs: number }>;
@@ -42,7 +37,7 @@ export class NativeCommerceOwnerWriteError extends Error {
   constructor(code: string, status: number, message: string) { super(message); this.name = 'NativeCommerceOwnerWriteError'; this.code = code; this.status = status; }
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
-export type CommerceOwnerWriteKind =
+type CommerceOwnerWriteKind =
   | 'settings.initialize' | 'billing-test.document' | 'billing-test.entry' | 'billing-test.line' | 'billing-test.document-status'
   | 'supplier.fulfillment-version' | 'supplier.order-version' | 'supplier.fulfillment-links'
   | 'mfg-existing-posting-confirmation' | 'goods-carrying' | 'order.posted-revision'
@@ -98,7 +93,7 @@ function post(
 /** Workflow-compatible receipt envelope. The kind still selects the owner SQL;
  * these fields move the caller's operation, fingerprint, result and authority
  * into the same native ledger unit so replay returns the exact result. */
-export type CommerceReceiptEnvelope = Readonly<{
+type CommerceReceiptEnvelope = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;

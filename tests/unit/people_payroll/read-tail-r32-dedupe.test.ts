@@ -28,7 +28,7 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
     }
     expect(uses('workflow-approvals-facts.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
     expect(uses('payroll-purchases.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
-    expect(src('payroll-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_BATCH_SOURCE');
+    expect(src('payroll-purchases.ts')).toContain('people_payroll_rd_payroll_batch_source');
     // payroll-payslips.ts export-byte read is native-lane-8 delegated.
     expect(uses('payroll-payslips.ts', 'ppRd32TwoColProjection\\(')).toBe(0);
     expect(src('payroll-payslips.ts')).toContain('readExportBytes');
@@ -38,19 +38,23 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
     // Each retired r32 projection is owned by native_read_sql.rs (RD_* kinds).
     const reads = src('native_read_sql.rs');
     const migrated: Array<[string, string, string, string]> = [
-      ['people-evaluation.ts', 'SELECT id,observed_on FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=?', 'RD_EVALUATION_EVIDENCE_PROJECTION', 'PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_PROJECTION'],
-      ['people-evaluation.ts', 'SELECT pay_group_id,status FROM hr_engagements WHERE id=? AND company_id=?', 'RD_EVALUATION_ENGAGEMENT', 'PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT'],
-      ['people-payroll.ts', 'SELECT pay_group_id,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?', 'RD_PAYROLL_POST_RUN', 'PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN'],
-      ['people-lifecycle.ts', 'SELECT version,definition FROM people_access_packages WHERE company_id=? AND id=?', 'RD_LIFECYCLE_PACKAGE_ROW', 'PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ROW'],
-      ['people-lifecycle.ts', 'SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?', 'RD_LIFECYCLE_POSITION_PACKAGE', 'PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_PACKAGE'],
-      ['expense-purchases.ts', 'SELECT status,workflow_stage FROM finance_expenses WHERE company_id=? AND id=?', 'RD_EXPENSE_PURCHASE_STATUS_STAGE', 'PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_STATUS_STAGE'],
-      ['calendar-commands-facts.ts', 'SELECT assignee_id,responsibility FROM people_preparation_tasks WHERE id=? AND company_id=?', 'RD_CALENDAR_TASK_ASSIGNEE', 'PEOPLE_PAYROLL_RD_CALENDAR_TASK_ASSIGNEE'],
+      ['people-evaluation.ts', 'SELECT id,observed_on FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=?', 'RD_EVALUATION_EVIDENCE_PROJECTION', 'people_payroll_rd_evaluation_evidence_projection'],
+      ['people-evaluation.ts', 'SELECT pay_group_id,status FROM hr_engagements WHERE id=? AND company_id=?', 'RD_EVALUATION_ENGAGEMENT', 'people_payroll_rd_evaluation_engagement'],
+      ['people-payroll.ts', 'SELECT pay_group_id,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?', 'RD_PAYROLL_POST_RUN', 'people_payroll_rd_payroll_post_run'],
+      ['people-lifecycle.ts', 'SELECT version,definition FROM people_access_packages WHERE company_id=? AND id=?', 'RD_LIFECYCLE_PACKAGE_ROW', 'people_payroll_rd_lifecycle_package_row'],
+      ['people-lifecycle.ts', 'SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?', 'RD_LIFECYCLE_POSITION_PACKAGE', 'people_payroll_rd_lifecycle_position_package'],
+      ['expense-purchases.ts', 'SELECT status,workflow_stage FROM finance_expenses WHERE company_id=? AND id=?', 'RD_EXPENSE_PURCHASE_STATUS_STAGE', 'people_payroll_rd_expense_purchase_status_stage'],
+      ['calendar-commands-facts.ts', 'SELECT assignee_id,responsibility FROM people_preparation_tasks WHERE id=? AND company_id=?', 'RD_CALENDAR_TASK_ASSIGNEE', 'people_payroll_rd_calendar_task_assignee'],
     ];
     for (const [name, literal, rustKind, tsKind] of migrated) {
       expect(src(name), name).not.toContain(literal);
       expect(reads).toContain(`kind: ${rustKind},`);
       expect(reads).toContain(`sql: ${JSON.stringify(literal)},`);
-      expect(src('native-people-payroll-read.ts')).toContain(`export const ${tsKind} = '`);
+      if (tsKind.startsWith('people_payroll_rd_')) {
+        expect(src('native-people-payroll-read.ts'), name).not.toContain(`export const ${tsKind.toUpperCase()} = '`);
+      } else {
+        expect(src('native-people-payroll-read.ts')).toContain(`export const ${tsKind} = '`);
+      }
       expect(src(name), name).toContain(tsKind);
     }
     const body = (name: string) => src(name).split('\n').filter(l => !/^import\s/.test(l)).join('\n');
@@ -85,6 +89,6 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1409);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

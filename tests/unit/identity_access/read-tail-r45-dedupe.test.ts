@@ -3,15 +3,6 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
-  PC_ASSIGNMENT_LIFECYCLE_CLEARANCE,
-  PC_ASSIGNMENT_WORKFLOW_APPROVER,
-  PC_PAYROLL_BATCH_REVIEW,
-  PC_PAYROLL_MAPPING_REVIEW,
-  PC_PAYROLL_RUN_REVIEW,
-  PC_PROTECTED_PERSON_GUARD,
-  PC_PROTECTED_PERSON_OWNER,
-  PC_UM_GROUP_LIFECYCLE,
-  PC_UM_GROUP_TECHNOLOGY,
   planIdentityControlRead,
   setIdentityControlReadForTest,
 } from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
@@ -26,8 +17,8 @@ const placeholders = (s: string) => (s.match(/\?/g) ?? []).length;
 const ORACLES = [
   {
     name: 'workflow approver assignment',
-    kind: PC_ASSIGNMENT_WORKFLOW_APPROVER,
-    symbol: 'PC_ASSIGNMENT_WORKFLOW_APPROVER',
+    kind: 'pc_assignment_workflow_approver',
+    symbol: "'pc_assignment_workflow_approver'",
     sql: `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))`,
     bytes: 484,
     binds: 7,
@@ -37,8 +28,8 @@ const ORACLES = [
   },
   {
     name: 'lifecycle clearance assignment',
-    kind: PC_ASSIGNMENT_LIFECYCLE_CLEARANCE,
-    symbol: 'PC_ASSIGNMENT_LIFECYCLE_CLEARANCE',
+    kind: 'pc_assignment_lifecycle_clearance',
+    symbol: "'pc_assignment_lifecycle_clearance'",
     sql: `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (?::text IS NULL OR iam_role_allows(role,company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR scope_kind='holding'))`,
     bytes: 287,
     binds: 5,
@@ -48,8 +39,8 @@ const ORACLES = [
   },
   {
     name: 'payroll mapping review',
-    kind: PC_PAYROLL_MAPPING_REVIEW,
-    symbol: 'PC_PAYROLL_MAPPING_REVIEW',
+    kind: 'pc_payroll_mapping_review',
+    symbol: "'pc_payroll_mapping_review'",
     sql: `EXISTS(SELECT 1 FROM (SELECT "id", "company_id", "pay_group_id", "chart_id", "accounts_json", "status", "version", "created_by", "approved_by", "created_at", "updated_at" FROM hr_payroll_account_mappings) hr_payroll_account_mappings WHERE id=? AND company_id=? AND status='draft' AND version=? AND NOT iam_same_person(created_by,?,company_id))`,
     bytes: 343,
     binds: 4,
@@ -59,8 +50,8 @@ const ORACLES = [
   },
   {
     name: 'payroll run review',
-    kind: PC_PAYROLL_RUN_REVIEW,
-    symbol: 'PC_PAYROLL_RUN_REVIEW',
+    kind: 'pc_payroll_run_review',
+    symbol: "'pc_payroll_run_review'",
     sql: `EXISTS(SELECT 1 FROM (SELECT "id", "company_id", "pay_group_id", "country_pack_id", "period_start", "period_end", "pay_date", "currency", "mode", "status", "revision", "totals_json", "input_digest", "error_message", "version", "created_by", "approved_by", "posted_by", "created_at", "updated_at", "scope_engagement_id", "submitted_by", "submitted_digest", "submitted_at", "adjustment_of_run_id" FROM hr_payroll_runs) hr_payroll_runs WHERE id=? AND company_id=? AND version=? AND status='in_review' AND submitted_by IS NOT NULL AND NOT iam_same_person(submitted_by,?,company_id) AND submitted_digest=input_digest AND input_digest IS NOT NULL)`,
     bytes: 641,
     binds: 4,
@@ -70,8 +61,8 @@ const ORACLES = [
   },
   {
     name: 'payroll batch review',
-    kind: PC_PAYROLL_BATCH_REVIEW,
-    symbol: 'PC_PAYROLL_BATCH_REVIEW',
+    kind: 'pc_payroll_batch_review',
+    symbol: "'pc_payroll_batch_review'",
     sql: `EXISTS(SELECT 1 FROM (SELECT "id", "company_id", "source_type", "source_id", "currency", "status", "format_code", "file_key", "file_checksum", "total_minor", "version", "created_by", "approved_by", "exported_at", "created_at", "updated_at", "bank_account_id", "retry_requested_by" FROM hr_payment_batches) hr_payment_batches WHERE id=? AND company_id=? AND version=? AND status='draft' AND NOT iam_same_person(COALESCE(retry_requested_by,created_by),?,company_id))`,
     bytes: 464,
     binds: 4,
@@ -81,8 +72,8 @@ const ORACLES = [
   },
   {
     name: 'technology group probe',
-    kind: PC_UM_GROUP_TECHNOLOGY,
-    symbol: 'PC_UM_GROUP_TECHNOLOGY',
+    kind: 'pc_um_group_technology',
+    symbol: "'pc_um_group_technology'",
     sql: `SELECT 1 FROM um_groups WHERE company_id=$1 AND id=$2 AND NOT (definition->>'archived')::boolean AND um_person_in_unit($1,$3,definition->>'scopeNodeId')`,
     bytes: 152,
     binds: 0,
@@ -92,8 +83,8 @@ const ORACLES = [
   },
   {
     name: 'lifecycle group probe',
-    kind: PC_UM_GROUP_LIFECYCLE,
-    symbol: 'PC_UM_GROUP_LIFECYCLE',
+    kind: 'pc_um_group_lifecycle',
+    symbol: "'pc_um_group_lifecycle'",
     sql: `SELECT 1 FROM um_groups WHERE company_id=$1 AND id=$2 AND NOT (definition->>'archived')::boolean`,
     bytes: 96,
     binds: 0,
@@ -103,8 +94,8 @@ const ORACLES = [
   },
   {
     name: 'protected person owner',
-    kind: PC_PROTECTED_PERSON_OWNER,
-    symbol: 'PC_PROTECTED_PERSON_OWNER',
+    kind: 'pc_protected_person_owner',
+    symbol: "'pc_protected_person_owner'",
     sql: `SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id WHERE a.company_id=? AND people_person_user(?,?,a.user_id) AND a.revoked_at IS NULL AND (a.role='holding_owner' OR m.login_policy='emergency')`,
     bytes: 247,
     binds: 3,
@@ -114,8 +105,8 @@ const ORACLES = [
   },
   {
     name: 'protected person guard',
-    kind: PC_PROTECTED_PERSON_GUARD,
-    symbol: 'PC_PROTECTED_PERSON_GUARD',
+    kind: 'pc_protected_person_guard',
+    symbol: "'pc_protected_person_guard'",
     sql: `NOT people_person_user(?,?,?) AND NOT EXISTS(SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id WHERE a.company_id=? AND people_person_user(?,?,a.user_id) AND a.revoked_at IS NULL AND (a.role='holding_owner' OR m.login_policy='emergency'))`,
     bytes: 293,
     binds: 6,
@@ -128,7 +119,7 @@ const ORACLES = [
 // Cross-owner Collaboration guard retained because its caller composes the same
 // assertion string with a dynamic team suffix.
 const MESSAGING =
-  `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND revoked_at IS NULL AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
+  'EXISTS(SELECT 1 FROM assignments a WHERE a.company_id=${alias}.company_id AND a.user_id=? AND a.revoked_at IS NULL AND a.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND a.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)';
 
 describe('Identity access read-tail r45 byte oracles', () => {
   test('the nine retired assignment, group and person statements carry their recorded SHA-256', () => {
@@ -138,9 +129,9 @@ describe('Identity access read-tail r45 byte oracles', () => {
       expect(sha256(o.sql), o.name).toBe(o.sha);
       expect(o.sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    expect(Buffer.byteLength(MESSAGING)).toBe(237);
-    expect(placeholders(MESSAGING)).toBe(2);
-    expect(sha256(MESSAGING)).toBe('5e06d0c7fcec8daf6be506d869b307665d051362845be59237b842a6889a21f0');
+    expect(Buffer.byteLength(MESSAGING)).toBe(267);
+    expect(placeholders(MESSAGING)).toBe(1);
+    expect(sha256(MESSAGING)).toBe('db3eddeef1284e48d1f1e4e21dafd54150ed150c9272db35123a4562fbe7fe93');
   });
 
   test('the Rust registry pins the same bytes, hashes and closed bind schemas', () => {
@@ -148,7 +139,7 @@ describe('Identity access read-tail r45 byte oracles', () => {
     expect(port).toContain('retirement_plans_pin_assignment_group_and_person_reads');
     expect(port).toContain('Bind::TextOrNull');
     for (const o of ORACLES) {
-      expect(port, o.name).toContain(`pub const ${o.symbol}: &str`);
+      expect(port, o.name).toContain(`pub const ${o.kind.toUpperCase()}: &str`);
       expect(port, o.name).toContain(o.sql.replace(/"/g, '\\"'));
       expect(port, o.name).toContain(o.sha);
     }
@@ -177,31 +168,31 @@ describe('Identity access read-tail r45 plan wiring', () => {
     }
     const approvals = read('adapters/workflow-approvals-facts.ts');
     expect((approvals.match(/planIdentityGuard\(/g) ?? []).length).toBe(4);
-    expect(approvals).toContain('PC_ASSIGNMENT_WORKFLOW_APPROVER');
+    expect(approvals).toContain("'pc_assignment_workflow_approver'");
     const lifecycle = read('adapters/people-lifecycle-facts.ts');
     expect((lifecycle.match(/planIdentityGuard\(/g) ?? []).length).toBe(3);
     expect((lifecycle.match(/planIdentityControlRead\(/g) ?? []).length).toBe(10);
     for (const kind of [
-      'PC_ASSIGNMENT_LIFECYCLE_CLEARANCE',
-      'PC_PROTECTED_PERSON_GUARD',
-      'PC_PROTECTED_PERSON_OWNER',
-      'PC_UM_GROUP_LIFECYCLE',
+      'pc_assignment_lifecycle_clearance',
+      'pc_protected_person_guard',
+      'pc_protected_person_owner',
+      'pc_um_group_lifecycle',
     ])
       expect(lifecycle).toContain(kind);
     const payroll = read('adapters/payroll-owner-facts.ts');
     expect((payroll.match(/planIdentityGuard\(/g) ?? []).length).toBe(3);
-    for (const kind of ['PC_PAYROLL_BATCH_REVIEW', 'PC_PAYROLL_MAPPING_REVIEW', 'PC_PAYROLL_RUN_REVIEW'])
+    for (const kind of ["'pc_payroll_batch_review'", "'pc_payroll_mapping_review'", "'pc_payroll_run_review'"])
       expect(payroll).toContain(kind);
     const technology = read('adapters/technology.ts');
     expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(14);
-    expect(technology).toContain('PC_UM_GROUP_TECHNOLOGY');
+    expect(technology).toContain('pc_um_group_technology');
     expect(technology).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
   });
 
   test('the Collaboration caller keeps its byte-pinned retained tail', () => {
     const source = read('adapters/collaboration-messaging-authorization.ts');
     expect(source).toContain(MESSAGING);
-    expect(source).toContain('Retained cross-owner tail');
+    expect(source).toContain('messagingActiveAccountSql');
     expect(source).not.toContain('planIdentityControlRead(');
   });
 
@@ -213,16 +204,16 @@ describe('Identity access read-tail r45 plan wiring', () => {
       expect(planned.values, o.name).toEqual(o.values);
     }
     setIdentityControlReadForTest(async () => ({ sql: 'SELECT 1', values: ['company-1'] }));
-    await expect(planIdentityControlRead(PC_PROTECTED_PERSON_OWNER, ['company-1', 'company-1', 'person-1'])).rejects.toMatchObject({
+    await expect(planIdentityControlRead('pc_protected_person_owner', ['company-1', 'company-1', 'person-1'])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID',
     });
-    await expect(planIdentityControlRead(PC_PROTECTED_PERSON_OWNER, ['company-1', 'company-1'])).rejects.toMatchObject({
+    await expect(planIdentityControlRead('pc_protected_person_owner', ['company-1', 'company-1'])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_INVALID',
     });
-    await expect(planIdentityControlRead(PC_ASSIGNMENT_WORKFLOW_APPROVER, [
+    await expect(planIdentityControlRead('pc_assignment_workflow_approver', [
       'company-1', 'assignment-1', null, 1_700_000_000_000, 1_700_000_000_000, null, null,
     ])).rejects.toMatchObject({ code: 'IDENTITY_CONTROL_READ_INVALID' });
-    await expect(planIdentityControlRead(PC_PAYROLL_RUN_REVIEW, [
+    await expect(planIdentityControlRead('pc_payroll_run_review', [
       'run-1', 'company-1', 1.5, 'user-1',
     ])).rejects.toMatchObject({ code: 'IDENTITY_CONTROL_READ_INVALID' });
   });
@@ -253,6 +244,6 @@ describe('Identity access read-tail r45 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(360);
-    expect(total).toBe(105);
+    expect(total).toBe(51);
   });
 });

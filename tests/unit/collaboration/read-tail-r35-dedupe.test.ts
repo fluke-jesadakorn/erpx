@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { staffNotificationCteBody } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -26,10 +25,21 @@ const frags = [
 ];
 const CTE = 'WITH native_rows AS (<native>),legacy_rows AS (<clock>SELECT <cols>,created_at::text AS page_key FROM staff_notifications WHERE company_id=? AND user_id=? AND <partition> AND <scope> AND <commerce> AND <payroll> AND <basePeople> AND <count> AND <procurement> AND <transfer> AND <projects> AND <quality> AND <learning> AND <assets> AND <landedCost> AND <manufacturing> AND <talent> AND <legal> AND <crm> AND <marketing> AND <followups> AND <workforce> AND <benefits> AND <work> ';
 
+// staffNotificationCteBody retired (lane 149): census found no prod caller;
+// the legacy_rows CTE body is planned by the native staff_notification_*
+// kinds. The CTE literal above pins the retired rendering shape; the planner
+// bytes below pin the live SQL head, binds and trailing-space join.
+const planner = readFileSync(resolve(adapters, 'notification_statement.rs'), 'utf8');
+const PLANNER_HEAD = 'legacy_rows AS ({clock}SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at,read_at,created_at::text AS page_key FROM staff_notifications WHERE company_id=? AND user_id=? AND NOT (record_type IN(';
+const PLANNER_TAIL = 'AND {predicates} ';
+
 describe('Collaboration read-tail r35 parameterized families', () => {
-  test('staffNotificationCteBody renders the shared CTE body byte-identically', () => {
-    expect(staffNotificationCteBody(native, clock, cols, partition, frags)).toBe(CTE);
-    expect(shared.match(/export const staffNotificationCteBody=/g) ?? []).toHaveLength(1);
+  test('the TS CTE body is absent and the native planner owns the legacy_rows head', () => {
+    expect(shared.match(/staffNotificationCteBody/g) ?? []).toHaveLength(0);
+    expect(CTE.endsWith(' ')).toBe(true);
+    expect(planner).toContain(PLANNER_HEAD);
+    expect(planner).toContain(PLANNER_TAIL);
+    expect(planner).toContain('"staff_notification_list" => format!(');
   });
 
   test('both notification readers use native owner kinds and dropped their inline CTE bodies', () => {
@@ -54,8 +64,8 @@ describe('Collaboration read-tail r35 parameterized families', () => {
 describe('Collaboration read-tail r35 lock/notification isolation', () => {
   test('locks, binds and notification helpers stay untouched', () => {
     const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/;
-    expect(staffNotificationCteBody(native, clock, cols, partition, frags)).not.toMatch(lockRe);
-    expect(shared).toContain('legacy_rows AS (${clock}SELECT ${cols},created_at::text AS page_key FROM staff_notifications');
+    expect(CTE).not.toMatch(lockRe);
+    expect(planner).toContain(PLANNER_HEAD);
     expect(notifications).toContain('legacy_rows AS');
     expect(src('work-task-purchase-source.ts')).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(src('messaging-purchases.ts')).not.toMatch(/LOCK TABLE|pg_advisory/);
@@ -94,7 +104,7 @@ describe('Collaboration read-tail r35 KPI pins', () => {
     // The staff-notification native cutover (staff_notification_* kinds) then
     // retired the three remaining SELECT tokens in staff-notifications.ts (the
     // native rowset and the list/page tails): 123 -> 120.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(370);
   });
 });

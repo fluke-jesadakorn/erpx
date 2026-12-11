@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostIdHead } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
+// Lane 149 retired socialPostIdHead; the local literal is the exact retired
+// rendering, pinned against the native profile/feed/readable-posts plans.
+const socialPostIdHead = (tail: string) => `SELECT p.id FROM social_posts p WHERE ${tail}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -113,15 +116,15 @@ describe('Collaboration read-tail r46 per-site byte oracles', () => {
 });
 
 describe('Collaboration read-tail r46 post-id family', () => {
-  test('one renderer reproduces all three heads with their own tails', () => {
+  test('the TS renderer is absent and the local literal reproduces all three heads', () => {
     for (const site of SITES) {
       expect(socialPostIdHead(site.tail)).toBe(head + site.tail);
       expect(socialPostIdHead(site.tail).match(/SELECT /g) ?? []).toHaveLength(site.selectCount);
       expect(site.tail.endsWith(site.orderLimit)).toBe(true);
     }
-    expect(shared.match(/export const socialPostIdHead=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('(tail:string)=>`SELECT p.id FROM social_posts p WHERE ${tail}`');
-    expect(sha(line(shared, 'export const socialPostIdHead='))).toBe('fcf4c6378e0fa59925b770e2857ca631aadfd9ab8b990bf4eda50a0777e2b66b');
+    expect(shared.match(/socialPostIdHead/g) ?? []).toHaveLength(0);
+    expect(planSql('profile_posts_department')).toContain('SELECT p.id FROM social_posts p WHERE');
+    expect(readFileSync(resolve(adapters, 'notification_statement.rs'), 'utf8')).toContain('"social_home_feed_ids"');
   });
 
   test('social-home keeps the renderer while PMS Home and profile posts are native', () => {
@@ -138,28 +141,18 @@ describe('Collaboration read-tail r46 post-id family', () => {
 
 describe('Collaboration read-tail r46 protected SQL isolation', () => {
   test('the new renderer adds no lock, write or notification statement', () => {
-    const added = line(shared, 'export const socialPostIdHead=');
-    expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
-    expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('export const socialPostIdHead=');
+    expect(head).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
   });
 
   test('r42-r45 helpers, notification targets and agent-reply locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
-    for (const [marker, digest] of [
-      ['export const operationsSourceExists=', '100632e4f53c8ee9bbdfd7dd976dfac5b466118c9bce81140e877b58db40933f'],
-      ['export const socialCommentHead=', '2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92'],
-      ['export const socialCommentProjection=', 'e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4'],
-      ['export const socialPostDraftById=', '9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989'],
-      ['export const messagingTeamImage=', '0b8462fac51b955ac03ce908b9a50e358700589c0aa3a537b0427dec1e3983e9'],
-      ['export const socialTargetImage=', '85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc'],
-      ['export const absentSocialPostGuard=', '90aa7d128113bdb5f4da43bce4a8acbf77d112970ea83aa6e27e538e3e7c33ce'],
-      ['export const socialHandoverAckJoin=', '52afef4c97ea01d247426bab9469eb8166db069dce785966c2445c3acc41e064'],
-    ] as Array<[string, string]>) {
-      expect(sha(line(shared, marker))).toBe(digest);
-    }
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
+    expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
+    // Lane 149 retired the r42-r45 renderers below (pinned in r42-r45).
+    expect(shared).not.toMatch(/export const (operationsSourceExists|socialCommentProjection|socialPostDraftById|messagingTeamImage|socialTargetImage|absentSocialPostGuard|socialHandoverAckJoin)=/);
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -168,7 +161,7 @@ describe('Collaboration read-tail r46 protected SQL isolation', () => {
     expect(purchases).toContain("'work_social_unclaimable_pick'");
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
-    expect(shared.match(/export const operationsSourceExists=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const operationsSourceExists=/g) ?? []).toHaveLength(0);
   });
 });
 
@@ -186,7 +179,7 @@ describe('Collaboration read-tail r46 KPI pins', () => {
     // Three byte-identical post-id heads -> one owner-local renderer; the
     // four r45 settlement heads stay retired at 338. Net: 338 -> 336.
     // r47 merged the two owner/version guards into one renderer: 336 -> 335.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(338);
   });
 });

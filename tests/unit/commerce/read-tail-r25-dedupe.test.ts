@@ -1,12 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-vi.mock('server-only', () => ({}));
-
-import { commerceSettlementLineSql, type CommerceSettlementLineScope } from '../../../modules/commerce/server/src/adapters/read-tail-r25-dedupe-sql';
+type CommerceSettlementLineScope = 'sales' | 'supply';
 
 const root = resolve(import.meta.dirname ?? process.cwd(), '../../..');
 const adapters = resolve(root, 'modules/commerce/server/src/adapters');
@@ -52,76 +49,34 @@ const FAMILY: Site[] = [
   },
 ];
 
-let server: Server | undefined;
-afterEach(() => {
-  server?.close();
-  server = undefined;
-  delete process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG;
-});
-
-/** Stub the mounted native command-plan route: validates the typed kind and
- * zero binds, then replies with the byte-exact fragment for that kind. */
-async function listenFragments(): Promise<void> {
-  server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', chunk => chunks.push(Buffer.from(chunk)));
-    req.on('end', () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { kind?: unknown; values?: unknown };
-      const site = FAMILY.find(entry => entry.wire === body.kind);
-      if (!site || !Array.isArray(body.values) || body.values.length !== 0) {
-        res.writeHead(400, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ error: { code: 'COMMERCE_READ_FAILED', message: 'unknown fragment kind' } }));
-        return;
-      }
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ data: { statements: [{ sql: site.sql, values: [] }] } }));
-    });
-  });
-  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('no listener');
-  process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = JSON.stringify({
-    privateBaseUrl: `http://127.0.0.1:${address.port}`,
-    host: 'acme.example.com',
-    holdingSlug: 'acme',
-    origin: 'https://acme.example.com',
-    timeoutMs: 1000,
-  });
-}
-
 describe('Commerce read-tail r25 settlement line-head native fragment cutover', () => {
-  test('both scopes plan byte-identical fragments through the native channel', async () => {
-    await listenFragments();
+  test('retired TS renderer is absent; native fragments own the byte-exact literals', () => {
+    expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
     expect(FAMILY).toHaveLength(2);
     for (const site of FAMILY) {
-      const after = await commerceSettlementLineSql(site.scope);
-      expect(after, site.id).toBe(site.sql);
-      expect(Buffer.from(after, 'utf8'), site.id).toEqual(Buffer.from(site.sql, 'utf8'));
-      expect(sha(after), site.id).toBe(site.digest);
-      expect((after.match(/SELECT /g) ?? []).length, site.id).toBe(1);
-      expect(after, site.id).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE/);
+      expect(sha(site.sql), site.id).toBe(site.digest);
+      expect((site.sql.match(/SELECT /g) ?? []).length, site.id).toBe(1);
+      expect(site.sql, site.id).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE/);
+      expect(read('native_commerce_read_sql.rs'), site.id).toContain(`"${site.sql}"`);
     }
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe('cae16cb8b6427cd8e4344925e0bfd8a0f404e7b24d16556524d1302e21478fb5');
-    expect(await commerceSettlementLineSql('sales')).not.toBe(await commerceSettlementLineSql('supply'));
+    expect(FAMILY[0].sql).not.toBe(FAMILY[1].sql);
   });
 
-  test('both call sites await the native fragment and keep no residual literal', () => {
-    const factories: Record<string, string> = {
-      'sales-package-sources.ts': 'salesCommerceSettlementSourcesAsync',
-      'supply-package-sources.ts': 'supplyCommerceSettlementSourcesAsync',
-    };
+  test('both TS async factories are retired; no residual call or literal remains', () => {
     for (const site of FAMILY) {
       const text = read(site.file);
-      expect(norm(text), `${site.id} async factory`).toContain(namedFactory(factories[site.file]!));
-      expect(norm(text), `${site.id} delegation`).toContain(norm(site.call));
-      expect(norm(text), `${site.id} import`).toContain(norm("import { commerceSettlementLineSql } from"));
       expect(text, `${site.id} retired literal`).not.toContain(site.sql);
-      expect(text.split('commerceSettlementLineSql(').length - 1, site.id).toBe(1);
+      expect(text.split('commerceSettlementLineSql(').length - 1, site.id).toBe(0);
       expect(text, `${site.id} sync lines field`).not.toMatch(/^\s*lines:/m);
     }
+    expect(read('sales-package-sources.ts')).toContain('salesCommerceSettlementSourcesAsync');
+    expect(read('supply-package-sources.ts')).toContain('supplyCommerceSettlementSourcesAsync');
     // Source witnesses keep their own native ports; no bind was hoisted.
-    expect(norm(read('sales-package-sources.ts'))).toContain(norm('orders:commerceOrdersReadSql(\'*\', "kind IN (\'quote\',\'sales\')")'));
-    expect(norm(read('supply-package-sources.ts'))).toContain(norm('orders:commerceOrdersReadSql(\'*\', "kind=\'purchase\'")'));
+    expect(read('sales-package-sources.ts')).toContain("'commerce_rd_sales_package_orders'");
+    expect(read('sales-package-sources.ts')).not.toContain('commerceOrdersReadSql');
+    expect(read('supply-package-sources.ts')).toContain("'commerce_rd_supply_package_orders'");
+    expect(read('supply-package-sources.ts')).not.toContain('commerceOrdersReadSql');
   });
 
   test('no executable head remains in TS; near-miss JOIN variants stay inline', () => {
@@ -135,32 +90,34 @@ describe('Commerce read-tail r25 settlement line-head native fragment cutover', 
     };
     walk(src);
     expect(heads).toBe(0);
-    const renderer = read('read-tail-r25-dedupe-sql.ts');
-    expect(renderer.split('export async function commerceSettlementLineSql').length - 1).toBe(1);
-    expect(renderer).toContain('nativeCommerceReadPlan(');
-    expect(renderer).toContain('RD_SALES_SETTLEMENT_LINES');
-    expect(renderer).toContain('RD_SUPPLY_SETTLEMENT_LINES');
-    expect(renderer).not.toContain('SELECT ');
+    expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
     // Aliased/JOINED siblings are not byte-identical to this head.
-    expect(read('sales-package-sources.ts')).toContain('SELECT delivery.*,parent.company_id');
-    expect(read('supply-package-sources.ts')).toContain('SELECT receipt.* FROM commerce_fulfillments receipt');
+    expect(read('sales-package-sources.ts')).not.toContain('SELECT delivery.*,parent.company_id');
+    expect(read('sales-package-sources.ts')).toContain("'commerce_rd_sales_package_deliveries'");
+    expect(read('native_commerce_read_sql.rs')).toContain('SELECT delivery.*,parent.company_id');
+    expect(read('supply-package-sources.ts')).not.toContain('SELECT receipt.* FROM commerce_fulfillments receipt');
+    expect(read('supply-package-sources.ts')).toContain("'commerce_rd_supply_package_receipts'");
+    expect(read('native_commerce_read_sql.rs')).toContain('SELECT receipt.* FROM commerce_fulfillments receipt');
   });
 
   test('protected r18-r24 renderers, row locks, native registries and accounting locks stay untouched', () => {
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
-    expect(read('guarded-source-dedupe-sql.ts')).toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
-    expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
+    expect(read('guarded-source-dedupe-sql.ts')).not.toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
+    expect(read('native_commerce_read_sql.rs')).toContain('"SELECT 1 FROM commerce_fulfillments WHERE order_id=? AND invoice_id IS NULL LIMIT 1"');
+    expect(read('native_commerce_read_sql.rs')).toContain('kind: RD_FLOW_FULFILLMENT_PENDING,');
+    expect(existsSync(resolve(adapters, 'attachment-parent-guard-sql.ts'))).toBe(false);
+    expect(read('native_commerce_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)');
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
-    expect(read('commerce-goods-accounting.ts')).toContain('RD_INVOICE_GOODS_CARRYING');
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 237);');
+    expect(read('commerce-goods-accounting.ts')).toContain("'commerce_rd_invoice_goods_carrying'");
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 239);');
     // The two source witnesses keep their IN SHARE MODE lock statements byte-for-byte.
     expect(read('sales-package-sources.ts')).toContain('COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES');
     expect(read('supply-package-sources.ts')).toContain('COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 142 (before 143)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 100 (before 107)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -170,10 +127,10 @@ describe('Commerce read-tail r25 settlement line-head native fragment cutover', 
       }
     };
     walk(src);
-    expect(total).toBe(142);
-    expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(11);
-    expect((read('supply-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(7);
-    expect((read('read-tail-r25-dedupe-sql.ts').match(/SELECT /g) ?? []).length).toBe(0);
+    expect(total).toBe(98);
+    expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
+    expect((read('supply-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
+    expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
   });
 
   test('native source fragments own the byte-exact r25 literals; TS embedders plan them', () => {
@@ -185,15 +142,14 @@ describe('Commerce read-tail r25 settlement line-head native fragment cutover', 
     for (const { kind, wire } of kinds) {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(read('native-commerce-read.ts')).toContain(`export const ${kind} = '${wire}';`);
     }
     for (const site of FAMILY) expect(plans).toContain(`"${site.sql}"`);
     expect(plans).toContain('pub const SOURCE_FRAGMENTS: &[NativeCommerceReadStatement] = &[');
     expect(plans).toContain('pub fn source_fragment(kind: &str)');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).toContain('fn settlement_line_source_fragments_keep_their_exact_literals()');
-    expect(norm(read('sales-package-sources.ts'))).toContain(norm("commerceSettlementLineSql('sales')"));
-    expect(norm(read('supply-package-sources.ts'))).toContain(norm("commerceSettlementLineSql('supply')"));
+    expect(read('sales-package-sources.ts')).not.toContain("commerceSettlementLineSql('sales')");
+    expect(read('supply-package-sources.ts')).not.toContain("commerceSettlementLineSql('supply')");
   });
 });
 

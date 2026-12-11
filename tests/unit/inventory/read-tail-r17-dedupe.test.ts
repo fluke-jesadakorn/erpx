@@ -3,8 +3,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   reservedStockAggSql,
-  qualityHeldExistsSql,
-  initialPhysicalCountImageSql,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
@@ -20,7 +18,7 @@ const readOnly = (sql: string) => {
 // owner now owns reservedStockAggSql and qualityHeldExistsSql for that read, so
 // pos-facts.ts is no longer a composed-SQL caller.
 const reservedOwners = [
-  ['commerce-page-sources.ts', 1],
+  ['commerce-page-sources.ts', 0],
   ['commerce-joined-facts.ts', 0],
 ] as const;
 const qualityOwners: readonly (readonly [string, number])[] = [];
@@ -32,24 +30,29 @@ describe('Inventory read-tail r17 parameterized agg/EXISTS-family dedupe', () =>
       .toBe('COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0)');
     expect(reservedStockAggSql('r.order_line_id=l.id'))
       .toBe('COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.order_line_id=l.id),0)');
-    expect(qualityHeldExistsSql('HOLDS', "h.warehouse_id=s.warehouse_id AND h.product_id=s.product_id AND h.status NOT IN ('released','cancelled','disposed')"))
-      .toBe("CASE WHEN EXISTS(SELECT 1 FROM (HOLDS) h WHERE h.warehouse_id=s.warehouse_id AND h.product_id=s.product_id AND h.status NOT IN ('released','cancelled','disposed')) THEN 1 ELSE 0 END quality_held");
-    expect(qualityHeldExistsSql('HOLDS', "h.status<>'released'"))
-      .toBe("CASE WHEN EXISTS(SELECT 1 FROM (HOLDS) h WHERE h.status<>'released') THEN 1 ELSE 0 END quality_held");
-    expect(initialPhysicalCountImageSql('IMAGES'))
-      .toBe('SELECT image FROM (IMAGES) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))');
     for (const sql of [
       reservedStockAggSql('r.order_line_id=l.id'),
-      qualityHeldExistsSql('HOLDS', "h.status<>'released'"),
-      initialPhysicalCountImageSql('IMAGES'),
     ]) readOnly(sql);
   });
 
   test('each r17 helper literal is defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
     expect(shared.split('COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE ${predicate}),0)')).toHaveLength(2);
-    expect(shared.split('CASE WHEN EXISTS(SELECT 1 FROM (${holds}) h WHERE ${predicate}) THEN 1 ELSE 0 END quality_held')).toHaveLength(2);
-    expect(shared.split('SELECT image FROM (${images}) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))')).toHaveLength(2);
+    expect(shared).not.toContain('export const qualityHeldExistsSql'); // retired to native plans
+    expect(shared).not.toContain('export const initialPhysicalCountImageSql'); // retired to INVENTORY_RD_*_COUNT_SOURCE_IMAGE plans
+  });
+
+  test('commerce page sources are planned by the native registry, no TS statement text', () => {
+    const page = src('commerce-page-sources.ts');
+    expect(page).toContain('inventory_rd_commerce_stock_page');
+    expect(page).toContain('inventory_rd_commerce_movements_page');
+    expect(page).not.toContain('SELECT s.*');
+    expect(page).not.toContain('SELECT m.*');
+    expect(page).not.toContain('reservedStockAggSql');
+    expect(selectCount(page)).toBe(0);
+    // The shared helper literal stays in its canonical owner for the
+    // retained read tail; only the commerce page call site retired.
+    expect(src('read-tail-sql.ts')).toContain('export const reservedStockAggSql');
   });
 
   test('active-reservation SUM is composed, never inlined, in every named adapter', () => {
@@ -59,7 +62,7 @@ describe('Inventory read-tail r17 parameterized agg/EXISTS-family dedupe', () =>
       expect(src(name).match(/reservedStockAggSql\(/g) ?? [], name).toHaveLength(calls);
     }
     // The commerce order-line availability guard is owner-planned in Rust.
-    expect(src('commerce-joined-facts.ts')).toContain('INVENTORY_GUARD_COMMERCE_ORDER_LINE_AVAILABLE');
+    expect(src('commerce-joined-facts.ts')).toContain("'inventory_guard_commerce_order_line_available'");
   });
 
   test('quality_held EXISTS guard is composed, never inlined, in every named adapter', () => {
@@ -80,10 +83,10 @@ describe('Inventory read-tail r17 parameterized agg/EXISTS-family dedupe', () =>
     // Manufacturing and POS source images are now fixed native read plans.
     const manufacturing = src('manufacturing-initial-physical-stock-count-source.ts');
     expect(manufacturing).not.toContain('initialPhysicalCountImageSql');
-    expect(manufacturing).toContain('INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE');
+    expect(manufacturing).toContain('inventory_rd_manufacturing_count_source_image');
     const pos = src('pos-initial-physical-stock-count-source.ts');
     expect(pos).not.toContain('initialPhysicalCountImageSql');
-    expect(pos).toContain('INVENTORY_RD_POS_COUNT_SOURCE_IMAGE');
+    expect(pos).toContain('inventory_rd_pos_count_source_image');
   });
 
   test('retirement:ts-statements stays strictly below the r17 BEFORE=416 baseline', () => {

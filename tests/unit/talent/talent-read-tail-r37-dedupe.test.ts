@@ -10,10 +10,9 @@ describe('Talent read-tail r37 universal projection head family', () => {
   test('r37 head and scope-sql deleted; domain schema symbols deleted', () => {
     expect(existsSync(resolve(srcRoot, 'talent-read-tail-r37-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'talent-scope-sql.ts'))).toBe(false);
-    const domain = readFileSync(resolve(srcRoot, '../domain/talent.ts'), 'utf8');
-    expect(domain).not.toContain('TalentKind');
-    expect(domain).not.toContain('talentActionSchema');
-    expect(domain).toContain('talentWorkItems');
+    expect(existsSync(resolve(srcRoot, '../domain/talent.ts'))).toBe(false);
+    const rustWork = readFileSync(resolve(srcRoot, '../domain/talent_work.rs'), 'utf8');
+    expect(rustWork).toContain('pub fn talent_work_items(');
   });
 
   test('no universal head remains and no delegating named helper (r32/r37 retired)', () => {
@@ -23,7 +22,8 @@ describe('Talent read-tail r37 universal projection head family', () => {
     // Former r32 delegating helper deleted; both former callers retired
     // their TS head, and the native registry owns the rendered rows.
     expect(existsSync(resolve(srcRoot, 'talent-read-tail-r32-sources.ts'))).toBe(false);
-    const metric = src('metric-purchases.ts');
+    expect(existsSync(resolve(srcRoot, 'metric-purchases.ts'))).toBe(false);
+    const metric = src('native-metric-gate.ts');
     expect(metric).not.toContain('talentSourceRows');
     // talentMetricSource SQL retired: its sql had no consumer (both exec
     // callers execute native RD_EXEC_* kinds, reading only source.args).

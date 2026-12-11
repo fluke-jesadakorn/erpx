@@ -1,9 +1,9 @@
 import {requireFinanceMetricPurchase} from "@erpx/finance-server/adapters/source-purchases";
 export {financeMetricHistoryAccess} from "@erpx/finance-server/adapters/source-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
-import { nativeFinanceReadStatement, FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS, FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH, FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED, FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH, FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN, FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS, FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH, FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS, FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH, FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS } from "./native-finance-read";
+import { nativeFinanceReadStatement } from "./native-finance-read";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -17,24 +17,24 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     if (["receivables", "payables", "invoiced-sales"].includes(id)) {
         const sales = id === "invoiced-sales";
         kind = sales
-            ? breakdown === "month" || breakdown === "default" ? FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH : FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS
-            : breakdown === "month" ? FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH : FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS;
+            ? breakdown === "month" || breakdown === "default" ? 'finance_rd_exec_metric_invoiced_sales_month' : 'finance_rd_exec_metric_invoiced_sales_status'
+            : breakdown === "month" ? 'finance_rd_exec_metric_open_invoice_month' : 'finance_rd_exec_metric_open_invoice_status';
         values = [a.companyId, id === "payables" ? "payable" : "receivable", f.currency, f.from, f.to];
     }
     if (id === "cash-receipts") {
         kind = breakdown === "month" || breakdown === "default"
-            ? FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_MONTH
-            : FINANCE_RD_EXEC_METRIC_CASH_RECEIPTS_POSTED;
+            ? 'finance_rd_exec_metric_cash_receipts_month'
+            : 'finance_rd_exec_metric_cash_receipts_posted';
         values = [a.companyId, f.currency, Date.parse(f.from), Date.parse(f.to) + 86400000];
     }
     if (id === "close-blockers") {
         kind = breakdown === "month"
-            ? FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_MONTH
-            : breakdown === "status" ? FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_STATUS : FINANCE_RD_EXEC_METRIC_CLOSE_BLOCKERS_OPEN;
+            ? 'finance_rd_exec_metric_close_blockers_month'
+            : breakdown === "status" ? 'finance_rd_exec_metric_close_blockers_status' : 'finance_rd_exec_metric_close_blockers_open';
         values = [a.companyId, a.companyId, f.from, f.to];
     }
     if (id === "active-customers") {
-        kind = FINANCE_RD_EXEC_METRIC_ACTIVE_CUSTOMERS;
+        kind = 'finance_rd_exec_metric_active_customers';
         values = [a.companyId];
     }
     const planned = await nativeFinanceReadStatement(kind, values);

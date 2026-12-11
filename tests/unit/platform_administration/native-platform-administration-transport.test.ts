@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
@@ -808,18 +808,16 @@ describe('native Admin API route retirement', () => {
     'apps/compat/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
   ];
 
-  it('keeps the duplicate feature-admin native platform executive client deleted', () => {
+  it('keeps the duplicate feature-admin native platform executive client deleted; Rust owns the read', () => {
     for (const file of [
       'packages/feature-admin/src/public/native-platform-executive.ts',
       'modules/feature-admin/src/public/native-platform-executive.ts',
       'products/admin/ui/src/public/native-platform-executive.ts',
     ])
       expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(false);
-    for (const file of [
-      'modules/platform-administration/ui/src/adapters/server/native-platform-administration.ts',
-      'modules/platform-administration/ui/src/lib/native-platform-administration.ts',
-    ])
-      expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(true);
+    const executiveHttp = readFileSync(new URL('../../../modules/platform-administration/server/src/adapters/platform_executive_http.rs', import.meta.url), 'utf8');
+    expect(executiveHttp).toContain('pub fn platform_executive_router');
+    expect(executiveHttp).toContain('route("/api/v1/platform/executive"');
   });
 
   it('keeps the eleven retired handlers and every app re-export unresolvable', () => {

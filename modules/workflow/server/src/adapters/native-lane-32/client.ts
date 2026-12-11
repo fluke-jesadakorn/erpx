@@ -10,7 +10,7 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
  * caller predicate and has no TypeScript fallback. Missing configuration, an
  * unregistered Holding or any failed reply fails closed with ApiError(503).
  */
-export const NATIVE_WORKFLOW_LANE32_CONFIG = 'ERPX_NATIVE_WORKFLOW_LANE32_CONFIG';
+const NATIVE_WORKFLOW_LANE32_CONFIG = 'ERPX_NATIVE_WORKFLOW_LANE32_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 type Holding = Readonly<{
@@ -20,7 +20,7 @@ type Holding = Readonly<{
   holdingSlug: string;
 }>;
 
-export type NativeWorkflowLane32Config = Readonly<{
+type NativeWorkflowLane32Config = Readonly<{
   base: string;
   timeoutMs: number;
   holdings: readonly Holding[];
@@ -188,7 +188,7 @@ function httpGet(
 }
 
 /** Strictly validate the native reply; any deviation fails closed. */
-export function readFailedMetricsReply(value: unknown): { count: number } {
+function readFailedMetricsReply(value: unknown): { count: number } {
   if (
     !record(value) ||
     Object.keys(value).length !== 1 ||
@@ -202,7 +202,7 @@ export function readFailedMetricsReply(value: unknown): { count: number } {
 /** Select one configured Holding from the caller's WorkContext or an explicit
  * registered origin. No positional fallback: an absent or partial scope fails
  * closed. */
-export function selectHolding(
+function selectHolding(
   cfg: NativeWorkflowLane32Config,
   selector?: HoldingSelector,
 ): Holding {
@@ -234,7 +234,7 @@ export function selectHolding(
 }
 
 /** Injectable multi-Holding client used by the contract test and the adapter. */
-export function createFailedMetricsClient(cfg: NativeWorkflowLane32Config, transport: Transport) {
+function createFailedMetricsClient(cfg: NativeWorkflowLane32Config, transport: Transport) {
   return async function read(selector?: HoldingSelector): Promise<{ count: number }> {
     const holding = selectHolding(cfg, selector);
     let response: { status: number; value: unknown };

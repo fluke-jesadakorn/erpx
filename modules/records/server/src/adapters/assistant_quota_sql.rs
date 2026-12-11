@@ -1,6 +1,6 @@
 //! Records-owned SQL for the guided-intake `assistant-quota` guard. The
-//! company/month count is byte-identical to `agentRequestMonthlyCount`, with
-//! the retained `count` alias and int cast; binds stay with the caller.
+//! company/month count is byte-identical to the retired TS monthly count,
+//! with the retained `count` alias and int cast; binds stay with the caller.
 
 /// Retained request-AI monthly count, company then month.
 pub const REQUEST_MONTHLY_USAGE_COUNT_SQL: &str =
@@ -18,8 +18,10 @@ mod tests {
             REQUEST_MONTHLY_USAGE_COUNT_SQL,
             "SELECT count(*)::int count FROM request_ai_usage WHERE company_id=$1 AND month=$2"
         );
-        assert!(RETAINED.contains("'count(*)::int count'"));
-        assert!(RETAINED.contains("'request_ai_usage'"));
-        assert!(RETAINED.contains("' WHERE company_id=? AND month=?'"));
+        // The TS monthly-count and records-usage exports were retired in
+        // lane 183; this Rust owner is now the only statement of the count.
+        assert!(!RETAINED.contains("requestAiUsageMonthlyCountSql"));
+        assert!(!RETAINED.contains("recordsRequestUsageSql"));
+        assert!(!RETAINED.contains("'count(*)::int count'"));
     }
 }

@@ -1,10 +1,7 @@
 import 'server-only';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import {
-  createNativeCustomerNotesClient,
-  createNativeCustomerNotesCommandClient,
-} from '../adapters/native-notes';
+import { createNativeCustomerNotesClient } from '../adapters/native-notes';
 
 export type CustomerNotesView = {
   customer: { id: string; name: string; code: string; version: number };
@@ -43,16 +40,6 @@ export type CustomerNotesView = {
   canCreate: boolean;
 };
 
-export type CustomerNoteCommandResult = {
-  id: string;
-  version: number;
-  status: string;
-};
-
-export function nativeCustomerNotesAvailable() {
-  return process.env.ERPX_NATIVE_CUSTOMER_NOTES_CONFIG !== undefined;
-}
-
 function raw() {
   const value = process.env.ERPX_NATIVE_CUSTOMER_NOTES_CONFIG;
   if (value === undefined)
@@ -71,30 +58,6 @@ export async function nativeCustomerNotes(
 ): Promise<CustomerNotesView> {
   try {
     return await createNativeCustomerNotesClient(raw())(incoming, actor, input);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    const failure = error as { code?: string; status?: number };
-    throw new ApiError(
-      failure.status ?? 503,
-      failure.code ?? 'NATIVE_CUSTOMER_NOTES_UNAVAILABLE',
-      'The native customer notes service is unavailable.',
-    );
-  }
-}
-
-export async function nativeCustomerNoteCommand(
-  incoming: Pick<Headers, 'get'>,
-  actor: WorkContext,
-  input: Record<string, unknown>,
-  key: string,
-): Promise<CustomerNoteCommandResult> {
-  try {
-    return await createNativeCustomerNotesCommandClient(raw())(
-      incoming,
-      actor,
-      input,
-      key,
-    );
   } catch (error) {
     if (error instanceof ApiError) throw error;
     const failure = error as { code?: string; status?: number };

@@ -5,7 +5,7 @@ import type {UsageCompany,UsageHolding} from '@erpx/commercial-server/domain/hol
 import type {UsageItem} from '@erpx/commercial-server/domain/usage';
 import {canonicalSeatIntervals,type HoldingSeatMeter,type SeatInterval,type MonthlySeatSummary} from '@erpx/commercial-server/domain/seats';
 import {meterNumber,emptyMetrics,addMeter,shiftMonth,type Binding,type Snapshot,type Coverage,type SnapshotHeader,type MeterRow,type PrincipalAccount,type PrincipalEvent,type ProjectedSeats,type ProjectionPlan} from '@erpx/commercial-server/domain/projection';
-export interface PrincipalSeatRepository{principalCoverage():Promise<{since_at:number}|null>;principalAccounts(ids:string[]):Promise<PrincipalAccount[]>;principalEvents(end:number,ids:string[]):Promise<PrincipalEvent[]>;}
+interface PrincipalSeatRepository{principalCoverage():Promise<{since_at:number}|null>;principalAccounts(ids:string[]):Promise<PrincipalAccount[]>;principalEvents(end:number,ids:string[]):Promise<PrincipalEvent[]>;}
 export interface UsageProjectionTransaction extends PrincipalSeatRepository{
  ensureHeader(plan:ProjectionPlan):Promise<void>;lockHeader(holdingId:string,month:string):Promise<{refreshed_at:number}|null>;
  meter(plan:ProjectionPlan,row:MeterRow):Promise<void>;pruneMeters(plan:ProjectionPlan):Promise<void>;seat(plan:ProjectionPlan,seat:ProjectedSeats['rows'][number]):Promise<void>;pruneSeats(plan:ProjectionPlan):Promise<void>;finish(plan:ProjectionPlan,sourceCount:number,seats:ProjectedSeats):Promise<void>;
@@ -15,7 +15,7 @@ export interface UsageProjectionRepository{
  seatSummary(holdingId:string,month:string):Promise<MonthlySeatSummary>;
  history(binding:Binding):Promise<{ai:{earliest:number|null}|null;storage:{earliest:number|null}|null;existing:{month:string}[]}>;
 }
-export async function principalSeatIntervals(repository:PrincipalSeatRepository,holdingId:string,month:string,seats:HoldingSeatMeter,hash:(value:string)=>string):Promise<ProjectedSeats>{
+async function principalSeatIntervals(repository:PrincipalSeatRepository,holdingId:string,month:string,seats:HoldingSeatMeter,hash:(value:string)=>string):Promise<ProjectedSeats>{
   if(seats.coverage!=="measured")return {coverage:"unavailable",rows:[]};
   const {start,end}=monthBounds(month);
   const coverage=await repository.principalCoverage();

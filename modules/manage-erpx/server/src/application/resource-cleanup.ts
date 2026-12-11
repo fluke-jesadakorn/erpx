@@ -1,7 +1,7 @@
 import type { Clock } from "@erpx/platform-shared-server/index";
 import { cleanupWindow, expiredUploadObjectKeys, type ExpiredUpload } from "@erpx/manage-erpx-server/domain/resource-cleanup";
 
-export interface ResourceCleanupRepository {
+interface ResourceCleanupRepository {
   expiredUploads(before: number, limit: number): Promise<ExpiredUpload[]>;
   uploadHasAttachment(uploadId: string): Promise<boolean>;
   expireUpload(uploadId: string, before: number, now: number): Promise<void>;

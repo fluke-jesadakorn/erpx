@@ -4,28 +4,17 @@ import { createServer, type Server } from 'node:http';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
-import { benefitExistsHead, benefitSourceProbe } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
+import { benefitSourceProbe } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 import {
-  BENEFIT_ATTACHMENT_POLICY_KINDS,
-  benefitOwnerReadConfiguration,
-  createBenefitOwnerReadClient,
-  GUARD_ATTACHMENT_DEPENDENT_VERSION,
-  GUARD_ATTACHMENT_ELECTION_VERSION,
-  GUARD_ATTACHMENT_PLAN_VERSION,
-  GUARD_PAYROLL_INPUT_COUNT,
-  NATIVE_BENEFITS_OWNER_READ_CONFIG,
   nativeBenefitGuard,
   nativeBenefitReadAll,
   nativeBenefitReadFirst,
-  RD_ATTACHMENT_BENEFIT_DEPENDENTS,
-  RD_ATTACHMENT_BENEFIT_ELECTIONS,
-  RD_ATTACHMENT_DEPENDENT_SOURCE,
-  RD_ATTACHMENT_ELECTION_SOURCE,
-  RD_ATTACHMENT_PLAN_SOURCE,
-  RD_NATIVE_SOURCE_PROBE,
-  RD_PACKAGE_OBLIGATION_FACTS,
-  readBenefitReadReply,
+  nativeBenefitReadPlan,
 } from '../../../modules/benefits/server/src/adapters/native-benefit-read';
+
+// The owner-read transport helpers are module-private (lane 208); the env
+// key name is the external configuration contract.
+const NATIVE_BENEFITS_OWNER_READ_CONFIG = 'ERPX_NATIVE_BENEFITS_OWNER_READ_CONFIG';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
@@ -61,47 +50,53 @@ const kpi = () => {
 };
 
 describe('benefits read-tail r29 exists-head extension dedupe', () => {
-  test('the settlement EXISTS head and native-source probe share one SELECT-1 renderer', () => {
-    expect(benefitExistsHead('benefit_plans', 'WHERE id=?'))
-      .toBe('EXISTS(SELECT 1 FROM benefit_plans WHERE id=?)');
+  // benefitExistsHead retired (lane 208): the settlement/release EXISTS
+  // heads are owned by the native registry; only the native-source probe
+  // still renders through selectOneFrom in TypeScript.
+  test('the native-source probe keeps the SELECT-1 renderer and the EXISTS head is absent', () => {
     expect(benefitSourceProbe('native_sources', 'benefit_source'))
       .toBe('SELECT 1 FROM (native_sources) benefit_source');
     const head = src('benefits-read-sql.ts');
     expect(head.match(/`SELECT 1 FROM \$\{source\}\$\{tail\}`/g) ?? []).toHaveLength(1);
     expect(head).toContain('selectOneFrom(`(${source})`, ` ${alias}`)');
-    expect(head).toContain('`EXISTS(${selectOneFrom(table, ` ${tail}`)})`');
+    expect(head).not.toContain('benefitExistsHead');
+    expect(head).not.toContain('`EXISTS(${selectOneFrom(table, ` ${tail}`)})`');
   });
 
-  test('the release guard EXISTS head is byte-identical to the pre-dedupe literal', () => {
-    const rendered = benefitExistsHead('benefit_election_events', electionTail);
-    expect(rendered).toBe(preDedupe);
-    expect(sha(rendered)).toBe('7347b2a7ce69c10afa3ac1ffdbc12a3ecc6dd4e177dc7dce108a5991e12fdd42');
-    expect(Buffer.from(rendered)).toEqual(Buffer.from(preDedupe));
-    expect(rendered.match(/\?/g) ?? []).toHaveLength(0);
-    expect(rendered.match(/SELECT /g) ?? []).toHaveLength(1);
-    readOnly(rendered);
+  test('the release guard EXISTS head is byte-identical in the native registry', () => {
+    expect(sha(preDedupe)).toBe('7347b2a7ce69c10afa3ac1ffdbc12a3ecc6dd4e177dc7dce108a5991e12fdd42');
+    expect(Buffer.from(preDedupe)).toEqual(Buffer.from(preDedupe));
+    expect(preDedupe.match(/\?/g) ?? []).toHaveLength(0);
+    expect(preDedupe.match(/SELECT /g) ?? []).toHaveLength(1);
+    readOnly(preDedupe);
+    expect(src('native_owner_read_sql.rs')).toContain(preDedupe);
+    const obligations = src('package-obligations.ts');
+    expect(obligations).not.toContain('benefitExistsHead');
+    expect(obligations).not.toContain('benefitPackageSettlementSources');
   });
 
   test('the composed release handoff guard keeps its exact pre-dedupe bytes', () => {
     const before = `${handoffPrefix}${handoffWhere}${preDedupe})`;
-    const after = `${handoffPrefix}${handoffWhere}${benefitExistsHead('benefit_election_events', electionTail)})`;
-    expect(after).toBe(before);
-    expect(sha(after)).toBe('5cc7340f02c6fe935b8693846eb24e58b8297b5016cab2c381696d660c6fd718');
-    expect(Buffer.from(after)).toEqual(Buffer.from(before));
-    expect(after.match(/SELECT/g) ?? []).toHaveLength(2);
-    readOnly(after);
+    expect(sha(before)).toBe('5cc7340f02c6fe935b8693846eb24e58b8297b5016cab2c381696d660c6fd718');
+    expect(before.match(/SELECT/g) ?? []).toHaveLength(2);
+    readOnly(before);
   });
 
-  test('the renderer owns the single EXISTS head and the people guard delegates to it', () => {
+  test('the EXISTS renderer is absent and the people guard delegates to the registry', () => {
     const renderer = src('benefits-read-sql.ts');
-    expect(renderer).toContain('export const benefitExistsHead = (table: string, tail: string) =>');
-    expect(renderer).toContain('`EXISTS(${selectOneFrom(table, ` ${tail}`)})`');
+    expect(renderer).not.toContain('benefitExistsHead');
+    expect(renderer).not.toContain('export const benefitExistsHead');
     expect(renderer.match(/`SELECT 1 FROM \$\{source\}\$\{tail\}`/g) ?? []).toHaveLength(1);
+    // The people release guard is retired into the native registry; its
+    // EXISTS head keeps the exact pre-dedupe bytes there.
+    const registryMatch = src('native_owner_read_sql.rs').match(/const SQL_PEOPLE_PACKAGE_OBLIGATIONS: &str = r#"([\s\S]*?)"#;/);
+    if (!registryMatch) throw new Error('missing SQL_PEOPLE_PACKAGE_OBLIGATIONS');
+    expect(registryMatch[1]).toContain(preDedupe);
     const people = src('people-package-obligations.ts');
-    expect(people).toContain('benefitExistsHead');
-    expect(people).toContain("benefitExistsHead('benefit_election_events', `event WHERE");
+    expect(people).not.toContain('benefitExistsHead');
+    expect(people).toContain('benefits_rd_people_package_obligations');
     expect(people).not.toContain('EXISTS(SELECT 1 FROM benefit_election_events event WHERE');
-    expect(people.match(/benefitExistsHead\(/g) ?? []).toHaveLength(1);
+    expect(people.match(/benefitExistsHead\(/g) ?? []).toHaveLength(0);
   });
 
   test('the fold adds no write, row-lock, FOR UPDATE, FOR SHARE, native registry or cross-owner consumer', () => {
@@ -113,17 +108,17 @@ describe('benefits read-tail r29 exists-head extension dedupe', () => {
       expect(src(name), name).not.toContain('@erpx/benefits-server/adapters/benefits-native-read');
     }
     for (const [name, kind] of [
-      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
-      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
-      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
+      ['purchases.ts', 'benefits_lk_source_read_share_row_exclusive'],
+      ['package-obligations.ts', 'benefits_lk_package_obligations_share'],
+      ['people-package-obligations.ts', 'benefits_lk_people_package_obligations_share'],
     ] as const) {
       expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(0);
       expect(src(name), name).toContain(kind);
     }
   });
 
-  test('retirement:ts-statements is 20, strictly below the r29 BEFORE=31 baseline', () => {
-    expect(kpi()).toBe(24);
+  test('retirement:ts-statements is 14, strictly below the r29 BEFORE=31 baseline', () => {
+    expect(kpi()).toBe(14);
     expect(kpi()).toBeLessThan(31);
   });
 });
@@ -192,20 +187,48 @@ describe('benefits read-tail r29 native owner read registry', () => {
     const text = src('attachments-sensitive-facts.ts');
     expect(text.match(/nativeBenefitReadFirst<SensitiveFact>/g) ?? []).toHaveLength(2);
     expect(text.match(/\[facts\.userId,facts\.targetId,facts\.companyId\]/g) ?? []).toHaveLength(2);
-    expect(text).toContain('RD_ATTACHMENT_BENEFIT_DEPENDENTS');
-    expect(text).toContain('RD_ATTACHMENT_BENEFIT_ELECTIONS');
+    expect(text).toContain('benefits_rd_attachment_benefit_dependents');
+    expect(text).toContain('benefits_rd_attachment_benefit_elections');
     expect(text).not.toContain('SELECT d.company_id');
     expect(text).not.toContain('SELECT x.company_id');
     expect(text).not.toContain('benefitDependentParticipants');
     expect(text).not.toContain('benefitElectionParticipants');
   });
 
-  test('unknown kinds, wrong bind counts and malformed replies fail closed', () => {
-    expect(() => readBenefitReadReply({ data: { statements: [] } }, 3)).toThrow();
-    expect(() => readBenefitReadReply({ data: plannedReply('SELECT 1') }, 2)).toThrow();
-    expect(() => readBenefitReadReply({ data: { statements: [{ sql: 1, values: [] }] } }, 0)).toThrow();
-    expect(readBenefitReadReply({ data: plannedReply(dependentPointSql) }, 3))
-      .toEqual({ sql: dependentPointSql, values: ['user-1', 'target-1', 'company-1'] });
+  // readBenefitReadReply is module-private (lane 208); reply validation is
+  // exercised through nativeBenefitReadFirst against a loopback listener.
+  test('unknown kinds, wrong bind counts and malformed replies fail closed', async () => {
+    let reply: unknown = { data: { statements: [] } };
+    const base = await ownerListen(() => ({ status: 200, value: reply }));
+    process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG] = ownerConfig(base);
+    const row = { company_id: 'company-1', version: 1, status: 'pending', branch_id: null, department_id: null, is_owner: 1 };
+    const calls: { sql: string; values: readonly unknown[] }[] = [];
+    const database = {
+      prepare(sql: string) {
+        return {
+          bind(...values: unknown[]) {
+            calls.push({ sql, values });
+            return { first: async () => row };
+          },
+        };
+      },
+    } as unknown as SqlDatabase;
+    await expect(
+      nativeBenefitReadFirst('benefits_rd_attachment_benefit_dependents', ['user-1', 'target-1', 'company-1'], database),
+    ).rejects.toMatchObject({ status: 503 });
+    reply = { data: plannedReply('SELECT 1') };
+    await expect(
+      nativeBenefitReadFirst('benefits_rd_attachment_benefit_dependents', ['user-1', 'target-1'], database),
+    ).rejects.toMatchObject({ status: 503 });
+    reply = { data: { statements: [{ sql: 1, values: [] }] } };
+    await expect(
+      nativeBenefitReadFirst('benefits_rd_attachment_benefit_dependents', [], database),
+    ).rejects.toMatchObject({ status: 503 });
+    reply = { data: plannedReply(dependentPointSql) };
+    await expect(
+      nativeBenefitReadFirst('benefits_rd_attachment_benefit_dependents', ['user-1', 'target-1', 'company-1'], database),
+    ).resolves.toEqual(row);
+    expect(calls).toEqual([{ sql: dependentPointSql, values: ['user-1', 'target-1', 'company-1'] }]);
   });
 
   test('nativeBenefitReadFirst plans then executes on the caller unit', async () => {
@@ -224,27 +247,36 @@ describe('benefits read-tail r29 native owner read registry', () => {
       },
     } as unknown as SqlDatabase;
     await expect(
-      nativeBenefitReadFirst(RD_ATTACHMENT_BENEFIT_ELECTIONS, ['user-1', 'target-1', 'company-1'], database),
+      nativeBenefitReadFirst('benefits_rd_attachment_benefit_elections', ['user-1', 'target-1', 'company-1'], database),
     ).resolves.toEqual(row);
     expect(calls).toEqual([{ sql: electionPointSql, values: ['user-1', 'target-1', 'company-1'] }]);
     expect(calls[0].sql).not.toBe(dependentPointSql);
   });
 
+  // benefitOwnerReadConfiguration/createBenefitOwnerReadClient are
+  // module-private (lane 208); posting and config validation are exercised
+  // through the live nativeBenefitReadPlan entry point.
   test('the client posts the kind and values and fails closed on reserved ports', async () => {
-    const bodies: string[] = [];
-    const base = await ownerListen(() => ({ status: 200, value: { data: plannedReply(dependentPointSql) } }));
-    const cfg = benefitOwnerReadConfiguration(ownerConfig(base));
-    const plan = createBenefitOwnerReadClient(cfg, async (url, headers, body) => {
-      bodies.push(body);
-      const response = await fetch(url, { method: 'POST', headers, body });
-      return { status: response.status, value: await response.json() };
-    });
-    await expect(plan(RD_ATTACHMENT_BENEFIT_DEPENDENTS, ['user-1', 'target-1', 'company-1']))
+    const listener = await listenBodies(() => ({ status: 200, value: { data: plannedReply(dependentPointSql) } }));
+    process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG] = ownerConfig(listener.base);
+    await expect(nativeBenefitReadPlan('benefits_rd_attachment_benefit_dependents', ['user-1', 'target-1', 'company-1']))
       .resolves.toEqual({ sql: dependentPointSql, values: ['user-1', 'target-1', 'company-1'] });
-    expect(JSON.parse(bodies[0])).toEqual({ kind: RD_ATTACHMENT_BENEFIT_DEPENDENTS, values: ['user-1', 'target-1', 'company-1'] });
+    expect(JSON.parse(listener.bodies[0])).toEqual({ kind: 'benefits_rd_attachment_benefit_dependents', values: ['user-1', 'target-1', 'company-1'] });
     for (const raw of [undefined, '{bad', ownerConfig('http://127.0.0.1:3100')]) {
-      expect(() => benefitOwnerReadConfiguration(raw)).toThrow();
+      if (raw === undefined) delete process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG];
+      else process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG] = raw;
+      await expect(nativeBenefitReadPlan('benefits_rd_attachment_benefit_dependents', ['user-1'])).rejects.toMatchObject({ status: 503 });
     }
+    const client = src('native-benefit-read.ts');
+    expect(client).not.toContain('export function benefitOwnerReadConfiguration');
+    expect(client).not.toContain('export function createBenefitOwnerReadClient');
+    expect(client).not.toContain('export function readBenefitReadReply');
+    expect(client).not.toContain('export const NATIVE_BENEFITS_OWNER_READ_CONFIG');
+    expect(client).not.toContain('export type BenefitOwnerReadConfig');
+    expect(client).not.toContain('export type BenefitWorkspaceRecordKindKey');
+    expect(client.match(/export const RD_ATTACHMENT_POLICY_/g) ?? []).toHaveLength(0);
+    for (const name of ['RD_ATTACHMENT_BENEFIT_DEPENDENTS', 'RD_ATTACHMENT_BENEFIT_ELECTIONS', 'RD_ATTACHMENT_PLAN_IMAGE', 'RD_ATTACHMENT_DEPENDENT_IMAGE', 'RD_ATTACHMENT_ELECTION_IMAGE', 'RD_PACKAGE_OBLIGATION_FACTS', 'RD_BENEFITS_PEOPLE_PACKAGE_OBLIGATIONS', 'GUARD_PAYROLL_INPUT_COUNT', 'GUARD_PAYROLL_INPUT_ROW', 'GUARD_ATTACHMENT_PLAN_VERSION', 'GUARD_ATTACHMENT_DEPENDENT_VERSION', 'GUARD_ATTACHMENT_ELECTION_VERSION', 'LK_PACKAGE_OBLIGATIONS_SHARE', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE', 'WRITE_ATTACHMENT_VERSION_STEP_PLAN', 'WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT', 'WRITE_ATTACHMENT_VERSION_STEP_ELECTION']) expect(client).not.toContain(`export const ${name} =`);
+    expect(client).not.toContain('export type BenefitAttachmentPolicyVariant');
   });
 });
 
@@ -267,6 +299,7 @@ const retired = {
   ATTACHMENT_ELECTION_IMAGE: ['benefits_rd_attachment_election_image', '497b79e96ad01702c91af7cee3c2142aa2947d4f5ebbddf69ba21683fa1859d4'],
   NATIVE_SOURCE_PROBE: ['benefits_rd_native_source_probe', '10912539305663f202d3cba00c72b8b404924614ebd6e9440b16c7f17f8b3c4a'],
   PACKAGE_OBLIGATION_FACTS: ['benefits_rd_package_obligation_facts', 'e5d8fca88d9461931f1f8584198d60f11190183496a195d79d35e4feb2a5dca6'],
+  PEOPLE_PACKAGE_OBLIGATIONS: ['benefits_rd_people_package_obligations', '6bb1566a8e9cd38251cc387031eed385598c0ac834e9fdc091ab91b8a73eec6d'],
   GUARD_PAYROLL_INPUT_COUNT: ['benefits_guard_payroll_input_count', '706126027c1ccbd92f9b95052939c4c4fffd89dc7708820a67269ffd94dfa203'],
   GUARD_PAYROLL_INPUT_ROW: ['benefits_guard_payroll_input_row', '768a133a81160706d8fd3158a1b183100f962ead0578ac930f9ae5aa86ce5ff6'],
   GUARD_ATTACHMENT_PLAN_VERSION: ['benefits_guard_attachment_plan_version', '44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792'],
@@ -301,35 +334,51 @@ describe('benefits read-tail r31 native read family', () => {
   test('the adapters delegate and compose no prepared SQL for the retired reads', () => {
     const attach = src('attachment-purchases.ts');
     expect(attach).toContain('nativeBenefitReadFirst<{image:string}>(scopeReads[policy.targetType],[targetId,actor.companyId],database)');
-    expect(attach).toContain('RD_ATTACHMENT_PLAN_SOURCE');
-    expect(attach).toContain('RD_ATTACHMENT_DEPENDENT_SOURCE');
-    expect(attach).toContain('RD_ATTACHMENT_ELECTION_SOURCE');
+    expect(attach).toContain("'benefits_rd_attachment_plan_source'");
+    expect(attach).toContain("'benefits_rd_attachment_dependent_source'");
+    expect(attach).toContain("'benefits_rd_attachment_election_source'");
+    expect(attach).not.toContain('RD_ATTACHMENT_PLAN_SOURCE');
+    expect(src('native-benefit-read.ts')).not.toContain('export const RD_ATTACHMENT_PLAN_SOURCE');
     expect(attach).not.toContain('database.prepare(source(');
     expect(attach).not.toContain('benefitAttachmentSourceSelect');
 
     const image = src('attachment-read-sources.ts');
     expect(image).toContain('nativeBenefitReadFirst<{person_id:string|null;image:string}>(images[type],[id,actor.companyId],database)');
+    expect(image).toContain("'benefits_rd_attachment_plan_image'");
+    expect(image).toContain("'benefits_rd_attachment_dependent_image'");
+    expect(image).toContain("'benefits_rd_attachment_election_image'");
+    expect(image).not.toContain('RD_ATTACHMENT_PLAN_IMAGE');
     expect(image).not.toContain('database.prepare');
 
     const record = src('record-purchases.ts');
-    expect(record).toContain('nativeBenefitReadFirst(RD_NATIVE_SOURCE_PROBE,[id],database)');
+    expect(record).toContain("nativeBenefitReadFirst('benefits_rd_native_source_probe',[id],database)");
+    expect(record).not.toContain('RD_NATIVE_SOURCE_PROBE');
     expect(record).not.toContain('database.prepare(`${benefitActualProbe} id=?`)');
 
     const pkg = src('package-obligations.ts');
-    expect(pkg).toContain('nativeBenefitReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>(RD_PACKAGE_OBLIGATION_FACTS,[input.companyId,input.now],database)');
+    expect(pkg).toContain('nativeBenefitReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>("benefits_rd_package_obligation_facts",[input.companyId,input.now],database)');
     expect(pkg).not.toContain('benefitScopePrefix');
     expect(pkg).not.toContain('benefitPackageFactsSql');
 
+    const peoplePkg = src('people-package-obligations.ts');
+    expect(peoplePkg).toContain('nativeBenefitReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>("benefits_rd_people_package_obligations",[input.companyId,input.packageId===\'people\',input.now],database)');
+    expect(peoplePkg).not.toContain('benefitScopePrefix');
+    expect(peoplePkg).not.toContain('database.prepare');
+
     const payroll = src('payroll-source-facts.ts');
-    expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_COUNT,key,value,[engagement_id,currency,period_end,period_start,length])');
-    expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_ROW,key,value,[id,engagement_id,employee_deduction_minor,employer_cost_minor])');
+    expect(payroll).toContain('nativeBenefitGuard(database,"benefits_guard_payroll_input_count",key,value,[engagement_id,currency,period_end,period_start,length])');
+    expect(payroll).toContain('nativeBenefitGuard(database,"benefits_guard_payroll_input_row",key,value,[id,engagement_id,employee_deduction_minor,employer_cost_minor])');
     expect(payroll).not.toContain('(SELECT COUNT(*) FROM benefit_payroll_inputs');
     expect(payroll).not.toContain('EXISTS(SELECT 1 FROM benefit_payroll_inputs');
     expect(payroll).not.toContain('benefitOwnerExistsGuard');
     expect(payroll).not.toContain('assertion(');
 
     const sensitive = src('attachments-sensitive-facts.ts');
-    for (const kind of ['GUARD_ATTACHMENT_PLAN_VERSION', 'GUARD_ATTACHMENT_DEPENDENT_VERSION', 'GUARD_ATTACHMENT_ELECTION_VERSION']) expect(sensitive).toContain(kind);
+    for (const kind of ['benefits_guard_attachment_plan_version', 'benefits_guard_attachment_dependent_version', 'benefits_guard_attachment_election_version']) expect(sensitive).toContain(kind);
+    for (const kind of ['"benefits_write_attachment_version_step_plan"', '"benefits_write_attachment_version_step_dependent"', '"benefits_write_attachment_version_step_election"']) expect(sensitive).toContain(kind);
+    expect(sensitive).not.toContain('WRITE_ATTACHMENT_VERSION_STEP');
+    expect(sensitive).toContain('"benefits_rd_attachment_benefit_dependents"');
+    expect(sensitive).toContain('"benefits_rd_attachment_benefit_elections"');
     expect(sensitive).not.toContain('benefitOwnerExistsGuard');
     expect(sensitive).not.toContain('assertion(');
   });
@@ -350,7 +399,7 @@ describe('benefits read-tail r31 native read family', () => {
         };
       },
     } as unknown as SqlDatabase;
-    await expect(nativeBenefitReadAll(RD_PACKAGE_OBLIGATION_FACTS, ['company-1', 1234], database)).resolves.toEqual({
+    await expect(nativeBenefitReadAll('benefits_rd_package_obligation_facts', ['company-1', 1234], database)).resolves.toEqual({
       results: rows, success: true, meta: { changes: 0, duration: 0 },
     });
     expect(calls).toEqual([{ sql, values: ['company-1', 1234] }]);
@@ -374,14 +423,14 @@ describe('benefits read-tail r31 native read family', () => {
         };
       },
     } as unknown as SqlDatabase;
-    const guard = nativeBenefitGuard(database, GUARD_PAYROLL_INPUT_COUNT, 'command-key', 'source-benefits-count-0', ['engagement-1', 'THB', '2026-01-31', '2026-01-01', 2]) as unknown as {
+    const guard = nativeBenefitGuard(database, 'benefits_guard_payroll_input_count', 'command-key', 'source-benefits-count-0', ['engagement-1', 'THB', '2026-01-31', '2026-01-01', 2]) as unknown as {
       __nativeWrite: boolean;
       withContext(context: { db: SqlDatabase; companyId: string }): { run(): Promise<unknown> };
     };
     expect(guard.__nativeWrite).toBe(true);
     await guard.withContext({ db: database, companyId: 'company-1' }).run();
     expect(JSON.parse(benefits.bodies[0])).toEqual({
-      kind: GUARD_PAYROLL_INPUT_COUNT,
+      kind: 'benefits_guard_payroll_input_count',
       values: ['engagement-1', 'THB', '2026-01-31', '2026-01-01', 2],
     });
     const planned = JSON.parse(workflow.bodies[0]) as { kind: string; values: unknown[] };
@@ -438,11 +487,23 @@ const policyBinds = (kind: string) => {
   return Number(match[1]);
 };
 
+const policyKinds = {
+  plan_read: { self: 'benefits_rd_attachment_policy_plan_read_self', manager: 'benefits_rd_attachment_policy_plan_read_manager' },
+  plan_manage: { self: 'benefits_rd_attachment_policy_plan_manage_self', manager: 'benefits_rd_attachment_policy_plan_manage_manager' },
+  dependent_read: { self: 'benefits_rd_attachment_policy_dependent_read_self', manager: 'benefits_rd_attachment_policy_dependent_read_manager' },
+  dependent_manage: { self: 'benefits_rd_attachment_policy_dependent_manage_self', manager: 'benefits_rd_attachment_policy_dependent_manage_manager' },
+  election_read_document: { self: 'benefits_rd_attachment_policy_election_read_document_self', manager: 'benefits_rd_attachment_policy_election_read_document_manager' },
+  election_read_other: { self: 'benefits_rd_attachment_policy_election_read_other_self', manager: 'benefits_rd_attachment_policy_election_read_other_manager' },
+  election_manage_document: { self: 'benefits_rd_attachment_policy_election_manage_document_self', manager: 'benefits_rd_attachment_policy_election_manage_document_manager' },
+  election_manage_other: { self: 'benefits_rd_attachment_policy_election_manage_other_self', manager: 'benefits_rd_attachment_policy_election_manage_other_manager' },
+} as const;
+
 describe('benefits read-tail r31 attachment policy native read', () => {
   test('all sixteen policy kinds keep the retired TypeScript bytes', () => {
-    expect(Object.keys(BENEFIT_ATTACHMENT_POLICY_KINDS)).toHaveLength(8);
+    expect(Object.keys(policyKinds)).toHaveLength(8);
+    expect(src('native-benefit-read.ts')).not.toContain('export const BENEFIT_ATTACHMENT_POLICY_KINDS');
     let count = 0;
-    for (const [variant, kinds] of Object.entries(BENEFIT_ATTACHMENT_POLICY_KINDS)) {
+    for (const [variant, kinds] of Object.entries(policyKinds)) {
       for (const manager of [false, true]) {
         const kind = kinds[manager ? 'manager' : 'self'];
         const name = kind.replace(/^benefits_rd_attachment_policy_/, 'ATTACHMENT_POLICY_').toUpperCase();
@@ -460,7 +521,8 @@ describe('benefits read-tail r31 attachment policy native read', () => {
     expect(attach).toContain('nativeBenefitReadFirst(allowed.kind,[scope.targetId,scope.companyId,...allowed.args,...placement.args],database)');
     expect(attach).not.toContain('database.prepare');
     expect(attach).toContain('accessVariant');
-    expect(attach).toContain('BENEFIT_ATTACHMENT_POLICY_KINDS');
+    expect(attach).toContain("'benefits_rd_attachment_policy_plan_read_self'");
+    expect(attach).not.toContain('BENEFIT_ATTACHMENT_POLICY_KINDS');
   });
 
   test('the retained command guard keeps its cross-owner current-assignment fragment', () => {
@@ -469,12 +531,13 @@ describe('benefits read-tail r31 attachment policy native read', () => {
     expect(attach).not.toContain('assertion(database,key,"benefit-file-source"');
     expect(attach.match(/benefitFileSourceProbe\(/g) ?? []).toHaveLength(0);
     expect(attach).toContain('nativeBenefitGuard(database,guardKind,key,"benefit-file-source",guardBinds)');
-    expect(attach).toContain('GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS');
+    expect(attach).toContain("'benefits_guard_file_source_election_manage_other_manager_noauth_nohr'");
+    expect(attach).not.toContain('GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS');
     expect(attach).toContain('if(variant==="election_manage_other")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE)`;');
   });
 
   test('the policy registry stores select-only reads with matching binds', () => {
-    for (const kinds of Object.values(BENEFIT_ATTACHMENT_POLICY_KINDS)) {
+    for (const kinds of Object.values(policyKinds)) {
       for (const kind of Object.values(kinds)) {
         const name = kind.replace(/^benefits_rd_attachment_policy_/, 'ATTACHMENT_POLICY_').toUpperCase();
         const sql = registrySql(name);

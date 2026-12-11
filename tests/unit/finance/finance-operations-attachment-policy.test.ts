@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { attachmentPolicy } from "@erpx/files-server/public/attachments/policy";
 import { assertSanitizedEvidenceMetadata, financeOperationsAttachmentPolicies } from "@erpx/files-server/public/attachments/finance-operations-policy";
 import { FinanceAttachmentFinanceFacts } from "@erpx/finance-server/public/attachments-finance-facts";
-import { attachmentServiceFinanceFacts } from "@erpx/finance-server/public/attachments-service-facts";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
 vi.mock("@erpx/workflow-server/public/command-assertions", () => ({
@@ -116,7 +115,6 @@ describe("finance attachment version guard cutover (single Rust command)", () =>
   it("leaves only owner-read facts in the Finance TypeScript adapters", () => {
     const { db, prepared } = stubDb();
     expect(Object.keys(FinanceAttachmentFinanceFacts(db))).toEqual(["readOwner1"]);
-    expect(Object.keys(attachmentServiceFinanceFacts(db))).toEqual([]);
     expect(prepared).toHaveLength(0);
   });
 
@@ -124,7 +122,6 @@ describe("finance attachment version guard cutover (single Rust command)", () =>
     for (const file of [
       "modules/finance/server/src/adapters/native-finance-owner-write.ts",
       "modules/finance/server/src/adapters/attachments-finance-facts.ts",
-      "modules/finance/server/src/adapters/attachments-service-facts.ts",
     ]) {
       const source = readFileSync(file, "utf8");
       expect(source, file).not.toContain("versionGuard");

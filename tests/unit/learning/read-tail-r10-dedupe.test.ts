@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {assignmentCourseJoinHead} from '../../../modules/learning/server/src/adapters/learning-read-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
@@ -38,9 +36,9 @@ describe('Learning read-tail r10 learning_courses single-row projection family',
   test('every course projection caller selects its native kind', () => {
     expect(src('learning-read-sql.ts')).not.toContain('export const learningCourseProjection =');
     for (const [file, kind] of [
-      ['attachment-purchases.ts', 'LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE'],
-      ['attachments-sensitive-facts.ts', 'LEARNING_RD_SENSITIVE_LEARNING_COURSE'],
-      ['learning.ts', 'LEARNING_RD_LEARNER_REFERENCE_COURSE'],
+      ['attachment-purchases.ts', 'learning_rd_attachment_purchase_course_source'],
+      ['attachments-sensitive-facts.ts', 'learning_rd_sensitive_learning_course'],
+      ['learning.ts', 'learning_rd_learner_reference_course'],
     ] as const) expect(src(file)).toContain(kind);
     expect(src('attachment-purchases.ts')).not.toContain(preCoursePurchase);
     expect(src('attachments-sensitive-facts.ts')).not.toContain('FROM learning_courses c WHERE c.id=? AND c.company_id=?');
@@ -51,16 +49,17 @@ describe('Learning read-tail r10 learning_courses single-row projection family',
 describe('Learning read-tail r10 assignment x course join head family', () => {
   test('renders both pre-dedupe join heads byte-for-byte', () => {
     for (const owned of [false, true]) {
-      expect(`${assignmentCourseJoinHead(assignmentProjection(owned), '\n ')} WHERE a.id=? AND a.company_id=?`).toBe(preAttachmentAssignment(owned));
       expect(plan[owned ? 'learning_rd_attachment_purchase_assignment_source_owned' : 'learning_rd_attachment_purchase_assignment_source']).toBe(preAttachmentAssignment(owned));
       readOnly(preAttachmentAssignment(owned));
     }
-    expect(`${assignmentCourseJoinHead('a.id,c.title,a.status,a.version,a.updated_at')} WHERE a.company_id=? AND a.learner_id=? AND a.status='completed' AND (?::text IS NULL OR a.id=?) AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND ${evaluationWhere} ORDER BY a.updated_at DESC LIMIT 100`).toBe(preEvaluationEvidence);
+    expect(plan['learning_rd_people_evaluation_rows_open']).toContain('SELECT a.id,c.title,a.status,a.version,a.updated_at FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id WHERE a.company_id=? AND a.learner_id=?');
+    expect(plan['learning_rd_people_evaluation_rows_open'].endsWith('AND TRUE ORDER BY a.updated_at DESC LIMIT 100')).toBe(true);
+    expect(src('learning-read-sql.ts')).not.toContain('assignmentCourseJoinHead');
     readOnly(preEvaluationEvidence);
   });
 
   test('no evaluation caller composes the shared head in TypeScript', () => {
-    expect(src('learning-read-sql.ts').match(/export const assignmentCourseJoinHead =/g) ?? []).toHaveLength(1);
+    expect(src('learning-read-sql.ts').match(/export const assignmentCourseJoinHead =/g) ?? []).toHaveLength(0);
     expect(src('attachment-purchases.ts').match(/assignmentCourseJoinHead\(/g) ?? []).toHaveLength(0);
     expect(src('people-evaluation-facts.ts').match(/assignmentCourseJoinHead\(/g) ?? []).toHaveLength(0);
     expect(src('attachment-purchases.ts')).not.toContain('FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id WHERE a.id=?');
@@ -72,7 +71,14 @@ describe('Learning read-tail r10 invariants', () => {
   test('r1-r9 helpers and every native lock kind stay defined', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'currentAssignmentScopeHead']) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(Object.keys(plan).filter(kind => kind.startsWith('learning_lock_'))).toHaveLength(7);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
@@ -100,7 +106,7 @@ describe('Learning read-tail r10 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(69);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
   });
 });

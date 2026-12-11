@@ -4,13 +4,15 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { finalRootOwnerProjectionSources as collaborationProjectionSources } from '@erpx/collaboration-server/public/final-root-owner-projection-sources';
-import { projectHandoverSourceSql } from '@erpx/projects-server/public/project-read-projections';
+import { projectHandoverSourceSql, projectTaskOwnerSql, projectTaskMemberSql } from '@erpx/projects-server/public/project-read-projections';
+import { participantSql } from '@erpx/workflow-server/public/approval-participant-projection';
+import { approverJsonExistsSql } from '../../../modules/operations/server/src/adapters/task-approver-access-source';
 import { finalRootOwnerProjectionSources as organizationProjectionSources } from '@erpx/organization-server/public/final-root-owner-projection-sources';
 import { operationsProjectSourceExists } from '../../../modules/operations/server/src/adapters/project-source-exists';
 import { operationsJoinSourceExists } from '../../../modules/operations/server/src/adapters/join-source-exists';
 import { operationsActiveDelegationSql } from '../../../modules/operations/server/src/adapters/task-delegation-source';
 import { operationsSocialTaskOriginExists } from '../../../modules/operations/server/src/adapters/social-task-origin-exists';
-import { handoverTaskAccessSql, handoverSourcesReadableSql } from '../../../modules/operations/server/src/adapters/handover-policy';
+import { handoverSourcesReadableSql } from '../../../modules/operations/server/src/adapters/handover-policy';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -48,12 +50,20 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
 
   it('renders byte-identical handover source readability with the widened probe', () => {
     // Exact retired literal from before the r47 extraction; only `post`/`user` vary.
+    const access = `(iam_same_person(ht.creator_user_id,hu,ht.company_id)
+    OR iam_same_person(ht.assignee_user_id,hu,ht.company_id)
+    OR EXISTS(${operationsActiveDelegationSql('1', 'hd', 'ht.id', 'ht.company_id', clock, `\n      AND iam_same_person(hd.delegate_user_id,hu,ht.company_id)`, ' ', '\n      AND ')})
+    OR ${projectTaskOwnerSql('ht', 'hu')}
+    OR ${projectTaskMemberSql('ht', 'hu')}
+    OR ${approverJsonExistsSql('ht', 'start', 'hu')}
+    OR ${approverJsonExistsSql('ht', 'completion', 'hu')}
+    OR ${participantSql('task', 'ht', 'hu')})`;
     const expected = `(hp.purpose<>'handover' OR NOT EXISTS(
     SELECT 1 FROM (${collaborationProjectionSources.social_post_sources}) hs WHERE hs.post_id=hp.id AND (
       (hs.source_kind='staff_task' AND NOT EXISTS(
         SELECT 1 FROM staff_tasks ht WHERE ht.id=hs.source_id AND ht.company_id=hp.company_id
           AND NOT ${operationsSocialTaskOriginExists('ho','ht.id')}
-          AND ${handoverTaskAccessSql('ht', 'hu')}))
+          AND ${access}))
       OR (hs.source_kind='staff_project' AND NOT EXISTS(${projectHandoverSourceSql('hp', 'hu')}))
     )))`;
     expect(handoverSourcesReadableSql('hp', 'hu')).toBe(expected);
@@ -82,7 +92,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       AND hd.expires_at>${clock}
       AND iam_same_person(hd.delegate_user_id,hu,ht.company_id)`;
     expect(operationsActiveDelegationSql('1', 'hd', 'ht.id', 'ht.company_id', clock, `\n      AND iam_same_person(hd.delegate_user_id,hu,ht.company_id)`, ' ', '\n      AND ')).toBe(expected);
-    expect(handoverTaskAccessSql('ht', 'hu')).toContain(`OR EXISTS(${expected})`);
+    expect(handoverSourcesReadableSql('hp', 'hu')).toContain(`OR EXISTS(${expected})`);
     // Cohort `sd` delegation bytes are fenced in the Rust successor.
     const rust = await src('native_operations_read_sql.rs');
     expect(rust).toContain('SELECT sd.delegate_user_id FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id');
@@ -97,7 +107,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       src('handover-policy.ts'), src('social-task-origin-exists.ts'),
     ]);
     expect(obligations.match(/operationsProjectSourceExists\(/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain('operations_rd_work_operations_package_obligations');
     expect(policy.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
     // The routine-source TS fragment producer is deleted; Rust RD kinds own it.
     expect(existsSync(new URL('../../../modules/operations/server/src/adapters/routine-source-read.ts', import.meta.url))).toBe(false);
@@ -121,7 +131,8 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
   });
 
   it('leaves LOCK TABLE, command_receipts and native readers untouched', async () => {
-    expect(await src('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(await src('work-package-obligations.ts')).toContain("nativeOperationsLock('operations_lock_command_receipts'");
+    expect(await src('work-package-obligations.ts')).not.toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(await src('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(await src('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
   });

@@ -143,9 +143,9 @@ describe('marketing read-tail r52 dedupe', () => {
   });
 
   it('leaves settlement, receipts, candidate sources, locks, command_receipts and the purchase union untouched', async () => {
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
     expect(await src('crm-purchase-sources.ts')).toContain(
       'candidate.* FROM marketing_lead_candidates candidate',

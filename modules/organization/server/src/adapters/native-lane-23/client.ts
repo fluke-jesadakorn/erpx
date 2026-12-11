@@ -10,55 +10,20 @@ import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http'
  * absent config, an unknown Holding, a failed request or a malformed payload
  * all fail closed with 503.
  */
-export type DirectoryNode = {
-  id: string;
-  company_id: string;
-  kind: 'company' | 'headquarters' | 'branch' | 'department' | 'team';
-  slug: string;
-  display_name: string;
-  parent_id: string | null;
-  branch_id: string | null;
-};
-
-export type DirectoryLevel = {
-  id: string;
-  company_id: string;
-  code: string;
-  name: string;
-  level_number: number | null;
-};
-
-export type DirectoryPosition = {
-  id: string;
-  company_id: string;
-  branch_id: string | null;
-  department_id: string | null;
-  title: string;
-  level_id: string;
-  reports_to_position_id: string | null;
-  is_ceo: number;
-};
-
-export type DirectoryHierarchy = {
-  nodes: DirectoryNode[];
-  levels: DirectoryLevel[];
-  positions: DirectoryPosition[];
-};
-
-export type AudienceNode = {
+type AudienceNode = {
   id: string;
   kind: string;
   branch_id: string | null;
 };
 
-export type UnitReference = {
+type UnitReference = {
   id: string;
   name: string;
   kind: string;
   branchId: string | null;
 };
 
-export type AttachmentNodeFact = {
+type AttachmentNodeFact = {
   company_id: string;
   branch_id: string | null;
   department_id: string | null;
@@ -66,22 +31,22 @@ export type AttachmentNodeFact = {
   kind: string;
 };
 
-export type NodeReferences = {
+type NodeReferences = {
   node: AudienceNode | null;
   units: UnitReference[];
   attachment: AttachmentNodeFact | null;
 };
 
-export type NodeReferenceScope = Readonly<{ companyId: string; nodeId?: string | null }>;
+type NodeReferenceScope = Readonly<{ companyId: string; nodeId?: string | null }>;
 
-export type ExecutiveEvidenceKind =
+type ExecutiveEvidenceKind =
   | 'connection-scopes'
   | 'context-nodes'
   | 'context-positions'
   | 'node-evidence'
   | 'pending-evidence';
 
-export type ExecutiveEvidenceScope = Readonly<{
+type ExecutiveEvidenceScope = Readonly<{
   kind: ExecutiveEvidenceKind;
   companyId: string;
   values?: readonly (string | null)[];
@@ -93,7 +58,7 @@ export type ExecutiveEvidenceScope = Readonly<{
   cursorId?: string | null;
 }>;
 
-export type ExecutiveEvidence = { rows: Record<string, unknown>[] };
+type ExecutiveEvidence = { rows: Record<string, unknown>[] };
 
 const EVIDENCE_KINDS = new Set<ExecutiveEvidenceKind>([
   'connection-scopes',
@@ -103,7 +68,7 @@ const EVIDENCE_KINDS = new Set<ExecutiveEvidenceKind>([
   'pending-evidence',
 ]);
 
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
@@ -111,7 +76,7 @@ export type Holding = Readonly<{
   companyId?: string;
 }>;
 
-export type DirectoryTarget =
+type DirectoryTarget =
   | Headers
   | Readonly<{ holdingId?: string; holdingSlug?: string; origin?: string; companyId?: string }>;
 
@@ -127,7 +92,6 @@ type Configuration = Readonly<{
 const MAX_HOLDINGS = 64;
 const MAX_ROWS = 20_000;
 const MAX_IDENTIFIER_BYTES = 200;
-const NODE_KINDS = new Set(['company', 'headquarters', 'branch', 'department', 'team']);
 const CONTEXT_HEADERS = [
   'cookie',
   'origin',
@@ -193,7 +157,7 @@ const originOf = (value: string): string | null => {
 };
 
 /** Parse and strictly validate the 1..64 holding transport configuration. */
-export function configuration(raw: string | undefined): Configuration {
+function configuration(raw: string | undefined): Configuration {
   if (raw === undefined) return unavailable();
   let value: { privateBaseUrl?: unknown; timeoutMs?: unknown; holdings?: unknown };
   try {
@@ -268,7 +232,7 @@ export function configuration(raw: string | undefined): Configuration {
 }
 
 /** Resolve exactly one registered Holding; there is no first-holding default. */
-export function holdingFor(target: DirectoryTarget, config: Configuration): Holding {
+function holdingFor(target: DirectoryTarget, config: Configuration): Holding {
   if (headersLike(target)) {
     const fromOrigin = target.get('origin');
     if (fromOrigin) {
@@ -317,98 +281,10 @@ function requestHeaders(source: Headers, holding: Holding, companyId?: string): 
   return headers;
 }
 
-function nodeOf(value: unknown): DirectoryNode {
-  if (
-    !record(value) ||
-    !exactKeys(value, ['id', 'company_id', 'kind', 'slug', 'display_name', 'parent_id', 'branch_id']) ||
-    !identifier(value.id) ||
-    !identifier(value.company_id) ||
-    typeof value.kind !== 'string' ||
-    !NODE_KINDS.has(value.kind) ||
-    !identifier(value.slug) ||
-    !identifier(value.display_name) ||
-    !nullableIdentifier(value.parent_id) ||
-    !nullableIdentifier(value.branch_id)
-  )
-    return invalid();
-  return {
-    id: value.id,
-    company_id: value.company_id,
-    kind: value.kind as DirectoryNode['kind'],
-    slug: value.slug,
-    display_name: value.display_name,
-    parent_id: value.parent_id,
-    branch_id: value.branch_id,
-  };
-}
-
-function levelOf(value: unknown): DirectoryLevel {
-  if (
-    !record(value) ||
-    !exactKeys(value, ['id', 'company_id', 'code', 'name', 'level_number']) ||
-    !identifier(value.id) ||
-    !identifier(value.company_id) ||
-    !identifier(value.code) ||
-    !identifier(value.name) ||
-    !(value.level_number === null || (integer(value.level_number) && value.level_number >= 1 && value.level_number <= 6))
-  )
-    return invalid();
-  return {
-    id: value.id,
-    company_id: value.company_id,
-    code: value.code,
-    name: value.name,
-    level_number: value.level_number,
-  };
-}
-
-function positionOf(value: unknown): DirectoryPosition {
-  if (
-    !record(value) ||
-    !exactKeys(value, ['id', 'company_id', 'branch_id', 'department_id', 'title', 'level_id', 'reports_to_position_id', 'is_ceo']) ||
-    !identifier(value.id) ||
-    !identifier(value.company_id) ||
-    !nullableIdentifier(value.branch_id) ||
-    !nullableIdentifier(value.department_id) ||
-    !identifier(value.title) ||
-    !identifier(value.level_id) ||
-    !nullableIdentifier(value.reports_to_position_id) ||
-    !integer(value.is_ceo) ||
-    (value.is_ceo !== 0 && value.is_ceo !== 1)
-  )
-    return invalid();
-  return {
-    id: value.id,
-    company_id: value.company_id,
-    branch_id: value.branch_id,
-    department_id: value.department_id,
-    title: value.title,
-    level_id: value.level_id,
-    reports_to_position_id: value.reports_to_position_id,
-    is_ceo: value.is_ceo,
-  };
-}
-
 const rows = <T>(value: unknown, project: (row: unknown) => T): T[] => {
   if (!Array.isArray(value) || value.length > MAX_ROWS) return invalid();
   return value.map(project);
 };
-
-/** Strict projection of one native payload. Exported for contract tests. */
-export function validateDirectoryHierarchy(value: unknown): DirectoryHierarchy {
-  if (!record(value) || !exactKeys(value, ['data'])) return invalid();
-  const data = value.data;
-  if (!record(data) || !exactKeys(data, ['nodes', 'levels', 'positions'])) return invalid();
-  const facts = {
-    nodes: rows(data.nodes, nodeOf),
-    levels: rows(data.levels, levelOf),
-    positions: rows(data.positions, positionOf),
-  };
-  if (new Set(facts.nodes.map(row => row.id)).size !== facts.nodes.length) return invalid();
-  if (new Set(facts.levels.map(row => row.id)).size !== facts.levels.length) return invalid();
-  if (new Set(facts.positions.map(row => row.id)).size !== facts.positions.length) return invalid();
-  return facts;
-}
 
 function audienceOf(value: unknown): AudienceNode {
   if (
@@ -457,7 +333,7 @@ function attachmentOf(value: unknown): AttachmentNodeFact {
 }
 
 /** Strict projection of the native node-reference payload. */
-export function validateNodeReferences(value: unknown): NodeReferences {
+function validateNodeReferences(value: unknown): NodeReferences {
   if (!record(value) || !exactKeys(value, ['data'])) return invalid();
   const data = value.data;
   if (!record(data) || !exactKeys(data, ['node', 'units', 'attachment'])) return invalid();
@@ -515,30 +391,6 @@ async function request(
   return payload;
 }
 
-async function read(target: DirectoryTarget, source?: Headers): Promise<DirectoryHierarchy> {
-  return validateDirectoryHierarchy(await request(target, source, '/directory-hierarchy'));
-}
-
-/** One bounded native read returning all three owner-local fact arrays. */
-export function nativeDirectoryHierarchy(
-  target: DirectoryTarget,
-  source?: Headers,
-): Promise<DirectoryHierarchy> {
-  return read(target, source);
-}
-
-export function nativeDirectoryNodes(target: DirectoryTarget, source?: Headers): Promise<DirectoryNode[]> {
-  return read(target, source).then(facts => facts.nodes);
-}
-
-export function nativeDirectoryLevels(target: DirectoryTarget, source?: Headers): Promise<DirectoryLevel[]> {
-  return read(target, source).then(facts => facts.levels);
-}
-
-export function nativeDirectoryPositions(target: DirectoryTarget, source?: Headers): Promise<DirectoryPosition[]> {
-  return read(target, source).then(facts => facts.positions);
-}
-
 /** Bounded node-reference read shared by Collaboration, IAM and Files ports. */
 export async function nativeNodeReferences(
   target: DirectoryTarget,
@@ -552,7 +404,7 @@ export async function nativeNodeReferences(
 }
 
 /** Strict projection of one native executive evidence payload. */
-export function validateExecutiveEvidence(value: unknown): ExecutiveEvidence {
+function validateExecutiveEvidence(value: unknown): ExecutiveEvidence {
   if (!record(value) || !exactKeys(value, ['data'])) return invalid();
   const data = value.data;
   if (!record(data) || !exactKeys(data, ['rows'])) return invalid();

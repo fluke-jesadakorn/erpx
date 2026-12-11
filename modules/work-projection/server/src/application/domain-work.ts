@@ -1,6 +1,6 @@
 import {manufacturingInitialPhysicalStockCountLanding} from '@erpx/inventory-server/public/rules/manufacturing-initial-physical-stock-count';
 import {initialPhysicalStockCountLanding} from "@erpx/inventory-server/public/rules/initial-physical-stock-count";
-export type DomainWork = import("@erpx/work-projection-ui/lib/work-item").WorkItem;
+type DomainWork = import("@erpx/work-projection-ui/lib/work-item").WorkItem;
 import type {listTasks} from '@erpx/operations-server/public/staff-tasks';
 import type {taskWorkState} from '@erpx/operations-server/public/staff-task-read';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

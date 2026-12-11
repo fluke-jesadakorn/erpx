@@ -8,14 +8,14 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * SQL and holds no fallback: an absent/invalid configuration, a rejected
  * response or a malformed payload fails closed with ApiError(503, ...).
  */
-export type NativeLane35Config = Readonly<{
+type NativeLane35Config = Readonly<{
   privateBaseUrl: string;
   holdingSlug: string;
   origin: string;
   timeoutMs: number;
 }>;
 
-export type WorkReportCandidateRow = Readonly<{
+type WorkReportCandidateRow = Readonly<{
   approval_json: string | null;
   items_json: string | null;
   id: string;
@@ -34,7 +34,7 @@ export type WorkReportCandidateRow = Readonly<{
   updated_at: number;
 }>;
 
-export type WorkReportEventRow = Readonly<{
+type WorkReportEventRow = Readonly<{
   record_id: string;
   action: string;
   actor: string;
@@ -42,7 +42,7 @@ export type WorkReportEventRow = Readonly<{
   reason: string;
 }>;
 
-export type NativeLane35Transport = (
+type NativeLane35Transport = (
   url: URL,
   headers: Record<string, string>,
   body: string,
@@ -156,7 +156,7 @@ const nullableText = (value: unknown, max = 8192): value is string | null =>
 const nullableInteger = (value: unknown, min = 0): value is number | null =>
   value === null || integer(value, min);
 
-export function validateCandidates(value: unknown): WorkReportCandidateRow[] {
+function validateCandidates(value: unknown): WorkReportCandidateRow[] {
   if (!Array.isArray(value) || value.length > 5_000) return unavailable();
   return value.map((item) => {
     if (
@@ -184,7 +184,7 @@ export function validateCandidates(value: unknown): WorkReportCandidateRow[] {
   });
 }
 
-export function validateEvents(value: unknown): WorkReportEventRow[] {
+function validateEvents(value: unknown): WorkReportEventRow[] {
   if (!Array.isArray(value) || value.length > 5_000) return unavailable();
   return value.map((item) => {
     if (
@@ -199,13 +199,6 @@ export function validateEvents(value: unknown): WorkReportEventRow[] {
       return unavailable();
     return item as unknown as WorkReportEventRow;
   });
-}
-
-/** True when the owner-native consumer switch is configured. */
-export function nativeLane35Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
 }
 
 async function read(

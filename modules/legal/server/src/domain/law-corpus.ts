@@ -1,5 +1,5 @@
 import {z} from "zod";
-export const legalChunkSchema = z.object({
+const legalChunkSchema = z.object({
   page: z.number().int().min(1).max(10000),
   pageMapping: z.boolean().default(true),
   section: z.string().trim().max(200).default(""),

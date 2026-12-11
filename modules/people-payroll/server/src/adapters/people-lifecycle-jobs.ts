@@ -2,7 +2,7 @@ import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-peopl
 import { PP_LOCK_LIFECYCLE_CASE_CLAIM, PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW, PP_LOCK_LIFECYCLE_PERSON_ROW, PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM, PP_LOCK_LIFECYCLE_WORKER_TRY, lifecycleCaseSourceImage, lifecyclePayrollDate, ppLockRows } from './pp-read-tail-r67-native';
 import {PP_LOCK_LIFECYCLE_JOB_CLAIM_OPEN,PP_LOCK_LIFECYCLE_JOB_CLAIM_ENFORCED} from './pp-lock-tail-r68-native';
 import { lifecycleJobSaved, lifecycleCompensationExists, lifecyclePriorPolicy, lifecycleCaseActive } from './pp-read-tail-r66-native';
-import {projectWorkerJobPreflight,projectWorkerJobMarkedPredicate,projectWorkerJobSourceLocks,prepareProjectWorkerJob} from '@erpx/people-payroll-server/adapters/project-worker-startup-jobs';
+import {projectWorkerJobPreflight,projectWorkerJobSourceLocks,prepareProjectWorkerJob} from '@erpx/people-payroll-server/adapters/project-worker-startup-jobs';
 import { drainOrganizationDrafts } from "@erpx/organization-server/public/organization-drafts";
 import "server-only";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";

@@ -15,3 +15,5 @@ pub(crate) mod portal_action_source;
 pub mod native_lane_37;
 pub mod native_360_read_sql;
 pub mod native_360_read_http;
+pub mod package_obligations;
+pub mod package_obligations_http;

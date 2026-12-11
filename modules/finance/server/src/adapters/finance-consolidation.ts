@@ -1,6 +1,6 @@
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONSOLIDATION_RUN_LIST,FINANCE_RD_CONSOLIDATION_RUN_LIST_ENFORCED,FINANCE_RD_CONSOLIDATION_ELIM_HOLDING,FINANCE_RD_CONSOLIDATION_ELIM_HOLDING_ENFORCED,FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART,FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED,FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS,FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED,FINANCE_RD_CONSOLIDATION_RUN_BY_ID,FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW,FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED,FINANCE_RD_CONSOLIDATION_ELIM_RUN,FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED, FINANCE_RD_CONSOLIDATION_ENTITIES, FINANCE_RD_CONSOLIDATION_PERIOD, FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_VERSION ,FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING} from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst} from './native-finance-read';
 import { registeredGroupPurchases, requireGroupCompanyHistory, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import { financeTransaction } from '@erpx/finance-server/public/finance-transactions';
 import "server-only";
@@ -24,15 +24,15 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
     let database = provided!;
     let historySql: (company:string)=>string = inheritedHistory ?? (()=>"TRUE");
     const repository: FinanceConsolidationRepository<SqlStatement> = { readConsolidationRunWorkspaceRunseliminationsaccounts(holdingId: string) {
-            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_LIST : FINANCE_RD_CONSOLIDATION_RUN_LIST_ENFORCED;
+            const kind = historySql("source->>'company_id'") === "TRUE" ? 'finance_rd_consolidation_run_list' : 'finance_rd_consolidation_run_list_enforced';
             return nativeFinanceReadAll<ConsolidationRun>(kind, [holdingId], database);
         },
         readConsolidationRunWorkspaceRunseliminationsaccounts2(holdingId: string) {
-            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ELIM_HOLDING : FINANCE_RD_CONSOLIDATION_ELIM_HOLDING_ENFORCED;
+            const kind = historySql("source->>'company_id'") === "TRUE" ? 'finance_rd_consolidation_elim_holding' : 'finance_rd_consolidation_elim_holding_enforced';
             return nativeFinanceReadAll<ConsolidationElimination>(kind, [holdingId], database);
         },
         readConsolidationRunWorkspaceRunseliminationsaccounts3(holdingId: string) {
-            const kind = historySql("a.company_id") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART : FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART_ENFORCED;
+            const kind = historySql("a.company_id") === "TRUE" ? 'finance_rd_consolidation_accounts_chart' : 'finance_rd_consolidation_accounts_chart_enforced';
             return nativeFinanceReadAll<ConsolidationAccount>(kind, [holdingId], database);
         },
         readEntityPeriodsEntities(holdingId: string) {
@@ -40,7 +40,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 company_id: string;
                 reporting_name: string;
                 functional_currency: string;
-            }>(FINANCE_RD_CONSOLIDATION_ENTITIES, [holdingId], database);
+            }>('finance_rd_consolidation_entities', [holdingId], database);
         },
         async readEntityPeriodsPeriod(company_id: string, asOfDate: string) {
             await requireGroupCompanyHistory(database,company_id);
@@ -49,29 +49,29 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 name: string;
                 end_date: string;
                 close_version: number;
-            }>(FINANCE_RD_CONSOLIDATION_PERIOD, [company_id, asOfDate], database);
+            }>('finance_rd_consolidation_period', [company_id, asOfDate], database);
         },
         async readSnapshotAccounts(companyId: string, periodId: string) {
             await requireGroupCompanyHistory(database,companyId);
-            return nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, [companyId, periodId], database);
+            return nativeFinanceReadAll<Record<string, string | number | null>>('finance_rd_consolidation_snapshot_accounts', [companyId, periodId], database);
         },
         readSnapshotIntercompany(holdingId: string) {
-            const kind = historySql("intercompany") === "TRUE" ? FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST : FINANCE_RD_CONSOLIDATION_INTERCOMPANY_LIST_ENFORCED;
+            const kind = historySql("intercompany") === "TRUE" ? 'finance_rd_consolidation_intercompany_list' : 'finance_rd_consolidation_intercompany_list_enforced';
             return nativeFinanceReadAll<Record<string, string | number | null>>(kind, [holdingId], database);
         },
         readConsolidationAccountsRows(holdingId: string, unique: string[]) {
-            const kind = historySql("a.company_id") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS : FINANCE_RD_CONSOLIDATION_ACCOUNTS_IDS_ENFORCED;
+            const kind = historySql("a.company_id") === "TRUE" ? 'finance_rd_consolidation_accounts_ids' : 'finance_rd_consolidation_accounts_ids_enforced';
             return nativeFinanceReadAll<ConsolidationAccount>(kind, [holdingId, unique.join(',')], database);
         },
         readConsolidationRunRun(runId: string, holdingId: string) {
-            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_BY_ID : FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED;
+            const kind = historySql("source->>'company_id'") === "TRUE" ? 'finance_rd_consolidation_run_by_id' : 'finance_rd_consolidation_run_by_id_enforced';
             return nativeFinanceReadFirst<ConsolidationRun>(kind, [runId, holdingId], database);
         },
         readCreateConsolidationEliminationTransaction(sourceTransactionId: string, holdingId: string) {
-            const kind = historySql("intercompany") === "TRUE" ? FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW : FINANCE_RD_CONSOLIDATION_INTERCOMPANY_ROW_ENFORCED;
+            const kind = historySql("intercompany") === "TRUE" ? 'finance_rd_consolidation_intercompany_row' : 'finance_rd_consolidation_intercompany_row_enforced';
             return nativeFinanceReadFirst<{ id: string; status: string; currency: string; amount_minor: number; source_company_id: string; target_company_id: string }>(kind, [sourceTransactionId, holdingId], database);
         },
-        guard11(key: string, value: "elimination-unique-source", runId: string, sourceTransactionId: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, key, value, [runId, sourceTransactionId]); },
+        guard11(key: string, value: "elimination-unique-source", runId: string, sourceTransactionId: string) { return nativeFinanceGuard('finance_guard_consolidation_elimination_source_unique', key, value, [runId, sourceTransactionId]); },
         async stageCreateConsolidationEliminationEffect(id: string, runId: string, description: string, debitAccountId: string, creditAccountId: string, amount: number, sourceTransactionId: string, userId: string, now: number, now2: number, value: string) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'elimination_insert', [id, runId, description, debitAccountId, creditAccountId, amount, sourceTransactionId, userId, now, now2, value]);
         },
@@ -83,17 +83,17 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 presentation_currency: string;
                 source_hash: string;
                 source_snapshot_json: string;
-            }>(FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, [eliminationId, holdingId], database);
+            }>('finance_rd_consolidation_elimination_row', [eliminationId, holdingId], database);
         },
-        guard15(key: string, value: "elimination-version", eliminationId: string, expectedVersion: number, from: "proposed" | "approved") { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, key, value, [eliminationId, expectedVersion, from]); },
+        guard15(key: string, value: "elimination-version", eliminationId: string, expectedVersion: number, from: "proposed" | "approved") { return nativeFinanceGuard('finance_guard_consolidation_elimination_version', key, value, [eliminationId, expectedVersion, from]); },
         async stageDecideConsolidationEliminationEffect(userId: string, now: number, now2: number, eliminationId: string, expectedVersion: number) { return await nativeFinanceOwnerWriteSystem(database, 'system', 'elimination_approve', [userId, now, now2, eliminationId, expectedVersion]); },
         readDecideConsolidationEliminationLineCount(journalId: string) {
             return nativeFinanceReadFirst<{
                 count: number;
-            }>(FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, [journalId], database);
+            }>('finance_rd_consolidation_journal_line_count', [journalId], database);
         },
-        guard18(key: string, value: "elimination-journal-not-reversed", journalId: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, key, value, [journalId]); },
-        guard19(key: string, value: "elimination-lines-unique", value2: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, key, value, [value2]); },
+        guard18(key: string, value: "elimination-journal-not-reversed", journalId: string) { return nativeFinanceGuard('finance_guard_consolidation_journal_not_reversed', key, value, [journalId]); },
+        guard19(key: string, value: "elimination-lines-unique", value2: string) { return nativeFinanceGuard('finance_guard_consolidation_journal_line_unique', key, value, [value2]); },
         async stageDecideConsolidationEliminationEffect2(journalId: string, run_id: string, holdingId: string, journalNumber: string, as_of_date: string, presentation_currency: string, value: "Controlled Group Finance elimination journal", source_hash: string, created_by: string | number | null, userId: string, now: number, now2: number, now3: number) {
             return await nativeFinanceOwnerWriteSystem(database, holdingId, 'journal_insert', [journalId, run_id, holdingId, journalNumber, as_of_date, presentation_currency, value, source_hash, created_by, userId, now, now2, now3]);
         },
@@ -105,17 +105,17 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         readCreateConsolidationRunDuplicate(holdingId: string, asOfDate: string, presentationCurrency: string) {
             return nativeFinanceReadFirst<{
                 id: string;
-            }>(FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, [holdingId, asOfDate, presentationCurrency], database);
+            }>('finance_rd_consolidation_run_duplicate', [holdingId, asOfDate, presentationCurrency], database);
         },
-        guard27(key: string, value: "consolidation-unique", holdingId: string, asOfDate: string, presentationCurrency: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, key, value, [holdingId, asOfDate, presentationCurrency]); },
+        guard27(key: string, value: "consolidation-unique", holdingId: string, asOfDate: string, presentationCurrency: string) { return nativeFinanceGuard('finance_guard_consolidation_run_unique', key, value, [holdingId, asOfDate, presentationCurrency]); },
         async stageCreateConsolidationRunEffect(id: string, holdingId: string, presentationCurrency: string, asOfDate: string, value: string, sourceHash: string, userId: string, now: number, now2: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_insert', [id, holdingId, presentationCurrency, asOfDate, value, sourceHash, userId, now, now2]); },
         async stageCreateConsolidationRunEffect2(value: string, id: string, holdingId: string, value2: "prepared", value3: null, value4: "draft", userId: string, value5: 1, value6: "Consolidation snapshot prepared from closed company periods.", value7: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_prepare', [value, id, holdingId, value2, value3, value4, userId, value5, value6, value7, now]); },
         readDecideConsolidationRunRun(runId: string, holdingId: string) {
-            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_BY_ID : FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED;
+            const kind = historySql("source->>'company_id'") === "TRUE" ? 'finance_rd_consolidation_run_by_id' : 'finance_rd_consolidation_run_by_id_enforced';
             return nativeFinanceReadFirst<ConsolidationRun>(kind, [runId, holdingId], database);
         },
-        readDecideConsolidationRunPending(runId: string) { return nativeFinanceReadFirst(FINANCE_RD_CONSOLIDATION_PROPOSED_PENDING,[runId],database); },
-        readDecideConsolidationRunPending2(runId: string) { return nativeFinanceReadFirst(FINANCE_RD_CONSOLIDATION_UNPOSTED_PENDING,[runId],database); },
+        readDecideConsolidationRunPending(runId: string) { return nativeFinanceReadFirst('finance_rd_consolidation_proposed_pending',[runId],database); },
+        readDecideConsolidationRunPending2(runId: string) { return nativeFinanceReadFirst('finance_rd_consolidation_unposted_pending',[runId],database); },
         async stageDecideConsolidationRunUpdate(action: keyof typeof transition, userId: string, now: number, runId: string, holdingId: string, expectedVersion: number) {
             const rule = transition[action];
             const kind = action === "review" ? "consolidation_run_update_review" : action === "approve" ? "consolidation_run_update_approve" : "consolidation_run_update_publish";
@@ -123,16 +123,16 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, holdingId, kind, [...values, runId, holdingId, rule.from, expectedVersion]);
         },
         async stageDecideConsolidationRunEvent(value: string, runId: string, holdingId: string, event: "approved" | "reviewed" | "published", status: "approved" | "draft" | "review", to: "approved" | "review" | "published", userId: string, version: number, reason: string, value2: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_decide', [value, runId, holdingId, event, status, to, userId, version, reason, value2, now]); },
-        guard35(key: string, value: "consolidation-version", runId: string, holdingId: string, from: "approved" | "draft" | "review", expectedVersion: number) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_RUN_VERSION, key, value, [runId, holdingId, from, expectedVersion]); },
+        guard35(key: string, value: "consolidation-version", runId: string, holdingId: string, from: "approved" | "draft" | "review", expectedVersion: number) { return nativeFinanceGuard('finance_guard_consolidation_run_version', key, value, [runId, holdingId, from, expectedVersion]); },
         readConsolidationDetailRow(id: string, holdingId: string) {
-            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_RUN_BY_ID : FINANCE_RD_CONSOLIDATION_RUN_BY_ID_ENFORCED;
+            const kind = historySql("source->>'company_id'") === "TRUE" ? 'finance_rd_consolidation_run_by_id' : 'finance_rd_consolidation_run_by_id_enforced';
             return nativeFinanceReadFirst<ConsolidationRun>(kind, [id, holdingId], database);
         },
         readConsolidationDetailEffect(id: string) {
-            const kind = historySql("source->>'company_id'") === "TRUE" ? FINANCE_RD_CONSOLIDATION_ELIM_RUN : FINANCE_RD_CONSOLIDATION_ELIM_RUN_ENFORCED;
+            const kind = historySql("source->>'company_id'") === "TRUE" ? 'finance_rd_consolidation_elim_run' : 'finance_rd_consolidation_elim_run_enforced';
             return nativeFinanceReadAll<ConsolidationElimination>(kind, [id], database);
         },
-        readConsolidationEliminationDetailElimination(id: string, holdingId: string) { return nativeFinanceReadFirst<ConsolidationElimination>(FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, [id, holdingId], database); } };
+        readConsolidationEliminationDetailElimination(id: string, holdingId: string) { return nativeFinanceReadFirst<ConsolidationElimination>('finance_rd_consolidation_elimination_detail', [id, holdingId], database); } };
     return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
             if (!provided)
@@ -140,7 +140,6 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         }, batch: effects => database.batch(effects), transaction: run => owned && provided ? run(nativePorts(provided,true,historySql)) : financeTransaction(database, tx => run(nativePorts(tx,true,historySql))), digestBytes: bytes => crypto.subtle.digest('SHA-256', bytes), requirePermission: (...args) => fromNativeSync(() => requirePermission(...args)), decimalToMinor: (...args) => fromNativeSync(() => decimalToMinor(...args)), minorToDecimal: (...args) => fromNativeSync(() => minorToDecimal(...args)) };
 }
 function application(provided?: SqlDatabase, owned = false) { return createFinanceConsolidationApplication(nativePorts(provided,owned)); }
-
 function fromNativeSync<Result>(run: () => Result): Result {
     try {
         return run();

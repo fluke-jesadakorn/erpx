@@ -48,7 +48,7 @@ describe('operations read-tail r58 projection-source head consolidation', () => 
     expect(scope).toContain('operationsPurchasedActorScopeClockExists');
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
     expect(OPERATIONS_EXISTS_HEAD()).toBe('EXISTS(SELECT 1 FROM ');
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });
 

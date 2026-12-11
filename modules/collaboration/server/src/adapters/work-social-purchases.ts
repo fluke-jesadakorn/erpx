@@ -1,6 +1,4 @@
-import{current,actualSources,capabilities,requireWorkSocialDraftRead,type Source,type Command}from '@erpx/collaboration-server/adapters/work-social-draft-policy';
-export{current,actualSources,capabilities,requireWorkSocialDraftRead};
-export type{Source,Command};
+import{current,actualSources,capabilities,type Source,type Command}from '@erpx/collaboration-server/adapters/work-social-draft-policy';
 import { projectRead, purchasedReadWhere, pmsRead, socialOwnerModes, requireWorkSocialRead, actorKey, clock } from '@erpx/collaboration-server/adapters/work-social-read-policy';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
 import { nativeOwnerWriteSystem, nativeOwnerWriteSystemUnscoped } from '@erpx/collaboration-server/adapters/native-owner-write';
@@ -118,7 +116,6 @@ export async function withOperationsHandoverPurchaseUnit<Result extends {id:stri
    return result;});
  });
 }
-export function withOperationsHandoverAcknowledgement<Result>(owner:SqlDatabase,actor:StaffActor,id:string,key:string,run:(database:SqlDatabase)=>Promise<Result>){return withWorkSocialCommand(owner,actor,{key,operation:'social.handover.acknowledge',type:'post',id,purpose:'settle-existing'},run);}
 
 /** Reserve/complete each native AI phase in its own owner unit. External
  * provider IO occurs between these calls, never inside a Holding transaction. */

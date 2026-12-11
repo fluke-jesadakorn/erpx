@@ -1,6 +1,6 @@
 import { evaluateSalesDiscounts, type SalesPricingInput, type SalesPricingRow } from "@erpx/sales-server/domain/pricing";
 import { BusinessRuleError } from "@erpx/platform-shared-server/domain/error";
-export interface SalesPricingPorts {
+interface SalesPricingPorts {
   list(input: SalesPricingInput): Promise<SalesPricingRow | null>;
   items(priceListId: string | number | null): Promise<SalesPricingRow[]>;
 }

@@ -1,12 +1,12 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { RecordScope } from "@erpx/operations-server/public/staff-policy";
 import { inServiceWorkspace } from "@erpx/support-server/domain/service-access";
-export type SupportViolation = {
+type SupportViolation = {
     status: number;
     code: string;
     message: string;
 };
-export interface ServiceScopePorts {
+interface ServiceScopePorts {
     error(violation: SupportViolation): Error;
     member(scope: RecordScope, userId: string): Promise<boolean>;
     company(companyId: string): Promise<boolean>;
@@ -25,8 +25,3 @@ export function createValidateServiceScope(ports: ServiceScopePorts) {
             throw ports.error({ status: 422, code: "LOCATION_INVALID", message: "Select a department in this branch." });
     };
 }
-export function createRequireServiceOwner(ports: {
-    owner(actor: WorkContext): Promise<boolean>;
-    error(violation: SupportViolation): Error;
-}) { return async (actor: WorkContext) => { if (!await ports.owner(actor))
-    throw ports.error({ status: 403, code: "OWNER_REQUIRED", message: "A company owner must configure service teams and handbook editors." }); }; }

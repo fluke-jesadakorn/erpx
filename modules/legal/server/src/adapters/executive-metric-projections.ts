@@ -10,7 +10,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { nativeLegalReadAll, nativeLegalPlannedStatement, LEGAL_RD_METRIC_RECORDS, LEGAL_RD_METRIC_CONTRACT_VALUE, LEGAL_RD_METRIC_EXPOSURE, LEGAL_RD_METRIC_OBLIGATIONS, LEGAL_RD_METRIC_HOLDS } from './native-legal-read';
+import { nativeLegalReadAll, nativeLegalPlannedStatement } from './native-legal-read';
 
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id],purchase=await legalMetricReadScope(sourceDb,a,id);
@@ -28,14 +28,14 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     // Metric fragment census (retire.legal.remaining-misc-sites): 5 kinds x 2 visibility x (open + enf/mgr x prod/built/eng scheduled), labels obligations x3 / holds x2 = 112 caller shapes planned by the fragment templates; unmatched shapes fail closed (500) below.
     let kind: string, values: (string|number|null)[], label: string|undefined;
     if (["legal-records", "legal-contract-value", "legal-exposure"].includes(id)) {
-        kind = id === "legal-records" ? LEGAL_RD_METRIC_RECORDS : id === "legal-contract-value" ? LEGAL_RD_METRIC_CONTRACT_VALUE : LEGAL_RD_METRIC_EXPOSURE;
+        kind = id === "legal-records" ? 'legal_rd_metric_records' : id === "legal-contract-value" ? 'legal_rd_metric_contract_value' : 'legal_rd_metric_exposure';
         values = [...visibility.values, Date.parse(f.from), Date.parse(f.to) + 86400000, ...(id === "legal-records" ? [] : [f.currency])];
     } else if (id === "active-legal-obligations") {
-        kind = LEGAL_RD_METRIC_OBLIGATIONS;
+        kind = 'legal_rd_metric_obligations';
         label = breakdown === "status" ? "s.state" : breakdown === "month" ? "coalesce(to_char(to_date(s.due_date,'YYYY-MM-DD'),'YYYY-MM'),'No due date')" : "s.category";
         values = [...visibility.values];
     } else if (id === "active-legal-holds") {
-        kind = LEGAL_RD_METRIC_HOLDS;
+        kind = 'legal_rd_metric_holds';
         label = breakdown === "status" ? "h.state" : "i.kind";
         values = [...visibility.values];
     } else {

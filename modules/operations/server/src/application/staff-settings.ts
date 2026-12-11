@@ -29,7 +29,7 @@ export interface StaffSettingsRepository<Effect> {
   stageLevelChangeStatementsEffect(value: string, engagementId: string, previous: string | null, levelId: string, userId: string, reason: string, key: string, now: number): Promise<Effect> | Effect;
 }
 
-export interface StaffSettingsPorts<Effect> {
+interface StaffSettingsPorts<Effect> {
   repository: StaffSettingsRepository<Effect>;
   clock: Clock;
   staffPeople(...args: Tail<Parameters<typeof staffPeople>>): PortResult<ReturnType<typeof staffPeople>, Effect>;

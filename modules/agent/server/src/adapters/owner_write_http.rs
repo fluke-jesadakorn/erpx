@@ -410,11 +410,32 @@ mod tests {
         );
         assert!(planned_read("ag_rd_unknown", &values).is_err());
         assert!(planned_read("ag_rd_ai_connection", &values[..1]).is_err());
-        let base = planned_read("ag_rd_executive_approved_version_rows", &[]).unwrap();
-        assert!(base["statements"][0]["sql"]
+        let rows = planned_read(
+            "ag_rd_executive_approved_version_rows",
+            &[serde_json::json!("company"), serde_json::json!(26)],
+        )
+        .unwrap();
+        assert!(rows["statements"][0]["sql"]
             .as_str()
             .unwrap()
             .starts_with("SELECT "));
+        assert!(planned_read("ag_rd_executive_approved_version_rows", &[]).is_err());
+        let invocation = planned_read(
+            "ag_rd_executive_invocation_rows_query_cursor",
+            &[
+                serde_json::json!("company"),
+                serde_json::json!(1),
+                serde_json::json!(2),
+                serde_json::json!("q"),
+                serde_json::json!("q"),
+                serde_json::json!(3),
+                serde_json::json!(3),
+                serde_json::json!("id"),
+                serde_json::json!(26),
+            ],
+        )
+        .unwrap();
+        assert_eq!(invocation["kind"], "ag_rd_executive_invocation_rows_query_cursor");
     }
 
     #[test]

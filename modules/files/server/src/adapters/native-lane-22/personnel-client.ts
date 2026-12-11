@@ -19,11 +19,11 @@ export type { WorkEvidenceActor } from './client';
  * closed when the native service is unavailable or the Holding is unregistered.
  * It shares the lane 22 registered-holding config and target selector.
  */
-export type PersonnelEvidenceKind =
+type PersonnelEvidenceKind =
   | 'evaluation-files'
   | 'evaluation-link'
   | 'employee-request-attachments';
-export type PersonnelEvidenceArgs = Readonly<{
+type PersonnelEvidenceArgs = Readonly<{
   assessmentId?: string;
   sourceId?: string | null;
   recordId?: string;
@@ -59,7 +59,7 @@ function validateRow(value: unknown, kind: PersonnelEvidenceKind): value is Reco
 }
 
 /** Create a client with an injectable transport for contract tests. */
-export function createPersonnelEvidenceClient(
+function createPersonnelEvidenceClient(
   config: unknown,
   transport: WorkEvidenceTransport,
 ) {
@@ -140,6 +140,7 @@ export async function readNativePersonnelEvidence(
   database: SqlDatabase,
   kind: PersonnelEvidenceKind,
   args: PersonnelEvidenceArgs,
+  transport: WorkEvidenceTransport = workEvidenceHttpTransport,
 ): Promise<SqlResult<Record<string, unknown>>> {
   const raw = process.env[ENV];
   if (!raw) return unavailable('NATIVE_PERSONNEL_EVIDENCE_CONFIGURATION_REQUIRED');
@@ -149,5 +150,5 @@ export async function readNativePersonnelEvidence(
   } catch {
     return unavailable('NATIVE_PERSONNEL_EVIDENCE_CONFIGURATION_INVALID');
   }
-  return createPersonnelEvidenceClient(value, workEvidenceHttpTransport).read(actor, database, kind, args);
+  return createPersonnelEvidenceClient(value, transport).read(actor, database, kind, args);
 }

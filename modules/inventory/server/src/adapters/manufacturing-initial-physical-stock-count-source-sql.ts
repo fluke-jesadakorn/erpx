@@ -1,5 +1,5 @@
 import 'server-only';
-import {singleCountLineMarkerSql,countCreateMarkedRowsSql,childJsonAggSql,childJoinJsonAggSql,countEvidenceRowHeadSql,sourceImagesHeadSql} from './read-tail-sql';
+import {singleCountLineMarkerSql,countCreateMarkedRowsSql,countEvidenceRowHeadSql} from './read-tail-sql';
 import {manufacturingPostingSetupReceiptRows,manufacturingExistingPostingMarker} from '@erpx/commerce-server/public/manufacturing-existing-posting-proof';
 export const manufacturingInitialPhysicalStockCapabilities=['manufacturing.materials','manufacturing.costs','inventory.stock-core','finance.production-costing'] as const;
 export const manufacturingInitialPhysicalStockMarker='_manufacturingInitialPhysicalStockCount';
@@ -22,13 +22,3 @@ export const manufacturingInitialPhysicalStockCountSourceRows=`${countEvidenceRo
 export const manufacturingInitialPhysicalStockMarkedRows=countCreateMarkedRowsSql(manufacturingInitialPhysicalStockMarker);
 
 /** Full private receipt/native lineage, with absence witnesses. No1059 relation is queried. */
-export const manufacturingInitialPhysicalStockSourceImages=`${sourceImagesHeadSql}
- jsonb_build_object('count',to_jsonb(c),'lines',${childJsonAggSql('inventory_count_lines','l','l.count_id=c.id')},
- 'lots',${childJoinJsonAggSql('inventory_count_lot_lines','lot','inventory_count_lines l ON l.id=lot.count_line_id','l.count_id=c.id')},
- 'decisions',${childJsonAggSql('inventory_count_decisions','d','d.count_id=c.id')},
- 'moves',${childJsonAggSql('inventory_adjustment_moves','m','m.count_id=c.id')},
- 'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'proof',source.source_proof)::text image
- FROM inventory_counts c JOIN (${manufacturingInitialPhysicalStockMarkedRows}) marker ON marker.id=c.id AND marker.company_id=c.company_id
- LEFT JOIN (${manufacturingInitialPhysicalStockCountSourceRows}) source ON source.id=c.id AND source.company_id=c.company_id
- LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
- LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'${manufacturingInitialPhysicalStockMarker}'->>'manufacturingSetupCommandId'`;

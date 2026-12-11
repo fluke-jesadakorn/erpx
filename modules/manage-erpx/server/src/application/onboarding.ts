@@ -1,5 +1,5 @@
 import {type Clock} from '@erpx/platform-shared-server/index';
-import {type BetaUser,type SlotRow} from '@erpx/manage-erpx-server/domain/onboarding';
+import {type BetaUser} from '@erpx/manage-erpx-server/domain/onboarding';
 export interface BetaHoldingRepository<Effect>{prepareMembership(id:string,invitation:string | null,now:number):Promise<Effect>;
 preparePerson(person:string,id:string,company:string,name:string,email:string,id2:string,now:number,now2:number):Effect;
 prepareEmployee(value:string,id:string,company:string,branch:string,department:string,name:string,now:number):Effect;
@@ -21,16 +21,6 @@ prepareProvisioned(value:number,value2:number,company:string,holding_id:string):
 prepareCompletedEvent(value:string,company:string,holding_id:string,id:string,value2:string,value3:number):Effect;
 clearBootstrapAssertions(bootstrapKey:string):Effect;
 completedReceipt(company:string,holding_id:string):Promise<{ status: string }|null>;batch(effects:Effect[]):Promise<void>;}
-export interface BetaControlRepository<Effect>{onboardingSlot(userId:string):Promise<{slug:string;company_name:string;branch_name:string;state:string}|null>;ownerSlot(id:string):Promise<SlotRow|null>;
-slugBinding(slug:string):Promise<Record<string,unknown>|null>;
-claimSlot(id:string,slug:string,companyName:string,branchName:string,now:number,id2:string):Promise<SlotRow|null>;
-recoverOwnerSlot(id:string):Promise<SlotRow|null>;
-currentOwnerSlot(id:string):Promise<SlotRow|null>;
-waitlist(id:string,now:number):Promise<void>;
-preparePrincipal(value:string,id:string,name:string,now:number):Effect;
-prepareBinding(holding_id:string,slug:string,company_name:string,write:string,read:string,files:string):Effect;
-prepareBilling(holding_id:string,now:number):Effect;
-prepareActiveSlot(now:number,holding_id:string,id:string):Effect;batch(effects:Effect[]):Promise<void>;}
 export function createBetaBootstrapEffects<Effect>(r:BetaHoldingRepository<Effect>,clock:Clock){async function memberStatements(
   company: string,
   branch: string,

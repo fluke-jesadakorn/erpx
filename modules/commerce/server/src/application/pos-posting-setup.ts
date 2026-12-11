@@ -1,6 +1,6 @@
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {posPostingSetupSchema,type PosPostingSetupInput,type PosPostingSetupResult} from '@erpx/commerce-server/domain/pos-posting-setup';
-export interface PosPostingSetupPorts{
+interface PosPostingSetupPorts{
  replay(input:PosPostingSetupInput,key:string):Promise<PosPostingSetupResult|null>;
  configured():Promise<boolean>;contextKey():string;
  validate(input:PosPostingSetupInput):Promise<void>;

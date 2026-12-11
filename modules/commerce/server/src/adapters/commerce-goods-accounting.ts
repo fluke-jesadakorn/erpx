@@ -12,7 +12,7 @@ import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/fea
 import { CommerceGoodsFinanceFacts } from "@erpx/finance-server/public/commerce-goods-accounting-facts";
 import { nativeCommerceOwnerWrite } from "@erpx/commerce-server/adapters/native-owner-write";
 import { COMMERCE_LOCK_FULFILLMENT_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_INVOICE_GOODS_CARRYING, RD_INVOICE_GOODS_CARRYING } from "./native-commerce-read";
+import { nativeCommerceGuard, nativeCommerceReadFirst } from "./native-commerce-read";
 function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
     return {
         readFinanceAccounts1: facts => CommerceGoodsFinanceFacts(db).readFinanceAccounts1(facts),
@@ -33,12 +33,12 @@ function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
         readCommerceInvoiceGoodsCarrying1: (facts: {
             invoiceId: string;
             companyId: string;
-        }) => nativeCommerceReadFirst<Row>(RD_INVOICE_GOODS_CARRYING,[facts.invoiceId, facts.companyId],db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_invoice_goods_carrying',[facts.invoiceId, facts.companyId],db),
         guardRule1: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_INVOICE_GOODS_CARRYING, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_invoice_goods_carrying', facts.values),
         guardRule2: facts => CommerceGoodsFinanceFacts(db).guardRule2(facts),
         prepareJournal: (arg0: WorkContext, arg1: {
             chartId: string;

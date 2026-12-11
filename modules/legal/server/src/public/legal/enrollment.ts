@@ -1,2 +1,2 @@
 /** Public API for the injected Legal capability. */
-export {enrollmentAccess,enrollmentToken} from "@erpx/legal-server/adapters/legal/enrollment";
+export {enrollmentAccess} from "@erpx/legal-server/adapters/legal/enrollment";

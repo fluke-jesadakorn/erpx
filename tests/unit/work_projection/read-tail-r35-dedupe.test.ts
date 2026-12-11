@@ -196,9 +196,9 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
     expect(prefs).not.toContain('saveNativeWorkCardPreferences');
     expect(prefs).toContain('readNativeWorkCardPreferences');
     expect(await readFile(src('work_card_preferences_http.rs'), 'utf8')).toContain('SaveWorkCardPreferences');
-    expect(await readFile(pub('work-card-preferences.ts'), 'utf8')).not.toContain('saveNativeWorkCardPreferences');
+    expect(existsSync(pub('work-card-preferences.ts'))).toBe(false);
     expect(await readFile(src('calendar/access.ts'), 'utf8')).not.toContain('export const idList');
-    expect(await readFile(pub('calendar/access.ts'), 'utf8')).not.toContain('idList');
+    expect(existsSync(pub('calendar/access.ts'))).toBe(false);
     const roles = await readFile(src('work-role-store.ts'), 'utf8');
     expect(roles).not.toContain('export async function selectNativeWorkRole');
     expect(roles).toContain('selectWorkRole');

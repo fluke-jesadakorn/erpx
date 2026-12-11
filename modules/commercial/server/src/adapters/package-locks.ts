@@ -6,8 +6,8 @@ import plans from "./commercial-native-plans.json" with { type: "json" };
 
 /** Lock kinds shared with the Rust Commercial lock registry
  * (`domain/owner_read.rs` statement kinds over the same JSON contract). */
-export const COMMERCIAL_LOCK_WRITER_FENCE = 'package-grants.writer-fence';
-export const COMMERCIAL_LOCK_SETTLEMENT_SOURCES = 'package-grants.settlement-sources';
+const COMMERCIAL_LOCK_WRITER_FENCE = 'package-grants.writer-fence';
+const COMMERCIAL_LOCK_SETTLEMENT_SOURCES = 'package-grants.settlement-sources';
 export const COMMERCIAL_LOCK_COMPANY_FENCE = 'purchase-boundary.company-fence';
 export const COMMERCIAL_LOCK_HOLDING_SWEEP = 'purchase-boundary.holding-sweep';
 export const COMMERCIAL_LOCK_COMPANY_GRANT_IDS = 'purchase-boundary.company-grant-ids';
@@ -21,7 +21,7 @@ const LOCK_CONTRACT = {
   [COMMERCIAL_LOCK_COMPANY_GRANT_IDS]: plans.locks.companyGrantIds,
   [COMMERCIAL_LOCK_HOLDING_GRANT_PAIRS]: plans.locks.holdingGrantPairs,
 } as const;
-export type CommercialLockKind = keyof typeof LOCK_CONTRACT;
+type CommercialLockKind = keyof typeof LOCK_CONTRACT;
 
 function unavailable(): never {
   throw new ApiError(503, 'COMMERCIAL_LOCK_UNAVAILABLE', 'The native Commercial lock plan is unavailable.');

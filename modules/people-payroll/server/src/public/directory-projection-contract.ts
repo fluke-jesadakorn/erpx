@@ -1,1 +1,1 @@
-export {type CompanyRow,type NodeRow,type LevelRow,type PositionRow,type PersonRow,type DirectorySelection,type DirectorySelectionRecord,type SelectedPersonRow,archivedScope} from '@erpx/people-payroll-server/domain/directory-projection';
+export {type DirectorySelectionRecord} from "@erpx/people-payroll-server/domain/directory-projection";

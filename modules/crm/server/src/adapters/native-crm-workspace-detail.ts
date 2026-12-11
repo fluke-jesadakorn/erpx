@@ -17,20 +17,20 @@ import type { Row } from '@erpx/commerce-server/public/commerce';
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type CrmPurchaseControls = Readonly<{
+type CrmPurchaseControls = Readonly<{
   newWork: boolean;
   settleExisting: boolean;
   history: boolean;
   revision: string;
 }>;
-export type CrmReferencePurchases = Readonly<{
+type CrmReferencePurchases = Readonly<{
   marketing: CrmPurchaseControls;
   hotel: CrmPurchaseControls;
 }>;
-export type CrmForecastTotals = Readonly<
+type CrmForecastTotals = Readonly<
   Record<string, Readonly<{ unweightedMinor: string; weightedMinor: string; wonMinor: string }>>
 >;
-export type CrmWorkspaceView = Readonly<{
+type CrmWorkspaceView = Readonly<{
   items: Row[];
   branches: Row[];
   campaigns: Row[];
@@ -39,7 +39,7 @@ export type CrmWorkspaceView = Readonly<{
   purchase?: CrmPurchaseControls;
   referencePurchases?: CrmReferencePurchases;
 }>;
-export type CrmDetailView = Readonly<{
+type CrmDetailView = Readonly<{
   row: Row;
   companyCurrency: string;
   recipients: Row[];

@@ -24,4 +24,4 @@ async function selectNativeWorkRole(input:SelectWorkRole,requestHeaders?:Headers
 }
 export function restoreWorkSelection(_db:SqlDatabase,input:Identity,_assignments:{id:string;version?:number}[],requestHeaders?:Headers){void _assignments;return read(input,'restore',undefined,requestHeaders);}
 export function initializeWorkSelection(_db:SqlDatabase,input:Identity,_assignments:{id:string;version?:number}[],_eligible:{id:string;version?:number}[],requestHeaders?:Headers){void _assignments;void _eligible;return read(input,'initialize',undefined,requestHeaders);}
-export type {ActiveWorkSelection,WorkAuthority,SelectWorkRole} from '../domain/work-role-store';
+export type {ActiveWorkSelection,WorkAuthority} from '../domain/work-role-store';

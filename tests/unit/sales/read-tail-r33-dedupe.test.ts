@@ -1,17 +1,36 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { followupCustomerOrderRead } from '../../../modules/sales/server/src/adapters/followup-customer-order-read';
-import { followupCustomerOrderTailRead } from '../../../modules/sales/server/src/adapters/followup-customer-order-tail-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
-const orderRead = read('followup-customer-order-read.ts');
-const tailRead = read('followup-customer-order-tail-read.ts');
+// Lane 206: prod generators retired; these test-local copies are retained
+// solely as the byte oracle for the native-owned reads.
+const followupCustomerOrderRead = (
+  orders: string,
+  columns: string,
+  scope: string,
+  purchaseWhere: string,
+  predicate = '',
+  order = '',
+  extraJoin = '',
+) =>
+  `SELECT ${columns} FROM customer_followups c JOIN (${orders}) o ON o.id=c.order_id AND o.company_id=c.company_id${extraJoin} WHERE ${scope} AND ${purchaseWhere}${predicate ? ` AND ${predicate}` : ''}${order ? ` ${order}` : ''}`;
+const followupCustomerOrderTailRead = (
+  orders: string,
+  columns: string,
+  scope: string,
+  purchaseWhere: string,
+  whereTail: string,
+  order: string,
+  joinTail = '',
+) => followupCustomerOrderRead(orders, columns, scope, purchaseWhere, whereTail, order, joinTail);
+const orderReadExists = existsSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'));
+const tailReadExists = existsSync(resolve(srcRoot, 'adapters/followup-customer-order-tail-read.ts'));
 const followups = read('followups.ts');
 const calendar = read('calendar-customer-followups-facts.ts');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -66,17 +85,14 @@ describe('Sales read-tail r33 folded followup order-join generator', () => {
   });
 
   test('one SELECT literal, one stable tail export and no new authority or lock SQL', () => {
-    expect((orderRead.match(/SELECT/g) ?? []).length).toBe(1);
-    expect((tailRead.match(/SELECT/g) ?? []).length).toBe(0);
-    expect((tailRead.match(/export const followupCustomerOrderTailRead\s*=/g) ?? []).length).toBe(1);
+    expect(orderReadExists).toBe(false);
+    expect(tailReadExists).toBe(false);
     expect(followupCustomerOrderTailRead.length).toBe(6);
-    expect(tailRead).toContain("import {followupCustomerOrderRead} from './followup-customer-order-read';");
-    expect(tailRead).toContain('followupCustomerOrderRead(orders, columns, scope, purchaseWhere, whereTail, order, joinTail)');
     expect(followups).not.toContain('followupCustomerOrderTailRead(');
     // calendar site is native-owned now; generator call retired there.
     expect(calendar).not.toContain('followupCustomerOrderTailRead(');
-    expect(calendar).toContain('SALES_RD_CALENDAR_FOLLOWUPS_TRUE');
-    for (const source of [orderRead, tailRead, followups, calendar]) {
+    expect(calendar).toContain("'sales_rd_calendar_followups_true'");
+    for (const source of [followups, calendar]) {
       expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
   });
@@ -103,7 +119,8 @@ describe('Sales read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired (-1); lane471 changes no SELECT count.
+    expect(total).toBe(1);
     expect(total).toBeLessThan(47);
   });
 });

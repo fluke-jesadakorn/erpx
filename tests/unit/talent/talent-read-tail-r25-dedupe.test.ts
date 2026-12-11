@@ -53,7 +53,7 @@ describe('talent owner-source image head retirement (r25/r37)', () => {
     }
     // The twelve owner-image plans remain registered alongside the fixed
     // read/lock plans added by the native cutover.
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 89)');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 91)');
     // The IAM owner-eligibility witness now lives in the owner plans only.
     expect(registry).toContain("'ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment");
   });

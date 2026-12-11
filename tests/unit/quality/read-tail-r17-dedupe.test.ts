@@ -1,12 +1,15 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { commercialOwnerProjectionSources as identityAccessProjectionSources } from '@erpx/identity-access-server/public/commercial-owner-projection-sources';
-import { qualityAlertRecipientSql } from '../../../modules/quality/server/src/adapters/quality-alert-recipient-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
+const rustSql = (name: string) => {
+  const sql = read('adapters/native_quality_read_sql.rs').match(new RegExp('const ' + name + ': &str = r#"([\\s\\S]*?)"#;'))?.[1];
+  if (sql === undefined) throw new Error(`missing ${name}`);
+  return sql;
+};
+const assignments = '(SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) m';
 
 // Pre-dedupe assignment-recipient predicate copied byte-for-byte from HEAD.
 const recipient = `m.company_id=h.company_id
@@ -18,30 +21,29 @@ const recipient = `m.company_id=h.company_id
  AND (h.status<>'awaiting_release' OR NOT iam_same_person(m.user_id,h.last_inspector,h.company_id))`;
 
 describe('quality alert recipient family dedupe (r17)', () => {
-  test('one parameterized helper reproduces both recipient SELECTs byte-for-byte', () => {
-    const assignments = identityAccessProjectionSources.assignments;
-    expect(qualityAlertRecipientSql('1', '\n             AND m.user_id=?'))
-      .toBe(`SELECT 1 FROM (${assignments}) m WHERE ${recipient}\n             AND m.user_id=?`);
-    expect(qualityAlertRecipientSql('COUNT(DISTINCT m.user_id)'))
-      .toBe(`SELECT COUNT(DISTINCT m.user_id) FROM (${assignments}) m WHERE ${recipient}`);
+  test('the native quality_rd_alerts successor inlines both recipient SELECTs byte-for-byte', () => {
+    const sql = rustSql('SQL_ALERTS');
+    expect(sql).toContain(`SELECT 1 FROM ${assignments} WHERE ${recipient}\n             AND m.user_id=?`);
+    expect(sql).toContain(`SELECT COUNT(DISTINCT m.user_id) FROM ${assignments} WHERE ${recipient}`);
+    expect(sql.split(recipient)).toHaveLength(3);
   });
   test('the alert reader routes through the native plan with no inline recipient SELECTs', () => {
     const text = read('adapters/alerts.ts');
     expect(text.match(/qualityAlertRecipientSql\(/g)).toBeNull();
-    expect(text).toContain('nativeQualityPlanAll<Alert>(RD_ALERTS');
+    expect(text).toContain('nativeQualityPlanAll<Alert>("quality_rd_alerts"');
     expect(text).not.toContain('SELECT 1 FROM (');
     expect(text).not.toContain('SELECT COUNT(DISTINCT m.user_id)');
-    expect(read('adapters/quality-alert-recipient-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-alert-recipient-sql.ts'))).toBe(false);
     expect(read('adapters/native_quality_read_sql.rs')).toContain('SELECT COUNT(DISTINCT m.user_id)');
   });
-  test('the helper is read-only; descriptor cutover, locks and r1-r16 helpers stay untouched', () => {
-    const helper = read('adapters/quality-alert-recipient-sql.ts');
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('the retired helper is read-only; descriptor cutover, locks and r1-r16 helpers stay untouched', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-alert-recipient-sql.ts'))).toBe(false);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
-    for (const name of ['quality-work-scope-sql', 'native-source-wrapper-sql', 'inspection-evidence-source-sql', 'quality-lineage-recursion-sql']) {
-      expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(name === 'native-source-wrapper-sql' || name === 'quality-lineage-recursion-sql' || name === 'quality-work-scope-sql' ? 0 : 1);
-    }
+    expect(read('adapters/inspection-evidence-source-sql.ts').match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(read('adapters/quality-lineage-recursion-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-work-scope-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/native-source-wrapper-sql.ts'))).toBe(false);
   });
 });
 

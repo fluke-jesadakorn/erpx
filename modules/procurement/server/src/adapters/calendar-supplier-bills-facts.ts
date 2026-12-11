@@ -3,7 +3,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {supplierBillSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {nativeProcurementReadAll,PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_DISABLED,PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_DENIED,PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_SHADOW,PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_ENFORCED} from "./native-procurement-read";
+import {nativeProcurementReadAll} from "./native-procurement-read";
 export function calendarSupplierBillsProcurementFacts(db: SqlDatabase,actor?:WorkContext) { return { read1: async (facts: {
         value1: string;
         value2: string | null;
@@ -16,7 +16,7 @@ export function calendarSupplierBillsProcurementFacts(db: SqlDatabase,actor?:Wor
         value9: string | null;
         value10: string;
         value11: number;
-    }) => { const scope=await supplierBillSourcePredicate(db,actor,"r"),mode=await commercePackageEnforcementMode(),kind=mode==="disabled"?PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_DISABLED:scope.args.length===0?PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_DENIED:mode==="enforced"?PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_ENFORCED:PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_SHADOW;return nativeProcurementReadAll<{
+    }) => { const scope=await supplierBillSourcePredicate(db,actor,"r"),mode=await commercePackageEnforcementMode(),kind=mode==="disabled"?'procurement_rd_calendar_supplier_bills_disabled':scope.args.length===0?'procurement_rd_calendar_supplier_bills_denied':mode==="enforced"?'procurement_rd_calendar_supplier_bills_enforced':'procurement_rd_calendar_supplier_bills_shadow';return nativeProcurementReadAll<{
         id: string;
         reference: string;
         due_date: string;

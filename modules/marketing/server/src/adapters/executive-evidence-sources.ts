@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { inputSchema, type CandidateCursor, type EventCursor, type MarketingEvidenceRow, parseCursor, timeRange } from '@erpx/platform-runtime-server/public/executive/marketing-evidence-contract';
-import { nativeMarketingReadAll, type NativeMarketingReadScope, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY, MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT, MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY, MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR, MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT, MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY, MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR } from "./native-marketing-read";
+import { nativeMarketingReadAll, type NativeMarketingReadScope } from "./native-marketing-read";
 export function executiveEvidenceSources(database: SqlDatabase) {
     const db = database;
     return { async searchRows0(actor: WorkContext, input: z.infer<typeof inputSchema>, cursor: ReturnType<typeof parseCursor>, query: string): Promise<MarketingEvidenceRow[]> {
@@ -17,11 +17,11 @@ export function executiveEvidenceSources(database: SqlDatabase) {
                     ...(query ? {assetId:query} : {}),
                     ...(cursor ? {campaignId:(cursor as CandidateCursor).name, recordId:(cursor as CandidateCursor).id} : {})};
                 const kind = enforced
-                    ? query ? cursor ? MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY
-                        : cursor ? MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT
+                    ? query ? cursor ? 'marketing-evidence-search-candidate-enforced-query-cursor' : 'marketing-evidence-search-candidate-enforced-query'
+                        : cursor ? 'marketing-evidence-search-candidate-enforced-cursor' : 'marketing-evidence-search-candidate-enforced-default'
                     : purchased.args.length === 0
-                        ? query ? cursor ? MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY
-                            : cursor ? MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT
+                        ? query ? cursor ? 'marketing-evidence-search-candidate-open-query-cursor' : 'marketing-evidence-search-candidate-open-query'
+                            : cursor ? 'marketing-evidence-search-candidate-open-cursor' : 'marketing-evidence-search-candidate-open-default'
                         : '';
                 rows = (await nativeMarketingReadAll<MarketingEvidenceRow>(kind, scope, db)).results;
             }
@@ -32,11 +32,11 @@ export function executiveEvidenceSources(database: SqlDatabase) {
                     ...(query ? {assetId:query} : {}),
                     ...(cursor ? {actorId:String((cursor as EventCursor).createdAt), recordId:(cursor as EventCursor).id} : {})};
                 const kind = enforced
-                    ? query ? cursor ? MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY
-                        : cursor ? MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT
+                    ? query ? cursor ? 'marketing-evidence-search-event-enforced-query-cursor' : 'marketing-evidence-search-event-enforced-query'
+                        : cursor ? 'marketing-evidence-search-event-enforced-cursor' : 'marketing-evidence-search-event-enforced-default'
                     : purchased.args.length === 0
-                        ? query ? cursor ? MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY
-                            : cursor ? MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR : MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT
+                        ? query ? cursor ? 'marketing-evidence-search-event-open-query-cursor' : 'marketing-evidence-search-event-open-query'
+                            : cursor ? 'marketing-evidence-search-event-open-cursor' : 'marketing-evidence-search-event-open-default'
                         : '';
                 rows = (await nativeMarketingReadAll<MarketingEvidenceRow>(kind, scope, db)).results;
             }

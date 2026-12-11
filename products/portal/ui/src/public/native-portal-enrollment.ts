@@ -8,32 +8,32 @@ import { Readable } from 'node:stream';
  * validation. An unset configuration is a hard failure: the retired TypeScript
  * writer has no fallback.
  */
-export type NativePortalEnrollmentConfiguration = Readonly<{
+type NativePortalEnrollmentConfiguration = Readonly<{
   privateBaseUrl: string;
   accountOrigin: string;
   timeoutMs: number;
 }>;
 
-export type NativePortalEnrollmentReservation = Readonly<{
+type NativePortalEnrollmentReservation = Readonly<{
   holdingSlug: string;
   bindingId: string;
   invitationId: string;
   windowStart: number;
 }>;
 
-export type NativePortalEnrollmentInvite = Readonly<{
+type NativePortalEnrollmentInvite = Readonly<{
   email: string;
   attempts: number;
   reservation: NativePortalEnrollmentReservation;
 }>;
 
-export type NativePortalEnrollmentAcceptance = Readonly<{
+type NativePortalEnrollmentAcceptance = Readonly<{
   bindingId: string;
   holdingSlug: string;
   accepted: boolean;
 }>;
 
-export class NativePortalEnrollmentError extends Error {
+class NativePortalEnrollmentError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {
@@ -219,7 +219,7 @@ async function boundedJson(response: Response): Promise<unknown> {
   }
 }
 
-export function nativePortalEnrollmentConfiguration(
+function nativePortalEnrollmentConfiguration(
   raw: string,
 ): NativePortalEnrollmentConfiguration {
   let value: unknown;
@@ -238,10 +238,6 @@ export function nativePortalEnrollmentConfiguration(
   return value as unknown as NativePortalEnrollmentConfiguration;
 }
 
-export function nativePortalEnrollmentAvailable(): boolean {
-  return process.env.ERPX_NATIVE_PORTAL_ENROLLMENT_CONFIG !== undefined;
-}
-
 function client() {
   const raw = process.env.ERPX_NATIVE_PORTAL_ENROLLMENT_CONFIG;
   if (raw === undefined)
@@ -249,7 +245,7 @@ function client() {
   return configuration(nativePortalEnrollmentConfiguration(raw));
 }
 
-export function createNativePortalEnrollmentClient(
+function createNativePortalEnrollmentClient(
   raw: NativePortalEnrollmentConfiguration,
   transport: typeof directHttp = directHttp,
 ) {

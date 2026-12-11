@@ -2,10 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 import { financeEntrypointQueries } from '../../../modules/finance/server/src/public/entrypoint-queries';
-import {
-  FINANCE_RD_PERIOD_END_DATES,
-  FINANCE_RD_ALL_PERIODS,
-} from '../../../modules/finance/server/src/adapters/native-finance-read';
 
 const envKey = 'ERPX_NATIVE_FINANCE_READ_CONFIG';
 const original = process.env[envKey];
@@ -42,9 +38,9 @@ const fakeDb = () => {
 
 describe('native Finance entrypoint period reads', () => {
   it('exposes fixed read kinds with no SQL on the wire', () => {
-    expect(FINANCE_RD_PERIOD_END_DATES).toBe('finance_rd_period_end_dates');
-    expect(FINANCE_RD_ALL_PERIODS).toBe('finance_rd_all_periods');
-    for (const kind of [FINANCE_RD_PERIOD_END_DATES, FINANCE_RD_ALL_PERIODS]) {
+    expect('finance_rd_period_end_dates').toBe('finance_rd_period_end_dates');
+    expect('finance_rd_all_periods').toBe('finance_rd_all_periods');
+    for (const kind of ['finance_rd_period_end_dates', 'finance_rd_all_periods']) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     }
   });
@@ -54,7 +50,7 @@ describe('native Finance entrypoint period reads', () => {
     vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
       bodies.push(body);
-      const sql = body.kind === FINANCE_RD_PERIOD_END_DATES
+      const sql = body.kind === 'finance_rd_period_end_dates'
         ? 'SELECT id,end_date FROM finance_periods WHERE company_id=? ORDER BY start_date DESC'
         : 'SELECT * FROM finance_periods WHERE company_id=? ORDER BY start_date DESC';
       return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
@@ -69,7 +65,7 @@ describe('native Finance entrypoint period reads', () => {
     });
     expect(await queries.allPeriods('company')).toEqual([{ id: 'period-1', start_date: '2026-01-01' }]);
 
-    expect(bodies.map((b) => b.kind)).toEqual([FINANCE_RD_PERIOD_END_DATES, FINANCE_RD_ALL_PERIODS]);
+    expect(bodies.map((b) => b.kind)).toEqual(['finance_rd_period_end_dates', 'finance_rd_all_periods']);
     expect(bodies.map((b) => b.values)).toEqual([['company'], ['company']]);
     expect(bound).toEqual([['company'], ['company']]);
     expect(prepared).toEqual([

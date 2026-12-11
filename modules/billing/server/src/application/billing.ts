@@ -57,7 +57,7 @@ recordCommandAudit(value0:string,value1:string,value2:string,value3:unknown,valu
 recordCommandReceipt(value0:string,value1:string,value2:string,value3:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 commit():Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 rollback():Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;release():void;calculateTarget(holdingId:string,month:string,now:number):Promise<TargetBillingPeriodView>;}
-export interface BillingPorts {error(status:number,code:string,message:string):Error;hash(value:string):string;id():string;now():number;session():Promise<BillingRepository>;view(holdingId:string):Promise<BillingViewFacts>;}
+interface BillingPorts {error(status:number,code:string,message:string):Error;hash(value:string):string;id():string;now():number;session():Promise<BillingRepository>;view(holdingId:string):Promise<BillingViewFacts>;}
 export function createBillingService(ports:BillingPorts){function fail(code:string,message:string):never{throw ports.error(409,code,message)}
 /** Actions whose native owner command is the only authority. `cost`,
  * `delete-cost` and `complete-costs` use `require_cost_command`, which requires

@@ -1,1 +1,1 @@
-export {posInitialPhysicalStockAccountingRows,posInitialPhysicalStockAccountingLocks} from '@erpx/pos-server/adapters/initial-physical-stock-sources';
+export {posInitialPhysicalStockAccountingLocks} from '@erpx/pos-server/adapters/initial-physical-stock-sources';

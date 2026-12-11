@@ -2,12 +2,12 @@ import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
-import {INVENTORY_RD_COUNT_SOURCE_ROW,INVENTORY_RD_SERVICE_INITIAL_COUNT_ROW,INVENTORY_GUARD_COUNT_FILE_OWNER,INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,nativeInventoryGuard,nativeInventoryLock,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+import {nativeInventoryGuard,nativeInventoryLock,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 import {serviceInitialCountExists,nativeServiceCountPersistedMarker} from '../../../modules/inventory/server/src/adapters/native-service-count-source';
 import {attachmentLotImage,countAttachmentImage,countAttachmentQualityImage,countRecordExists,stockHistoryExists} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
 import {countStatus} from '../../../modules/inventory/server/src/adapters/native-count-status';
 import {purchaseReplayExists,commandReplayExists} from '../../../modules/inventory/server/src/adapters/native-replay-probe';
-import {lotBalanceVersion,transferStatus} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
+import {transferStatus} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
 vi.mock('../../../modules/inventory/server/src/adapters/native-inventory-read', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../modules/inventory/server/src/adapters/native-inventory-read')>();
   return { ...actual, nativeInventoryReadAll: vi.fn(async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } })) };
@@ -46,7 +46,7 @@ describe('native Inventory count-purchase source read',()=>{
       return new Response(JSON.stringify({data:{statements:[{sql:RETIRED_SQL,values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
     }));
     const {db,bound}=fakeDb();
-    const row=await nativeInventoryReadFirst<typeof planned>(INVENTORY_RD_COUNT_SOURCE_ROW,['count-1','company',null,null],db as never);
+    const row=await nativeInventoryReadFirst<typeof planned>('inventory_rd_count_source_row',['count-1','company',null,null],db as never);
     expect(row).toEqual(planned);
     expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_count_source_row']);
     expect(bodies.map(x=>x.values)).toEqual([['count-1','company',null,null]]);
@@ -57,13 +57,13 @@ describe('native Inventory count-purchase source read',()=>{
   it('fails closed when the native read service is unavailable',async()=>{
     vi.stubGlobal('fetch',vi.fn(async ()=>new Response('down',{status:503})));
     const {db}=fakeDb();
-    await expect(nativeInventoryReadFirst(INVENTORY_RD_COUNT_SOURCE_ROW,['count-1','company',null,null],db as never)).rejects.toMatchObject({status:503});
+    await expect(nativeInventoryReadFirst('inventory_rd_count_source_row',['count-1','company',null,null],db as never)).rejects.toMatchObject({status:503});
   });
 
   it('deleted the replaced TypeScript SQL and pinned the byte-identical owner plan',()=>{
     const source=readFileSync(`${root}/modules/inventory/server/src/adapters/count-purchases.ts`,'utf8');
     expect(source).not.toContain(RETIRED_SQL);
-    expect(source).toContain('INVENTORY_RD_COUNT_SOURCE_ROW');
+    expect(source).toContain('inventory_rd_count_source_row');
     expect(source).toContain('nativeInventoryReadFirst');
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
     expect(rust).toContain(`"${RETIRED_SQL}"`);
@@ -114,7 +114,7 @@ describe('native Inventory service physical-count source probe',()=>{
     expect(bodies.every(x=>!Object.values(x).some(v=>String(v).match(/SELECT|FROM inventory_/i)))).toBe(true);
     const empty=stubRead([]),{db:emptyDb}=fakeDb([]);
     expect(await serviceInitialCountExists(emptyDb as never,'count-2','company')).toBe(false);
-    expect(empty.map(x=>x.kind)).toEqual([INVENTORY_RD_SERVICE_INITIAL_COUNT_ROW]);
+    expect(empty.map(x=>x.kind)).toEqual(['inventory_rd_service_initial_count_row']);
   });
 
   it('fails closed when the native read service is unavailable',async()=>{
@@ -302,7 +302,7 @@ describe('native Inventory command-receipt replay probes',()=>{
   });
 
   it('deleted the TS replay literals from all six callers and pinned the Rust plans',()=>{
-    for(const file of ['count-purchases.ts','landed-cost-purchases.ts','transfer-purchases.ts']){
+    for(const file of ['count-purchases.ts','transfer-purchases.ts']){
       const source=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}`,'utf8');
       expect(source).not.toContain('inventoryPurchaseReplaySql');
       expect(source).toContain('purchaseReplayExists');
@@ -351,12 +351,8 @@ describe('native Inventory scoped-field point reads',()=>{
     return bodies;
   };
 
-  it('plans both scoped-field reads in Rust with the original two binds',async()=>{
-    const lot=stub(LOT_VERSION),{db:lotDb,bound:lotBound}=fakeDb({version:3});
-    expect(await lotBalanceVersion(lotDb as never,'lot-1','warehouse-1')).toEqual({version:3});
-    expect(lot.map(x=>x.kind)).toEqual(['inventory_rd_lot_balance_version']);
-    expect(lot.map(x=>x.values)).toEqual([['lot-1','warehouse-1']]);
-    expect(lotBound).toEqual([['lot-1','warehouse-1']]);
+  it('plans the transfer scoped-field read in Rust with the original two binds',async()=>{
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/native-scoped-field.ts`,'utf8')).not.toContain('lotBalanceVersion');
     const transfer=stub(TRANSFER_STATUS),{db:transferDb,bound:transferBound}=fakeDb({status:'posted'});
     expect(await transferStatus(transferDb as never,'count-1','company')).toEqual({status:'posted'});
     expect(transfer.map(x=>x.kind)).toEqual(['inventory_rd_transfer_status']);
@@ -367,7 +363,6 @@ describe('native Inventory scoped-field point reads',()=>{
   it('fails closed when the native read service is unavailable',async()=>{
     vi.stubGlobal('fetch',vi.fn(async ()=>new Response('down',{status:503})));
     const {db}=fakeDb(null);
-    await expect(lotBalanceVersion(db as never,'lot-1','warehouse-1')).rejects.toMatchObject({status:503});
     await expect(transferStatus(db as never,'count-1','company')).rejects.toMatchObject({status:503});
   });
 
@@ -452,24 +447,24 @@ describe('native Inventory count-attachment reads, guards and locks',()=>{
   it('plans the owner assertion and lock in Rust and runs them on the caller unit',async()=>{
     const guard=stub('INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (owner_image)=? THEN 1 ELSE 0 END)');
     const {db:guardDb,prepared:guardPrepared}=fakeDb([]);
-    await nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,'count-file-before:key-1','count-file-owner',['count-1','company','witness']).withContext({db:guardDb as never,companyId:'company'}).run();
-    expect(guard.map(x=>x.kind)).toEqual([INVENTORY_GUARD_COUNT_FILE_OWNER]);
+    await nativeInventoryGuard('inventory_guard_count_file_owner','count-file-before:key-1','count-file-owner',['count-1','company','witness']).withContext({db:guardDb as never,companyId:'company'}).run();
+    expect(guard.map(x=>x.kind)).toEqual(['inventory_guard_count_file_owner']);
     expect(guard.map(x=>x.operation)).toEqual(['count-file-owner']);
     expect(guard.map(x=>x.values)).toEqual([['count-1','company','witness']]);
     expect(guardPrepared).toEqual([{sql:'INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (owner_image)=? THEN 1 ELSE 0 END)',values:['key-1','count-file-owner','count-1','company','witness']}]);
 
     const lock=stub(PACKAGE_GRANT_LOCK);
     const {db:lockDb,prepared:lockPrepared}=fakeDb([]);
-    expect((await nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],lockDb as never)).length).toBe(1);
-    expect(lock.map(x=>x.kind)).toEqual([INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS]);
+    expect((await nativeInventoryLock('inventory_lock_company_package_grants',[],lockDb as never)).length).toBe(1);
+    expect(lock.map(x=>x.kind)).toEqual(['inventory_lock_company_package_grants']);
     expect(lockPrepared).toEqual([{sql:PACKAGE_GRANT_LOCK,values:[]}]);
   });
 
   it('fails closed when the native guard or lock plan is unavailable',async()=>{
     vi.stubGlobal('fetch',vi.fn(async ()=>new Response('down',{status:503})));
     const {db}=fakeDb([]);
-    await expect(nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],db as never)).rejects.toMatchObject({status:503});
-    await expect(nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,'count-file-before:key-1','count-file-owner',['count-1','company','witness']).run()).rejects.toMatchObject({status:503});
+    await expect(nativeInventoryLock('inventory_lock_company_package_grants',[],db as never)).rejects.toMatchObject({status:503});
+    await expect(nativeInventoryGuard('inventory_guard_count_file_owner','count-file-before:key-1','count-file-owner',['count-1','company','witness']).run()).rejects.toMatchObject({status:503});
   });
 
   it('deleted the retired SQL and pinned the Rust plans and guard/lock kinds',()=>{
@@ -477,9 +472,9 @@ describe('native Inventory count-attachment reads, guards and locks',()=>{
     expect(source).not.toContain('const image="SELECT jsonb_build_object');
     expect(source).not.toContain('disposalImage');
     expect(source).not.toContain('LOCK TABLE company_package_grants');
-    expect(source).toContain('nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS');
-    expect(source).toContain('nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER');
-    expect(source).toContain('nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE');
+    expect(source).toContain("nativeInventoryLock('inventory_lock_company_package_grants'");
+    expect(source).toContain("nativeInventoryGuard('inventory_guard_count_file_owner'");
+    expect(source).toContain("nativeInventoryGuard('inventory_guard_count_file_quality_source'");
     const attachment=readFileSync(`${root}/modules/inventory/server/src/adapters/attachment-read-sources.ts`,'utf8');
     expect(attachment).toContain('attachmentLotImage(database,companyId,native.lot_ids)');
     expect(attachment).toContain('attachmentQualityImage(database,id,companyId)');

@@ -12,7 +12,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { retirementClearanceFacts } from '@erpx/identity-access-server/public/retirement-clearance-facts';
 import { clearanceDocumentSource } from '@erpx/people-payroll-server/adapters/clearance-document-sources';
 import { createRetirementClearanceApplication, type RetirementClearanceRepository } from '@erpx/people-payroll-server/application/retirement-clearance';
-export { canCompleteClearance, canReadClearanceEvidence } from '@erpx/people-payroll-server/domain/retirement-clearance';
+
 function application(database: SqlDatabase) {
     const repository: RetirementClearanceRepository = { eligibleOwner(...args) { return retirementClearanceFacts(database).eligibleOwner(...args); },
         tasks(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) {

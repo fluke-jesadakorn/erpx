@@ -1,2 +1,2 @@
-export {manufacturingSourceAccess,manufacturingWorkspacePurchases,requireManufacturingPurchasedRead,withManufacturingPurchasedCommand,manufacturingPurchaseSourceReadLocks} from "@erpx/manufacturing-server/adapters/purchases";
-export type {ManufacturingPurchaseControls,ManufacturingPurchaseTarget} from "@erpx/manufacturing-server/adapters/purchases";
+export {manufacturingWorkspacePurchases,requireManufacturingPurchasedRead,withManufacturingPurchasedCommand} from "@erpx/manufacturing-server/adapters/purchases";
+export type {ManufacturingPurchaseControls} from "@erpx/manufacturing-server/adapters/purchases";

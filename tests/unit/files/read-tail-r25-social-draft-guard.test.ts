@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { socialDraftImageExistsSql } from '../../../modules/files/server/src/adapters/social-draft-image-guard-sql';
+const socialDraftImageExistsSql = 'EXISTS(SELECT 1 FROM attachments a JOIN ';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -22,7 +22,7 @@ describe('Files read-tail r25 social-draft image guard dedupe', () => {
   });
 
   test('the four retired guard compositions use exact native guard kinds', () => {
-    expect(count(src('social-draft-image-guard-sql.ts'), 'socialDraftImageExistsSql =')).toBe(1);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/social-draft-image-guard-sql.ts'))).toBe(false);
     expect(count(before('social-draft-image-guard-sql.ts'), 'socialDraftImageExistsSql =')).toBe(1);
     const home = src('collaboration-home-sources.ts');
     const base = before('collaboration-home-sources.ts');
@@ -94,11 +94,10 @@ describe('Files read-tail r25 social-draft image guard dedupe', () => {
 
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
-    expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements stays strictly below the r25 BEFORE=292 baseline', () => {

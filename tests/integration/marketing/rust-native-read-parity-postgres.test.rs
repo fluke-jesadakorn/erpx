@@ -127,8 +127,8 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_HEAD.contains("id=? AND company_id=? AND kind='content' AND status='active' AND version=?"));
     // r55 cut the workspace asset point/list reads over to the native owner
     // read ports; no TypeScript fallback statement remains in the repository.
-    assert!(TS_MARKETING.contains("nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST,{companyId:a.companyId},write)"));
-    assert!(TS_MARKETING.contains("nativeMarketingReadFirst<Row>(MARKETING_RD_ASSET_POINT,{assetId:id,companyId:a.companyId},write)"));
+    assert!(TS_MARKETING.contains("nativeMarketingReadAll<Row>('marketing-asset-list',{companyId:a.companyId},write)"));
+    assert!(TS_MARKETING.contains("nativeMarketingReadFirst<Row>('marketing-asset-point',{assetId:id,companyId:a.companyId},write)"));
     assert!(!TS_MARKETING.contains("nativeMarketingReadConfigured"));
     assert!(!TS_MARKETING.contains("marketingCompanyListSql('marketing_assets','')"));
     assert!(TS_LIST.contains("marketingReadTailSql(table, ` WHERE company_id=?${scope} ORDER BY updated_at DESC`)"));
@@ -136,7 +136,7 @@ fn live_statements_match_typescript_authority() {
     // plans the byte-exact statement on the registered native owner read
     // port, and the submission adapter now delegates wholesale to the
     // native public-submission route (no TS campaign read remains).
-    assert!(TS_CAMPAIGN.contains("nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)"));
+    assert!(TS_CAMPAIGN.contains("nativeMarketingPlan('campaign-exists')"));
     assert!(TS_OWNER.contains("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)"));
     assert!(TS_PURCHASE.contains("const head = `${id}.id,${id}.company_id,${spec.scope},${spec.witness} witness`"));
     assert!(TS_PURCHASE.contains("marketingSelectHeadSql(head, ` FROM ${spec.source}`)"));
@@ -150,7 +150,7 @@ fn live_statements_match_typescript_authority() {
     // r68 retires the FOR SHARE head: the form caller plans the closed lock
     // on the owner port and runs it on its own unit; the submission adapter
     // delegates to the native route, which owns its form-version lock.
-    assert!(TS_FORM.contains("nativeMarketingLock(MARKETING_LK_FORM_CONTENT"));
+    assert!(TS_FORM.contains("nativeMarketingLock('marketing-lock-form-content'"));
     assert!(TS_FORM.contains("{assetId:refs.contentAssetId,companyId}"));
     assert!(TS_PUBLIC_FORM.contains("readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,{assetId:refs.contentAssetId!,version:refs.contentVersion!})"));
     assert!(TS_PUBLIC_FORM.contains("LANE40_FORM_CONTENT_ROW"));
@@ -168,8 +168,8 @@ fn live_statements_match_typescript_authority() {
     assert!(TS_PACKAGE.contains("candidates:marketingSelectHeadSql(`c.*,valid.id IS NOT NULL AND EXISTS(${marketingPointExistsSql(`marketing_assets form"));
     assert!(TS_PACKAGE.contains("'form.id=c.form_id AND form.company_id=c.company_id')}) source_valid`,` FROM marketing_lead_candidates c LEFT JOIN (${crmMarketingCandidateSources}) valid ON valid.id=c.id AND valid.company_id=c.company_id`)"));
     assert!(!TS_PACKAGE.contains("candidates:`SELECT c.*"));
-    assert!(TS_PACKAGE.contains("nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(MARKETING_RD_PACKAGE_OBLIGATIONS"));
-    assert!(TS_PACKAGE.contains("nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION"));
+    assert!(TS_PACKAGE.contains("nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>('marketing-package-obligations'"));
+    assert!(TS_PACKAGE.contains("nativeMarketingLock('marketing-lock-package-obligation'"));
     assert!(!TS_PACKAGE.contains("LOCK TABLE marketing_assets,"));
     assert!(!TS_PACKAGE.contains("WITH scope AS(SELECT ?::text company_id)\n SELECT 'asset' kind"));
 }
@@ -224,7 +224,7 @@ fn retired_public_submission_receipt_witness_is_byte_identical() {
     );
     assert_eq!(plan.sql.matches('?').count(), 4);
     for consumer in [TS_PURCHASE_COMMAND, TS_PUBLIC_FORM] {
-        assert!(consumer.contains("nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS"));
+        assert!(consumer.contains("nativeMarketingReadFirst<unknown>('marketing-public-submission-receipt-witness'"));
         assert!(!consumer.contains("database.prepare(publicSubmissionReceiptWitness)"));
     }
 }

@@ -1,1 +1,1 @@
-export {type Row,type Exception} from '@erpx/operations-server/domain/operations-exceptions';
+export {type Row} from '@erpx/operations-server/domain/operations-exceptions';

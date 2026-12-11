@@ -16,19 +16,19 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
  * first-Holding default and an unknown target never reaches the private service.
  */
 export type Lane16Actor = Pick<import('@erpx/identity-access-server/public/authorization').WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
   companyId?: string;
 }>;
-export type Settings = Readonly<{
+type Settings = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-export type NativeLane16Transport = (
+type NativeLane16Transport = (
   url: URL,
   headers: Record<string, string>,
   body: string,
@@ -321,9 +321,3 @@ export async function pushEndpointOwner(
   return endpointOwner(data.row);
 }
 
-/** True when the native lane 16 consumer switch is configured. */
-export function nativeLane16Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

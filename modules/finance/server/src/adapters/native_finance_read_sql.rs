@@ -763,6 +763,27 @@ const READ_WITHHOLDING_REMIT_JOURNAL_VALUE: NativeReadStatement = NativeReadStat
     scope: "holding",
 };
 
+pub const RD_POS_JOURNAL_LINE_NET: &str = "finance_rd_pos_journal_line_net";
+const SQL_RD_POS_JOURNAL_LINE_NET: &str = "SELECT COALESCE(SUM(debit_minor-credit_minor),0) net FROM finance_journal_lines WHERE journal_id=? AND account_id=?";
+const READ_POS_JOURNAL_LINE_NET: NativeReadStatement = NativeReadStatement {
+    kind: RD_POS_JOURNAL_LINE_NET,
+    sql: SQL_RD_POS_JOURNAL_LINE_NET,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the retired r38 `POS_CUSTOMER_PARTY_ACTIVE_SQL`
+/// customer-party point read. The caller binds `[partyId, companyId]` on its
+/// open unit and takes the first row.
+pub const RD_POS_CUSTOMER_PARTY_ACTIVE: &str = "finance_rd_pos_customer_party_active";
+const SQL_RD_POS_CUSTOMER_PARTY_ACTIVE: &str = "SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind='customer' AND status='active'";
+const READ_POS_CUSTOMER_PARTY_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_POS_CUSTOMER_PARTY_ACTIVE,
+    sql: SQL_RD_POS_CUSTOMER_PARTY_ACTIVE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 pub const RD_WITHHOLDING_REMIT_BANK_TXN: &str = "finance_rd_withholding_remit_bank_txn";
 const SQL_RD_WITHHOLDING_REMIT_BANK_TXN: &str = "SELECT t.*,s.bank_account,a.chart_id,a.version account_version,a.control_kind,a.status account_status,c.base_currency FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_accounts a ON a.id=s.bank_account JOIN finance_charts c ON c.id=a.chart_id WHERE t.id=? AND t.company_id=?";
 const READ_WITHHOLDING_REMIT_BANK_TXN: NativeReadStatement = NativeReadStatement {
@@ -11292,6 +11313,76 @@ const SQL_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_PRODUCTION_COSTING: &str = r#"SELE
  WHERE binding.next_version<=terminal.version) SELECT 1 FROM versions WHERE version=terminal.version)) terminal WHERE terminal.kind='count' AND terminal.id=c.id AND terminal.company_id=c.company_id AND terminal.status=c.status AND terminal.version=c.version)) source ON source.id=root.id AND source.company_id=root.company_id))"#;
 const READ_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_PRODUCTION_COSTING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_PRODUCTION_COSTING, sql: SQL_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_PRODUCTION_COSTING, bind_count: 2, scope: "holding" };
 
+/// Native successor of the document-purchases notification foundation probe (journal).
+pub const FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING: &str = "finance_rd_document_notification_journal_production_costing";
+const SQL_FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING: &str = r#"WITH finance_notice_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM finance_journals d WHERE d.id=? AND d.company_id=? AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_notice_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=d.company_id AND retained_at<=finance_notice_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) FROM finance_notice_clock) AND (EXISTS(SELECT 1 FROM (SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM finance_book_postings b JOIN finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id) root JOIN (SELECT posting.company_id,posting.journal_id id FROM manufacturing_order_postings posting
+ JOIN manufacturing_orders production ON production.id=posting.order_id AND production.company_id=posting.company_id AND production.version>=posting.source_order_version
+ JOIN planning_recommendations recommendation ON recommendation.id=production.recommendation_id
+ JOIN planning_scenarios scenario ON scenario.id=recommendation.scenario_id AND scenario.company_id=production.company_id AND scenario.branch_id=production.branch_id AND scenario.warehouse_id=production.warehouse_id AND scenario.specification_id=production.specification_id AND scenario.specification_version=production.specification_version AND scenario.status='released'
+ JOIN manufacturing_specifications specification ON specification.id=production.specification_id AND specification.company_id=production.company_id
+ JOIN manufacturing_order_events event ON event.order_id=production.id AND event.version=posting.source_order_version AND event.actor_id=posting.created_by AND event.id='mfg-event-'||substring(posting.id FROM length('mfg-posting-')+1)
+ JOIN command_receipts receipt ON receipt.command_id=substring(posting.id FROM length('mfg-posting-')+1) AND receipt.record_id=production.id AND receipt.actor_id=event.actor_id AND receipt.authority_json::jsonb->>'companyId'=production.company_id AND receipt.operation='manufacturing.order.'||event.action
+ JOIN manufacturing_accounting_profiles profile ON profile.id=posting.profile_id AND profile.company_id=posting.company_id AND profile.version>=posting.profile_version
+ JOIN finance_journals journal ON journal.id=posting.journal_id AND journal.company_id=posting.company_id AND journal.chart_id=profile.chart_id AND journal.currency=posting.currency AND journal.currency=profile.currency AND journal.source_type='manufacturing_'||posting.phase AND journal.source_id=production.id AND journal.status='posted'
+ WHERE posting.amount_minor>0 AND event.action=CASE posting.phase WHEN 'issue' THEN 'issue' WHEN 'report' THEN 'report' WHEN 'output' THEN 'pass-qc' ELSE 'scrap' END
+ AND (event.details_json::jsonb->>'expectedVersion')::bigint=posting.source_order_version-1
+ AND (SELECT sum(debit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=posting.amount_minor AND (SELECT sum(credit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=posting.amount_minor
+ AND (SELECT sum(amount_minor) FROM manufacturing_cost_movements movement WHERE movement.company_id=posting.company_id AND movement.order_id=production.id AND movement.source_type='production_event' AND movement.source_id=event.id AND movement.journal_id=journal.id)=posting.amount_minor) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id) OR EXISTS(SELECT 1 FROM (SELECT d.id,d.company_id UNION SELECT book.primary_journal_id,d.company_id FROM finance_book_postings book WHERE book.secondary_journal_id=d.id AND book.company_id=d.company_id) root JOIN (SELECT source.company_id,c.journal_id id FROM (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT r.* FROM command_receipts r WHERE
+ (r.operation='commerce.manufacturing-posting-setup.initialize' AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='configured' AND r.result_json::jsonb->>'version'='1' AND r.authority_json::jsonb->>'companyId'=r.record_id)
+ OR (r.operation='commerce.manufacturing-posting-setup.confirm-existing' AND jsonb_exists(r.result_json::jsonb,'_manufacturingExistingPostingSetup')
+ AND r.authority_json::jsonb->>'companyId'=r.record_id AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='confirmed-existing' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'kind'='manufacturing-existing-posting-setup'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'companyId'=r.record_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'confirmationCommandId'=r.command_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'company_id'=r.record_id)) goods ON goods.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupRequestHash'
+ AND (goods.operation='commerce.manufacturing-posting-setup.initialize' OR goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'chart_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'chartId' AND goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'inventory_account_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'inventoryAccountId')
+ WHERE NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'kind'='manufacturing-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source JOIN inventory_counts c ON c.id=source.id AND c.company_id=source.company_id AND c.status='posted' JOIN finance_journals j ON j.id=c.journal_id AND j.company_id=c.company_id AND j.chart_id=source.source_proof->>'chartId' AND j.currency=source.source_proof->>'currency' AND j.source_type='stock_count' AND j.source_id=c.id AND j.status='posted' AND j.is_opening=0
+ WHERE c.net_value_minor>0 AND c.net_value_minor=(SELECT sum(line.counted_value_minor-line.snapshot_value_minor) FROM inventory_count_lines line WHERE line.count_id=c.id)
+ AND (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=j.id)=2
+ AND EXISTS(SELECT 1 FROM finance_journal_lines line WHERE line.journal_id=j.id AND line.account_id=source.source_proof->>'inventoryAccountId' AND line.debit_minor=c.net_value_minor AND line.credit_minor=0)
+ AND EXISTS(SELECT 1 FROM finance_journal_lines line WHERE line.journal_id=j.id AND line.account_id=source.source_proof->>'varianceAccountId' AND line.credit_minor=c.net_value_minor AND line.debit_minor=0)
+ AND EXISTS(SELECT 1 FROM (WITH terminals AS(
+ SELECT 'count'::text kind,count.id,count.company_id,count.status,count.version,
+ event.reviewed_version+1 terminal_version,command.command_id
+ FROM inventory_counts count JOIN inventory_count_decisions event ON event.count_id=count.id
+ JOIN command_receipts command ON command.command_id=event.command_id AND command.record_id=count.id AND command.actor_id=event.actor_id
+ AND command.operation='inventory.count.'||event.action AND command.authority_json::jsonb->>'companyId'=count.company_id
+ AND command.result_json::jsonb->>'status'=count.status AND command.result_json::jsonb->>'version'=(event.reviewed_version+1)::text
+ WHERE count.status IN ('posted','cancelled','rejected') AND event.action=CASE count.status WHEN 'posted' THEN 'post' WHEN 'rejected' THEN 'reject' ELSE 'cancel' END
+ UNION ALL SELECT 'landed-cost',cost.id,cost.company_id,cost.status,cost.version,event.reviewed_version+1,command.command_id
+ FROM inventory_landed_costs cost JOIN inventory_landed_cost_events event ON event.landed_cost_id=cost.id
+ JOIN command_receipts command ON command.command_id=event.command_id AND command.record_id=cost.id AND command.actor_id=event.actor_id
+ AND command.operation='inventory.landed_cost.'||event.action AND command.authority_json::jsonb->>'companyId'=cost.company_id
+ AND command.result_json::jsonb->>'status'=cost.status AND command.result_json::jsonb->>'version'=(event.reviewed_version+1)::text
+ WHERE cost.status IN ('posted','cancelled','rejected') AND event.action=CASE cost.status WHEN 'posted' THEN 'post' WHEN 'rejected' THEN 'reject' ELSE 'cancel' END
+ ) SELECT terminal.* FROM terminals terminal WHERE terminal.terminal_version<=terminal.version AND EXISTS(
+ WITH RECURSIVE versions(version) AS(SELECT terminal.terminal_version UNION
+ SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version
+ AND binding.company_id=terminal.company_id AND binding.target_id=terminal.id
+ AND (terminal.kind='count' AND binding.target_type IN ('stock_count','inventory_stock_count') OR terminal.kind='landed-cost' AND binding.target_type='landed_cost')
+ WHERE binding.next_version<=terminal.version) SELECT 1 FROM versions WHERE version=terminal.version)) terminal WHERE terminal.kind='count' AND terminal.id=c.id AND terminal.company_id=c.company_id AND terminal.status=c.status AND terminal.version=c.version)) source ON source.id=root.id AND source.company_id=root.company_id)))"#;
+const READ_FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING, sql: SQL_FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING, bind_count: 2, scope: "holding" };
+
 /// Native successor of the document-purchases history foundation probe (journal).
 pub const FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_SERVICE: &str = "finance_rd_document_history_journal_service";
 const SQL_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_SERVICE: &str = r#"SELECT 1 FROM finance_journals d WHERE d.id=? AND d.company_id=? AND (EXISTS(SELECT 1 FROM (SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM finance_book_postings b JOIN finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id) root JOIN (SELECT service.company_id,journal.id
@@ -14587,6 +14678,8 @@ const READS: &[NativeReadStatement] = &[
     READ_WITHHOLDING_REMIT_PACKAGE,
     READ_WITHHOLDING_REMIT_DOCUMENT,
     READ_WITHHOLDING_REMIT_JOURNAL_VALUE,
+    READ_POS_JOURNAL_LINE_NET,
+    READ_POS_CUSTOMER_PARTY_ACTIVE,
     READ_WITHHOLDING_REMIT_BANK_TXN,
     READ_WITHHOLDING_REMIT_PACKAGE_EDITION,
     READ_WITHHOLDING_REMIT_ROW,
@@ -15423,6 +15516,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_INVENTORY_DEFAULT,
     READ_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_ASSETS,
     READ_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_PRODUCTION_COSTING,
+    READ_FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING,
     READ_FINANCE_RD_DOCUMENT_HISTORY_JOURNAL_SERVICE,
     READ_FINANCE_RD_DOCUMENT_HISTORY_PAYMENT_POS,
     READ_FINANCE_RD_DOCUMENT_HISTORY_PAYMENT_HOTEL,
@@ -16782,6 +16876,8 @@ mod tests {
             RD_WITHHOLDING_REMIT_PACKAGE,
             RD_WITHHOLDING_REMIT_DOCUMENT,
             RD_WITHHOLDING_REMIT_JOURNAL_VALUE,
+            RD_POS_JOURNAL_LINE_NET,
+            RD_POS_CUSTOMER_PARTY_ACTIVE,
             RD_WITHHOLDING_REMIT_BANK_TXN,
             RD_WITHHOLDING_REMIT_PACKAGE_EDITION,
             RD_WITHHOLDING_REMIT_ROW,
@@ -17023,7 +17119,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 1054);
+        assert_eq!(READS.len(), 1057);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -17516,6 +17612,44 @@ mod tests {
             assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
             assert!(!read.sql.contains("INSERT"), "{kind}");
         }
+    }
+
+    /// The POS journal-line net point read plans the exact retired r38
+    /// literal; the payout caller keeps its own unit and binds.
+    #[test]
+    fn pos_journal_line_net_matches_retired_owner_statement() {
+        assert_eq!(
+            SQL_RD_POS_JOURNAL_LINE_NET,
+            "SELECT COALESCE(SUM(debit_minor-credit_minor),0) net FROM finance_journal_lines WHERE journal_id=? AND account_id=?"
+        );
+        let read = read_statement(RD_POS_JOURNAL_LINE_NET).expect("read kind");
+        assert_eq!(read.kind, RD_POS_JOURNAL_LINE_NET);
+        assert_eq!(read.sql, SQL_RD_POS_JOURNAL_LINE_NET);
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert_eq!(read.scope, "holding");
+        assert!(is_read(RD_POS_JOURNAL_LINE_NET));
+        assert!(!read.sql.contains("FOR UPDATE"));
+        assert!(!read.sql.contains("INSERT"));
+    }
+
+    /// The POS customer-party point read plans the exact retired r38
+    /// literal; the POS caller keeps its own unit and binds.
+    #[test]
+    fn pos_customer_party_active_matches_retired_owner_statement() {
+        assert_eq!(
+            SQL_RD_POS_CUSTOMER_PARTY_ACTIVE,
+            "SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind='customer' AND status='active'"
+        );
+        let read = read_statement(RD_POS_CUSTOMER_PARTY_ACTIVE).expect("read kind");
+        assert_eq!(read.kind, RD_POS_CUSTOMER_PARTY_ACTIVE);
+        assert_eq!(read.sql, SQL_RD_POS_CUSTOMER_PARTY_ACTIVE);
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert_eq!(read.scope, "holding");
+        assert!(is_read(RD_POS_CUSTOMER_PARTY_ACTIVE));
+        assert!(!read.sql.contains("FOR UPDATE"));
+        assert!(!read.sql.contains("INSERT"));
     }
 
     /// The finance-planning point/list family plans the exact retired
@@ -19115,5 +19249,24 @@ mod tests {
         assert!(assembled_scheduled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, &[fin.clone()], "__ERPX_PURCHASE_FRAGMENT__").unwrap().is_err());
         assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT, &[fin.clone()]).unwrap().is_err());
         assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG, &[fin]).unwrap().is_err());
+    }
+
+    /// Notification foundation probe (journal, production costing): the
+    /// purchase recheck and the manufacturing owner link keep the splice
+    /// binds `[id, company_id]` in order.
+    #[test]
+    fn notification_journal_production_costing_read_plan_matches_splice() {
+        use sha2::{Digest, Sha256};
+        let row = read_statement(FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING).expect("read kind");
+        assert!(is_read(FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING));
+        assert_eq!(row.bind_count, 2);
+        assert_eq!(row.sql, SQL_FINANCE_RD_DOCUMENT_NOTIFICATION_JOURNAL_PRODUCTION_COSTING);
+        assert_eq!(row.sql.matches('?').count(), 2);
+        assert_eq!(row.scope, "holding");
+        assert!(row.sql.starts_with("WITH finance_notice_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM finance_journals d WHERE d.id=? AND d.company_id=? AND ((SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=d.company_id AND starts_at<=finance_notice_clock.now_ms AND state<>'inactive'"));
+        assert!(row.sql.contains("purchase.package_id='manufacturing' AND purchase.package_version=1))) FROM finance_notice_clock) AND (EXISTS(SELECT 1 FROM (SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM finance_book_postings b JOIN finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id) root JOIN (SELECT posting.company_id,posting.journal_id id FROM manufacturing_order_postings posting"));
+        assert!(row.sql.ends_with("source ON source.id=root.id AND source.company_id=root.company_id)))"));
+        let sha = Sha256::digest(row.sql.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>();
+        assert_eq!(sha, "a9254c6d3a8748446da9ceea92ebbed1d5690f22cd87e76f9ddde7495e6dbf49");
     }
 }

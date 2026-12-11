@@ -1,50 +1,56 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { qualityAttachmentSourceSelect } from '../../../modules/quality/server/src/adapters/quality-attachment-source-select-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
+const rustSql = (name: string) => {
+  const sql = read('adapters/native_quality_read_sql.rs').match(new RegExp('const ' + name + ': &str = r#"([\\s\\S]*?)"#;'))?.[1];
+  if (sql === undefined) throw new Error(`missing ${name}`);
+  return sql;
+};
 
-// Pre-dedupe attachment source projection literals copied byte-for-byte from HEAD.
-const rows = '${qualityPurchaseSourceRows}';
+// Native attachment purchase-source successors: the hold statement inlines
+// the purchase rows under actual_quality_source; the spec statement is the
+// exact former rendered projection.
 const families = [
-  ['branch_id', 'kind', 'witness::text image', `(${rows}) actual_quality_source`,
-    `SELECT id,company_id,branch_id,NULL::text department_id,kind,witness::text image FROM (${rows}) actual_quality_source WHERE id=? AND company_id=?`],
-  ['NULL::text branch_id', "'advanced' kind", "(to_jsonb(s)-'version'-'updated_at')::text image", 'inventory_quality_specs s',
+  ['SQL_ATTACHMENT_PURCHASE_HOLD_SOURCE',
+    'SELECT id,company_id,branch_id,NULL::text department_id,kind,witness::text image FROM (WITH RECURSIVE lineage AS (',
+    'actual_quality_source WHERE id=? AND company_id=?'],
+  ['SQL_ATTACHMENT_PURCHASE_SPEC_SOURCE',
+    "SELECT id,company_id,NULL::text branch_id,NULL::text department_id,'advanced' kind,(to_jsonb(s)-'version'-'updated_at')::text image FROM inventory_quality_specs s WHERE id=? AND company_id=?",
     "SELECT id,company_id,NULL::text branch_id,NULL::text department_id,'advanced' kind,(to_jsonb(s)-'version'-'updated_at')::text image FROM inventory_quality_specs s WHERE id=? AND company_id=?"],
 ] as const;
 
 describe('quality attachment source projection family dedupe (r19)', () => {
-  test.each(families)('helper reproduces the pre-dedupe projection byte-for-byte', (branch, kind, image, from, before) => {
-    const sql = qualityAttachmentSourceSelect(branch, kind, image, from);
-    expect(sql).toBe(before);
-    expect(sql.match(/SELECT /g)).toHaveLength(1);
+  test.each(families)('native %s successor reproduces the pre-dedupe projection byte-for-byte', (name, head, tail) => {
+    const sql = rustSql(name);
+    expect(sql.startsWith(head)).toBe(true);
+    expect(sql).toContain(tail);
+    expect(sql.match(/SELECT id,company_id,/g)).toHaveLength(1);
     expect((sql.match(/\?/g) ?? []).length).toBe(2);
   });
-  test('the hold and spec readers share the helper with no inline projections', () => {
+  test('the hold and spec readers route through the native plans with no inline projections', () => {
     const text = read('adapters/attachment-purchases.ts');
     expect(text.match(/qualityAttachmentSourceSelect\(/g)).toBeNull();
     expect(text).toContain('nativeQualityGuardAssertion(database,key,"quality-file-source",');
-    for (const [, , , , before] of families) expect(text).not.toContain(before);
+    for (const [, head] of families) expect(text).not.toContain(head);
     expect(text).not.toContain('quality-attachment-source-select-sql');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('actual_quality_source');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('company_id=?) quality_file_source');
     expect(read('adapters/native_quality_read_sql.rs')).toContain("inventory_quality_specs s WHERE id=? AND company_id=?) quality_file_source");
-    expect(read('adapters/quality-attachment-source-select-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-attachment-source-select-sql.ts'))).toBe(false);
   });
-  test('the helper is read-only; descriptor cutover, locks and r1-r18 helpers stay untouched', () => {
-    const helper = read('adapters/quality-attachment-source-select-sql.ts');
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('the retired helper is read-only; descriptor cutover, locks and r1-r18 helpers stay untouched', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-attachment-source-select-sql.ts'))).toBe(false);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
     const counts: Record<string, number> = {
-      'quality-work-scope-sql': 0, 'native-source-wrapper-sql': 0, 'inspection-evidence-source-sql': 1,
-      'quality-lineage-recursion-sql': 0, 'quality-child-agg-sql': 0,
-      'quality-receipt-guard-sql': 0, 'quality-source-rows-sql': 0, 'quality-scope-sql': 0,
-      'quality-alert-recipient-sql': 0, 'quality-id-source-sql': 0,
+      'inspection-evidence-source-sql': 1,
+      'quality-lineage-recursion-sql': 0, 
+      'quality-scope-sql': 0,
+      
     };
     for (const [name, count] of Object.entries(counts)) {
       expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(count);

@@ -1,6 +1,6 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { LegalItem } from "@erpx/legal-server/domain/model";
-export type LegalAccessRepository = {
+type LegalAccessRepository = {
   visible(id: string): Promise<Omit<LegalItem, "data"> | null>;
   enabled(): Promise<boolean>;
   editor(id: string): Promise<boolean>;

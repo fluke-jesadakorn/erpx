@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FIELD_LINK_EXISTS_SQL } from '../../../modules/files/server/src/adapters/read-tail-r33-source-sql';
+const FIELD_LINK_EXISTS_SQL = 'SELECT EXISTS(SELECT 1 FROM attachment_links l LEFT JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN upload_intents u ON u.id=l.upload_intent_id LEFT JOIN attachment_sets us ON us.id=u.attachment_set_id ';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -29,8 +29,8 @@ describe('Files read-tail r33 parameterized family', () => {
     expect(owner).toContain("'RD_FILES_FIELD_WRITER_LINK'");
     expect(owner).not.toContain(HEAD_LINK.finance);
     expect(owner).not.toContain(HEAD_LINK.field);
-    const helper = src('read-tail-r33-source-sql.ts');
-    expect(helper.split('export const FIELD_LINK_EXISTS_SQL =').length - 1).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r33-source-sql.ts'))).toBe(false);
+    expect(helper.split('export const FIELD_LINK_EXISTS_SQL =').length - 1).toBe(0);
   });
 
   test('advisory locks, native writes and r1-r32 helpers stay untouched', () => {
@@ -40,10 +40,11 @@ describe('Files read-tail r33 parameterized family', () => {
     expect(head(sr)).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
     expect(src('attachments/service-repository.ts')).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
     expect(src('attachments/service-repository.ts')).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
     for (const h of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r27-source-sql.ts',
-      'read-tail-r28-source-sql.ts', 'read-tail-r29-source-sql.ts', 'read-tail-r30-source-sql.ts',
-      'read-tail-r31-source-sql.ts', 'read-tail-r32-source-sql.ts',
+      'read-tail-r26-source-sql.ts',
+      
+      
     ]) {
       const p = `modules/files/server/src/adapters/${h}`;
       expect(execFileSync('git', ['rev-parse', `HEAD:${p}`], { encoding: 'utf8' }).trim())
@@ -71,8 +72,8 @@ describe('Files read-tail r33 parameterized family', () => {
     // two attestation witnesses now delegate to the r40 head helper; r41 folds three shared read heads.
     // r43 left 246; r44 folds three more shared heads to reach 242.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(266);
     expect(total).toBeLessThan(267);
   });

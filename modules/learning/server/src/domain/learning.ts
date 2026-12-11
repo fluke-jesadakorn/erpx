@@ -5,19 +5,12 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 
 export type LearningRow = Record<string, string | number | null>;
 export type LearningAssignment = LearningRow & { id: string; version: number; status: string; learner_id: string; created_by: string; updated_at: number; learner_eligible: number };
-const reason = z.string().trim().min(3).max(3000), version = z.number().int().positive(), date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-export const courseActionSchema = z.object({ action: z.enum(["publish", "reject", "retire"]), expectedVersion: version, reason });
-export const learningAssignSchema = z.object({ courseId: z.string().min(1), courseVersion: version, learnerId: z.string().min(1), dueDate: date, reason });
+const reason = z.string().trim().min(3).max(3000), version = z.number().int().positive();
 export const learningActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), expectedVersion: version, reason }),
   z.object({ action: z.literal("complete"), expectedVersion: version, attendance: z.enum(["attended", "absent"]), scoreBps: z.number().int().min(0).max(10000), evidence: reason, reason, attachmentSetIds: z.array(z.string().min(1)).max(20).default([]), certificateValidFrom: z.string().date().optional(), certificateExpiresOn: z.string().date().nullable().optional() }),
   z.object({ action: z.enum(["waive", "cancel"]), expectedVersion: version, reason }),
 ]);
-export type LearningCourseAction = z.infer<typeof courseActionSchema>;
-export type LearningAssignInput = z.infer<typeof learningAssignSchema>;
-export type LearningActionInput = z.infer<typeof learningActionSchema>;
-export function learningActionStatus(action: LearningActionInput["action"]) { return action === "start" ? "in_progress" : action === "complete" ? "completed" : action === "waive" ? "waived" : "cancelled"; }
-export function learningActionAllowed(action: LearningActionInput["action"], status: string) { return action === "start" ? status === "assigned" : action === "complete" ? status === "in_progress" : ["assigned", "in_progress"].includes(status); }
 export function learningWorkItems(a: WorkContext, assignments: LearningAssignment[]): WorkItem[] {
   return assignments.map(x => {
     const terminal = ["completed", "waived", "cancelled"].includes(x.status), own = x.learner_id === a.userId && Number(x.learner_eligible) > 0, review = hasPermission(a, "records.review");

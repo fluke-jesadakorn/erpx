@@ -5,25 +5,26 @@ import {saveMaster,saveOrder,orderSchema} from '@erpx/commerce-server/public/com
 import {getSupportTicket} from '@erpx/support-server/public/support';
 import {seedSupportTicket} from '../../support/helpers/support-ticket-seed';
 import {seedSupportClock,seedSupportPolicy} from '../../support/helpers/support-sla-seed';
-import {startSupportClock} from '@erpx/support-server/public/rules/support-clock';
+import {addBusinessTime} from '@erpx/platform-shared-ui/lib/business-time';
 import {getSupportPolicy,supportPolicyWork} from "@erpx/support-server/public/support-sla";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 let f:Awaited<ReturnType<typeof expenseFixture>>,order:string;
 const policy={calendar:{timezone:'Asia/Bangkok',weekdays:[1,2,3,4,5],opensAtMinute:540,closesAtMinute:1020,holidays:[]},targetMinutes:60,pauseWhileWaiting:true};
+const fixtureClock=(snapshot:typeof policy,now:number)=>{const remainingMs=snapshot.targetMinutes*60000;return {snapshot,remainingMs,startedAt:now,dueAt:addBusinessTime(snapshot.calendar,now,remainingMs),state:'running' as const,breachedAt:null};};
 beforeAll(async()=>{await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
 afterEach(()=>{vi.restoreAllMocks();});
 beforeEach(async()=>{f=await expenseFixture();for(const [a,role] of [[f.head,'support_agent'],[f.manager,'support_manager']] as const){a.role=role;a.branchId=null;a.departmentId=null;a.assignmentId=await f.grant(a,role);}const customer=await saveMaster(f.owner,'parties',null,{kind:'customer',code:key(),name:'SLA customer'},key()),w=await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'SLA warehouse'},key()),p=await saveMaster(f.owner,'products',null,{sku:key(),name:'SLA item',price:'10'},key());order=String((await saveOrder(f.owner,null,orderSchema.parse({kind:'quote',partyId:customer.id,warehouseId:w.id,orderDate:'2026-09-20',dueDate:'2026-09-23',lines:[{productId:p.id,quantity:'1',price:'10',taxBps:0}]}),key())).id);});
 async function ticket(){return String((await seedSupportTicket(db,f.owner,{orderId: order,title:'SLA support case',issue:'Customer installation question',ownerId:f.head.userId,dueDate:'2026-09-24'})).id);}
 it('reads an approved target and its attached clock with scope isolation',async()=>{
- const p=await seedSupportPolicy(db,f.owner,{name:'Reviewed target',policy}),id=await ticket(),clock=startSupportClock(policy,Date.parse('2026-09-21T02:00:00Z'));
+ const p=await seedSupportPolicy(db,f.owner,{name:'Reviewed target',policy}),id=await ticket(),clock=fixtureClock(policy,Date.parse('2026-09-21T02:00:00Z'));
  await seedSupportClock(db,id,{policyId:p.id,policyVersion:2,clock,actorId:f.owner.userId,reason:'Attach reviewed target'});
  await expect(getSupportPolicy({...f.owner,companyId:'other'},String(p.id))).rejects.toMatchObject({status:404});
  expect(await getSupportTicket(f.head,id)).toMatchObject({sla_policy_version:2,version:2});
  expect((await supportPolicyWork(f.manager)).find(row=>row.id===p.id)?.queue).toBe('completed');
 });
 it('retains durable breach escalation across retries, checks live routing and records a manager without changing the ticket',async()=>{
- const {supportAlerts,supportAlertWork}=await import("@erpx/support-server/public/support-sla-alerts");
- const p=await seedSupportPolicy(db,f.owner,{name:'Escalation target',policy}),id=await ticket(),clock=startSupportClock(policy,Date.parse('2026-09-21T02:00:00Z'));
+ const {supportAlertWork}=await import("@erpx/support-server/public/support-sla-alerts"); const {supportAlerts}=await import("../../support/support-sla-alerts-oracle");
+ const p=await seedSupportPolicy(db,f.owner,{name:'Escalation target',policy}),id=await ticket(),clock=fixtureClock(policy,Date.parse('2026-09-21T02:00:00Z'));
  await seedSupportClock(db,id,{policyId:p.id,policyVersion:2,clock,actorId:f.owner.userId,reason:'Start observed target'});
  await db.prepare("INSERT INTO support_sla_alerts(id,ticket_id,source_version,breached_at,detected_at) SELECT ?,id,version,?,? FROM support_tickets WHERE id=?").bind(`support-breach-${id}`,Date.parse('2026-09-21T03:00:00Z'),Date.parse('2026-09-21T03:01:00Z'),id).run();
  const alert=(await supportAlerts(f.manager))[0];expect(alert).toMatchObject({ticket_id:id,source_version:2,breached_at:Date.parse('2026-09-21T03:00:00Z'),version:1});

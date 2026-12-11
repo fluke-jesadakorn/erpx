@@ -273,9 +273,8 @@ export async function nativeInvoicesPage(
   query: {q?: string; kind?: string; status?: string; queue?: string; cursor?: string; chartId?: string},
 ): Promise<NativeInvoicePage | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_INVOICES_READ_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
-  if (actor.scope.kind !== 'holding') return undefined;
   return createNativeInvoiceReader(raw).page(await headers(), actor, holdingSlug, query);
 }
 
@@ -287,8 +286,7 @@ export async function nativeInvoiceAging(
   chartId?: string,
 ): Promise<NativeInvoiceAgingRow[] | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_INVOICES_READ_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
-  if (actor.scope.kind !== 'holding') return undefined;
   return createNativeInvoiceReader(raw).aging(await headers(), actor, holdingSlug, kind, asOf, chartId);
 }

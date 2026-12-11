@@ -14,8 +14,6 @@ import { nativePosOne } from './native-owner-write';
  */
 
 const LINES_SUM = 'pos_child_tail_lines_sum';
-const CREATED_BY = 'pos_child_tail_created_by';
-const COMPLETED_LINE = 'pos_child_tail_completed_line';
 const REFUND_PAYMENT = 'pos_child_tail_refund_payment';
 
 /** Gross quantity sum for lines before the given id in a fulfillment. */
@@ -26,21 +24,6 @@ export async function nativePosChildTailLinesSumStatement<T = SqlValueRow>(
   return nativePosOne<T>(db, '', LINES_SUM, [facts.fulfillment_id, facts.id]);
 }
 
-/** Sale creator for a fulfillment line, bounded by the caller. */
-export async function nativePosChildTailCreatedByStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  facts: { id: string | number | boolean | null; user: string },
-): Promise<T | null> {
-  return nativePosOne<T>(db, '', CREATED_BY, [facts.id, facts.user]);
-}
-
-/** Unreturned line of a completed sale in a fulfillment. */
-export async function nativePosChildTailCompletedLineStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  id: string | number | boolean | null,
-): Promise<T | null> {
-  return nativePosOne<T>(db, '', COMPLETED_LINE, [id]);
-}
 
 /** Unsettled refund payment for a sale. */
 export async function nativePosChildTailRefundPaymentStatement<T = SqlValueRow>(

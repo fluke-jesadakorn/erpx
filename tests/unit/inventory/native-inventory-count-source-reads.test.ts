@@ -6,11 +6,6 @@ import {initialPhysicalStockCountMarked,initialPhysicalStockCountSource} from '.
 import {posInitialPhysicalStockCountMarked,posInitialPhysicalStockCountSource} from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
 import {manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysicalStockCountSource} from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
 import {serviceInitialPhysicalStockCountMarked,serviceInitialPhysicalStockCountSource} from '../../../modules/inventory/server/src/adapters/service-initial-physical-stock-count-source';
-import {
-  INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,INVENTORY_RD_POS_COUNT_SOURCE_PROOF,
-  INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_PROOF,INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
-
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
 
 describe('native Inventory initial-count marked and source reads',()=>{
@@ -43,10 +38,10 @@ describe('native Inventory initial-count marked and source reads',()=>{
     return bodies;
   };
   const cases=[
-    ['_initialPhysicalStockCount',initialPhysicalStockCountMarked,initialPhysicalStockCountSource,INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF],
-    ['_posInitialPhysicalStockCount',posInitialPhysicalStockCountMarked,posInitialPhysicalStockCountSource,INVENTORY_RD_POS_COUNT_SOURCE_PROOF],
-    ['_manufacturingInitialPhysicalStockCount',manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysicalStockCountSource,INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_PROOF],
-    ['_serviceInitialPhysicalStockCount',serviceInitialPhysicalStockCountMarked,serviceInitialPhysicalStockCountSource,INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF],
+    ['_initialPhysicalStockCount',initialPhysicalStockCountMarked,initialPhysicalStockCountSource,'inventory_rd_initial_count_source_proof'],
+    ['_posInitialPhysicalStockCount',posInitialPhysicalStockCountMarked,posInitialPhysicalStockCountSource,'inventory_rd_pos_count_source_proof'],
+    ['_manufacturingInitialPhysicalStockCount',manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysicalStockCountSource,'inventory_rd_manufacturing_count_source_proof'],
+    ['_serviceInitialPhysicalStockCount',serviceInitialPhysicalStockCountMarked,serviceInitialPhysicalStockCountSource,'inventory_rd_service_count_source_proof'],
   ] as const;
 
   for(const [marker,marked,source,sourceKind] of cases){
@@ -54,7 +49,7 @@ describe('native Inventory initial-count marked and source reads',()=>{
       const markedBodies=stub(),markedDb=fakeDb([{id:'count-1'}]).db;
       expect(await marked(markedDb as never,'count-1')).toBe(true);
       const markedBody=markedBodies.at(-1)!;
-      expect(markedBody.kind).toBe(INVENTORY_RD_COUNT_MARKED_EXISTS);
+      expect(markedBody.kind).toBe('inventory_rd_count_marked_exists');
       expect(markedBody.values).toEqual([marker,'count-1']);
       const sourceBodies=stub(),sourceDb=fakeDb([{proof:'{"kind":"initial"}'}]).db;
       expect(await source(sourceDb as never,{companyId:'company',branchId:'b1'},'count-1')).toBe('{"kind":"initial"}');
@@ -80,13 +75,13 @@ describe('native Inventory initial-count marked and source reads',()=>{
   });
 
   it('deleted the replaced TypeScript SQL from all four source adapters',()=>{
-    for(const file of ['initial-physical-stock-count-source','pos-initial-physical-stock-count-source','manufacturing-initial-physical-stock-count-source','service-initial-physical-stock-count-source']){
+    for(const [file,markedKind] of [['initial-physical-stock-count-source','inventory_rd_count_marked_exists'],['pos-initial-physical-stock-count-source','inventory_rd_count_marked_exists'],['manufacturing-initial-physical-stock-count-source','inventory_rd_count_marked_exists'],['service-initial-physical-stock-count-source','inventory_rd_count_marked_exists']] as const){
       const source=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}.ts`,'utf8');
       expect(source,`${file}`).not.toContain('countMarkedExistsSql');
       expect(source,`${file}`).not.toContain('countSourceProofSql');
-      expect(source,`${file}`).toContain('INVENTORY_RD_COUNT_MARKED_EXISTS');
+      expect(source,`${file}`).toContain(markedKind);
     }
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
-    for(const kind of [INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,INVENTORY_RD_POS_COUNT_SOURCE_PROOF,INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_PROOF,INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF]) expect(rust).toContain(kind);
+    for(const kind of ['inventory_rd_count_marked_exists','inventory_rd_initial_count_source_proof','inventory_rd_pos_count_source_proof','inventory_rd_manufacturing_count_source_proof','inventory_rd_service_count_source_proof']) expect(rust).toContain(kind);
   });
 });

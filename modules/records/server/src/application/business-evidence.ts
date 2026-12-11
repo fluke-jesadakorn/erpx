@@ -23,7 +23,7 @@ export interface BusinessEvidenceRepository {
         })[];
     }>;
 }
-export interface BusinessEvidencePorts<Effect> {
+interface BusinessEvidencePorts<Effect> {
     repository: BusinessEvidenceRepository;
     clock: Clock;
     identifiers: IdentifierSource;

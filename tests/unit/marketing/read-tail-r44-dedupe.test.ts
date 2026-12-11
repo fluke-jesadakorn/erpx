@@ -6,7 +6,6 @@ import { assignmentReadSql } from '@erpx/identity-access-server/public/record-so
 import { marketingRecordScopeAuthoritySql } from '../../../modules/marketing/server/src/adapters/record-scope-authority';
 import { marketingSourceRowGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-owner-version-guard';
 import { marketingPointExistsSql } from '../../../modules/marketing/server/src/adapters/marketing-point-exists-sql';
-import { publicSubmissionReceiptWitness } from '../../../modules/marketing/server/src/adapters/crm-purchase-sources';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -78,8 +77,7 @@ describe('marketing read-tail r44 dedupe', () => {
     // Public-submission witness: the shared head replaces the inline literal.
     const sources = await src('crm-purchase-sources.ts');
     expect(sources).not.toContain(witnessOracle);
-    expect(sources).toContain('export const publicSubmissionReceiptWitness=marketingPointExistsSql(');
-    expect(publicSubmissionReceiptWitness).toBe(witnessOracle);
+    expect(sources).not.toContain('publicSubmissionReceiptWitness');
 
     // Workforce-actor-scope probe: the private attachment reader composes no
     // head of its own any more. Its actor-scope witness is planned on the
@@ -96,7 +94,7 @@ describe('marketing read-tail r44 dedupe', () => {
     );
     expect(attachment).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
     expect(attachment).toContain('nativeMarketingReadFirst<{image:string}>(target===');
-    expect(attachment).toContain('nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database)');
+    expect(attachment).toContain("nativeMarketingLock('marketing-lock-attachment-read',{},database)");
     expect(marketingPointExistsSql('(SCOPE)workforce_actor_scope', '«where»', '')).toBe(
       'SELECT 1 FROM(SCOPE)workforce_actor_scope WHERE «where»',
     );
@@ -109,11 +107,11 @@ describe('marketing read-tail r44 dedupe', () => {
   });
 
   it('leaves the cross-owner-pinned guard, FOR SHARE, command_receipts settlement and native ports untouched', async () => {
-    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('package-obligations.ts')).not.toContain('marketingPackageSettlementSources');
     expect(await src('native-marketing-read.ts')).toContain('export');
   });
 

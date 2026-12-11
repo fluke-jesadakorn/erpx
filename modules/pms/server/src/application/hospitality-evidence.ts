@@ -1,4 +1,4 @@
-export type HospitalityDeliveryGates = {
+type HospitalityDeliveryGates = {
     automated: boolean;
     browser: boolean;
     provider: boolean;

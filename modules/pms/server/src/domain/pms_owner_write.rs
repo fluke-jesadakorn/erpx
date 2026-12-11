@@ -46,9 +46,6 @@ pub const KINDS: &[&str] = &[
     "pms_w025", // pms-booking.ts
     "pms_w026", // pms-booking.ts
     "pms_w027", // pms-booking.ts
-    "pms_w028", // pms-booking.ts
-    "pms_w029", // pms-booking.ts
-    "pms_w030", // pms-booking.ts
     "pms_w031", // pms-booking.ts
     "pms_w032", // pms-booking.ts
     "pms_w033", // pms-booking.ts
@@ -212,15 +209,6 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         "pms_w027" => {
             r#"INSERT INTO pms_booking_emails(id,property_id,reservation_id,token_id,holding_slug,kind,payload_json,next_attempt_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)"#
-        }
-        "pms_w028" => {
-            r#"INSERT INTO pms_booking_receipts(id,property_id,body_hash,reservation_id,created_at,response_json) VALUES(?,?,?,?,?,?)"#
-        }
-        "pms_w029" => {
-            r#"INSERT INTO pms_booking_payments(id,property_id,reservation_id,company_id,holding_slug,account_id,livemode,amount_minor,currency,status,expires_at,created_at,updated_at,allocation_json,methods_json,clearing_account) VALUES(?,?,?,?,?,?,?,?,'THB','payment_pending',?,?,?,?,?,?)"#
-        }
-        "pms_w030" => {
-            r#"INSERT INTO pms_booking_receipts(id,property_id,body_hash,reservation_id,created_at,response_json) VALUES(?,?,?,?,?,?)"#
         }
         "pms_w031" => {
             r#"UPDATE pms_booking_payments SET checkout_id=?,checkout_url=?,updated_at=? WHERE id=? AND checkout_id IS NULL AND status='payment_pending'"#

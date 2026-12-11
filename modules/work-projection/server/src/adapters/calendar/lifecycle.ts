@@ -6,7 +6,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { calendarLifecyclePeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-lifecycle-facts";
 import { createCalendarLifecycle, type CalendarLifecycleUnit } from "@erpx/work-projection-server/application/calendar/lifecycle";
 const service = createCalendarLifecycle({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
-export function calendarLifecycleUnit(db: SqlDatabase): CalendarLifecycleUnit {
+function calendarLifecycleUnit(db: SqlDatabase): CalendarLifecycleUnit {
     return { read1: facts => calendarLifecyclePeoplePayrollFacts(db).read1(facts),
         read2: facts => calendarLifecyclePeoplePayrollFacts(db).read2(facts) };
 }

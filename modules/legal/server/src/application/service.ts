@@ -5,9 +5,8 @@ import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/applicat
 import {kinds,parseItem,allowedTransitions,type LegalEvent,type LegalItem,type LegalData,type LegalDetail,type DocumentVersion} from "@erpx/legal-server/domain/model";
 export type LegalWrite={readonly owner:"legal"};
 export type LegalRows<T>={results:T[]};
-export type LegalFact=Record<string,unknown>;
 export type LegalListQuery={kind?:LegalItem["kind"];search:string;state:string;page:number;mine:"true"|"false"};
-export type LegalRegisterRepository={
+type LegalRegisterRepository={
 items(query:LegalListQuery):Promise<LegalRows<LegalItem>>;
 total(query:LegalListQuery):Promise<{ n: number; } | null>;
 counts():Promise<LegalRows<{ state: string; count: number; }>>;

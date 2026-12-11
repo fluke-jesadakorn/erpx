@@ -1,6 +1,5 @@
 import {assetMetricSource} from "@erpx/assets-server/adapters/metric-purchases";
-import { finalRootOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/final-root-owner-projection-sources";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -8,20 +7,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import {assetProjectionFromSql} from "./asset-scope-tuple";
-import {nativeAssetsPlan, type NativeAssetsReadScope, ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH, ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT, ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT, ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH, ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT, ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT, ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH, ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT, ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED, ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH, ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT, ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED} from "./native-assets-read";
-/** Owner-local fixed label projections shared by the Assets executive breakdowns.
- * Branch and department labels generate one parameterized org-node lookup literal
- * so the TS read tail carries no duplicate statement. */
-export const assetNodeDisplayNameLabel = (column: "branch_id" | "department_id", fallback: string) =>
-    `COALESCE((${assetProjectionFromSql("n.display_name",` (${organizationProjectionSources.organization_nodes}) n`,` WHERE n.id=a.${column} AND n.company_id=a.company_id`)}),'${fallback}')`;
-/** Canonical owner-local fixed aggregate prefix for Assets executive breakdowns.
- * The in-service and retirement projections share this one literal so the TS
- * read tail carries no duplicate statement. Callers pass only an owner-owned
- * label expression; no SQL or relation name is accepted from a request. */
-export const assetMetricBreakdownProjectionSql = (label: string) =>
-    assetProjectionFromSql(`${label} label,count(*)::text value`,"");
-export const assetBranchDisplayNameLabel = assetNodeDisplayNameLabel("branch_id", "Company-wide");
+import {nativeAssetsPlan, type NativeAssetsReadScope} from "./native-assets-read";
 /** Native executive metric projection. The owner registry resolves each closed
  * (metric, source-mode, collapsed-breakdown) kind to the exact statement the
  * retired TypeScript composition rendered; this module composes no SQL. The
@@ -37,24 +23,24 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     let kind = '';
     if (id === "active-assets" || id === "asset-condition-location") {
         kind = source.args.length === 3
-            ? breakdown === "branch" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH
-                : breakdown === "department" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT
-                    : ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT
+            ? breakdown === "branch" ? "asset-exec-metric-in-service-enforced-branch"
+                : breakdown === "department" ? "asset-exec-metric-in-service-enforced-department"
+                    : "asset-exec-metric-in-service-enforced-default"
             : source.args.length === 0
-                ? breakdown === "branch" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH
-                    : breakdown === "department" ? ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT
-                        : ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT
+                ? breakdown === "branch" ? "asset-exec-metric-in-service-open-branch"
+                    : breakdown === "department" ? "asset-exec-metric-in-service-open-department"
+                        : "asset-exec-metric-in-service-open-default"
                 : '';
     }
     if (id === "asset-retirements") {
         kind = source.args.length === 3
-            ? breakdown === "branch" ? ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH
-                : breakdown === "month" || breakdown === "default" ? ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT
-                    : ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED
+            ? breakdown === "branch" ? "asset-exec-metric-retirements-enforced-branch"
+                : breakdown === "month" || breakdown === "default" ? "asset-exec-metric-retirements-enforced-default"
+                    : "asset-exec-metric-retirements-enforced-retired"
             : source.args.length === 0
-                ? breakdown === "branch" ? ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH
-                    : breakdown === "month" || breakdown === "default" ? ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT
-                        : ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED
+                ? breakdown === "branch" ? "asset-exec-metric-retirements-open-branch"
+                    : breakdown === "month" || breakdown === "default" ? "asset-exec-metric-retirements-open-default"
+                        : "asset-exec-metric-retirements-open-retired"
                 : '';
     }
     const scope: NativeAssetsReadScope = {

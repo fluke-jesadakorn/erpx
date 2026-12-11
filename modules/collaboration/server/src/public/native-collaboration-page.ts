@@ -1,7 +1,7 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
-export type NativeCollaborationConfiguration = Readonly<{
+type NativeCollaborationConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
 }>;
@@ -40,10 +40,6 @@ function configuration(): NativeCollaborationConfiguration {
   )
     throw new ApiError(503, 'NATIVE_COLLABORATION_CONFIGURATION_INVALID', 'Collaboration transport is misconfigured.');
   return value;
-}
-
-export function nativeCollaborationAvailable(): boolean {
-  return process.env.ERPX_NATIVE_COLLABORATION_CONFIG !== undefined;
 }
 
 export async function nativeCollaborationCommand(

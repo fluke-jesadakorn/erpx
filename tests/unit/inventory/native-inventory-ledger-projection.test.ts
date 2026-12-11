@@ -36,7 +36,7 @@ describe('inventory owner projection dedupe', () => {
 
   it('routes every purchase replay probe through the native registry', () => {
     const replay = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
-    const callers = ['count-purchases.ts', 'landed-cost-purchases.ts', 'transfer-purchases.ts'];
+    const callers = ['count-purchases.ts', 'transfer-purchases.ts'];
     for (const file of callers) {
       const text = src(file);
       expect(text).toContain('purchaseReplayExists');

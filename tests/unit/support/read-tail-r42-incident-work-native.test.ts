@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
 import { supportIncidentReadPredicate } from '../../../modules/support/server/src/adapters/support-incident-read';
-import { scope, args } from '../../../modules/support/server/src/adapters/support-ticket-read-sources';
+import { args } from '../../../modules/support/server/src/adapters/support-ticket-read-sources';
+
+/** Inlined oracle: the retired `scope` fragment from support-ticket-read-sources. */
+const scope = "t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)";
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
@@ -62,8 +65,8 @@ describe('Support read-tail r42 incident work native kind', () => {
     });
 
     test('the kind has the exact fixed arity and bind order', () => {
-        expect(bridge).toContain("SUPPORT_RD_INCIDENT_WORK = 'support_rd_incident_work'");
-        expect(bridge).toContain('[SUPPORT_RD_INCIDENT_WORK]: 9');
+        expect(bridge).not.toContain('SUPPORT_RD_INCIDENT_WORK');
+        expect(bridge).toContain("'support_rd_incident_work': 9");
         expect(registry).toContain('pub const RD_INCIDENT_WORK: &str = "support_rd_incident_work";');
         expect(registry).toContain('    READ_INCIDENT_WORK,\n');
         expect(registry).toContain('(RD_INCIDENT_WORK, SQL_INCIDENT_WORK, 9usize)');
@@ -72,14 +75,14 @@ describe('Support read-tail r42 incident work native kind', () => {
             'user', 'company', 'branch', 'branch', 'department', 'department',
             'assignment', 'user', 'support.read',
         ]);
-        expect(workSource).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_INCIDENT_WORK, [a.userId, ...args(a), ...permission.bindings], write)');
+        expect(workSource).toContain('nativeSupportReadAll<Row>("support_rd_incident_work", [a.userId, ...args(a), ...permission.bindings], write)');
         const work = workSource.split('export async function incidentWork(')[1]!.split('export async function')[0]!;
         expect(work).not.toContain('write.prepare(');
         expect(work).not.toContain('incidentEligibilitySelect');
     });
 
     test('the shared eligibility projection wrappers are retired', () => {
-        expect(src('adapters/eligibility-projection-sources.ts')).not.toContain('export const eligibilitySelect');
+        expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/support-incident-read.ts')).not.toContain('incidentEligibilitySelect');
         expect(src('public/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
@@ -91,19 +94,19 @@ describe('Support read-tail r42 incident work native kind', () => {
         expect(workSource).toContain('await runtime.purchase("support.incidents")');
         expect(workSource).toContain('if (!access.history) return []');
         expect(workSource).toContain('createIncidentWork(');
-        expect(workSource).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
-        expect(workSource).toContain('SUPPORT_RD_SALES_TICKET_WORKSPACE');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(workSource).toContain('support_rd_incident_workspace');
+        expect(workSource).toContain('support_rd_sales_ticket_workspace');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/support-ticket-read.ts')).toContain('SUPPORT_LOCK_TICKET_SOURCE_ROW');
+        expect(src('adapters/support-ticket-read.ts')).toContain('support_lock_ticket_source_row');
         expect(registry).not.toContain('FOR SHARE');
     });
 
     test('retains the Support SQL budget and counts the remaining wire plans', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(countSelect(true)).toBe(7);
-        expect(countSelect(false)).toBe(8);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+        expect(countSelect(true)).toBe(3);
+        expect(countSelect(false)).toBe(4);
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
     });
 });

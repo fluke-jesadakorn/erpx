@@ -59,7 +59,7 @@ describe('Learning read-tail r18 learnerEligible existsRowProbe', () => {
     expect(src('learning.ts').match(/existsRowProbe\(/g) ?? []).toHaveLength(0);
     expect(src('learning.ts')).not.toContain(preLearnerEligible);
     expect(src('learning.ts')).not.toContain('const learnerEligible = ');
-    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
+    expect(src('learning.ts')).toContain('learning_rd_assignment_command_witness');
   });
 });
 
@@ -86,7 +86,14 @@ describe('Learning read-tail r18 deferred families and invariants', () => {
       'workspaceImageFrame', 'clockedSourceCte', 
       'imageChildFrame', 'jsonbAggImageHead', 'scopeRow',
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();
@@ -116,10 +123,10 @@ describe('Learning read-tail r18 deferred families and invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
     expect(selectCount(src('learning.ts'))).toBe(0);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });

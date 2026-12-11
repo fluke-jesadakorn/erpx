@@ -12,7 +12,7 @@ import {marketingPurchaseAssetRows,marketingPurchaseCandidateRows,requireMarketi
 import {marketingModuleMemberSql} from './module-membership';
 import {marketingRecordScopeAuthoritySql} from './record-scope-authority';
 import {marketingSourceIdsSql} from './marketing-source-id-sql';
-import {MARKETING_RD_RECORD_POINT,MARKETING_RD_SOURCE_EXISTS,MARKETING_RD_WORK_FILTER_FALSE_FALSE,MARKETING_RD_WORK_FILTER_FALSE_TRUE,MARKETING_RD_WORK_FILTER_TRUE_FALSE,MARKETING_RD_WORK_FILTER_TRUE_TRUE,nativeMarketingReadAll,nativeMarketingReadFirst} from './native-marketing-read';
+import {nativeMarketingReadAll,nativeMarketingReadFirst} from './native-marketing-read';
 import {marketingSourceRowGuardSql} from './attachment-owner-version-guard';
 const nativeIds=marketingSourceIdsSql();
 const rows=marketingPurchaseUnionSql([
@@ -32,8 +32,8 @@ export async function marketingSourceReadScope(database:SqlDatabase,actor:WorkCo
  return {where:`(NOT ${relevant} OR ${source.where})`,args:source.args};
 }
 export async function requireMarketingWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
- if(await commercePackageEnforcementMode()==='disabled')return;const row=await nativeMarketingReadFirst<{kind:MarketingPurchaseTarget['kind']}>(MARKETING_RD_RECORD_POINT,{recordId:id,companyId:actor.companyId},database);
- if(row)await requireMarketingPurchasedRead(database,actor,{kind:row.kind,id});else if(await nativeMarketingReadFirst<unknown>(MARKETING_RD_SOURCE_EXISTS,{recordId:id},database))throw new ApiError(404,'MARKETING_SOURCE_NOT_FOUND','The original Marketing source is unavailable in this workspace.');
+ if(await commercePackageEnforcementMode()==='disabled')return;const row=await nativeMarketingReadFirst<{kind:MarketingPurchaseTarget['kind']}>('marketing-record-point',{recordId:id,companyId:actor.companyId},database);
+ if(row)await requireMarketingPurchasedRead(database,actor,{kind:row.kind,id});else if(await nativeMarketingReadFirst<unknown>('marketing-source-exists',{recordId:id},database))throw new ApiError(404,'MARKETING_SOURCE_NOT_FOUND','The original Marketing source is unavailable in this workspace.');
 }
 export async function filterMarketingPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  const selected=items.filter(item=>item.type==='marketing_candidate');if(!selected.length||await commercePackageEnforcementMode()!=='enforced')return items;
@@ -45,7 +45,7 @@ export async function filterMarketingPurchasedWork(database:SqlDatabase,actor:Wo
  // here because the empty-selection guard above returned early and ids are
  // deduplicated, so the ANY rewrite binds exactly the retired IN semantics.
  const head=hasPermission(actor,'records.write')&&hasPermission(actor,'commerce.read')&&hasPermission(actor,'commerce.sales'),vis=hasPermission(actor,'records.read')&&actor.modules.includes('marketing');
- const kind=head?(vis?MARKETING_RD_WORK_FILTER_TRUE_TRUE:MARKETING_RD_WORK_FILTER_TRUE_FALSE):(vis?MARKETING_RD_WORK_FILTER_FALSE_TRUE:MARKETING_RD_WORK_FILTER_FALSE_FALSE);
+ const kind=head?(vis?'marketing-work-filter-true-true':'marketing-work-filter-true-false'):(vis?'marketing-work-filter-false-true':'marketing-work-filter-false-false');
  const rows=(await nativeMarketingReadAll<{id:string;can_act:boolean}>(kind,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,workIds:JSON.stringify(ids),branchId:actor.branchId,departmentId:actor.departmentId},database)).results,map=new Map(rows.map(row=>[row.id,row]));
  return items.flatMap(item=>{if(item.type!=='marketing_candidate')return [item];const row=map.get(item.id);if(!row)return [];if(row.can_act&&access['sales.crm'].settleExisting&&access['sales.marketing'].settleExisting)return [item];return [{...item,canAct:false,actionKind:'work' as const,queue:item.queue==='completed'?'completed' as const:'waiting' as const,nextAction:'Review retained Marketing source',flow:item.flow?{...item.flow,canAct:false,canManage:false}:undefined,relationships:(item.relationships??[]).filter(value=>!['assigned','approval'].includes(value))}];});
 }

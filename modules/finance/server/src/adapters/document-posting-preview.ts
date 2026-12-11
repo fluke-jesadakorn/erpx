@@ -6,7 +6,7 @@ import { documentPostingPreviewFacts as inventoryFacts } from "@erpx/inventory-s
 import { documentPostingPreviewFacts as procurementFacts } from "@erpx/procurement-server/public/document-posting-preview-facts";
 import { createDocumentPostingPreview } from "@erpx/finance-server/application/document-posting-preview";
 import type { PostingPreviewConfiguration, PostingPreviewLine, PostingPreviewRow } from "@erpx/finance-server/domain/document-posting-preview";
-import {nativeFinanceReadFirst,FINANCE_RD_DOC_PREVIEW_INVOICE,FINANCE_RD_DOC_PREVIEW_CUSTOMER} from "./native-finance-read";
+import {nativeFinanceReadFirst} from "./native-finance-read";
 import {
   documentPostingAccounts,
   documentPostingJournalLines,
@@ -23,7 +23,7 @@ export async function documentPostingPreview(actor: WorkContext, kind: "invoice"
   const db = provided ?? (await holdingResources(actor.holdingId)).write;
   return createDocumentPostingPreview({
     ...inventoryFacts(db), ...procurementFacts(db),
-    invoice: (companyId, invoiceId) => nativeFinanceReadFirst<PostingPreviewRow>(FINANCE_RD_DOC_PREVIEW_INVOICE,[invoiceId,companyId],db),
+    invoice: (companyId, invoiceId) => nativeFinanceReadFirst<PostingPreviewRow>('finance_rd_doc_preview_invoice',[invoiceId,companyId],db),
     accounts: companyId => documentPostingAccounts(db, actor, companyId),
     journalLines: journalId => documentPostingJournalLines(db, actor, journalId),
     stockConfiguration: companyId => documentPostingStockConfiguration(db, actor, companyId),
@@ -32,5 +32,5 @@ export async function documentPostingPreview(actor: WorkContext, kind: "invoice"
 
 export async function editedCustomerParty(actor: WorkContext, id: string, provided?: SqlDatabase) {
   const db = provided ?? (await holdingResources(actor.holdingId)).write;
-  return nativeFinanceReadFirst<PostingPreviewRow>(FINANCE_RD_DOC_PREVIEW_CUSTOMER,[id,actor.companyId],db);
+  return nativeFinanceReadFirst<PostingPreviewRow>('finance_rd_doc_preview_customer',[id,actor.companyId],db);
 }

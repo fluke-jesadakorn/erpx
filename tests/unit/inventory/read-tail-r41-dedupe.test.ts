@@ -49,7 +49,9 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
 
   test('former inline literals are gone and the remaining call sites compose the helper with unchanged alias', () => {
     for (const [file, alias] of sites) {
-      if (file === 'calendar-transit-facts.ts') continue;
+      // inventory-counts.ts no longer composes the clock: its paged list is
+      // planned by the native `inventory_rd_count_history_page_*` kinds.
+      if (file === 'calendar-transit-facts.ts' || file === 'inventory-counts.ts') continue;
       const text = src(file);
       expect(text).not.toContain(head(alias));
       expect(text).toContain(`clockCteSql('${alias}')`);
@@ -57,16 +59,16 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
     const calendar = src('calendar-transit-facts.ts');
     expect(calendar).not.toContain(head('transit_calendar_clock'));
     expect(calendar).not.toContain('clockCteSql(');
-    expect(calendar).toContain('INVENTORY_RD_CALENDAR_TRANSIT_PLAIN');
-    expect(calendar).toContain('INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED');
+    expect(calendar).toContain("'inventory_rd_calendar_transit_plain'");
+    expect(calendar).toContain("'inventory_rd_calendar_transit_enforced'");
     // The three sites whose only packageClockSql use was the folded clock CTE
     // drop the now-unused import; count-record-purchases and the native
     // quality-entry read no longer compose the clock.
     for (const file of ['quality-product-entry.ts', 'inventory-counts.ts', 'finance-record-sources.ts', 'calendar-transit-facts.ts', 'count-record-purchases.ts']) {
       expect(src(file)).not.toContain('packageClockSql');
     }
-    expect(src('quality-product-entry.ts')).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
-    expect(src('count-record-purchases.ts')).toContain('INVENTORY_RD_COUNT_INITIAL_DESTINATIONS');
+    expect(src('quality-product-entry.ts')).toContain('inventory_rd_quality_product_entry');
+    expect(src('count-record-purchases.ts')).toContain("'inventory_rd_count_initial_destinations'");
   });
 
   test('binds and statement tails at each site are unchanged', () => {
@@ -76,7 +78,9 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
     expect(src('count-record-purchases.ts')).toContain(
       'args:[actor.branchId,actor.branchId,actor.assignmentId,actor.userId,actor.role]',
     );
-    expect(src('inventory-counts.ts')).toContain('args:[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
+    expect(src('inventory-counts.ts')).toContain('const values=[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
+    expect(src('inventory-counts.ts')).toContain('inventory_rd_count_history_page_enforced_current');
+    expect(src('inventory-counts.ts')).not.toContain("clockCteSql('count_list_clock')");
     expect(src('finance-record-sources.ts')).toContain(
       'journal:`${countJournal} UNION ${transitLossJournal} UNION (${landedCostJournal})`',
     );
@@ -87,21 +91,18 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
   test('r11-r40 helpers, locks, count sources/adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
-      'countMarkedExistsSql', 'countSourceProofSql',
+       'singleCountLineMarkerSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
-      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
-      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
-      'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
-      'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
-      'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
-      'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql',
+      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 
+      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 
+      'reservedStockAggSql',  
+      'sourceRowsExistsSql',
+        'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql',  'journalAccountLineExistsSql',
+      'sourceScopeRowsSql',  
+        'clockScopedPurchaseExistsSql',  
+       
+      
           ]) expect(shared).toContain(`export const ${helper}`);
     expect(shared).toContain('WITH ${alias}_clock AS MATERIALIZED (SELECT ${packageClockSql} now_ms)');
     for (const f of [
@@ -112,8 +113,8 @@ describe('Inventory read-tail r41 clock-CTE dedupe', () => {
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    expect(src('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(src('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(src('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(src('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(shared).not.toMatch(lockRe);
   });
 

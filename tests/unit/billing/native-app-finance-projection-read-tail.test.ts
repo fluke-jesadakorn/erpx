@@ -1,46 +1,42 @@
+import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
-// The retired owner-local finance projection reader builds no SQL of its own.
-// Mock the native owner port and assert the exact typed kind, positional
-// values and holding scope it sends; the caller's pool must never receive a
-// TypeScript-authored SELECT.
-const ownerQuery = vi.hoisted(() => vi.fn(async (_client: unknown, _kind: string, _values: unknown[]) => ({ rows: [] } as never)));
+// The retired TS finance-projection wrapper is gone (pass-2 census: no prod
+// importer). The projection SQL is owner-authored in the billing crate; pin
+// the Rust kind/arm here and assert the TS files stay absent.
 const ownerBind = vi.hoisted(() => vi.fn(async (_db: unknown, _kind: string, _values: unknown[]) => ({
   first: vi.fn(async () => ({ status: 'active' })),
 })));
 vi.mock('../../../modules/billing/server/src/adapters/native-billing-owner-write', () => ({
-  nativeBillingOwnerQuery: ownerQuery,
+  nativeBillingOwnerQuery: vi.fn(async () => ({ rows: [] } as never)),
   nativeBillingOwnerBind: ownerBind,
 }));
-const { appBillingFinanceProjection } = await import('@erpx/billing-server/adapters/app-finance-projection-source');
 const { betaManagementFacts } = await import('@erpx/billing-server/adapters/beta-management-facts');
 
+const FINANCE_SQL =
+  'SELECT invoice_satang,receivable_satang,received_satang,reversed_satang,credited_satang,stripe_status,synced_at FROM billing_test_finance_projection WHERE billing_invoice_id=$1 AND customer_holding_id=$2';
+
 describe('Billing owner-local finance projection read tail', () => {
-  it('reads the test finance projection by typed kind with invoice and holding binds only and no local SQL', async () => {
-    ownerQuery.mockReset();
-    const projection = {
-      invoice_satang: '100', receivable_satang: '100', received_satang: '0',
-      reversed_satang: '0', credited_satang: '0', stripe_status: 'open', synced_at: '1',
-    };
-    ownerQuery.mockResolvedValueOnce({ rows: [projection] } as never);
-    const pool = { query: vi.fn(async () => ({ rows: [] })) };
-    const db = { pool } as never;
-
-    await expect(appBillingFinanceProjection(db, 'inv-1', 'h001')).resolves.toEqual(projection);
-
-    expect(ownerQuery).toHaveBeenCalledWith(pool, 'app_finance_projection', ['inv-1', 'h001']);
-    expect(pool.query).not.toHaveBeenCalled();
+  it('owns the app_finance_projection kind and SQL in the billing crate', async () => {
+    const domain = await readFile(
+      new URL('../../../modules/billing/server/src/domain/billing_owner_write.rs', import.meta.url),
+      'utf8',
+    );
+    const adapter = await readFile(
+      new URL('../../../modules/billing/server/src/adapters/billing_owner_write.rs', import.meta.url),
+      'utf8',
+    );
+    expect(domain).toContain('pub const APP_FINANCE_PROJECTION: &str = "app_finance_projection";');
+    expect(adapter).toContain(`APP_FINANCE_PROJECTION => r####"${FINANCE_SQL}"####,`);
+    expect(FINANCE_SQL.match(/\$\d/g)).toEqual(['$1', '$2']);
   });
 
-  it('returns undefined when the native owner projection has no row', async () => {
-    ownerQuery.mockReset();
-    ownerQuery.mockResolvedValueOnce({ rows: [] } as never);
-    const pool = { query: vi.fn(async () => ({ rows: [] })) };
-
-    await expect(appBillingFinanceProjection({ pool } as never, 'inv-missing', 'h001')).resolves.toBeUndefined();
-    expect(ownerQuery).toHaveBeenCalledWith(pool, 'app_finance_projection', ['inv-missing', 'h001']);
-    expect(pool.query).not.toHaveBeenCalled();
+  it('keeps the retired TS wrapper files absent from adapters and public', async () => {
+    const adapters = await readdir(new URL('../../../modules/billing/server/src/adapters/', import.meta.url));
+    const publics = await readdir(new URL('../../../modules/billing/server/src/public/', import.meta.url));
+    expect(adapters).not.toContain('app-finance-projection-source.ts');
+    expect(publics).not.toContain('app-finance-projection-source.ts');
   });
 });
 

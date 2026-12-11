@@ -1,19 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { foreignBillReceiptWitness, sourceScopeExists, sourceVisible } from '../../../modules/procurement/server/src/adapters/read-tail-r25';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { foreignBillReceiptWitness, sourceVisible } from '../../../modules/procurement/server/src/adapters/read-tail-r25';
 
 const src = (name: string) => readFileSync(
   new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url), 'utf8',
 );
 
 describe('Procurement read-tail r25 parameterized family dedupe', () => {
-  test('sourceScopeExists renders the original id-keyed source scope for both kinds', () => {
-    expect(sourceScopeExists(false, 'SCOPE')).toBe(
-      'SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND SCOPE',
-    );
-    expect(sourceScopeExists(true, 'SCOPE')).toBe(
-      'SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND SCOPE',
-    );
+  test('sourceScopeExists is retired (lane 168): every caller plans in Rust', () => {
+    expect(src('read-tail-r25.ts')).not.toContain('sourceScopeExists');
+    expect(src('record-purchases.ts')).toContain('procurement_rd_record_rfq_scoped');
+    expect(src('attachment-purchases.ts')).toContain('procurement_rd_record_rfq_scoped');
   });
 
   test('sourceVisible renders both original company/scope visibility witnesses', () => {
@@ -38,10 +35,10 @@ describe('Procurement read-tail r25 parameterized family dedupe', () => {
     expect(src('record-purchases.ts')).toContain('sourceVisible("procurement_rfqs","procurement_source",id,company,rfq.where)');
     expect(src('record-purchases.ts')).toContain('sourceVisible("procurement_bill_matches","procurement_bill_source",id,company,bill.where)');
     expect(src('record-purchases.ts')).not.toContain('sourceScopeExists(bill,scope.where)');
-    expect(src('record-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_RFQ_SCOPED');
-    expect(src('record-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_BILL_DENIED');
+    expect(src('record-purchases.ts')).toContain('procurement_rd_record_rfq_scoped');
+    expect(src('record-purchases.ts')).toContain('procurement_rd_record_bill_denied');
     expect(src('attachment-purchases.ts')).not.toContain('sourceScopeExists(bill,authority.where)'); // authorization read reuses the record-scope kinds
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_RFQ_SCOPED');
+    expect(src('attachment-purchases.ts')).toContain('procurement_rd_record_rfq_scoped');
     expect(src('bill-source-sql.ts')).toContain('foreignBillReceiptWitness(alias)');
     expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
     expect(src('record-purchases.ts')).not.toContain('`SELECT 1 FROM ${bill?"procurement_bill_matches":"procurement_rfqs"} r WHERE r.id=? AND ${scope.where}`');
@@ -51,21 +48,15 @@ describe('Procurement read-tail r25 parameterized family dedupe', () => {
   });
 
   test('no write, lock, command_receipts or r17-r24 helper was touched', () => {
-    const tail = src('read-tail-sql.ts');
-    expect(tail).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(tail).toContain('export const pointRead =');
-    expect(tail).toContain('export const orderedRead =');
-    expect(src('read-tail-r19.ts')).toContain('export const tableRead =');
-    expect(src('read-tail-r20.ts')).toContain('export const receiptCount =');
-    expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
-    expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-sql.ts', import.meta.url))).toBe(false); // lane 168 retired
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r19.ts', import.meta.url))).toBe(false); // lane 186 retired tableRead
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r20.ts', import.meta.url))).toBe(false); // lane 168 retired
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r21.ts', import.meta.url))).toBe(false); // lane 168 retired
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r22.ts', import.meta.url))).toBe(false); // lane 168 retired
     expect(src('read-tail-r23.ts')).toContain('export const returnedWithoutReplacement =');
-    expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
-    expect(src('read-tail-r24.ts')).toContain('export const memberScopeExclusion =');
-    expect(src('read-tail-r24.ts')).toContain('export const eligiblePurchaseCount =');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+    expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding ='); // lane 147 retired r24
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=140', () => {

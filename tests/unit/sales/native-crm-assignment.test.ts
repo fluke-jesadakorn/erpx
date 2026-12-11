@@ -5,11 +5,6 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  SALES_RD_CRM_ASSIGNMENT_PLAIN,
-  SALES_RD_CRM_ASSIGNMENT_ALIASED,
-} from '../../../modules/sales/server/src/adapters/native-sales-read';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const registry = read('native_sales_read_sql.rs');
@@ -27,8 +22,8 @@ function rustSql(constant: string): string {
 }
 
 const families = [
-  ['PLAIN', 'SQL_CRM_ASSIGNMENT_PLAIN', SALES_RD_CRM_ASSIGNMENT_PLAIN, '5bc9629ac3f8ebadd9419e0170858bafe2041a1c5fda556ee1aae7ce20941288'],
-  ['ALIASED', 'SQL_CRM_ASSIGNMENT_ALIASED', SALES_RD_CRM_ASSIGNMENT_ALIASED, '5aeb0f3f81af8be5e4ab51fbff65336915defd1278688c67dc4c586ff039cb10'],
+  ['PLAIN', 'SQL_CRM_ASSIGNMENT_PLAIN', 'sales_rd_crm_assignment_plain', '5bc9629ac3f8ebadd9419e0170858bafe2041a1c5fda556ee1aae7ce20941288'],
+  ['ALIASED', 'SQL_CRM_ASSIGNMENT_ALIASED', 'sales_rd_crm_assignment_aliased', '5aeb0f3f81af8be5e4ab51fbff65336915defd1278688c67dc4c586ff039cb10'],
 ] as const;
 
 describe('native Sales CRM assignment predicates', () => {
@@ -42,9 +37,9 @@ describe('native Sales CRM assignment predicates', () => {
   });
 
   test('TS metric adapter plans both predicates in Rust', () => {
-    expect(transport).toContain(`export const SALES_RD_CRM_ASSIGNMENT_PLAIN = '${SALES_RD_CRM_ASSIGNMENT_PLAIN}';`);
-    expect(transport).toContain(`export const SALES_RD_CRM_ASSIGNMENT_ALIASED = '${SALES_RD_CRM_ASSIGNMENT_ALIASED}';`);
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(transport).not.toContain('SALES_RD_CRM_ASSIGNMENT_PLAIN');
+    expect(transport).not.toContain('SALES_RD_CRM_ASSIGNMENT_ALIASED');
+    expect(metric).toContain("'sales_rd_metric_authority'");
     expect(metric).toContain('nativeSalesReadFirst<{allowed:boolean}>');
     expect(metric).not.toContain('crmAssignmentExists');
     expect(metric).not.toContain('jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array');
@@ -54,13 +49,13 @@ describe('native Sales CRM assignment predicates', () => {
     for (const literal of [
       'const orderDeliveryExistsSql=',
       'const commandAuditPrefixSql=',
-      'const allRows=',
       'const factKind=',
       'const scopedSource=',
       'const ecommerceOrderScope=',
-    ]) expect(obligations).toContain(literal);
-    expect(read('followup-purchases.ts')).toContain('const followupExists=');
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows=');
+    expect(read('followup-purchases.ts')).not.toContain('const followupExists=');
     expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });

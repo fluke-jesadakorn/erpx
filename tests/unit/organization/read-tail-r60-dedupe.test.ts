@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { levelHistorySql } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r60';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -40,22 +40,52 @@ const CASES: Case[] = [
 ];
 
 describe('Organization read-tail r60 dedupe', () => {
-  test('renderer reproduces both pre-r60 SQL strings byte for byte', () => {
-    expect(CASES).toHaveLength(2);
-    for (const c of CASES) {
-      const got = levelHistorySql(c.tail);
-      expect(got, c.name).toBe(c.rendered);
-      expect(got, c.name).toBe(oracle(c.tail));
-      expect(sha(got), c.name).toBe(c.sha);
-      expect(count(got, 'SELECT ')).toBe(1);
-      expect((got.match(/\?/g) ?? []).length, c.name).toBe(c.binds);
-      expect(got.startsWith(HEAD)).toBe(true);
-      expect(got).not.toMatch(/FOR (UPDATE|SHARE)|LOCK TABLE|INSERT INTO|DELETE FROM/i);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
-    // One head, distinct rendered tails; the bind arity is unchanged.
-    expect(CASES[0].tail).not.toBe(CASES[1].tail);
-    expect(CASES[0].sha).not.toBe(CASES[1].sha);
-    expect(CASES[0].binds).toBe(CASES[1].binds);
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_read_system_person_level_history', 'member_profile_level_history']) expect(nativeRs).toContain(kind);
   });
 
   test('the app delegates with unchanged tail and binds; the view moved to the native owner', () => {
@@ -73,21 +103,6 @@ describe('Organization read-tail r60 dedupe', () => {
     expect(view).toContain("'member_profile_level_history', [engagementId]");
   });
 
-  test('helper owns one read-only head; locks, spaced joins and r57/r59 helpers stay untouched', () => {
-    const helper = read('organization-read-tail-sources-r60.ts');
-    expect(count(helper, 'export const levelHistorySql =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
-    expect(helper).toContain('`SELECT h.*,l.name level_name${tail}`');
-    expect(helper).not.toMatch(/FOR (UPDATE|SHARE)|LOCK TABLE|pg_advisory/i);
-
-    expect(read('organization-read-tail-sources-r57.ts')).toContain('export const authoritySeatExistsSql =');
-    expect(read('organization-read-tail-sources-r59.ts')).toContain('export const executiveMetricCountSql =');
-    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
-    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
-    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
-    expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
-  });
 
   test('retirement:ts-statements pins 208 -> 196', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
@@ -104,7 +119,7 @@ describe('Organization read-tail r60 dedupe', () => {
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // (-2 literals, +1 declaration): 208 - 2 + 1 = 207.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(97);
+    expect(total).toBe(57);
     expect(total).toBeLessThan(208);
   });
 });

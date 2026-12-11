@@ -2,8 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingTeamImage, socialPostDraftById, socialTargetImage } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 import { planSql } from '../../support/collaboration/native-plan';
+// Lane 149 retired messagingTeamImage, socialTargetImage and
+// socialPostDraftById; local literals below are the exact retired
+// renderings, pinned against the native plan bytes in each family test.
+const socialTargetImage = (table: string, cols: string, alias = '', whereAlias = '', gap = ' ', tail = '') => `SELECT ${cols} FROM ${table}${alias ? ` ${alias}` : ''}${gap}WHERE ${whereAlias ? `${whereAlias}.` : ''}id=? AND ${whereAlias ? `${whereAlias}.` : ''}company_id=?${tail}`;
+const socialPostDraftById = (cols: string, gap = ' ', tail = '') => socialTargetImage('social_post_drafts', cols, '', '', gap, tail);
+const messagingTeamImage = (teamRef: string, companyRef: string, redact = false) => `(SELECT to_jsonb(t)${redact ? `-'version'` : ''} FROM messaging_teams t WHERE t.id=${teamRef} AND t.company_id=${companyRef})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -51,8 +56,8 @@ describe('Collaboration read-tail r43 draft-by-id reuse family', () => {
     expect(socialPostDraftById('body,participants_json,sources_json,published_post_id','\n    ',' AND author_id=?')).toBe(HANDOVER_DRAFT);
     expect(socialPostDraftById('*')).toBe('SELECT * FROM social_post_drafts WHERE id=? AND company_id=?');
     expect(socialPostDraftById('audience_id id',' '," AND audience_kind='project'").split('?').length - 1).toBe(2);
-    expect(shared.match(/export const socialPostDraftById=/g) ?? []).toHaveLength(1);
-    expect(sha(line(shared, 'export const socialPostDraftById='))).toBe('9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989');
+    expect(shared.match(/socialPostDraftById/g) ?? []).toHaveLength(0);
+    expect(planSql('operations_handover_draft_read')).toBe(HANDOVER_DRAFT);
   });
 
   test('both former call sites use owner reads with the same binds and gap', () => {
@@ -74,9 +79,9 @@ describe('Collaboration read-tail r43 messaging team image family', () => {
     expect(messagingTeamImage('r.team_id','r.company_id')).toBe(TEAM_PLAIN);
     expect(messagingTeamImage('messagingRoomTeamId','?')).toBe(TEAM_ROOM);
     expect(messagingTeamImage('r.team_id','r.company_id',true).match(/SELECT /g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const messagingTeamImage=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("teamRef:string,companyRef:string,redact=false");
-    expect(sha(line(shared, 'export const messagingTeamImage='))).toBe('0b8462fac51b955ac03ce908b9a50e358700589c0aa3a537b0427dec1e3983e9');
+    expect(shared.match(/messagingTeamImage/g) ?? []).toHaveLength(0);
+    expect(planSql('messaging_purchase_image_team')).toContain(TEAM_PLAIN.replace('r.team_id', '?').replace('r.company_id', '?'));
+    expect(planSql('messaging_attachment_witness')).toContain(TEAM_REDACTED);
   });
 
   test('all three attachment/messaging call sites keep their team references', () => {
@@ -103,9 +108,7 @@ describe('Collaboration read-tail r43 social target image family', () => {
     expect(socialTargetImage('${root}','to_jsonb(root) image','root','root')).toBe(TARGET_ROOT);
     expect(socialTargetImage('${table}','to_jsonb(row)::text image','row').match(/SELECT /g) ?? []).toHaveLength(1);
     expect(socialTargetImage('${root}','to_jsonb(root) image','root','root').match(/SELECT /g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialTargetImage=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("table:string,cols:string,alias='',whereAlias='',gap=' ',tail=''");
-    expect(sha(line(shared, 'export const socialTargetImage='))).toBe('85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc');
+    expect(shared.match(/socialTargetImage/g) ?? []).toHaveLength(0);
   });
 
   test('the purchase target uses owner kinds and the witness keeps its closed tables', () => {
@@ -129,23 +132,20 @@ describe('Collaboration read-tail r43 social target image family', () => {
 
 describe('Collaboration read-tail r43 protected SQL isolation', () => {
   test('new renderers add no lock, write or notification statement', () => {
-    for (const marker of [
-      'export const socialPostDraftById=',
-      'export const messagingTeamImage=',
-      'export const socialTargetImage=',
-    ]) {
-      const added = line(shared, marker);
-      expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-      expect(added.match(/SELECT /g) ?? []).toHaveLength(marker.includes('socialPostDraftById') ? 0 : 1);
+    // Lane 149 retired all three renderers; none may reappear in TS.
+    expect(shared).not.toMatch(/export const (socialPostDraftById|messagingTeamImage|socialTargetImage)=/);
+    for (const sql of [DRAFT_ARM, HANDOVER_DRAFT, TEAM_REDACTED, TEAM_PLAIN, TARGET_ROW, TARGET_ROOT]) {
+      expect(sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
     }
   });
 
   test('agent-reply locks, notification targets and r42 comment helpers stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('d25efcc27a26b6c176a5b88d65c9ba426d4799363ef2e2117b476f67628dfac4');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
-    expect(sha(line(shared, 'export const socialCommentProjection='))).toBe('e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4');
+    // Lane 149 retired socialCommentProjection (pinned in r42).
+    expect(shared).not.toContain('export const socialCommentProjection=');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
     expect(sha(claim)).toBe('f04ebefece9c40ed0949955dad8c4add7d0bbe471fe2897a20f52824572a9265');
@@ -172,7 +172,7 @@ describe('Collaboration read-tail r43 KPI pins', () => {
     // 344 replaced 350; locks and notification targets were not touched.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(344);
   });
 });

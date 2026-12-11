@@ -4,40 +4,26 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { salesPackageSettlementSources } from '../../../modules/sales/server/src/adapters/package-obligations';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const src = readFileSync(resolve(srcRoot, 'adapters/package-obligations.ts'), 'utf8');
 
-// Pre-dedupe literals, copied from HEAD, used only as the byte-identity oracle.
-const pre = {
-  followups: 'SELECT * FROM customer_followups',
-  followupEvents: 'SELECT * FROM customer_followup_events',
-  notices: 'SELECT * FROM commerce_customer_notifications',
-  noticeAuthorities: 'SELECT * FROM sales_notification_execution_authorizations',
-  noticeAttempts: 'SELECT * FROM sales_notification_execution_attempts',
-} as const;
-
 describe('Sales read-tail r13 allRows generator family', () => {
-  test.each(Object.entries(pre) as [keyof typeof pre, string][])(
-    '%s stays byte-identical to the pre-dedupe literal',
-    (key, literal) => {
-      expect(salesPackageSettlementSources[key]).toBe(literal);
-    },
-  );
-
-  test('the family is one generator literal with five callers and no inlining', () => {
-    expect(src.match(/const allRows=/g) ?? []).toHaveLength(1);
-    expect(src.match(/allRows\('/g) ?? []).toHaveLength(5);
+  test('the family is retired: no allRows generator or settlement sources remain', () => {
+    expect(src).not.toContain('salesPackageSettlementSources');
+    expect(src.match(/const allRows=/g) ?? []).toHaveLength(0);
+    expect(src.match(/allRows\('/g) ?? []).toHaveLength(0);
     expect(src).not.toMatch(/'SELECT \* FROM (customer_followups|commerce_customer_notifications|sales_notification_execution_authorizations)/);
   });
 
   test('source locks stay independent and untouched', () => {
-    expect(src).toContain("SALES_LOCK_PACKAGE_OBLIGATIONS");
+    expect(src).toContain("'sales_lock_package_obligations'");
     expect(src).toContain('salesCommerceSettlementSourceReadLocks(database)');
     expect(src).toContain('crmFinanceSourceReadLocks(database)');
-    const family = src.slice(src.indexOf('const allRows='), src.indexOf('type Input='));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    // Lane 264: the r7-r26 TS generator locals are retired; the native
+    // settlement registry owns the statements.
+    expect(src).not.toContain('const factKind=');
+    expect((src.match(/SELECT/g) ?? []).length).toBe(0);
+    expect(src).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 });
 

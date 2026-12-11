@@ -17,20 +17,16 @@ describe("Support service team policy through typed ports", () => {
     it("keeps an unavailable local team as a blocker instead of falling back", async () => { const handlers = vi.fn(async () => []); expect(await createResolveServiceTeam({ teams: async () => [{ ...team, scope_kind: "department", scope_node_id: "department" }, { ...team, id: "fallback", scope_kind: "holding", scope_node_id: "company" }], handlers })(scope, "it")).toBeNull(); expect(handlers).toHaveBeenCalledTimes(1); expect(handlers).toHaveBeenCalledWith(scope, "team"); });
     it("uses retained coverage for inactive teams without reading live coverage", async () => { const coverage = vi.fn(async () => []); const data = await createServiceTeamOptions({ owner: async () => true, nodes: async () => [], teams: async () => [{ ...team, active: 0, configuration_json: JSON.stringify({ name: "Support team", active: false, expectedVersion: 4, members: [{ userId: "lead", responsibility: "lead" }], coverage: [{ category: "it", scopeKind: "branch", scopeNodeId: "branch" }] }) }], members: async () => [], history: async () => [], handlers: async () => [], coverage })(actor); expect(data.teams[0].coverage).toEqual([{ category: "it", scope_kind: "branch", scope_node_id: "branch" }]); expect(coverage).not.toHaveBeenCalled(); });
 });
-import { createGetSupportTicket, createSupportWorkspace } from "@erpx/support-server/application/support";
+import { createGetSupportTicket } from "@erpx/support-server/application/support";
 import { createSupportEvidenceGuard, createSupportEvidence } from "@erpx/support-server/application/support-evidence";
-import { createSupportSessionContext } from "@erpx/support-server/application/support-sessions";
-import { supportSessionProjection, type SupportSession } from "@erpx/support-server/domain/support-sessions";
 import type { SupportCommandPorts, SupportCommand, SupportMutation, SupportRow } from "@erpx/support-server/application/command";
 const mutation: SupportMutation = { native: { guard: "current" } };
 const ticket: SupportRow = { id: "ticket", status: "open", source_kind: "sales_order", created_by: actor.userId, owner_id: actor.userId, owner_eligible: 1, branch_id: "branch", department_id: null, version: 4 };
 const policy = { calendar: { timezone: "Asia/Bangkok", weekdays: [1, 2, 3, 4, 5], opensAtMinute: 540, closesAtMinute: 1020, holidays: [] }, targetMinutes: 60, pauseWhileWaiting: true };
 function runtime() { return { authorize: vi.fn(), error: (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code }), now: vi.fn(() => Date.parse("2026-09-21T02:15:00Z")), replay: vi.fn<SupportCommandPorts["replay"]>(async () => null), commit: vi.fn(async (command: SupportCommand) => command.result) }; }
-const request = { ticketId: "ticket", ticketVersion: 4, requestedFor: actor.userId, expiresAt: Date.parse("2026-09-21T03:00:00Z"), reason: "Temporary customer investigation" };
-const session: SupportSession = { id: "session", status: "pending", requested_for: "colleague", requested_for_name: "Colleague", created_by: "colleague", reviewed_by: null, version: 1, expires_at: request.expiresAt, updated_at: 100, title: "Access review", can_review: 1, target_eligible: 1 };
 describe("Support ticket lifecycle through semantic ports", () => {
     it("rejects an inaccessible source after the scoped ticket query", async () => { const ports = { ...runtime(), ticket: async () => ticket, sourceVisible: async () => false }; await expect(createGetSupportTicket(ports)(actor, "ticket")).rejects.toMatchObject({ status: 404, code: "SUPPORT_TICKET_NOT_FOUND" }); });
-    it("filters source visibility sequentially and keeps order creation capability", async () => { const visible = vi.fn(async (_a: WorkContext, r: SupportRow) => r.id === "visible"); const data = await createSupportWorkspace({ ...runtime(), tickets: async () => [{ ...ticket, id: "hidden" }, { ...ticket, id: "visible" }], sourceVisible: visible, orderSources: async () => [{ id: "order" }] })(actor); expect(data.items).toEqual([{ ...ticket, id: "visible" }]); expect(data.canCreateOrder).toBe(true); expect(visible.mock.calls.map(c => c[1].id)).toEqual(["hidden", "visible"]); });
+
 });
 describe("Support evidence ownership", () => {
     it("keeps Service-owned lifecycle and evidence changes out of Helpdesk while retaining readable evidence", async () => {
@@ -44,15 +40,22 @@ describe("Support evidence ownership", () => {
     it("checks current evidence eligibility before capturing transaction guards", async () => { const guard = vi.fn(async () => mutation); await expect(createSupportEvidenceGuard({ ...runtime(), ticket: async () => ticket, eligible: async () => false, guard })(actor, "ticket", 4, "key")).rejects.toMatchObject({ code: "SUPPORT_EVIDENCE_ASSIGNMENT" }); expect(guard).not.toHaveBeenCalled(); });
     it("makes retained evidence read-only when rollback mode is active", async () => { expect(await createSupportEvidence({ ticket: async () => ticket, items: async () => [{ id: "file" }], eligible: async () => true, readOnly: () => true })(actor, "ticket")).toEqual({ items: [{ id: "file" }], canChange: false, canShare: false }); });
 });
-describe("Temporary Support capability lifecycle", () => {
-    it("retains expired access as completed and unavailable for management", () => { const view = supportSessionProjection(actor, [{ ...session, status: "approved", expires_at: 100 }], () => 200)[0]; expect(view).toMatchObject({ effective_status: "expired", canManage: false, canReview: false }); });
-    it("expires pending review at its exact deadline and never offers an approval afterwards", () => {
-        const clock = vi.fn(() => 100), pending = { ...session, status: "pending", created_by: "requester", requested_for: "colleague", can_review: 1, expires_at: 100 };
-        const view = supportSessionProjection(actor, [pending], clock)[0];
-        expect(view).toMatchObject({ effective_status: "expired", canReview: false, canApprove: false, canManage: false, canIssueCapability: false });
-        expect(clock).toHaveBeenCalledOnce();
+describe("Temporary Support capability lifecycle retired to the native session owner", () => {
+    const srcText = (name: string) => readFileSync(new URL(`../../../modules/support/server/src/${name}`, import.meta.url), "utf8");
+    it("removes the TS workspace and session-context factories", () => {
+        expect(srcText("application/support.ts")).not.toContain("createSupportWorkspace");
+        expect(srcText("application/support-sessions.ts")).toContain("export {};");
+        expect(srcText("application/support-sessions.ts")).not.toContain("createSupportSessionContext");
+        expect(srcText("application/support-sla.ts")).toContain("export {};");
+        expect(srcText("application/support-sla.ts")).not.toContain("createSupportSlaWorkspace");
     });
-    it("requires an active context grant before projecting any attachment facts", async () => { const evidence = vi.fn(async () => [{ id: "private-file" }]); await expect(createSupportSessionContext({ ...runtime(), context: async () => null, evidence })(actor, "session")).rejects.toMatchObject({ code: "SUPPORT_CAPABILITY_REQUIRED" }); expect(evidence).not.toHaveBeenCalled(); });
+    it("removes the TS session projection and action schemas from the domain", () => {
+        const domain = srcText("domain/support-sessions.ts");
+        expect(domain).not.toContain("supportSessionActionSchema");
+        expect(domain).not.toContain("supportSessionRequestSchema");
+        expect(domain).not.toContain("export function supportSessionProjection");
+        expect(domain).not.toContain("export type SupportSession =");
+    });
 });
 import { createSupportTicketSourceGuards } from "@erpx/support-server/application/support";
 describe("Support source transaction composition", () => {
@@ -263,14 +266,14 @@ it('the Support case routes delegate to the native Support presenter instead of 
 
 it('keeps one fixed Support ticket-evidence projection for the search and by-id readers', async () => {
     const { readFile } = await import('node:fs/promises');
-    const source = await readFile(new URL('../../../modules/support/server/src/adapters/executive-main-evidence-sources.ts', import.meta.url), 'utf8');
+    const source = await readFile(new URL('../../../platform/runtime/server/src/adapters/executive/evidence.ts', import.meta.url), 'utf8');
     expect(source).not.toContain('evidenceSelect');
     expect(source).not.toContain('ticketEvidenceColumns');
-    expect(source).toContain('SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH');
-    expect(source).toContain('SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN');
-    expect(source).toContain('SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE');
-    expect(source).toContain('SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN');
-    expect(source).toContain('SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE');
+    expect(source).toContain('support_rd_exec_incident_evidence_search');
+    expect(source).toContain('support_rd_exec_ticket_evidence_search_open');
+    expect(source).toContain('support_rd_exec_ticket_evidence_search_overdue');
+    expect(source).toContain('support_rd_exec_ticket_evidence_read_open');
+    expect(source).toContain('support_rd_exec_ticket_evidence_read_overdue');
 });
 
 it('routes both SLA policy point/work reads through the mounted native transport', async () => {
@@ -294,9 +297,9 @@ it('plans the three active-organization-node scope probes in Rust with kind-scop
     expect(source).not.toContain('departmentBranchMatch');
     expect(source).not.toContain('organizationProjectionSources');
     for (const kind of [
-      'SUPPORT_RD_SERVICE_SCOPE_COMPANY',
-      'SUPPORT_RD_SERVICE_SCOPE_BRANCH',
-      'SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT',
+      'support_rd_service_scope_company',
+      'support_rd_service_scope_branch',
+      'support_rd_service_scope_department',
     ]) expect(source).toContain(kind);
 
     const { validateServiceScope } = await import('@erpx/support-server/adapters/service-access');
@@ -348,11 +351,11 @@ it('plans a native fragment head and rejects tail shapes outside the server-pinn
         }), { status: 200, headers: { 'content-type': 'application/json' } }),
     );
     try {
-        const { nativeSupportReadFragment, SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS } =
+        const { nativeSupportReadFragment } =
             await import('@erpx/support-server/adapters/native-support-read');
-        await expect(nativeSupportReadFragment(SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS, 4))
+        await expect(nativeSupportReadFragment('support_rd_ticket_portal_valid_bindings', 4))
             .resolves.toBe('SELECT binding.* FROM support_ticket_portal_bindings binding');
-        await expect(nativeSupportReadFragment(SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS, 2))
+        await expect(nativeSupportReadFragment('support_rd_ticket_portal_valid_bindings', 2))
             .rejects.toMatchObject({ status: 422, code: 'SUPPORT_NATIVE_READ_TAIL_INVALID' });
         await expect(nativeSupportReadFragment('support_rd_ticket_work', 1))
             .rejects.toMatchObject({ status: 422, code: 'SUPPORT_NATIVE_READ_TAIL_INVALID' });
@@ -362,18 +365,16 @@ it('plans a native fragment head and rejects tail shapes outside the server-pinn
     }
 });
 
-it('keeps one parameterized assignment-access witness for the Support ticket and incident read predicates', async () => {
+it('carries bind order only for the Support ticket and incident read predicates; the native registry owns the SQL', async () => {
     const { readFile } = await import('node:fs/promises');
-    const [helperSource, ticketSource, incidentSource] = await Promise.all([
-        readFile(new URL('../../../modules/support/server/src/adapters/eligibility-projection-sources.ts', import.meta.url), 'utf8'),
+    const [ticketSource, incidentSource] = await Promise.all([
         readFile(new URL('../../../modules/support/server/src/adapters/support-ticket-read.ts', import.meta.url), 'utf8'),
         readFile(new URL('../../../modules/support/server/src/adapters/support-incident-read.ts', import.meta.url), 'utf8'),
     ]);
-    expect(helperSource).toContain('export const supportAssignmentAccessSql');
-    expect(helperSource).toContain("readTailR45AssignmentExistsSql('g', `g.id=? AND g.user_id=? AND g.role=? AND g.company_id=${alias}.company_id");
-    expect(helperSource).not.toContain('EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) g');
-    expect(ticketSource.match(/supportAssignmentAccessSql\(/g)).toHaveLength(1);
-    expect(incidentSource.match(/supportAssignmentAccessSql\(/g)).toHaveLength(1);
+    expect(ticketSource).not.toContain('supportAssignmentAccessSql');
+    expect(incidentSource).not.toContain('supportAssignmentAccessSql');
+    expect(ticketSource).not.toContain('SELECT ');
+    expect(incidentSource).not.toContain('SELECT ');
 
     const { supportTicketReadPredicate } = await import('@erpx/support-server/public/support-ticket-read');
     const { supportIncidentReadPredicate } = await import('@erpx/support-server/public/support-incident-read');
@@ -382,33 +383,8 @@ it('keeps one parameterized assignment-access witness for the Support ticket and
     const incident = supportIncidentReadPredicate(readActor);
     expect(ticket.bindings).toEqual(['assignment', 'owner', 'holding_owner']);
     expect(incident.bindings).toEqual(ticket.bindings);
-    for (const predicate of [ticket, incident]) {
-        expect(predicate.sql).toContain('iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)');
-        expect(predicate.sql).toContain('iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)');
-        expect(predicate.sql).toContain("g.scope_kind='holding'");
-        expect(predicate.sql).toContain('g.scope_node_id=t.branch_id');
-        expect(predicate.sql).toContain('g.scope_node_id=t.department_id');
-        expect(predicate.sql).toContain("iam_role_allows(g.role,g.company_id,'support.read')");
-        expect((predicate.sql.match(/\(/g) ?? []).length).toBe((predicate.sql.match(/\)/g) ?? []).length);
-    }
-    expect(ticket.sql).toContain("t.source_kind<>'sales_order' AND t.created_by=g.user_id");
-    expect(ticket.sql).toContain("iam_role_allows(g.role,g.company_id,'records.read')");
-    expect(incident.sql).not.toContain('records.read');
-
-    // Each caller keeps its original indentation and scope/role order, so the
-    // shared helper renders both predicates byte-identically to the pre-dedupe
-    // literals rather than merely an equivalent token multiset.
-    const { finalRootOwnerProjectionSources } = await import('@erpx/identity-access-server/public/final-root-owner-projection-sources');
-    const a = finalRootOwnerProjectionSources.assignments;
-    const originalTicket = `EXISTS(SELECT 1 FROM (${a}) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id
-   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)
-   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read')))`;
-    const originalIncident = `EXISTS(SELECT 1 FROM (${a}) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id
-  AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-  AND iam_role_allows(g.role,g.company_id,'support.read') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id))`;
-    expect(ticket.sql).toBe(originalTicket);
-    expect(incident.sql).toBe(originalIncident);
+    expect('sql' in ticket).toBe(false);
+    expect('sql' in incident).toBe(false);
 });
 
 // Retired Next API surface: the route files and app re-exports must not

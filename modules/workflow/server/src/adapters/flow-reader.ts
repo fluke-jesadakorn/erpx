@@ -6,7 +6,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { createFlowPlanningApplication } from '@erpx/workflow-server/application/flow-routing';
 import { nativeFlowPlanningPorts } from '@erpx/workflow-server/adapters/flow-planning-ports';
 
-export interface FlowReadOwner {
+interface FlowReadOwner {
   requireHistory(database:SqlDatabase,actor:StaffActor,id:string):Promise<void>;
   decorate(view:FlowView,database:SqlDatabase,actor:StaffActor):Promise<FlowView>|FlowView;
 }

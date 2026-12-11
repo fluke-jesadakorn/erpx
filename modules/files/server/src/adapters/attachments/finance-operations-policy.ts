@@ -57,7 +57,7 @@ function unit(db: SqlDatabase): FinanceAttachmentUnit<SqlStatement> {
   };
 }
 const service = createFinanceAttachmentPolicy<SqlStatement>({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
-export const financeOperationsAttachmentPolicies = service.financeOperationsAttachmentPolicies, forbiddenAttachmentPurposeKeys = service.forbiddenAttachmentPurposeKeys;
+export const financeOperationsAttachmentPolicies = service.financeOperationsAttachmentPolicies;
 export async function authorizeFinanceOperationsAttachmentTarget(db: SqlDatabase, actor: WorkContext, policy: AttachmentPolicy, targetId: string, operation: AttachmentOperation) { const scope=await service.authorizeFinanceOperationsAttachmentTarget(unit(db),actor,policy,targetId,operation);if(scope)await authorizeFinanceAttachmentPurchase(db,actor,policy.targetType,targetId,operation);return scope; }
 export function requiresSanitizedEvidenceAttestation(targetType: string) { return service.requiresSanitizedEvidenceAttestation(targetType); }
 export function assertSanitizedEvidenceMetadata(policy: AttachmentPolicy, filename: string, caption: string | null) { return service.assertSanitizedEvidenceMetadata(policy, filename, caption); }

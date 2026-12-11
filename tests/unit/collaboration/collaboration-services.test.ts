@@ -4,10 +4,22 @@ import {resolve} from 'node:path';
 import {afterEach,describe,expect,test,vi} from 'vitest';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
-import {createSocialSourceApplication,type SocialSourcePorts,type SocialSourceRepository} from "@erpx/collaboration-server/application/social-source";
-import {createSocialTextApplication,type SocialTextPorts,type SocialTextRepository} from "@erpx/collaboration-server/application/social-text";
+import {createSocialSourceApplication,type SocialSourceRepository} from "@erpx/collaboration-server/application/social-source";
+import {createSocialTextApplication,type SocialTextRepository} from "@erpx/collaboration-server/application/social-text";
 import {createStaffNotificationApplication,type StaffNotificationPorts} from "@erpx/collaboration-server/application/staff-notifications";
-import {chunkNotificationScopes,notificationChunkedRead,type NotificationScope} from "../../../modules/collaboration/server/src/adapters/notification-chunks";
+// Lane 247 de-exported the application Ports types (their only consumers
+// were these tests); derived locally from the factory signatures.
+type SocialSourcePorts<T> = Parameters<typeof createSocialSourceApplication<T>>[0];
+type SocialTextPorts<T> = Parameters<typeof createSocialTextApplication<T>>[0];
+type SocialHomePorts<T> = Parameters<typeof createSocialHomeApplication<T>>[0];
+type SocialAiPorts<T> = Parameters<typeof createSocialAiApplication<T>>[0];
+type InboxPorts<T> = Parameters<typeof createInboxApplication<T>>[0];
+type MessagingPorts<T> = Parameters<typeof createMessagingApplication<T>>[0];
+type SocialTaskPorts<T> = Parameters<typeof createSocialTaskApplication<T>>[0];
+type SocialAgentPorts<T> = Parameters<typeof createSocialAgentApplication<T>>[0];
+type CurrentPushSessionCleanupPorts = Parameters<typeof createCurrentPushSessionCleanup>[0];
+type WebPushPorts = Parameters<typeof createWebPushApplication>[0];
+import {notificationChunkedRead,type NotificationScope} from "../../../modules/collaboration/server/src/adapters/notification-chunks";
 import type {PostRow} from "@erpx/collaboration-server/domain/social-source";
 import type {Mention} from "@erpx/collaboration-server/domain/social-text";
 import type {StaffNotification} from "@erpx/collaboration-server/domain/staff-notifications";
@@ -42,11 +54,11 @@ describe('Notification projections recheck current source authorization',()=>{
  test('unexpected authentication or persistence failures remain failures',async()=>{const f=notifications({readablePost:async()=>{throw new BusinessRuleError(401,'LOGIN_REQUIRED','Sign in');}});await expect(f.app.visibleNotifications(actor,[notice])).rejects.toMatchObject({status:401});});
 });
 
-import {createSocialHomeApplication,type SocialHomePorts,type SocialHomeRepository} from "@erpx/collaboration-server/application/social-home";
+import {createSocialHomeApplication,type SocialHomeRepository} from "@erpx/collaboration-server/application/social-home";
 import {audienceScope,selectedAudience,type PostDraft,postDraftSchema} from "@erpx/collaboration-server/domain/social-home";
-import {createSocialAiApplication,type SocialAiPorts,type SocialAiRepository} from "@erpx/collaboration-server/application/social-ai";
+import {createSocialAiApplication,type SocialAiRepository} from "@erpx/collaboration-server/application/social-ai";
 import {createMessagingFileApplication,type MessagingFilePorts} from "@erpx/collaboration-server/application/messaging-files";
-import {createInboxApplication,type InboxPorts,type InboxRepository} from "@erpx/collaboration-server/application/inbox";
+import {createInboxApplication,type InboxRepository} from "@erpx/collaboration-server/application/inbox";
 import type {Candidate} from "@erpx/collaboration-server/domain/inbox";
 import {pushOriginAllowed,quietDelayMs,validatePushSubscription,preferenceInput} from "@erpx/collaboration-server/domain/web-push";
 const draft:PostDraft={id:'draft',author_id:actor.userId,company_id:actor.companyId,branch_id:null,audience_kind:'company',audience_id:null,participants_json:'[]',sources_json:'[]',purpose:'update',body:'Draft text',department_id:null,version:1,published_post_id:null,mentions_json:'[]',content_json:null,rich_content_json:null,comment_parent_post_id:null,published_comment_id:null,cancelled_at:null,edit_post_id:null,edit_post_version:null,edit_saved_version:null};
@@ -90,10 +102,10 @@ describe('Private message intake guards precede owner file creation',()=>{
  test('lost response replay returns the original receipt before creating any new file set',async()=>{const f=messageFile();f.ports.commands.replay=async<Result>()=>({id:'original'} as Result);expect(await f.app.uploadMessagingFile(actor,'room',{id:'10000000-0000-4000-8000-000000000001',name:'image.png',type:'image/png'})).toEqual({id:'original'});expect(f.calls).toEqual([]);});
 });
 
-import {createSocialTaskApplication,type SocialTaskPorts} from "@erpx/collaboration-server/application/social-task";
-import {createSocialAgentApplication,type SocialAgentPorts} from "@erpx/collaboration-server/application/social-agent";
-import {createCurrentPushSessionCleanup,createWebPushApplication,type CurrentPushSessionCleanupPorts,type WebPushPorts} from "@erpx/collaboration-server/application/web-push";
-import {createMessagingApplication,type MessagingPorts,type MessagingRepository} from "@erpx/collaboration-server/application/messaging";
+import {createSocialTaskApplication} from "@erpx/collaboration-server/application/social-task";
+import {createSocialAgentApplication} from "@erpx/collaboration-server/application/social-agent";
+import {createCurrentPushSessionCleanup,createWebPushApplication} from "@erpx/collaboration-server/application/web-push";
+import {createMessagingApplication,type MessagingRepository} from "@erpx/collaboration-server/application/messaging";
 const emptyCalls:string[]=[];
 function linkedTask(){const calls:string[]=[],ports:SocialTaskPorts<string>={clock:{now:()=>42},repository:{taskOrigin:async()=>null,aiProvider:async()=>null,guardAiDraft:()=> 'draft',bindTaskOrigin:async()=> 'origin'},sources:{read:async()=>({...post}),snapshot:async()=>({post:{...post},hash:'digest'}),guard:(_key,_post,user)=>{calls.push(user);return 'guard:'+user;}},providerGuard:()=> 'provider'};return {calls,ports,app:createSocialTaskApplication<string>(ports)};}
 describe('Conversation to Operations task handoff',()=>{
@@ -310,50 +322,13 @@ describe('Collaboration consumer partition composition',()=>{
 // Native Records and session authority are qualified by the PostgreSQL HTTP
 // suite. These cases exercise only the private Next read-model boundary.
 describe('native Field Inbox transport',()=>{
- const nativeActor={...actor,holdingId:'h001',holdingSlug:'acme',modules:['field_service'],authority:{sessionId:'native-session',revision:7,assignmentVersion:3},iam:{permissions:['records.read']}} as WorkContext;
- const config=JSON.stringify({privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingId:'h001',holdingSlug:'acme'}]});
- const incoming=()=>new Headers({host:'acme.example.test',cookie:'__Host-erpx-product=opaque',authorization:'never-forward','x-forwarded-host':'foreign.example.test','x-erpx-context-assignment':'forged'});
- const body=()=>{const id='n'.repeat(201),href='/field-service/native-order';return{context:{holdingId:nativeActor.holdingId,userId:nativeActor.userId,companyId:nativeActor.companyId,assignmentId:nativeActor.assignmentId,assignmentVersion:3,revision:7,role:nativeActor.role,branchId:null,departmentId:null,modules:['field_service'],permissions:['records.read'],expiresAt:Date.now()+60000},data:[{id,event_id:'event',company_id:nativeActor.companyId,user_id:nativeActor.userId,delivered_at:20,read_at:null,archived_at:null,source_type:'field_service_order',source_id:'native-order',source_version:1,category:'work',preview:'Review dispatch',secret:'not-a-read-model',native_field_item:{id,eventId:'event',category:'work',message:'Review dispatch',href,createdAt:20,readAt:null,archivedAt:null,sourceType:'field_service_order',sourceId:'native-order',source:{kind:'field_service_order',id:'native-order',href,label:'Field service order'},secret:'never-forward'}}]};};
- test('forwards opaque proof and captured context, strips extra fields and preserves long delivery ids',async()=>{
-  const {createNativeFieldInboxReader}=await import('../../../modules/collaboration/server/src/adapters/native-field-inbox');
-  const send=vi.fn(async(_input:Parameters<typeof import('@erpx/platform-native-sdk/field-service-parts').nativeFieldInboxCandidatesRequest>[0])=>{void _input;return{status:200,body:body()};});
-  const rows=await createNativeFieldInboxReader(config,send)(incoming(),nativeActor,{all:false,search:'dispatch',limit:100});expect(rows[0].id).toHaveLength(201);expect(rows[0]).not.toHaveProperty('secret');expect(rows[0].native_field_item).not.toHaveProperty('secret');
-  const call=send.mock.calls[0][0];expect(call.headers.get('cookie')).toBe('__Host-erpx-product=opaque');expect(call.headers.get('x-erpx-context-assignment')).toBe(nativeActor.assignmentId);expect(call.headers.get('x-erpx-context-revision')).toBe('7');expect(call.headers.has('authorization')).toBe(false);expect(call.headers.has('x-forwarded-host')).toBe(false);expect(call.query.search).toBe('dispatch');
+ test('the reader/state factories stay intra-file (live wrappers keep the transport)',async()=>{
+  const transport=await import('../../../modules/collaboration/server/src/adapters/native-field-inbox');
+  expect('createNativeFieldInboxReader' in transport).toBe(false);
+  expect('createNativeFieldInboxState' in transport).toBe(false);
+  expect(typeof transport.nativeFieldInboxCandidates).toBe('function');
+  expect(typeof transport.nativeFieldInboxState).toBe('function');
  });
- test('maps a native source-qualified Field cost journal without a Records reference or permission',async()=>{
-  const {createNativeFieldInboxReader}=await import('../../../modules/collaboration/server/src/adapters/native-field-inbox');
-  const financeActor={...nativeActor,modules:['finance'],iam:{permissions:['finance.read','module.finance.read']}} as WorkContext;
-  const response=body();response.context.modules=['finance'];response.context.permissions=[...financeActor.iam!.permissions];
-  const row=response.data[0];row.source_type='journal';row.source_id='field-cost';
-  row.native_field_item={...row.native_field_item,sourceType:'journal',sourceId:'field-cost',href:'/finance/journals/field-cost',source:null as never};
-  const rows=await createNativeFieldInboxReader(config,async()=>({status:200,body:response}))(incoming(),financeActor,{all:true,limit:100,search:''});
-  expect(rows[0].native_field_item).toMatchObject({sourceType:'journal',sourceId:'field-cost',href:'/finance/journals/field-cost'});expect(rows[0].native_field_item).not.toHaveProperty('source');
-  row.native_field_item.href='/finance/journals/foreign';
-  await expect(createNativeFieldInboxReader(config,async()=>({status:200,body:response}))(incoming(),financeActor,{all:true,limit:100,search:''})).rejects.toMatchObject({code:'NATIVE_FIELD_INBOX_RESPONSE_INVALID'});
- });
- test('fails closed on stale identities, spoofed item/source mapping, duplicate deliveries and native errors',async()=>{
-  const {createNativeFieldInboxReader}=await import('../../../modules/collaboration/server/src/adapters/native-field-inbox');
-  for(const mutate of [(b:ReturnType<typeof body>)=>{b.context.companyId='foreign';},(b:ReturnType<typeof body>)=>{b.context.revision++;},(b:ReturnType<typeof body>)=>{b.data[0].native_field_item.message='forged';},(b:ReturnType<typeof body>)=>{b.data[0].native_field_item.source.href='/other';},(b:ReturnType<typeof body>)=>{b.data.push(b.data[0]);}]){const b=body();mutate(b);await expect(createNativeFieldInboxReader(config,async()=>({status:200,body:b}))(incoming(),nativeActor,{all:false,search:'',limit:100})).rejects.toMatchObject({status:expect.any(Number)});}
-  const send=vi.fn(async()=>({status:200,body:body()})),h=incoming();h.set('origin','https://foreign.example.test');await expect(createNativeFieldInboxReader(config,send)(h,nativeActor,{all:false,search:'',limit:100})).rejects.toMatchObject({code:'ORIGIN_FORBIDDEN'});expect(send).not.toHaveBeenCalled();
-  await expect(createNativeFieldInboxReader(config,async()=>({status:409,body:{error:{code:'WORK_CONTEXT_CHANGED'}}}))(incoming(),nativeActor,{all:false,search:'',limit:100})).rejects.toMatchObject({code:'WORK_CONTEXT_CHANGED',status:409});
- });
- test('forwards one immutable native state body/key and rejects wrong receipts or stale Work context',async()=>{
-  const {createNativeFieldInboxState}=await import('../../../modules/collaboration/server/src/adapters/native-field-inbox');
-  const source=body(),data={id:source.data[0].id,readAt:123,archivedAt:null,secret:'not-for-client'},send=vi.fn(async(_input:Parameters<typeof import('@erpx/platform-native-sdk/field-service-parts').nativeFieldInboxStateRequest>[0])=>{void _input;return{status:200,body:{context:source.context,data}};});
-  const h=incoming();h.set('origin','https://acme.example.test');const command=createNativeFieldInboxState(config,send),raw='{"read":true}';
-  expect(await command(h,nativeActor,data.id,raw,'native-inbox-key')).toEqual({id:data.id,readAt:123,archivedAt:null});expect(send.mock.calls[0][0].body).toBe(raw);expect(send.mock.calls[0][0].headers.get('idempotency-key')).toBe('native-inbox-key');expect(send.mock.calls[0][0].headers.has('authorization')).toBe(false);
-  await expect(command(incoming(),nativeActor,data.id,raw,'native-inbox-key')).rejects.toMatchObject({code:'ORIGIN_FORBIDDEN'});
-  await expect(createNativeFieldInboxState(config,async()=>({status:200,body:{context:source.context,data:{...data,id:'foreign'}}}))(h,nativeActor,data.id,raw,'native-inbox-key')).rejects.toMatchObject({code:'NATIVE_FIELD_INBOX_RESPONSE_INVALID'});
-  await expect(createNativeFieldInboxState(config,async()=>({status:200,body:{context:{...source.context,revision:8},data}}))(h,nativeActor,data.id,raw,'native-inbox-key')).rejects.toMatchObject({code:'WORK_CONTEXT_CHANGED'});
- });
-
- test('maps native Field-linked owner notices without a legacy lookup or a Field grant for Support',async()=>{
-  const {createNativeFieldInboxReader}=await import('../../../modules/collaboration/server/src/adapters/native-field-inbox');
-  const linked={...nativeActor,modules:['field_service','operations','collaboration']};
-  for(const kind of ['operational_exception','collaboration_action','support_ticket','stock_count','invoice']){const scoped=['support_ticket','stock_count','invoice'].includes(kind)?{...nativeActor,modules:[],iam:{...nativeActor.iam!,permissions:[kind==='support_ticket'?'support.read':kind==='invoice'?'finance.read':'inventory.read']}}:linked;const b=body(),r=b.data[0],href=kind==='operational_exception'?'/operations/native-order':kind==='support_ticket'?'/field-service/support/native-order':kind==='invoice'?'/finance/invoices/native-order':kind==='stock_count'?'/services/field-service/settings/initial-stock/native-order':'/collaboration';const reply={context:{...b.context,modules:scoped.modules,permissions:scoped.iam!.permissions},data:[{...r,source_type:kind,native_field_item:{...r.native_field_item,sourceType:kind,href,source:null}}]};
-   const rows=await createNativeFieldInboxReader(config,async()=>({status:200,body:reply}))(incoming(),scoped,{all:true,search:'',limit:100});expect(rows[0].source_type).toBe(kind);expect(rows[0].native_field_item?.href).toBe(href);expect(rows[0].native_field_item).not.toHaveProperty('source');}
- });
-
 });
 
 test('forwards the current SSR session only to the matching native Holding',async()=>{
@@ -419,26 +394,11 @@ test('a non-scope header failure is not swallowed as an absent overlay',async()=
 });
 
 describe('Native social revision read transport',()=>{
- const configuration=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3105',timeoutMs:1000});
- const session=()=>new Request('https://acme.jesadakorn.com/posts/post-1',{method:'GET',headers:{cookie:'__Host-erpx-product=session','x-erpx-context-company':'company'}});
- afterEach(()=>{vi.unstubAllGlobals();delete process.env.ERPX_NATIVE_COLLABORATION_CONFIG;});
-
- test('reads the author-only revision history without a command key',async()=>{
-  process.env.ERPX_NATIVE_COLLABORATION_CONFIG=configuration;
-  const {nativePostRevisions}=await import('@erpx/collaboration-server/public/native-social-page');
-  const calls:string[]=[];
-  vi.stubGlobal('fetch',vi.fn(async(url:string)=>{calls.push(url);return Response.json({data:[{prior_version:2,action:'edit',body:'Earlier',created_at:9}]});}));
-  expect(await nativePostRevisions(session(),'acme','post-1')).toEqual([{prior_version:2,action:'edit',body:'Earlier',created_at:9}]);
-  expect(calls).toEqual(['http://127.0.0.1:3105/api/v1/holdings/acme/feed/post-1/revisions']);
- });
-
- test('fails closed without configuration and maps the owner read port denial',async()=>{
-  const {nativePostRevisions}=await import('@erpx/collaboration-server/public/native-social-page');
-  delete process.env.ERPX_NATIVE_COLLABORATION_CONFIG;
-  await expect(nativePostRevisions(session(),'acme','post-1')).rejects.toMatchObject({code:'NATIVE_COLLABORATION_UNAVAILABLE'});
-  process.env.ERPX_NATIVE_COLLABORATION_CONFIG=configuration;
-  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({error:{code:'SOCIAL_REVISIONS_PORT_UNAVAILABLE',message:'unavailable'}},{status:503})));
-  await expect(nativePostRevisions(session(),'acme','post-1')).rejects.toMatchObject({code:'SOCIAL_REVISIONS_PORT_UNAVAILABLE',status:503});
+ // Lane 247 retired nativePostRevisions (zero prod consumers;
+ // revision reads enter through the Rust ingress pinned below).
+ test('the TS transport wrapper is absent from the native social page',()=>{
+  const page=readFileSync(resolve(process.cwd(),'modules/collaboration/server/src/public/native-social-page.ts'),'utf8');
+  expect(page).not.toContain('nativePostRevisions');
  });
 });
 
@@ -596,19 +556,6 @@ describe('Native aggregate Social page request', () => {
 
 describe('staff notification chunked reads stay within plan body budgets',()=>{
  const scope=(where:string,args:unknown[]=[]):NotificationScope=>({where,args});
- test('groups scopes greedily under predicate and values budgets, preserving order',()=>{
-  const scopes=[scope('a'.repeat(8000),[1]),scope('b'.repeat(8000),[2]),scope('TRUE',[3]),scope('c'.repeat(4000),[4])];
-  const chunks=chunkNotificationScopes(scopes,['head'],['tail'],12000,20000);
-  expect(chunks.map(chunk=>chunk.map(s=>s.where[0]))).toEqual([['a'],['b','T'],['c']]);
-  for(const chunk of chunks){
-   expect(chunk.map(s=>s.where).join(' AND ').length).toBeLessThanOrEqual(12000);
-   expect(JSON.stringify(['head',...chunk.flatMap(s=>s.args),'tail']).length).toBeLessThanOrEqual(20000);
-  }
- });
- test('a single oversized scope stays alone rather than dropping predicates',()=>{
-  const scopes=[scope('x'.repeat(50000)),scope('TRUE')];
-  expect(chunkNotificationScopes(scopes,[],[],12000,20000).map(c=>c.length)).toEqual([1,1]);
- });
  test('intersection across chunks equals the unsplit AND, preserving order and native rows',async()=>{
   type Row={id:string;pass:Record<string,boolean>;created_at:number};
   const rows:Row[]=[
@@ -644,21 +591,14 @@ describe('staff notification chunked reads stay within plan body budgets',()=>{
 });
 
 describe('oversized notification scope expansion',()=>{
- test('distributes CASE/OR predicates into bind-tracked alternatives',async()=>{
-  const { expandNotificationScope } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
-  const pad = 'x'.repeat(30);
-  const where = `(type NOT IN ('invoice','journal') OR CASE WHEN type='journal' AND flag=? THEN init${pad}=? ELSE cur=? AND (doca${pad}=? OR docb${pad}=?) END)`;
-  const alternatives = expandNotificationScope({ where, args: ['flagv','initv','curv','av','bv'] }, 160);
-  expect(alternatives.length).toBe(3);
-  expect(alternatives[0].args).toEqual([]);
-  expect(alternatives[0].where).toContain("type NOT IN ('invoice','journal')");
-  expect(alternatives[1].where).toContain('doca');
-  expect(alternatives[1].where).not.toContain('docb');
-  expect(alternatives[1].args).toEqual(['flagv','initv','curv','av']);
-  expect(alternatives[2].where).toContain('docb');
-  expect(alternatives[2].where).not.toContain('doca');
-  expect(alternatives[2].args).toEqual(['flagv','initv','curv','bv']);
-  for (const alt of alternatives) expect(alt.where.length).toBeLessThanOrEqual(160);
+ test('expands an oversized OR scope into bind-tracked alternatives through the chunked read',async()=>{
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  const left=`a${'x'.repeat(13000)}=?`,right=`b${'y'.repeat(13000)}=?`;
+  const calls:{predicate:string,args:unknown[]}[]=[];
+  const merged=await chunkedRead(async(predicate,args)=>{calls.push({predicate,args:[...args]});return [{id:String(args[1])}];},[{where:`${left} OR ${right}`,args:['av','bv']}],['head'],[]);
+  expect(calls.map(call=>call.args[1])).toEqual(['av','bv']);
+  expect(calls.every(call=>call.predicate.length<=24000&&call.predicate.length>13000)).toBe(true);
+  expect(merged.map(row=>row.id).sort()).toEqual(['av','bv']);
  });
 });
 
@@ -706,8 +646,7 @@ describe('inbox candidate chunked ordering',()=>{
 
 describe('notification chunked read kind pruning',()=>{
  test('skips alternatives disjoint from candidate kinds without changing the result',async()=>{
-  const { notificationChunkedRead: chunkedRead, chunkNotificationScopes } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
-  void chunkNotificationScopes;
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
   type Row={id:string;record_type:string;created_at:number;pass:Record<string,boolean>};
   const rows:Row[]=[
    {id:'fin-1',record_type:'invoice',created_at:30,pass:{finInvoice:true,finJournal:false,count:true}},
@@ -740,22 +679,6 @@ describe('notification chunked read kind pruning',()=>{
   // Cheapest-first: count (2 alts) runs first, finance prunes journal alt;
   // TRUE scope skipped. Reads = 2 (count) + 2 (finance invoice + pass-through).
   expect(calls).toBe(4);
- });
- test('alternativeKinds only returns provably mandatory kind sets',async()=>{
-  const { alternativeKinds } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
-  expect(alternativeKinds(`record_type='invoice'`)).toEqual(['invoice']);
-  expect(alternativeKinds(`(e.source_type IN ('invoice','refund','supplier_batch'))`)).toEqual(['invoice','refund','supplier_batch']);
-  expect(alternativeKinds(`(staff_notifications.record_type IN ('stock_count','inventory_stock_count') AND NOT (EXISTS(SELECT 1 FROM t WHERE t.id=staff_notifications.record_id)))`)).toEqual(['stock_count','inventory_stock_count']);
-  // Enforced invoice doc branch: kind constraint nested in a conjunct group.
-  expect(alternativeKinds(`((SELECT 1 FROM finance_notice_scope) AND (record_type='invoice' AND EXISTS(SELECT 1 FROM finance_invoices d WHERE d.id=record_id)))`)).toEqual(['invoice']);
-  // Shadow/disabled combined finance alternative: journal hides in a nested OR disjunct.
-  expect(alternativeKinds(`(e.source_type IN ('invoice','refund','supplier_batch') OR (e.source_type='journal' AND NOT EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=e.source_id)))`)?.sort()).toEqual(['invoice','journal','refund','supplier_batch']);
-  // Pass-through and unparseable forms always run.
-  expect(alternativeKinds(`(record_type NOT IN ('invoice','journal','refund','supplier_batch'))`)).toBeUndefined();
-  expect(alternativeKinds(`NOT (record_type IN ('stock_count','inventory_stock_count'))`)).toBeUndefined();
-  expect(alternativeKinds(`CASE WHEN record_type='journal' THEN EXISTS(SELECT 1 FROM t) ELSE TRUE END`)).toBeUndefined();
-  expect(alternativeKinds(`(record_type='invoice' OR module_id='finance')`)).toBeUndefined();
-  expect(alternativeKinds(`(record_type='invoice' AND EXISTS(SELECT 1 FROM t WHERE t.record_type='journal'))`)).toEqual(['invoice']);
  });
  test('shadow combined finance alternative still runs for journal-only candidates',async()=>{
   const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");

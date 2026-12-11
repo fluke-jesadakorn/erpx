@@ -258,6 +258,16 @@ const READ_NATIVE_SOURCE_PROBE: NativeBenefitReadStatement = NativeBenefitReadSt
     bind_count: 1,
 };
 
+/// Native successor of the Benefits assignment-module guard. The caller
+/// binds `[assignment_id]`.
+pub const RD_ASSIGNMENT_MODULE: &str = "benefits_rd_assignment_module";
+const SQL_ASSIGNMENT_MODULE: &str = r#"SELECT 1 FROM assignments selected WHERE selected.id=? AND ((selected.role LIKE 'custom_%' AND iam_role_allows(selected.role,selected.company_id,'module.benefits')) OR (selected.role NOT LIKE 'custom_%' AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('benefits'::text))))"#;
+const READ_ASSIGNMENT_MODULE: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_ASSIGNMENT_MODULE,
+    sql: SQL_ASSIGNMENT_MODULE,
+    bind_count: 1,
+};
+
 /// Native successor of the people-benefits package-settlement fact projection.
 /// The caller binds `[company_id, now_ms]`.
 pub const RD_PACKAGE_OBLIGATION_FACTS: &str = "benefits_rd_package_obligation_facts";
@@ -324,6 +334,29 @@ const READ_PACKAGE_OBLIGATION_FACTS: NativeBenefitReadStatement = NativeBenefitR
     kind: RD_PACKAGE_OBLIGATION_FACTS,
     sql: SQL_PACKAGE_OBLIGATION_FACTS,
     bind_count: 2,
+};
+
+/// Native successor of the people-benefits package-settlement fact
+/// projection. The caller binds `[company_id, is_base, now_ms]`. The
+/// engagements source uses the benefits-resident explicit 8-column list;
+/// the outer query references only `id`, `person_id` and `company_id`.
+pub const RD_BENEFITS_PEOPLE_PACKAGE_OBLIGATIONS: &str = "benefits_rd_people_package_obligations";
+const SQL_PEOPLE_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id,?::boolean is_base,to_char(to_timestamp(?::bigint/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD') today),
+ facts AS(
+ SELECT 'plan' kind,p.id,p.version,p.status state,to_jsonb(p) image,p.status='draft' pending FROM benefit_plans p,scope WHERE p.company_id=scope.company_id
+ UNION ALL SELECT 'window',w.id,w.version,w.status,to_jsonb(w),w.status IN ('draft','open') FROM benefit_enrollment_windows w,scope WHERE w.company_id=scope.company_id
+ UNION ALL SELECT 'dependent',d.id,d.version,d.status,to_jsonb(d),d.status='pending' OR NOT EXISTS(SELECT 1 FROM (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p WHERE p.id=d.person_id AND p.company_id=d.company_id) FROM benefit_dependents d,scope WHERE d.company_id=scope.company_id
+ UNION ALL SELECT 'election',e.id,e.version,e.status,to_jsonb(e),e.status NOT IN ('released','cancelled') OR p.id IS NULL OR engagement.id IS NULL OR engagement.person_id IS DISTINCT FROM e.person_id OR plan.id IS NULL OR plan.company_id IS DISTINCT FROM e.company_id OR plan.version<e.plan_version OR win.id IS NULL OR win.company_id IS DISTINCT FROM e.company_id OR win.version<e.window_version
+ OR (e.status='released' AND (e.released_by IS NULL OR NOT EXISTS(SELECT 1 FROM benefit_payroll_inputs handoff WHERE handoff.election_id=e.id AND handoff.company_id=e.company_id AND handoff.person_id=e.person_id AND handoff.engagement_id=e.engagement_id AND handoff.currency=e.currency AND handoff.source_election_version<=e.version AND handoff.employee_deduction_minor=e.employee_deduction_minor AND handoff.employer_cost_minor=e.employer_cost_minor AND handoff.effective_from=e.effective_from AND handoff.effective_to IS NOT DISTINCT FROM e.effective_to AND EXISTS(SELECT 1 FROM benefit_election_events event WHERE event.election_id=e.id AND event.version=handoff.source_election_version AND event.action='release' AND event.status='released' AND event.actor_id=handoff.released_by))
+ OR (e.employee_deduction_minor+e.employer_cost_minor>0 AND (e.effective_to IS NULL OR e.effective_to>=scope.today))))
+ FROM benefit_elections e CROSS JOIN scope LEFT JOIN (SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people) p ON p.id=e.person_id AND p.company_id=e.company_id LEFT JOIN (SELECT id,person_id,company_id,branch_id,department_id,status,version,start_date FROM hr_engagements) engagement ON engagement.id=e.engagement_id AND engagement.company_id=e.company_id LEFT JOIN benefit_plans plan ON plan.id=e.plan_id LEFT JOIN benefit_enrollment_windows win ON win.id=e.window_id WHERE e.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-input',h.id,h.source_election_version,h.status,to_jsonb(h),e.id IS NULL OR e.status<>'released' OR e.company_id IS DISTINCT FROM h.company_id OR e.person_id IS DISTINCT FROM h.person_id OR e.engagement_id IS DISTINCT FROM h.engagement_id OR e.version<h.source_election_version OR e.currency IS DISTINCT FROM h.currency OR e.employee_deduction_minor IS DISTINCT FROM h.employee_deduction_minor OR e.employer_cost_minor IS DISTINCT FROM h.employer_cost_minor
+ FROM benefit_payroll_inputs h CROSS JOIN scope LEFT JOIN benefit_elections e ON e.id=h.election_id WHERE h.company_id=scope.company_id
+ ) SELECT kind,id,version,state,image,scope.is_base AND COALESCE(facts.pending,true) pending FROM facts CROSS JOIN scope ORDER BY kind,id"#;
+const READ_PEOPLE_PACKAGE_OBLIGATIONS: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: RD_BENEFITS_PEOPLE_PACKAGE_OBLIGATIONS,
+    sql: SQL_PEOPLE_PACKAGE_OBLIGATIONS,
+    bind_count: 3,
 };
 
 /// Native successor of the released payroll-input count caller-unit guard. The
@@ -1669,7 +1702,9 @@ const STATEMENTS: &[NativeBenefitReadStatement] = &[
     READ_ATTACHMENT_DEPENDENT_IMAGE,
     READ_ATTACHMENT_ELECTION_IMAGE,
     READ_NATIVE_SOURCE_PROBE,
+    READ_ASSIGNMENT_MODULE,
     READ_PACKAGE_OBLIGATION_FACTS,
+    READ_PEOPLE_PACKAGE_OBLIGATIONS,
     READ_GUARD_PAYROLL_INPUT_COUNT,
     READ_GUARD_PAYROLL_INPUT_ROW,
     READ_GUARD_ATTACHMENT_PLAN_VERSION,
@@ -2867,6 +2902,19 @@ mod tests {
     }
 
     #[test]
+    fn assignment_module_read_keeps_the_retired_guard_byte_for_byte() {
+        let statement = read_statement(RD_ASSIGNMENT_MODULE).expect("registered assignment module read");
+        assert_eq!(statement.kind, RD_ASSIGNMENT_MODULE);
+        assert_eq!(
+            statement.sql,
+            "SELECT 1 FROM assignments selected WHERE selected.id=? AND ((selected.role LIKE 'custom_%' AND iam_role_allows(selected.role,selected.company_id,'module.benefits')) OR (selected.role NOT LIKE 'custom_%' AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('benefits'::text))))"
+        );
+        assert_eq!(statement.sql.len(), 332);
+        assert_eq!(statement.bind_count, 1);
+        assert_eq!(statement.sql.matches('?').count(), 1);
+    }
+
+    #[test]
     fn package_obligation_facts_keep_the_retired_projection() {
         let statement =
             read_statement(RD_PACKAGE_OBLIGATION_FACTS).expect("registered package facts read");
@@ -2967,7 +3015,7 @@ mod tests {
 
     #[test]
     fn owner_reads_are_select_only_without_locks_or_writes() {
-        assert_eq!(STATEMENTS.len(), 113);
+        assert_eq!(STATEMENTS.len(), 115);
         for statement in STATEMENTS {
             let sql = statement.sql.to_ascii_lowercase();
             assert!(!statement.sql.contains(';'));
@@ -2989,6 +3037,7 @@ mod tests {
             "attachments_sensitive_facts",
             "benefits_rd_attachment_plan_source_extra",
             "benefits_rd_native_source_probe_extra",
+            "benefits_rd_assignment_module_extra",
             "benefits_rd_package_obligation_facts_extra",
             "benefits_guard_payroll_input_count_extra",
             "benefits_guard_payroll_input_row_extra",
@@ -3188,7 +3237,7 @@ mod tests {
     #[test]
     fn attachment_version_step_writes_keep_the_retired_literals() {
         // Writes live outside STATEMENTS: the read registry count is unchanged.
-        assert_eq!(STATEMENTS.len(), 113);
+        assert_eq!(STATEMENTS.len(), 115);
         let cases = [
             (WRITE_ATTACHMENT_VERSION_STEP_PLAN, "UPDATE benefit_plans SET version=version+1,updated_at=? WHERE id=? AND version=?"),
             (WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT, "UPDATE benefit_dependents SET version=version+1,updated_at=? WHERE id=? AND version=?"),
@@ -3211,7 +3260,7 @@ mod tests {
     #[test]
     fn eng_workspace_record_templates_assemble_and_reject() {
         use serde_json::json;
-        assert_eq!(STATEMENTS.len(), 113);
+        assert_eq!(STATEMENTS.len(), 115);
         assert_eq!(WRITES.len(), 3);
         let kind = RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR;
         let dev = read_statement(RD_WORKSPACE_RECORD_READ_PERM_REV_NOAUTH_NOHR).expect("dev kind").sql;
@@ -3258,7 +3307,7 @@ mod tests {
     #[test]
     fn eng_exec_metric_templates_assemble_and_reject_wrong_expr() {
         use serde_json::json;
-        assert_eq!(STATEMENTS.len(), 113);
+        assert_eq!(STATEMENTS.len(), 115);
         assert_eq!(WRITES.len(), 3);
         let kind = RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_PERM_NOAUTH_NOHR;
         let dev = read_statement(RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_PERM_NOAUTH_NOHR).expect("dev kind").sql;
@@ -3290,7 +3339,7 @@ mod tests {
     #[test]
     fn eng_drilldown_auth_hr_templates_assemble_and_reject() {
         use serde_json::json;
-        assert_eq!(STATEMENTS.len(), 113);
+        assert_eq!(STATEMENTS.len(), 115);
         assert_eq!(WRITES.len(), 3);
         assert_eq!(ENG_STATEMENTS.len(), 48);
         let kind = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_PERM_AUTH_HR_REV;
@@ -3330,7 +3379,7 @@ mod tests {
     #[test]
     fn eng_drilldown_preexisting_shapes_assemble_and_reject() {
         use serde_json::json;
-        assert_eq!(STATEMENTS.len(), 113);
+        assert_eq!(STATEMENTS.len(), 115);
         assert_eq!(WRITES.len(), 3);
         assert_eq!(ENG_STATEMENTS.len(), 48);
         // Every drilldown ENG template carries exactly one slot of each kind.

@@ -15,15 +15,6 @@ export const connectorMappingInput = z.object({
     field: z.string().min(1),
     direction: z.enum(["read", "write"]),
 });
-export function canonical(v: unknown): unknown {
-    return Array.isArray(v)
-        ? v.map(canonical)
-        : v && typeof v === "object"
-            ? Object.fromEntries(Object.entries(v)
-                .sort(([a], [b]) => a.localeCompare(b))
-                .map(([k, x]) => [k, canonical(x)]))
-            : v;
-}
 export function affectedObjects(action: DirectoryAction, inventory: DirectoryInventory) {
     const ids = new Set<string>();
     if ("objectId" in action && action.objectId)

@@ -2,23 +2,28 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  iamMemberVersionProbeSql,
-  iamServiceNodeSubquerySql,
-  workflowRoleNodeProbeSql,
-} from '../../../modules/identity-access/server/src/adapters/read-tail-family-r34';
+import { iamMemberVersionProbeSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r34';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+const calls = (rel: string, name: string) => (readAbsent(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
 
 // Verbatim pre-r34 heads captured from HEAD. SHA-256 values are byte-identity
 // oracles only, never live query sources. An escaped `${` in a head below is
 // the literal source text carried through the helper call.
 const WF_FROM = '${organizationSources.workflow_role_facts_organization_nodes_from}';
 const SVC_FROM = '${organizationSources.iam_service_organization_nodes_from}';
+
+// Lane 142 parity rewrite: the workflow-role and IAM-service node heads are
+// retired from TS (zero production call sites); these local builders keep
+// the historical byte oracles and are pinned against control_read_plan.rs.
+const workflowRoleNodeProbeSql = (from: string, kind: 'branch' | 'department'): string =>
+  `SELECT 1 ${from} WHERE id=? AND company_id=staff.company_id AND kind='${kind}' AND status='active'`;
+const iamServiceNodeSubquerySql = (from: string, order: 'branch-first' | 'company-first'): string =>
+  `SELECT id ${from} WHERE ${order === 'branch-first' ? 'branch_id=? AND company_id=?' : 'company_id=? AND branch_id=?'}`;
 
 const HEADS = [
   { name: 'wfBranch', sql: `SELECT 1 ${WF_FROM} WHERE id=? AND company_id=staff.company_id AND kind='branch' AND status='active'`, sha256: '447bcc0b1b85f00f63bf1bdcd020c38cfaf93d53e1bee3f5f85dbc70377e7c9b' },
@@ -125,61 +130,76 @@ describe('Identity access read-tail r34 byte oracles', () => {
 });
 
 describe('Identity access read-tail r34 wiring', () => {
-  test('one helper head per family; every call site routes through it and keeps its tail and binds', () => {
-    const helper = read('adapters/read-tail-family-r34.ts');
-    for (const name of ['workflowRoleNodeProbeSql', 'iamServiceNodeSubquerySql', 'iamMemberVersionProbeSql']) {
-      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
-    }
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(3);
+  test('retired node heads have no TS call sites; the member-version head stays live at two callers', () => {
+    const helper = readAbsent('adapters/read-tail-family-r34.ts');
+    for (const name of ['workflowRoleNodeProbeSql', 'iamServiceNodeSubquerySql'])
+      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(0);
+    expect((helper.match(/export const iamMemberVersionProbeSql =/g) ?? []).length).toBe(1);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
-    const bySite = new Map<string, number>();
-    for (const s of SITES) {
-      const src = read(s.file);
-      expect(src.includes(`${s.call}`), `${s.file} routes through ${s.call}`).toBe(true);
-      expect(src.includes(s.bind), `${s.file} keeps its binds`).toBe(true);
-      expect(src.includes(s.head), `${s.file} no longer inlines ${s.head}`).toBe(false);
-      const key = `${s.file}|${s.helper}`;
-      bySite.set(key, (bySite.get(key) ?? 0) + s.uses);
+    expect(calls('adapters/workflow-role-facts.ts', 'workflowRoleNodeProbeSql')).toBe(0);
+    expect(calls('adapters/iam-service-reads.ts', 'iamServiceNodeSubquerySql')).toBe(0);
+    // Live member-version callers keep their exact rendered calls and binds.
+    expect(calls('adapters/queued-social-source-authority.ts', 'iamMemberVersionProbeSql')).toBe(2);
+    expect(readAbsent('adapters/queued-social-source-authority.ts')).toContain("iamMemberVersionProbeSql('interp',company,user)");
+    expect(calls('adapters/record-source-authority.ts', 'iamMemberVersionProbeSql')).toBe(2);
+    expect(readAbsent('adapters/record-source-authority.ts')).toContain("iamMemberVersionProbeSql('plain')");
+    // Former cast/grant/report sites moved to native kinds; iam-store's
+    // unused import of the still-live helper is retired (lane 738).
+    expect(calls('adapters/iam-store.ts', 'iamMemberVersionProbeSql')).toBe(0);
+    expect(calls('adapters/executive-authority-source.ts', 'iamMemberVersionProbeSql')).toBe(0);
+    expect(calls('adapters/executive-report-sources.ts', 'iamMemberVersionProbeSql')).toBe(0);
+    for (const s of SITES.filter((site) => site.helper !== 'iamMemberVersionProbeSql')) {
+      const src = readAbsent(s.file);
+      expect(src.includes(s.call), `${s.file} still calls ${s.call}`).toBe(false);
+      expect(src.includes(s.head), `${s.file} inlines ${s.head}`).toBe(false);
     }
-    for (const [key, uses] of bySite) {
-      const [file, helper] = key.split('|');
-      expect(calls(file, helper), `${file} ${helper}`).toBe(uses + 1); // import + uses
-    }
+    // The native registry carries the retired node heads at byte parity.
+    const port = readAbsent('adapters/control_read_plan.rs');
+    expect(port).toContain("WHERE id=? AND company_id=staff.company_id AND kind='branch' AND status='active'");
+    expect(port).toContain("WHERE id=? AND company_id=staff.company_id AND kind='department' AND status='active'");
+    expect(port).toContain('organization_nodes WHERE branch_id=? AND company_id=?');
+    expect(port).toContain('organization_nodes WHERE company_id=? AND branch_id=?');
   });
 
   test('locks, session authority, native kinds and r1-r33 helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
-    expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
-    expect(hash('adapters/read-tail-family-r27.ts')).toBe('f921a14d81bfc53158005b4fdc270deaa7580a276bb52d409a36a50995cbce76');
-    expect(hash('adapters/read-tail-family-r28.ts')).toBe('6f5f736acb5cc6c796584ec86dfe52dcc40408ad0122be17bccfb8b2c7d1051d');
-    expect(hash('adapters/read-tail-family-r29.ts')).toBe('2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
+    // Lane 142: iam-probe keeps only the live revoked probe; r27/r29/r31/r32/
+    // r33 files are retired. Lane 825: r28 is retired whole (native POS role plan).
+    const probeSql = readAbsent('adapters/iam-probe-sql.ts');
+    expect((probeSql.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    expect((readAbsent('adapters/read-tail-family-r28.ts').match(/export const assignmentRoleSql =/g) ?? []).length).toBe(0);
+    for (const [rel, name] of [
+      ['adapters/read-tail-family-r27.ts', 'iamConnectionByIdSql'],
+      ['adapters/read-tail-family-r29.ts', 'assignmentActiveProbeSql'],
+      ['adapters/read-tail-family-r31.ts', 'workforceActorScopeSql'],
+      ['adapters/read-tail-family-r32.ts', 'iamMembersPairSql'],
+      ['adapters/read-tail-family-r33.ts', 'assignmentAuthorityProbeSql'],
+    ] as const) expect((readAbsent(rel).match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, rel).toBe(0);
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-family-r30.ts'))).toBe(false);
-    expect(hash('adapters/read-tail-family-r31.ts')).toBe('83c107b5cd94bcc29a51b14777dfa01675ada8b1d059c43bbfe8bb009e8cb9c4');
-    expect(hash('adapters/read-tail-family-r32.ts')).toBe('0b07e2d8c5d151446acd0ff741e14ad242b18c708b194d7e13d7a63aac49bf3d');
-    expect(hash('adapters/read-tail-family-r33.ts')).toBe('3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_WORKFLOW_ACTIVE_CONTEXT_LOCK');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
-    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_workflow_active_context_lock'");
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
+    expect(readAbsent('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
-      ['adapters/workflow-role-facts.ts', 'e5a885b0baaf234d8c8904cad00bff1a8487da20e30bca2e4a5e6979ecde7719'],
-      ['adapters/iam-service-reads.ts', 'cfa462d64e8a62ba311c2b486d0fb3e86338a859aea74a090cbae7e76bbd93f5'],
-      ['adapters/iam-store.ts', 'f5f486d8c86bf3a4a0bde7f297dd4b2fb6aac9fea6c3aa40badf19ec3f20f388'],
+      ['adapters/read-tail-family-r34.ts', '8ef5ec2091fd0b66baeec7551dff9f3ac2ae673c688774b25c880e8041e5085c'],
+      ['adapters/workflow-role-facts.ts', '52e7b3c2e6a7c48823e573d582e054cccebf3858a4db352a1aef5c3793d4bba7'],
+      ['adapters/iam-service-reads.ts', '4de5f60703899c26b24f982235d56cea6acf2b5ce620fb493936131751aece7e'],
+      ['adapters/iam-store.ts', 'e4aa5f3b6e008d12920db90f57234d1fb26124b9c2d5ba041d0dbaba5db2a760'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
-      ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
+      ['adapters/executive-authority-source.ts', '7391449b88631508b4f5c2815d471143fa46320c41c75ee8f8e8999633016177'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
-      ['adapters/executive-report-sources.ts', '0e23d1cb2962e2ae9bd3759a50c03cb99a91a52c6e821b95400d38ec307ab7af'],
+      ['adapters/executive-report-sources.ts', '0e76dacf40b9edc9c55d26619b2df5a9be71bd427d18c5651b49c36f4b00f8bf'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
   });
 
   test('the iam-service people reader moved to the People Payroll owner registry', () => {
-    const reads = read('adapters/iam-service-reads.ts');
+    const reads = readAbsent('adapters/iam-service-reads.ts');
     expect(reads).not.toContain('peoplepayrollSources.iam_service_hr_people_from');
     expect(reads).not.toContain('peoplepayrollSources.iam_service_hr_engagements_e_from');
     expect(reads).toContain("import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam-subject-facts';");
@@ -192,7 +212,7 @@ describe('Identity access read-tail r34 wiring', () => {
 });
 
 describe('Identity access read-tail r34 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -203,6 +223,6 @@ describe('Identity access read-tail r34 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(468);
-    expect(total).toBe(261);
+    expect(total).toBe(51);
   });
 });

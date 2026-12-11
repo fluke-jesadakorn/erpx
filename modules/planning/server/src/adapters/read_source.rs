@@ -182,18 +182,6 @@ mod tests {
                 Some("branch-1".to_owned()),
             ]
         );
-        let executive = bind(kinds::RD_EXECUTIVE_SHORTAGE, &full_scope()).unwrap();
-        assert_eq!(
-            executive.binds,
-            vec![
-                Some("record-1".to_owned()),
-                Some("company-1".to_owned()),
-                Some("branch-1".to_owned()),
-                Some("branch-1".to_owned()),
-                Some("2026-01-01".to_owned()),
-                Some("2026-12-31".to_owned()),
-            ]
-        );
         let capacity = bind(kinds::RD_GUARD_CAPACITY_RESERVATION, &full_scope()).unwrap();
         assert_eq!(
             capacity.binds,

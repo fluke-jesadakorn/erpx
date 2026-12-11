@@ -22,14 +22,14 @@ describe('Commercial read-tail r14 scoped-head retirement', () => {
   test('every former call site names a native read kind instead', () => {
     const grants = src('package-grants.ts');
     for (const kind of [
-      'COMMERCIAL_RD_GRANT_HISTORY',
-      'COMMERCIAL_RD_GRANT_CURRENT',
-      'COMMERCIAL_RD_GRANT_RECEIPT',
-      'COMMERCIAL_RD_CHANGE_SET_EXISTS',
-      'COMMERCIAL_RD_CHANGE_SET_RECEIPT',
-      'COMMERCIAL_RD_COMPANY_GRANTS',
-      'COMMERCIAL_RD_COMPANY_GRANTS_SHARE',
+      'package-grants.current-grant',
+      'package-grants.grant-receipt',
+      'package-grants.change-set-exists',
+      'package-grants.change-set-receipt',
+      'package-grants.company-grants',
+      'package-grants.company-grants-for-share',
     ]) expect(grants).toContain(kind);
+    expect(grants).not.toContain('COMMERCIAL_RD_GRANT_HISTORY'); // retired with its TS caller; Rust owns the kind
     expect(grants).not.toMatch(/SELECT \* FROM company_package_(grants|history_rights)/);
     expect(domain()).toContain('pub const COMPANY_GRANTS_SHARE');
     const owner = src('../public/native_read.rs');

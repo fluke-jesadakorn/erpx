@@ -25,19 +25,14 @@ describe('talent read-tail r35 application-projection head family dedupe', () =>
   });
 
   it('retires the TypeScript workspace and work reads to the native transport', async () => {
-    const text = await readFile(file, 'utf8');
-    expect(text).not.toContain('nativeTalentReadAll');
-    expect(text).not.toContain('talent_rd_workspace_applications');
-    expect(text).not.toContain('talent_rd_work_applications');
-    expect(text).not.toContain('applicationProjection');
-    expect(text).not.toContain('ownedApps');
-    expect(text).not.toContain('eligibleOwner');
-    expect(text).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
+    await expect(readFile(file, 'utf8')).rejects.toThrow();
+    const native = await readFile(registry, 'utf8');
+    expect(native).toContain('talent_rd_workspace_applications');
+    expect(native).toContain('talent_rd_work_applications');
   });
 
   it('keeps native requisition and candidate reads unchanged', async () => {
-    const text = await readFile(file, 'utf8');
-    expect(text).not.toContain('nativeTalentReadAll');
+    await expect(readFile(file, 'utf8')).rejects.toThrow();
     const native = await readFile(registry, 'utf8');
     expect(native).toContain('pub const RD_WORKSPACE_REQUISITIONS: &str = "talent_rd_workspace_requisitions"');
     expect(native).toContain('pub const RD_WORKSPACE_CANDIDATES: &str = "talent_rd_workspace_candidates"');

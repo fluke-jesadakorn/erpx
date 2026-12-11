@@ -75,8 +75,8 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
     expect(binds(policy)).toBe(0);
     expect(binds(retired.staffTaskExists)).toBe(0);
     // Kind-fetch successors: callers plan the fragment in Rust, no TS splicing.
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_record_project_exists_records')");
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_projection_task_record_policy')");
     expect(purchases).not.toContain('OPERATIONS_STAFF_TASK_HEAD');
     expect(purchases).not.toContain('operationsStaffTaskExists(');
     expect(purchases).not.toContain('projectTaskRecordPolicy(');
@@ -108,14 +108,14 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
     await expect(src('read-tail-r53-sources.ts')).rejects.toThrow();
     await expect(src('operations-staff-task-exists.ts')).rejects.toThrow();
     await expect(src('project-task-record-policy.ts')).rejects.toThrow();
-    expect(handover.match(/OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE/g)).toHaveLength(2);
+    expect(handover.match(/operations_rd_publish_handover_accessible/g)).toHaveLength(1);
     expect(evidence).not.toContain('OPERATIONS_TASK_LIST_HEAD');
-    expect(structure).toContain('OPERATIONS_RD_PROJECT_STRUCTURE_TASKS');
+    expect(structure).toContain('operations_rd_project_structure_tasks');
     expect(structure).not.toContain('OPERATIONS_TASK_LIST_HEAD');
     expect(evidence).not.toContain('SELECT t.id,t.title,t.state,t.');
     expect(handover).toContain('nativeOperationsReadFirst');
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_record_project_exists_records')");
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_projection_task_record_policy')");
   });
 
   it('adds no bind or lock text and leaves protected families untouched', async () => {
@@ -130,7 +130,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
       src('native-operations-read.ts'),
       src('workforce-actor-scope-source.ts'), src('project-source-locks.ts'),
     ]);
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(scope).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });

@@ -1,43 +1,27 @@
-import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { fulfillmentLinesBy } from '../../../modules/procurement/server/src/adapters/read-tail-r26';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
-const src = (name: string) => readFileSync(
-  new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url), 'utf8',
-);
+const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
+const src = (name: string) => readFileSync(adapters(name), 'utf8');
 
-describe('Procurement read-tail r26 parameterized family dedupe', () => {
-  test('fulfillmentLinesBy renders the original postable-lines statement', () => {
-    const rendered = fulfillmentLinesBy('FL', 'OL', 'P', '?,?');
-    expect(rendered).toBe(
-      'SELECT fl.*,ol.product_id,ol.description,p.sku,p.unit,p.tracking_mode FROM (FL) fl JOIN (OL) ol ON ol.id=fl.order_line_id JOIN (P) p ON p.id=ol.product_id WHERE fl.fulfillment_id IN (?,?) ORDER BY fl.fulfillment_id,ol.ordinal',
-    );
-    expect(rendered).toContain('fl.fulfillment_id IN (?,?)');
-    expect(rendered).toContain('ORDER BY fl.fulfillment_id,ol.ordinal');
-  });
-
-  test('both callers use the helper and keep no inline family fragment', () => {
+describe('Procurement read-tail r26 retired (lane 147)', () => {
+  test('read-tail-r26.ts is retired: the caller plans in Rust and no TS fragment remains', () => {
+    expect(existsSync(adapters('read-tail-r26.ts'))).toBe(false);
     const s = src('supplier-bills.ts');
-    expect(s.match(/fulfillmentLinesBy\(/g)?.length).toBe(2);
-    expect(s).toContain('import {fulfillmentLinesBy} from \'./read-tail-r26\';');
+    expect(s).toContain('procurement_rd_supplier_bill_receipt_lines');
+    expect(s).not.toContain('fulfillmentLinesBy');
     expect(s).not.toContain('SELECT fl.*,ol.product_id,ol.description,p.sku,p.unit,p.tracking_mode');
   });
 
-  test('no write, lock, command_receipts or r17-r25 helper was touched', () => {
-    const tail = src('read-tail-sql.ts');
-    expect(tail).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(tail).toContain('export const pointRead =');
-    expect(tail).toContain('export const orderedRead =');
-    expect(src('read-tail-r19.ts')).toContain('export const tableRead =');
-    expect(src('read-tail-r20.ts')).toContain('export const expenseAccountBy =');
-    expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
-    expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
+  test('no write, lock, command_receipts or live helper was touched', () => {
+    expect(existsSync(adapters('read-tail-sql.ts'))).toBe(false); // lane 168 retired
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
     expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
-    expect(src('read-tail-r24.ts')).toContain('export const eligiblePurchaseCount =');
     expect(src('read-tail-r25.ts')).toContain('export const foreignBillReceiptWitness =');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+    expect(src('read-tail-r33.ts')).toContain('export const quotedProjection =');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=137', () => {

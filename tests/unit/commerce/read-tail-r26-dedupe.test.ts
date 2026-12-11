@@ -42,7 +42,7 @@ const FAMILY: Site[] = [
     file: 'crm-attachment-sources.ts',
     sql: `${HEAD}${CRM_TAIL}`,
     kind: 'commerce_rd_crm_order_source_image',
-    call: 'nativeCommerceReadFirst<string>(RD_CRM_ORDER_SOURCE_IMAGE,[id,companyId],database)',
+    call: "nativeCommerceReadFirst<string>('commerce_rd_crm_order_source_image',[id,companyId],database)",
     digest: 'dfe055101af555a0e076492e57ab419e040bd7b6b16562844c2fe502a4de832b',
   },
   {
@@ -50,7 +50,7 @@ const FAMILY: Site[] = [
     file: 'support-attachment-sources.ts',
     sql: `${HEAD}${SUPPORT_TAIL}`,
     kind: 'commerce_rd_support_order_source_image',
-    call: 'nativeCommerceReadFirst<string>(RD_SUPPORT_ORDER_SOURCE_IMAGE,[id,companyId],database)',
+    call: "nativeCommerceReadFirst<string>('commerce_rd_support_order_source_image',[id,companyId],database)",
     digest: '42f704656cd8a9fee53631be3924cf9d8a9bd3c040758b126a1199633232715e',
   },
 ];
@@ -70,13 +70,21 @@ describe('Commerce r26 order-source image family native cutover', () => {
       expect(text, `${site.id} inline SELECT`).not.toContain('SELECT ');
     }
     const bridge = read('native-commerce-read.ts');
-    expect(bridge).toContain(
+    // Lane541 P1 cutover round17: RD_SUPPORT_ORDER_SOURCE_IMAGE and
+    // RD_CRM_ORDER_SOURCE_IMAGE bridge consts retired; their callers
+    // (support-attachment-sources.ts, crm-attachment-sources.ts) carry
+    // the exact wire literals.
+    expect(bridge).not.toContain(
       "export const RD_SUPPORT_ORDER_SOURCE_IMAGE = 'commerce_rd_support_order_source_image';",
     );
-    expect(bridge).toContain(
+    expect(bridge).not.toContain(
       "export const RD_CRM_ORDER_SOURCE_IMAGE = 'commerce_rd_crm_order_source_image';",
     );
-    expect(bridge).not.toContain('SELECT ');
+    expect(read('support-attachment-sources.ts')).not.toContain('RD_SUPPORT_ORDER_SOURCE_IMAGE');
+    expect(read('crm-attachment-sources.ts')).not.toContain('RD_CRM_ORDER_SOURCE_IMAGE');
+    // The bridge now carries the mirrored scheduled-fragment contract
+    // literals; only this family's retired head must stay absent.
+    expect(bridge).not.toContain(HEAD);
   });
 
   test('exact retired literals are byte-identical and owned by the native registry', () => {
@@ -94,7 +102,7 @@ describe('Commerce r26 order-source image family native cutover', () => {
       expect(plans).toContain(`kind: ${constant},`);
     }
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe('5649861c056454b2df0d2d659ce6588aff74ff279566966d4db525ae194981c7');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).toContain('fn attachment_order_source_images_keep_their_exact_literals()');
     // Near-miss image heads are not this family and stay untouched.
     expect(read('expense-posting-setup.ts')).not.toContain('SELECT to_jsonb(s)::text image FROM commerce_settings s WHERE s.company_id=?');
@@ -103,22 +111,25 @@ describe('Commerce r26 order-source image family native cutover', () => {
 
   test('protected r21/r25 renderers, row locks, native registries and accounting locks stay untouched', () => {
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
-    expect(read('read-tail-r25-dedupe-sql.ts')).toContain('nativeCommerceReadPlan('); expect(read('read-tail-r25-dedupe-sql.ts')).not.toContain('SELECT ');
+    expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
-    expect(read('guarded-source-dedupe-sql.ts')).toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
-    expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
+    expect(read('guarded-source-dedupe-sql.ts')).not.toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
+    expect(read('native_commerce_read_sql.rs')).toContain('"SELECT 1 FROM commerce_fulfillments WHERE order_id=? AND invoice_id IS NULL LIMIT 1"');
+    expect(read('native_commerce_read_sql.rs')).toContain('kind: RD_FLOW_FULFILLMENT_PENDING,');
+    expect(existsSync(resolve(adapters, 'attachment-parent-guard-sql.ts'))).toBe(false);
+    expect(read('native_commerce_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)');
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
-    expect(read('commerce-goods-accounting.ts')).toContain('RD_INVOICE_GOODS_CARRYING');
+    expect(read('commerce-goods-accounting.ts')).toContain("'commerce_rd_invoice_goods_carrying'");
     expect(read('sales-package-sources.ts')).toContain('COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES');
     expect(read('supply-package-sources.ts')).toContain('COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(210);
+    expect(count(src, /SELECT /g)).toBe(98);
     expect((read('crm-attachment-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('support-attachment-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
-    expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(11);
-    expect((read('supply-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(7);
+    expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
+    expect((read('supply-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
 });

@@ -21,10 +21,6 @@ export const LEGAL_LOCK_PORTAL_PURCHASE = "legal_lock_portal_purchase";
 export const LEGAL_LOCK_CANONICAL_ATTACHMENT = "legal_lock_canonical_attachment";
 export const LEGAL_LOCK_QUEUED_AI = "legal_lock_queued_ai";
 export const LEGAL_LOCK_QUEUED_PROCESSING = "legal_lock_queued_processing";
-export const LEGAL_LOCK_RETENTION_EXECUTION = "legal_lock_retention_execution";
-export const LEGAL_LOCK_PACKAGE_OBLIGATIONS = "legal_lock_package_obligations";
-export const LEGAL_LOCK_DESTRUCTION_APPROVED = "legal_lock_destruction_approved";
-export const LEGAL_LOCK_DESTRUCTION_EXECUTING = "legal_lock_destruction_executing";
 
 const LOCKS = contract as Readonly<Record<string, string>>;
 

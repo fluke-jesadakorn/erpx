@@ -1,5 +1,5 @@
 import 'server-only';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_AUTHORITY,PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT,PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_COMMAND_RECEIPT,PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_STATUS_STAGE,PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_APPROVAL_IMAGE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {PP_LOCK_TABLE_EXPENSE_APPROVAL, ppLockRows} from './pp-lock-tail-r68-native';
 import {createHash,randomUUID} from 'node:crypto';
 import type {ExpensePurchaseControls} from '@erpx/people-payroll-ui/lib/expense-purchases';
@@ -28,14 +28,14 @@ const identity=(actor:StaffActor)=>JSON.stringify(actor);
  * without inventing a role or requiring full People. The image is private. */
 async function authority(database:SqlDatabase,actor:StaffActor){
  const scope=currentAssignmentReadScope(actor,'workforce_actor_scope');
- const kind=actor.authority?PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT:PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_AUTHORITY;
+ const kind=actor.authority?'people_payroll_rd_expense_purchase_authority_context':'people_payroll_rd_expense_purchase_authority';
  const row=await nativePeoplePayrollReadAll<{image:string}>(kind,[actor.companyId,actor.branchId,actor.departmentId,actor.assignmentId,actor.authority?.sessionId??null,...scope.args],database).then(result=>result.results[0]?.image??null);
  if(!row)throw new ApiError(403,'EXPENSE_ACCESS_CHANGED','The original Expense assignment or session is no longer current.');
  return row;
 }
 /** Only an actual owner-created unit can compose same-database native ports.
  * This is not an authorization shortcut; original owner policies still run. */
-export function expenseOwnedUnit(database:SqlDatabase,actor:StaffActor){const unit=units.get(database);return !!unit&&unit.companyId===actor.companyId&&(unit.actor===identity(actor)||unit.capturedActors.has(identity(actor)));}
+function expenseOwnedUnit(database:SqlDatabase,actor:StaffActor){const unit=units.get(database);return !!unit&&unit.companyId===actor.companyId&&(unit.actor===identity(actor)||unit.capturedActors.has(identity(actor)));}
 const newOperations=new Set(['expense.create','expense.update','expense.submit','expense.ai.prepare']);
 const settlementOperations=new Set(['expense.approve','expense.reject','expense.cancel','expense.accounting.save','expense.post','expense.reverse','expense.payment.prepare','expense.payment.save','expense.payment.confirm','expense.payment.cancel','expense.receipt.remove','expense.payment.slip.remove']);
 export async function requireExpensePortUnit(database:SqlDatabase,actor:StaffActor,key:string,operation:string){
@@ -67,7 +67,7 @@ async function owned<Result>(database:SqlDatabase,actor:Actor,command:Command,ru
   // that original parent; this lookup still checks current Expense history.
   // The original replay function still verifies full request/actor hash. A
   // colliding key cannot authorize preparation; it fails before owner effects.
-  const prior=read||command.replay===false?null:await nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_COMMAND_RECEIPT,[command.key,actor.userId,actor.companyId],transaction).then(result=>result.results[0]??null);
+  const prior=read||command.replay===false?null:await nativePeoplePayrollReadAll('people_payroll_rd_expense_purchase_command_receipt',[command.key,actor.userId,actor.companyId],transaction).then(result=>result.results[0]??null);
   const purchase={companyId:actor.companyId,capability:'people.expenses',purpose:prior?'history' as const:typeof command.purpose==='function'?await command.purpose(transaction):command.purpose};
   await checkPurchasedCapability(transaction,mode,purchase);
   const before=await authority(transaction,actor),actorImage=identity(actor),key=`expense-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(transaction,mode,key,purchase)!;
@@ -108,7 +108,7 @@ export async function expenseDocumentFlow(database:SqlDatabase,actor:StaffActor,
 }
 export async function withExpenseFlowAssignment<Result>(database:SqlDatabase,actor:Actor,id:string,command:{key:string;stepKey:string;saveDefault:boolean},run:(transaction:SqlDatabase)=>Promise<Result>){
  return withExpensePurchasedCommand(database,actor,{key:command.key,purpose:async transaction=>{
-  const row=await nativePeoplePayrollReadAll<{status:string;workflow_stage:string}>(PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_STATUS_STAGE,[actor.companyId,id],transaction).then(result=>result.results[0]??null);
+  const row=await nativePeoplePayrollReadAll<{status:string;workflow_stage:string}>('people_payroll_rd_expense_purchase_status_stage',[actor.companyId,id],transaction).then(result=>result.results[0]??null);
   return command.saveDefault||command.stepKey==='draft'||row?.status==='draft'||row?.status==='rejected'?'new-work':'settle-existing';
  }},run);
 }
@@ -126,7 +126,7 @@ export async function withExpenseApprovalReroute<Result>(database:SqlDatabase,ac
   await lockPackageSettlementSources(transaction);
   // Legacy reroute commands insert their receipt before approval/claim effects.
   await ppLockRows(PP_LOCK_TABLE_EXPENSE_APPROVAL, [], transaction, actor.companyId);
-  const source=()=>nativePeoplePayrollReadAll<{image:string;record_type:string}>(PEOPLE_PAYROLL_RD_EXPENSE_PURCHASE_APPROVAL_IMAGE,[id,actor.companyId],transaction).then(result=>result.results[0]??null),before=await source();
+  const source=()=>nativePeoplePayrollReadAll<{image:string;record_type:string}>('people_payroll_rd_expense_purchase_approval_image',[id,actor.companyId],transaction).then(result=>result.results[0]??null),before=await source();
   if(before?.record_type==='expense')return owned(transaction,actor,{key,purpose:'settle-existing'},async tx=>{
    const result=await run(tx);expenseFinalRead(tx,actor,async()=>{if((await source())?.image!==before.image)throw new ApiError(409,'EXPENSE_APPROVAL_SOURCE_CHANGED','The original approval owner changed.');});return result;
   },false,owner);

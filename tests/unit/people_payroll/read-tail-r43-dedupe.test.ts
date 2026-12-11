@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  ppRd43ActiveLeavePolicyProjection,
   ppRd43AiReservationProjection,
-  ppRd43DraftPaymentProjection,
-  ppRd43EffectiveCutoffProjection,
-  ppRd43EmployeeEngagementProjection,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r43-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -18,10 +14,6 @@ const count = (name: string, needle: string) => src(name).split(needle).length -
 
 const render = {
   ppRd43AiReservationProjection: (cols: string) => ppRd43AiReservationProjection(cols),
-  ppRd43EmployeeEngagementProjection: (cols: string) => ppRd43EmployeeEngagementProjection(cols),
-  ppRd43DraftPaymentProjection: (cols: string) => ppRd43DraftPaymentProjection(cols),
-  ppRd43EffectiveCutoffProjection: (cols: string) => ppRd43EffectiveCutoffProjection(cols),
-  ppRd43ActiveLeavePolicyProjection: (cols: string) => ppRd43ActiveLeavePolicyProjection(cols),
 };
 type Sym = keyof typeof render;
 type Row = { file: string; sym: Sym; cols: string; literal: string; call: string; absent: string; binds: string };
@@ -105,22 +97,23 @@ const oracles: Row[] = [
 // Callers that moved onto native read-plan kinds; the delegate column is '' when the
 // caller names the kind directly, otherwise the module that reaches it on its behalf.
 const migrated: Array<[string, string, string, string, string, string]> = [
-  ['payroll-readiness.ts', "ppRd43EmployeeEngagementProjection('e.id,e.start_date,e.end_date,p.id person_id,p.legal_name')", 'e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements', 'PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS', '', '[company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2]'],
-  ['payroll-readiness.ts', "ppRd43EmployeeEngagementProjection('e.id')", 'SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id', 'PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT', '', '[company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2]'],
-  ['technology-provisioning-facts.ts', "ppRd43EffectiveCutoffProjection('1')", 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2', 'PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF', 'pp-read-tail-r67-native.ts', 'techAccessCutoff<Record<string,unknown>>(database, actor.companyId, e.person_id, observedNow)'],
-  ['technology-provisioning-facts.ts', "ppRd43EffectiveCutoffProjection('max(effective_at) at')", 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2', 'PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF', 'pp-read-tail-r67-native.ts', 'techEffectiveCutoff<{at:number|null}>(database, op.company_id, plan.personId, observedNow)'],
-  ['people-hr-settings.ts', "ppRd43ActiveLeavePolicyProjection('id,name,version,effective_from')", 'FROM leave_policy_versions WHERE company_id=? AND status=\'active\'', 'PEOPLE_PAYROLL_RD_HR_ACTIVE_POLICIES', 'pp-read-tail-r69-native.ts', 'hrActivePolicies<{'],
+  ['payroll-readiness.ts', "ppRd43EmployeeEngagementProjection('e.id,e.start_date,e.end_date,p.id person_id,p.legal_name')", 'e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements', 'people_payroll_rd_payroll_cost_evidence_engagements', '', '[company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2]'],
+  ['payroll-readiness.ts', "ppRd43EmployeeEngagementProjection('e.id')", 'SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id', 'people_payroll_rd_payroll_source_current', '', '[company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2]'],
+  ['technology-provisioning-facts.ts', "ppRd43EffectiveCutoffProjection('1')", 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2', 'people_payroll_rd_tech_access_cutoff', 'pp-read-tail-r67-native.ts', 'techAccessCutoff<Record<string,unknown>>(database, actor.companyId, e.person_id, observedNow)'],
+  ['technology-provisioning-facts.ts', "ppRd43EffectiveCutoffProjection('max(effective_at) at')", 'FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2', 'people_payroll_rd_tech_effective_cutoff', 'pp-read-tail-r67-native.ts', 'techEffectiveCutoff<{at:number|null}>(database, op.company_id, plan.personId, observedNow)'],
+  ['people-hr-settings.ts', "ppRd43ActiveLeavePolicyProjection('id,name,version,effective_from')", 'FROM leave_policy_versions WHERE company_id=? AND status=\'active\'', 'people_payroll_rd_hr_active_policies', 'pp-read-tail-r69-native.ts', 'hrActivePolicies<{'],
 ];
 
 describe('People Payroll read-tail r43 five-family dedupe', () => {
-  test('the five shared builders own byte-identical, read-only literals', () => {
+  test('the shared builders own byte-identical, read-only literals', () => {
     expect(ppRd43AiReservationProjection('id')).toBe('SELECT id FROM expense_ai_proposals WHERE finance_policy_version IS NOT NULL');
-    expect(ppRd43EmployeeEngagementProjection('id')).toBe("SELECT id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id");
-    expect(ppRd43DraftPaymentProjection('id')).toBe("SELECT id FROM expense_payment_drafts WHERE id=? AND expense_id=? AND company_id=? AND status='draft'");
-    expect(ppRd43EffectiveCutoffProjection('id')).toBe('SELECT id FROM people_access_cutoffs WHERE company_id=$1 AND person_id=$2 AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=$3');
-    expect(ppRd43ActiveLeavePolicyProjection('id')).toBe("SELECT id FROM leave_policy_versions WHERE company_id=? AND status='active' ORDER BY name,version DESC");
+    const reads = src('native_read_sql.rs');
     for (const o of oracles) {
-      expect(render[o.sym](o.cols), o.file + ' ' + o.sym).toBe(o.literal);
+      if (o.sym === 'ppRd43AiReservationProjection') {
+        expect(render[o.sym](o.cols), o.file + ' ' + o.sym).toBe(o.literal);
+      } else {
+        expect(reads, o.file + ' ' + o.sym).toContain(JSON.stringify(o.literal));
+      }
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(8);
@@ -128,7 +121,7 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
     const shared = src('pp-read-tail-r43-sources.ts');
-    expect((shared.match(/export const ppRd43/g) ?? []).length).toBe(5);
+    expect((shared.match(/export const ppRd43/g) ?? []).length).toBe(1);
     const expectedCounts: Record<string, [Sym, number]> = {
       'finance-ai-quota-sources.ts': ['ppRd43AiReservationProjection', 3],
       'expense-ai.ts': ['ppRd43AiReservationProjection', 0],
@@ -160,8 +153,11 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     const exported = src('native-people-payroll-read.ts');
     for (const [file, call, absent, kind, delegate, shape] of migrated) {
       const text = src(file);
-      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
       expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, file).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(text, file + ' builder call removed').not.toContain(call);
       expect(text, file + ' inline copy removed').not.toContain(absent);
       expect(reads).toContain(`"${value}"`);
@@ -189,10 +185,8 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     expect(src('expense-ai.ts')).toContain("nativePpStatement('pp_expense_ai_stmt_1')");
     expect(src('expense-ai.ts')).not.toContain('financeProjectionSources.finance_ai_policies');
     expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42FourColOwnerProjection');
-    expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42IdVersionLiteralGuard');
-    expect(src('pp-read-tail-r40-sources.ts')).toContain('export const ppRd40UnlinkedUserByCompany');
-    expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
-    expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36TwoPredTail');
+    expect(src('pp-read-tail-r42-sources.ts')).not.toContain('ppRd42IdVersionLiteralGuard');
+    expect(src('pp-read-tail-r36-sources.ts')).not.toContain('ppRd36TwoPredTail');
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
   });
 
@@ -209,6 +203,6 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1303);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

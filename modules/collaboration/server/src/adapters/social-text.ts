@@ -42,7 +42,7 @@ function application(db: SqlDatabase, actor: WorkContext) {
      ...owner0(db), ...owner1(db) };
     return createSocialTextApplication({ repository, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, mentionPrincipals: async (ids) => collaborationMentionPrincipals((await runtimeEnv()).CONTROL_DB, ids), getRecord: (...args) => inward(() => getRecord(...args)), searchReferences: (...args) => inward(() => searchReferences(...args)), captureJobAuthority: (...args) => inward(() => captureJobAuthority(db, ...args)) });
 }
-export function mentionPeople(db: SqlDatabase, actor: Pick<WorkContext, "companyId">) { return exposed(() => application(db, actor as WorkContext).mentionPeople(actor)); }
+function mentionPeople(db: SqlDatabase, actor: Pick<WorkContext, "companyId">) { return exposed(() => application(db, actor as WorkContext).mentionPeople(actor)); }
 export function textSuggestions(db: SqlDatabase, actor: WorkContext, trigger: string, q: string) { return exposed(() => application(db, actor).textSuggestions(actor, trigger, q)); }
 export function validateMentions(db: SqlDatabase, actor: WorkContext, body: string, input: Mention[] = []) { return exposed(() => application(db, actor).validateMentions(actor, body, input)); }
 export function textStatements(db: SqlDatabase, actor: WorkContext, postId: string, ownerType: "post" | "comment", ownerId: string, body: string, mentions: Mention[]) { return exposed(() => application(db, actor).textStatements(actor, postId, ownerType, ownerId, body, mentions)); }

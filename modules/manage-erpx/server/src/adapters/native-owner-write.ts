@@ -7,7 +7,7 @@ import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/pu
 /** The single inert placeholder statement SQL returned to existing caller
  * batches after a native write. Kept here once so owner writers never repeat
  * the same fixed statement in every command step. */
-export const NATIVE_OWNER_WRITE_NOOP_SQL = "SELECT 1";
+const NATIVE_OWNER_WRITE_NOOP_SQL = "SELECT 1";
 
 /**
  * The single write transport for all remaining Manage ERPX owner writes.
@@ -16,7 +16,7 @@ export const NATIVE_OWNER_WRITE_NOOP_SQL = "SELECT 1";
  * outbox ledger in one Rust transaction. No SQL, no JSON SQL mirror and no
  * fallback exist here: a missing transport or invalid reply fails closed.
  */
-export type OwnerWriteConfig = Readonly<{
+type OwnerWriteConfig = Readonly<{
   privateBaseUrl: string;
   holdingSlug: string;
   holdingId: string;
@@ -24,7 +24,7 @@ export type OwnerWriteConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export type OwnerWriteOptions = Readonly<{
+type OwnerWriteOptions = Readonly<{
   /** Control-side route (default: caller-bound Holding route). */
   control?: boolean;
   companyId?: string;
@@ -125,10 +125,6 @@ function directHttp(
     outgoing.write(body);
     outgoing.end();
   });
-}
-
-export function nativeOwnerWriteAvailable(): boolean {
-  return process.env.ERPX_NATIVE_MANAGE_ERPX_OWNER_WRITE_CONFIG !== undefined;
 }
 
 /** Execute one owner write in Rust. `key` is the Idempotency-Key; `now` is the

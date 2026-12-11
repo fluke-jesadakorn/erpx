@@ -1,4 +1,4 @@
-import {FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER,FINANCE_GUARD_INVOICE_PAYMENT_VERSION,nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
+import { nativeFinanceReadFirst } from './native-finance-read';
 import {rejectNativeServiceInvoicePaymentEvidence} from './native-service-invoice-payment-evidence';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -8,12 +8,11 @@ import {createNativeFlowReader}from '@erpx/workflow-server/public/flow-reader';
 // workflow branch has no additional History or decoration step.
 const invoiceFlow=createNativeFlowReader('invoice',{requireHistory:async()=>{},decorate:view=>view});
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { expenseAuthoritySnapshot } from "@erpx/people-payroll-server/public/expense-routing";
 
 export async function invoicePaymentOwner(db:SqlDatabase,actor:WorkContext,id:string,editable=false) {
   // This source marker only chooses the authoritative runtime. It grants no
   // permission and never becomes an HTTP success guard in this transaction.
-  const marker=await nativeFinanceReadFirst<{native:boolean}>(FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER, [id], db);
+  const marker=await nativeFinanceReadFirst<{native:boolean}>('finance_rd_invoice_payment_native_marker', [id], db);
   if(!marker||typeof marker.native!=='boolean')throw new ApiError(503,'INVOICE_OWNER_UNAVAILABLE','The invoice owner could not be verified.');
   if(marker.native)return rejectNativeServiceInvoicePaymentEvidence(actor,id);
   const {invoice}=await getInvoice(actor,id,db);
@@ -23,9 +22,4 @@ export async function invoicePaymentOwner(db:SqlDatabase,actor:WorkContext,id:st
     if(!["posted","partially_paid"].includes(String(invoice.status))||!flow.canAct)throw new ApiError(403,"TREASURY_REQUIRED",flow.blocker??"The independent assigned Finance payer must attach payment evidence.");
   }
   return invoice;
-}
-export async function invoiceEvidenceGuard(db:SqlDatabase,actor:WorkContext,id:string,key:string){
-  const authority=await expenseAuthoritySnapshot(db,actor.companyId);
-  const invoice=await invoicePaymentOwner(db,actor,id,true);
-  return {invoice,guards:[authority.guard(key,"invoice-payment-authority"),nativeFinanceGuard(FINANCE_GUARD_INVOICE_PAYMENT_VERSION,key,"invoice-payment-version",[id,actor.companyId,invoice.version])]};
 }

@@ -16,7 +16,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import { seedServiceTeam } from "../../support/helpers/service-team-seed";
-import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
+import {serviceTeamSchema} from '../../support/service-team-schema';
 import { actRfq, createRfq, rfqDetail } from "@erpx/procurement-server/public/procurement-rfqs";
 import {invoiceFulfillment,orderSchema,saveMaster,saveOrder,transitionOrder} from '@erpx/commerce-server/public/commerce';
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';

@@ -22,7 +22,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {runPpEffects} from './native-people-payroll-commit';
 import {PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE} from './pp-lock-tail-r68-native';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_HIRE_HANDOFF_CONSUMED,PEOPLE_PAYROLL_RD_HIRE_PAY_GROUPS,PEOPLE_PAYROLL_RD_HIRE_COMMAND_RECEIPT,PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP_IMAGE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import type {HireHandoffPayGroupInput} from '@erpx/people-payroll-server/domain/hire-handoff-pay-group';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 const capability='recruit.offers',operation='people.pay-group.create';
@@ -34,8 +34,8 @@ async function owner(actor:WorkContext){const database=(await holdingResources(a
 async function leases(database:SqlDatabase,companyId:string){const purchase=companyPurchaseReadLocks(database,companyId);await lockPackageSettlementSources(database);await runPpEffects(database,{companyId},[nativePpLock(PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE,[]),...hireHandoffPayGroupSourceLocks(database)]);await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await runPpEffects(database,{companyId},purchase.slice(1));}
 function eligible(source:Source){return source.offer_status==='accepted'&&source.offer_version===source.source_offer_version&&source.candidate_status==='active'&&source.retention_until>=new Date().toISOString().slice(0,10)&&!!source.consent_evidence.trim()&&!!source.accepted_evidence?.trim();}
 async function source(database:SqlDatabase,actor:WorkContext,id:string){const row=await peopleHireHandoffFacts(database).readHireSourceRow(id,actor.companyId),image=await hireHandoffPayGroupSourceImage(database,actor,id);if(!row||!image||row.offer_status!=='accepted')throw new ApiError(404,'HIRE_HANDOFF_NOT_FOUND','The original accepted hire handoff is unavailable.');return {row,image};}
-const consumed=(database:SqlDatabase,actor:WorkContext,id:string)=>nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_HIRE_HANDOFF_CONSUMED,[id,actor.companyId],database).then(result=>result.results[0]);
-const groups=(database:SqlDatabase,actor:WorkContext,currency:string)=>nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUPS,[actor.companyId,currency],database);
+const consumed=(database:SqlDatabase,actor:WorkContext,id:string)=>nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_hire_handoff_consumed',[id,actor.companyId],database).then(result=>result.results[0]);
+const groups=(database:SqlDatabase,actor:WorkContext,currency:string)=>nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_hire_pay_groups',[actor.companyId,currency],database);
 /** Minimal display decision, never a Payroll settings or directory grant. */
 export async function canCreateHireHandoffPayGroup(actor:WorkContext,handoffId:string):Promise<boolean>{
  if(actor.branchId||actor.departmentId||!hasPermission(actor,'people.manage')||!hasPermission(actor,'payroll.prepare'))return false;
@@ -45,7 +45,7 @@ export async function canCreateHireHandoffPayGroup(actor:WorkContext,handoffId:s
 export async function withHireHandoffPayGroupCommand<Result extends {id:string}>(actor:WorkContext,handoffId:string,input:HireHandoffPayGroupInput,key:string,run:(database:SqlDatabase)=>Promise<Result>):Promise<Result>{
  originalCompanyAuthority(actor);const database=await owner(actor);
  try{return await database.transaction(async tx=>{
-  await leases(tx,actor.companyId);const authorized=await authority(tx,actor),before=await source(tx,actor,handoffId),receipt=(await nativePeoplePayrollReadAll<{record_id:string}>(PEOPLE_PAYROLL_RD_HIRE_COMMAND_RECEIPT,[key],tx)).results[0],purchase={companyId:actor.companyId,capability,purpose:receipt?'history' as const:'settle-existing' as const},fence=`hire-pay-group:${randomUUID()}`,boundary=purchaseCommandBoundary(tx,'enforced',fence,purchase)!;
+  await leases(tx,actor.companyId);const authorized=await authority(tx,actor),before=await source(tx,actor,handoffId),receipt=(await nativePeoplePayrollReadAll<{record_id:string}>('people_payroll_rd_hire_command_receipt',[key],tx)).results[0],purchase={companyId:actor.companyId,capability,purpose:receipt?'history' as const:'settle-existing' as const},fence=`hire-pay-group:${randomUUID()}`,boundary=purchaseCommandBoundary(tx,'enforced',fence,purchase)!;
   await checkPurchasedCapability(tx,'enforced',purchase);await runPurchaseBoundary(tx, boundary.before);let result:Result;
   if(receipt){const replay=await replayCommand<Result>(tx,actor,key,operation,receipt.record_id,hireHandoffPayGroupEnvelope(handoffId,input));if(!replay)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Review the original pay-group request.');result=replay;}
   else{
@@ -57,7 +57,7 @@ export async function withHireHandoffPayGroupCommand<Result extends {id:string}>
   }
   const observed=await runPurchaseBoundary(tx, [...boundary.after,clearWorkflowCommandAssertions(tx, fence)]);boundary.observe?.(observed);
   await flushFinanceDeferredEffects(tx);const final=await authority(tx,actor);if(authorityImage(authorized)!==authorityImage(final))throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original HR preparation authority changed.');if((await source(tx,actor,handoffId)).image!==before.image)throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The accepted hire changed before pay-group creation committed.');
-  const actual=(await nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP_IMAGE,[result.id,actor.companyId],tx)).results[0]?.image;if(!actual)throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The original Company pay group is unavailable.');
+  const actual=(await nativePeoplePayrollReadAll<{image:string}>('people_payroll_rd_hire_pay_group_image',[result.id,actor.companyId],tx)).results[0]?.image;if(!actual)throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The original Company pay group is unavailable.');
   if(!receipt){const row=JSON.parse(actual) as Record<string,unknown>,expected=input.input;if(row.name!==expected.name||row.country_code!==expected.countryCode||row.currency!==expected.currency||row.frequency!==expected.frequency||row.timezone!==expected.timezone||Number(row.overtime_multiplier_bps)!==expected.overtimeMultiplierBps||row.proration_method!==expected.prorationMethod||row.status!=='active'||row.created_by!==actor.userId||(await groups(tx,actor,before.row.currency)).results.some(group=>group.id!==result.id))throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The actual created Company pay group changed before commit.');}
   await checkPurchasedCapability(tx,'enforced',purchase);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}

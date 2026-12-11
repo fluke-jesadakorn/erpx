@@ -11,11 +11,11 @@ export const RECORDS_PLAN_ATTACHMENT_VERSION_STEP = "attachmentVersionStep";
 export const RECORDS_PLAN_COMMERCE_OWNER_SOURCE_LOCK = "commerceOwnerSourceLock";
 export const RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK = "legalRequestSourceLock";
 export const RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK = "legalApprovalSourceLock";
-export type RecordsCallerUnitKind=typeof RECORDS_PLAN_ATTACHMENT_VERSION_STEP|typeof RECORDS_PLAN_COMMERCE_OWNER_SOURCE_LOCK|typeof RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK|typeof RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK;
+type RecordsCallerUnitKind=typeof RECORDS_PLAN_ATTACHMENT_VERSION_STEP|typeof RECORDS_PLAN_COMMERCE_OWNER_SOURCE_LOCK|typeof RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK|typeof RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK;
 const plans:Readonly<Record<RecordsCallerUnitKind,string>> = contract;
 const arity:Readonly<Record<RecordsCallerUnitKind,number>> = {[RECORDS_PLAN_ATTACHMENT_VERSION_STEP]:3,[RECORDS_PLAN_COMMERCE_OWNER_SOURCE_LOCK]:0,[RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK]:0,[RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK]:0};
 const invalid=():never=>{throw new Error("RECORDS_CALLER_UNIT_PLAN_INVALID");};
-export function recordsCallerUnitPlan(kind:RecordsCallerUnitKind,values:readonly unknown[]=[]):Readonly<{sql:string;values:readonly unknown[]}>{
+function recordsCallerUnitPlan(kind:RecordsCallerUnitKind,values:readonly unknown[]=[]):Readonly<{sql:string;values:readonly unknown[]}>{
  const sql=plans[kind];if(!sql)return invalid();
  if((sql.split("?").length-1)!==arity[kind]||values.length!==arity[kind])return invalid();
  return {sql,values:[...values]};

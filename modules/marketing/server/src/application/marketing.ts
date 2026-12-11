@@ -5,7 +5,7 @@ import type {Row} from '@erpx/commerce-server/public/commerce';
 import {formRequiresConsent} from "@erpx/marketing-server/domain/asset";
 import {marketingCandidateSchema,marketingActionSchema,marketingWorkItems,marketingCandidateLeadInput,type MarketingCandidateInput,type MarketingAction,type MarketingExecutiveEvidenceMetric} from "@erpx/marketing-server/domain/marketing";
 type Common={key:string;id:string;operation:string;now:number};
-export type MarketingPublication=Awaited<ReturnType<typeof import("@erpx/files-server/public/attachments/service").listAttachmentPublications>>["items"][number];
+type MarketingPublication=Awaited<ReturnType<typeof import("@erpx/files-server/public/attachments/service").listAttachmentPublications>>["items"][number];
 export type MarketingMutation<Prepared>=Common&(
  | {action:"candidate";input:MarketingCandidateInput;presentation:Prepared|null}
  | {action:"asset";input:MarketingAction;expected:string;status:string;presentation:Prepared|null}

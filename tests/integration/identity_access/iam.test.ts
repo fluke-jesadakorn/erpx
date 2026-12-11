@@ -34,7 +34,21 @@ import { seedAccessReviewAlerts as escalateAccessReviews } from "../../support/i
 import {privateFileDenialAuthoritySourceLocks,privateFileDenialAuthorityWitness} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import { listStaffNotifications } from "@erpx/collaboration-server/public/staff-notifications";
-import { createNativeEmergencyAccess } from "@erpx/identity-access-server/adapters/native-recovery";
+import { nativeEmergencyAccess } from "@erpx/identity-access-server/adapters/native-recovery";
+// Lane735: createNativeEmergencyAccess is internal-only; exercise the prod
+// singleton and stub only its nativeAccountHttp transport dependency.
+const emergencySend = vi.hoisted(() => ({
+  current: null as ((request: Request) => Promise<Response>) | null,
+}));
+vi.mock("../../../modules/identity-access/server/src/adapters/native-account-http", () => ({
+  nativeAccountHttp: async (request: Request) => {
+    if (!emergencySend.current) throw new Error("emergency transport not stubbed");
+    return emergencySend.current(request);
+  },
+  nativeInspectAccountInvitation: async (): Promise<never> => {
+    throw new Error("not in emergency scope");
+  },
+}));
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
   runtimeEnv: async () => env,
   holdingResources: async () => ({ write: env.H001_DB, files: env.H001_FILES }),
@@ -139,7 +153,7 @@ it("forwards reviewed emergency access to the native owner port without reading 
     { data: { expiresAt: 1_800_000_000_000, message: "Emergency access activated for up to one hour." } },
     { data: { revoked: true, message: "Temporary emergency access was revoked for this session." } },
   ];
-  const client = createNativeEmergencyAccess(async request => {
+  emergencySend.current = async request => {
     calls.push({
       url: request.url,
       method: request.method,
@@ -147,7 +161,8 @@ it("forwards reviewed emergency access to the native owner port without reading 
       body: request.body ? await request.text() : null,
     });
     return Response.json(responses[calls.length - 1]);
-  });
+  };
+  const client = nativeEmergencyAccess;
   const request = (path: string, origin = "https://account-dev-erpx.jesadakorn.com") =>
     new Request(`${origin}${path}`, {
       method: "POST",
@@ -169,20 +184,19 @@ it("forwards reviewed emergency access to the native owner port without reading 
   expect(JSON.parse(calls[1]!.body!)).toEqual(body);
   expect(calls[2]).toMatchObject({ key: "reviewed:revoke-2026" });
 
-  const failing = createNativeEmergencyAccess(async () =>
-    Response.json({ error: { code: "RECOVERY_UNAVAILABLE", message: "Not a designated recovery administrator." } }, { status: 403 }),
-  );
-  await expect(failing.activate(request("/activate"), "reviewed:activate-2026", body)).rejects.toMatchObject({
+  emergencySend.current = async () =>
+    Response.json({ error: { code: "RECOVERY_UNAVAILABLE", message: "Not a designated recovery administrator." } }, { status: 403 });
+  await expect(client.activate(request("/activate"), "reviewed:activate-2026", body)).rejects.toMatchObject({
     status: 403,
     code: "RECOVERY_UNAVAILABLE",
   });
+  emergencySend.current = async () => Response.json({ data: null });
   await expect(
-    createNativeEmergencyAccess(async () => Response.json({ data: null }))
-      .active(request("/active")),
+    client.active(request("/active")),
   ).rejects.toMatchObject({ code: "NATIVE_EMERGENCY_ACCESS_RESPONSE_INVALID" });
+  emergencySend.current = async () => Response.json({ error: { code: "IDEMPOTENCY_CONFLICT" } }, { status: 409 });
   await expect(
-    createNativeEmergencyAccess(async () => Response.json({ error: { code: "IDEMPOTENCY_CONFLICT" } }, { status: 409 }))
-      .activate(request("/activate"), "reviewed:activate-2026", body),
+    client.activate(request("/activate"), "reviewed:activate-2026", body),
   ).rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
 });
 beforeAll(async () => {
@@ -1338,7 +1352,7 @@ it("workspace grant definitions observe published role retirement without keepin
 
 
 it('reads Company-scoped session revocation afresh before any directory refresh',async()=>{
- const {accountDirectoryGate}=await import("@erpx/identity-access-server/public/iam-directory-refresh");
+ const {accountDirectoryGate}=await import("../../support/identity-oracle/iam-directory-refresh");
  const f=await fixture(),other=await fixture(),session=key();
  const initial=await accountDirectoryGate(db,f.companyId,f.employee.userId,session);
  expect(initial.revoked).toBe(false);await initial.refresh();
@@ -1351,7 +1365,7 @@ it('reads Company-scoped session revocation afresh before any directory refresh'
 });
 
 it('refreshes only stale active directory evidence and never contacts it after session revocation',async()=>{
- const {accountDirectoryGate}=await import("@erpx/identity-access-server/public/iam-directory-refresh");
+ const {accountDirectoryGate}=await import("../../support/identity-oracle/iam-directory-refresh");
  const directories=await import("../../support/legacy-directory");
  const synchronize=vi.spyOn(directories,'synchronizeConnection').mockRejectedValue(new Error('mock directory outage'));
  try {
@@ -1376,7 +1390,7 @@ it('refreshes only stale active directory evidence and never contacts it after s
 });
 
 it('combines fresh session readiness with current published account grants in one PostgreSQL snapshot',async()=>{
- const {accountDirectoryGate}=await import("@erpx/identity-access-server/public/iam-directory-refresh");
+ const {accountDirectoryGate}=await import("../../support/identity-oracle/iam-directory-refresh");
  const {measureReads}=await import("@erpx/platform-runtime-server/adapters/runtime/read-metrics");
  const f=await fixture(),other=await fixture(),session=key(),clock=now();
  // Reflect lets the RED run exercise the original four-argument adapter before
@@ -1398,7 +1412,7 @@ it('combines fresh session readiness with current published account grants in on
 });
 
 it('combined account authority observes node withdrawal, published role changes and suspended members without retaining prior grants',async()=>{
- const {accountDirectoryGate}=await import("@erpx/identity-access-server/public/iam-directory-refresh");
+ const {accountDirectoryGate}=await import("../../support/identity-oracle/iam-directory-refresh");
  const f=await fixture(),other=await fixture(),session=key(),branch=key(),branchGrant=key();
  const read=()=>accountDirectoryGate(db,f.companyId,f.employee.userId,session,{includeAccountGrants:true});
  await db.prepare("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id) VALUES(?,'branch',?,'Current branch',?,?)").bind(branch,branch,f.companyId,f.companyId).run();
@@ -1421,7 +1435,7 @@ it('combined account authority observes node withdrawal, published role changes 
 });
 
 it('discards stale account grants and rereads after directory refresh while failing closed on outage, unchanged evidence and refresh-time revocation',async()=>{
- const {accountDirectoryGate}=await import("@erpx/identity-access-server/public/iam-directory-refresh");
+ const {accountDirectoryGate}=await import("../../support/identity-oracle/iam-directory-refresh");
  const {measureReads}=await import("@erpx/platform-runtime-server/adapters/runtime/read-metrics");
  const directories=await import("../../support/legacy-directory");
  const f=await fixture(),session=key();

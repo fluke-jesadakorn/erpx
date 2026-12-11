@@ -5,7 +5,7 @@ import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtim
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {assertLearningPackageObligationSources} from "@erpx/learning-server/public/package-obligations";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEARNING_OBLIGATIONS,PEOPLE_PAYROLL_RD_LEARNING_SOURCES} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
@@ -22,8 +22,8 @@ export async function learningPeoplePackageObligations(owner:PostgresDatabase,da
  assertLearningPackageObligationSources(owner,database,input.companyId);
  if(input.moduleId!=="people_payroll"||input.packageId!=="learn"||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)
   throw Error("LEARNING_PEOPLE_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
- const facts=(await nativePeoplePayrollReadAll<{kind:string;id:string;version:number;pending:boolean}>(PEOPLE_PAYROLL_RD_LEARNING_OBLIGATIONS,[input.companyId],database)).results;
+ const facts=(await nativePeoplePayrollReadAll<{kind:string;id:string;version:number;pending:boolean}>('people_payroll_rd_learning_obligations',[input.companyId],database)).results;
  return {companyId:input.companyId,packageId:input.packageId,moduleId:"people_payroll",observedAt:input.now,
-  revision:createHash("sha256").update(JSON.stringify({companyId:input.companyId,packageVersion:input.packageVersion,facts,workerSources:(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_LEARNING_SOURCES,[input.companyId],database)).results})).digest("hex"),
+  revision:createHash("sha256").update(JSON.stringify({companyId:input.companyId,packageVersion:input.packageVersion,facts,workerSources:(await nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_learning_sources',[input.companyId],database)).results})).digest("hex"),
   outstanding:facts.filter(fact=>fact.pending).length};
 }

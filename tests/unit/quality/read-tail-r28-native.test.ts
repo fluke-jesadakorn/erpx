@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -40,13 +40,13 @@ describe('quality read-tail r28 native alert-to-hold point read', () => {
     expect(norm(plans)).toContain(norm(SQL));
     expect(purchases).not.toContain(SQL);
     expect(records).not.toContain(SQL);
-    expect(client).toContain(`export const RD_ALERT_HOLD_ID = "${KIND}"`);
+    expect(client).not.toContain('export const RD_ALERT_HOLD_ID'); // retired export; Rust owns the kind
     expect(purchases).not.toContain('RD_ALERT_HOLD_ID');
   });
 
   it('keeps the committed cross-owner record purchase reader', () => {
     expect(purchases).not.toContain('qualityAlertHoldId');
-    expect(records).toContain('nativeQualityReadFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst<{hold_id:string}>("quality_rd_alert_hold_id",[id],holding)');
   });
 
   it('retires the old Quality command adapter and its replay read plan', () => {
@@ -99,10 +99,10 @@ describe('quality native committed read route', () => {
     expect(data).toContain('RD_HOLD_EXISTS => Some(&READ_HOLD_EXISTS)');
     expect(data).toContain('RD_SPEC_EXISTS => Some(&READ_SPEC_EXISTS)');
     for (const kind of [
-      'RD_ATTACH_SPEC_CAS',
-      'RD_ATTACHMENT_DESCRIPTOR',
-      'RD_ATTACHMENT_SPEC_SCOPE',
-      'RD_LEGACY_ATTACHMENT_SCOPE',
+      'quality_rd_attach_spec_cas',
+      'quality_rd_attachment_descriptor',
+      'quality_rd_attachment_spec_scope',
+      'quality_rd_legacy_attachment_scope',
     ]) {
       expect(data).not.toContain(kind);
     }
@@ -116,13 +116,13 @@ describe('quality native committed read route', () => {
   });
 
   it('carries only the kind, values and Holding across the committed client', () => {
-    expect(client).toContain('export async function nativeQualityReadAll<T>(');
+    expect(client).toContain('async function nativeQualityReadAll<T>(');
     expect(client).toContain('export async function nativeQualityReadFirst<T>(');
     expect(client).toContain('/quality/native-read');
     expect(client).toContain('JSON.stringify({kind,values})');
     expect(client).toContain('item.holdingSlug===holding.holdingSlug&&item.holdingId===holding.holdingId');
     const committed = client.slice(
-      client.indexOf('export async function nativeQualityReadAll'),
+      client.indexOf('async function nativeQualityReadAll'),
       client.indexOf('export async function nativeQualityReadFirst'),
     );
     expect(committed).not.toContain('prepare(');
@@ -131,9 +131,9 @@ describe('quality native committed read route', () => {
 
   it('reads the committed kinds through the owner route on the actor Holding', () => {
     expect(records).toContain('const holding={holdingId:actor.holdingId,holdingSlug:actor.holdingSlug};');
-    expect(records).toContain('nativeQualityReadFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],holding)');
-    expect(records).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)');
-    expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst<{hold_id:string}>("quality_rd_alert_hold_id",[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst("quality_rd_hold_exists",[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst("quality_rd_spec_exists",[id],holding)');
     expect(records).not.toContain('SELECT hold_id FROM inventory_quality_alerts');
   });
 

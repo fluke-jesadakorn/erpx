@@ -8,6 +8,7 @@
 //! the caller's single SQL snapshot stay inside the caller's transaction.
 use crate::adapters::native_command_sql::{ReadScope, bind, bind_guard};
 use crate::public::native_command::{invalid, is_owner_guard, is_owner_read, lock_plan};
+use crate::public::native_plan::plan_write;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -343,6 +344,10 @@ pub fn native_manufacturing_read_router(
             "/api/v1/holdings/{holding_slug}/manufacturing/lock-plan",
             post(plan_lock),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/manufacturing/write-plan",
+            post(plan_write_handler),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
         })))
@@ -460,6 +465,71 @@ async fn plan_lock(
         }
         Ok(serde_json::json!({
             "statements": [{"sql": lock.sql, "values": envelope.values}]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded_response(serde_json::json!({"data": data})),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Plan one fixed caller-unit write. The owner returns the registered
+/// statement and the validated positional values; the caller executes it on
+/// its already-open unit, preserving bind order and transaction scope. No
+/// caller SQL is accepted and no TypeScript fallback exists.
+async fn plan_write_handler(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let host = unique_header(&headers, header::HOST)?
+            .filter(|v| !v.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
+        let target = state
+            .targets
+            .get(&(host, slug.clone()))
+            .or_else(|| {
+                origin
+                    .strip_prefix("https://")
+                    .and_then(|rest| match rest.rsplit_once(':') {
+                        Some((h, _)) => Some(h),
+                        None => Some(rest),
+                    })
+                    .and_then(|h| state.targets.get(&(h.to_owned(), slug.clone())))
+            })
+            .ok_or_else(missing)?;
+        if origin != target.origin {
+            return Err(forbidden());
+        }
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let envelope: LockEnvelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if !envelope.kind.starts_with("manufacturing_write_")
+            || envelope.kind.len() > 120
+            || !envelope.kind["manufacturing_write_".len()..]
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            || envelope.values.len() > 8
+            || envelope
+                .values
+                .iter()
+                .any(|value| !value.is_string() && !value.is_number() && !value.is_null())
+        {
+            return Err(invalid());
+        }
+        let sql =
+            plan_write(&envelope.kind, envelope.values.len()).ok_or_else(invalid)?;
+        Ok(serde_json::json!({
+            "statements": [{"sql": sql, "values": envelope.values}]
         }))
     }
     .await;

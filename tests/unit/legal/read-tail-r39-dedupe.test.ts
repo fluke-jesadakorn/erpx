@@ -3,10 +3,14 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalDisposedGuardSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r39-sources';
+/** Lane 266: TS r39 fragment retired (zero prod consumers); byte oracle is the
+ * JSON contract rendered exactly as the Rust `render_legal_disposed_guard`
+ * does (split/join, so `$` patterns in aliases stay literal). */
 import contract from '../../../modules/legal/server/src/adapters/legal-read-tail-r39-sources.json' with {
   type: 'json',
 };
+const legalDisposedGuardSql = (alias: string, ref: string) =>
+  contract.disposedGuard.split('{alias}').join(alias).split('{ref}').join(ref);
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -31,16 +35,15 @@ describe('legal read-tail r39 fragment families', () => {
   });
 
   it('keeps one definition and removes every inline family literal from the callers', async () => {
-    const [shared, nativeReads, queued, service] = await Promise.all([
-      src('legal-read-tail-r39-sources.ts'),
+    const [shared, nativeReads, queued, service, plan] = await Promise.all([
+      src('legal_read_tail_r39.rs'),
       src('native-legal-read.ts'),
       src('queued-purchases.ts'),
       src('legal/service.ts'),
+      src('native_read_plan.rs'),
     ]);
-    for (const symbol of ['legalDisposedGuardSql']) {
-      expect(shared.match(new RegExp(`export const ${symbol}`, 'g')) ?? []).toHaveLength(1);
-    }
-    expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r39-sources.ts'))).toBe(false);
+    expect(shared, 'shared').not.toContain('legalDisposedGuardSql');
     expect(shared, 'shared').not.toContain('legalHoldOwnTargetSql');
     expect(contract).toEqual({
       disposedGuard:
@@ -53,11 +56,13 @@ describe('legal read-tail r39 fragment families', () => {
     expect(rust).toContain('render_legal_disposed_guard');
     expect(rust).toContain('render_legal_hold_own_target');
     expect(rust).toContain('670af8e6257d3de6af0b7ade3fddd638f4d935ae545c3a5b781829ad8fb5b74a');
-    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalDisposedGuardSql');
+    expect(plan).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalDisposedGuardSql');
     expect(queued, 'queued').not.toContain('legalDisposedGuardSql');
-    expect(queued).toContain('LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD');
-    expect(service).toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
-    expect(service).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
+    expect(queued).toContain('legal_rd_queued_processing_source_guard'); expect(queued).not.toContain('LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD');
+    expect(service).toContain('legal_guard_hold_preservable');
+    expect(service).not.toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
+    expect(service).toContain('legal_guard_hold_sources_preservable');
+    expect(service).not.toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
     expect(service).not.toContain('legalHoldOwnTargetSql');
     expect(nativeReads).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals disposed');
     expect(queued).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals x');
@@ -79,26 +84,19 @@ describe('legal read-tail r39 fragment families', () => {
   });
 
   it('leaves r9/r15/r16/r18-r38 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',
-      'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',
-      'legal-read-tail-r25-sources.ts',
+    const names = [      'legal-read-tail-r29-sources.ts',
       'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts',
-      'legal-read-tail-r38-sources.ts',];
+      
+      ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-      'legalItemSelectSql',
-      'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [      'legalPurchaseClockCteSql',
       'legalPurchaseClockExistsSql',
-      'legalPointByIdSql',
-      'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   ];
+      
+        ];
     for (const symbol of symbols) {
       expect(texts.join('\n')).toContain(`export const ${symbol}`);
     }
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=226', async () => {
@@ -125,6 +123,6 @@ describe('legal read-tail r39 fragment families', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(107);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

@@ -1,5 +1,5 @@
 
-export const attachmentComponentKinds = [
+const attachmentComponentKinds = [
   "record",
   "action",
   "line",
@@ -9,7 +9,7 @@ export const attachmentComponentKinds = [
 ] as const;
 export type AttachmentComponentKind = (typeof attachmentComponentKinds)[number];
 
-export const attachmentSourceStates = [
+const attachmentSourceStates = [
   "legacy_unscanned",
   "quarantined",
   "scanning",
@@ -20,7 +20,7 @@ export const attachmentSourceStates = [
 ] as const;
 export type AttachmentSourceState = (typeof attachmentSourceStates)[number];
 
-export const attachmentLinkStates = ["draft", "bound", "withdrawn", "expired"] as const;
+const attachmentLinkStates = ["draft", "bound", "withdrawn", "expired"] as const;
 export type AttachmentLinkState = (typeof attachmentLinkStates)[number];
 
 export type AttachmentClassification = "public" | "internal" | "confidential" | "restricted";
@@ -74,7 +74,7 @@ export type PreparedAttachmentBinding<Effect> = {
   steps: Effect[];
 };
 
-export type AttachmentBindingContext = {
+type AttachmentBindingContext = {
   purposeKey: string;
   componentKind: AttachmentComponentKind;
   componentRef: string | null;

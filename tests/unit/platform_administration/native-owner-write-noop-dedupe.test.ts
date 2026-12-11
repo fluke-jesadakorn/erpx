@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
-import { NATIVE_OWNER_WRITE_NOOP_SQL, selectOneSql } from '../../../modules/platform-administration/server/src/adapters/native-owner-write';
+import { selectOneSql } from '../../../modules/platform-administration/server/src/adapters/native-owner-write';
 import { businessAcceptanceSetupSql, releaseRevisionReadSql, releaseRevisionTable } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
 import { productionScope } from '@erpx/platform-catalogue/production-scope';
 import { platformOwnerProjectionSources as organizationPlatformSources } from '../../../modules/organization/server/src/public/platform-owner-projection-sources';
@@ -14,12 +14,14 @@ const lockContract = JSON.parse(
 
 describe('platform administration native owner-write no-op dedupe', () => {
   it('keeps exactly one canonical inert no-op SELECT', () => {
-    expect(NATIVE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
-    expect(NATIVE_OWNER_WRITE_NOOP_SQL.match(/SELECT /g)).toHaveLength(1);
+    const base = source('adapters/native-owner-write.ts');
+    expect(base).toContain('const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();');
+    expect(base).not.toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
+    expect(selectOneSql()).toBe('SELECT 1');
   });
 
   it('shares one owner-local one-row probe base with byte-identical suffixes', () => {
-    expect(selectOneSql()).toBe(NATIVE_OWNER_WRITE_NOOP_SQL);
+    expect(selectOneSql()).toBe('SELECT 1');
     expect(selectOneSql(' WHERE probe')).toBe('SELECT 1 WHERE probe');
     const base = source('adapters/native-owner-write.ts');
     expect(base).toContain('platformReadHeads.selectOne');
@@ -53,9 +55,10 @@ describe('platform administration native owner-write no-op dedupe', () => {
   it('keeps one canonical release-version guard and selects the row lock from the native contract', () => {
     const text = source('adapters/release-acceptance.ts');
     const versionGuardWhere = "company_id=? AND id=? AND version=? AND revoked_at IS NULL";
-    expect(text).toContain(`export const RELEASE_VERSION_GUARD_SQL = releaseAcceptanceExistsSql('${versionGuardWhere}')`);
+    expect(text).toContain(`const RELEASE_VERSION_GUARD_SQL = releaseAcceptanceExistsSql('${versionGuardWhere}')`);
+    expect(text).not.toContain('export const RELEASE_VERSION_GUARD_SQL');
     expect(text.match(/RELEASE_VERSION_GUARD_SQL/g)).toHaveLength(4); // declaration + review, revoke, evidence guards
-    expect(text.match(/nativePlatformLock\(db,PL_LOCK_RELEASE_ROW/g)).toHaveLength(2); // review and revoke
+    expect(text.match(/nativePlatformLock\(db,"pl_lock_release_row"/g)).toHaveLength(2); // review and revoke
     expect(text).not.toContain('FOR UPDATE');
     expect(text.match(new RegExp(versionGuardWhere.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))).toHaveLength(1);
   });
@@ -69,15 +72,18 @@ describe('platform administration native owner-write no-op dedupe', () => {
     ].map(source).join('\n');
     expect(all.split(revisionRead).length - 1).toBe(0);
     expect(source('adapters/release-predicate.ts')).toContain("return releaseAcceptanceRowSql('revision', 'company_id=?', suffix, releaseRevisionTable(scope));");
-    expect(source('adapters/release-predicate.ts')).toContain('lockPlanSql(');
-    expect(source('adapters/release-acceptance.ts')).toContain('releaseRevisionReadSql(scope)');
+    expect(source('adapters/release-predicate.ts')).not.toContain('lockPlanSql(');
+    expect(source('adapters/release-predicate.ts')).not.toContain('releaseRevisionShareLockSql');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativeReleaseAcceptanceInputFacts(companyId,scope)');
     for (const file of ['adapters/pms-rollout-guards.ts', 'adapters/release-acceptance.ts']) {
       const text = source(file);
-      expect(text).toContain('PL_LOCK_RELEASE_REVISION_SHARE');
+      expect(text).toContain('"pl_lock_release_revision_share"');
+      expect(text).not.toContain('PL_LOCK_RELEASE_REVISION_SHARE');
+      expect(text).not.toContain('PL_LOCK_LEGAL_RELEASE_REVISION_SHARE');
       expect(text).not.toContain('WHERE company_id=? FOR SHARE');
       expect(text).not.toContain('FOR SHARE');
     }
-    expect(source('public/release-predicate.ts')).toContain('releaseRevisionShareLockSql');
+    expect(source('public/release-predicate.ts')).not.toContain('releaseRevisionShareLockSql');
   });
 
   it('keeps one canonical latest-release-id subquery and reuses it in release guards and predicate', () => {
@@ -100,7 +106,7 @@ describe('platform administration native owner-write no-op dedupe', () => {
     expect(`${predicate}\n${acceptance}`.split("organization_nodes}) ${options.qualifier ?? 'organization_nodes'} WHERE").length - 1).toBe(0);
     expect(predicate).toContain("activeBranchCountSql('release.company_id', { qualifier: 'branch' })");
     expect(acceptance).toContain("activeBranchCountSql('?')");
-    expect(acceptance).toContain("activeBranchCountSql('?', { countAlias: 'count' })");
+    expect(acceptance).not.toContain("activeBranchCountSql('?', { countAlias: 'count' })");
     expect(acceptance).not.toContain(branchBody);
     expect(predicate).not.toContain("branch WHERE branch.company_id=release.company_id");
   });
@@ -114,7 +120,7 @@ describe('platform administration native owner-write no-op dedupe', () => {
     expect(`${predicate}\n${acceptance}`.split(setupBody).length - 1).toBe(0);
     expect(predicate).toContain("businessAcceptanceSetupSql");
     expect(acceptance).toContain("businessAcceptanceSetupSql('?', { acceptedVersion: '?' })");
-    expect(acceptance).toContain("businessAcceptanceSetupSql('?', { columns: 'version,status' })");
+    expect(acceptance).not.toContain("businessAcceptanceSetupSql('?', { columns: 'version,status' })");
     expect(acceptance).not.toContain("SELECT 1 FROM (${organizationPlatformSources.company_business_acceptance})");
     expect(acceptance).not.toContain("SELECT version,status FROM (${organizationPlatformSources.company_business_acceptance})");
   });

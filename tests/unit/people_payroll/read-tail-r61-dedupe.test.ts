@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { ppRd61HolidayCalendarsByCompanySql } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r61-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const flat = (text: string) => text.replace(/\s+/g, ' ');
@@ -55,15 +54,18 @@ const oracles: Row[] = [
 ];
 
 describe('People Payroll read-tail r61 dedupe', () => {
-  test('one owner-local builder renders two byte-identical, read-only heads', () => {
+  test('the Rust read registry owns two byte-identical, read-only heads', () => {
     expect(oracles).toHaveLength(2);
+    const reads = src('native_read_sql.rs');
     for (const o of oracles) {
-      const rendered = ppRd61HolidayCalendarsByCompanySql(o.tail);
-      expect(rendered, o.name + ' byte oracle').toBe(o.original);
-      expect(rendered, o.name + ' head+tail').toBe(head + o.tail);
-      expect(sha256(rendered), o.name + ' SHA oracle').toBe(o.sha);
-      expect((rendered.match(/\?/g) ?? []).length, o.name + ' bind count').toBe(o.binds);
-      readOnly(rendered);
+      // The plain-ordered instance retired with its caller; only its head
+      // survives inside the active-calendars Rust read. The active instance
+      // is owned byte-identically.
+      if (o.name === 'administration-calendars') expect(reads, o.name + ' byte oracle').toContain(head);
+      else expect(reads, o.name + ' byte oracle').toContain(JSON.stringify(o.original));
+      expect(sha256(o.original), o.name + ' SHA oracle').toBe(o.sha);
+      expect((o.original.match(/\?/g) ?? []).length, o.name + ' bind count').toBe(o.binds);
+      readOnly(o.original);
     }
     expect(head).toBe('SELECT id,name FROM leave_holiday_calendars WHERE company_id=?');
     expect(sha256(head)).toBe('191b7163c9d28fb593c67fc9feeb542b0f603a26d5f1d053afe95f6d16d67756');
@@ -79,34 +81,18 @@ describe('People Payroll read-tail r61 dedupe', () => {
       if (o.file === 'people-hr-settings.ts') continue;
       expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' native calendar kind').toContain('PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS');
+      expect(src(o.file), o.file + ' native calendar kind').toContain('people_payroll_rd_leave_calendar_exists');
     }
     expect(uses('leave-self-service.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(0);
     expect(uses('people-hr-settings.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(0);
     expect(src('people-hr-settings.ts')).toContain('hrActiveCalendars');
   });
 
-  test('helper owns exactly one SELECT head with no write, lock, advisory or native text', () => {
-    const helper = src('pp-read-tail-r61-sources.ts');
-    expect((helper.match(/export const ppRd61/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(helper).toContain('`SELECT id,name FROM leave_holiday_calendars WHERE company_id=?${tail}`');
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativePpStatement/i);
-    expect(helper).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
-    expect(helper).not.toContain('@erpx/server-');
-    // No differently-projected calendar head or cross-owner tail was absorbed.
-    expect(helper).not.toMatch(/SELECT 1 FROM leave_holiday_calendars|WHERE id=\?|expense_payments|hr_people|finance_/);
-  });
-
   test('r54-r60 builders, advisory, locks, native variants and other calendar reads stay untouched', () => {
     for (const [file, symbol] of [
-      ['pp-read-tail-r54-sources.ts', 'ppRd54RunEvidenceGuard'],
-      ['pp-read-tail-r55-sources.ts', 'ppRd55AttachmentPresenceV2'],
-      ['pp-read-tail-r56-sources.ts', 'ppRd56EngagementGuard'],
       ['pp-read-tail-r57-sources.ts', 'ppRd57PeopleIdGuard'],
       ['pp-read-tail-r58-sources.ts', 'ppRd58RosterShiftsByWeekSql'],
       ['pp-read-tail-r59-sources.ts', 'ppRd59ThaiProfilesByCompanySql'],
-      ['pp-read-tail-r60-sources.ts', 'ppRd60PayGroupsByCompanySql'],
     ] as const) {
       expect(src(file), file).toContain('export const ' + symbol);
     }
@@ -119,7 +105,7 @@ describe('People Payroll read-tail r61 dedupe', () => {
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
     // The distinct id+company calendar guard migrated to the native plan kind.
     expect(src('leave-self-service.ts')).not.toContain('ppRd36TwoPredTail("1","leave_holiday_calendars","id","company_id"," AND active=true")');
-    expect(src('leave-self-service.ts')).toContain('PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS');
+    expect(src('leave-self-service.ts')).toContain('people_payroll_rd_leave_calendar_exists');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1198 (before 1199)', () => {
@@ -135,6 +121,6 @@ describe('People Payroll read-tail r61 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1199);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

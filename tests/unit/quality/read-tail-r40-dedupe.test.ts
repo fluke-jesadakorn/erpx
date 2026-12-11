@@ -1,12 +1,10 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
 import { qualitySourceArmHead } from '../../../modules/quality/server/src/adapters/quality-source-arm-head';
-import { qualityReturnAnchorSql } from '../../../modules/quality/server/src/adapters/quality-return-anchor-sql';
-import { qualityObligationFactArm } from '../../../modules/quality/server/src/adapters/quality-obligation-fact-arm-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -62,7 +60,7 @@ const arms: Arm[] = [
   },
   {
     name: 'return anchor over holds',
-    render: () => qualityReturnAnchorSql('h.id,h.company_id source_company', 'inventory_quality_holds h', " WHERE h.source_type='customer_return'"),
+    render: () => qualitySourceArmHead('h.id,h.company_id source_company', 'inventory_quality_holds h', " WHERE h.source_type='customer_return'"),
     head: ['h.id,h.company_id source_company', ' FROM inventory_quality_holds h', " WHERE h.source_type='customer_return'"],
     before: "SELECT h.id,h.company_id source_company FROM inventory_quality_holds h WHERE h.source_type='customer_return'",
     digest: '8521756878774de260cb09449e9b570cf3cfd710b6638562ea25cd9fccf6be07',
@@ -70,26 +68,10 @@ const arms: Arm[] = [
   },
   {
     name: 'return anchor over origins',
-    render: () => qualityReturnAnchorSql('origin.hold_id,origin.company_id', '(origins) origin', " WHERE origin.kind='customer-return'"),
+    render: () => qualitySourceArmHead('origin.hold_id,origin.company_id', '(origins) origin', " WHERE origin.kind='customer-return'"),
     head: ['origin.hold_id,origin.company_id', ' FROM (origins) origin', " WHERE origin.kind='customer-return'"],
     before: "SELECT origin.hold_id,origin.company_id FROM (origins) origin WHERE origin.kind='customer-return'",
     digest: '7c7dccd6c6edd711c939d667b426bf1e821b4b41c8641590dfb1064b8dd5af68',
-    binds: 0,
-  },
-  {
-    name: 'obligation fact hold arm',
-    render: () => qualityObligationFactArm("'hold' kind,hold.id,to_jsonb(hold)::text fact", 'holds h', " WHERE h.status NOT IN ('released','cancelled','disposed')"),
-    head: ["'hold' kind,hold.id,to_jsonb(hold)::text fact", ' FROM holds h', " WHERE h.status NOT IN ('released','cancelled','disposed')"],
-    before: "SELECT 'hold' kind,hold.id,to_jsonb(hold)::text fact FROM holds h WHERE h.status NOT IN ('released','cancelled','disposed')",
-    digest: '733f71e37f12c1b55ba601b2946e6a9f7737780ed63967282455b11831431b0f',
-    binds: 0,
-  },
-  {
-    name: 'obligation fact alert arm',
-    render: () => qualityObligationFactArm("'quality-alert',a.id,to_jsonb(a)::text", 'inventory_quality_alerts a JOIN holds h ON h.id=a.hold_id', ' WHERE a.acknowledged_by IS NULL'),
-    head: ["'quality-alert',a.id,to_jsonb(a)::text", ' FROM inventory_quality_alerts a JOIN holds h ON h.id=a.hold_id', ' WHERE a.acknowledged_by IS NULL'],
-    before: "SELECT 'quality-alert',a.id,to_jsonb(a)::text FROM inventory_quality_alerts a JOIN holds h ON h.id=a.hold_id WHERE a.acknowledged_by IS NULL",
-    digest: '43d5c1f051b4796b50119f4d2792898e1843327a8b3412826b4521f0afa87eea',
     binds: 0,
   },
 ];
@@ -131,34 +113,47 @@ describe('quality read-tail r40 source-arm evidence head dedupe', () => {
     expect(head).toContain('export const evidenceHead = (projection: string, from: string, tail: string) => `SELECT ${projection}${from}${tail}`;');
     expect(head.match(/SELECT /g)).toHaveLength(1);
     expect(helper).not.toMatch(writer);
-    const anchor = read('adapters/quality-return-anchor-sql.ts');
-    const fact = read('adapters/quality-obligation-fact-arm-sql.ts');
-    expect(anchor).toContain('qualitySourceArmHead(columns, source, predicate)');
-    expect(fact).toContain('qualitySourceArmHead(columns, source, predicate)');
-    expect(anchor.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(fact.match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-return-anchor-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-obligation-fact-arm-sql.ts'))).toBe(false);
+  });
+
+  test('the retired obligation fact arms live in the native successors', () => {
+    const registry = read('adapters/native_quality_read_sql.rs');
+    const rustSql = (name: string) => {
+      const sql = registry.match(new RegExp('const ' + name + ': &str = r#"([\\s\\S]*?)"#;'))?.[1];
+      if (sql === undefined) throw new Error(`missing ${name}`);
+      return sql;
+    };
+    const manuf = rustSql('SQL_MANUFACTURING_OBLIGATIONS');
+    expect(manuf).toContain("SELECT 'quality-hold' kind,h.id,to_jsonb(h)::text fact FROM holds h WHERE h.status NOT IN ('released','cancelled','disposed')");
+    expect(manuf).toContain("SELECT 'quality-alert',a.id,to_jsonb(a)::text FROM inventory_quality_alerts a JOIN holds h ON h.id=a.hold_id WHERE a.acknowledged_by IS NULL");
+    expect(sha(manuf)).toBe('11d6cfccc4d33e43988c03553971a140931c95f11dc4fbb4e27e07d1c9be8034');
+    const supply = rustSql('SQL_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(supply).toContain("SELECT 'hold' kind,hold.id,jsonb_build_array(to_jsonb(hold),");
+    expect(supply).toContain("SELECT 'alert',alert.id,to_jsonb(alert),hold.status NOT IN ('released','cancelled','disposed') AND");
+    expect(supply).toContain("SELECT 'specification',spec.id,jsonb_build_array(to_jsonb(spec),");
+    expect(sha(supply)).toBe('64542736679ae3e82a214d67cf3154e369808fae4ad1724e316719351a6ea53f');
   });
 
   test('readers still consume the shared head with no residual inline arms', () => {
     const sites = [
       ['adapters/record-purchases.ts', 'import {qualitySourceArmHead} from "./quality-source-arm-head";'],
-      ['adapters/sales-package-sources.ts', "import {qualityReturnAnchorSql} from './quality-return-anchor-sql';"],
-      ['adapters/ecommerce-package-sources.ts', "import {qualityReturnAnchorSql} from './quality-return-anchor-sql';"],
     ] as const;
     for (const [path, pin] of sites) expect(read(path)).toContain(pin);
-    expect(read('adapters/attachment-read-sources.ts')).toContain('RD_ATTACHMENT_IMAGE_HOLD');
+    expect(read('adapters/sales-package-sources.ts')).not.toContain('qualityReturnAnchorSql');
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+    expect(read('adapters/attachment-read-sources.ts')).toContain('quality_rd_attachment_image_hold');
     expect(read('adapters/supply-package-obligations.ts')).not.toContain('quality-obligation-fact-arm-sql');
-    expect(read('adapters/supply-package-obligations.ts')).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
-    expect(read('adapters/manufacturing-package-obligations.ts')).toContain('RD_MANUFACTURING_OBLIGATIONS');
+    expect(read('adapters/supply-package-obligations.ts')).toContain('quality_rd_supply_package_obligations');
+    expect(read('adapters/manufacturing-package-obligations.ts')).toContain('quality_rd_manufacturing_obligations');
     for (const t of arms) {
       expect(read('adapters/quality-source-arm-head.ts')).not.toContain(t.before);
-      expect(read('adapters/quality-return-anchor-sql.ts')).not.toContain(t.before);
-      expect(read('adapters/quality-obligation-fact-arm-sql.ts')).not.toContain(t.before);
+      expect(existsSync(resolve(srcRoot, 'adapters/quality-return-anchor-sql.ts'))).toBe(false);
     }
   });
 
   test('native registry, CAS guards and all protected locks are untouched', () => {
-    expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_SPEC_CAS');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('RD_ATTACH_SPEC_CAS');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');

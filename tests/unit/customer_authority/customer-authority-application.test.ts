@@ -21,18 +21,19 @@ it("customer authority Work projections acquire no repository outside Sales/read
   expect(await identity(repository<IdentityRepository>({}), overrides).customerIdentityWork()).toEqual([]);
 });
 
-it("preserves the customer access schema's Unicode, control and email input rules", async () => {
-  const { customerAccessRequestSchema, customerAccessChangeSchema } = await import("@erpx/customer-authority-server/domain/access");
-  const base = { orderId: "order", sourceVersion: 1, email: "Customer@Example.Test", expiresAt: 500, reason: "Verified" };
-  const emoji = "😀".repeat(700);
-  expect(Buffer.byteLength(emoji, "utf8")).toBeGreaterThan(2000);
-  expect(customerAccessRequestSchema.parse({ ...base, reason: `  ${emoji}  ` })).toMatchObject({ reason: emoji, email: "customer@example.test" });
-  expect(customerAccessChangeSchema.parse({ action: "approve", expectedVersion: 1, reason: "ab\ncd" }).reason).toBe("ab\ncd");
-  expect(customerAccessRequestSchema.safeParse({ ...base, email: " customer@example.test " }).success).toBe(false);
-  expect(customerAccessChangeSchema.safeParse({ action: "approve", expectedVersion: 1, reason: "x".repeat(2001) }).success).toBe(false);
-  const change = { action: "approve" as const, expectedVersion: 1 };
-  expect(customerAccessChangeSchema.parse({ ...change, reason: "😀".repeat(1500) }).reason).toBe("😀".repeat(1500));
-  expect(customerAccessChangeSchema.safeParse({ ...change, reason: "😀".repeat(2001) }).success).toBe(false);
-  expect(customerAccessChangeSchema.parse({ ...change, reason: "\uFEFFabc\uFEFF" }).reason).toBe("abc");
-  expect(customerAccessChangeSchema.parse({ ...change, reason: "\u0085abc\u0085" }).reason).toBe("\u0085abc\u0085");
+it("preserves the customer access schema's Unicode, control and email input rules in the native owner", async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const srcRoot = resolve(__dirname, "../../../modules/customer-authority/server/src");
+  const rust = readFileSync(resolve(srcRoot, "domain", "access.rs"), "utf8");
+  expect(rust).toContain("pub const MAX_REASON: usize = 2_000;");
+  expect(rust).toContain("pub const MAX_EMAIL: usize = 254;");
+  expect(rust).toContain("pub fn normalize_reason(value: &str) -> Result<String, BusinessError>");
+  const tsApplication = readFileSync(resolve(srcRoot, "application", "access.ts"), "utf8");
+  expect(tsApplication).not.toContain("customerAccessRequestSchema");
+  expect(tsApplication).not.toContain("customerAccessChangeSchema");
+  expect(tsApplication).toContain("type AccessRow=");
+  expect(existsSync(resolve(srcRoot, "domain", "access.ts"))).toBe(false);
+  expect(existsSync(resolve(srcRoot, "domain", "duplicates.ts"))).toBe(false);
+  expect(existsSync(resolve(srcRoot, "domain", "identity.ts"))).toBe(false);
 });

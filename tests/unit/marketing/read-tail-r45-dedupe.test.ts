@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { marketingCompanyListSql } from '../../../modules/marketing/server/src/adapters/marketing-company-list-sql';
-import { marketingLocalPointReadSql } from '../../../modules/marketing/server/src/adapters/marketing-local-point-read-sql';
 import { marketingPlainSourceSql } from '../../../modules/marketing/server/src/adapters/marketing-plain-source-sql';
 import { marketingReadTailSql } from '../../../modules/marketing/server/src/adapters/read-tail-sql';
 
@@ -44,24 +42,16 @@ async function ownerSelectTokens(): Promise<number> {
 }
 
 describe('marketing read-tail r45 dedupe', () => {
-  it(`renders the company-list, point and plain-source heads byte-identically from ${HEAD}`, () => {
-    expect(marketingCompanyListSql('marketing_assets', '')).toBe(
-      'SELECT * FROM marketing_assets WHERE company_id=? ORDER BY updated_at DESC');
-    expect(marketingCompanyListSql('marketing_assets', ' AND status=?')).toBe(
-      'SELECT * FROM marketing_assets WHERE company_id=? AND status=? ORDER BY updated_at DESC');
-    expect(marketingCompanyListSql('marketing_lead_candidates', '')).toBe(
-      'SELECT * FROM marketing_lead_candidates WHERE company_id=? ORDER BY updated_at DESC');
-    expect(marketingCompanyListSql('marketing_lead_candidates', " AND status='active'")).toBe(
-      "SELECT * FROM marketing_lead_candidates WHERE company_id=? AND status='active' ORDER BY updated_at DESC");
-
-    expect(marketingLocalPointReadSql('asset')).toBe(
-      'SELECT * FROM marketing_assets WHERE id=? AND company_id=?');
-    expect(marketingLocalPointReadSql('asset', true)).toBe(
-      'SELECT * FROM marketing_assets WHERE id=? AND company_id=?');
-    expect(marketingLocalPointReadSql('history')).toBe(
-      'SELECT * FROM marketing_engagement_events WHERE candidate_id=? ORDER BY version');
-    expect(marketingLocalPointReadSql('history', true)).toBe(
-      'SELECT * FROM marketing_engagement_events WHERE candidate_id=? ORDER BY version');
+  it(`renders the company-list, point and plain-source heads byte-identically from ${HEAD}`, async () => {
+    // Lane 210: the company-list and local point-read TS heads are retired;
+    // the plain-source head and the shared read-tail renderer remain.
+    await expect(src('marketing-company-list-sql.ts')).rejects.toThrow();
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('SELECT * FROM marketing_assets WHERE company_id=? ORDER BY updated_at DESC');
 
     for (const [source, table] of [
       ['candidate', 'marketing_lead_candidates'],
@@ -73,11 +63,13 @@ describe('marketing read-tail r45 dedupe', () => {
       expect(marketingPlainSourceSql(source)).toBe(`SELECT * FROM ${table}`);
   });
 
-  it('preserves the candidate trailing space and FOR UPDATE tail bytes', () => {
-    expect(marketingLocalPointReadSql('candidate', false)).toBe(
-      'SELECT * FROM marketing_lead_candidates WHERE id=? AND company_id=? ');
-    expect(marketingLocalPointReadSql('candidate', true)).toBe(
-      'SELECT * FROM marketing_lead_candidates WHERE id=? AND company_id=? FOR UPDATE');
+  it('preserves the candidate trailing space and FOR UPDATE tail bytes', async () => {
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('SELECT * FROM marketing_lead_candidates WHERE id=? AND company_id=?');
   });
 
   it('keeps one owner-local terminal head and no duplicate head literals', async () => {
@@ -89,11 +81,10 @@ describe('marketing read-tail r45 dedupe', () => {
     expect(marketingReadTailSql('t')).toBe('SELECT * FROM t');
     expect(marketingReadTailSql('t', ' WHERE id=?')).toBe('SELECT * FROM t WHERE id=?');
 
-    for (const name of [
-      'marketing-company-list-sql.ts',
-      'marketing-local-point-read-sql.ts',
-      'marketing-plain-source-sql.ts',
-    ]) {
+    for (const name of ['marketing-company-list-sql.ts', 'marketing-local-point-read-sql.ts']) {
+      await expect(src(name)).rejects.toThrow();
+    }
+    for (const name of ['marketing-plain-source-sql.ts']) {
       const body = await src(name);
       expect(body).not.toContain('SELECT * FROM');
       expect(body).toContain('marketingReadTailSql(');
@@ -103,11 +94,11 @@ describe('marketing read-tail r45 dedupe', () => {
 
   it('leaves native ports and pinned settled/floor statements untouched', async () => {
     expect(await src('native-marketing-read.ts')).toContain('export');
-    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    expect(await src('package-obligations.ts')).not.toContain('marketingPackageSettlementSources');
   });
 
   it('pins the owner SELECT KPI to 1 (lane 40 retired 3) (BEFORE=36)', async () => {

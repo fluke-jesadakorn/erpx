@@ -136,7 +136,7 @@ describe('Metric source groups follow the aggregate boundary',()=>{
 
 import {inventoryExecutiveOwnerProjections as commerceSnapshots} from "@erpx/commerce-server/public/inventory-executive-owner-projections";
 import {inventoryExecutiveOwnerProjections as peopleSnapshots} from "@erpx/people-payroll-server/public/inventory-executive-owner-projections";
-import {inventoryExecutiveOwnerProjections as financeSnapshots} from "@erpx/finance-server/public/inventory-executive-owner-projections";
+import {inventoryExecutiveOwnerProjections as financeSnapshots} from "../../support/finance-executive-projections-oracle";
 describe('Closed owner projections keep native Executive snapshots bounded',()=>{
  test('consumer code cannot replace an owner projection with arbitrary SQL',()=>{
   const original=peopleSnapshots.hr_people;

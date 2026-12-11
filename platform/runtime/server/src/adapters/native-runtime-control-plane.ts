@@ -10,23 +10,6 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
  * Missing configuration, a transport failure, a wrong arity or an incomplete
  * reply fails closed with ApiError(503, ...).
  */
-export const RD_MIGRATION_RECEIPTS = "runtime_rd_migration_receipts";
-export const RD_MIGRATION_CHECKSUM = "runtime_rd_migration_checksum";
-export const RD_RECEIPT_TABLE_PRESENT = "runtime_rd_receipt_table_present";
-export const RD_COVERAGE_PROCEDURE_PRESENT = "runtime_rd_coverage_procedure_present";
-export const RD_COVERAGE_REFRESH = "runtime_rd_coverage_refresh";
-export const RD_RUNTIME_HEALTH = "runtime_rd_runtime_health";
-export const RD_UTC_DATE = "runtime_rd_utc_date";
-export const RD_OBJECT_LOCK = "runtime_rd_object_lock";
-export const RD_OBJECT_UNLOCK = "runtime_rd_object_unlock";
-export const RD_OBJECT_XACT_LOCK = "runtime_rd_object_xact_lock";
-export const RD_PAIR_LOCK = "runtime_rd_pair_lock";
-export const RD_PAIR_UNLOCK = "runtime_rd_pair_unlock";
-export const RD_MIGRATION_LOCK = "runtime_rd_migration_lock";
-export const RD_MIGRATION_UNLOCK = "runtime_rd_migration_unlock";
-export const RD_LOCK_TIMEOUT_SET = "runtime_rd_lock_timeout_set";
-export const RD_LOCK_TIMEOUT_RESTORE = "runtime_rd_lock_timeout_restore";
-
 export type ControlPlanePlan = Readonly<{ sql: string; values: readonly unknown[] }>;
 type Holding = Readonly<{ origin: string; host: string; holdingSlug: string; holdingId: string }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
@@ -167,22 +150,29 @@ export async function planRuntimeControlPlane(
   const cfg = parseControlPlaneConfig(environment[ENV]);
   if (
     ![
-      RD_MIGRATION_RECEIPTS,
-      RD_MIGRATION_CHECKSUM,
-      RD_RECEIPT_TABLE_PRESENT,
-      RD_COVERAGE_PROCEDURE_PRESENT,
-      RD_COVERAGE_REFRESH,
-      RD_RUNTIME_HEALTH,
-      RD_UTC_DATE,
-      RD_OBJECT_LOCK,
-      RD_OBJECT_UNLOCK,
-      RD_OBJECT_XACT_LOCK,
-      RD_PAIR_LOCK,
-      RD_PAIR_UNLOCK,
-      RD_MIGRATION_LOCK,
-      RD_MIGRATION_UNLOCK,
-      RD_LOCK_TIMEOUT_SET,
-      RD_LOCK_TIMEOUT_RESTORE,
+      "runtime_rd_migration_receipts",
+      "runtime_rd_migration_checksum",
+      "runtime_rd_receipt_table_present",
+      "runtime_rd_coverage_procedure_present",
+      "runtime_rd_coverage_refresh",
+      "runtime_rd_runtime_health",
+      "runtime_rd_utc_date",
+      "runtime_rd_object_lock",
+      "runtime_rd_object_unlock",
+      "runtime_rd_object_xact_lock",
+      "runtime_rd_pair_lock",
+      "runtime_rd_pair_unlock",
+      "runtime_rd_migration_lock",
+      "runtime_rd_migration_unlock",
+      "runtime_rd_lock_timeout_set",
+      "runtime_rd_lock_timeout_restore",
+      "runtime_rd_holding_binding_by_slug",
+      "runtime_rd_holding_slug_exists",
+      "runtime_rd_holding_slug_by_id",
+      "runtime_rd_holding_exists",
+      "runtime_rd_customer_holding_exists",
+      "runtime_rd_jobs_heartbeat",
+      "runtime_rd_jobs_ready_heartbeat",
     ].includes(kind) ||
     values.length > 8
   )

@@ -4,7 +4,7 @@ import { commercialOwnerProjectionSources as inventoryProjectionSources } from "
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {all,one} from '@erpx/platform-runtime-server/public/runtime/sql';
-import { nativeCommerceReadAll, RD_WAREHOUSE_BRANCH_ACTIVE } from './native-commerce-read';
+import { nativeCommerceReadAll } from './native-commerce-read';
 export function pmsHospitalitySetupCommerceFacts(db: SqlDatabase) {
     return {
         commerce: (facts: {
@@ -13,7 +13,7 @@ export function pmsHospitalitySetupCommerceFacts(db: SqlDatabase) {
         warehouses: (facts: {
             company: string;
             branch: string;
-        }) => nativeCommerceReadAll<{ id: string; name: string }>(RD_WAREHOUSE_BRANCH_ACTIVE, [facts.company, facts.branch], db),
+        }) => nativeCommerceReadAll<{ id: string; name: string }>('commerce_rd_warehouse_branch_active', [facts.company, facts.branch], db),
         products: (facts: {
             company: string;
         }) => all(db, `SELECT p.id,p.name,p.sku,p.unit,p.price_minor,p.tax_bps,p.version,c.kind,c.station,c.recipe_json,COALESCE(c.version,0) catalog_version FROM commerce_products p LEFT JOIN (${posProjectionSources.pos_catalog}) c ON c.product_id=p.id WHERE p.company_id=? AND p.status='active' ORDER BY p.name`, facts.company),

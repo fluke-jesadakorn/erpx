@@ -3,4 +3,4 @@
  * transport) was deleted after the native customer-timeline route mount;
  * the native owner serves those reads. Remaining consumers import only
  * these types. */
-export type { CustomerTimelineItem, CustomerActivityItem } from "@erpx/customer-360-server/domain/timeline";
+export type { CustomerActivityItem } from "@erpx/customer-360-server/domain/timeline";

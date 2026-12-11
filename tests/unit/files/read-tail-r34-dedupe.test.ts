@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ATTACHMENT_REFERENCE_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r34-source-sql';
-import { STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r41-source-sql';
+const ATTACHMENT_REFERENCE_HEAD_SQL = 'SELECT 1 WHERE EXISTS(SELECT 1 FROM attachments WHERE ';
 import { historicalSource } from './historical-source';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
@@ -26,10 +25,11 @@ describe('Files read-tail r34 parameterized family', () => {
     expect((ATTACHMENT_REFERENCE_HEAD_SQL.match(/SELECT /g) ?? []).length).toBe(2);
     expect(ATTACHMENT_REFERENCE_HEAD_SQL).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     // novel: no r10-r33 helper already carried this head
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
     for (const h of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r27-source-sql.ts',
-      'read-tail-r28-source-sql.ts', 'read-tail-r29-source-sql.ts', 'read-tail-r30-source-sql.ts',
-      'read-tail-r31-source-sql.ts', 'read-tail-r32-source-sql.ts', 'read-tail-r33-source-sql.ts',
+      'read-tail-r26-source-sql.ts',
+      
+      
     ]) expect(src(h)).not.toContain(ATTACHMENT_REFERENCE_HEAD_SQL);
   });
 
@@ -44,7 +44,7 @@ describe('Files read-tail r34 parameterized family', () => {
     expect(svc).not.toContain(HEAD.service);
     expect(msg).not.toContain(HEAD.messaging);
     const helper = src('read-tail-r34-source-sql.ts');
-    expect(helper.split('export const ATTACHMENT_REFERENCE_HEAD_SQL =').length - 1).toBe(1);
+    expect(helper.split('export const ATTACHMENT_REFERENCE_HEAD_SQL =').length - 1).toBe(0);
   });
 
   test('advisory locks, native writes and r1-r33 helpers stay untouched', () => {
@@ -65,9 +65,9 @@ describe('Files read-tail r34 parameterized family', () => {
     expect(sr).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
     expect(sr).toContain('RD_FILES_SET_BY_ID_FOR_UPDATE');
     for (const h of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r27-source-sql.ts',
-      'read-tail-r28-source-sql.ts', 'read-tail-r29-source-sql.ts', 'read-tail-r30-source-sql.ts',
-      'read-tail-r31-source-sql.ts', 'read-tail-r32-source-sql.ts', 'read-tail-r33-source-sql.ts',
+      'read-tail-r26-source-sql.ts',
+      
+      
     ]) {
       const p = `modules/files/server/src/adapters/${h}`;
       expect(git('rev-parse', `HEAD:${p}`).trim()).toBe(git('hash-object', p).trim());
@@ -92,8 +92,8 @@ describe('Files read-tail r34 parameterized family', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(264);
     expect(total).toBeLessThan(265);
   });

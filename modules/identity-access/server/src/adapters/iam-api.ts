@@ -1,7 +1,7 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeAll, executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_API_USER_ASSIGNMENT_COMPANY, PC_API_USER_ASSIGNMENT_PLATFORM, PC_API_USER_GRANT_LOCKS_COMPANY, PC_API_USER_GRANT_LOCKS_PLATFORM, PC_BETA_TEAM_INVITATION_ACTIVE, PC_DIRECTORY_REVOKE_COMPANY, PC_DIRECTORY_REVOKE_PLATFORM, PC_MEMBER_LOCK, PC_MFA_ENABLED_PROBE, PC_PENDING_INVITATION_PROBE, PC_POLICY_GRANT_REVIEW_PROBE, PC_SAME_PERSON_QUERY, PC_SESSION_EXISTS, PC_SESSION_IDS_BY_USER, PC_SUSPENDED_MEMBER_PROBE, planIdentityControlRead } from './native-control-read-plan';
+import {planIdentityControlRead} from './native-control-read-plan';
 import type { QueryResult } from 'pg';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {identitySnapshotSources as manageerpxSnapshotSources} from '@erpx/manage-erpx-server/public/identity-snapshot-sources';
@@ -264,7 +264,7 @@ export async function iamAccountApi(request: Request, path: string[]) {
           data: {
             mfaEnabled: accountAudience
               ? (await nativeAccountSecurityRead(request.headers)).mfaEnabled
-              : !!await executeNativeFirst(env!.CONTROL_DB, await planIdentityControlRead(PC_MFA_ENABLED_PROBE, [actor.userId])),
+              : !!await executeNativeFirst(env!.CONTROL_DB, await planIdentityControlRead('pc_mfa_enabled_probe', [actor.userId])),
             sessions: await nativeIamSessionProbe(
               { userId: actor.userId },
               request.headers,
@@ -309,7 +309,7 @@ export async function iamAccountApi(request: Request, path: string[]) {
       if (
         await executeNativeFirst(
           env.CONTROL_DB,
-          await planIdentityControlRead(PC_SESSION_EXISTS, [id, actor.userId]),
+          await planIdentityControlRead('pc_session_exists', [id, actor.userId]),
         )
       ) {
         for (const _holding of await activeHoldingBindings())
@@ -614,7 +614,7 @@ export async function iamApi(
               "MAPPING_CHANGED",
               "The mapping changed or is outside your scope.",
             );
-          const plan = await planIdentityControlRead(actor.platform ? PC_DIRECTORY_REVOKE_PLATFORM : PC_DIRECTORY_REVOKE_COMPANY, [Date.now(), path[1]]);
+          const plan = await planIdentityControlRead(actor.platform ? 'pc_directory_revoke_platform' : 'pc_directory_revoke_company', [Date.now(), path[1]]);
           await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan);
           return { revoked: true };
         },
@@ -633,7 +633,7 @@ export async function iamApi(
         z.object({ userId: z.string() }).parse(input).userId,
         key,
       );
-    else if (path[0] === "reviews" && path[1] && holdingSlug && nativeUserManagementAvailable() && await executeNativeFirst(db, await planIdentityControlRead(PC_POLICY_GRANT_REVIEW_PROBE, [path[1], actor.companyId])))
+    else if (path[0] === "reviews" && path[1] && holdingSlug && nativeUserManagementAvailable() && await executeNativeFirst(db, await planIdentityControlRead('pc_policy_grant_review_probe', [path[1], actor.companyId])))
       result = await nativeUserManagementDecideReview(request.headers, holdingSlug, path[1], reviewInput.parse(input), key);
     else if (path[0] === "reviews" && path[1])
       {
@@ -652,7 +652,7 @@ export async function iamApi(
             if (
               p.userId === actor.userId ||
               (
-                await executeNativeQuery<QueryResult<{ same: boolean }>>(c, await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
+                await executeNativeQuery<QueryResult<{ same: boolean }>>(c, await planIdentityControlRead('pc_same_person_query', [
                   p.userId,
                   actor.userId,
                   actor.companyId,
@@ -674,7 +674,7 @@ export async function iamApi(
             return;
           }
           if (kind === "beta.invitation") {
-            const invitationPlan = await planIdentityControlRead(PC_BETA_TEAM_INVITATION_ACTIVE, [p.invitationId, actor.companyId, Date.now()]);
+            const invitationPlan = await planIdentityControlRead('pc_beta_team_invitation_active', [p.invitationId, actor.companyId, Date.now()]);
             const invitation = (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, invitationPlan)).rowCount;
             if (!invitation)
               throw new ApiError(
@@ -689,7 +689,7 @@ export async function iamApi(
           if (kind === "invitation.authorize") {
             const invitation = await executeNativeFirst(
               (await runtimeEnv()).CONTROL_DB,
-              await planIdentityControlRead(PC_PENDING_INVITATION_PROBE, [p.invitationId, actor.companyId, Date.now()]),
+              await planIdentityControlRead('pc_pending_invitation_probe', [p.invitationId, actor.companyId, Date.now()]),
             );
             if (!invitation)
               throw new ApiError(
@@ -753,7 +753,7 @@ export async function iamApi(
           const target = (
             await executeNativeQuery<QueryResult<Record<string, unknown>>>(
               c,
-              await planIdentityControlRead(actor.platform ? PC_API_USER_ASSIGNMENT_PLATFORM : PC_API_USER_ASSIGNMENT_COMPANY, actor.platform ? [userId] : [userId, actor.companyId]),
+              await planIdentityControlRead(actor.platform ? 'pc_api_user_assignment_platform' : 'pc_api_user_assignment_company', actor.platform ? [userId] : [userId, actor.companyId]),
             )
           ).rowCount;
           if (!target)
@@ -765,7 +765,7 @@ export async function iamApi(
           const sessions = (
             await executeNativeAll<{ id: string }>(
               (await runtimeEnv()).CONTROL_DB,
-              await planIdentityControlRead(PC_SESSION_IDS_BY_USER, [userId]),
+              await planIdentityControlRead('pc_session_ids_by_user', [userId]),
             )
           ).results;
           for (const session of sessions)
@@ -799,7 +799,7 @@ export async function iamApi(
           const m = (
             await executeNativeQuery<QueryResult<Record<string, unknown>>>(
               c,
-              await planIdentityControlRead(PC_SUSPENDED_MEMBER_PROBE, [actor.companyId, userId, v.expectedVersion]),
+              await planIdentityControlRead('pc_suspended_member_probe', [actor.companyId, userId, v.expectedVersion]),
             )
           ).rows[0];
           if (!m)
@@ -837,7 +837,7 @@ export async function iamApi(
           const grants = (
             await executeNativeQuery<QueryResult<{ role: string }>>(
               c,
-              await planIdentityControlRead(actor.platform ? PC_API_USER_GRANT_LOCKS_PLATFORM : PC_API_USER_GRANT_LOCKS_COMPANY, actor.platform ? [userId] : [userId, actor.companyId]),
+              await planIdentityControlRead(actor.platform ? 'pc_api_user_grant_locks_platform' : 'pc_api_user_grant_locks_company', actor.platform ? [userId] : [userId, actor.companyId]),
             )
           ).rows;
           if (
@@ -862,7 +862,7 @@ export async function iamApi(
           const member = (
             await executeNativeQuery<QueryResult<Record<string, unknown>>>(
               c,
-              await planIdentityControlRead(PC_MEMBER_LOCK, [actor.companyId, userId]),
+              await planIdentityControlRead('pc_member_lock', [actor.companyId, userId]),
             )
           ).rows[0];
           if (Number(member?.version ?? 1) !== v.expectedVersion)

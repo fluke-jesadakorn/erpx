@@ -2,14 +2,11 @@ import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import contract from './package-obligation-plan-sources.json' with { type: 'json' };
 
-/** Allow-listed native Legal package-obligation read kind. */
-export const LEGAL_PACKAGE_OBLIGATION_PLAN = 'legal_package_obligations';
-
 const MAX_SQL = 200_000;
 const PREFIX = 'WITH scope AS(';
 const SUFFIX = 'ORDER BY kind,id,fact';
 
-export type LegalPackageObligationPlan = Readonly<{
+type LegalPackageObligationPlan = Readonly<{
   sql: string;
   values: readonly [string, number];
 }>;

@@ -35,7 +35,7 @@ export type NativeLane38Context = Readonly<{
 }>;
 
 export type NativeLane38Watermark = Readonly<{ table_name: string; revision: string }>;
-export type NativeLane38Transport = (
+type NativeLane38Transport = (
   url: URL,
   headers: Record<string, string>,
   timeoutMs: number,
@@ -323,13 +323,45 @@ const overdueShape = (row: Record<string, unknown>): boolean =>
   numeric(row.updated_at) &&
   /^\d{4}-\d{2}$/.test(String(row.month));
 
+export type NativeLane38MetricProjectionInput = Readonly<{
+  metricId: "active-subscriptions" | "overdue-invoices";
+  breakdown: string;
+  fromMs?: number | null;
+  toExclusiveMs?: number | null;
+  now: number;
+}>;
+export type NativeLane38MetricRow = Readonly<{ label: string; value: string }>;
+
+const unavailableMetric = (): never => {
+  throw new ApiError(
+    503,
+    'NATIVE_LANE_38_BILLING_METRIC_UNAVAILABLE',
+    'The native Billing executive metric service is unavailable.',
+  );
+};
+
+function metricRows(value: unknown): NativeLane38MetricRow[] {
+  if (!exact(value, ['rows']) || !Array.isArray(value.rows) || value.rows.length > 10000)
+    return unavailableMetric();
+  for (const row of value.rows) {
+    if (
+      !exact(row, ['label', 'value']) ||
+      !text(row.label, 4096) ||
+      typeof row.value !== 'string' ||
+      !/^(0|[1-9][0-9]{0,18})$/.test(row.value)
+    )
+      return unavailableMetric();
+  }
+  return value.rows as NativeLane38MetricRow[];
+}
+
 /**
  * Build a native-backed watermark reader. The caller supplies its WorkContext
  * (holding id + slug); a bare holding id is accepted only for the retained
  * executive adapter and must resolve to exactly one configured Holding. There
  * is never a first-holding default and no statement text on this side.
  */
-export function createNativeLane38Client(
+function createNativeLane38Client(
   raw: string,
   transport: NativeLane38Transport = defaultTransport,
 ) {
@@ -405,6 +437,46 @@ export function createNativeLane38Client(
         response.status >= 500 ? 503 : response.status,
         text(error.code, 200) ? String(error.code) : 'NATIVE_LANE_38_BILLING_EVIDENCE_FAILED',
         text(error.message, 2000) ? String(error.message) : 'The Billing evidence could not be read.',
+      );
+    }
+    return value;
+  };
+  const postMetric = async (
+    context: string | NativeLane38Context,
+    body: Record<string, unknown>,
+  ): Promise<unknown> => {
+    const { holding, company } = select(context);
+    let response: { status: number; value: unknown };
+    try {
+      const encoded = JSON.stringify(body);
+      if (new TextEncoder().encode(encoded).length > 16 * 1024) return invalid();
+      response = await transport(
+        new URL(
+          `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/billing/native-lane-38/executive-metric-projections`,
+          config.base,
+        ),
+        {
+          host: holding.host,
+          origin: holding.origin,
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'cache-control': 'no-cache',
+          'x-erpx-context-company': company,
+        },
+        config.timeoutMs,
+        'POST',
+        encoded,
+      );
+    } catch {
+      return unavailableMetric();
+    }
+    const value: unknown = response.value;
+    if (response.status !== 200) {
+      const error = record(value) && record(value.error) ? value.error : {};
+      throw new ApiError(
+        response.status >= 500 ? 503 : response.status,
+        text(error.code, 200) ? String(error.code) : 'NATIVE_LANE_38_BILLING_METRIC_FAILED',
+        text(error.message, 2000) ? String(error.message) : 'The Billing executive metric could not be read.',
       );
     }
     return value;
@@ -561,6 +633,37 @@ export function createNativeLane38Client(
         overdueShape,
       );
     },
+
+    async metricProjection(
+      context: string | NativeLane38Context,
+      input: NativeLane38MetricProjectionInput,
+    ): Promise<NativeLane38MetricRow[]> {
+      if (
+        !record(input) ||
+        !['active-subscriptions', 'overdue-invoices'].includes(String(input.metricId)) ||
+        typeof input.breakdown !== 'string' ||
+        input.breakdown.length > 40 ||
+        !Number.isSafeInteger(input.now) ||
+        input.now <= 0 ||
+        (input.metricId === 'active-subscriptions' &&
+          ((input.fromMs ?? null) !== null || (input.toExclusiveMs ?? null) !== null)) ||
+        (input.metricId === 'overdue-invoices' &&
+          (!Number.isSafeInteger(input.fromMs) ||
+            (input.fromMs as number) <= 0 ||
+            !Number.isSafeInteger(input.toExclusiveMs) ||
+            (input.toExclusiveMs as number) <= 0))
+      )
+        return invalid();
+      return metricRows(
+        await postMetric(context, {
+          metricId: input.metricId,
+          breakdown: input.breakdown,
+          fromMs: input.fromMs ?? null,
+          toExclusiveMs: input.toExclusiveMs ?? null,
+          now: input.now,
+        }),
+      );
+    },
   };
 }
 
@@ -603,4 +706,11 @@ export async function nativeBillingOverdueInvoice(
   id: string,
 ): Promise<NativeLane38OverdueRow | null> {
   return envClient().overdueInvoice(context, filters, now, id);
+}
+
+export async function nativeBillingExecutiveMetricProjection(
+  context: string | NativeLane38Context,
+  input: NativeLane38MetricProjectionInput,
+): Promise<NativeLane38MetricRow[]> {
+  return envClient().metricProjection(context, input);
 }

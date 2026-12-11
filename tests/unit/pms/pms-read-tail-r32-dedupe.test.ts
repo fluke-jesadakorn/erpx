@@ -31,8 +31,8 @@ describe('pms allocation-refund r32 family retirement', () => {
   it('routes both call sites through native kinds and removes the inline literals', async () => {
     const text = await src(adapter);
     expect(text).toContain('nativePmsReadAll');
-    expect(text).toContain('PMS_RD_BOOKING_ALLOCATION_REFUND,');
-    expect(text).toContain('PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED,');
+    expect(text).toContain("'pms_rd_booking_allocation_refund',");
+    expect(text).toContain("'pms_rd_booking_allocation_refund_ordered',");
     expect(text).not.toContain('pmsBookingAllocationRefundSql');
     expect(text).not.toContain(CORE);
     expect(text).not.toContain('ORDER BY a.created_at,a.id');
@@ -41,14 +41,15 @@ describe('pms allocation-refund r32 family retirement', () => {
 
   it('leaves locks, prior fragments and the registry untouched', async () => {
     const booking = await src(adapter);
-    expect(booking).toContain('>(PMS_LOCK_BOOKING_CHANGE, [facts.proposal_id], db)');
+    expect(booking).toContain(">('pms_lock_booking_change', [facts.proposal_id], db)");
     expect(booking).not.toContain('FOR UPDATE');
-    expect(booking).toContain('PMS_RD_WRITE_CONTEXT');
+    expect(booking).toContain("'pms_rd_write_context'");
+    expect(booking).not.toContain('PMS_RD_WRITE_CONTEXT');
     expect(booking).toContain('from "./native-pms-read"');
     expect(booking).not.toContain('pms-read-tail-r31-sql');
     const rust = await src(registry);
     expect(rust).toContain('const SQL_LOCK_BOOKING_CHANGE: &str = "SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE";');
-    for (const prior of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34]) {
+    for (const prior of [20, 21, 22, 27, 29, 31, 34]) {
       expect((await src(`adapters/pms-read-tail-r${prior}-sql.ts`)).length, `r${prior}`).toBeGreaterThan(0);
     }
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
@@ -61,8 +62,8 @@ describe('pms allocation-refund r32 family retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(345);
   });
 });

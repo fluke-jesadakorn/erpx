@@ -41,8 +41,8 @@ describe('Support read-tail r19 valid-binding outer read family', () => {
 
     test('the staff tails are owner-planned and the customer tail remains closed', () => {
         expect(sources.match(/export async function portalValidBindingRead\(/g) ?? []).toHaveLength(1);
-        expect(staff).toContain('SUPPORT_RD_TICKET_PORTAL_BINDING');
-        expect(staff).toContain('SUPPORT_RD_TICKET_PORTAL_WORKSPACE');
+        expect(staff).toContain('support_rd_ticket_portal_binding');
+        expect(staff).toContain('support_rd_ticket_portal_workspace');
         expect(customer).toContain("portalValidBindingRead('binding.*',4)");
         expect(staff).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('database.prepare');
@@ -61,7 +61,7 @@ describe('Support read-tail r19 valid-binding outer read family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(7);
+        expect(total).toBe(3);
         expect(total).toBeLessThan(24);
     });
 });

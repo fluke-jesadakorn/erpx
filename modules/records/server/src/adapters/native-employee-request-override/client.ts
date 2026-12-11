@@ -56,7 +56,7 @@ export type NativeOverrideRequest = Readonly<{
   engagement_id: string | null;
 }>;
 
-export type NativeOverrideActor = Readonly<{
+type NativeOverrideActor = Readonly<{
   userId: string;
   assignmentId: string;
   branchId?: string | null;

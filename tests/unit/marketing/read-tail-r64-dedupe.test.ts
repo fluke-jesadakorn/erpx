@@ -33,12 +33,9 @@ describe('marketing read-tail r64 read-tail head cutover', () => {
     expect(head.match(/SELECT /g)).toBeNull();
     expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
     expect(head).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
-    for (const name of [
-      'marketing-local-point-read-sql.ts',
-      'marketing-company-list-sql.ts',
-      'marketing-plain-source-sql.ts',
-    ])
-      expect(await src(name)).toContain('marketingReadTailSql(');
+    for (const name of ['marketing-local-point-read-sql.ts', 'marketing-company-list-sql.ts'])
+      await expect(src(name)).rejects.toThrow();
+    expect(await src('marketing-plain-source-sql.ts')).toContain('marketingReadTailSql(');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=6 at 4 after r65', async () => {

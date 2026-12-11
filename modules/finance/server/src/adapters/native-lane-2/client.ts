@@ -191,7 +191,7 @@ const parseCounts = (payload: unknown): OverviewCounts => {
   };
 };
 
-export type InvoicePageQuery = {
+type InvoicePageQuery = {
   q?: string;
   kind?: string;
   status?: string;

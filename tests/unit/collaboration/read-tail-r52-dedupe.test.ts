@@ -95,7 +95,7 @@ describe('Collaboration read-tail r52 native guard kinds', () => {
 
 describe('Collaboration read-tail r52 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -103,7 +103,7 @@ describe('Collaboration read-tail r52 excluded SQL stays untouched', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -130,7 +130,7 @@ describe('Collaboration read-tail r52 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical guard heads -> one renderer: 331 -> 330.
     // r53 folded the comment-aggregate head family: 330 -> 329.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(331);
   });
 });

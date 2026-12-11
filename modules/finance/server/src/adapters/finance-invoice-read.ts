@@ -1,16 +1,14 @@
-import { activeAccountListSql } from './finance-read-tail-r51-sql';
 import {
   financeAgingBalancesNative,
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE_TRIAL_BALANCE,FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED,FINANCE_RD_INVOICE_BANK_STATEMENTS,FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED,FINANCE_RD_INVOICE_BANK_TRANSACTIONS,nativeFinanceReadStatement,FINANCE_RD_INVOICE_CHART_EXISTS,FINANCE_RD_INVOICE_OPEN_PERIOD_LIST,FINANCE_RD_INVOICE_WORKSPACE_PARTIES,FINANCE_RD_INVOICE_PERIOD_DATES,FINANCE_RD_INVOICE_PERIOD_EXISTS,FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,FINANCE_RD_BANK_TRANSACTION_STATEMENT,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INVOICE_ASSET_ACCOUNTS} from './native-finance-read';
+import {nativeFinanceReadStatement,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
 
 import { requireFinanceDocumentHistory } from "@erpx/finance-server/adapters/document-purchases";
-import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 
 import { createFinanceResourcePolicy } from '@erpx/finance-server/application/access';
@@ -37,65 +35,65 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
     const db = (actor: WorkContext) => pending ??= provided ? (createFinanceResourcePolicy({error:(...args)=>new ApiError(...args),hasPermission})(actor,true),Promise.resolve(provided)) : resources(actor, true).then(r => r.write);
     return createFinanceReads({ financeChartListNative, error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { currentActor = actor; await db(actor); }, currentLines: async (companyId, id, revision) => salesInvoiceLines(await pending!, currentActor!, companyId, id, revision), reportCharts: async (actor) => (await nativeFinanceReadAll<{
             id: string;
-        }>(FINANCE_RD_INVOICE_REPORT_CHARTS, [actor.companyId], await db(actor))).results, reportChart: async (actor, id) => !!await nativeFinanceReadFirst(FINANCE_RD_INVOICE_CHART_EXISTS, [id, actor.companyId], await db(actor)), reportPeriod: async (actor, id) => !!await nativeFinanceReadFirst(FINANCE_RD_INVOICE_PERIOD_EXISTS, [id, actor.companyId], await db(actor)), reportPeriodDates: async (actor, id) => nativeFinanceReadFirst<{
+        }>('finance_rd_invoice_report_charts', [actor.companyId], await db(actor))).results, reportChart: async (actor, id) => !!await nativeFinanceReadFirst('finance_rd_invoice_chart_exists', [id, actor.companyId], await db(actor)), reportPeriod: async (actor, id) => !!await nativeFinanceReadFirst('finance_rd_invoice_period_exists', [id, actor.companyId], await db(actor)), reportPeriodDates: async (actor, id) => nativeFinanceReadFirst<{
             start_date: string;
             end_date: string;
-        }>(FINANCE_RD_INVOICE_PERIOD_DATES, [id, actor.companyId], await db(actor)), trialRows: async ({ actor, periodId, chartId, dates, options }) => {
+        }>('finance_rd_invoice_period_dates', [id, actor.companyId], await db(actor)), trialRows: async ({ actor, periodId, chartId, dates, options }) => {
             const write = await db(actor);
             const period = periodId || null, chart = chartId || null, from = dates.startDate || null, to = dates.endDate || null;
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_TRIAL_BALANCE,[actor.companyId, period, period, Boolean(options.excludeYearClose), chart, chart, from, from, to, to], write)).results;        },
-        accounts: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_ACCOUNTS, [actor.companyId, chartId], await db(actor))).results; },
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_trial_balance',[actor.companyId, period, period, Boolean(options.excludeYearClose), chart, chart, from, from, to, to], write)).results;        },
+        accounts: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_accounts', [actor.companyId, chartId], await db(actor))).results; },
         invoices: async (facts) => financeInvoiceListNative(facts.actor, facts.limit),
-        workInvoices: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORK_ROWS,[actor.companyId],write)).results; },
+        workInvoices: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_work_rows',[actor.companyId],write)).results; },
         invoice: async (facts) => {
             const { invoiceId, actor } = facts;
             const write = await db(actor);
-            return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT, [invoiceId, actor.companyId], await db(actor));
+            return nativeFinanceReadFirst<FinanceRow>('finance_rd_invoice2_invoice_snapshot', [invoiceId, actor.companyId], await db(actor));
         },
         invoiceAllocations: async (facts) => {
             const { invoiceId, actor } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS, [invoiceId, actor.companyId], await db(actor))).results;
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice2_invoice_allocations', [invoiceId, actor.companyId], await db(actor))).results;
         },
-        lineHistory: async (facts) => { const { invoiceId, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_LINE_HISTORY, [invoiceId, actor.companyId], await db(actor))).results; },
-        thaiDocuments: async (facts) => { const { invoiceId, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_THAI_DOCUMENTS, [invoiceId, actor.companyId], await db(actor))).results; },
+        lineHistory: async (facts) => { const { invoiceId, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_line_history', [invoiceId, actor.companyId], await db(actor))).results; },
+        thaiDocuments: async (facts) => { const { invoiceId, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_thai_documents', [invoiceId, actor.companyId], await db(actor))).results; },
         payments: async (facts) => {
             const { actor, limit } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_PAYMENTS, [actor.companyId, Math.max(1, Math.min(limit, 100))], await db(actor))).results;
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice2_payments', [actor.companyId, Math.max(1, Math.min(limit, 100))], await db(actor))).results;
         },
         payment: async (facts) => {
             const { paymentId, actor } = facts;
             const write = await db(actor);
-            return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE_PAYMENT_POINT,[paymentId,actor.companyId],write);
+            return nativeFinanceReadFirst<FinanceRow>('finance_rd_invoice_payment_point',[paymentId,actor.companyId],write);
         },
         paymentAllocations: async (facts) => {
             const { paymentId, actor } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS, [paymentId, actor.companyId], await db(actor))).results;
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice2_payment_allocations', [paymentId, actor.companyId], await db(actor))).results;
         },
-        paymentReversal: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE_PAYMENT_REVERSAL, [paymentId], await db(actor)); },
-        openPeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_OPEN_PERIOD_LIST, [actor.companyId], write)).results; },
+        paymentReversal: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>('finance_rd_invoice_payment_reversal', [paymentId], await db(actor)); },
+        openPeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_open_period_list', [actor.companyId], write)).results; },
         confirmInvoices: async (facts) => { if(historyOnly)return [];
             const { actor, payment } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_OPEN_INVOICES, [actor.companyId, payment.party_id, payment.currency, payment.kind === "receipt" ? "receivable" : "payable", payment.settlement_invoice_id ?? null, payment.settlement_invoice_id ?? null], await db(actor))).results;
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_open_invoices', [actor.companyId, payment.party_id, payment.currency, payment.kind === "receipt" ? "receivable" : "payable", payment.settlement_invoice_id ?? null, payment.settlement_invoice_id ?? null], await db(actor))).results;
         },
         matchingBankRows: async (facts) => { if(historyOnly)return [];
             const { actor, payment } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_BANK_CANDIDATES, [actor.companyId, payment.bank_account, payment.currency, payment.kind === "receipt" ? payment.amount_minor : -(Number(payment.amount_minor) - Number(payment.withheld_minor ?? 0)), payment.payment_date], await db(actor))).results;
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice2_bank_candidates', [actor.companyId, payment.bank_account, payment.currency, payment.kind === "receipt" ? payment.amount_minor : -(Number(payment.amount_minor) - Number(payment.withheld_minor ?? 0)), payment.payment_date], await db(actor))).results;
         },
         fxAccounts: async (facts) => { if(historyOnly)return [];
             const { payment, actor } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE2_BANK_ACCOUNTS, [payment.bank_account, actor.companyId], await db(actor))).results;
+            return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice2_bank_accounts', [payment.bank_account, actor.companyId], await db(actor))).results;
         },
-        workspaceAccounts: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,[actor.companyId],write)).results; },
-        workspaceParties: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORKSPACE_PARTIES, [actor.companyId], write)).results; },
-        workspacePeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_OPEN_PERIODS, [actor.companyId], await db(actor))).results; },
-        statement: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE2_BANK_STATEMENT, [id, actor.companyId], await db(actor)); },
-        statementRows: async (facts) => { const { id, actor, page } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_STATEMENT_ROWS, [id, actor.companyId, (page - 1) * 30], write)).results; },
+        workspaceAccounts: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_workspace_accounts',[actor.companyId],write)).results; },
+        workspaceParties: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_workspace_parties', [actor.companyId], write)).results; },
+        workspacePeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_open_periods', [actor.companyId], await db(actor))).results; },
+        statement: async (facts) => { const { id, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>('finance_rd_invoice2_bank_statement', [id, actor.companyId], await db(actor)); },
+        statementRows: async (facts) => { const { id, actor, page } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_statement_rows', [id, actor.companyId, (page - 1) * 30], write)).results; },
         agingBalances: async (facts) => financeAgingBalancesNative(facts.actor, facts.asOf, facts.kind, facts.chartId),
         financeOverviewCounts: async (actor) => financeOverviewCountsNative(actor),
         invoicesPage: async (actor, query) => financeInvoicesPageNative(actor, query),
@@ -105,23 +103,23 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
             const transactionArgs = [...statementArgs, query?.view ?? '', query?.q ?? '', query?.q ?? ''];
             const paged = !!query && query.print !== '1';
             const [accounts, statements, transactions, payments, selectedTransaction] = await Promise.all([
-                !query || query.new === '1' ? (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_ASSET_ACCOUNTS,[actor.companyId],write)) : { results: [] as FinanceRow[] },
+                !query || query.new === '1' ? (await nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_asset_accounts',[actor.companyId],write)) : { results: [] as FinanceRow[] },
                 paged ? (async () => {
-                    const plan = await nativeFinanceReadStatement(FINANCE_RD_INVOICE_BANK_STATEMENTS_PAGED, statementArgs);
+                    const plan = await nativeFinanceReadStatement('finance_rd_invoice_bank_statements_paged', statementArgs);
                     return readListPage<FinanceRow & {
                         id: string;
                         page_key: string;
                     }>(write, { sql: plan.sql, args: [...plan.values], cursor: query.statementCursor, descending: true, scope: [actor.companyId, 'bank-statements', query?.chart ?? ''] }).then(page => ({ results: page.items, page }));
-                })() : nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_BANK_STATEMENTS, statementArgs, write).then(result => ({ ...result, page: null })),
+                })() : nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_bank_statements', statementArgs, write).then(result => ({ ...result, page: null })),
                 paged ? (async () => {
-                    const plan = await nativeFinanceReadStatement(FINANCE_RD_INVOICE_BANK_TRANSACTIONS_PAGED, transactionArgs);
+                    const plan = await nativeFinanceReadStatement('finance_rd_invoice_bank_transactions_paged', transactionArgs);
                     return readListPage<FinanceRow & {
                         id: string;
                         page_key: string;
                     }>(write, { sql: plan.sql, args: [...plan.values], cursor: query.transactionCursor, descending: true, scope: [actor.companyId, 'bank-transactions', query?.chart ?? '', query?.view ?? '', query?.q ?? ''] }).then(page => ({ results: page.items, page }));
-                })() : nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_BANK_TRANSACTIONS, transactionArgs, write).then(result => ({ ...result, page: null })),
-                !query || query.match ? nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_RELEASED_PAYMENTS,[actor.companyId],write) : { results: [] as FinanceRow[] },
-                query?.match ? nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_BANK_TRANSACTION_STATEMENT,[query.match,actor.companyId],write) : null,
+                })() : nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_bank_transactions', transactionArgs, write).then(result => ({ ...result, page: null })),
+                !query || query.match ? nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_released_payments',[actor.companyId],write) : { results: [] as FinanceRow[] },
+                query?.match ? nativeFinanceReadFirst<FinanceRow>('finance_rd_bank_transaction_statement',[query.match,actor.companyId],write) : null,
             ]);
             return { accounts: accounts.results, statements: statements.results, statementPage: statements.page, transactions: transactions.results, transactionPage: transactions.page, payments: payments.results, selectedTransaction };
         } });

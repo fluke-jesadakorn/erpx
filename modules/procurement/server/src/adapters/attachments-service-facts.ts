@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {nativeProcurementGuard,nativeProcurementWriteStatement,PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD,PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ} from './native-procurement-read';
+import {nativeProcurementGuard,nativeProcurementWriteStatement} from './native-procurement-read';
 const allowedTargets = new Set<string>(["procurement_rfq"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -19,7 +19,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return nativeProcurementGuard(db, commandId, `attachment-owner-${index}`, PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD, [targetId, companyId, version]);
+    return nativeProcurementGuard(db, commandId, `attachment-owner-${index}`, 'procurement_rd_attachment_service_rfq_version_guard', [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
@@ -27,7 +27,7 @@ function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string,
     const descriptor = recordVersionTables[targetType];
     if (!descriptor)
         throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return nativeProcurementWriteStatement(db, PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ, [now, targetId, expectedVersion]);
+    return nativeProcurementWriteStatement(db, 'procurement_write_attachment_version_rfq', [now, targetId, expectedVersion]);
 }
 export function attachmentServiceProcurementFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [

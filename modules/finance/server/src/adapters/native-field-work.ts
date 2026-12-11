@@ -60,7 +60,7 @@ function direct(url:URL,headers:Headers,signal:AbortSignal):Promise<Response>{re
   try{const output=new Headers();for(let i=0;i<incoming.rawHeaders.length;i+=2)output.append(incoming.rawHeaders[i]!,incoming.rawHeaders[i+1]!);resolve(new Response(Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>,{status:incoming.statusCode??502,headers:output}));}catch(error){incoming.destroy();agent.destroy();reject(error);}
  });req.once('error',error=>{agent.destroy();reject(error);});req.end();
 });}
-export function createNativeFieldFinancialWorkReader(raw:string,transport:Transport=direct){
+function createNativeFieldFinancialWorkReader(raw:string,transport:Transport=direct){
  const config=configuration(raw);
  return async(incoming:Pick<Headers,'get'>,actor:WorkContext):Promise<FieldFinancialWorkContribution[]>=>{
   const target=config.holdings.find(h=>new URL(h.origin).host===incoming.get('host')&&h.holdingSlug===actor.holdingSlug);

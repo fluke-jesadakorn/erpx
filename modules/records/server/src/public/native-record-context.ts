@@ -3,7 +3,7 @@ import { Agent, request } from 'node:http';
 import { Readable } from 'node:stream';
 
 /** Rendering facts from retained page authorization, never a grant. */
-export type NativeRecordsPageContext = {
+type NativeRecordsPageContext = {
   userId: string;
   holdingId: string;
   holdingSlug: string;
@@ -20,13 +20,13 @@ export type NativeRecordsPageContext = {
   iam: { permissions: readonly string[] };
 };
 
-export type NativeRecordContextConfiguration = Readonly<{
+type NativeRecordContextConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
 }>;
 
-export type NativeRecordContextInput = Readonly<{
+type NativeRecordContextInput = Readonly<{
   holdingSlug: string;
   moduleId: string;
   recordId: string;
@@ -35,7 +35,7 @@ export type NativeRecordContextInput = Readonly<{
 type Row = Record<string, unknown>;
 type Context = Row & { modules: string[]; permissions: string[] };
 
-export type NativeRecordField = Readonly<{
+type NativeRecordField = Readonly<{
   key: string;
   label: string;
   type: string;
@@ -43,7 +43,7 @@ export type NativeRecordField = Readonly<{
   options?: string[];
 }>;
 
-export type NativeRecordView = Readonly<{
+type NativeRecordView = Readonly<{
   moduleId: string;
   id: string;
   sectionId: string;
@@ -56,7 +56,7 @@ export type NativeRecordView = Readonly<{
   updatedAt: number;
 }>;
 
-export type NativeRecordReference = Readonly<{
+type NativeRecordReference = Readonly<{
   target_module: string;
   target_id: string;
   kind: string;
@@ -66,7 +66,7 @@ export type NativeRecordReference = Readonly<{
   access: 'available' | 'denied';
 }>;
 
-export type NativeRecordBacklink = Readonly<{
+type NativeRecordBacklink = Readonly<{
   host_module: string;
   host_id: string;
   kind: string;
@@ -74,14 +74,14 @@ export type NativeRecordBacklink = Readonly<{
   version: number;
 }>;
 
-export type NativeRecordMention = Readonly<{
+type NativeRecordMention = Readonly<{
   target_kind: 'person' | 'group' | 'agent_pool';
   target_id: string;
   target_label: string;
   created_at: number;
 }>;
 
-export type NativeRecordSuggestion = Readonly<{
+type NativeRecordSuggestion = Readonly<{
   id: string;
   field_key: string;
   proposed_value_json: string;
@@ -91,7 +91,7 @@ export type NativeRecordSuggestion = Readonly<{
   created_at: number;
 }>;
 
-export type NativeRecordHistory = Readonly<{
+type NativeRecordHistory = Readonly<{
   from_status: string;
   to_status: string;
   action: 'submit' | 'approve' | 'reject' | 'complete' | 'reopen';
@@ -101,7 +101,7 @@ export type NativeRecordHistory = Readonly<{
   created_at: number;
 }>;
 
-export type NativeRecordContext = Readonly<{
+type NativeRecordContext = Readonly<{
   record: NativeRecordView;
   references: NativeRecordReference[];
   backlinks: NativeRecordBacklink[];
@@ -110,7 +110,7 @@ export type NativeRecordContext = Readonly<{
   history: NativeRecordHistory[];
 }>;
 
-export type NativeRecordContextTransport = (
+type NativeRecordContextTransport = (
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,
@@ -118,7 +118,7 @@ export type NativeRecordContextTransport = (
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export class NativeRecordContextError extends Error {
+class NativeRecordContextError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {
@@ -582,10 +582,6 @@ async function boundedJson(response: Response): Promise<unknown> {
   }
 }
 
-export function nativeRecordContextAvailable(): boolean {
-  return process.env.ERPX_NATIVE_RECORDS_CONFIG !== undefined;
-}
-
 export function nativeRecordContextConfiguration(
   raw: string,
 ): NativeRecordContextConfiguration {
@@ -761,16 +757,16 @@ export function directHttp(
 }
 
 /** Bounded drawer-detail read for one Records-owned workspace record. */
-export type NativeRecordDetailsInput = Readonly<{
+type NativeRecordDetailsInput = Readonly<{
   holdingSlug: string;
   moduleId: string;
   recordId: string;
   page?: number;
 }>;
 
-export type NativeRecordDetailRelated = Readonly<{ kind: string; id: string }>;
+type NativeRecordDetailRelated = Readonly<{ kind: string; id: string }>;
 
-export type NativeRecordDetail = Readonly<{
+type NativeRecordDetail = Readonly<{
   kind: 'workspace_record';
   row: NativeRecordView;
   related: NativeRecordDetailRelated[];
@@ -779,7 +775,7 @@ export type NativeRecordDetail = Readonly<{
   hasNext: boolean;
 }>;
 
-export class NativeRecordDetailsError extends Error {
+class NativeRecordDetailsError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {
@@ -794,8 +790,8 @@ const detailsFailure = (code: string, status?: number, message?: string): never 
   throw new NativeRecordDetailsError(code, status, message);
 };
 
-export const RECORD_DETAILS_PAGE_SIZE = 20;
-export const RECORD_DETAILS_MAX_PAGE = 100_000;
+const RECORD_DETAILS_PAGE_SIZE = 20;
+const RECORD_DETAILS_MAX_PAGE = 100_000;
 
 const detailRow = (
   value: unknown,
@@ -858,10 +854,6 @@ function detailData(value: unknown, input: NativeRecordDetailsInput): NativeReco
   )
     return detailsFailure('NATIVE_RECORD_DETAILS_RESPONSE_INVALID');
   return value as unknown as NativeRecordDetail;
-}
-
-export function nativeRecordDetailsAvailable(): boolean {
-  return process.env.ERPX_NATIVE_RECORDS_CONFIG !== undefined;
 }
 
 export function nativeRecordDetailsConfiguration(

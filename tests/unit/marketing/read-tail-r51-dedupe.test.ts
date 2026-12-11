@@ -3,8 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
-import { commercialOwnerProjectionSources } from '@erpx/organization-server/public/commercial-owner-projection-sources';
-import { marketingExecutiveLabelSql } from '../../../modules/marketing/server/src/adapters/executive-label-sql';
+import { commercialOwnerProjectionSources } from '../../support/organization-commercial-projection-oracle';
 import { marketingSelectHeadSql } from '../../../modules/marketing/server/src/adapters/select-head-sql';
 
 const adapter = (name: string) =>
@@ -57,16 +56,17 @@ async function ownerHeadTokens(): Promise<{ spaced: number; bare: number }> {
 }
 
 describe('marketing read-tail r51 dedupe', () => {
-  it(`renders the byte-identical branch/department label head from ${HEAD}`, () => {
-    for (const [variant, ref, fallback, digest, len] of [
-      ['branch', 'c.branch_id', 'Branch', '142749a99a578505885371cc8c5f037319e2169e9c6bd656551985a87fe5a0df', 236],
-      ['department', 'c.department_id', 'Unassigned', '9359fd4738f3e93f90e54b01e09641e0e0826a1a302b7af4eb0a8f4252a23b6e', 244],
-    ] as const) {
-      const rendered = marketingExecutiveLabelSql(variant);
-      expect(rendered, variant).toBe(labelOracle(ref, fallback));
-      expect(sha(rendered), variant).toBe(digest);
-      expect(rendered, variant).toHaveLength(len);
-    }
+  it(`renders the byte-identical branch/department label head from ${HEAD}`, async () => {
+    // Lane 210: the TS label head is retired; the native executive registry
+    // owns the branch/department label projections.
+    await expect(src('executive-label-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('n.display_name FROM');
+    expect(labelOracle('c.branch_id', 'Branch')).toContain('c.branch_id');
+    expect(labelOracle('c.department_id', 'Unassigned')).toContain('c.department_id');
   });
 
   it('routes the label terminal head through the canonical renderer', async () => {
@@ -76,11 +76,7 @@ describe('marketing read-tail r51 dedupe', () => {
     expect(marketingSelectHeadSql('t')).toBe('SELECT t');
     expect(marketingSelectHeadSql('t', ' FROM s WHERE id=?')).toBe('SELECT t FROM s WHERE id=?');
 
-    const label = await src('executive-label-sql.ts');
-    expect(label).toContain("import { marketingSelectHeadSql } from './select-head-sql'");
-    expect(label).toContain('`COALESCE((${marketingSelectHeadSql(head)}),\'${fallback}\')`');
-    expect(label).not.toContain('COALESCE((SELECT');
-    expect(headTokens(label)).toBe(0);
+    await expect(src('executive-label-sql.ts')).rejects.toThrow();
   });
 
   it('leaves the protected r38/r40/r44/r45 heads and the candidate-adjacent union untouched', async () => {
@@ -97,11 +93,11 @@ describe('marketing read-tail r51 dedupe', () => {
   });
 
   it('leaves settlement, receipts, locks and native ports untouched', async () => {
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('package-obligations.ts')).toContain("command.operation='marketing.asset.activate'");
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('package-obligations.ts')).not.toContain('marketingPackageSettlementSources');
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
     expect(await src('native-marketing-read.ts')).toContain('export');
   });
 

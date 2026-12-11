@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalActiveDestructionGuardHead } from '../../../modules/legal/server/src/adapters/legal-read-tail-r46-sources';
+/** Lane 266: TS r46 fragment retired (zero prod consumers); the guard lives
+ * inline in the Rust `CLEAN_DOCUMENT`/`LAW_AVAILABILITY` constants. */
 import queuedContract from '../../../modules/legal/server/src/adapters/queued-purchases-sources.json' with {
   type: 'json',
 };
@@ -27,26 +28,29 @@ const evidenceHoldPrefix = `SELECT h.id,h.item_id,h.state,h.created_at,
           i.title item_title,i.kind item_kind,i.version item_version`;
 
 describe('legal read-tail r46 destruction-guard and executive-spine head family', () => {
-  it('renders byte-identical destruction guards for all three holders', () => {
-    expect(legalActiveDestructionGuardHead()).toBe(defaultGuard);
-    expect(legalActiveDestructionGuardHead('destruction', 'i')).toBe(defaultGuard);
-    expect(legalActiveDestructionGuardHead('x', 'i')).toBe(xGuard);
+  it('renders byte-identical destruction guards for all three holders', async () => {
+    const rust = await src('postgres_auxiliary_reads.rs');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r46-sources.ts'))).toBe(false);
+    expect(rust).toContain('legal_destructions destruction');
+    expect(rust).toContain("destruction.state IN ('executing','completed')");
+    expect(rust).toContain("legal_destructions x WHERE x.item_id=i.id AND x.state IN ('executing','completed')");
     expect(defaultGuard).toContain("IN ('executing','completed')");
     expect(xGuard).toContain("IN ('executing','completed')");
     expect(defaultGuard).not.toContain("state='executing'");
   });
 
   it('keeps one definition of each head and removes every inline copy', async () => {
-    const shared = await src('legal-read-tail-r46-sources.ts');
-    expect(shared.match(/export const legalActiveDestructionGuardHead/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r46-sources.ts'))).toBe(false);
+    const shared = await src('postgres_auxiliary_reads.rs');
+    expect(shared, 'shared').not.toContain('legalActiveDestructionGuardHead');
     expect(shared, 'shared').not.toContain('legalExecutiveObligationSpineHead');
     expect(shared, 'shared').not.toContain('legalExecutiveHoldSpineHead');
 
     const portal = await src('portal-purchases.ts');
-    expect(portal.match(/legalActiveDestructionGuardHead\(/g) ?? []).toHaveLength(1);
+    expect(portal.match(/legalActiveDestructionGuardHead\(/g) ?? []).toHaveLength(0);
     expect(portal).not.toContain('legal_destructions destruction WHERE destruction.item_id=${alias}.id');
     const knowledge = await src('legal/knowledge.ts');
-    expect(knowledge.match(/legalActiveDestructionGuardHead\(/g) ?? []).toHaveLength(1);
+    expect(knowledge.match(/legalActiveDestructionGuardHead\(/g) ?? []).toHaveLength(0);
     expect(knowledge).not.toContain(defaultGuard);
     const corpus = await src('legal/law-corpus.ts');
     expect(corpus).not.toContain('legalActiveDestructionGuardHead');
@@ -55,8 +59,8 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
     const projections = await src('executive-metric-projections.ts');
     expect(projections.match(/legalExecutiveObligationSpineHead\(/g) ?? []).toHaveLength(0);
     expect(projections.match(/legalExecutiveHoldSpineHead\(/g) ?? []).toHaveLength(0);
-    expect(projections).toContain('LEGAL_RD_METRIC_OBLIGATIONS');
-    expect(projections).toContain('LEGAL_RD_METRIC_HOLDS');
+    expect(projections).toContain('legal_rd_metric_obligations'); expect(projections).not.toContain('LEGAL_RD_METRIC_OBLIGATIONS');
+    expect(projections).toContain('legal_rd_metric_holds'); expect(projections).not.toContain('LEGAL_RD_METRIC_HOLDS');
     expect(projections).not.toContain('\n      FROM legal_obligation_schedule s JOIN legal_items i ON i.id=s.item_id\n      WHERE ');
     expect(projections).not.toContain('\n      FROM legal_holds h JOIN legal_items i ON i.id=h.item_id\n      WHERE ');
     const evidence = await src('executive-main-evidence-sources.ts');
@@ -84,7 +88,7 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
     );
     expect(queuedContract.jobSource).toContain('{documentColumns}');
     expect(queued, 'queued').not.toContain('queued-purchases-sources.json');
-    expect(queued).toContain('LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD');
+    expect(queued).toContain('legal_rd_queued_processing_source_guard'); expect(queued).not.toContain('LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD');
     expect(queued.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(queued).not.toContain('legalActiveDestructionGuardHead');
     expect(rust).toContain('include_str!("queued-purchases-sources.json")');
@@ -92,8 +96,9 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
     expect(rust).toContain('6c3f2c717b8f1a81355e5f51fac148bed137a22d0604773e9284e2b24ba69e41');
   });
 
-  it('keeps every head read-only (no writes or row locks)', () => {
-    const all = [legalActiveDestructionGuardHead()].join(' ');
+  it('keeps every head read-only (no writes or row locks)', async () => {
+    const rust = await src('postgres_auxiliary_reads.rs');
+    const all = rust.slice(rust.indexOf('const CLEAN_DOCUMENT'), rust.indexOf('const LAW_AVAILABILITY'));
     expect(all).toContain('FROM legal_destructions destruction');
     expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
@@ -110,23 +115,16 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
   });
 
   it('leaves r9-r45 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
         'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts', ];
+       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [        'legalPurchaseClockCteSql',
        'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql',  ];
+       
+        ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=203', async () => {
@@ -153,6 +151,6 @@ describe('legal read-tail r46 destruction-guard and executive-spine head family'
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(95);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

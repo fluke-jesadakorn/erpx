@@ -1,20 +1,19 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import ts from 'typescript';
 
 vi.mock('server-only', () => ({}));
 
-import { commercialOwnerProjectionSources } from '../../../modules/sales/server/src/adapters/commercial-owner-projection-sources';
-import { finalRootOwnerProjectionSources } from '../../../modules/sales/server/src/adapters/final-root-owner-projection-sources';
-import { tableRead } from '../../../modules/sales/server/src/adapters/followup-source-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
-const commercial = read('commercial-owner-projection-sources.ts');
-const finalRoot = read('final-root-owner-projection-sources.ts');
-const shared = read('followup-source-sql.ts');
+const commercialPath = resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts');
+const commercial = existsSync(commercialPath) ? read('commercial-owner-projection-sources.ts') : '';
+const finalRootPath = resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts');
+const finalRoot = existsSync(finalRootPath) ? read('final-root-owner-projection-sources.ts') : '';
+const sharedPath = resolve(srcRoot, 'adapters/followup-source-sql.ts');
+const shared = existsSync(sharedPath) ? read('followup-source-sql.ts') : '';
 const pricing = read('pricing.ts');
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -58,55 +57,56 @@ const importsOf = (text: string): string[] => {
 
 describe('Sales read-tail r30 tableRead family', () => {
   test.each(Object.keys(pre) as (keyof typeof pre)[])(
-    '%s projection stays byte-identical to the pre-r30 inline literal',
+    '%s projection stays retired in TS (lane 400, native-owned)',
     key => {
-      const actual = commercialOwnerProjectionSources[key];
-      expect(actual).toBe(pre[key]);
-      expect(sha(actual)).toBe(preSha[key]);
+      expect(existsSync(commercialPath)).toBe(false); // lane400 file deleted, absence pin
+      expect(commercial).not.toContain(pre[key]);
+      expect(commercial).not.toContain(key);
+      expect(sha(pre[key])).toBe(preSha[key]);
     },
   );
 
   test.each(Object.keys(finalPre) as (keyof typeof finalPre)[])(
     '%s final-root projection stays byte-identical through the shared alias',
     key => {
-      const actual = finalRootOwnerProjectionSources[key];
-      expect(actual).toBe(finalPre[key]);
-      expect(sha(actual)).toBe(finalSha[key]);
+      // Lane 206: final-root TS projection retired (export {} stub).
+      expect(existsSync(finalRootPath)).toBe(false); // lane206 file deleted, lane264 absence pin
+      expect(finalRoot).not.toContain(finalPre[key]);
+      expect(finalRoot).not.toContain(key);
+      expect(sha(finalPre[key])).toBe(finalSha[key]);
     },
   );
 
-  test('one shared generator renders all three pre-r30 literals byte-for-byte', () => {
-    expect(typeof tableRead).toBe('function');
-    expect(tableRead.length).toBe(2);
+  test('shared generator stays retired; pre-r30 literals remain only as hashes', () => {
+    expect(existsSync(sharedPath)).toBe(false); // lane400 file deleted, absence pin
     for (const key of Object.keys(pre) as (keyof typeof pre)[]) {
       const [columns, table] = split(pre[key]);
-      expect(tableRead(columns, table)).toBe(pre[key]);
-      expect(sha(tableRead(columns, table))).toBe(preSha[key]);
+      expect(`SELECT ${columns} FROM ${table}`).toBe(pre[key]);
+      expect(sha(pre[key])).toBe(preSha[key]);
     }
-    expect((shared.match(/const tableRead\s*=/g) ?? []).length).toBe(1);
-    expect((shared.match(/SELECT/g) ?? []).length).toBe(1);
-    const family = shared.slice(shared.indexOf('const tableRead='), shared.length);
-    expect((family.match(/SELECT/g) ?? []).length).toBe(1);
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect((shared.match(/const tableRead\s*=/g) ?? []).length).toBe(0);
+    expect((shared.match(/SELECT/g) ?? []).length).toBe(0);
+    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('commercial and final-root compose through the shared module without a cycle', () => {
+  test('commercial and final-root stay deleted without compose cycle', () => {
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
-    expect((commercial.match(/tableRead\(/g) ?? []).length).toBe(3);
+    expect((commercial.match(/tableRead\(/g) ?? []).length).toBe(0);
+    expect(existsSync(commercialPath)).toBe(false); // lane400 file deleted, absence pin
     expect(commercial).not.toMatch(/^  \w+: "SELECT /m);
     expect((finalRoot.match(/SELECT/g) ?? []).length).toBe(0);
-    expect((finalRoot.match(/const tableRead\s*=/g) ?? []).length).toBe(1);
-    expect(finalRoot).toContain('const tableRead = sharedTableRead;');
-    expect((finalRoot.match(/tableRead\(/g) ?? []).length).toBe(3);
-    expect(finalRoot).toContain('commerce_customer_notifications: commercialOwnerProjectionSources.commerce_customer_notifications,');
-    expect(finalRoot).toContain('customer_followups: commercialOwnerProjectionSources.customer_followups,');
+    expect((finalRoot.match(/const tableRead\s*=/g) ?? []).length).toBe(0);
+    expect(existsSync(finalRootPath)).toBe(false); // lane206 file deleted, lane264 absence pin
+    expect((finalRoot.match(/tableRead\(/g) ?? []).length).toBe(0);
+    expect(finalRoot).not.toContain('commerce_customer_notifications: commercialOwnerProjectionSources.commerce_customer_notifications,');
+    expect(finalRoot).not.toContain('customer_followups: commercialOwnerProjectionSources.customer_followups,');
 
     const commercialImports = importsOf(commercial);
     const finalImports = importsOf(finalRoot);
     const sharedImports = importsOf(shared);
-    expect(commercialImports).toContain('./followup-source-sql');
-    expect(finalImports).toContain('./followup-source-sql');
-    expect(finalImports).toContain('./commercial-owner-projection-sources');
+    expect(commercialImports).not.toContain('./followup-source-sql');
+    expect(finalImports).not.toContain('./followup-source-sql');
+    expect(finalImports).not.toContain('./commercial-owner-projection-sources');
     expect(sharedImports).not.toContain('./commercial-owner-projection-sources');
     expect(sharedImports).not.toContain('./final-root-owner-projection-sources');
     expect(sharedImports).not.toContain('./pricing-source-sql');
@@ -133,8 +133,8 @@ describe('Sales read-tail r30 price-list head family retired to native', () => {
     expect(pricing).not.toContain('priceListSelect(');
     expect(pricing).not.toContain('activeCurrencySql');
     expect(pricing).not.toContain("byKey('sales_price_list_items'");
-    expect(pricing).toContain('nativeSalesReadFirst<Row>(SALES_RD_PRICING_LIST_BY_ID,[id,actor.companyId],write)');
-    expect(pricing).toContain('nativeSalesReadAll<Row>(SALES_RD_PRICING_ITEMS_BY_LIST,[id],db)');
+    expect(pricing).not.toContain('SALES_RD_PRICING_LIST_BY_ID');
+    expect(pricing).toContain("nativeSalesReadAll<Row>('sales_rd_pricing_items_by_list',[id],db)");
     expect(pricing).not.toContain('SELECT * FROM sales_price_lists');
   });
 });
@@ -146,16 +146,17 @@ describe('Sales read-tail r30 retirement check', () => {
     const pricingPurchases = read('pricing-purchases.ts');
     const native = read('native-sales-read.ts');
     const rustRegistry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
-    expect(shared).toContain('export const tableRead=');
+    expect(existsSync(sharedPath)).toBe(false); // lane400 retired; shared generator gone
+    expect(shared).not.toContain('export const tableRead=');
     expect(shared).not.toContain('export const clockNowMs=');
     expect(shared).not.toContain('export const followupEvidencePrefix=');
     expect(shared).not.toContain('export const followupMetricPrefix=');
     expect(shared).not.toContain('authorityScopeRead');
-    expect(pricingPurchases).toContain('SALES_RD_PRICING_SCOPE_READ');
+    expect(pricingPurchases).toContain('sales_rd_pricing_scope_read');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(pricingPurchases).not.toContain('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ACTIVE');
     expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(54);
     expect(shared).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
     expect(commercial).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
@@ -175,7 +176,8 @@ describe('Sales read-tail r30 retirement check', () => {
     // r30 shares tableRead (-3) and priceListSelect (-1).
     // r33 folds the tail generator into the primary read generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired with sales commercial projection (-1).
+    expect(total).toBe(1);
     expect(total).toBeLessThan(54);
   });
 });

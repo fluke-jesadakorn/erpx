@@ -16,12 +16,13 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
 import {id,fail,posting,audit,enqueue,receivePayment,completeRefundPayment,releaseUnpaidReservations,type PosRow} from '@erpx/pos-server/public/pos-core';
-import {one,run} from '@erpx/platform-runtime-server/public/runtime/sql';
+import { nativePosOauthStateLockStatement } from './native-pos-workspace-reads';
 import { createPosStripe, type PosStripeUnit, type PosStripeRepository } from "@erpx/pos-server/application/pos-stripe";
 import { PosStripeApiError, type StripeOptions } from "@erpx/pos-server/domain/stripe";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { reconcilePmsStripePayment, processPmsStripeRefund } from "@erpx/pms-server/public/pms-stripe";
-import { reconcileBookingPayment, processBookingRefund, bookingEnv } from "@erpx/pms-server/public/pms-booking";
+import { processBookingRefund } from "@erpx/pms-server/public/pms-booking";
+import { nativeReconcileBookingCommand } from "@erpx/pms-server/adapters/native-public-booking-command";
 import { requirePosProviderPurchase, withPosProviderPurchasedTransaction } from "@erpx/pos-server/adapters/purchase-boundary";
 import { adminCompanyHandoff, applicationOrigin } from "@erpx/platform-runtime-ui/lib/application-origins";
 export { PosStripeApiError };
@@ -77,7 +78,7 @@ function unit(db: SqlDatabase): PosStripeUnit {
             companyId: string;
             userId: string;
             fact3: number;
-        }) => one(db, 'SELECT * FROM pos_oauth_states WHERE id=? AND company_id=? AND user_id=? AND used_at IS NULL AND expires_at>? FOR UPDATE', facts.stateId, facts.companyId, facts.userId, facts.fact3),
+        }) => nativePosOauthStateLockStatement(db, facts),
         writePosOauthStates1: (facts: {
             fact0: number;
             stateId: string;
@@ -320,7 +321,7 @@ function unit(db: SqlDatabase): PosStripeUnit {
             arg0: string;
         }) => posStripeBindingFacts(db).slug(facts.arg0),
         reconcileCounter: paymentId => reconcilePmsStripePayment(db as PostgresDatabase, paymentId),
-        reconcileBooking: async (paymentId) => reconcileBookingPayment(db as PostgresDatabase, paymentId, await bookingEnv()),
+        reconcileBooking: (holdingId, paymentId) => nativeReconcileBookingCommand(new Headers(), holdingId, paymentId),
         refundCounter: paymentId => processPmsStripeRefund(db as PostgresDatabase, paymentId),
         refundBooking: (holdingId, paymentId) => processBookingRefund(db as PostgresDatabase, new Headers(), holdingId, paymentId),
         readPmsStripePayments1: facts => posStripePmsFacts(db).readPmsStripePayments1(facts),

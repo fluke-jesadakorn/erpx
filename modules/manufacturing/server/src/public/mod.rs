@@ -4,6 +4,7 @@ pub mod owner_write_wave3;
 pub mod owner_write_wave3_http;
 pub mod bom;
 pub mod bom_http;
+pub mod finance_record_sources;
 pub mod lots;
 pub mod manufacturing_work;
 pub mod native_command;

@@ -18,7 +18,6 @@ export const LANE40_CANDIDATE_HISTORY = 'candidate-history';
 export const LANE40_CAMPAIGN_SUMMARY = 'campaign-summary';
 export const LANE40_ACTIVE_FORM_SOURCE = 'active-form-source-v2';
 export const LANE40_FORM_CONTENT_ROW = 'form-content-row-v2';
-export const LANE40_PUBLIC_RECEIPT = 'public-receipt-v2';
 
 const KINDS = new Set<string>([
   LANE40_CANDIDATE_LIST,
@@ -27,11 +26,10 @@ const KINDS = new Set<string>([
   LANE40_CAMPAIGN_SUMMARY,
   LANE40_ACTIVE_FORM_SOURCE,
   LANE40_FORM_CONTENT_ROW,
-  LANE40_PUBLIC_RECEIPT,
 ]);
 
-export type Lane40Actor = Pick<WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
-export type Lane40Scope = Readonly<{
+type Lane40Actor = Pick<WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
+type Lane40Scope = Readonly<{
   branchId?: string | null;
   departmentId?: string | null;
   recordId?: string | null;
@@ -70,13 +68,6 @@ const text = (value: unknown, max: number): value is string =>
   typeof value === 'string' && new TextEncoder().encode(value).length <= max;
 const id = (value: unknown): value is string =>
   text(value, MAX_ID) && /^[A-Za-z0-9_.:-]+$/.test(value);
-
-/** Selector presence only; an absent configuration never probes the service. */
-export function nativeLane40Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
 
 function configuration(): Settings {
   const raw = process.env[ENV];
@@ -184,11 +175,6 @@ function validateRows(kind: string, companyId: string, rows: readonly unknown[])
       ) return unavailable();
     } else if (kind === LANE40_ACTIVE_FORM_SOURCE) {
       if (!text(item.configuration_json, 1_048_576)) return unavailable();
-    } else if (kind === LANE40_PUBLIC_RECEIPT) {
-      if (
-        !text(item.request_hash, 64) || item.request_hash.length !== 64 ||
-        !/^[a-f0-9]{64}$/.test(String(item.request_hash)) || !id(item.candidate_id)
-      ) return unavailable();
     } else if (kind === LANE40_FORM_CONTENT_ROW) {
       if (
         !id(item.id) ||
@@ -214,7 +200,7 @@ function validateScope(kind: string, companyId: string, scope: Lane40Scope): voi
     throw new ApiError(503, 'MARKETING_LANE40_READ_REQUEST_INVALID', 'Review the Marketing read scope.');
   if (scope.limit !== undefined && (!Number.isSafeInteger(scope.limit) || scope.limit < 1 || scope.limit > MAX_ROWS))
     throw new ApiError(503, 'MARKETING_LANE40_READ_REQUEST_INVALID', 'Review the Marketing read scope.');
-  if ((kind === LANE40_CANDIDATE_DETAIL || kind === LANE40_CANDIDATE_HISTORY || kind === LANE40_PUBLIC_RECEIPT) && !scope.recordId)
+  if ((kind === LANE40_CANDIDATE_DETAIL || kind === LANE40_CANDIDATE_HISTORY) && !scope.recordId)
     throw new ApiError(503, 'MARKETING_LANE40_READ_REQUEST_INVALID', 'Review the Marketing read scope.');
   if ((kind === LANE40_ACTIVE_FORM_SOURCE || kind === LANE40_FORM_CONTENT_ROW) &&
       (!scope.assetId || scope.version === undefined || scope.version === null))

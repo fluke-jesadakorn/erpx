@@ -276,29 +276,92 @@ const READ_GUIDED_INTAKE_PREVIOUS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
-/// Retired executive approved-version base projection. The caller appends its
-/// own dynamic query/cursor filters and order while keeping the exact bytes.
+/// Retired executive approved-version search. Closed query/cursor variants
+/// replace the former caller-appended filters: binds are
+/// `[companyId, limitPlusOne]`, plus `(query, query)` and
+/// `(cursorCreatedAt, cursorCreatedAt, cursorId)` in that order when present.
 pub const AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS: &str =
     "ag_rd_executive_approved_version_rows";
-const SQL_EXECUTIVE_APPROVED_VERSION_ROWS: &str = "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id";
+pub const AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY: &str =
+    "ag_rd_executive_approved_version_rows_query";
+pub const AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR: &str =
+    "ag_rd_executive_approved_version_rows_cursor";
+pub const AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR: &str =
+    "ag_rd_executive_approved_version_rows_query_cursor";
+const SQL_EXECUTIVE_APPROVED_VERSION_ROWS: &str = "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id\n      WHERE a.company_id=? AND a.status='approved' AND v.status='approved' ORDER BY v.created_at DESC,v.id DESC LIMIT ?";
+const SQL_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY: &str = "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id\n      WHERE a.company_id=? AND a.status='approved' AND v.status='approved' AND (position(lower(?) in lower(a.name))>0 OR position(lower(?) in lower(v.version_number::text))>0) ORDER BY v.created_at DESC,v.id DESC LIMIT ?";
+const SQL_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR: &str = "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id\n      WHERE a.company_id=? AND a.status='approved' AND v.status='approved' AND (v.created_at<? OR (v.created_at=? AND v.id<?)) ORDER BY v.created_at DESC,v.id DESC LIMIT ?";
+const SQL_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR: &str = "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id\n      WHERE a.company_id=? AND a.status='approved' AND v.status='approved' AND (position(lower(?) in lower(a.name))>0 OR position(lower(?) in lower(v.version_number::text))>0) AND (v.created_at<? OR (v.created_at=? AND v.id<?)) ORDER BY v.created_at DESC,v.id DESC LIMIT ?";
 const READ_EXECUTIVE_APPROVED_VERSION_ROWS: NativeReadStatement = NativeReadStatement {
     kind: AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS,
     sql: SQL_EXECUTIVE_APPROVED_VERSION_ROWS,
-    bind_count: 0,
+    bind_count: 2,
     scope: "holding",
 };
+const READ_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY,
+    sql: SQL_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY,
+    bind_count: 4,
+    scope: "holding",
+};
+const READ_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR,
+    sql: SQL_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR,
+    bind_count: 5,
+    scope: "holding",
+};
+const READ_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR,
+        sql: SQL_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR,
+        bind_count: 7,
+        scope: "holding",
+    };
 
-/// Retired executive invocation base projection. The caller appends its own
-/// dynamic query/cursor filters and order while keeping the exact bytes.
+/// Retired executive invocation search. Closed query/cursor variants replace
+/// the former caller-appended filters: binds are
+/// `[companyId, fromMs, toExclusiveMs, limitPlusOne]`, plus `(query, query)`
+/// and `(cursorCreatedAt, cursorCreatedAt, cursorId)` in that order.
 pub const AG_RD_EXECUTIVE_INVOCATION_ROWS: &str = "ag_rd_executive_invocation_rows";
+pub const AG_RD_EXECUTIVE_INVOCATION_ROWS_QUERY: &str =
+    "ag_rd_executive_invocation_rows_query";
+pub const AG_RD_EXECUTIVE_INVOCATION_ROWS_CURSOR: &str =
+    "ag_rd_executive_invocation_rows_cursor";
+pub const AG_RD_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR: &str =
+    "ag_rd_executive_invocation_rows_query_cursor";
 const SQL_EXECUTIVE_INVOCATION_ROWS: &str =
-    "SELECT e.id,e.turn_id,e.outcome,e.created_at FROM ai_invocation_evidence e";
+    "SELECT e.id,e.turn_id,e.outcome,e.created_at FROM ai_invocation_evidence e\n      WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? ORDER BY e.created_at DESC,e.id DESC LIMIT ?";
+const SQL_EXECUTIVE_INVOCATION_ROWS_QUERY: &str =
+    "SELECT e.id,e.turn_id,e.outcome,e.created_at FROM ai_invocation_evidence e\n      WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? AND (position(lower(?) in lower(e.outcome))>0 OR position(lower(?) in lower(e.turn_id))>0) ORDER BY e.created_at DESC,e.id DESC LIMIT ?";
+const SQL_EXECUTIVE_INVOCATION_ROWS_CURSOR: &str =
+    "SELECT e.id,e.turn_id,e.outcome,e.created_at FROM ai_invocation_evidence e\n      WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? AND (e.created_at<? OR (e.created_at=? AND e.id<?)) ORDER BY e.created_at DESC,e.id DESC LIMIT ?";
+const SQL_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR: &str =
+    "SELECT e.id,e.turn_id,e.outcome,e.created_at FROM ai_invocation_evidence e\n      WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? AND (position(lower(?) in lower(e.outcome))>0 OR position(lower(?) in lower(e.turn_id))>0) AND (e.created_at<? OR (e.created_at=? AND e.id<?)) ORDER BY e.created_at DESC,e.id DESC LIMIT ?";
 const READ_EXECUTIVE_INVOCATION_ROWS: NativeReadStatement = NativeReadStatement {
     kind: AG_RD_EXECUTIVE_INVOCATION_ROWS,
     sql: SQL_EXECUTIVE_INVOCATION_ROWS,
-    bind_count: 0,
+    bind_count: 4,
     scope: "holding",
 };
+const READ_EXECUTIVE_INVOCATION_ROWS_QUERY: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXECUTIVE_INVOCATION_ROWS_QUERY,
+    sql: SQL_EXECUTIVE_INVOCATION_ROWS_QUERY,
+    bind_count: 6,
+    scope: "holding",
+};
+const READ_EXECUTIVE_INVOCATION_ROWS_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_EXECUTIVE_INVOCATION_ROWS_CURSOR,
+    sql: SQL_EXECUTIVE_INVOCATION_ROWS_CURSOR,
+    bind_count: 7,
+    scope: "holding",
+};
+const READ_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: AG_RD_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR,
+        sql: SQL_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR,
+        bind_count: 9,
+        scope: "holding",
+    };
 
 /// Retired executive approved-version point read.
 pub const AG_RD_EXECUTIVE_APPROVED_VERSION: &str = "ag_rd_executive_approved_version";
@@ -487,7 +550,13 @@ const KINDS: &[NativeReadStatement] = &[
     GUARD_ASSISTANT_RATE,
     READ_GUIDED_INTAKE_PREVIOUS,
     READ_EXECUTIVE_APPROVED_VERSION_ROWS,
+    READ_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY,
+    READ_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR,
+    READ_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR,
     READ_EXECUTIVE_INVOCATION_ROWS,
+    READ_EXECUTIVE_INVOCATION_ROWS_QUERY,
+    READ_EXECUTIVE_INVOCATION_ROWS_CURSOR,
+    READ_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR,
     READ_EXECUTIVE_APPROVED_VERSION,
     READ_EXECUTIVE_INVOCATION,
     READ_PROVIDER_SOURCE_WITNESS,
@@ -599,7 +668,49 @@ mod tests {
             read_statement(AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS)
                 .unwrap()
                 .sql,
-            "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id"
+            "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id\n      WHERE a.company_id=? AND a.status='approved' AND v.status='approved' ORDER BY v.created_at DESC,v.id DESC LIMIT ?"
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY)
+                .unwrap()
+                .bind_count,
+            4
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_CURSOR)
+                .unwrap()
+                .bind_count,
+            5
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_APPROVED_VERSION_ROWS_QUERY_CURSOR)
+                .unwrap()
+                .sql,
+            "SELECT v.id,v.agent_id,a.name agent_name,a.status agent_status,v.status version_status,\n        v.version_number,v.version,v.created_at,v.updated_at\n      FROM agent_versions v JOIN agent_catalog a ON a.id=v.agent_id\n      WHERE a.company_id=? AND a.status='approved' AND v.status='approved' AND (position(lower(?) in lower(a.name))>0 OR position(lower(?) in lower(v.version_number::text))>0) AND (v.created_at<? OR (v.created_at=? AND v.id<?)) ORDER BY v.created_at DESC,v.id DESC LIMIT ?"
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_INVOCATION_ROWS)
+                .unwrap()
+                .sql,
+            "SELECT e.id,e.turn_id,e.outcome,e.created_at FROM ai_invocation_evidence e\n      WHERE e.company_id=? AND e.created_at>=? AND e.created_at<? ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_INVOCATION_ROWS_QUERY)
+                .unwrap()
+                .bind_count,
+            6
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_INVOCATION_ROWS_CURSOR)
+                .unwrap()
+                .bind_count,
+            7
+        );
+        assert_eq!(
+            read_statement(AG_RD_EXECUTIVE_INVOCATION_ROWS_QUERY_CURSOR)
+                .unwrap()
+                .bind_count,
+            9
         );
         assert_eq!(
             read_statement(AG_RD_POLICY_CANDIDATES).unwrap().sql,

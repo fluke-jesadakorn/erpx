@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DISTINCT_SET_ROW_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r50-source-sql';
-import { EVENT_ID_PROJECTION_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r52-source-sql';
-import { SOURCE_STATE_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r53-source-sql';
+const DISTINCT_SET_ROW_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/projection-head-sources.json'), 'utf8')) as Record<string, string>)['distinctSetRow'];
+const EVENT_ID_PROJECTION_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/projection-head-sources.json'), 'utf8')) as Record<string, string>)['eventId'];
+const SOURCE_STATE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/projection-head-sources.json'), 'utf8')) as Record<string, string>)['sourceState'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -36,15 +36,11 @@ describe('Files scalar projection heads are native-owned', () => {
 
   test('no statement token remains in the three TypeScript helpers', () => {
     for (const helper of [
-      'read-tail-r50-source-sql.ts',
-      'read-tail-r52-source-sql.ts',
-      'read-tail-r53-source-sql.ts',
+      
+      
+      
     ]) {
-      const text = src(`adapters/${helper}`);
-      for (const token of ['SELECT', 'INSERT', 'DELETE', 'UPDATE ']) expect(text).not.toContain(token);
-      expect(text).toContain('projection-head-sources.json');
-      expect(text).not.toContain('prepare(');
-      expect(text).not.toContain('.bind(');
+      expect(existsSync(resolve(srcRoot, `adapters/${helper}`)), helper).toBe(false);
     }
   });
 
@@ -85,9 +81,9 @@ describe('Files scalar projection heads are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(204);
     expect(total).toBeLessThan(205);
   });

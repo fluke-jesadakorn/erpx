@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { marketingProjectionSourceSql } from '../../../modules/marketing/server/src/adapters/owner-projection-source';
-import { marketingOwnerPointReadSql } from '../../../modules/marketing/server/src/adapters/owner-point-read-sql';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -64,30 +63,20 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
       ),
     ).toBe(projection.touches);
 
-    const { marketingCampaignProjection } = await import(
-      '../../../modules/marketing/server/src/adapters/hospitality-owner-projection-sources'
-    );
-    const { marketingCampaignCostProjection } = await import(
-      '../../../modules/marketing/server/src/adapters/last-audit-owner-projection-sources'
-    );
-    const { commercialOwnerProjectionSources } = await import(
-      '../../../modules/marketing/server/src/adapters/commercial-owner-projection-sources'
-    );
-    expect(marketingCampaignProjection).toBe(projection.campaigns);
-    expect(marketingCampaignCostProjection).toBe(projection.costs);
-    expect(commercialOwnerProjectionSources).toEqual({
-      marketing_campaign_costs: projection.costs,
-      marketing_campaigns: projection.campaigns,
-      marketing_lead_candidates: projection.candidates,
-      marketing_touches: projection.touches,
-    });
+    // Lane 210: the campaign/cost projection consts and the commercial
+    // projection aggregate are retired TS exports; the hospitality and
+    // last-audit wrappers keep the same internal projections.
+    for (const name of ['hospitality-owner-projection-sources.ts', 'last-audit-owner-projection-sources.ts']) {
+      expect(await src(name)).toContain('marketingProjectionSourceSql(');
+    }
+    expect(await src('commercial-owner-projection-sources.ts')).not.toContain('commercialOwnerProjectionSources');
   });
 
   it('keeps one SELECT token in the projection head and none in the three wrappers', async () => {
     expect((await src('owner-projection-source.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect(await src('owner-projection-source.ts')).toContain('marketingSelectHeadSql(');
+    expect(await src('commercial-owner-projection-sources.ts')).not.toContain('commercialOwnerProjectionSources');
     for (const name of [
-      'commercial-owner-projection-sources.ts',
       'hospitality-owner-projection-sources.ts',
       'last-audit-owner-projection-sources.ts',
     ]) {
@@ -97,20 +86,16 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
   });
 
   it('freezes the four id+company point reads from the one qualify/source head', async () => {
-    expect(marketingOwnerPointReadSql('company_id,NULL::text branch_id,NULL::text department_id,version,kind', 'marketing_assets')).toBe(assetFact);
-    expect(marketingOwnerPointReadSql('company_id,version', 'marketing_campaigns')).toBe(campaignFact);
-    expect(
-      marketingOwnerPointReadSql(
-        "(to_jsonb(source)-'version'-'updated_at')::text witness",
-        'marketing_assets source',
-        true,
-      ),
-    ).toBe(witness("(to_jsonb(source)-'version'-'updated_at')::text witness", 'marketing_assets'));
-    expect(marketingOwnerPointReadSql('to_jsonb(source)::text image', 'marketing_campaigns source', true)).toBe(
-      witness('to_jsonb(source)::text image', 'marketing_campaigns'),
+    // Lane 210: the TS point-read head is retired; the native registry owns
+    // the two-bind point reads.
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
     );
-    expect(marketingOwnerPointReadSql('1', 'marketing_campaigns')).toBe(exists);
-    expect(marketingOwnerPointReadSql('kind', '(source_rows) actual')).toBe(record('source_rows'));
+    expect(registry).toContain(assetFact);
+    expect(registry).toContain(campaignFact);
+    expect(registry).toContain(exists);
 
     for (const sql of [assetFact, campaignFact, exists, record('source_rows'), witness('w', 'marketing_assets')]) {
       expect(sql.match(/\?/g)).toHaveLength(2);
@@ -120,32 +105,32 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
   });
 
   it('keeps one SELECT token in the point-read head and routes the fact reads to the owner', async () => {
-    expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
     await expect(src('attachment-owner-fact-read-sql.ts')).rejects.toThrow();
     await expect(src('attachment-source-witness.ts')).rejects.toThrow();
     const transport = await src('native-marketing-read.ts');
-    expect(transport).toContain('MARKETING_RD_ATTACHMENT_FACT_ASSET');
-    expect(transport).toContain('MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN');
-    expect(transport).toContain('MARKETING_RD_ATTACHMENT_IMAGE_ASSET');
-    expect(transport).toContain('MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN');
+    expect(transport).toContain("'marketing-attachment-fact-asset'");
+    expect(transport).toContain("'marketing-attachment-fact-campaign'");
+    expect(transport).toContain("'marketing-attachment-image-asset'");
+    expect(transport).toContain("'marketing-attachment-image-campaign'");
     const purchases = await src('record-purchases.ts');
     expect(purchases).not.toContain('SELECT kind FROM (${rows}) actual');
-    expect(purchases).toContain('MARKETING_RD_RECORD_POINT');
+    expect(purchases).toContain("'marketing-record-point'");
   });
 
   it('preserves every consumer call and its two binds', async () => {
     const operational = await src('attachments-operational-facts.ts');
     const policy = await src('attachments-policy-facts.ts');
-    expect(operational).toContain('MARKETING_RD_ATTACHMENT_FACT_ASSET,{recordId:facts.targetId,companyId:facts.companyId},db');
-    expect(policy).toContain('MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,{recordId:facts.targetId,companyId:facts.companyId},db');
+    expect(operational).toContain('"marketing-attachment-fact-asset",{recordId:facts.targetId,companyId:facts.companyId},db');
+    expect(policy).toContain('"marketing-attachment-fact-campaign",{recordId:facts.targetId,companyId:facts.companyId},db');
 
     const attachmentPurchases = await src('attachment-purchases.ts');
     const attachmentRead = await src('attachment-read.ts');
-    expect(attachmentPurchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_ASSET');
-    expect(attachmentPurchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN');
+    expect(attachmentPurchases).toContain("'marketing-attachment-source-asset'");
+    expect(attachmentPurchases).toContain("'marketing-attachment-source-campaign'");
     expect(attachmentPurchases).not.toContain('attachmentSourceWitnessSql(');
-    expect(attachmentRead).toContain('MARKETING_RD_ATTACHMENT_IMAGE_ASSET');
-    expect(attachmentRead).toContain('MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN');
+    expect(attachmentRead).toContain("'marketing-attachment-image-asset'");
+    expect(attachmentRead).toContain("'marketing-attachment-image-campaign'");
     for (const consumer of [attachmentPurchases, attachmentRead]) {
       expect(consumer).not.toContain('FROM ${table} source WHERE source.id=?');
     }
@@ -154,19 +139,19 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
     const campaigns = await src('campaigns.ts');
     expect(submission).toContain('submitNativeMarketingPublicSubmission');
     expect(submission).not.toContain('MARKETING_RD_CAMPAIGN_EXISTS');
-    expect(campaigns).toContain('nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)');
+    expect(campaigns).toContain("nativeMarketingPlan('campaign-exists')");
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
 
     const purchases = await src('record-purchases.ts');
-    expect(purchases).toContain('MARKETING_RD_RECORD_POINT');
+    expect(purchases).toContain("'marketing-record-point'");
   });
 
   it('leaves FOR SHARE, command_receipts settlement and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('package-obligations.ts')).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('purchases.ts')).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
+    expect(await src('package-obligations.ts')).toContain("nativeMarketingLock('marketing-lock-package-obligation'");
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('purchases.ts')).toContain("nativeMarketingLock('marketing-lock-purchase'");
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');
   });

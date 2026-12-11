@@ -8,67 +8,24 @@ vi.mock('@erpx/support-server/adapters/support-incident-read', () => ({
   supportIncidentReadPredicate: vi.fn(),
 }));
 
-import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import {
-  createSupportIncidentReadClient,
-  projectSupportIncidentRead,
-  type SupportIncidentRead,
-} from '@erpx/support-server/public/support-incident-read';
-import { supportRecipientEligibility } from '../../../modules/support/server/src/adapters/support-recipient';
+import { finalRootOwnerProjectionSources as identityAccessProjections } from '@erpx/identity-access-server/public/final-root-owner-projection-sources';
+import { finalRootOwnerProjectionSources as payrollProjections } from '@erpx/people-payroll-server/public/final-root-owner-projection-sources';
+
+/** Inlined oracle: the retired `supportRecipientEligibility` rendering. */
+const retiredRecipientEligibility = () => `EXISTS(SELECT 1 FROM (${identityAccessProjections.assignments}) a JOIN (${payrollProjections.hr_people}) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (${payrollProjections.hr_engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=t.owner_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))`;
 
 /** Exact retired ticket-identity guard renderer. */
 const ticketGuardExistsSql = (predicate: string) =>
   `EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND ${predicate})`;
 
-const actor = { companyId: 'company' } as WorkContext;
-const row: SupportIncidentRead = {
-  id: 'incident-1',
-  version: 3,
-  status: 'investigating',
-  title: 'Checkout outage',
-  href: '/support/incidents/incident-1',
-};
-
-describe('bounded Support incident read client', () => {
-  it('projects exactly the five consumer fields', () => {
-    expect(projectSupportIncidentRead({ ...row })).toEqual(row);
-    expect(Object.keys(projectSupportIncidentRead({ ...row })).sort()).toEqual(
-      ['href', 'id', 'status', 'title', 'version'],
-    );
-  });
-
-  it('rejects wider, malformed and misleading projections', () => {
-    for (const value of [
-      { ...row, severity: 'critical' },
-      { ...row, version: 0 },
-      { ...row, status: 'unknown' },
-      { ...row, title: '' },
-      { ...row, href: '/elsewhere' },
-      { id: 'incident-1' },
-      null,
-    ]) {
-      expect(() => projectSupportIncidentRead(value)).toThrowError(ApiError);
-    }
-  });
-
-  it('validates the id before dispatch and projects the native result', async () => {
-    const read = vi.fn().mockResolvedValue({ ...row });
-    const client = createSupportIncidentReadClient(read);
-    expect(await client(actor, 'incident-1')).toEqual(row);
-    expect(read).toHaveBeenCalledWith(actor, 'incident-1');
-    read.mockClear();
-    const invalid = await client(actor, '').catch((value) => value);
-    expect(invalid).toBeInstanceOf(ApiError);
-    expect(invalid).toMatchObject({ status: 422, code: 'SUPPORT_INCIDENT_ID_INVALID' });
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('surfaces invalid native rows as closed owner errors', async () => {
-    const client = createSupportIncidentReadClient(vi.fn().mockResolvedValue(null));
-    const error = await client(actor, 'incident-1').catch((value) => value);
-    expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 503, code: 'NATIVE_SUPPORT_INCIDENT_READ_INVALID' });
+describe('bounded Support incident read client retired to the native port', () => {
+  it('keeps only the getSupportIncident re-export on the public surface', () => {
+    const surface = readFileSync(new URL('../../../modules/support/server/src/public/support-incident-read.ts', import.meta.url), 'utf8');
+    expect(surface).toContain('getSupportIncident');
+    expect(surface).not.toContain('createSupportIncidentReadClient');
+    expect(surface).not.toContain('projectSupportIncidentRead');
+    expect(surface).not.toContain('SupportIncidentReadPort');
+    expect(surface).not.toContain('SUPPORT_INCIDENT_READ_STATUSES');
   });
 });
 
@@ -81,21 +38,21 @@ describe('Support incident read-tail r16 canonical projection', () => {
     expect(source).not.toContain('incidentEligibilitySelect');
     expect(source).not.toContain('eligibilitySelect');
     expect(source).toContain('supportIncidentReadPredicate');
-    expect(source).toContain('nativeSupportReadFirst<Row>(SUPPORT_RD_INCIDENT_BY_ID');
+    expect(source).toContain("nativeSupportReadFirst<Row>('support_rd_incident_by_id'");
     expect(source).not.toMatch(/EXISTS\(SELECT 1 FROM \(\$\{identity_accessProjectionSources\.assignments\}\) m WHERE/);
     expect(source).not.toMatch(/\(SELECT COUNT\(DISTINCT m\.user_id\) FROM/);
   });
 
-  it('renders the byte-identical eligibility fragments from one shared owner', async () => {
-    const shared = await src('adapters/eligibility-projection-sources.ts');
-    const witness = await src('adapters/read-tail-r45-sql.ts');
-    expect(witness.match(/EXISTS\(SELECT 1 FROM \(\$\{identity_accessProjectionSources\.assignments\}\) \$\{alias\} WHERE \$\{tail\}\)/g)).toHaveLength(1);
-    expect(shared.match(/EXISTS\(SELECT 1 FROM \(\$\{identity_accessProjectionSources\.assignments\}\) m WHERE/g)).toBeNull();
-    expect(shared.match(/readTailR45AssignmentExistsSql\('m',/g)).toHaveLength(1);
-    expect(shared.match(/\(SELECT COUNT\(DISTINCT m\.user_id\) FROM/g)).toBeNull();
-    expect(shared).toContain('supportEligibleFlagSql');
-    expect(shared).not.toContain('supportReviewerCountSql');
-    expect(shared).not.toContain('export const eligibilitySelect');
+  it('retires the TS eligibility fragment owner; predicates carry bind order only', async () => {
+    const { existsSync } = await import('node:fs');
+    const root = new URL('../../../modules/support/server/src/adapters/', import.meta.url);
+    expect(existsSync(new URL('eligibility-projection-sources.ts', root))).toBe(false);
+    expect(existsSync(new URL('read-tail-r45-sql.ts', root))).toBe(false);
+    for (const name of ['adapters/support-ticket-read.ts', 'adapters/support-incident-read.ts']) {
+      const text = await src(name);
+      expect(text, name).not.toContain('supportAssignmentAccessSql');
+      expect(text, name).not.toContain('SELECT ');
+    }
   });
 
   it('composes the shared eligibility fragments in every remaining TS Support read tail', async () => {
@@ -116,7 +73,7 @@ describe('Support incident read-tail r16 canonical projection', () => {
     expect(sla).not.toContain('supportEligibleFlagSql(');
     expect(sla).not.toContain('supportReviewerCountSql(');
     const alerts = await src('adapters/support-sla-alerts.ts');
-    expect(alerts).toContain('SUPPORT_RD_SLA_ALERTS');
+    expect(alerts).toContain("'support_rd_sla_alerts'");
   });
 
   it('retirement:ts-statements stays strictly below the r17 BEFORE=91 baseline', () => {
@@ -136,8 +93,8 @@ describe('Support incident read-tail r16 canonical projection', () => {
   it('composes the projection in both incident readers with no local copy', async () => {
     const byId = await src('adapters/support-incident-read.ts');
     const work = await src('adapters/support-incidents.ts');
-    expect(byId).toContain('nativeSupportReadFirst<Row>(SUPPORT_RD_INCIDENT_BY_ID, [a.userId, id, ...args(a), ...supportIncidentReadPredicate(a).bindings], write)');
-    expect(work).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_INCIDENT_WORK, [a.userId, ...args(a), ...permission.bindings], write)');
+    expect(byId).toContain("nativeSupportReadFirst<Row>('support_rd_incident_by_id', [a.userId, id, ...args(a), ...supportIncidentReadPredicate(a).bindings], write)");
+    expect(work).toContain('nativeSupportReadAll<Row>("support_rd_incident_work", [a.userId, ...args(a), ...permission.bindings], write)');
     expect(work).not.toContain('owner_eligible');
     expect(work).not.toContain('reviewer_eligible');
   });
@@ -163,8 +120,8 @@ describe('Support ticket read-tail r17 canonical eligibility projection', () => 
   it('keeps the by-id reader native and routes the work list through its native kind', async () => {
     const byId = await src('adapters/support-ticket-read.ts');
     const work = await src('adapters/support.ts');
-    expect(byId).toContain('nativeSupportReadFirst<Row>(SUPPORT_RD_TICKET_BY_ID, [id, ...args(a), ...supportTicketReadPredicate(a).bindings], write)');
-    expect(work).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_TICKET_WORK, [...args(a), ...supportTicketReadPredicate(a).bindings], write)');
+    expect(byId).toContain("nativeSupportReadFirst<Row>('support_rd_ticket_by_id', [id, ...args(a), ...supportTicketReadPredicate(a).bindings], write)");
+    expect(work).toContain('nativeSupportReadAll<Row>("support_rd_ticket_work", [...args(a), ...supportTicketReadPredicate(a).bindings], write)');
     expect(work).not.toContain('${ticketEligibilitySelect(eligible, reviewers)}');
     expect(work).not.toContain('owner_eligible');
     expect(work).not.toContain('reviewer_count');
@@ -182,8 +139,8 @@ describe('Support evidence read-tail r18 canonical eligibility witness', () => {
 
   it('keeps one canonical evidence eligibility witness projection', async () => {
     const source = await src('adapters/support-evidence.ts');
-    expect(source).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
-    expect(source).toContain('nativeSupportReadFirst(SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+    expect(source).toContain('support_rd_evidence_eligibility');
+    expect(source).toContain("nativeSupportReadFirst('support_rd_evidence_eligibility'");
     expect(source).not.toContain('ticketByIdSql');
     expect(source).not.toContain('ticketGuardExistsSql');
     expect(existsSync(new URL('../../../modules/support/server/src/adapters/ticket-guard-sources.ts', import.meta.url))).toBe(false);
@@ -196,7 +153,7 @@ describe('Support evidence read-tail r18 canonical eligibility witness', () => {
       if (!match) throw new Error(`missing GUARD_${name}`);
       return JSON.parse(match[1]!) as string;
     };
-    const eligible = supportRecipientEligibility();
+    const eligible = retiredRecipientEligibility();
     const predicate = `t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer') AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)`;
     expect(condition('EVIDENCE_MANAGER')).toBe(ticketGuardExistsSql(`${predicate} AND ${eligible.replaceAll('t.owner_id', '?::text')}`));
     expect(condition('EVIDENCE_OWNER')).toBe(ticketGuardExistsSql(`${predicate} AND ${eligible} AND t.owner_id=?`));
@@ -204,7 +161,7 @@ describe('Support evidence read-tail r18 canonical eligibility witness', () => {
 
   it('composes the witness in both evidence readers with no local copy', async () => {
     const source = await src('adapters/support-evidence.ts');
-    expect(source.match(/nativeSupportReadFirst\(SUPPORT_RD_EVIDENCE_ELIGIBILITY/g)).toHaveLength(1);
+    expect(source.match(/nativeSupportReadFirst\('support_rd_evidence_eligibility'/g)).toHaveLength(1);
     expect(source.match(/eligible\(runtime, a, id\)/g)).toHaveLength(2);
     expect(source.match(/eligible\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
     expect(source).toContain('nativeSupportGuard');
@@ -226,8 +183,10 @@ describe('Support ticket-portal image read-tail r17 parameterized-family dedupe'
 
   it('composes the native image kinds in both portal image readers', async () => {
     const source = await src('adapters/ticket-portal-sources.ts');
-    expect(source.match(/SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL/g)).toHaveLength(2);
-    expect(source.match(/SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE/g)).toHaveLength(2);
+    expect(source.match(/support_rd_ticket_portal_image_full/g)).toHaveLength(1);
+    expect(source).not.toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL');
+    expect(source).not.toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE');
+    expect(source).not.toContain('supportTicketPortalCoreImage');
     expect(source).toContain('JSON.stringify(bindingIds)');
     expect(source).not.toContain('jsonb_agg(to_jsonb(binding) ORDER BY binding.id)');
     expect(source).not.toContain('EXISTS(SELECT 1 FROM selected binding WHERE binding.id=');
@@ -302,8 +261,9 @@ describe('native Support incident read port', () => {
 
   it('keeps the TypeScript consumer free of statement text and prepare calls', () => {
     const surface = src('public/support-incident-read.ts');
-    expect(surface).toContain('createSupportIncidentReadClient');
-    expect(surface).toContain('projectSupportIncidentRead');
+    expect(surface).toContain('getSupportIncident');
+    expect(surface).not.toContain('createSupportIncidentReadClient');
+    expect(surface).not.toContain('projectSupportIncidentRead');
     expect(surface).not.toContain('SELECT ');
     expect(surface).not.toContain('prepare(');
     expect(surface).not.toContain('nativeSupportReadFirst');

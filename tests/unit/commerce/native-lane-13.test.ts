@@ -6,10 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
-  nativeCommerceEntrypointConfigured,
   nativeCommerceEntrypointFacts,
   nativeCommerceEntrypointKind,
-  nativeCommerceInvoiceConfigured,
   nativeCommerceInvoiceSalesLines,
   nativeCommerceInvoiceTarget,
 } from '../../../modules/commerce/server/src/adapters/native-lane-13/client';
@@ -72,7 +70,7 @@ describe('native Commerce entrypoint read contract', () => {
   });
 
   it('fails closed when the native transport is not configured', async () => {
-    expect(nativeCommerceEntrypointConfigured()).toBe(false);
+    expect(process.env.ERPX_NATIVE_COMMERCE_LANE13_CONFIG ?? process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG).toBeUndefined();
     await expect(nativeCommerceEntrypointKind('orderKind', 'o-1', 'co-1')).rejects.toMatchObject({
       code: 'COMMERCE_ENTRYPOINT_READ_CONFIG_REQUIRED',
       status: 503,
@@ -213,7 +211,7 @@ describe('native Commerce invoice/delivery contract (multi-holding)', () => {
   });
 
   it('fails closed when the multi-holding transport is absent or malformed', async () => {
-    expect(nativeCommerceInvoiceConfigured()).toBe(false);
+    expect(process.env.ERPX_NATIVE_COMMERCE_LANE13_HOLDINGS_CONFIG).toBeUndefined();
     await expect(nativeCommerceInvoiceTarget('d-1', { companyId: 'co-1' })).rejects.toMatchObject({
       code: 'COMMERCE_INVOICE_READ_CONFIG_REQUIRED',
       status: 503,

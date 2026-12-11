@@ -8,18 +8,18 @@ import { createInvitationDeliveryApplication, type InvitationDeliveryRepository 
 import type { DeliverableInvitation, InvitationDeliveryJob } from "@erpx/identity-access-server/domain/invitation-delivery";
 import { applicationOrigin } from "@erpx/platform-runtime-ui/lib/application-origins";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import {planIdentityControlRead,planIdentityStatement,PC_INVITATION_WAITING,PC_DELIVERABLE_INVITATION,PC_INVITATION_REVIEW_STATUS} from './native-control-read-plan';
+import {planIdentityControlRead,planIdentityStatement} from './native-control-read-plan';
 
 type DeliveryEnv = BetaEnvironment & { BETTER_AUTH_SECRET?: unknown; ERPX_PUBLIC_ORIGIN?: unknown; BETTER_AUTH_URL?: unknown; CONTROL_DB?: SqlDatabase };
 function repository(control: SqlDatabase, holding?: SqlDatabase): InvitationDeliveryRepository {
   return {
-    async waiting(holdingId) { const plan = await planIdentityControlRead(PC_INVITATION_WAITING,[holdingId]); return (await executeNativeAll<{ id: string; invitation_id: string }>(control, plan)).results; },
-    async review(invitationId) { if (!holding) throw new Error("INVITATION_APPROVAL_REPOSITORY_REQUIRED"); return (await planIdentityStatement(holding,PC_INVITATION_REVIEW_STATUS,[invitationId]).first<{ status: string }>())?.status ?? null; },
+    async waiting(holdingId) { const plan = await planIdentityControlRead('pc_invitation_waiting',[holdingId]); return (await executeNativeAll<{ id: string; invitation_id: string }>(control, plan)).results; },
+    async review(invitationId) { if (!holding) throw new Error("INVITATION_APPROVAL_REPOSITORY_REQUIRED"); return (await planIdentityStatement(holding,'pc_invitation_review_status',[invitationId]).first<{ status: string }>())?.status ?? null; },
     async promote(id, now) { await nativePrepare("w_65b69e372c88").bind(now, now, id).run(); },
     async reject(id, now) { await nativePrepare("w_b55dfa1352b0").bind(now, id).run(); },
     async recoverInterrupted(now) { await nativePrepare("w_22accdf2db68").bind(now, now, now).run(); },
     claim: (lease, now) => nativePrepare("w_44ab5b3afcae").bind(lease, now + 30000, now, now).first<InvitationDeliveryJob>(),
-    async invitation(id) { const plan = await planIdentityControlRead(PC_DELIVERABLE_INVITATION,[id]); return executeNativeFirst<DeliverableInvitation>(control, plan); },
+    async invitation(id) { const plan = await planIdentityControlRead('pc_deliverable_invitation',[id]); return executeNativeFirst<DeliverableInvitation>(control, plan); },
     async cancel(id, lease, now) { await nativePrepare("w_256766a43bfa").bind(now, id, lease).run(); },
     async sent(id, lease, providerId, now) { await nativePrepare("w_11a8c78c2f43").bind(now, providerId, now, id, lease).run(); },
     async failed(id, lease, failure, now) { await nativePrepare("w_3392a4f9af95").bind(failure.state, failure.code, failure.nextAttemptAt, now, id, lease).run(); },

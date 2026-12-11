@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import "server-only";
@@ -19,18 +19,29 @@ const PAYLOAD = {
 const reply = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 
-const { createLane39EcomClient } = await import(
+const { nativeWorkspaceRows } = await import(
   "../../../modules/ecommerce/server/src/adapters/native-lane-39/client"
 );
+
+const ENV = "ERPX_NATIVE_ECOM_LANE39_CONFIG";
+type Transport = (url: URL, init: RequestInit) => Promise<Response>;
+const install = (transport: Transport) => {
+  process.env[ENV] = CONFIG;
+  vi.stubGlobal("fetch", transport);
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env[ENV];
+});
 
 describe("native lane 39 workspace row transport", () => {
   test("posts the scope and decodes opaque owner rows without emitting SQL", async () => {
     let seen: { url: URL; init: RequestInit } | undefined;
-    const client = createLane39EcomClient(CONFIG, async (url, init) => {
+    install(async (url, init) => {
       seen = { url, init };
       return reply(PAYLOAD);
     });
-    const rows = await client.workspaceRows(SCOPE, ACTOR);
+    const rows = await nativeWorkspaceRows(SCOPE, ACTOR);
     expect(rows).toEqual(PAYLOAD);
     expect(seen!.url.pathname).toBe("/api/v1/holdings/acme/ecommerce/lane39-workspace-rows");
     const headers = seen!.init.headers as Headers;
@@ -43,11 +54,11 @@ describe("native lane 39 workspace row transport", () => {
 
   test("forwards Branch and Department selectors", async () => {
     let headers = new Headers();
-    const client = createLane39EcomClient(CONFIG, async (_url, init) => {
+    install(async (_url, init) => {
       headers = init.headers as Headers;
       return reply(PAYLOAD);
     });
-    await client.workspaceRows({ ...SCOPE, branchId: "b-1", departmentId: "d-1" }, ACTOR);
+    await nativeWorkspaceRows({ ...SCOPE, branchId: "b-1", departmentId: "d-1" }, ACTOR);
     expect(headers.get("x-erpx-workspace-branch")).toBe("b-1");
     expect(headers.get("x-erpx-workspace-department")).toBe("d-1");
   });
@@ -59,21 +70,21 @@ describe("native lane 39 workspace row transport", () => {
       { listings: [{ id: "l-1", company_id: 5 }], checkouts: [] },
       { listings: [{ ...PAYLOAD.listings[0], id: "bad id" }], checkouts: [] },
     ]) {
-      const client = createLane39EcomClient(CONFIG, async () => reply(payload));
-      await expect(client.workspaceRows(SCOPE, ACTOR)).rejects.toThrow();
+      install(async () => reply(payload));
+      await expect(nativeWorkspaceRows(SCOPE, ACTOR)).rejects.toThrow();
     }
-    const client = createLane39EcomClient(CONFIG, async () => reply(PAYLOAD));
-    await expect(client.workspaceRows({ ...SCOPE, companyId: "" }, ACTOR)).rejects.toThrow();
-    await expect(client.workspaceRows(SCOPE, { holdingId: "other", holdingSlug: "acme" })).rejects.toThrow();
+    install(async () => reply(PAYLOAD));
+    await expect(nativeWorkspaceRows({ ...SCOPE, companyId: "" }, ACTOR)).rejects.toThrow();
+    await expect(nativeWorkspaceRows(SCOPE, { holdingId: "other", holdingSlug: "acme" })).rejects.toThrow();
   });
 
   test("maps owner 4xx and transport 5xx failures", async () => {
-    const rejected = createLane39EcomClient(CONFIG, async () =>
+    install(async () =>
       reply({ error: { code: "ECOMMERCE_WORKSPACE_ROW_REQUEST_INVALID", message: "bad scope" } }, 422),
     );
-    await expect(rejected.workspaceRows(SCOPE, ACTOR)).rejects.toMatchObject({ status: 422, code: "ECOMMERCE_WORKSPACE_ROW_REQUEST_INVALID" });
-    const down = createLane39EcomClient(CONFIG, async () => reply({}, 503));
-    await expect(down.workspaceRows(SCOPE, ACTOR)).rejects.toMatchObject({ status: 503 });
+    await expect(nativeWorkspaceRows(SCOPE, ACTOR)).rejects.toMatchObject({ status: 422, code: "ECOMMERCE_WORKSPACE_ROW_REQUEST_INVALID" });
+    install(async () => reply({}, 503));
+    await expect(nativeWorkspaceRows(SCOPE, ACTOR)).rejects.toMatchObject({ status: 503 });
   });
 });
 

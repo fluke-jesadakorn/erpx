@@ -70,6 +70,13 @@ pub const DEPT_AUTH_READ_LEGACY_HEAD: &str = "dept_auth_read_legacy_head";
 /// Stored verbatim as the owner's predicate; the cross-owner workflow layer
 /// evaluates it inside its own command transaction.
 pub const DEPT_AUTH_READ_POLICY_CHECK: &str = "dept_auth_read_policy_check";
+/// Deferred workflow assertion predicate for a staff engagement version.
+/// Retired from `department-authority-reads.ts`: the predicate text is the
+/// people-payroll explicit-column `hr_engagements` owner projection filtered
+/// by id/Company/version/active, byte-identical to the retired TS rendering.
+/// Stored verbatim like the policy check; the cross-owner workflow layer
+/// evaluates it inside its own command transaction.
+pub const DEPT_AUTH_READ_ENGAGEMENT_CHECK: &str = "dept_auth_read_engagement_check";
 
 // -- organization-work: owner-local change reads ------------------------------
 // The two `SELECT` reads retired from `organization-work.ts`. Both are
@@ -456,6 +463,11 @@ pub const ORG_READ_HR_TRANSITION_DEADLINE: &str = "org_read_hr_transition_deadli
 pub const ORG_READ_COMPANY_EXISTS: &str = "org_read_company_exists";
 pub const ORG_READ_ACTIVE_COMPANY_BY_ID: &str = "org_read_active_company_by_id";
 pub const ORG_READ_COMPANY_DISPLAY_NAME: &str = "org_read_company_display_name";
+/// Native-owned node display-name read retired from `org-sources.ts`
+/// (`ORG_NODE_DISPLAY_NAME_SOURCE`). SELECT-only and id keyed; unlike
+/// `org_read_company_display_name` it carries no kind predicate and is
+/// byte-identical to the retired literal. Callers keep their scope checks.
+pub const ORG_READ_NODE_DISPLAY_NAME: &str = "org_read_node_display_name";
 /// Native-owned appointed HR/CEO seat read retired from the approvals source
 /// repository. SELECT-only and Company keyed over `authority_seats`.
 pub const ORG_READ_APPOINTED_AUTHORITY: &str = "org_read_appointed_authority";
@@ -537,6 +549,11 @@ pub const STAFF_DEFAULT_PRIOR_COMPENSATION: &str = "staff_default_prior_compensa
 /// SELECT-only owner-local CTE over `organization_nodes`; the caller keeps its
 /// roster scope and the optional branch/department windows as bound values.
 pub const ROSTER_READ_DEPARTMENTS: &str = "roster_read_departments";
+/// Fixed roster coverage-gap read retired from `roster-source-scope.ts`
+/// (parameters mode). SELECT-only over the people/payroll owner projections
+/// and `organization_positions`; binds are week_start, company, department,
+/// then the five repeated week_start values in textual order.
+pub const ROSTER_READ_GAPS: &str = "roster_read_gaps";
 /// Fixed project-worker startup organization image retired from
 /// `project-worker-startup-sources.ts`. SELECT-only over the org-owned
 /// node/position/level/seat tables; the caller keeps its worker-source checks.
@@ -683,6 +700,7 @@ pub const KINDS: &[&str] = &[
     DEPT_AUTH_READ_POLICY,
     DEPT_AUTH_READ_LEGACY_HEAD,
     DEPT_AUTH_READ_POLICY_CHECK,
+    DEPT_AUTH_READ_ENGAGEMENT_CHECK,
     ORG_WORK_READ_CHANGE_EXISTS,
     ORG_WORK_READ_CHANGES,
     CHANGE_EVENT_SNAPSHOT_APPLIED,
@@ -831,6 +849,7 @@ pub const KINDS: &[&str] = &[
     ORG_READ_COMPANY_EXISTS,
     ORG_READ_ACTIVE_COMPANY_BY_ID,
     ORG_READ_COMPANY_DISPLAY_NAME,
+    ORG_READ_NODE_DISPLAY_NAME,
     ORG_READ_APPOINTED_AUTHORITY,
     ORG_READ_DEPARTMENT_FLOW_HISTORY,
     PEOPLE_HIRE_PLACEMENT_GUARD,
@@ -866,6 +885,7 @@ pub const KINDS: &[&str] = &[
     STAFF_DEFAULT_LEAVE_TYPES,
     STAFF_DEFAULT_PRIOR_COMPENSATION,
     ROSTER_READ_DEPARTMENTS,
+    ROSTER_READ_GAPS,
     PROJECT_WORKER_SOURCE_IMAGE,
     DEPT_AUTH_GUARD_APPOINTMENT_VERSION,
     DEPT_AUTH_GUARD_FLOW_VERSION,
@@ -1168,6 +1188,9 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         DEPT_AUTH_READ_POLICY_CHECK => {
             "EXISTS(SELECT 1 FROM department_flow_versions WHERE id=? AND company_id=? AND version=?)"
+        }
+        DEPT_AUTH_READ_ENGAGEMENT_CHECK => {
+            "EXISTS(SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE id=? AND company_id=? AND version=? AND status='active')"
         }
         ORG_WORK_READ_CHANGE_EXISTS => {
             "SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=?"
@@ -1614,6 +1637,9 @@ fn sql(kind: &str) -> Option<&'static str> {
         ORG_READ_COMPANY_DISPLAY_NAME => {
             "SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'"
         }
+        ORG_READ_NODE_DISPLAY_NAME => {
+            "SELECT display_name FROM organization_nodes WHERE id=?"
+        }
         ORG_READ_APPOINTED_AUTHORITY => {
             "SELECT 1 FROM authority_seats WHERE company_id=? AND person_id=? AND kind IN ('ceo','hr') AND effective_at<=? LIMIT 1"
         }
@@ -1718,6 +1744,29 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         ROSTER_READ_DEPARTMENTS => {
             "WITH RECURSIVE subtree AS (\n    SELECT id FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT n.id FROM organization_nodes n JOIN subtree p ON n.parent_id=p.id WHERE n.company_id=? AND n.status='active')\n    SELECT d.id,d.display_name name,d.branch_id,b.display_name branch_name FROM organization_nodes d\n    LEFT JOIN organization_nodes b ON b.id=d.branch_id\n    WHERE d.company_id=? AND d.kind='department' AND d.status='active'\n    AND (?::text IS NULL OR d.branch_id=?) AND (?::text IS NULL OR d.id IN (SELECT id FROM subtree))\n    AND (? OR d.id=?) ORDER BY b.display_name,d.display_name"
+        }
+        ROSTER_READ_GAPS => {
+            r#"SELECT p.id person_id,p.legal_name,e.id engagement_id,?::date::text week_start
+    FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+    JOIN organization_positions pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1 AND pos.roster_required=1
+    WHERE p.company_id=? AND e.department_id=? AND p.status='active' AND p.merged_into_id IS NULL
+      AND e.status='active' AND e.start_date::date<=(?::date+6) AND (e.end_date IS NULL OR e.end_date::date>=?::date)
+      AND EXISTS (SELECT 1 FROM generate_series(0,6) AS day_offset(offset_days)
+        CROSS JOIN LATERAL (SELECT ?::date + day_offset.offset_days AS calendar_day) day
+        WHERE (extract(isodow FROM day.calendar_day)<=5 OR NOT EXISTS (
+          SELECT 1 FROM generate_series(0,6) AS weekday_offset(offset_days)
+          CROSS JOIN LATERAL (SELECT ?::date + weekday_offset.offset_days AS calendar_day) weekday
+          WHERE extract(isodow FROM weekday.calendar_day)<=5 AND weekday.calendar_day>=e.start_date::date
+            AND (e.end_date IS NULL OR weekday.calendar_day<=e.end_date::date)))
+        AND day.calendar_day>=e.start_date::date AND (e.end_date IS NULL OR day.calendar_day<=e.end_date::date)
+        AND NOT EXISTS (SELECT 1 FROM (SELECT "id","number","employee_id","company_id","branch_id","start_date","days","handover_note","state","version","created_by","prepared_by","decided_by","decision_note","last_command_id","created_at","updated_at","department_id","person_id","engagement_id","leave_type_id","end_date","start_segment","end_segment","policy_version_id","calculated_units","calculation_snapshot","cancellation_state","evidence_policy_snapshot","evidence_due_at","evidence_version","submitted_at" FROM leave_requests) l LEFT JOIN (SELECT "id","user_id","company_id","branch_id","display_name","status","created_at","department_id","person_id" FROM employees) emp ON emp.id=l.employee_id AND emp.company_id=l.company_id
+          WHERE l.company_id=e.company_id AND l.state='approved' AND coalesce(l.person_id,emp.person_id)=p.id
+          AND (EXISTS (SELECT 1 FROM (SELECT "id","request_id","company_id","leave_date","segment","units","source" FROM leave_day_segments) ds WHERE ds.request_id=l.id AND ds.company_id=l.company_id AND ds.leave_date::date=day.calendar_day AND ds.segment='full')
+            OR NOT EXISTS (SELECT 1 FROM (SELECT "id","request_id","company_id","leave_date","segment","units","source" FROM leave_day_segments) ds WHERE ds.request_id=l.id) AND day.calendar_day BETWEEN l.start_date::date AND coalesce(l.end_date::date,l.start_date::date+l.days::int-1)
+              AND (day.calendar_day<>l.start_date::date OR l.start_segment='full') AND (l.end_date IS NULL OR day.calendar_day<>l.end_date::date OR l.end_segment='full'))))
+      AND NOT EXISTS (SELECT 1 FROM (SELECT "id","shift_id","person_id","engagement_id","state","version" FROM people_roster_assignments) a JOIN (SELECT "id","week_id","template_id","name","local_date","start_time","end_time","starts_at","ends_at","capacity","state","version" FROM people_roster_shifts) s ON s.id=a.shift_id AND s.state='active'
+        JOIN (SELECT "id","company_id","branch_id","department_id","week_start","timezone","state","version","created_by","published_by","created_at","updated_at" FROM people_roster_weeks) w ON w.id=s.week_id WHERE w.company_id=e.company_id AND w.department_id=e.department_id AND w.week_start=?::date
+        AND a.engagement_id=e.id AND a.state='assigned') ORDER BY p.legal_name,p.id"#
         }
         PROJECT_WORKER_SOURCE_IMAGE => {
             "SELECT jsonb_build_object('nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?),'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),'seats',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.kind,s.scope_id) FROM authority_seats s WHERE s.company_id=?))::text image"
@@ -3463,6 +3512,39 @@ mod tests {
         );
     }
 
+    /// Deferred staff-engagement predicate retired from
+    /// `department-authority-reads.ts`: byte-identical to the TS rendering over
+    /// the people-payroll `hr_engagements` owner projection, with binds in
+    /// id/Company/version order. The ten owner-local kinds above stay
+    /// projection-free; this kind alone carries the cross-owner projection text
+    /// the workflow layer stores verbatim.
+    #[test]
+    fn department_engagement_check_is_byte_identical_deferred_predicate() {
+        assert!(supported(DEPT_AUTH_READ_ENGAGEMENT_CHECK));
+        let statement = sql(DEPT_AUTH_READ_ENGAGEMENT_CHECK).unwrap();
+        assert_eq!(
+            statement,
+            "EXISTS(SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE id=? AND company_id=? AND version=? AND status='active')"
+        );
+        assert_eq!(statement.matches('?').count(), 3);
+        let (planned, values) = owner_statement(
+            DEPT_AUTH_READ_ENGAGEMENT_CHECK,
+            &[
+                Value::from("engagement"),
+                Value::from("company"),
+                Value::from(2),
+            ],
+        )
+        .expect("engagement check statement");
+        assert_eq!(planned, statement);
+        assert_eq!(values.len(), 3);
+        assert!(owner_statement(
+            DEPT_AUTH_READ_ENGAGEMENT_CHECK,
+            &[Value::from("engagement")]
+        )
+        .is_err());
+    }
+
     /// Owner-local reads retired from `organization-work.ts`: two fixed,
     /// Company-keyed SELECT statements over the org-owned
     /// `organization_node_changes` table. `iam_same_person` is a scalar
@@ -4054,6 +4136,11 @@ mod tests {
                 1,
             ),
             (
+                ORG_READ_NODE_DISPLAY_NAME,
+                "SELECT display_name FROM organization_nodes WHERE id=?",
+                1,
+            ),
+            (
                 ORG_READ_APPOINTED_AUTHORITY,
                 "SELECT 1 FROM authority_seats WHERE company_id=? AND person_id=? AND kind IN ('ceo','hr') AND effective_at<=? LIMIT 1",
                 3,
@@ -4084,7 +4171,7 @@ mod tests {
                 2,
             ),
         ];
-        assert_eq!(KINDS.len(), 15);
+        assert_eq!(KINDS.len(), 16);
         for (kind, expected, binds) in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -4321,6 +4408,31 @@ mod tests {
                 9,
             ),
             (
+                ROSTER_READ_GAPS,
+                r#"SELECT p.id person_id,p.legal_name,e.id engagement_id,?::date::text week_start
+    FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+    JOIN organization_positions pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1 AND pos.roster_required=1
+    WHERE p.company_id=? AND e.department_id=? AND p.status='active' AND p.merged_into_id IS NULL
+      AND e.status='active' AND e.start_date::date<=(?::date+6) AND (e.end_date IS NULL OR e.end_date::date>=?::date)
+      AND EXISTS (SELECT 1 FROM generate_series(0,6) AS day_offset(offset_days)
+        CROSS JOIN LATERAL (SELECT ?::date + day_offset.offset_days AS calendar_day) day
+        WHERE (extract(isodow FROM day.calendar_day)<=5 OR NOT EXISTS (
+          SELECT 1 FROM generate_series(0,6) AS weekday_offset(offset_days)
+          CROSS JOIN LATERAL (SELECT ?::date + weekday_offset.offset_days AS calendar_day) weekday
+          WHERE extract(isodow FROM weekday.calendar_day)<=5 AND weekday.calendar_day>=e.start_date::date
+            AND (e.end_date IS NULL OR weekday.calendar_day<=e.end_date::date)))
+        AND day.calendar_day>=e.start_date::date AND (e.end_date IS NULL OR day.calendar_day<=e.end_date::date)
+        AND NOT EXISTS (SELECT 1 FROM (SELECT "id","number","employee_id","company_id","branch_id","start_date","days","handover_note","state","version","created_by","prepared_by","decided_by","decision_note","last_command_id","created_at","updated_at","department_id","person_id","engagement_id","leave_type_id","end_date","start_segment","end_segment","policy_version_id","calculated_units","calculation_snapshot","cancellation_state","evidence_policy_snapshot","evidence_due_at","evidence_version","submitted_at" FROM leave_requests) l LEFT JOIN (SELECT "id","user_id","company_id","branch_id","display_name","status","created_at","department_id","person_id" FROM employees) emp ON emp.id=l.employee_id AND emp.company_id=l.company_id
+          WHERE l.company_id=e.company_id AND l.state='approved' AND coalesce(l.person_id,emp.person_id)=p.id
+          AND (EXISTS (SELECT 1 FROM (SELECT "id","request_id","company_id","leave_date","segment","units","source" FROM leave_day_segments) ds WHERE ds.request_id=l.id AND ds.company_id=l.company_id AND ds.leave_date::date=day.calendar_day AND ds.segment='full')
+            OR NOT EXISTS (SELECT 1 FROM (SELECT "id","request_id","company_id","leave_date","segment","units","source" FROM leave_day_segments) ds WHERE ds.request_id=l.id) AND day.calendar_day BETWEEN l.start_date::date AND coalesce(l.end_date::date,l.start_date::date+l.days::int-1)
+              AND (day.calendar_day<>l.start_date::date OR l.start_segment='full') AND (l.end_date IS NULL OR day.calendar_day<>l.end_date::date OR l.end_segment='full'))))
+      AND NOT EXISTS (SELECT 1 FROM (SELECT "id","shift_id","person_id","engagement_id","state","version" FROM people_roster_assignments) a JOIN (SELECT "id","week_id","template_id","name","local_date","start_time","end_time","starts_at","ends_at","capacity","state","version" FROM people_roster_shifts) s ON s.id=a.shift_id AND s.state='active'
+        JOIN (SELECT "id","company_id","branch_id","department_id","week_start","timezone","state","version","created_by","published_by","created_at","updated_at" FROM people_roster_weeks) w ON w.id=s.week_id WHERE w.company_id=e.company_id AND w.department_id=e.department_id AND w.week_start=?::date
+        AND a.engagement_id=e.id AND a.state='assigned') ORDER BY p.legal_name,p.id"#,
+                8,
+            ),
+            (
                 PROJECT_WORKER_SOURCE_IMAGE,
                 "SELECT jsonb_build_object('nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?),'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),'seats',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.kind,s.scope_id) FROM authority_seats s WHERE s.company_id=?))::text image",
                 4,
@@ -4341,7 +4453,7 @@ mod tests {
                 3,
             ),
         ];
-        assert_eq!(FIXED.len(), 12);
+        assert_eq!(FIXED.len(), 13);
         for (kind, expected, binds) in FIXED {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));

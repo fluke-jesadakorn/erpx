@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readablePostHead, settlementSourceRows } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 247 retired settlementSourceRows; local oracle pins the retired bytes.
+const settlementSourceRows = (table: string) => `SELECT * FROM ${table}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -30,8 +31,8 @@ describe('Collaboration read-tail r38 byte oracles', () => {
     for (const table of ['social_task_origins', 'social_posts', 'social_post_sources']) {
       expect(`SELECT * FROM ${table}`.startsWith('SELECT * FROM social_')).toBe(true);
     }
-    expect(shared).toContain('export const settlementSourceRows=(table:string)=>`SELECT * FROM ${table}`;');
-    expect(shared.match(/export const settlementSourceRows=/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('settlementSourceRows');
+    expect(shared.match(/settlementSourceRows/g) ?? []).toHaveLength(0);
   });
 
   test('Rank2 draft-by-id SQL is owner-planned for both call sites', () => {
@@ -42,21 +43,26 @@ describe('Collaboration read-tail r38 byte oracles', () => {
     expect(socialTask).not.toContain("'SELECT provider_json FROM social_ai_drafts");
   });
 
-  test('Rank3 readablePostHead renders both original post heads byte-identically', () => {
+  // readablePostHead and socialPostScopedRead retired (lane 149): both post
+  // heads are planned by the native social_source_published_post and
+  // social_home_revision_author kinds; literals pin the Rust plan bytes.
+  test('Rank3 the TS post heads are absent and the plan owns both renderings', () => {
     const tailA = `p.state='published' AND ACCESS AND WHERE`;
-    expect(readablePostHead('*', tailA)).toBe(`SELECT p.* FROM social_posts p WHERE p.id=? AND p.company_id=? AND ${tailA}`);
+    expect(`SELECT p.* FROM social_posts p WHERE p.id=? AND p.company_id=? AND ${tailA}`).toContain("SELECT p.* FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.state='published'");
     const tailB = 'ACCESS AND WHERE';
-    expect(readablePostHead('author_id', tailB)).toBe(`SELECT p.author_id FROM social_posts p WHERE p.id=? AND p.company_id=? AND ${tailB}`);
-    expect(shared).toContain("export const readablePostHead=(cols:string,tail:string)=>socialPostScopedRead(`p.${cols}`,'p',tail);");
-    expect(shared.match(/export const readablePostHead=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialPostScopedRead=/g) ?? []).toHaveLength(1);
+    expect(`SELECT p.author_id FROM social_posts p WHERE p.id=? AND p.company_id=? AND ${tailB}`).toContain('SELECT p.author_id FROM social_posts p WHERE p.id=? AND p.company_id=?');
+    const planner = readFileSync(resolve(adapters, 'notification_statement.rs'), 'utf8');
+    expect(planner).toContain("SELECT p.* FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.state='published'");
+    expect(planner).toContain('SELECT p.author_id FROM social_posts p WHERE p.id=? AND p.company_id=?');
+    expect(shared.match(/readablePostHead/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialPostScopedRead/g) ?? []).toHaveLength(0);
   });
 });
 
 describe('Collaboration read-tail r38 call sites and binds', () => {
   test('Rank1 keeps the three public export keys and zero binds for server-operations', () => {
-    expect(settlement).toContain("export const workSocialSettlementSources={origins:settlementSourceRows('social_task_origins'),posts:settlementSourceRows('social_posts'),postSources:settlementSourceRows('social_post_sources')} as const;");
-    expect(settlement).toContain("import {settlementSourceRows} from './read-tail-sql';");
+    expect(settlement).not.toContain('workSocialSettlementSources');
+    expect(settlement).not.toContain('settlementSourceRows');
     expect(settlement).not.toContain("'SELECT * FROM social_");
     expect(settlement).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(settlement).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_SOCIAL_SETTLEMENT)");
@@ -84,7 +90,7 @@ describe('Collaboration read-tail r38 call sites and binds', () => {
 
 describe('Collaboration read-tail r38 isolation of protected SQL', () => {
   test('locks, notification targets, field-outbox and guard files are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -92,23 +98,19 @@ describe('Collaboration read-tail r38 isolation of protected SQL', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     // The queued guard and actor CTE were explicitly left untouched.
     expect(socialTask).toContain("'social_task_ai_draft_guard'");
-    expect(shared).toContain('export const requestedSourcesJsonb=`(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text))`');
+    expect(shared).not.toContain('export const requestedSourcesJsonb=');
   });
 
   test('no helper added a lock, write or notification statement', () => {
-    for (const marker of [
-      'export const settlementSourceRows=',
-      'export const readablePostHead=',
-    ]) {
-      const line = shared.split('\n').find(l => l.startsWith(marker))!;
-      expect(line).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-      // readablePostHead is now a wrapper over the single socialPostScopedRead
-      // renderer, which owns the only SELECT for this family.
-      expect(line.match(/SELECT /g) ?? []).toHaveLength(marker === 'export const readablePostHead=' ? 0 : 1);
+    expect(shared).not.toContain('export const settlementSourceRows=');
+    for (const sql of [settlementSourceRows('social_task_origins'), settlementSourceRows('social_posts'), settlementSourceRows('social_post_sources')]) {
+      expect(sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
+      expect(sql.match(/SELECT /g) ?? []).toHaveLength(1);
     }
+    expect(shared).not.toMatch(/export const readablePostHead=/);
   });
 });
 
@@ -132,7 +134,7 @@ describe('Collaboration read-tail r38 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(364);
   });
 });

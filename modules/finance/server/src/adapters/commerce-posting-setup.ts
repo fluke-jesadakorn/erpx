@@ -1,6 +1,6 @@
 import 'server-only';
-import {nativeFinanceReadAll,FINANCE_RD_COMMERCE_POSTING_CHARTS,FINANCE_RD_COMMERCE_POSTING_ACCOUNTS} from './native-finance-read';
-import {nativeFinanceLockEffect,FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE} from './native-finance-lock';
+import {nativeFinanceReadAll} from './native-finance-read';
+import {nativeFinanceLockEffect} from './native-finance-lock';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -26,12 +26,12 @@ export async function requireCommercePostingFinanceAuthority(database:SqlDatabas
  await assertProductionModuleEnabled(database,actor.companyId,'procurement');await assertProductionModuleEnabled(database,actor.companyId,'finance');
  return current;
 }
-export function commercePostingFinanceSourceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_COMMERCE_POSTING_SETUP_SHARE,[],database)];}
+export function commercePostingFinanceSourceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect('finance_lock_commerce_posting_setup_share',[],database)];}
 /** Native owner rows stay private; consumers project only explicit choices. */
 export async function commercePostingFinanceReferences(database:SqlDatabase,actor:WorkContext){
  const [charts,accounts]=await Promise.all([
-  nativeFinanceReadAll<Chart>(FINANCE_RD_COMMERCE_POSTING_CHARTS,[actor.companyId],database),
-  nativeFinanceReadAll<Account>(FINANCE_RD_COMMERCE_POSTING_ACCOUNTS,[actor.companyId],database),
+  nativeFinanceReadAll<Chart>('finance_rd_commerce_posting_charts',[actor.companyId],database),
+  nativeFinanceReadAll<Account>('finance_rd_commerce_posting_accounts',[actor.companyId],database),
  ]);
  return {charts:charts.results,accounts:accounts.results,image:JSON.stringify([charts.results.map(row=>row.source),accounts.results.map(row=>row.source)])};
 }

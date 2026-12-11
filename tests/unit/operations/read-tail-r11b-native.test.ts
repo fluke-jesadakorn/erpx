@@ -6,8 +6,6 @@ vi.mock('server-only', () => ({}));
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { workTaskSocialFileSourceRows } from '@erpx/collaboration-server/public/work-task-purchase-source';
 import {
-  OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
-  OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
   nativeOperationsReadFirst,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
 import { operationsActiveDelegationSql } from '../../../modules/operations/server/src/adapters/task-delegation-source';
@@ -99,7 +97,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
       expect(adapter).not.toContain('workTaskSocialFileSourceRows');
       expect(adapter).not.toContain('OPERATIONS_TASK_TEMPLATE_SOURCE_SQL');
       expect(adapter).toContain('nativeOperationsReadFirst');
-      expect(adapter).toContain('OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED');
+      expect(adapter).toContain('operations_rd_task_attachment_purchase_witness_owned');
     } finally {
       vi.unstubAllGlobals();
       if (previousOpsConfig === undefined) delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
@@ -221,7 +219,7 @@ describe('operations task-attachment file-source guard native cutover', () => {
     expect(adapter).not.toContain('planSources');
     expect(adapter).not.toContain("projectTaskRecordPolicy('work_task_file_source.id'");
     // The deleted TS policy splicer is superseded by the Rust kind fetch in record-purchases.
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_projection_task_record_policy')");
     expect(purchases).not.toContain("projectTaskRecordPolicy('");
     // The social-source guard dispatches natively (see the describe below).
     expect(adapter).toContain('socialSourceGuard(database,key,actor,social[index]');
@@ -264,7 +262,7 @@ describe('operations task-attachment social-source guard native cutover', () => 
     expect(sha('TRUE')).toBe('dfe88090c5ed7ac2f32571f0fc822fda4d8cd281fc7138c7cd6db656f6e2d081');
     expect(native).toContain('const SQL_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG: &str = "__ERPX_PURCHASE_FRAGMENT__";');
     expect(adapter).toContain('TASK_ATTACHMENT_SOCIAL_SOURCE_KINDS');
-    expect(adapter).toContain('OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG');
+    expect(adapter).toContain('operations_rd_task_attachment_social_source_frag');
     expect(adapter).toContain('nativeOperationsFragmentGuard(database,key');
     expect(adapter).not.toContain("assertion(database,key,'work-task-file-social-source'");
   });

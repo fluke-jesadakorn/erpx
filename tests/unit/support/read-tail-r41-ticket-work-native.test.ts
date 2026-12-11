@@ -58,8 +58,8 @@ describe('Support read-tail r41 ticket work native kind', () => {
     });
 
     test('the kind has the exact fixed arity and bind order', () => {
-        expect(bridge).toContain("SUPPORT_RD_TICKET_WORK = 'support_rd_ticket_work'");
-        expect(bridge).toContain('[SUPPORT_RD_TICKET_WORK]: 8');
+        expect(bridge).not.toContain('SUPPORT_RD_TICKET_WORK');
+        expect(bridge).toContain("'support_rd_ticket_work': 8");
         expect(registry).toContain('pub const RD_TICKET_WORK: &str = "support_rd_ticket_work";');
         expect(registry).toContain('    READ_TICKET_WORK,\n');
         expect(registry).toContain('(RD_TICKET_WORK, SQL_TICKET_WORK, 8usize)');
@@ -68,7 +68,7 @@ describe('Support read-tail r41 ticket work native kind', () => {
             'company', 'branch', 'branch', 'department', 'department',
             'assignment', 'user', 'support.read',
         ]);
-        expect(workSource).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_TICKET_WORK, [...args(a), ...supportTicketReadPredicate(a).bindings], write)');
+        expect(workSource).toContain('nativeSupportReadAll<Row>("support_rd_ticket_work", [...args(a), ...supportTicketReadPredicate(a).bindings], write)');
         expect(workSource).not.toContain('${ticketEligibilitySelect(eligible, reviewers)}');
         expect(workSource).not.toContain('write.prepare(');
     });
@@ -80,9 +80,9 @@ describe('Support read-tail r41 ticket work native kind', () => {
         expect(workSource).toContain('createSupportWork(');
         expect(workSource).toContain('sourceVisible');
         expect(src('public/support.ts')).toContain('supportWork');
-        expect(src('adapters/support-incidents.ts')).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_INCIDENT_WORK, [a.userId, ...args(a), ...permission.bindings], write)');
-        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(src('adapters/support-incidents.ts')).toContain('nativeSupportReadAll<Row>("support_rd_incident_work", [a.userId, ...args(a), ...permission.bindings], write)');
+        expect(src('adapters/support-ticket-read.ts')).toContain("nativeSupportLock('support_lock_ticket_source_row'");
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_unit');
         expect(registry).not.toContain('FOR SHARE');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
     });
@@ -94,8 +94,8 @@ describe('Support read-tail r41 ticket work native kind', () => {
         // owner SELECT count is now 31.
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(countSelect(true)).toBe(7);
-        expect(countSelect(false)).toBe(8);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+        expect(countSelect(true)).toBe(3);
+        expect(countSelect(false)).toBe(4);
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
     });
 });

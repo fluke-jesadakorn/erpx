@@ -1,100 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { supportRequestRead } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r42-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/customer-authority/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
-// Exact pre-dedupe source literals copied verbatim from HEAD (BEFORE=27).
-// Only the owner-local column list and closed FROM/JOIN tail are parameterized.
-const SOURCE_COLS = 'request.*,binding.version binding_version,binding.created_by binding_prepared_by,binding.email,binding.status,binding.expires_at,original.branch_id,original.department_id,original.state,original.version order_version,jsonb_build_array(to_jsonb(request),to_jsonb(binding),to_jsonb(identity),to_jsonb(original))::text image';
-const SOURCE_TAIL = `JOIN customer_access_bindings binding ON binding.id=request.binding_id AND binding.company_id=request.company_id AND binding.order_id=request.order_id AND binding.customer_id=request.customer_id JOIN customer_access_identities identity ON identity.binding_id=binding.id AND identity.user_id=request.user_id AND identity.email=binding.email JOIN commerce_orders original ON original.id=request.order_id AND original.company_id=request.company_id AND original.party_id=request.customer_id AND original.kind IN ('quote','sales') WHERE request.id=? AND request.action='request_support'`;
-const THREADS_COLS = 'request.id,request.created_at,request.note,response.id response_id,response.response_version,response.message,response.created_at published_at,ack.created_at acknowledged_at,closure.created_at closed_at';
-const THREADS_TAIL = 'LEFT JOIN LATERAL(${portalSupportResponsesSource} response WHERE response.request_id=request.id ORDER BY response.response_version DESC LIMIT 1) response ON true LEFT JOIN customer_portal_support_acknowledgements ack ON ack.request_id=request.id AND ack.response_id=response.id LEFT JOIN customer_portal_support_closures closure ON closure.request_id=request.id WHERE request.binding_id=? AND request.action=\'request_support\' AND (?::text IS NULL OR request.user_id=?) ORDER BY request.created_at,request.id';
-const SOURCE_ORIGINAL = `SELECT ${SOURCE_COLS} FROM customer_portal_actions request ${SOURCE_TAIL}`;
-const THREADS_ORIGINAL = `SELECT ${THREADS_COLS} FROM customer_portal_actions request ${THREADS_TAIL}`;
-
-const readOnly = (sql: string) => {
-  expect(sql).toContain('SELECT ');
-  expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-};
-
 describe('Customer Authority read-tail r42 support-request family', () => {
-  test('renders byte-identically to both pre-dedupe source literals', () => {
-    expect(supportRequestRead(SOURCE_COLS, SOURCE_TAIL)).toBe(SOURCE_ORIGINAL);
-    expect(supportRequestRead(THREADS_COLS, THREADS_TAIL)).toBe(THREADS_ORIGINAL);
-    readOnly(supportRequestRead(SOURCE_COLS, SOURCE_TAIL));
-    readOnly(supportRequestRead(THREADS_COLS, THREADS_TAIL));
-  });
-
-  test('one canonical head, two delegating callers, prepared statements and binds intact', () => {
-    const head = src('customer-authority-read-tail-r42-sources.ts');
-    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(head.match(/export const supportRequestRead/g) ?? []).toHaveLength(1);
-    expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-
-    // The portal support thread command plane, including the staff-binding
-    // read, is retired to the native owner route.
-    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-support.ts'))).toBe(false);
-  });
-
-  test('r21-r41 helpers, locks, native kinds and eligibility stay untouched', () => {
-    const counts: Array<[string, number, string]> = [
-      ['customer-authority-read-sql.ts', 0, 'export const jsonbAggFact'],
-      ['package-obligation-sql.ts', 1, 'export const latestSupportVersion'],
-      ['customer-authority-read-tail-r23-sources.ts', 0, 'export const jsonbImageProjection'],
-      ['customer-authority-read-tail-r24-sources.ts', 0, 'export const bindingFactProjection'],
-      ['customer-authority-read-tail-r25-sources.ts', 0, 'export const ownerColumnProjection'],
-      ['customer-authority-read-tail-r26-sources.ts', 0, 'export const accessBindingOrderProjection'],
-      ['customer-authority-read-tail-r27-sources.ts', 0, 'export const accessEventEvidenceProbe'],
-      ['customer-authority-read-tail-r28-sources.ts', 0, 'export const releaseGateRead'],
-      ['customer-authority-read-tail-r29-sources.ts', 0, 'export const reviewEligibilityRows'],
-      ['customer-authority-read-tail-r30-sources.ts', 0, 'export const existenceProbe'],
-      ['customer-authority-read-tail-r31-sources.ts', 0, 'export const supportConclusionIdentity'],
-      ['customer-authority-read-tail-r32-sources.ts', 0, 'export const factExistenceWitness'],
-      ['customer-authority-read-tail-r33-sources.ts', 0, 'export const companyScopeSelect'],
-      ['customer-authority-read-tail-r34-sources.ts', 0, 'export const bindingCommerceOrderSource'],
-      ['customer-authority-read-tail-r35-sources.ts', 0, 'export const scalarProjection'],
-      ['customer-authority-read-tail-r36-sources.ts', 0, 'export const pointRead'],
-      ['customer-authority-read-tail-r37-sources.ts', 0, 'export const allColumnsProjection'],
-      ['customer-authority-read-tail-r40-sources.ts', 0, 'export const selectProjection'],
-      ['customer-authority-read-tail-r41-sources.ts', 0, 'export const evidenceSource'],
-    ];
-    for (const [name, count, symbol] of counts) {
-      const helper = src(name);
-      expect(helper.match(/\bSELECT\b/g) ?? [], name).toHaveLength(count);
-      expect(helper, name).toContain(symbol);
-      expect(helper, name).not.toContain('supportRequestRead');
-    }
-
-    expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
-    expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
-    expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
-    expect(src('portal-purchase-binding-source.ts')).toContain('o.kind IN (${kinds})');
-    expect(src('package-obligations.ts')).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
-    expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
-    expect(src('manager-eligibility.ts')).toContain('export const');
-    for (const name of [
-      'portal-access.ts', 'portal-source-locks.ts', 'portal-purchase-binding-source.ts',
-      'assignment-eligibility-source.ts', 'manager-eligibility.ts', 'package-obligations.ts',
-    ]) {
-      expect(src(name), name).not.toContain('supportRequestRead');
-    }
-  });
-
-  test('retirement:ts-statements is strictly below the recorded BEFORE=27', () => {
-    const files: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true }) as Dirent[]) {
-        const p = resolve(dir, entry.name);
-        if (entry.isDirectory()) walk(p);
-        else if (entry.name.endsWith('.ts')) files.push(p);
-      }
-    };
-    walk(srcRoot);
-    const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
-    expect(total).toBeLessThan(27);
-    expect(total).toBe(4);
+  test('retired TS fragment is absent and the native owner plan carries the SQL', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r42-sources.ts'))).toBe(false);
+    const owner = src('owner_read_sql.rs');
+    expect(owner).toContain('customer_portal_actions request');
+    expect(owner).toContain('SQL_RD_PORTAL_PROJECTION_CORE');
   });
 });

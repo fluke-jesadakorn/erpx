@@ -28,7 +28,7 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: URL; holdings: readonly Holding[]; timeoutMs: number }>;
 type Reply = Readonly<{ status: number; contentType: string | null; text: string }>;
-export type ActualsTransport = (
+type ActualsTransport = (
   url: URL,
   outgoing: Readonly<Record<string, string>>,
   timeoutMs: number,
@@ -39,27 +39,7 @@ export type ProjectActualsActor = Pick<
   "companyId" | "userId" | "holdingId" | "holdingSlug"
 >;
 
-/** Validated by `HANDOFF_STATUSES`; the literal union keeps the native rows
- * assignable to the owner's `HandoffRow` port without a TS-side recast. */
-export type NativeHandoffStatus = "pending" | "accepted" | "rejected" | "cancelled";
-
-export type NativeHandoffRow = {
-  id: string;
-  company_id: string;
-  project_id: string;
-  source_project_version: number;
-  recipient_id: string;
-  status: NativeHandoffStatus;
-  version: number;
-  snapshot_json: string;
-  snapshot_sha256: string;
-  evidence: string;
-  prepared_by: string;
-  prepared_at: number;
-  decided_by: string | null;
-  decided_at: number | null;
-  decision_reason: string | null;
-};
+type NativeHandoffStatus = "pending" | "accepted" | "rejected" | "cancelled";
 
 export type NativeHandoffWorkRow = {
   id: string;
@@ -74,12 +54,11 @@ export type NativeHandoffWorkRow = {
   lifecycle_status: string;
 };
 
-export type NativeHandoffProject = { project_id: string };
+type NativeHandoffProject = { project_id: string };
 
 type ReadKind =
   | "work-logs"
   | "cost-allocations"
-  | "handoffs"
   | "handoff-work"
   | "handoff-project"
   | "visible-project"
@@ -87,7 +66,6 @@ type ReadKind =
 const ENVELOPES: Record<ReadKind, string> = {
   "work-logs": "workLogs",
   "cost-allocations": "costAllocations",
-  handoffs: "handoffs",
   "handoff-work": "handoffs",
   "handoff-project": "handoff",
   "visible-project": "project",
@@ -96,7 +74,6 @@ const ENVELOPES: Record<ReadKind, string> = {
 const ROUTES: Record<ReadKind, string> = {
   "work-logs": "projects/actuals/work-logs",
   "cost-allocations": "projects/actuals/cost-allocations",
-  handoffs: "projects/handoffs",
   "handoff-work": "projects/handoff-work",
   "handoff-project": "projects/handoff-project",
   "visible-project": "projects/visible-project",
@@ -355,11 +332,6 @@ function costSource(value: unknown): ProjectCostSourceRow {
   return value as ProjectCostSourceRow;
 }
 
-const HANDOFF_KEYS = [
-  "id", "company_id", "project_id", "source_project_version", "recipient_id", "status", "version",
-  "snapshot_json", "snapshot_sha256", "evidence", "prepared_by", "prepared_at", "decided_by",
-  "decided_at", "decision_reason",
-] as const;
 const HANDOFF_WORK_KEYS = [
   "id", "version", "project_id", "recipient_id", "prepared_by", "status", "prepared_at",
   "decided_at", "title", "lifecycle_status",
@@ -368,30 +340,6 @@ const PROJECT_KEYS = [
   "id", "company_id", "branch_id", "department_id", "title", "description",
   "owner_user_id", "lifecycle_status", "version", "updated_at",
 ] as const;
-
-function handoffRow(value: unknown): NativeHandoffRow {
-  if (
-    !exact(value, HANDOFF_KEYS) ||
-    !identifier(value.id) ||
-    !identifier(value.company_id) ||
-    !identifier(value.project_id) ||
-    !identifier(value.recipient_id) ||
-    !identifier(value.prepared_by) ||
-    !integer(value.source_project_version, 1) ||
-    !integer(value.version, 1) ||
-    !integer(value.prepared_at, 0) ||
-    !HANDOFF_STATUSES.includes(String(value.status)) ||
-    !text(value.snapshot_json, 1_048_576) ||
-    !text(value.snapshot_sha256, 64) ||
-    !/^[a-f0-9]{64}$/.test(String(value.snapshot_sha256)) ||
-    !text(value.evidence, 8192) ||
-    !nullableText(value.decided_by, 200) ||
-    (value.decided_at !== null && !integer(value.decided_at, 0)) ||
-    !nullableText(value.decision_reason, 2000)
-  )
-    return invalidResponse();
-  return value as unknown as NativeHandoffRow;
-}
 
 function handoffWorkRow(value: unknown): NativeHandoffWorkRow {
   if (
@@ -518,10 +466,9 @@ async function readResponse(
   }
 }
 
-export interface ProjectActualsReader {
+interface ProjectActualsReader {
   workLogs(projectId: string): Promise<ProjectWorkLogRow[]>;
   costAllocations(projectId: string): Promise<ProjectCostAllocationRow[]>;
-  handoffs(projectId: string): Promise<NativeHandoffRow[]>;
   handoffWork(): Promise<NativeHandoffWorkRow[]>;
   handoffProject(handoffId: string): Promise<NativeHandoffProject | null>;
   visibleProject(projectId: string): Promise<NativeProjectRow | null>;
@@ -551,10 +498,6 @@ function readerFor(
       const value = await read(config, actor, holding, "cost-allocations", { projectId }, transport);
       return rowsFrom(value).map(costAllocation);
     },
-    async handoffs(projectId) {
-      const value = await read(config, actor, holding, "handoffs", { projectId }, transport);
-      return rowsFrom(value).map(handoffRow);
-    },
     async handoffWork() {
       const value = await read(config, actor, holding, "handoff-work", {}, transport);
       return rowsFrom(value).map(handoffWorkRow);
@@ -575,28 +518,13 @@ function readerFor(
 }
 
 /**
- * Strict injectable factory. The Holding is selected from the caller's
- * WorkContext and an explicit request Origin is checked against that exact
- * target; the native route receives the registered Host and Origin. A missing
- * Origin fails closed here. `transport` is injectable for tests.
- */
-export function createProjectActualsReader(
-  actor: ProjectActualsActor,
-  incoming: Pick<Headers, "get">,
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-  transport: ActualsTransport = requestTransport,
-): ProjectActualsReader {
-  return readerFor(actor, incoming, environment, transport, false);
-}
-
-/**
  * Trusted SSR wrapper factory. Server-rendered navigation carries the exact
  * registered Host but no Origin, so bind the missing Origin from that same
  * WorkContext Holding's configured origin. An explicit Origin is still checked,
  * so a foreign browser Origin is rejected and every mutation/identity guard
  * stays in force. `environment` and `transport` are injectable for tests.
  */
-export function createProjectSsrReader(
+function createProjectSsrReader(
   actor: ProjectActualsActor,
   incoming: Pick<Headers, "get">,
   environment: Readonly<Record<string, string | undefined>> = process.env,
@@ -606,7 +534,7 @@ export function createProjectSsrReader(
 }
 
 /** Reader bound to the current Next request headers. */
-export async function nativeProjectActualsReader(
+async function nativeProjectActualsReader(
   actor: ProjectActualsActor,
 ): Promise<ProjectActualsReader> {
   return createProjectSsrReader(actor, await headers());
@@ -666,7 +594,7 @@ async function readSelectedProjectRows(
   return rowsFrom(result.data);
 }
 
-export async function readProjectCostSources(
+async function readProjectCostSources(
   actor: WorkContext,
   projectId: string,
   incoming: Pick<Headers, "get">,
@@ -711,13 +639,6 @@ export async function nativeProjectCostSources(
   projectId: string,
 ): Promise<ProjectCostSourceRow[]> {
   return readProjectCostSources(actor, projectId, await headers());
-}
-
-export async function nativeProjectHandoffs(
-  actor: ProjectActualsActor,
-  projectId: string,
-): Promise<NativeHandoffRow[]> {
-  return (await nativeProjectActualsReader(actor)).handoffs(projectId);
 }
 
 export async function nativeProjectHandoffWork(

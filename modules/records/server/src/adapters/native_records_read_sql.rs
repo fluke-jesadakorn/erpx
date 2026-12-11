@@ -108,20 +108,6 @@ const SQL_COMMERCE_ENTRYPOINT_LINKED_REQUEST: &str =
 /// binds followed by the fragment's own placeholders, in caller order.
 pub const FRAGMENT_MARKER: &str = "__ERPX_RECORDS_FRAGMENT__";
 
-/// Native successors of the three scope variants of the workspace-record
-/// list read (`records.ts` site 1). The fixed skeleton is owner-held; the
-/// 21 owner purchase fragments are spliced at the marker as one validated
-/// fragment. Template binds are `[module, section, …scope]`.
-pub const RD_WORKSPACE_LIST_COMPANY: &str = "records_rd_workspace_list_company";
-pub const RD_WORKSPACE_LIST_BRANCH: &str = "records_rd_workspace_list_branch";
-pub const RD_WORKSPACE_LIST_DEPARTMENT: &str = "records_rd_workspace_list_department";
-const SQL_WORKSPACE_LIST_COMPANY: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
-    FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND section_id=? AND company_id=? AND __ERPX_RECORDS_FRAGMENT__ ORDER BY updated_at DESC,id"#;
-const SQL_WORKSPACE_LIST_BRANCH: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
-    FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND section_id=? AND company_id=? AND branch_id=? AND __ERPX_RECORDS_FRAGMENT__ ORDER BY updated_at DESC,id"#;
-const SQL_WORKSPACE_LIST_DEPARTMENT: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
-    FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND section_id=? AND company_id=? AND department_id=? AND __ERPX_RECORDS_FRAGMENT__ ORDER BY updated_at DESC,id"#;
-
 /// Marker at which the validated module IN-list placeholders are generated
 /// for search fragment kinds. The Rust owner builds the `?,?,…` list from
 /// the validated module count; callers never supply placeholder text.
@@ -238,24 +224,6 @@ const READ_COMMERCE_ENTRYPOINT_LINKED_REQUEST: NativeReadStatement = NativeReadS
     bind_count: 2,
     scope: "holding",
 };
-const READ_WORKSPACE_LIST_COMPANY: NativeReadStatement = NativeReadStatement {
-    kind: RD_WORKSPACE_LIST_COMPANY,
-    sql: SQL_WORKSPACE_LIST_COMPANY,
-    bind_count: 3,
-    scope: "holding",
-};
-const READ_WORKSPACE_LIST_BRANCH: NativeReadStatement = NativeReadStatement {
-    kind: RD_WORKSPACE_LIST_BRANCH,
-    sql: SQL_WORKSPACE_LIST_BRANCH,
-    bind_count: 4,
-    scope: "holding",
-};
-const READ_WORKSPACE_LIST_DEPARTMENT: NativeReadStatement = NativeReadStatement {
-    kind: RD_WORKSPACE_LIST_DEPARTMENT,
-    sql: SQL_WORKSPACE_LIST_DEPARTMENT,
-    bind_count: 4,
-    scope: "holding",
-};
 const READ_WORKSPACE_SEARCH_CLOCK_COMPANY: NativeReadStatement = NativeReadStatement {
     kind: RD_WORKSPACE_SEARCH_CLOCK_COMPANY,
     sql: SQL_WORKSPACE_SEARCH_CLOCK_COMPANY,
@@ -330,9 +298,6 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKSPACE_RECORD_BRANCH,
     READ_WORKSPACE_RECORD_DEPARTMENT,
     READ_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
-    READ_WORKSPACE_LIST_COMPANY,
-    READ_WORKSPACE_LIST_BRANCH,
-    READ_WORKSPACE_LIST_DEPARTMENT,
     READ_WORKSPACE_SEARCH_CLOCK_COMPANY,
     READ_WORKSPACE_SEARCH_CLOCK_BRANCH,
     READ_WORKSPACE_SEARCH_CLOCK_DEPARTMENT,
@@ -504,7 +469,7 @@ mod tests {
 
     #[test]
     fn every_registered_read_is_a_bounded_select() {
-        assert_eq!(READS.len(), 26);
+        assert_eq!(READS.len(), 23);
         for read in READS {
             let upper = read.sql.to_ascii_uppercase();
             if read.kind == FRAG_FIELD_SERVICE_SOURCE_RECORDS {
@@ -651,73 +616,6 @@ mod tests {
     }
 
     #[test]
-    fn workspace_list_fragment_templates_keep_the_retired_skeleton() {
-        for (kind, binds, scoped) in [
-            (
-                RD_WORKSPACE_LIST_COMPANY,
-                3,
-                "AND company_id=? AND __ERPX_RECORDS_FRAGMENT__",
-            ),
-            (
-                RD_WORKSPACE_LIST_BRANCH,
-                4,
-                "AND company_id=? AND branch_id=? AND __ERPX_RECORDS_FRAGMENT__",
-            ),
-            (
-                RD_WORKSPACE_LIST_DEPARTMENT,
-                4,
-                "AND company_id=? AND department_id=? AND __ERPX_RECORDS_FRAGMENT__",
-            ),
-        ] {
-            let read = read_statement(kind).expect("list kind");
-            assert!(read.sql.starts_with("SELECT module_id,id,section_id"));
-            assert!(read.sql.contains("\n    FROM workspace_records"));
-            assert!(read.sql.contains(scoped), "{}", kind);
-            assert!(read
-                .sql
-                .ends_with("ORDER BY updated_at DESC,id"));
-            assert_eq!(read.sql.matches('?').count(), binds, "{}", kind);
-            assert_eq!(read.bind_count, binds, "{}", kind);
-            assert!(is_fragment_read(kind), "{}", kind);
-        }
-        assert!(!is_fragment_read(RD_WORKSPACE_RECORD_COMPANY));
-        assert!(!is_fragment_read("records_rd_unknown"));
-    }
-
-    #[test]
-    fn assembled_fragment_read_splices_only_safe_fragments() {
-        let assembled = assembled_fragment_read(RD_WORKSPACE_LIST_COMPANY, "TRUE AND x=?")
-            .expect("known kind")
-            .expect("safe fragment");
-        assert!(assembled.contains("AND company_id=? AND TRUE AND x=? ORDER BY"));
-        assert!(!assembled.contains(FRAGMENT_MARKER));
-        // Bind arithmetic: template binds precede fragment binds.
-        let read = read_statement(RD_WORKSPACE_LIST_COMPANY).expect("list kind");
-        assert_eq!(
-            assembled.matches('?').count(),
-            read.bind_count + "TRUE AND x=?".matches('?').count()
-        );
-        for unsafe_fragment in ["", "TRUE; DROP TABLE workspace_records", "x=1 -- y", "x/*y", "x*/y"] {
-            assert_eq!(
-                assembled_fragment_read(RD_WORKSPACE_LIST_COMPANY, unsafe_fragment),
-                Some(Err(())),
-                "{unsafe_fragment:?}"
-            );
-        }
-        let oversized = "x".repeat(512 * 1024 + 1);
-        assert_eq!(
-            assembled_fragment_read(RD_WORKSPACE_LIST_COMPANY, &oversized),
-            Some(Err(()))
-        );
-        // Non-fragment and unknown kinds fail closed.
-        assert_eq!(
-            assembled_fragment_read(RD_WORKSPACE_RECORD_COMPANY, "TRUE"),
-            Some(Err(()))
-        );
-        assert_eq!(assembled_fragment_read("records_rd_unknown", "TRUE"), None);
-    }
-
-    #[test]
     fn workspace_search_fragment_templates_keep_the_retired_skeleton() {
         let clock = "WITH finance_search_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) ";
         for (kind, binds, scoped, clocked) in [
@@ -750,7 +648,6 @@ mod tests {
             assert!(is_fragment_read(kind), "{}", kind);
             assert!(is_search_read(kind), "{}", kind);
         }
-        assert!(!is_search_read(RD_WORKSPACE_LIST_COMPANY));
         assert!(!is_search_read(RD_EMPLOYEE_REQUEST_ROW));
     }
 
@@ -804,10 +701,6 @@ mod tests {
             );
         }
         // List/non-search and unknown kinds fail closed.
-        assert_eq!(
-            assembled_search_fragment_read(RD_WORKSPACE_LIST_COMPANY, "TRUE", 2),
-            Some(Err(()))
-        );
         assert_eq!(
             assembled_search_fragment_read(RD_WORKSPACE_RECORD_COMPANY, "TRUE", 2),
             Some(Err(()))

@@ -6,7 +6,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { calendarSupportSupportFacts } from "@erpx/support-server/public/calendar-support-facts";
 import { createCalendarSupport, type CalendarSupportUnit } from "@erpx/work-projection-server/application/calendar/support";
 const service = createCalendarSupport();
-export function calendarSupportUnit(db: SqlDatabase): CalendarSupportUnit {
+function calendarSupportUnit(db: SqlDatabase): CalendarSupportUnit {
     return { read1: facts => calendarSupportSupportFacts(db).read1(facts),
         read2: facts => calendarSupportSupportFacts(db).read2(facts),
         sourceVisible: async (actor, source) => { const row = sourceRecordInput.parse(JSON.parse(source)); return Boolean(await visibleSourceRecord(actor, { kind: row.kind, id: row.id }, db)); } };

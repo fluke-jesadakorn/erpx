@@ -21,7 +21,7 @@ function failure(status:number,body:unknown):never{
 /** Read-only native projection for the Account security page. A missing,
  * malformed or failed native runtime is an explicit error; there is no retained
  * database projection or per-request fallback. */
-export function createNativeAccountSecurityReader(send:Send=nativeAccountHttp){
+function createNativeAccountSecurityReader(send:Send=nativeAccountHttp){
  return async(incoming:IncomingHeaders):Promise<AccountSecuritySeed>=>{
   const host=incoming.get('host');
   if(!host)throw new ApiError(503,'NATIVE_ACCOUNT_SECURITY_AUTHORITY_REQUIRED','The native Account authority is not configured.');

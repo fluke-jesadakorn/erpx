@@ -123,9 +123,9 @@ function post(url: URL, headers: Record<string, string>, body: string, timeoutMs
   });
 }
 
-export type EntrypointKind = 'orderKind' | 'orderFacts' | 'fulfillmentKind' | 'invoiceKind' | 'returnKind';
-export type EntrypointIdentity = { kind: string };
-export type EntrypointState = { kind: string; state: string };
+type EntrypointKind = 'orderKind' | 'orderFacts' | 'fulfillmentKind' | 'invoiceKind' | 'returnKind';
+type EntrypointIdentity = { kind: string };
+type EntrypointState = { kind: string; state: string };
 
 /** One owner request; only a registered discriminator and a bounded id cross the wire. */
 async function read(kind: EntrypointKind, id: string, companyId: string): Promise<Record<string, unknown> | null> {
@@ -182,12 +182,6 @@ export async function nativeCommerceEntrypointFacts(id: string, companyId: strin
   return { kind: facts.kind as string, state: facts.state };
 }
 
-/** True when the owner-native entrypoint transport is configured. */
-export function nativeCommerceEntrypointConfigured(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return environment.ERPX_NATIVE_COMMERCE_LANE13_CONFIG !== undefined ||
-    environment.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG !== undefined;
-}
-
 // ---- Strict multi-holding invoice/delivery client ------------------------
 // The owner router is mounted once per registered Holding with one pool each.
 // This bridge carries only a registered target identity, Company and bounded
@@ -205,7 +199,7 @@ type InvoiceConfig = Readonly<{
   defaultHoldingSlug: string;
   holdings: readonly InvoiceHolding[];
 }>;
-export type InvoiceActor = Readonly<{
+type InvoiceActor = Readonly<{
   companyId: string;
   holdingId?: string;
   holdingSlug?: string;
@@ -223,7 +217,7 @@ export type CommerceInvoiceSalesLine = Readonly<{
   product_id: string;
   completion_date: string;
 }>;
-export type CommerceCommandTarget = Readonly<{ kind: 'order'; id: string; action: 'invoice' }>;
+type CommerceCommandTarget = Readonly<{ kind: 'order'; id: string; action: 'invoice' }>;
 
 const invoiceUnavailable = (code = 'COMMERCE_INVOICE_READ_UNAVAILABLE', message = 'The native Commerce invoice read service is unavailable.'): never => {
   throw new ApiError(503, code, message);
@@ -435,7 +429,4 @@ export async function nativeCommerceInvoiceSalesLines(
   });
 }
 
-/** True when the strict multi-holding owner transport is configured. */
-export function nativeCommerceInvoiceConfigured(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return environment.ERPX_NATIVE_COMMERCE_LANE13_HOLDINGS_CONFIG !== undefined;
-}
+

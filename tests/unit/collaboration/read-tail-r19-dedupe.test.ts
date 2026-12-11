@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialCommentAncestorStep } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
@@ -12,14 +11,18 @@ const socialHome = readFileSync(resolve(adapters, 'social-home.ts'), 'utf8');
 // comment tree queries. Only whitespace between SQL tokens differs pre-dedupe.
 const ANCESTOR_STEP = "SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'";
 
+// socialCommentAncestorStep retired (lane 149): the recursive ancestor step
+// is planned by the native social_home_comment_ancestors kind; no TS
+// generator remains. The pre-dedupe literal above is pinned against the
+// Rust plan bytes, so an SQL change still fails here.
 describe('Collaboration read-tail r19 byte-identical ancestor-step dedupe', () => {
-  test('socialCommentAncestorStep stays byte-identical to the pre-dedupe fragments', () => {
-    expect(socialCommentAncestorStep).toBe(ANCESTOR_STEP);
-    expect(socialCommentAncestorStep.split('SELECT ').length - 1).toBe(1);
+  test('the native plan stays byte-identical to the pre-dedupe fragment', () => {
+    expect(planSql('social_home_comment_ancestors')).toContain(ANCESTOR_STEP);
+    expect(ANCESTOR_STEP.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('the shared fragment is declared exactly once and the inline literals are gone', () => {
-    expect(shared.match(/export const socialCommentAncestorStep=/g) ?? []).toHaveLength(1);
+  test('the TS fragment is absent and the inline literals are gone', () => {
+    expect(shared.match(/socialCommentAncestorStep/g) ?? []).toHaveLength(0);
     // The comment-tree call sites moved to the native Social home reader,
     // which owns the recursive ancestor CTE and its jsonb id-list bind.
     expect(socialHome.split('socialCommentAncestorStep').length - 1).toBe(0);
@@ -29,7 +32,8 @@ describe('Collaboration read-tail r19 byte-identical ancestor-step dedupe', () =
   });
 
   test('keeps the fragment read-only and leaves FOR UPDATE / lock semantics untouched', () => {
-    expect(socialCommentAncestorStep).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(ANCESTOR_STEP).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(planSql('social_home_comment_ancestors')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     expect(socialHome).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 });

@@ -21,8 +21,8 @@ function kind(parts: readonly string[]): { kind: Kind; id?: string } | undefined
   return undefined;
 }
 
-/** Native bank import/reconcile transport. Missing configuration retains the
- * TypeScript path; a configured native failure never falls back. */
+/** Native bank import/reconcile transport. Missing configuration fails
+ * closed; a configured native failure never falls back. */
 export function createNativeFinanceBankCommand(
   raw: string,
   transport: typeof nativeFinanceCommandHttp = nativeFinanceCommandHttp,
@@ -139,6 +139,6 @@ export function nativeFinanceBankCommand(
   input: unknown,
 ) {
   const raw = process.env.ERPX_NATIVE_FINANCE_BANK_CONFIG;
-  if (raw === undefined) return Promise.resolve(undefined);
+  if (raw === undefined) return Promise.resolve(closed(503, 'NATIVE_FINANCE_CONFIGURATION_REQUIRED', 'The bank workflow is unavailable. Your draft is retained.'));
   return createNativeFinanceBankCommand(raw)(request, actor, holdingSlug, parts, input);
 }

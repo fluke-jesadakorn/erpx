@@ -1,1 +1,1 @@
-export {salesPackageObligations,lockSalesPackageObligationSources,assertSalesPackageObligationSources,salesPackageSettlementSources} from '@erpx/sales-server/adapters/package-obligations';
+export {salesPackageObligations,lockSalesPackageObligationSources,assertSalesPackageObligationSources} from '@erpx/sales-server/adapters/package-obligations';

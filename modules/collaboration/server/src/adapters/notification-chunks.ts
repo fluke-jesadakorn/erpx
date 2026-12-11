@@ -13,18 +13,18 @@ export type NotificationScope = Readonly<{ where: string; args: readonly unknown
  * serialized binds dominate, so both are bounded independently with head
  * room for the fixed envelope (kind/company/key/now fields).
  */
-export const NOTIFICATION_PREDICATE_BUDGET = 12000;
-export const NOTIFICATION_VALUES_BUDGET = 20000;
+const NOTIFICATION_PREDICATE_BUDGET = 12000;
+const NOTIFICATION_VALUES_BUDGET = 20000;
 /** A single scope predicate above this is expanded into OR alternatives
  * (see `expandPredicate`) before chunking. Kept below the ingress body cap
  * with room for binds and the projected native-rows JSON. */
-export const NOTIFICATION_ALTERNATIVE_BUDGET = 24000;
+const NOTIFICATION_ALTERNATIVE_BUDGET = 24000;
 
 /** Greedily group ordered scopes so each chunk's joined predicate and
  * serialized binds stay within budget. A single scope larger than the
  * budget stays alone in its chunk (see `expandPredicate` for the
  * within-scope split used before chunking). */
-export function chunkNotificationScopes(
+function chunkNotificationScopes(
   scopes: readonly NotificationScope[],
   headValues: readonly unknown[],
   tailValues: readonly unknown[] = [],
@@ -245,7 +245,7 @@ function expandSegment(segment: Segment, budget: number, depth: number): Segment
 /** Expand one oversized scope predicate into equivalent OR alternatives,
  * each carrying only its own binds (tracked by placeholder order).
  * Unioning the alternatives reproduces the original predicate exactly. */
-export function expandNotificationScope(scope: NotificationScope, budget = NOTIFICATION_ALTERNATIVE_BUDGET): NotificationScope[] {
+function expandNotificationScope(scope: NotificationScope, budget = NOTIFICATION_ALTERNATIVE_BUDGET): NotificationScope[] {
   if (scope.alternatives?.length) return [...scope.alternatives];
   if (scope.where.length <= budget) return [scope];
   const marks = scope.args.map((_, index) => index);
@@ -254,7 +254,7 @@ export function expandNotificationScope(scope: NotificationScope, budget = NOTIF
   return alternatives.map(alt => ({ where: alt.text, args: alt.marks.map(index => scope.args[index]) }));
 }
 
-export type NotificationOrder = 'list' | 'page-desc' | 'page-asc' | 'inbox-desc';
+type NotificationOrder = 'list' | 'page-desc' | 'page-asc' | 'inbox-desc';
 
 function compareRows(order: NotificationOrder, a: Record<string, unknown>, b: Record<string, unknown>): number {
   const by = (x: unknown, y: unknown) => {
@@ -299,7 +299,7 @@ function compareRows(order: NotificationOrder, a: Record<string, unknown>, b: Re
  * so pruning can only skip alternatives that provably cannot match any
  * candidate row kind.
  */
-export function alternativeKinds(where: string): string[] | undefined {
+function alternativeKinds(where: string): string[] | undefined {
   const mandatory = (expr: string): string[] | undefined => {
     let segment: Segment = { text: expr.trim(), marks: [] };
     for (;;) {

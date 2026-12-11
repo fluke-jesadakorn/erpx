@@ -2,7 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_COMMAND_RECEIPT, RD_GUARD_SALES_SOURCE_ORDER, RD_RETURN_STOCK_LINES, RD_PURCHASE_SOURCE_ORDER, RD_PURCHASE_SOURCE_FULFILLMENT, RD_PURCHASE_SOURCE_RETURN, RD_PURCHASE_SOURCE_INVOICE, RD_PURCHASE_SCOPE_ALLOWED, RD_PURCHASE_STOCK_LINES} from "./native-commerce-read";
+import {nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst} from "./native-commerce-read";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -20,7 +20,7 @@ export type CommercePurchaseActor=Pick<WorkContext,"userId"|"assignmentId"|"role
 type Source={id:string;company_id:string;branch_id:string|null;department_id:string|null;kind:OrderKind};
 type Target={type:"order"|"fulfillment"|"return"|"invoice";id:string}|{type:"new";id:string;kind:OrderKind};
 type Scope={companyId:string;capability:string;purpose:CapabilityPurpose};
-export type CommercePurchaseCommand={operation:string;key:string;target:Target;purpose:CapabilityPurpose;permissions:readonly string[];
+type CommercePurchaseCommand={operation:string;key:string;target:Target;purpose:CapabilityPurpose;permissions:readonly string[];
   kindAuthority?:boolean;transactional?:boolean;stock?:boolean;financial?:boolean;receiving?:boolean;convert?:boolean;stockLines?:readonly string[]};
 type FinalCheck=()=>Promise<void>;
 type Composition={companyId:string;mode:PackageEnforcementMode;checks:FinalCheck[]};
@@ -39,7 +39,7 @@ function scoped(actor:CommercePurchaseActor,row:Source){
 }
 async function source(database:SqlDatabase,actor:CommercePurchaseActor,target:Target):Promise<Source|null>{
  if(target.type==="new")return null;
- const kind=target.type==="order"?RD_PURCHASE_SOURCE_ORDER:target.type==="fulfillment"?RD_PURCHASE_SOURCE_FULFILLMENT:target.type==="return"?RD_PURCHASE_SOURCE_RETURN:RD_PURCHASE_SOURCE_INVOICE;
+ const kind=target.type==="order"?'commerce_rd_purchase_source_order':target.type==="fulfillment"?'commerce_rd_purchase_source_fulfillment':target.type==="return"?'commerce_rd_purchase_source_return':'commerce_rd_purchase_source_invoice';
  const rows=await nativeCommerceReadAll<Source>(kind,[target.id],database);
  if(rows.length>1)throw new ApiError(409,"COMMERCE_SOURCE_AMBIGUOUS","Reconcile this invoice's actual Commerce sources.");
  return rows[0]?scoped(actor,rows[0]):null;
@@ -55,7 +55,7 @@ async function requireCurrent(database:SqlDatabase,actor:CommercePurchaseActor,p
  // Every permission is selected by this owner command, never an input label.
  const scope=record??{company_id:actor.companyId,branch_id:actor.branchId,department_id:actor.departmentId};
  for(const permission of permissions){
-  const row=await nativeCommerceReadFirst<{allowed:boolean}>(RD_PURCHASE_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,permission,scope.company_id,scope.branch_id,scope.department_id],database);
+  const row=await nativeCommerceReadFirst<{allowed:boolean}>('commerce_rd_purchase_scope_allowed',[actor.assignmentId,actor.userId,actor.role,permission,scope.company_id,scope.branch_id,scope.department_id],database);
   if(!row?.allowed)throw new ApiError(403,"COMMERCE_ACCESS_CHANGED","Choose a current authorized Commerce work role.");
  }
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
@@ -70,9 +70,9 @@ async function hasStock(database:SqlDatabase,record:Source|null,command:Commerce
  if(!record)return false;
  if(command.stockLines){
   if(!command.stockLines.length)return false;
-  return !!await nativeCommerceReadFirst<unknown>(RD_PURCHASE_STOCK_LINES,[record.id,command.stockLines.join(',')],database);
+  return !!await nativeCommerceReadFirst<unknown>('commerce_rd_purchase_stock_lines',[record.id,command.stockLines.join(',')],database);
  }
- if(command.target.type==="return")return !!await nativeCommerceReadFirst<unknown>(RD_RETURN_STOCK_LINES,[command.target.id],database);
+ if(command.target.type==="return")return !!await nativeCommerceReadFirst<unknown>('commerce_rd_return_stock_lines',[command.target.id],database);
  return command.stock===true;
 }
 
@@ -137,7 +137,7 @@ export async function withCommercePurchasedCommand<Result>(actor:WorkContext,com
   const composition=compositions.get(database);
   if(!composition||composition.companyId!==actor.companyId)throw new ApiError(503,"COMMERCE_COMPOSITION_REQUIRED","Commerce requires its complete owned Holding transaction.");
   await database.batch(companyPurchaseReadLocks(database,actor.companyId));
-  const receipt=await nativeCommerceReadFirst<{operation:string;record_id:string}>(RD_COMMAND_RECEIPT,[command.key,actor.userId,actor.companyId],database);
+  const receipt=await nativeCommerceReadFirst<{operation:string;record_id:string}>('commerce_rd_command_receipt',[command.key,actor.userId,actor.companyId],database);
   const target=receipt?receiptTarget(receipt.operation,receipt.record_id,command.target):command.target;
   const record=await source(database,actor,target);
   if(!record&&target.type!=="new"){
@@ -164,7 +164,7 @@ export async function withCommercePurchasedCommand<Result>(actor:WorkContext,com
   const check=async()=>{
    const current=await currentSource(database,actor,finalTarget,after);
    await requireCurrent(database,actor,permissions,current,key);
-   if(command.convert&&!receipt)await database.batch([nativeCommerceGuard(database,key,"commerce-conversion-source",RD_GUARD_SALES_SOURCE_ORDER,[`order-${command.key}`,actor.companyId,current.id]),clearWorkflowCommandAssertions(database, key)]);
+   if(command.convert&&!receipt)await database.batch([nativeCommerceGuard(database,key,"commerce-conversion-source",'commerce_rd_guard_sales_source_order',[`order-${command.key}`,actor.companyId,current.id]),clearWorkflowCommandAssertions(database, key)]);
    const observed=await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));boundaries[0]?.boundary.observe?.(observed);
   };
   // Check now, and repeat after the outer owner's complete deferred effects.

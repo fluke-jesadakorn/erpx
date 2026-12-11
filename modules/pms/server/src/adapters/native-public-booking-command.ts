@@ -7,13 +7,12 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
  * Fail-closed native transport for the anonymous public-booking
  * producers (`POST …/pms/public-booking/quote|offers|reservations|change-quote|cancel-quote|change-confirm|cancel-confirm|cancel|reconcile`,
  * `GET …/pms/public-booking/payment-status`, plus
- * `POST …/reconcile {paymentId}` for the POS Stripe drain caller). The
+ * `POST …/reconcile {paymentId}` for the POS Stripe drain caller and
+ * `POST …/drain {}` for the Holding jobs sweep). The
  * Rust owner owns pricing, reservation creation, Stripe
- * settlement/allocation (reconcile included), the guest change/cancel
- * proposal flow and the money capture; the reconcile Rust
- * route/composition mount is not yet landed, so that producer fails
- * closed until composition mounts it and POS dispatch stays on the
- * retained TS reconcile until then. Composition binds the real Stripe
+ * settlement/allocation (reconcile and the bounded drain turn
+ * included), the guest change/cancel proposal flow and the money
+ * capture. Composition binds the real Stripe
  * reader/creator, booking-mail cipher and Finance capture above, so
  * every mounted action runs native-only. No SQL and no
  * TypeScript fallback: missing/invalid configuration (the same
@@ -23,24 +22,31 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
  * guest booking action (offers, quote, reservation create/poll, change
  * quote/confirm, cancel) dispatches here unconditionally.
  */
-export type NativePublicQuoteResult = Readonly<{
+type NativePublicQuoteResult = Readonly<{
   quote: Readonly<Record<string, unknown>>;
   token: string;
 }>;
-export type NativePublicOffersResult = readonly Readonly<{
+type NativePublicOffersResult = readonly Readonly<{
   hotel: Readonly<Record<string, unknown>>;
   offers: readonly unknown[];
 }>[];
-export type NativePublicChangeQuoteResult = Readonly<{
+type NativePublicChangeQuoteResult = Readonly<{
   proposal: Readonly<Record<string, unknown>>;
   token: string;
 }>;
 /** Native `reconcile_booking_payment` outcome (`{status, paid}`). */
-export type NativePublicReconcileResult = Readonly<{
+type NativePublicReconcileResult = Readonly<{
   status: string;
   paid: boolean;
 }>;
-export type NativePublicBookingCommandTransport = (
+/** Native `drain_pending_booking_payments` report for one drain turn. */
+type NativePublicDrainResult = Readonly<{
+  reconciled: number;
+  reconcileFailed: number;
+  refundsProcessed: number;
+  refundsFailed: number;
+}>;
+type NativePublicBookingCommandTransport = (
   url: URL,
   init: Readonly<{ method: string; headers: Record<string, string>; body?: string }>,
   timeoutMs: number,
@@ -122,8 +128,8 @@ function parseSettings(value: unknown): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Create a client with an injectable transport for contract tests. */
-export function createNativePublicBookingCommandClient(
+/** Client factory bound by the env entries below; injectable transport is test-only wiring. */
+function createNativePublicBookingCommandClient(
   config: unknown,
   transport: NativePublicBookingCommandTransport = (url, init, timeoutMs) => nativeRequest(url, init, timeoutMs),
 ) {
@@ -253,7 +259,7 @@ export function createNativePublicBookingCommandClient(
      * Settle one booking payment attempt by payment id (POS Stripe drain
      * caller, which holds the Holding id, not the slug: the slug/origin
      * resolve from the same holdings config, mirroring the refund settle
-     * client). Dormant until the Rust reconcile route is mounted.
+     * client).
      */
     async reconcileBooking(
       incoming: Pick<Headers, 'get'>,
@@ -276,6 +282,40 @@ export function createNativePublicBookingCommandClient(
       if (!record(data) || !text(data.status, 100) || typeof data.paid !== 'boolean')
         return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
       return { status: data.status as string, paid: data.paid };
+    },
+    /**
+     * Drain one bounded booking-payment turn (Holding jobs sweep, which
+     * holds the Holding id, not the slug: the slug/origin resolve from
+     * the same holdings config, mirroring the reconcile client above).
+     */
+    async drainBookingPayments(
+      incoming: Pick<Headers, 'get'>,
+      holdingId: string,
+    ): Promise<NativePublicDrainResult> {
+      if (!identifier(holdingId))
+        invalid('Use one bounded booking payment drain request.');
+      const holding = settings.holdings.find((item) => item.holdingId === holdingId);
+      if (!holding) return unavailable('NATIVE_PMS_PUBLIC_BOOKING_TARGET_UNAVAILABLE');
+      const data = await callHolding(incoming, holding, 'drain', {
+        method: 'POST',
+        body: {},
+      });
+      const count = (value: unknown): value is number =>
+        typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+      if (
+        !record(data) ||
+        !count(data.reconciled) ||
+        !count(data.reconcileFailed) ||
+        !count(data.refundsProcessed) ||
+        !count(data.refundsFailed)
+      )
+        return unavailable('NATIVE_PMS_PUBLIC_BOOKING_RESPONSE_INVALID');
+      return {
+        reconciled: data.reconciled as number,
+        reconcileFailed: data.reconcileFailed as number,
+        refundsProcessed: data.refundsProcessed as number,
+        refundsFailed: data.refundsFailed as number,
+      };
     },
     async createReservation(
       incoming: Pick<Headers, 'get'>,
@@ -412,6 +452,14 @@ export async function nativeReconcileBookingCommand(
   paymentId: string,
 ): Promise<NativePublicReconcileResult> {
   return envClient().reconcileBooking(incoming, holdingId, paymentId);
+}
+
+/** Env-bound booking-payment drain entry: native-only; no TS fallback. */
+export async function nativeDrainBookingPaymentsCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingId: string,
+): Promise<NativePublicDrainResult> {
+  return envClient().drainBookingPayments(incoming, holdingId);
 }
 
 /** Env-bound reservation creation entry: native-only; no TS fallback. */

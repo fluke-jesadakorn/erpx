@@ -1,5 +1,5 @@
 import {requireTransferPurchasedRead,transferSourceAccess,withTransferPurchasedCommand} from "@erpx/inventory-server/adapters/transfer-purchases";
-import {inventoryTransitAuthorityColumns} from '@erpx/identity-access-server/public/inventory-authority-projections';
+import {nativeInventoryReadAll,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 import {inventoryReadProjection as inventorycommerceProjection} from '@erpx/commerce-server/public/inventory-read-projections';
 import {z} from 'zod';
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -17,10 +17,14 @@ import {prepareBusinessEvidence} from "@erpx/records-server/public/business-evid
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createInventoryTransitApplication,type InventoryTransitRepository} from '@erpx/inventory-server/application/transit';import {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,transitWorkItem} from '@erpx/inventory-server/domain/transit';export {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,transitWorkItem} from '@erpx/inventory-server/domain/transit';
 import {inventoryTransitSources as owner0} from '@erpx/finance-server/public/inventory-transit-sources';
 import {OPEN_PERIOD_GUARD_SQL} from '../../../modules/finance/server/src/adapters/finance-read-tail-r16-sql';
-import {accountChartGuardSql} from '../../../modules/finance/server/src/adapters/finance-read-tail-r46-sql';
+// Lane 308 retired the finance r46 adapter; guard SQL inlined from its HEAD text.
+const accountChartGuardSql = (tail: string) =>
+  `EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=?${tail})`;
 import {inventoryTransitSources as owner1} from './legacy-transit-notice';
 import {inventoryTransitSources as owner2} from '@erpx/commerce-server/public/inventory-transit-sources';
-import {inventoryTransitSources as owner3} from '@erpx/files-server/public/inventory-transit-sources';
+import {nativeFilesRead} from '../../../modules/files/server/src/adapters/native-files-command';
+// Files transit read from the former production adapter, kept for the transit oracle.
+function owner3(db:SqlDatabase){return {async attachmentTarget(value:string,companyId:string){return nativeFilesRead<{target_type:string}>('RD_FILES_SET_TARGET_TYPE',[value,companyId],db,companyId);}};}
 // Finance mutation SQL from the former production adapter, kept for the transit oracle.
 export function legacyFinanceTransitMutationSources(db: SqlDatabase) {
   return {
@@ -31,14 +35,14 @@ export function legacyFinanceTransitMutationSources(db: SqlDatabase) {
   };
 }
 
-const activeScope="d.company_id=? AND (?::text IS NULL OR d.source_branch_id=? OR d.target_branch_id=?)";
-const pendingLossEligibility="EXISTS(SELECT 1 FROM inventory_transit_events p WHERE p.transit_id=d.id AND p.kind='loss_requested' AND NOT iam_same_person(a.user_id,p.actor_id,d.company_id) AND NOT EXISTS(SELECT 1 FROM inventory_transit_events decision WHERE decision.proposal_id=p.id))";
-const select=`SELECT d.*,${inventoryTransitAuthorityColumns(pendingLossEligibility)},
- (SELECT count(*) FROM inventory_transit_lines l WHERE l.transit_id=d.id AND l.quantity_milli-l.received_milli-l.lost_milli>COALESCE((SELECT SUM(e.quantity_milli) FROM inventory_transit_events e WHERE e.line_id=l.id AND e.kind='loss_requested' AND NOT EXISTS(SELECT 1 FROM inventory_transit_events r WHERE r.proposal_id=e.id)),0)) receivable_count,t.number,s.name source_name,w.name target_name,(SELECT count(*) FROM inventory_transit_events p WHERE p.transit_id=d.id AND p.kind='loss_requested' AND NOT EXISTS(SELECT 1 FROM inventory_transit_events decision WHERE decision.proposal_id=p.id)) pending_losses,COALESCE((SELECT json_agg(p.actor_id)::text FROM inventory_transit_events p WHERE p.transit_id=d.id AND p.kind='loss_requested' AND NOT EXISTS(SELECT 1 FROM inventory_transit_events decision WHERE decision.proposal_id=p.id)),'[]') pending_loss_authors FROM inventory_transit d JOIN inventory_transfers t ON t.id=d.transfer_id ${inventorycommerceProjection.transitSource} ${inventorycommerceProjection.transitTarget}`;
+// Lane 174: scoped/list transit reads (incl. dispatch/receipt/loss candidate
+// authority columns) now plan through the native INVENTORY_RD_TRANSIT_* kinds,
+// matching the production inventory-transit adapter. No local SELECT remains
+// for the header/list reads.
 async function inward<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
-function application(db:SqlDatabase){const repository:InventoryTransitRepository<any>={async scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return db.prepare(`${select} WHERE d.id=? AND ${activeScope}`).bind(id,companyId,branchId,branchId2,branchId3).first<Row>();},
-async transits(companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return db.prepare(`${select} WHERE ${activeScope} ORDER BY d.due_date,d.id`).bind(companyId,branchId,branchId2,branchId3).all<Row>();},
+function application(db:SqlDatabase){const repository:InventoryTransitRepository<any>={async scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return nativeInventoryReadFirst<Row>('inventory_rd_transit_scoped',[id,companyId,branchId,branchId2,branchId3],db);},
+async transits(companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return nativeInventoryReadAll<Row>('inventory_rd_transit_list',[companyId,branchId,branchId2,branchId3],db);},
 async transitLines(id:string){return db.prepare(`SELECT l.*,p.sku,p.name,p.tracking_mode,COALESCE((SELECT SUM(e.quantity_milli) FROM inventory_transit_events e WHERE e.line_id=l.id AND e.kind='loss_requested' AND NOT EXISTS(SELECT 1 FROM inventory_transit_events r WHERE r.proposal_id=e.id)),0) pending_loss_milli FROM inventory_transit_lines l ${inventorycommerceProjection.lineProduct} WHERE l.transit_id=? ORDER BY l.id`).bind(id).all<Row>();},
 async transitLots(id:string){return db.prepare("SELECT tl.*,l.lot_code,l.serial_number,l.expiry_date,COALESCE((SELECT SUM(le.quantity_milli) FROM inventory_transit_lot_events le JOIN inventory_transit_events e ON e.id=le.event_id WHERE le.transit_lot_id=tl.id AND e.kind='loss_requested' AND NOT EXISTS(SELECT 1 FROM inventory_transit_events r WHERE r.proposal_id=e.id)),0) pending_loss_milli FROM inventory_transit_lots tl JOIN inventory_lots l ON l.id=tl.lot_id JOIN inventory_transit_lines line ON line.id=tl.transit_line_id WHERE line.transit_id=? ORDER BY line.id,l.expiry_date NULLS LAST,l.id").bind(id).all<Row>();},
 async transitEvents(id:string){return db.prepare('SELECT e.*,(SELECT r.kind FROM inventory_transit_events r WHERE r.proposal_id=e.id) resolution FROM inventory_transit_events e WHERE e.transit_id=? ORDER BY e.created_at,e.id').bind(id).all<Row>();},

@@ -1,1 +1,1 @@
-export {lockPortalAuthorityPackageObligationSources,assertPortalAuthorityPackageObligationSources,portalAuthorityPackageObligations,portalSupportConclusions} from '@erpx/customer-authority-server/adapters/package-obligations';
+export {lockPortalAuthorityPackageObligationSources,assertPortalAuthorityPackageObligationSources,portalAuthorityPackageObligations} from '@erpx/customer-authority-server/adapters/package-obligations';

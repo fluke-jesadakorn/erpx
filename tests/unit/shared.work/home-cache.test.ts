@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHomeCache, type HomeCachePorts, type HomeFill } from "@erpx/work-projection-server/application/home-cache";
+import { createHomeCache, type HomeFill } from "@erpx/work-projection-server/application/home-cache";
+type HomeCachePorts = Parameters<typeof createHomeCache>[0];
 import type { CachedResult } from "@erpx/work-projection-server/domain/work-cache";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 const actor = { holdingId: "h001", companyId: "company", userId: "reader", assignmentId: "grant", role: "employee",

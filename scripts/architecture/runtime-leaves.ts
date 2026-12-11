@@ -40,7 +40,6 @@ const leaves = [
   'modules/workflow/server/src/public/approval-planning.ts',
   'modules/operations/server/src/public/staff-policy.ts',
   'modules/support/server/src/public/service-team-reads.ts',
-  'modules/records/server/src/public/request-override-read.ts',
   'modules/people-payroll/server/src/public/spending-template-read.ts',
   'modules/people-payroll/server/src/public/expense-company-history-scope.ts',
   'modules/organization/server/src/public/department-authority-reads.ts',

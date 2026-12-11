@@ -15,9 +15,9 @@ export function createExpensePaymentReader(ports: { error: ExpenseCommandPort["e
   };
 }
 
-export type ExpenseApprovalFacts = { canDecide: boolean; blockedReason: string | null; instance: { state: string } | null; currentApprover: { approver_user_id: string; approver_name?: string | null } | null; eligibleApproverIds?: string[]; steps: { route_snapshot_json?: string | null }[] };
-export type ExpenseFlowFacts = { canAct: boolean; current?: { primary?: { name: string | null } | null } | null; blocker?: string | null };
-export interface ExpensePayerPorts {
+type ExpenseApprovalFacts = { canDecide: boolean; blockedReason: string | null; instance: { state: string } | null; currentApprover: { approver_user_id: string; approver_name?: string | null } | null; eligibleApproverIds?: string[]; steps: { route_snapshot_json?: string | null }[] };
+type ExpenseFlowFacts = { canAct: boolean; current?: { primary?: { name: string | null } | null } | null; blocker?: string | null };
+interface ExpensePayerPorts {
   approvedPeople(row: ExpenseRecord): Promise<string[]>;
   roleUsers(scope: RecordScope, role: string): Promise<string[]>;
 }
@@ -28,7 +28,7 @@ export function createExpensePayers(ports: ExpensePayerPorts) {
     return (await ports.roleUsers(scope(row), "treasury")).filter(id => !forbidden.has(id));
   };
 }
-export interface ExpenseWorkflowProjectionPorts {
+interface ExpenseWorkflowProjectionPorts {
   approval(actor: WorkContext, id: string): Promise<ExpenseApprovalFacts>;
   payers(row: ExpenseRecord): Promise<string[]>;
   flow(actor: WorkContext, id: string): Promise<ExpenseFlowFacts>;
@@ -68,7 +68,7 @@ export function createExpenseApprovalFields(ports: { requirements(row: ExpenseRe
   };
 }
 
-export interface ExpenseDetailPorts<Approval> {
+interface ExpenseDetailPorts<Approval> {
   expense(actor: WorkContext, id: string): Promise<ExpenseRecord>;
   attachments(actor: WorkContext, id: string): Promise<ExpenseRecord[]>;
   history(actor: WorkContext, id: string, expense: ExpenseRecord): Promise<ExpenseRecord[]>;

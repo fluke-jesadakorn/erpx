@@ -7,18 +7,18 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {marketingCreativeSourceReadLocks,marketingCreativeSourceImage} from '@erpx/files-server/public/marketing-creative';
 import {marketingPresentationReferences} from '@erpx/marketing-server/domain/presentation';
-import {MARKETING_LK_PUBLIC_FORM_READ,MARKETING_RD_FORM_IMAGE_CONTENT,MARKETING_RD_FORM_IMAGE_FORM,MARKETING_RD_FORM_IMAGE_RECEIPT,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
+import {nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 
 async function image(database:SqlDatabase,id:string,submissionKey?:string){
- const form=await nativeMarketingReadFirst<{company_id:string;status:string;configuration_json:string;image:string}>(MARKETING_RD_FORM_IMAGE_FORM,{assetId:id},database);
+ const form=await nativeMarketingReadFirst<{company_id:string;status:string;configuration_json:string;image:string}>('public-form-image-form',{assetId:id},database);
  if(!form)return null;
  // Inactive/non-consented forms retain the original reader's 404. There is
  // no reason to resolve a retired form's supporting presentation first.
  if(form.status!=='active'||JSON.parse(form.configuration_json).consentRequired!==true)return createHash('sha256').update(form.image).digest('hex');
- const refs=marketingPresentationReferences(form.configuration_json),contentRef=refs.contentAssetId?await nativeMarketingReadFirst<{image:string}>(MARKETING_RD_FORM_IMAGE_CONTENT,{assetId:refs.contentAssetId,companyId:form.company_id},database):null,
+ const refs=marketingPresentationReferences(form.configuration_json),contentRef=refs.contentAssetId?await nativeMarketingReadFirst<{image:string}>('public-form-image-content',{assetId:refs.contentAssetId,companyId:form.company_id},database):null,
  content=contentRef?.image??null,
  creative=refs.mediaPublicationId?await marketingCreativeSourceImage(database,form.company_id,refs.mediaPublicationId,refs.contentAssetId!):null,
- receiptRef=submissionKey?await nativeMarketingReadFirst<{image:string}>(MARKETING_RD_FORM_IMAGE_RECEIPT,{companyId:form.company_id,assetId:id,submissionKey},database):null,
+ receiptRef=submissionKey?await nativeMarketingReadFirst<{image:string}>('public-form-image-receipt',{companyId:form.company_id,assetId:id,submissionKey},database):null,
  receipt=receiptRef?.image??null;
  return createHash('sha256').update(JSON.stringify([form.image,content,creative,receipt])).digest('hex');
 }
@@ -29,7 +29,7 @@ export async function withPublicMarketingFormRead<Result>(owner:SqlDatabase,id:s
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'FORM_READ_TRANSACTION_REQUIRED','Public form presentation requires its fresh owned read transaction.');
  return owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch([await nativeMarketingLock(MARKETING_LK_PUBLIC_FORM_READ,{},database),...marketingCreativeSourceReadLocks(database)]);
+  await database.batch([await nativeMarketingLock('marketing-lock-public-form-read',{},database),...marketingCreativeSourceReadLocks(database)]);
   await lockScheduledFeatureSources(database);
   const before=await image(database,id,submissionKey),result=await read(database);
   await flushFinanceDeferredEffects(database);

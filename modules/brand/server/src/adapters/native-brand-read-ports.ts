@@ -3,11 +3,11 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 
 /**
- * Strict private transport for the owner-local Brand read ports. The axum owner
- * plans the exact statement for a registered read kind; this bridge emits no
- * SQL, accepts no SQL from a caller and executes the returned statement on the
- * caller's already-open unit. Missing configuration or any configured failure
- * fails closed with no TypeScript fallback.
+ * Strict private transport for the owner-executed Brand metric read. The axum
+ * owner executes the registered RD_METRIC_* statement on its own pool and
+ * returns label/value rows; this bridge sends no SQL and no company identity
+ * on the wire (the verified company header is authoritative). Missing
+ * configuration or any configured failure fails closed with no fallback.
  */
 type Holding = Readonly<{
   origin: string;
@@ -20,14 +20,9 @@ type Config = Readonly<{
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-type Plan = Readonly<{ sql: string; values: unknown[] }>;
 
 const ENV = "ERPX_NATIVE_BRAND_READ_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
-
-/** No TypeScript read discriminator is exported: the metric kinds mirror
- * the Rust owner allow-list in `native_read_sql.rs` (RD_METRIC_*), and the
- * evidence kind remains only as the Rust byte-parity oracle, refused here. */
 
 const unavailable = (code = "NATIVE_BRAND_READ_UNAVAILABLE", status = 503): never => {
   throw new ApiError(status, code, "The native Brand read service is unavailable.");
@@ -104,13 +99,16 @@ function configuration(): Config {
   return { base: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan one registered Brand read on the native owner and validate the exact
- * statement envelope before the caller runs it on its own unit. */
-export async function planBrandRead(
+export type BrandMetricRow = Readonly<{ label: string; value: string }>;
+
+/** Execute one registered Brand metric kind on the native owner and return
+ * its label/value rows. The kind strings mirror the Rust owner allow-list
+ * (RD_METRIC_*); updates kinds carry the millisecond range, profiles do not. */
+export async function executeBrandMetric(
   kind: string,
-  values: readonly unknown[],
   actor: Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId" | "assignmentId" | "scope">,
-): Promise<Plan> {
+  range: Readonly<{ branchId?: string; from?: number; toExclusive?: number }>,
+): Promise<BrandMetricRow[]> {
   const config = configuration();
   const target = config.holdings.find(
     (holding) =>
@@ -133,12 +131,14 @@ export async function planBrandRead(
     requestHeaders.set("x-erpx-workspace-department", actor.scope.departmentSlug);
   const body = JSON.stringify({
     kind,
-    values,
+    ...(range.branchId !== undefined ? { branchId: range.branchId } : {}),
+    ...(range.from !== undefined ? { from: range.from } : {}),
+    ...(range.toExclusive !== undefined ? { toExclusive: range.toExclusive } : {}),
   });
-  if (new TextEncoder().encode(body).length > 16 * 1024) return unavailable("BRAND_READ_INPUT_INVALID", 422);
+  if (new TextEncoder().encode(body).length > 16 * 1024) return unavailable("BRAND_METRIC_INPUT_INVALID", 422);
 
   const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/branding/read-port`,
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/branding/executive-metric`,
     config.base,
   );
   let response: Response;
@@ -155,9 +155,6 @@ export async function planBrandRead(
     return unavailable();
   }
   if (response.status !== 200) {
-    // Read the error payload before any cancellation: cancelling first
-    // disturbs the body and masks the owner's code/message behind a generic
-    // fallback.
     const payload = await response.json().catch((): unknown => null);
     const error = object(payload) && object(payload.error) ? payload.error : undefined;
     if (response.status >= 400 && response.status < 500)
@@ -169,13 +166,20 @@ export async function planBrandRead(
     return unavailable();
   }
   const payload = await response.json().catch((): unknown => null);
-  const data = object(payload) ? payload.data : undefined;
+  const rows = object(payload) ? payload.rows : undefined;
   if (
-    !object(data) ||
-    !text(data.sql, 1_048_576) ||
-    !/^SELECT\s/i.test(data.sql) ||
-    !Array.isArray(data.values)
+    !Array.isArray(rows) ||
+    rows.length > 100_000 ||
+    !rows.every(
+      (row) =>
+        object(row) &&
+        text(row.label, 8192) &&
+        (typeof row.value === "string" || typeof row.value === "number"),
+    )
   )
     return unavailable("NATIVE_BRAND_READ_RESPONSE_INVALID", 502);
-  return { sql: data.sql, values: data.values as unknown[] };
+  return rows.map((row) => ({
+    label: String(row.label),
+    value: String(row.value),
+  }));
 }

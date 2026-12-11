@@ -3,10 +3,9 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeFinanceLockEffect,FINANCE_LOCK_POSTING_SETUP_READ_SHARE} from './native-finance-lock';
+import {nativeFinanceLockEffect} from './native-finance-lock';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {salesGoodsPostingFinanceState,validateSalesGoodsPostingFinanceState} from '@erpx/finance-server/adapters/sales-goods-posting-setup';
-import type {ManufacturingPostingSetupInput} from '@erpx/commerce-server/public/manufacturing-posting-setup';
+import { salesGoodsPostingFinanceState } from '@erpx/finance-server/adapters/sales-goods-posting-setup';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 /** Existing Company Finance authority, independently of personal module lists.
  * This closed constructor never buys or discovers the Finance management UI. */
@@ -20,13 +19,6 @@ export async function requireManufacturingPostingFinanceAuthority(database:SqlDa
 }
 // Reuse the complete original Finance-owned nine-role and independently
 // approved Sales-default/service-history proof without requiring Sales purchase.
-export {commercePostingFinanceSourceReadLocks as manufacturingPostingFinanceReferenceLocks} from '@erpx/finance-server/adapters/commerce-posting-setup';
-export {salesGoodsPostingFinanceSourceLocks as manufacturingPostingFinanceHistoryLocks,salesGoodsPostingFinanceState as manufacturingPostingFinanceState,salesGoodsPostingEffectiveService as manufacturingPostingEffectiveService} from '@erpx/finance-server/adapters/sales-goods-posting-setup';
-
-export {commercePostingFinanceReferences as manufacturingPostingFinanceReferences} from '@erpx/finance-server/adapters/commerce-posting-setup';
+export {salesGoodsPostingFinanceState as manufacturingPostingFinanceState} from '@erpx/finance-server/adapters/sales-goods-posting-setup';
 /** Current shared reader order; only Finance-owned sources are declared here. */
-export function manufacturingPostingFinanceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_POSTING_SETUP_READ_SHARE,[],database)];}
-export async function validateManufacturingPostingFinanceState(database:SqlDatabase,actor:WorkContext,input:ManufacturingPostingSetupInput,requiresApprovedDefaults:boolean){
- await validateSalesGoodsPostingFinanceState(database,actor,input,requiresApprovedDefaults);const state=await salesGoodsPostingFinanceState(database,actor);
- if(state.references.charts.find(chart=>chart.id===input.chartId)?.base_currency!=='THB')throw new ApiError(422,'MANUFACTURING_CURRENCY_ADAPTER','The original production accounting adapter requires a THB functional chart.');
-}
+export function manufacturingPostingFinanceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect('finance_lock_posting_setup_read_share',[],database)];}

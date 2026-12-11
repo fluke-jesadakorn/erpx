@@ -12,18 +12,10 @@ import type { SqlDatabase, SqlResult, SqlStatement } from "@erpx/platform-runtim
  * unit, so the lock still covers the caller's transaction. This bridge accepts
  * no caller SQL and has no TypeScript fallback.
  */
-export const PL_LOCK_SCHEDULED_RELEASE_SOURCES = "pl_lock_scheduled_release_sources";
-export const PL_LOCK_RELEASE_ATTACHMENT_SOURCES = "pl_lock_release_attachment_sources";
-export const PL_LOCK_RELEASE_ROW = "pl_lock_release_row";
-export const PL_LOCK_RELEASE_REVISION_SHARE = "pl_lock_release_revision_share";
-export const PL_LOCK_LEGAL_RELEASE_REVISION_SHARE = "pl_lock_legal_release_revision_share";
-export const PL_LOCK_RELEASE_ACCEPTANCE_SHARE = "pl_lock_release_acceptance_share";
-export const PL_LOCK_ENGINEERING_REPLY = "pl_lock_engineering_reply";
-
 const LOCKS = contract as Readonly<Record<string, string>>;
 
 /** Resolve one allow-listed lock kind to its exact native contract statement. */
-export function lockPlanSql(kind: string): string {
+function lockPlanSql(kind: string): string {
   if (!Object.hasOwn(LOCKS, kind)) throw new Error("PLATFORM_LOCK_PLAN_INVALID");
   return LOCKS[kind]!;
 }

@@ -69,7 +69,7 @@ export interface PayrollAdjustmentRepository<Effect> {
     stagePayrollAdjustmentGuardsEffect2(id: unknown): Effect;
     guard39(key: string, value: string, value2: string, value3: number, id: string, sourceRevision: number): Effect;
 }
-export interface PayrollAdjustmentPorts<Effect> {
+interface PayrollAdjustmentPorts<Effect> {
     repository: PayrollAdjustmentRepository<Effect>;
     clock: Clock;
     hash(value: string): Promise<string>;

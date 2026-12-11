@@ -4,8 +4,6 @@ const incomingHeaders = vi.hoisted(() => ({ value: new Headers() }));
 vi.mock('next/headers', () => ({ headers: async () => incomingHeaders.value }));
 
 import {
-  nativeAttachmentDescriptor,
-  nativeMaintenanceLane36Configured,
   requireAttachmentDescriptor,
 } from '../../../modules/maintenance/server/src/adapters/native-lane-36/client';
 
@@ -76,7 +74,7 @@ describe('native Maintenance lane-36 descriptor transport', () => {
     ] as const) {
       incomingHeaders.value = incoming(host);
       transport.mockResolvedValue(ok(descriptor(company), 'work-1', company));
-      await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', company, actor))
+      await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', company, actor))
         .resolves.toEqual(descriptor(company));
       const [url, init] = transport.mock.calls.at(-1) as [URL, RequestInit];
       expect(url.origin).toBe('http://127.0.0.1:3198');
@@ -92,16 +90,16 @@ describe('native Maintenance lane-36 descriptor transport', () => {
   it('fails closed for unknown actors, unknown hosts and any first-Holding default', async () => {
     const transport = vi.fn().mockResolvedValue(ok(descriptor('company-acme')));
     vi.stubGlobal('fetch', transport);
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', {
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', {
       holdingId: 'h099', holdingSlug: 'unknown', companyId: 'company-acme',
     })).rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
       .resolves.toEqual(descriptor('company-acme'));
     incomingHeaders.value = incoming('unknown.jesadakorn.com');
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
     incomingHeaders.value = new Headers();
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
     expect(transport).toHaveBeenCalledTimes(1);
   });
@@ -109,55 +107,67 @@ describe('native Maintenance lane-36 descriptor transport', () => {
   it('pins a configured companyId and rejects cross-Holding host/company drift', async () => {
     const transport = vi.fn().mockResolvedValue(ok(descriptor('company-acme')));
     vi.stubGlobal('fetch', transport);
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-northstar', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-northstar', acme))
       .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
     incomingHeaders.value = incoming('northstar.jesadakorn.com');
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
       .rejects.toMatchObject({ code: 'WORK_CONTEXT_CHANGED', status: 409 });
     expect(transport).not.toHaveBeenCalled();
   });
 
   it('accepts the bounded missing-row response', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(null, 'missing')));
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'missing', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'missing', 'company-acme', acme))
       .resolves.toBeNull();
   });
 
   it('fails closed without config and when the owner is unreachable', async () => {
     delete process.env[ENV];
-    expect(nativeMaintenanceLane36Configured()).toBe(false);
     await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_CONFIG_REQUIRED', status: 503 });
     process.env[ENV] = config();
-    expect(nativeMaintenanceLane36Configured()).toBe(true);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_UNAVAILABLE', status: 503 });
   });
 
   it('rejects foreign targets, malformed rows, owner errors and invalid config', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...descriptor('company-acme'), company_id: 'foreign' })));
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_RESPONSE_INVALID', status: 502 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...descriptor('company-acme'), extra: 1 })));
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_RESPONSE_INVALID', status: 502 });
-    await expect(nativeAttachmentDescriptor('finance_journal', 'work-1', 'company-acme'))
+    await expect(requireAttachmentDescriptor('finance_journal', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'MAINTENANCE_LANE36_QUERY_INVALID', status: 422 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ error: { code: 'MAINTENANCE_LANE36_READ_UNAVAILABLE', message: 'down' } }),
       { status: 503, headers: { 'content-type': 'application/json' } },
     )));
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme', acme))
       .rejects.toMatchObject({ code: 'MAINTENANCE_LANE36_READ_UNAVAILABLE', status: 503, message: 'down' });
     process.env[ENV] = config(value => { value.privateBaseUrl = 'http://127.0.0.1:3100'; });
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_CONFIG_INVALID', status: 503 });
     process.env[ENV] = config(value => { delete value.holdings[2].host; });
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_CONFIG_INVALID', status: 503 });
     process.env[ENV] = config(value => { value.holdings[2].host = value.holdings[0].host; });
-    await expect(nativeAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
+    await expect(requireAttachmentDescriptor('maintenance_work', 'work-1', 'company-acme'))
       .rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_LANE36_CONFIG_INVALID', status: 503 });
+  });
+
+  it('retires the selector and descriptor exports; the Rust lane-36 route owns the read', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const client = await readFile(new URL(
+      '../../../modules/maintenance/server/src/adapters/native-lane-36/client.ts', import.meta.url,
+    ), 'utf8');
+    expect(client).not.toContain('export function nativeMaintenanceLane36Configured');
+    expect(client).not.toContain('export async function nativeAttachmentDescriptor');
+    expect(client).toContain('export async function requireAttachmentDescriptor');
+    const http = await readFile(new URL(
+      '../../../modules/maintenance/server/src/adapters/native_lane_36/http.rs', import.meta.url,
+    ), 'utf8');
+    expect(http).toContain('/api/v1/holdings/{holding_slug}/maintenance/lane-36/attachment-target');
   });
 });

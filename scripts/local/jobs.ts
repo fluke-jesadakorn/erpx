@@ -6,7 +6,10 @@ import {fieldOutboxQuarantine as filesOutbox} from '@erpx/files-server/public/fi
 // field_outbox_quarantine.sql); keep this verbatim copy in lockstep with that .sql.
 const fieldOutbox="(e.event_type LIKE 'field.order.%' OR e.event_type LIKE 'field.agreement.%')\n";
 import {fieldOutboxQuarantine as operationsOutbox} from '@erpx/operations-server/public/field-outbox-predicate';
-import {fieldOutboxQuarantine as collaborationOutbox} from '@erpx/collaboration-server/public/field-outbox-predicate';
+// Collaboration predicate retired to its native owner
+// (modules/collaboration/server/src/public/field_outbox.rs QUARANTINE =
+// field_outbox_quarantine.sql); keep this verbatim copy in lockstep with that .sql.
+const collaborationOutbox="(((e.event_type LIKE 'collaboration.action.%' AND EXISTS(SELECT 1 FROM collaboration_action_cards s WHERE s.id=e.aggregate_id AND s.source_type='field_service_order')) OR (e.event_type LIKE 'collaboration.relation.%' AND EXISTS(SELECT 1 FROM collaboration_record_relations s WHERE s.id=e.aggregate_id AND ((s.source_type='field_service_order' AND s.target_type IN ('field_service_order','support_ticket')) OR (s.source_type='support_ticket' AND s.target_type='field_service_order'))))) OR (e.event_type='inbox.delivery.state' AND (EXISTS(SELECT 1 FROM inbox_deliveries d JOIN inbox_events n ON n.id=d.event_id AND n.company_id=d.company_id WHERE d.id=e.aggregate_id AND n.source_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(n.source_type,n.source_id,n.company_id)) OR EXISTS(SELECT 1 FROM command_receipts r WHERE r.command_id=e.command_id AND (CASE WHEN r.result_json IS JSON OBJECT THEN r.result_json::jsonb ELSE '{}'::jsonb END)->'_nativeFieldInbox'='true'::jsonb))))\n";
 import {serviceCountOutboxQuarantine} from '@erpx/inventory-server/public/service-count-outbox-predicate';
 import { getRuntime, closeRuntime } from "@erpx/platform-runtime-server/adapters/runtime/env";
 import { activeSlots, maintenance, runOne, scheduledWork, expenseAiWork, directoryWork, billingWork, pmsWork, posQueueWork, legalWork,attachmentWork } from "@erpx/platform-runtime-server/adapters/runtime/jobs";

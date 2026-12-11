@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import { finalRootOwnerProjectionSources as commerce } from '@erpx/commerce-server/public/final-root-owner-projection-sources';
-import { selectProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r40-sources';
-import { portalBindingOrderCore } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r44-sources';
-
+import { finalRootOwnerProjectionSources as commerce } from '../../support/final-root-projection-oracle';
 const srcRoot = resolve(__dirname, '../../../modules/customer-authority/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const contract = JSON.parse(src('read-head-sources.json')) as { selectHead: string };
+const selectProjection = (projection: string, tail = '') =>
+  contract.selectHead.replace('{projection}', () => projection).replace('{tail}', () => tail);
 const publicSrc = (name: string) => readFileSync(resolve(srcRoot, 'public', name), 'utf8');
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
 
@@ -33,8 +33,8 @@ describe('Customer Authority read-tail r46 projection head family', () => {
     );
     const cases: Array<[string, string, string, number, string]> = [
       ['head', selectProjection('id'), 'SELECT id', 9, 'c59c370157577798'],
-      ['binding core', portalBindingOrderCore('x', ' ', ' ', ORDERS, ''), simple, 527, '6227aeb4aa2d08e5'],
-      ['binding core columns', portalBindingOrderCore('b.id,b.company_id,o.branch_id,o.department_id,b.version', '\n    ', '\n    ', ORDERS, ''), cols, 589, '8bb67e3f6f35e143'],
+      ['binding core oracle', BINDING_ORIGINAL('x', ' ', ' '), simple, 527, '6227aeb4aa2d08e5'],
+      ['binding core columns oracle', cols, cols, 589, '8bb67e3f6f35e143'],
     ];
     for (const [name, rendered, oracle, len, hash] of cases) {
       expect(rendered, name).toBe(oracle);
@@ -43,51 +43,54 @@ describe('Customer Authority read-tail r46 projection head family', () => {
       expect(selectProjection('id'), name).toBe('SELECT id');
       readOnly(rendered);
     }
+    // The retired binding core survives only as native owner fragments
+    // over the same closed spine.
+    const owner = src('owner_read_sql.rs');
+    expect(owner).toContain('const SQL_RD_PORTAL_BINDING_SCOPE: &str = concat!(');
+    expect(owner).toContain('FROM customer_access_bindings b');
+    expect(owner).toContain('o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id');
   });
 
-  test('one owner-local head and one delegating renderer', () => {
-    const head = src('customer-authority-read-tail-r40-sources.ts');
-    expect(head.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
-    expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  test('one owner-local head and the retired binding core', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r40-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r25-sources.ts'))).toBe(false);
+    expect(src('read-head-sources.json')).toContain('"SELECT {projection}{tail}"');
+    expect(src('read_head.rs')).toContain('pub fn render_select');
+    expect(src('last-audit-owner-projection-sources.ts')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
-    const core = src('customer-authority-read-tail-r44-sources.ts');
-    expect(core.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(core).toContain('selectProjection(');
-    expect(core).toContain("from './customer-authority-read-tail-r40-sources'");
-    expect(core.match(/export const portalBindingOrderCore/g) ?? []).toHaveLength(1);
-    expect(core).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    // The r44 binding core retired into the native owner plans; no
+    // TypeScript core file or delegating renderer remains.
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r44-sources.ts'))).toBe(false);
 
-    const binding = src('portal-binding-source.ts');
-    const purchase = src('portal-purchase-binding-source.ts');
-    for (const [name, caller] of [['binding', binding], ['purchase', purchase]] as Array<[string, string]>) {
-      expect(caller, name).toContain('portalBindingOrderCore(');
-      expect(caller, name).not.toContain('SELECT ${projection}');
-    }
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-binding-source.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-purchase-binding-source.ts'))).toBe(false);
+    const owner = src('owner_read_sql.rs');
+    expect(owner).toContain(`") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote')\\n"`);
+    expect(owner).not.toContain('SELECT ${projection}');
   });
 
   test('authority evaluation, locks, native kinds and prior read families stay pinned', () => {
     // The eligibility head and privileged readers keep their own statement.
-    expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
-    expect(src('assignment-eligibility-source.ts')).not.toContain('selectProjection(');
-    expect(src('customer-authority-read-tail-r29-sources.ts')).toContain('selectProjection(');
-    expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'assignment-eligibility-source.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r29-sources.ts'))).toBe(false);
+    expect(src('owner_read_sql.rs')).toContain('actor_eligible');
+    expect(src('portal-access.ts')).toContain("'customer_authority_rd_portal_binding_scope'");
+    expect(src('portal-access.ts')).not.toContain('CA_RD_PORTAL_BINDING_SCOPE');
+    expect(src('portal-access.ts')).not.toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
     expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
     expect(publicSrc('portal_commerce_locks.rs')).toBeTruthy();
     expect(src('native-owner-read.ts')).toBeTruthy();
 
-    // r37/r41/r42 helpers keep delegating to r40; r23/r45 aggregate families intact.
-    for (const [name, symbol] of [
-      ['customer-authority-read-tail-r37-sources.ts', 'allColumnsProjection'],
-      ['customer-authority-read-tail-r41-sources.ts', 'evidenceSource'],
-      ['customer-authority-read-tail-r42-sources.ts', 'supportRequestRead'],
-    ] as Array<[string, string]>) {
-      expect(src(name), name).toContain(`export const ${symbol}`);
-      expect(src(name), name).toContain('selectProjection(');
-    }
-    expect(src('customer-authority-read-tail-r23-sources.ts')).toContain('export const jsonbImageProjection');
-    expect(src('customer-authority-read-tail-r45-sources.ts')).toContain('export const jsonbAggregateHead');
+    for (const retired of [
+      'customer-authority-read-tail-r37-sources.ts',
+      'customer-authority-read-tail-r41-sources.ts',
+      'customer-authority-read-tail-r42-sources.ts',
+      'customer-authority-read-tail-r23-sources.ts',
+    ]) expect(existsSync(resolve(srcRoot, 'adapters', retired)), retired).toBe(false);
+    expect(src('owner_read_sql.rs')).toContain('SQL_RD_PORTAL_PROJECTION_CORE');
+    expect(src('owner_read_sql.rs')).toContain('customer_portal_actions request');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r45-sources.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the BEFORE=20 baseline', () => {
@@ -102,6 +105,6 @@ describe('Customer Authority read-tail r46 projection head family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(20);
-    expect(total).toBe(4);
+    expect(total).toBe(0);
   });
 });

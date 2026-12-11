@@ -1,7 +1,6 @@
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 
 export type BenefitRow = Record<string, string | number | null>;
-export type BenefitRecordKind = "plan" | "window" | "dependent" | "election";
 export function benefitWorkItems(rows:BenefitRow[],person:BenefitRow|null,actorId:string,canReview:boolean):WorkItem[]{
  return rows.map(x=>{
   const review=["submitted","acknowledged"].includes(String(x.status));

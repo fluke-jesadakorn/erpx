@@ -43,7 +43,7 @@ describe('manage_erpx beta_slots point-read native cutover (r8)', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=26 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(26);
   });
 });
@@ -68,8 +68,8 @@ describe('manage_erpx beta_members count and invitation-capacity native cutover 
 
   it('cuts the invitation capacity and member guard to closed kinds on the caller client', async () => {
     const team = await readFile(adapter('beta-team.ts'), 'utf8');
-    expect(team).toContain('nativeManageOwnerReadRow<{ok:boolean}>(ME_RD_BETA_TEAM_CAPACITY,[companyId,now],c)');
-    expect(team).toContain('ME_GD_BETA_MEMBER_CAPACITY');
+    expect(team).toContain("nativeManageOwnerReadRow<{ok:boolean}>('manage_rd_beta_team_capacity',[companyId,now],c)");
+    expect(team).toContain("'manage_guard_beta_member_capacity'");
     expect(team).not.toContain('betaMemberCountSql');
     expect(team).not.toMatch(/SELECT count\(\*\) FROM beta_members m/);
     expect(team).not.toContain('$1');
@@ -81,7 +81,7 @@ describe('manage_erpx beta_members count and invitation-capacity native cutover 
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=25 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(25);
   });
 });
@@ -90,22 +90,26 @@ const OLD_BOOTSTRAP_SCOPE = 'SELECT 1 FROM beta_bootstrap h WHERE h.singleton=1 
 const OLD_BOOTSTRAP_BINDING = 'SELECT holding_id FROM beta_bootstrap WHERE singleton=1';
 
 describe('manage_erpx beta_bootstrap point-read parameterized family (r13)', () => {
-  it('emits byte-identical SQL for both admitted projection call shapes', async () => {
-    const { betaBootstrapPointSql } = await import(
-      '../../../modules/manage-erpx/server/src/adapters/beta-bootstrap-point-sql'
-    );
-    expect(betaBootstrapPointSql('1', 'h', ' AND h.holding_id=?')).toBe(OLD_BOOTSTRAP_SCOPE);
-    expect(betaBootstrapPointSql('holding_id')).toBe(OLD_BOOTSTRAP_BINDING);
+  it('retires the TypeScript parameterized head; the Rust registry owns both literals', async () => {
+    await expect(readFile(adapter('beta-bootstrap-point-sql.ts'), 'utf8')).rejects.toThrow();
+    const rust = await readFile(adapter('native_owner_read_sql.rs'), 'utf8');
+    expect(rust).toContain(`"${OLD_BOOTSTRAP_SCOPE}"`);
+    expect(rust).toContain(`"${OLD_BOOTSTRAP_BINDING}"`);
+    expect(rust).toContain('ME_RD_BETA_BOOTSTRAP_SCOPE');
+    expect(rust).toContain('ME_RD_BETA_BOOTSTRAP_BINDING');
   });
 
-  it('keeps one SELECT-head declaration and reuses it at both owner call sites', async () => {
-    const helper = await readFile(adapter('beta-bootstrap-point-sql.ts'), 'utf8');
-    expect(helper.match(/SELECT \$\{projection\} FROM beta_bootstrap/g)).toHaveLength(1);
+  it('delegates both owner call sites to the native kinds with no SQL fragments', async () => {
     const src = await readFile(adapter('ai-gateway-sources.ts'), 'utf8');
-    expect(src.split('betaBootstrapPointSql(').length - 1).toBe(1);
-    expect(src).toContain('ME_RD_BETA_BOOTSTRAP_BINDING');
-    expect(src).toContain('ME_RD_BETA_BOOTSTRAP_SCOPE');
+    expect(src).not.toContain('betaBootstrapPointSql');
+    expect(src).not.toContain('scopeFence');
+    expect(src).not.toContain('statementSource');
+    expect(src).toContain("'manage_rd_beta_bootstrap_binding'");
+    expect(src).toContain("'manage_rd_beta_bootstrap_scope'");
+    expect(src).not.toContain('ME_RD_BETA_BOOTSTRAP_BINDING');
+    expect(src).not.toContain('ME_RD_BETA_BOOTSTRAP_SCOPE');
     expect(src).not.toMatch(/SELECT .* FROM beta_bootstrap/);
+    expect(src).not.toContain('FROM beta_bootstrap');
   });
 
   it('leaves locks, native authority and beta-policy sources untouched', async () => {
@@ -113,7 +117,6 @@ describe('manage_erpx beta_bootstrap point-read parameterized family (r13)', () 
       'company-provisioning-attachment-read-sources.ts',
       'native-owner-write.ts',
       'beta-policy-point-sql.ts',
-      'records-ai-limit-projection.ts',
       'identity-snapshot-sources.ts',
       'attachments-service-facts.ts',
     ];
@@ -125,7 +128,7 @@ describe('manage_erpx beta_bootstrap point-read parameterized family (r13)', () 
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=24 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(24);
   });
 });

@@ -18,7 +18,7 @@ describe('legal hold-active point read family (r23)', () => {
     expect(retention, 'retention').not.toContain('legalHoldActiveSql');
     expect(retention, 'retention').not.toContain(pointRead('!='));
     expect(retention, 'retention').not.toContain(pointRead('<>'));
-    expect(retention, 'retention').toContain('LEGAL_RD_RETENTION_HOLD_ACTIVE');
+    expect(retention, 'retention').not.toContain('LEGAL_RD_RETENTION_HOLD_ACTIVE');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');

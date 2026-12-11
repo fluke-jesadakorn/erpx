@@ -24,5 +24,10 @@
   "expensePolicyExists": "EXISTS(SELECT 1 FROM approval_steps s JOIN approval_instances i ON i.id=s.instance_id WHERE i.record_type='expense' AND i.record_id=d.id AND i.company_id=d.company_id AND s.ordinal={index} AND jsonb_exists(s.route_snapshot_json::jsonb,'departmentPolicyVersion'))",
   "payrollPaymentBatch": "(SELECT CASE status WHEN 'draft' THEN 'payment_draft' WHEN 'approved' THEN 'payment_approved' WHEN 'exported' THEN 'payment_exported' WHEN 'partially_settled' THEN 'payment_partially_settled' WHEN 'settled' THEN 'payment_settled' ELSE 'posted' END {from} ",
   "financeSourceRevision": "(SELECT count(*) FROM command_receipts WHERE authority_json::jsonb->>'companyId'=? AND (operation LIKE 'finance.%' OR operation LIKE 'commerce.%' OR operation LIKE 'expense.%' OR operation LIKE 'pms.%' OR operation LIKE 'people.payroll.%') AND operation NOT LIKE 'finance.ai.%' AND operation NOT LIKE 'expense.ai.%')",
-  "financeAiRequestUsage": "SELECT company_id,month {from}"
+  "financeAiRequestUsage": "SELECT company_id,month {from}",
+  "payrollCancellationFlowRoutesFrom": "FROM (SELECT \"company_id\",\"kind\",\"record_id\",\"version\",\"defaults_revision\",\"steps_json\",\"created_at\" FROM flow_routes) f",
+  "peopleLifecycleCommandReceiptsFrom": "FROM (SELECT \"command_id\",\"operation\",\"actor_id\",\"request_hash\",\"record_id\",\"result_json\",\"created_at\",\"authority_json\" FROM command_receipts) command_receipts",
+  "workflowApprovalsStepsFrom": "FROM (SELECT \"id\",\"instance_id\",\"ordinal\",\"approver_user_id\",\"authority\",\"state\",\"approver_pool_json\",\"required_role\",\"stage\",\"route_snapshot_json\" FROM approval_steps) approval_steps",
+  "workflowApprovalsInstancesFrom": "FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) approval_instances",
+  "projectWorkerReceipts": "SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts"
 }

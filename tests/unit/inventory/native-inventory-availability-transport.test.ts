@@ -2,7 +2,9 @@ import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {createNativeInventoryAvailabilityReader,createNativeInventoryMovementsReader,type NativeAvailabilityContext} from '../../../modules/inventory/ui/src/adapters/server/native-availability';
 import {RecordDetailsInventoryOwnedFacts} from '../../../modules/inventory/server/src/adapters/records-record-details-owned-facts';
-import {INVENTORY_RD_LEDGER_SUPPLEMENT_ROW,INVENTORY_RD_LOT_SUPPLEMENT_ROW,INVENTORY_RD_STOCK_SUPPLEMENT_ROW} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+const INVENTORY_RD_LEDGER_SUPPLEMENT_ROW='inventory_rd_ledger_supplement_row';
+const INVENTORY_RD_LOT_SUPPLEMENT_ROW='inventory_rd_lot_supplement_row';
+const INVENTORY_RD_STOCK_SUPPLEMENT_ROW='inventory_rd_stock_supplement_row';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44991',

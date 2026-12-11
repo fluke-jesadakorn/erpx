@@ -50,7 +50,7 @@ describe('Agent read-tail r20 catalog-joined company list retired to native', ()
     expect(gov).not.toContain('privateSessionSelectSql');
     expect(gov).not.toContain('agentCompanyListSql');
     expect(gov).not.toContain('agentPoolChildListSql');
-    expect(gov).toContain('AGENT_RD_ACTIVE_PRIVATE_SESSION');
+    expect(gov).toContain("'ag_rd_active_private_session'");
     const nativeLocks = await src('adapters/native_lock_sql.rs');
     expect(gov).toContain('AGENT_LOCK_PRIVATE_SESSION');
     expect(gov).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');

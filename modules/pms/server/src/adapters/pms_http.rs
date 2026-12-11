@@ -92,6 +92,25 @@ pub struct PmsHttpBookingPaymentStatusRequest<'a> {
     pub attempt: String,
 }
 
+/// One booking-payment reconcile command (POS Stripe drain caller).
+/// Transport facts only: the registered Holding target and the bounded
+/// `paymentId` (already capped at the native 128-char limit at ingress).
+pub struct PmsHttpBookingReconcileRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub payment_id: String,
+}
+
+/// One booking-payment drain command (Holding jobs caller). Transport
+/// facts only: the registered Holding target; the command consumes no
+/// field beyond the bounded empty body.
+pub struct PmsHttpBookingDrainRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+}
+
 /// One unauthenticated public reservation creation. Transport facts
 /// only: the registered Holding target, the bounded `Idempotency-Key`
 /// header and the JSON body forwarded untouched for the backend owner
@@ -248,6 +267,37 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_BOOKING_PAYMENT_STATUS_UNAVAILABLE",
                 "The native booking payment status is unavailable.",
+            ))
+        })
+    }
+    /// Booking-payment reconcile by payment id (POS Stripe drain
+    /// caller; settlement outcome `{status, paid}`). Composition opts
+    /// in explicitly; the default fails closed until a backend does so.
+    fn reconcile_booking_payment<'a>(
+        &'a self,
+        _request: PmsHttpBookingReconcileRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_BOOKING_RECONCILE_UNAVAILABLE",
+                "The native booking payment reconcile is unavailable.",
+            ))
+        })
+    }
+    /// Booking-payment drain turn (Holding jobs caller; outcome
+    /// `{reconciled, reconcileFailed, refundsProcessed, refundsFailed}`).
+    /// Composition opts in explicitly; the default fails closed until a
+    /// backend does so.
+    fn drain_booking_payments<'a>(
+        &'a self,
+        _request: PmsHttpBookingDrainRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_BOOKING_DRAIN_UNAVAILABLE",
+                "The native booking payment drain is unavailable.",
             ))
         })
     }
@@ -792,6 +842,59 @@ pub fn parse_booking_payment_status_attempt(
     Ok(attempt)
 }
 
+fn booking_reconcile_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_BOOKING_RECONCILE_REQUEST_INVALID",
+        "Use one bounded booking payment reconcile request.",
+    )
+}
+
+/// Bounded transport parser for the booking-payment reconcile command:
+/// one object with one bounded `paymentId` (the native 128-char cap,
+/// no whitespace or control characters, mirroring the payment-status
+/// poll guard) for the POS Stripe drain caller.
+pub fn parse_booking_reconcile_command(bytes: &[u8]) -> Result<String, BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(booking_reconcile_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| booking_reconcile_malformed())?;
+    let payment_id = value
+        .get("paymentId")
+        .and_then(serde_json::Value::as_str)
+        .filter(|payment_id| {
+            !payment_id.is_empty()
+                && cp_len(payment_id) <= 128
+                && !payment_id
+                    .chars()
+                    .any(|ch| ch.is_whitespace() || ch.is_control())
+        })
+        .ok_or_else(booking_reconcile_malformed)?;
+    Ok(payment_id.to_owned())
+}
+
+fn booking_drain_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_BOOKING_DRAIN_REQUEST_INVALID",
+        "Use one bounded booking payment drain request.",
+    )
+}
+
+/// Bounded transport parser for the booking-payment drain command: one
+/// empty JSON object and nothing else, mirroring the reconcile parser's
+/// exact-shape rule for the Holding jobs caller.
+pub fn parse_booking_drain_command(bytes: &[u8]) -> Result<(), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(booking_drain_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| booking_drain_malformed())?;
+    match value.as_object() {
+        Some(object) if object.is_empty() => Ok(()),
+        _ => Err(booking_drain_malformed()),
+    }
+}
+
 fn create_reservation_malformed() -> BusinessError {
     BusinessError::invalid(
         "PMS_PUBLIC_RESERVATION_REQUEST_INVALID",
@@ -1147,6 +1250,14 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
         .route(
             "/api/v1/holdings/{holding_slug}/pms/public-booking/payment-status",
             get(booking_payment_status_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/reconcile",
+            post(booking_reconcile_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/drain",
+            post(booking_drain_command),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/pms/command-plan",
@@ -1611,10 +1722,76 @@ async fn booking_payment_status_read(
     }
 }
 
+async fn booking_reconcile_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, booking_reconcile_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(booking_reconcile_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| booking_reconcile_malformed())?;
+        let payment_id = parse_booking_reconcile_command(&bytes)?;
+        target
+            .backend
+            .reconcile_booking_payment(PmsHttpBookingReconcileRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                payment_id,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn booking_drain_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, booking_drain_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(booking_drain_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| booking_drain_malformed())?;
+        parse_booking_drain_command(&bytes)?;
+        target
+            .backend
+            .drain_booking_payments(PmsHttpBookingDrainRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_booking_payment_status_attempt, parse_create_reservation_command,
+        parse_booking_drain_command, parse_booking_payment_status_attempt,
+        parse_booking_reconcile_command, parse_create_reservation_command,
         parse_public_cancel_command, parse_public_change_confirm_command,
         parse_public_change_quote_command, parse_public_offers_command, parse_refund_command,
         plan_read_command,
@@ -1767,6 +1944,57 @@ mod tests {
                 .code,
             "PMS_BOOKING_PAYMENT_STATUS_REQUEST_INVALID"
         );
+    }
+
+    #[test]
+    fn booking_reconcile_parser_requires_one_bounded_payment_id() {
+        assert_eq!(
+            parse_booking_reconcile_command(br#"{"paymentId":"pay-1"}"#)
+                .expect("one payment id"),
+            "pay-1"
+        );
+        for body in [
+            br#"{}"#.as_slice(),
+            br#"{"paymentId":""}"#.as_slice(),
+            br#"{"paymentId":7}"#.as_slice(),
+            br#"{"paymentId":"has space"}"#.as_slice(),
+            br#"[]"#.as_slice(),
+            "".as_bytes(),
+        ] {
+            assert_eq!(
+                parse_booking_reconcile_command(body)
+                    .expect_err("malformed reconcile")
+                    .code,
+                "PMS_BOOKING_RECONCILE_REQUEST_INVALID",
+                "{body:?}"
+            );
+        }
+        let long = format!(r#"{{"paymentId":"{}"}}"#, "x".repeat(129));
+        assert_eq!(
+            parse_booking_reconcile_command(long.as_bytes())
+                .expect_err("oversized payment id")
+                .code,
+            "PMS_BOOKING_RECONCILE_REQUEST_INVALID"
+        );
+    }
+
+    #[test]
+    fn booking_drain_parser_requires_one_empty_object() {
+        parse_booking_drain_command(br#"{}"#).expect("empty drain object");
+        for body in [
+            br#"{"paymentId":"pay-1"}"#.as_slice(),
+            br#"[]"#.as_slice(),
+            br#"null"#.as_slice(),
+            "".as_bytes(),
+        ] {
+            assert_eq!(
+                parse_booking_drain_command(body)
+                    .expect_err("malformed drain")
+                    .code,
+                "PMS_BOOKING_DRAIN_REQUEST_INVALID",
+                "{body:?}"
+            );
+        }
     }
 
     #[test]

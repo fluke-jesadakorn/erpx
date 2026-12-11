@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { createUsagePeriodApplication } from "@erpx/commercial-server/application/usage";
 import { platformUsageItems, type UsageItem } from "@erpx/commercial-server/domain/usage";
@@ -26,34 +27,8 @@ describe("owner time and Agent source policies", () => {
     expect(agentSourceAllowed("/other", ["/"])).toBe(true);
   });
 });
-import { createBenefitsApplication, type BenefitsPorts } from "@erpx/benefits-server/application/benefits";
-import type { BenefitRow } from "@erpx/benefits-server/domain/benefits";
-
-function benefitsFixture(overrides: Partial<BenefitsPorts> = {}) {
- const calls:string[]=[];
- const person:BenefitRow={id:"worker",engagement_id:"engagement"};
- const ports:BenefitsPorts={
-  actorId:"reviewer",canRead:true,canReview:true,canWrite:true,canManageDocuments:true,
-  async authorize(){calls.push("authorize");},async person(){calls.push("person");return person;},
-  async plans(){return [];},async windows(){return [];},async dependents(){return [];},async elections(){return [];},
-  async election(){return null;},async history(){return [];},async payroll(){return null;},
-  ...overrides,
- };
- return {app:createBenefitsApplication(ports),calls};
-}
-
 describe("Benefits owner application",()=>{
- test("personal visibility forces employee scope on the retained workspace read",async()=>{
-  const f=benefitsFixture({async elections(personId,reviewer){expect(personId).toBe("worker");expect(reviewer).toBe(false);return [];}});
-  expect((await f.app.workspace(true)).elections).toEqual([]);
-  expect(f.calls).toEqual(["authorize","person"]);
- });
- test("detail does not expose another employee election to a broad reviewer",async()=>{
-  const f=benefitsFixture();
-  await expect(f.app.detail("election")).rejects.toMatchObject({code:"BENEFIT_ELECTION_NOT_FOUND",status:404});
- });
- test("work returns the owner queue without any command path",async()=>{
-  const f=benefitsFixture({async elections(){return [{id:"election",plan_name:"Family health",employee_name:"Worker",status:"elected",updated_at:10,person_id:"worker"}];}});
-  expect(await f.app.work()).toEqual([expect.objectContaining({id:"election",type:"benefit_enrollment",canAct:true,queue:"todo"})]);
+ test("retired TS benefits application stays absent (native workspace owns reads)",()=>{
+  expect(existsSync(new URL("../../../modules/benefits/server/src/application/benefits.ts",import.meta.url))).toBe(false);
  });
 });

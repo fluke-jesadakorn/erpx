@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialAgentReplyLeaseIdentity } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -14,15 +14,18 @@ const PREFIX = 'SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=? A
 const FAILURE_TAIL = " AND state IN ('running','failed')";
 const COMPLETE_TAIL = " AND state=? AND (? IN ('reserve','images') OR lease_until=0) AND (?='failure' OR state='completed' OR lease_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
 
+// socialAgentReplyLeaseIdentity retired (lane 149): both lease guards are
+// planned by the native work_social_agent_reply_lease_* kinds; the literals
+// above pin the pre-dedupe bytes against the Rust plan.
 describe('Collaboration read-tail r20 parameterized lease-identity family', () => {
-  test('socialAgentReplyLeaseIdentity stays byte-identical to both pre-dedupe literals', () => {
-    expect(socialAgentReplyLeaseIdentity(FAILURE_TAIL)).toBe(PREFIX + FAILURE_TAIL);
-    expect(socialAgentReplyLeaseIdentity(COMPLETE_TAIL)).toBe(PREFIX + COMPLETE_TAIL);
+  test('the native plans stay byte-identical to both pre-dedupe literals', () => {
+    expect(planSql('work_social_agent_reply_lease_identity')).toBe(PREFIX + FAILURE_TAIL);
+    expect(planSql('work_social_agent_reply_lease_state_guard')).toBe(PREFIX + COMPLETE_TAIL);
     expect(PREFIX.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('the shared fragment is declared exactly once and the purchase sites use owner kinds', () => {
-    expect(shared.match(/export const socialAgentReplyLeaseIdentity=/g) ?? []).toHaveLength(1);
+  test('the TS fragment is absent and the purchase sites use owner kinds', () => {
+    expect(shared.match(/socialAgentReplyLeaseIdentity/g) ?? []).toHaveLength(0);
     expect(purchases.match(/socialAgentReplyLeaseIdentity/g) ?? []).toHaveLength(0);
     expect(purchases).toContain("'work_social_agent_reply_lease_identity'");
     expect(purchases).toContain("'work_social_agent_reply_lease_state_guard'");
@@ -31,7 +34,9 @@ describe('Collaboration read-tail r20 parameterized lease-identity family', () =
 
   test('keeps the fragment read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
-    expect(socialAgentReplyLeaseIdentity('')).not.toMatch(lockRe);
+    expect(PREFIX).not.toMatch(lockRe);
+    expect(planSql('work_social_agent_reply_lease_identity')).not.toMatch(lockRe);
+    expect(planSql('work_social_agent_reply_lease_state_guard')).not.toMatch(lockRe);
     // The two owner kinds only select a state predicate; no lock token is added.
     for (const line of purchases.split('\n').filter(l => l.includes("'work_social_agent_reply_lease_"))) {
       expect(line).not.toMatch(lockRe);

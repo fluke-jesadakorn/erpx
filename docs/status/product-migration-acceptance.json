@@ -13457,7 +13457,7 @@
           "services": [
             "modules/talent/server/src/public/talent.ts",
             "modules/talent/server/src/public/candidate-privacy-workspace.ts",
-            "modules/talent/server/src/adapters/candidate-privacy-workspace.ts",
+            "modules/talent/server/src/adapters/native-privacy-workspace.ts",
             "modules/talent/server/src/public/people-hire-handoff-facts.ts",
             "modules/talent/server/src/adapters/people-hire-handoff-facts.ts",
             "modules/people-payroll/server/src/public/people-handoffs.ts",

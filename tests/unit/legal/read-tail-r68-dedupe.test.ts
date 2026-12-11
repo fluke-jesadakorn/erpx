@@ -4,8 +4,15 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalItemKeyHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r54 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer composed exactly as the retired delegate did. */
+const legalItemKeyHeadSql = (
+  columns: string,
+  table: string,
+  key2?: 'instance_id' | 'document_id' | 'created_by',
+) => legalPointByKeySql(columns, table, 'item_id') + (key2 ? ` AND ${key2}=?` : '');
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -59,27 +66,27 @@ describe('legal read-tail r68 item-ordered head reuse', () => {
     expect(sha256(recent)).toBe('cbd36ca8b8cccbc107daaccc9b74d19bd48b1e5917ffe9d856604bc538fea6a0');
   });
 
-  it('keeps no r35 definition and the single verified r54/r36 item-key head', async () => {
+  it('keeps no r35 definition and no TS r54 head beside the single verified r36 head', async () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r35-sources.ts'))).toBe(false);
-    const [r54, r36] = await Promise.all([
-      src('legal-read-tail-r54-sources.ts'),
-      src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect((r54.match(/export const legalItemKeyHeadSql/g) ?? []).length).toBe(1);
-    expect((r36.match(/export const legalPointByKeySql/g) ?? []).length).toBe(1);
-    expect(r54).toContain("legalPointByKeySql(columns, table, 'item_id')");
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r54-sources.ts'))).toBe(false);
+        expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('keeps every caller and its locks/native text unchanged', async () => {
     const [operations, service] = await Promise.all([
       src('legal/operations.ts'), src('legal/service.ts'),
     ]);
-    expect(operations).toContain('LEGAL_RD_OPS_DOCUMENTS');
-    expect(operations).toContain('LEGAL_RD_OPS_RETENTION');
-    expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
+    expect(operations).toContain('legal_rd_ops_documents');
+    expect(operations).not.toContain('LEGAL_RD_OPS_DOCUMENTS');
+    expect(operations).toContain('legal_rd_ops_retention');
+    expect(operations).not.toContain('LEGAL_RD_OPS_RETENTION');
+    expect(operations).toContain('legal_rd_ops_accesses');
+    expect(operations).not.toContain('LEGAL_RD_OPS_ACCESSES');
     expect(operations).not.toContain('legalItemOrderedSql');
-    expect(service).toContain('LEGAL_RD_SERVICE_DOCUMENTS');
-    expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
+    expect(service).toContain('legal_rd_service_documents');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_DOCUMENTS');
+    expect(service).toContain('legal_rd_service_shares');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_SHARES');
     expect(service).not.toContain('legalItemOrderedSql');
     for (const text of [operations, service]) {
       expect(text).not.toContain('SELECT * FROM legal_documents WHERE item_id=? ORDER BY version DESC LIMIT 100');
@@ -101,6 +108,6 @@ describe('legal read-tail r68 item-ordered head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(131);
     expect(total).toBeLessThanOrEqual(130);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

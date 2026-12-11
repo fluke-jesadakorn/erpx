@@ -5,10 +5,11 @@ const file = new URL('../../../modules/talent/server/src/adapters/executive-evid
 const registryFile = new URL('../../../modules/talent/server/src/adapters/native_talent_read_sql.rs', import.meta.url);
 const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
 
-// r26 owned the shared evidence-page head. Both pages now plan their exact
-// statement in the native registry (open/enforced x query/cursor = 16 kinds);
-// the TS renderer is retired, so no TS caller can author evidence SQL again.
-// The purchased metric source and the bind order stay in the caller.
+// r26 owned the shared evidence-page head. Both pages planned their exact
+// statement in the native registry; lane 892 cut the evidence search over
+// to the mounted native evidence router, which executes the same
+// open/enforced x query/cursor variants owner-side and returns rows. The
+// TS renderer and the plan transport are both retired here.
 const kinds = [
   'talent_rd_exec_evidence_open_requisitions_open_default',
   'talent_rd_exec_evidence_open_requisitions_open_cursor',
@@ -38,14 +39,18 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('talent read-tail r26 evidence page family native retirement', () => {
-  it('retires the TS renderer and routes both pages through the native read', async () => {
+  it('retires the TS renderer and routes the search through the native route', async () => {
     const text = await readFile(file, 'utf8');
     expect(text).not.toContain('evidenceSelect');
     expect(text).not.toContain('selectProjection');
     expect(text).not.toMatch(/SELECT r\.id,r\.job_title,r\.target_start_date/);
     expect(text).not.toMatch(/SELECT a\.id,a\.requisition_id,a\.status/);
-    expect(text.split('nativeTalentReadAll<TalentEvidenceRow>').length - 1).toBe(2);
-    expect(text).toContain('from "./native-talent-read"');
+    expect(text).not.toContain('nativeTalentReadAll');
+    expect(text).not.toContain('nativeTalentPlan');
+    expect(text).not.toContain('talentMetricSourceFromNative');
+    expect(text).not.toContain('talent_rd_exec_evidence');
+    expect(text).toContain('nativeTalentEvidenceSearch');
+    expect(text).toContain('from "./native-talent-exec"');
   });
 
   it('registers all sixteen byte-exact native evidence plans', async () => {
@@ -54,21 +59,23 @@ describe('talent read-tail r26 evidence page family native retirement', () => {
       expect(registry, kind).toContain(`&str = "${kind}"`);
       expect(registry, kind).toContain('talent_metric_owned');
     }
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 89)');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 91)');
     // Byte-exact heads of the two open default plans.
     expect(registry).toContain('SELECT r.id,r.job_title,r.target_start_date,r.status,r.version,r.updated_at,r.branch_id,r.department_id\n      FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=?');
     expect(registry).toContain('SELECT a.id,a.requisition_id,a.status,a.version,a.updated_at,r.job_title,r.branch_id,r.department_id\n      FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id');
   });
 
-  it('keeps source consumers and binds unchanged', async () => {
+  it('keeps the source consumer contract with semantic inputs only', async () => {
     const text = await readFile(file, 'utf8');
     for (const ref of [
       'export function executiveEvidenceSources',
-      'const source=await talentMetricSource(db,actor,input.metric)',
-      '[...values, input.limit + 1]',
-      'values.push(range.from, range.toExclusive)',
+      'metric: input.metric',
+      'limit: input.limit',
       'utcRange(input.filters)',
     ]) expect(text, ref).toContain(ref);
+    expect(text).not.toContain('talentMetricSourceFromNative');
+    expect(text).not.toContain('[...values, input.limit + 1]');
+    expect(text).not.toContain('values.push(range.from, range.toExclusive)');
     expect(text).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
 

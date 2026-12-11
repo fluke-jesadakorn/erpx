@@ -17,7 +17,7 @@ export type ResolvedSocialProvider = {
     endpoint: AiEndpoint;
     snapshot: AiProviderSnapshot;
 };
-export type SocialProviderOutput = {
+type SocialProviderOutput = {
     result: unknown;
     inputTokens: number;
     outputTokens: number;

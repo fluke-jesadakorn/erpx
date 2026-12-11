@@ -3,7 +3,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { getQualityHold } from "@erpx/quality-server/public/quality";
-import { nativeQualityPlanAll, nativeQualityPlanFirst, RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR, RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT, RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY, RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR, RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR, RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT, RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY, RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR, RD_HOLD_EVIDENCE_PARENT, RD_INSPECTION_EVIDENCE } from "./native-quality-read";
+import { nativeQualityPlanAll,nativeQualityPlanFirst } from "./native-quality-read";
 import { QualityInspectionRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchQualityHoldEvidence(releases: boolean, input: {
@@ -34,10 +34,10 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             }
             values.push(input.limit + 1);
             const kind = releases
-                ? input.query ? cursor ? RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR : RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY
-                    : cursor ? RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR : RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT
-                : input.query ? cursor ? RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR : RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY
-                    : cursor ? RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR : RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT;
+                ? input.query ? cursor ? "quality_rd_exec_evidence_quality_releases_query_cursor" : "quality_rd_exec_evidence_quality_releases_query"
+                    : cursor ? "quality_rd_exec_evidence_quality_releases_cursor" : "quality_rd_exec_evidence_quality_releases_default"
+                : input.query ? cursor ? "quality_rd_exec_evidence_quality_holds_query_cursor" : "quality_rd_exec_evidence_quality_holds_query"
+                    : cursor ? "quality_rd_exec_evidence_quality_holds_cursor" : "quality_rd_exec_evidence_quality_holds_default";
             const rows = (await nativeQualityPlanAll<QualityInspectionRow>(kind, values, db)).results;
             return { rows };
         }, async factsReadQualityInspectionEvidence(recordId: string, actor: WorkContext, filters: {
@@ -50,11 +50,11 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 inspected_by: string;
             }) | null;
         }> {
-            const parent = await nativeQualityPlanFirst<{hold_id: string}>(RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], db);
+            const parent = await nativeQualityPlanFirst<{hold_id: string}>("quality_rd_hold_evidence_parent", [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], db);
             if (!parent)
                 throw new ApiError(404, "EVIDENCE_NOT_FOUND", "This source record is unavailable in the selected role, scope or filters.");
             await getQualityHold(actor, parent.hold_id);
-            const row = await nativeQualityPlanFirst<QualityInspectionRow & {evidence: string;inspected_by: string;}>(RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], db);
+            const row = await nativeQualityPlanFirst<QualityInspectionRow & {evidence: string;inspected_by: string;}>("quality_rd_inspection_evidence", [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], db);
             return { row };
         } };
 }

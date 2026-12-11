@@ -1,20 +1,38 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
   createNativeRecordContextClient,
-  nativeRecordContextAvailable,
   nativeRecordContextConfiguration,
   nativeRecordContextFailure,
-  NativeRecordContextError,
   createNativeRecordDetailsClient,
-  nativeRecordDetailsAvailable,
   nativeRecordDetailsConfiguration,
   nativeRecordDetailsFailure,
-  NativeRecordDetailsError,
-  type NativeRecordsPageContext,
-  type NativeRecordContextTransport,
-  type NativeRecordDetailsInput,
 } from '../../../modules/records/server/src/public/native-record-context';
+
+type NativeRecordContextTransport = NonNullable<
+  Parameters<typeof createNativeRecordContextClient>[1]
+>;
+type NativeRecordDetailsInput = Parameters<
+  ReturnType<typeof createNativeRecordDetailsClient>['supplement']
+>[2];
+type NativeRecordsPageContext = Parameters<
+  ReturnType<typeof createNativeRecordContextClient>['context']
+>[1];
+const capture = async (run: Promise<unknown>) =>
+  run.then(
+    () => { throw new Error('expected failure'); },
+    (error: unknown) => error,
+  );
+const captureSync = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected failure');
+};
 
 const config = (overrides: Record<string, unknown> = {}) => ({
   privateBaseUrl: 'http://127.0.0.1:44994',
@@ -152,21 +170,14 @@ function client(body: unknown = { data, context }, status = 200) {
 
 describe('native Records context transport', () => {
   it('validates configuration closed', () => {
-    expect(nativeRecordContextAvailable()).toBe(
-      process.env.ERPX_NATIVE_RECORDS_CONFIG !== undefined,
-    );
     expect(nativeRecordContextConfiguration(JSON.stringify(config()))).toEqual(
       config() as never,
     );
     const rejectsConfiguration = (run: () => unknown) => {
-      try {
-        run();
-      } catch (error) {
-        expect(error).toBeInstanceOf(NativeRecordContextError);
-        expect(error).toMatchObject({ code: 'NATIVE_RECORD_CONTEXT_CONFIGURATION_INVALID' });
-        return;
-      }
-      throw new Error('expected configuration failure');
+      expect(captureSync(run)).toMatchObject({
+        name: 'NativeRecordContextError',
+        code: 'NATIVE_RECORD_CONTEXT_CONFIGURATION_INVALID',
+      });
     };
     for (const value of [
       config({ privateBaseUrl: 'http://127.0.0.1:3100' }),
@@ -309,19 +320,25 @@ describe('native Records context transport', () => {
       expect(nativeRecordContextFailure(new Error(code))).toBeUndefined();
       expect(nativeRecordContextFailure({ code })).toBeUndefined();
     }
+    const { client: changedReader } = client();
     expect(
       nativeRecordContextFailure(
-        new NativeRecordContextError('NATIVE_RECORD_CONTEXT_CONTEXT_CHANGED'),
+        await capture(
+          changedReader.context(incoming(), { ...actor, holdingSlug: 'other' }, input),
+        ),
       ),
     ).toMatchObject({ status: 409, code: 'WORK_CONTEXT_CHANGED' });
     expect(
       nativeRecordContextFailure(
-        new NativeRecordContextError('NATIVE_RECORD_CONTEXT_CONFIGURATION_INVALID'),
+        captureSync(() => nativeRecordContextConfiguration('{')),
       ),
     ).toMatchObject({ status: 503, code: 'NATIVE_RECORD_CONTEXT_UNAVAILABLE' });
+    const { client: invalidReader } = client();
     expect(
       nativeRecordContextFailure(
-        new NativeRecordContextError('NATIVE_RECORD_CONTEXT_REQUEST_INVALID'),
+        await capture(
+          invalidReader.context(incoming(), actor, { ...input, moduleId: '../operations' }),
+        ),
       ),
     ).toMatchObject({ status: 422, code: 'RECORD_CONTEXT_REQUEST_INVALID' });
   });
@@ -360,9 +377,6 @@ function detailClient(body: unknown = { data: detail, context }, status = 200) {
 
 describe('native Records detail transport', () => {
   it('validates configuration and availability closed', () => {
-    expect(nativeRecordDetailsAvailable()).toBe(
-      process.env.ERPX_NATIVE_RECORDS_CONFIG !== undefined,
-    );
     expect(nativeRecordDetailsConfiguration(JSON.stringify(config()))).toEqual(
       config() as never,
     );
@@ -371,9 +385,10 @@ describe('native Records detail transport', () => {
       config({ timeoutMs: 249 }),
       config({ holdings: [] }),
     ])
-      expect(() => createNativeRecordDetailsClient(value as never)).toThrow(
-        NativeRecordDetailsError,
-      );
+      expect(captureSync(() => createNativeRecordDetailsClient(value as never))).toMatchObject({
+        name: 'NativeRecordDetailsError',
+        code: 'NATIVE_RECORD_DETAILS_CONFIGURATION_INVALID',
+      });
   });
 
   it('forwards the exact target, session and bounded detail page', async () => {
@@ -497,20 +512,42 @@ describe('native Records detail transport', () => {
       });
       expect(nativeRecordDetailsFailure(new Error(code))).toBeUndefined();
     }
+    const { client: changedReader } = detailClient();
     expect(
       nativeRecordDetailsFailure(
-        new NativeRecordDetailsError('NATIVE_RECORD_DETAILS_CONTEXT_CHANGED'),
+        await capture(
+          changedReader.supplement(incoming(), { ...actor, holdingSlug: 'other' }, detailInput),
+        ),
       ),
     ).toMatchObject({ status: 409, code: 'WORK_CONTEXT_CHANGED' });
     expect(
       nativeRecordDetailsFailure(
-        new NativeRecordDetailsError('NATIVE_RECORD_DETAILS_CONFIGURATION_INVALID'),
+        captureSync(() => createNativeRecordDetailsClient(config({ holdings: [] }) as never)),
       ),
     ).toMatchObject({ status: 503, code: 'NATIVE_RECORD_DETAILS_UNAVAILABLE' });
+    const { client: invalidReader } = detailClient();
     expect(
       nativeRecordDetailsFailure(
-        new NativeRecordDetailsError('NATIVE_RECORD_DETAILS_REQUEST_INVALID'),
+        await capture(
+          invalidReader.supplement(incoming(), actor, {
+            ...detailInput,
+            moduleId: '../operations',
+          }),
+        ),
       ),
     ).toMatchObject({ status: 422, code: 'RECORD_TARGET_REQUIRED' });
+  });
+
+  it('retires the test-only context exports to internal symbols', () => {
+    const source = readFileSync(
+      resolve(__dirname, '../../../modules/records/server/src/public/native-record-context.ts'),
+      'utf8',
+    );
+    expect(source).not.toContain('nativeRecordContextAvailable');
+    expect(source).not.toContain('nativeRecordDetailsAvailable');
+    expect(source).not.toContain('export type NativeRecordContextTransport');
+    expect(source).not.toContain('export type NativeRecordDetailsInput');
+    expect(source).not.toContain('export class NativeRecordContextError');
+    expect(source).not.toContain('export class NativeRecordDetailsError');
   });
 });

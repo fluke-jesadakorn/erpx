@@ -2,7 +2,7 @@ import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { nativeFilesReadAll } from './native-files-command';
 
-export type RefundProofSource = {
+type RefundProofSource = {
     id: string;
     purpose_key: string;
     component_kind: string;

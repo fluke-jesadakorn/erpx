@@ -31,11 +31,11 @@ function workspace(value:unknown,holding:{holdingId:string},input:NativeJournalR
 const sameSet=(a:readonly string[],b:unknown)=>Array.isArray(b)&&b.every(x=>typeof x==='string')&&new Set(a).size===new Set(b).size&&a.every(x=>b.includes(x));
 export function createNativeServiceCustomerReceiptReader(raw:string,transport?:NativeFinanceReadTransport){
  const config=nativeFinanceConfiguration(raw),owner=createNativeServiceCustomerReceiptRead(config,transport,runtime,'/runtime'),read=createNativeServiceCustomerReceiptRead(config,transport,workspace);
- return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string):Promise<Reply|undefined>=>{
+ return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string):Promise<Reply>=>{
   if(!actor.authority||!actor.iam||actor.holdingSlug!==holdingSlug)throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
   const branchSlug=actor.scope.kind==='holding'?undefined:actor.scope.branchSlug,departmentSlug=actor.scope.kind==='department'?actor.scope.departmentSlug:undefined;
   const input={holdingSlug,journalId:id,branchSlug,departmentSlug,expected:{companyId:actor.companyId,assignmentId:actor.assignmentId,revision:actor.authority.revision,assignmentVersion:actor.authority.assignmentVersion}};
-  if(await owner(incoming,input)==='legacy')return undefined;
+  if(await owner(incoming,input)==='legacy')throw new NativeFinanceReadError('NATIVE_FINANCE_UNAVAILABLE',503);
   const result=await read(incoming,input),c=result.context;
   const expected={userId:actor.userId,holdingId:actor.holdingId,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,branchSlug:branchSlug??null,departmentSlug:departmentSlug??null,assignmentId:actor.assignmentId,assignmentVersion:actor.authority.assignmentVersion,revision:actor.authority.revision,role:actor.role,assignmentScopeKind:actor.assignmentScope};
   if(Object.entries(expected).some(([k,v])=>c[k as keyof FinanceRenderedWorkContext]!==v)||!sameSet(actor.modules,c.modules)||!sameSet(actor.iam.permissions,c.permissions))throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
@@ -47,12 +47,11 @@ export const nativeServiceCustomerReceipt=cache(async(actor:NativeJournalPageCon
  if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
  return createNativeServiceCustomerReceiptReader(raw)(actor,await headers(),holdingSlug,id);
 });
-export async function nativeServiceCustomerReceiptReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string,exportCopy:boolean):Promise<Response|undefined>{
+export async function nativeServiceCustomerReceiptReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string,exportCopy:boolean):Promise<Response>{
  try{
   const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_PAYMENT_CONFIG;
   if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   const result=await createNativeServiceCustomerReceiptReader(raw)(actor,request.headers,holdingSlug,id);
-  if(!result)return undefined;
   if(!exportCopy)return Response.json({data:result.data},{headers:{'Cache-Control':'private, no-store'}});
   return new Response(result.export.content,{headers:{'Cache-Control':'private, no-store','Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'",'X-Content-Type-Options':'nosniff','X-Document-SHA256':result.export.sha256}});
  }catch(error){

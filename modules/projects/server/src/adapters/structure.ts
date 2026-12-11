@@ -5,7 +5,6 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
 import { activeStaff } from '@erpx/operations-server/public/staff-policy';
 import { getProject } from '@erpx/projects-server/public/staff-projects';
-import { nativeProjectMilestones } from '@erpx/projects-server/public/project-milestones';
 import { nativeProjectGraph } from './native-project-graph';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
@@ -32,7 +31,7 @@ catch (error) {
     throw error;
 } }
 const caller = (actor: unknown) => actor as ProjectActualsActor;
-function application(db: SqlDatabase, owner: ProjectActualsActor, purchasedCostHistory = true) { const repository: ProjectStructureRepository = { ...owner0(db), ...owner1(db), ...owner2(db, owner) }; return createProjectStructureApplication({ purchasedCostHistory, repository, clock: { now: () => Date.now() }, requirePermission: (...args) => requirePermission(...args), activeStaff: (...args) => inward(() => activeStaff(db, ...args)), getProject: (...args) => inward(() => getProject(db, ...args)), listMilestones: (...args) => inward(() => nativeProjectMilestones(db, ...args)) }); }
+function application(db: SqlDatabase, owner: ProjectActualsActor, purchasedCostHistory = true) { const repository: ProjectStructureRepository = { ...owner0(db), ...owner1(db), ...owner2(db, owner) }; return createProjectStructureApplication({ purchasedCostHistory, repository, clock: { now: () => Date.now() }, requirePermission: (...args) => requirePermission(...args), activeStaff: (...args) => inward(() => activeStaff(db, ...args)), getProject: (...args) => inward(() => getProject(db, ...args)) }); }
 /** Native Projects graph read. The mounted owner route performs the
  * Company/membership, purchase, context and serializable-boundary checks and
  * returns the complete graph; there is no TypeScript graph query or fallback.

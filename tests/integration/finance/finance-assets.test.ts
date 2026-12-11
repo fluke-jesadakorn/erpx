@@ -7,7 +7,7 @@ import {readCompanyPurchaseFacts} from "@erpx/commercial-server/public/package-g
 import {financeProductDocumentEntry} from "@erpx/finance-server/public/document-purchases";
 import {financeSourceDocumentBackdrop,financeDocumentPresentationAccess,financeDocumentFlow} from "@erpx/finance-server/public/record-presentation";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {journalDetail,ledgerWorkspace} from "@erpx/finance-server/public/ledger";
+import {journalDetail} from "@erpx/finance-server/public/ledger";
 import {journalRecordWorkspace} from "@erpx/finance-server/public/record-presentation";
 import {seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
 import {enrichFlowWork} from "@erpx/workflow-server/public/flow-work";
@@ -138,7 +138,7 @@ it("late purchased disposal reviewer revocation rolls back all source carrying j
 
 it("included Assets reads only its actual journal ownership and cannot open a label-forged GL or acquire generic Finance actions",async()=>{
  const asset=await recognized(),id=String(asset.id),journal=String((await assetDetail(f.owner,id)).asset.activation_journal_id),forged=await seedFinanceJournal(db,{companyId:f.company,chartId:f.chart,periodId:f.period,entryDate:"2026-09-01",currency:"THB",sourceType:"asset_acquisition",sourceId:id,memo:"Unowned label cannot become source authority",key:key(),createdBy:f.reviewer.userId,lines:[{accountId:mapped.cost,debit:"1",credit:"0"},{accountId:f.accounts.cash,debit:"0",credit:"1"}]});
- await reviewedFinanceGrant(db,f.company,"assets");vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");const detail=await journalRecordWorkspace(f.owner,journal);expect(detail.journal.id).toBe(journal);expect(detail.accounts.every(account=>account.chart_id===f.chart)).toBe(true);expect(detail).not.toHaveProperty("report");expect(detail).not.toHaveProperty("journals");await expect(journalDetail(f.owner,String(forged.id),db)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});await expect(ledgerWorkspace(f.owner,f.chart)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
+ await reviewedFinanceGrant(db,f.company,"assets");vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");const detail=await journalRecordWorkspace(f.owner,journal);expect(detail.journal.id).toBe(journal);expect(detail.accounts.every(account=>account.chart_id===f.chart)).toBe(true);expect(detail).not.toHaveProperty("report");expect(detail).not.toHaveProperty("journals");await expect(journalDetail(f.owner,String(forged.id),db)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
  const flow=await resolveFlow(db,f.owner,"journal",journal),item={id:journal,type:"journal" as const,title:"Owned acquisition source",detail:"Source history",href:`/finance/journals/${journal}`,status:"posted",updatedAt:1,queue:"todo" as const,canAct:true,flow:{...flow,canAct:true,canManage:true}},visible=await enrichFlowWork(f.owner,[item]);expect(visible).toMatchObject([{id:journal,canAct:false,actionKind:"work",flow:{canAct:false,canManage:false}}]);await expect(withFinanceFlowAssignment(f.owner,key(),async()=>{throw Error("Unpurchased route mutation reached effects");})).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
 });
 

@@ -171,3 +171,487 @@ export async function nativePlanningPlan(
     return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
   return { sql: String(statement.sql), values: statement.values as readonly unknown[] };
 }
+
+/** Comparison row through the owner lane-36 rows route. The mounted route
+ * owns the SQL, projection and Company/branch scope and returns the closed
+ * comparison row (or null inside the envelope); this bridge only transports
+ * the bounded scope facts and validates the exact envelope. */
+export async function nativePlanningLane36Comparison(
+  companyId: string,
+  branchId: string | null,
+  comparisonScenarioId: string,
+  specificationId: string,
+): Promise<Row | null> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/lane-36/comparison`,
+    config.privateBaseUrl,
+  );
+  if (branchId !== null) url.searchParams.set('branch', branchId);
+  url.searchParams.set('comparisonScenarioId', comparisonScenarioId);
+  url.searchParams.set('specificationId', specificationId);
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'GET',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'x-erpx-context-company': companyId,
+      },
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (parsed.kind !== 'comparison' || parsed.companyId !== companyId || parsed.branchId !== branchId)
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const data = parsed.data;
+  if (data === null) return null;
+  if (!record(data) || typeof data.id !== 'string' || typeof data.shortages_json !== 'string' ||
+    typeof data.feasible_date !== 'string' ||
+    !Number.isSafeInteger(data.version) || !Number.isSafeInteger(data.required_minutes))
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return data;
+}
+
+/** Scenario row through the owner lane-36 rows route. The mounted route
+ * owns the SQL, projection and Company/branch scope and returns the closed
+ * scenario row (or null inside the envelope); this bridge only transports
+ * the bounded scope facts and validates the exact envelope. */
+export async function nativePlanningLane36Scenario(
+  companyId: string,
+  branchId: string | null,
+  id: string,
+): Promise<Row | null> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/lane-36/scenario`,
+    config.privateBaseUrl,
+  );
+  if (branchId !== null) url.searchParams.set('branch', branchId);
+  url.searchParams.set('id', id);
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'GET',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'x-erpx-context-company': companyId,
+      },
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (parsed.kind !== 'scenario' || parsed.companyId !== companyId || parsed.branchId !== branchId)
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const data = parsed.data;
+  if (data === null) return null;
+  if (!record(data) || data.company_id !== companyId ||
+    (branchId !== null && data.branch_id !== branchId) ||
+    typeof data.id !== 'string' || typeof data.company_id !== 'string' ||
+    typeof data.branch_id !== 'string' || typeof data.warehouse_id !== 'string' ||
+    typeof data.specification_id !== 'string' || !Number.isSafeInteger(data.specification_version) ||
+    !Number.isSafeInteger(data.demand_quantity_milli) || typeof data.due_date !== 'string' ||
+    !Number.isSafeInteger(data.capacity_minutes) || typeof data.shortages_json !== 'string' ||
+    typeof data.status !== 'string' || typeof data.created_by !== 'string' ||
+    !Number.isSafeInteger(data.version) || !Number.isSafeInteger(data.created_at) ||
+    !Number.isSafeInteger(data.updated_at) || typeof data.context_json !== 'string')
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return data;
+}
+
+/** Scoped recommendation row through the owner lane-36 rows route. The
+ * mounted route owns the SQL, projection and Company/branch scope and
+ * returns the closed scoped recommendation row (or null inside the
+ * envelope); this bridge only transports the bounded scope facts and
+ * validates the exact envelope. */
+export async function nativePlanningLane36ScopedRecommendation(
+  companyId: string,
+  branchId: string | null,
+  id: string,
+): Promise<Row | null> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/lane-36/scoped-recommendation`,
+    config.privateBaseUrl,
+  );
+  if (branchId !== null) url.searchParams.set('branch', branchId);
+  url.searchParams.set('id', id);
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'GET',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'x-erpx-context-company': companyId,
+      },
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (parsed.kind !== 'scoped-recommendation' || parsed.companyId !== companyId || parsed.branchId !== branchId)
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const data = parsed.data;
+  if (data === null) return null;
+  if (!record(data) || data.company_id !== companyId ||
+    (branchId !== null && data.branch_id !== branchId) ||
+    typeof data.id !== 'string' || typeof data.scenario_id !== 'string' ||
+    !Number.isSafeInteger(data.scenario_version) ||
+    !Number.isSafeInteger(data.recommended_quantity_milli) ||
+    !Number.isSafeInteger(data.required_minutes) || typeof data.feasible_date !== 'string' ||
+    typeof data.status !== 'string' || typeof data.created_by !== 'string' ||
+    (data.reviewed_by !== null && typeof data.reviewed_by !== 'string') ||
+    !Number.isSafeInteger(data.version) || !Number.isSafeInteger(data.created_at) ||
+    !Number.isSafeInteger(data.updated_at) || typeof data.company_id !== 'string' ||
+    typeof data.branch_id !== 'string' || typeof data.warehouse_id !== 'string' ||
+    typeof data.specification_id !== 'string' || !Number.isSafeInteger(data.specification_version) ||
+    typeof data.context_json !== 'string' || typeof data.scenario_created_by !== 'string')
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return data;
+}
+
+const executiveText = (value: unknown): boolean =>
+  value === null || typeof value === 'string';
+const executiveRevision = (value: unknown): boolean =>
+  value === null || Number.isSafeInteger(value);
+
+/** Executive shortage row through the owner lane-36 rows route. The mounted
+ * route owns the SQL, projection and Company/branch scope and returns the
+ * closed executive evidence row (or null inside the envelope); this bridge
+ * only transports the bounded scope facts and validates the exact envelope. */
+export async function nativePlanningLane36ExecutiveShortage(
+  companyId: string,
+  branchId: string | null,
+  id: string,
+  from: string,
+  to: string,
+): Promise<Row | null> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/lane-36/executive-shortage`,
+    config.privateBaseUrl,
+  );
+  if (branchId !== null) url.searchParams.set('branch', branchId);
+  url.searchParams.set('id', id);
+  url.searchParams.set('from', from);
+  url.searchParams.set('to', to);
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'GET',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'x-erpx-context-company': companyId,
+      },
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (parsed.kind !== 'executive-shortage' || parsed.companyId !== companyId || parsed.branchId !== branchId)
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const data = parsed.data;
+  if (data === null) return null;
+  if (!record(data) || data.company_id !== companyId ||
+    (branchId !== null && data.branch_id !== branchId) ||
+    typeof data.scenario_id !== 'string' || typeof data.company_id !== 'string' ||
+    typeof data.branch_id !== 'string' || !executiveText(data.branch_name) ||
+    typeof data.warehouse_id !== 'string' || !executiveText(data.warehouse_name) ||
+    typeof data.specification_id !== 'string' || !executiveText(data.specification_name) ||
+    !executiveText(data.output_product_id) || !executiveText(data.output_product_name) ||
+    !Number.isSafeInteger(data.specification_version) ||
+    typeof data.demand_quantity_milli !== 'string' || typeof data.due_date !== 'string' ||
+    typeof data.capacity_minutes !== 'string' || typeof data.scenario_status !== 'string' ||
+    !Number.isSafeInteger(data.scenario_version) ||
+    !Number.isSafeInteger(data.scenario_created_at) ||
+    !Number.isSafeInteger(data.scenario_updated_at) ||
+    !executiveText(data.recommendation_id) || !executiveText(data.recommendation_status) ||
+    !executiveText(data.recommended_quantity_milli) || !executiveText(data.required_minutes) ||
+    !executiveText(data.feasible_date) || !executiveRevision(data.recommendation_version) ||
+    !executiveRevision(data.scenario_version_ref) ||
+    !executiveRevision(data.recommendation_created_at) ||
+    !executiveRevision(data.recommendation_updated_at) ||
+    typeof data.shortage_count !== 'string' || typeof data.shortage_items_json !== 'string')
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return data;
+}
+
+/** Executive recommendation row through the owner lane-36 rows route. The
+ * mounted route owns the SQL, projection and Company/branch scope and
+ * returns the closed executive evidence row for one closed eligibility
+ * branch (or null inside the envelope); this bridge only transports the
+ * bounded scope facts and validates the exact envelope. */
+export async function nativePlanningLane36ExecutiveRecommendation(
+  companyId: string,
+  branchId: string | null,
+  id: string,
+  from: string,
+  to: string,
+  eligibility: 'proposed' | 'capacity',
+): Promise<Row | null> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/lane-36/executive-recommendation`,
+    config.privateBaseUrl,
+  );
+  if (branchId !== null) url.searchParams.set('branch', branchId);
+  url.searchParams.set('id', id);
+  url.searchParams.set('from', from);
+  url.searchParams.set('to', to);
+  url.searchParams.set('eligibility', eligibility);
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'GET',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'x-erpx-context-company': companyId,
+      },
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (parsed.kind !== 'executive-recommendation' || parsed.companyId !== companyId || parsed.branchId !== branchId)
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const data = parsed.data;
+  if (data === null) return null;
+  if (!record(data) || data.company_id !== companyId ||
+    (branchId !== null && data.branch_id !== branchId) ||
+    typeof data.scenario_id !== 'string' || typeof data.company_id !== 'string' ||
+    typeof data.branch_id !== 'string' || !executiveText(data.branch_name) ||
+    typeof data.warehouse_id !== 'string' || !executiveText(data.warehouse_name) ||
+    typeof data.specification_id !== 'string' || !executiveText(data.specification_name) ||
+    !executiveText(data.output_product_id) || !executiveText(data.output_product_name) ||
+    !Number.isSafeInteger(data.specification_version) ||
+    typeof data.demand_quantity_milli !== 'string' || typeof data.due_date !== 'string' ||
+    typeof data.capacity_minutes !== 'string' || typeof data.scenario_status !== 'string' ||
+    !Number.isSafeInteger(data.scenario_version) ||
+    !Number.isSafeInteger(data.scenario_created_at) ||
+    !Number.isSafeInteger(data.scenario_updated_at) ||
+    !executiveText(data.recommendation_id) || !executiveText(data.recommendation_status) ||
+    !executiveText(data.recommended_quantity_milli) || !executiveText(data.required_minutes) ||
+    !executiveText(data.feasible_date) || !executiveRevision(data.recommendation_version) ||
+    !executiveRevision(data.scenario_version_ref) ||
+    !executiveRevision(data.recommendation_created_at) ||
+    !executiveRevision(data.recommendation_updated_at) ||
+    typeof data.shortage_count !== 'string' || typeof data.shortage_items_json !== 'string')
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return data;
+}
+
+const wholeNumber = (value: unknown): boolean => Number.isSafeInteger(value);
+
+/** One scoped list envelope through the owner lane-36 rows route. The mounted
+ * route owns the SQL, projection and Company/branch scope and returns the
+ * closed list (bounded by the owner at 500 rows); this bridge only transports
+ * the bounded scope facts, validates the exact envelope and each closed row. */
+async function nativePlanningLane36List(
+  kind: string,
+  companyId: string,
+  branchId: string | null,
+  validRow: (row: Row) => boolean,
+): Promise<Row[]> {
+  const raw = process.env[ENV];
+  if (raw === undefined) return fail('NATIVE_PLANNING_LANE36_CONFIG_REQUIRED');
+  const config = settings(raw);
+  const target = await targetFor(config);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/planning/lane-36/${encodeURIComponent(kind)}`,
+    config.privateBaseUrl,
+  );
+  if (branchId !== null) url.searchParams.set('branch', branchId);
+  let response: Response;
+  try {
+    response = await nativeRequest(url, {
+      method: 'GET',
+      headers: {
+        host: target.host,
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'x-erpx-context-company': companyId,
+      },
+    }, config.timeoutMs);
+  } catch {
+    return fail();
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return fail();
+  let parsed: unknown;
+  try { parsed = JSON.parse(await response.text()); } catch { return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502); }
+  if (!record(parsed)) return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  if (record(parsed.error)) {
+    const code = parsed.error.code;
+    const message = parsed.error.message;
+    return fail(
+      text(code, 100) ? String(code) : undefined,
+      response.status >= 400 && response.status < 500 ? response.status : 503,
+      text(message, 300) ? String(message) : undefined,
+    );
+  }
+  if (!response.ok) return fail();
+  if (parsed.kind !== kind || parsed.companyId !== companyId || parsed.branchId !== branchId)
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  const data = parsed.data;
+  if (!Array.isArray(data) || data.length > 500 || !data.every(row => record(row) && validRow(row)))
+    return fail('NATIVE_PLANNING_LANE36_RESPONSE_INVALID', 502);
+  return data as Row[];
+}
+
+/** Scenario scoped list through the owner lane-36 rows route. */
+export async function nativePlanningLane36Scenarios(
+  companyId: string,
+  branchId: string | null,
+): Promise<Row[]> {
+  return nativePlanningLane36List('scenarios', companyId, branchId, row =>
+    typeof row.id === 'string' && row.company_id === companyId &&
+    (branchId === null || row.branch_id === branchId) &&
+    typeof row.branch_id === 'string' && typeof row.warehouse_id === 'string' &&
+    typeof row.specification_id === 'string' && Number.isSafeInteger(row.specification_version) &&
+    Number.isSafeInteger(row.demand_quantity_milli) && typeof row.due_date === 'string' &&
+    Number.isSafeInteger(row.capacity_minutes) && typeof row.shortages_json === 'string' &&
+    typeof row.status === 'string' && typeof row.created_by === 'string' &&
+    Number.isSafeInteger(row.version) && Number.isSafeInteger(row.created_at) &&
+    Number.isSafeInteger(row.updated_at) && typeof row.context_json === 'string' &&
+    typeof row.specification_name === 'string');
+}
+
+/** Recommendation scoped list through the owner lane-36 rows route. */
+export async function nativePlanningLane36Recommendations(
+  companyId: string,
+  branchId: string | null,
+): Promise<Row[]> {
+  return nativePlanningLane36List('recommendations', companyId, branchId, row =>
+    typeof row.id === 'string' && typeof row.scenario_id === 'string' &&
+    Number.isSafeInteger(row.scenario_version) && Number.isSafeInteger(row.recommended_quantity_milli) &&
+    Number.isSafeInteger(row.required_minutes) && typeof row.feasible_date === 'string' &&
+    typeof row.status === 'string' && typeof row.created_by === 'string' &&
+    (row.reviewed_by === null || typeof row.reviewed_by === 'string') &&
+    Number.isSafeInteger(row.version) && Number.isSafeInteger(row.created_at) &&
+    Number.isSafeInteger(row.updated_at) && row.company_id === companyId &&
+    (branchId === null || row.branch_id === branchId) && typeof row.branch_id === 'string');
+}
+
+/** Resource scoped list through the owner lane-36 rows route. */
+export async function nativePlanningLane36Resources(
+  companyId: string,
+  branchId: string | null,
+): Promise<Row[]> {
+  return nativePlanningLane36List('resources', companyId, branchId, row =>
+    typeof row.id === 'string' && row.company_id === companyId &&
+    (branchId === null || row.branch_id === branchId) &&
+    typeof row.branch_id === 'string' && typeof row.code === 'string' &&
+    typeof row.name === 'string' && wholeNumber(row.daily_minutes) &&
+    typeof row.work_weekdays_json === 'string' && typeof row.status === 'string' &&
+    wholeNumber(row.version) && typeof row.created_by === 'string' &&
+    wholeNumber(row.created_at) && wholeNumber(row.updated_at));
+}
+
+/** Calendar scoped list through the owner lane-36 rows route. */
+export async function nativePlanningLane36Calendar(
+  companyId: string,
+  branchId: string | null,
+): Promise<Row[]> {
+  return nativePlanningLane36List('calendar', companyId, branchId, row =>
+    typeof row.resource_id === 'string' && typeof row.work_date === 'string' &&
+    wholeNumber(row.available_minutes) && typeof row.reason === 'string' &&
+    wholeNumber(row.version) && typeof row.updated_by === 'string' &&
+    wholeNumber(row.updated_at));
+}

@@ -17,23 +17,18 @@ export const FILES_CU_UNRECONCILED_ORIGINALS = "unreconciled_originals";
 export const FILES_CU_RECONCILIATION = "reconciliation";
 export const FILES_CU_EARLIEST_ORIGINAL = "earliest_original";
 
-export type FilesCommercialReadKind =
+type FilesCommercialReadKind =
   | typeof FILES_CU_STORED_ORIGINALS
   | typeof FILES_CU_UNRECONCILED_ORIGINALS
   | typeof FILES_CU_RECONCILIATION
   | typeof FILES_CU_EARLIEST_ORIGINAL;
 
-export type FilesCommercialHolding = Readonly<{
+type FilesCommercialHolding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
   companyId?: string;
-}>;
-export type FilesCommercialConfig = Readonly<{
-  privateBaseUrl: string;
-  timeoutMs: number;
-  holdings: readonly FilesCommercialHolding[];
 }>;
 /** Fields of WorkContext used to select exactly one registered Holding.
  * These reads are holding-wide, so companyId is optional; when present it is
@@ -44,13 +39,13 @@ export type FilesCommercialActor = {
   origin?: string;
   companyId?: string;
 };
-export type CommercialReadParams = Readonly<{
+type CommercialReadParams = Readonly<{
   kind: FilesCommercialReadKind;
   start?: number | null;
   end?: number | null;
   branchId?: string | null;
 }>;
-export type CommercialReadTransport = (
+type CommercialReadTransport = (
   url: URL,
   headers: Record<string, string>,
   body: string,
@@ -65,7 +60,7 @@ export type CommercialStorageRow = {
   created_at: number;
   destroyed_at: number | null;
 };
-export type FilesCommercialReadResult =
+type FilesCommercialReadResult =
   | { kind: typeof FILES_CU_STORED_ORIGINALS; rows: CommercialStorageRow[] }
   | { kind: typeof FILES_CU_UNRECONCILED_ORIGINALS; count: number }
   | { kind: typeof FILES_CU_RECONCILIATION; ready: boolean }
@@ -107,14 +102,9 @@ const hostname = (value: unknown): value is string =>
 const timestamp = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_SAFE_MS;
 
-export function nativeFilesCommercialReadConfigured(
-  environment: Environment = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
 
 /** Parse and validate 1..64 distinct registered Holdings. */
-export function parseCommercialReadConfig(value: unknown): Settings {
+function parseCommercialReadConfig(value: unknown): Settings {
   if (
     !object(value) ||
     !text(value.privateBaseUrl, 512) ||
@@ -316,7 +306,7 @@ function payload(data: unknown, kind: FilesCommercialReadKind): FilesCommercialR
 }
 
 /** Create a client with an injectable transport for contract tests. */
-export function createCommercialReadClient(
+function createCommercialReadClient(
   config: unknown,
   transport: CommercialReadTransport = post,
 ) {
@@ -390,24 +380,24 @@ export function createCommercialReadClient(
 
 // --- Finance tax-signature attachment reads -------------------------------
 
-export const FILES_TAX_METADATA = "metadata";
-export const FILES_TAX_WORKSPACE = "workspace";
+const FILES_TAX_METADATA = "metadata";
+const FILES_TAX_WORKSPACE = "workspace";
 
-export type TaxSignatureParams =
+type TaxSignatureParams =
   | { kind: typeof FILES_TAX_METADATA; id: string; linkId: string }
   | { kind: typeof FILES_TAX_WORKSPACE };
-export type TaxSignatureMetadata = {
+type TaxSignatureMetadata = {
   checksum_sha256: string;
   media_type: string;
   bytes: number;
 };
-export type TaxSignatureRow = {
+type TaxSignatureRow = {
   id: string;
   target_id: string;
   original_name: string;
   checksum_sha256: string;
 };
-export type TaxSignatureReadResult =
+type TaxSignatureReadResult =
   | { kind: typeof FILES_TAX_METADATA; metadata: TaxSignatureMetadata | null }
   | { kind: typeof FILES_TAX_WORKSPACE; rows: TaxSignatureRow[] };
 
@@ -445,7 +435,7 @@ function taxPayload(value: unknown, kind: string): TaxSignatureReadResult {
 }
 
 /** Create a tax-signature client with an injectable transport for tests. */
-export function createTaxSignatureClient(
+function createTaxSignatureClient(
   config: unknown,
   transport: CommercialReadTransport = post,
 ) {

@@ -11,7 +11,7 @@ type Settings = Readonly<{
 }>;
 
 /** Workflow-compatible receipt envelope carried by one native command. */
-export type NativeCollaborationReceipt = Readonly<{
+type NativeCollaborationReceipt = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;
@@ -183,7 +183,3 @@ export async function nativeCollaborationCommand(
   return payload.data;
 }
 
-/** Whether the native command transport is configured for this process. */
-export function nativeCollaborationCommandAvailable(): boolean {
-  return process.env.ERPX_NATIVE_COLLABORATION_CONFIG !== undefined;
-}

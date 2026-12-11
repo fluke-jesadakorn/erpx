@@ -2,7 +2,7 @@ import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { z } from "zod";
 import type {ApprovalView} from '@erpx/workflow-server/public/approvals';
 import type { RecordScope, StaffActor } from "@erpx/operations-server/public/staff-policy";
-export const users = z.array(z.string().min(1).max(160)).max(20);
+const users = z.array(z.string().min(1).max(160)).max(20);
 export const taskFieldsSchema = z.object({
     title: z.string().trim().min(2).max(200),
     description: z.string().trim().max(10000).default(""),

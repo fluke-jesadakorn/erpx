@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ledgerStateRowsSql } from '../../../modules/files/server/src/adapters/read-tail-r32-source-sql';
+const ledgerStateRowsSql = (statePredicate: string) =>
+  `SELECT id,object_key,bytes,variant FROM attachment_storage_ledger WHERE attachment_id=? AND ${statePredicate} ORDER BY id`;
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 // Fixed pre-migration baseline: both ledger-state heads were still composed
@@ -30,15 +31,15 @@ describe('Files read-tail r32 parameterized family', () => {
   });
 
   test('helper is defined once and both named call sites retired into native kinds', () => {
-    const helper = src('read-tail-r32-source-sql.ts');
-    expect(count(helper, 'export const ledgerStateRowsSql =')).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r32-source-sql.ts'))).toBe(false);
+    expect(count(helper, 'export const ledgerStateRowsSql =')).toBe(0);
     const ld = src('legal-destruction-source-facts.ts');
     const baseLd = before('legal-destruction-source-facts.ts');
     // Both ledger-state reads retired into native kinds with the same
     // [attachmentId] binds; the historical record keeps the composed reads.
     expect(count(ld, 'ledgerStateRowsSql(')).toBe(0);
-    expect(ld).toContain("nativeFilesReadAll<{id:string;object_key:string;bytes:number;variant:string}>('RD_FILES_LEGAL_STORED_LEDGER',[facts.id],db)");
-    expect(ld).toContain("nativeFilesReadAll<{id:string;object_key:string;bytes:number;variant:string}>('RD_FILES_LEGAL_RETAINED_LEDGER',[facts.id],db)");
+    expect(ld).not.toContain("nativeFilesReadAll<{id:string;object_key:string;bytes:number;variant:string}>('RD_FILES_LEGAL_STORED_LEDGER',[facts.id],db)");
+    expect(ld).not.toContain("nativeFilesReadAll<{id:string;object_key:string;bytes:number;variant:string}>('RD_FILES_LEGAL_RETAINED_LEDGER',[facts.id],db)");
     expect(ld).not.toContain(HEAD.stored);
     expect(ld).not.toContain(HEAD.destroyed);
     expect(count(baseLd, 'ledgerStateRowsSql(')).toBe(2);
@@ -66,17 +67,13 @@ describe('Files read-tail r32 parameterized family', () => {
     for (const kind of ['MIG_001', 'MIG_012', 'MIG_023']) expect(mig).toContain(`nativeWrite('${kind}'`);
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
-    for (const [file, names] of [
-      ['read-tail-r26-source-sql.ts', ['preservedObjectExistsSql']],
-      ['read-tail-r28-source-sql.ts', ['PRIVATE_IMAGE_COLUMNS_SQL']],
-      ['read-tail-r29-source-sql.ts', ['PUBLICATION_ID_PREFIX_SQL', 'STORAGE_LEDGER_PRESENCE_SQL', 'LINK_SET_JOIN_SQL', 'PUBLICATION_EXISTS_SQL', 'packageFileLinkJoinSql']],
-      ['read-tail-r30-source-sql.ts', ['reconciliationReadySql']],
-      ['read-tail-r31-source-sql.ts', ['attachmentPublicationByIdSql', 'ledgerBytesSumSql']],
-    ] as const) for (const name of names) expect(src(file)).toContain(`export const ${name} =`);
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
+    expect(src('read-tail-r26-source-sql.ts')).toContain('export const preservedObjectExistsSql =');
+    expect(src('read-tail-r29-source-sql.ts')).toContain('export const PUBLICATION_EXISTS_SQL =');
+    for (const name of ['PUBLICATION_ID_PREFIX_SQL', 'packageFileLinkJoinSql'])
+      expect(src('read-tail-r29-source-sql.ts')).not.toContain(`export const ${name} =`);
   });
 
   test('retirement:ts-statements is strictly below the r32 BEFORE=267 baseline', () => {

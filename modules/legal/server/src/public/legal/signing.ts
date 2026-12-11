@@ -1,1 +1,1 @@
-export {assertLegalSigningEnabled,sendEnvelope,signingAction} from "@erpx/legal-server/adapters/legal/signing";
+export {sendEnvelope,signingAction} from "@erpx/legal-server/adapters/legal/signing";

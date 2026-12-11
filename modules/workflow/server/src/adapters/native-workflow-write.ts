@@ -16,7 +16,7 @@ type Settings = Readonly<{
   systemHoldingId?: string;
 }>;
 
-export type NativeWorkflowContext = {
+type NativeWorkflowContext = {
   holdingId?: string;
   companyId?: string;
   key?: string;

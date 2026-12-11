@@ -3,7 +3,6 @@ vi.mock('server-only', () => ({}));
 import {
   NATIVE_SESSION_LIST_ENV,
   createNativeSessionListClient,
-  nativeSessionListConfigured,
   nativeSessionListConfiguration,
   type NativeSessionListTransport,
 } from '../../../modules/identity-access/server/src/public/native-session-list';
@@ -124,9 +123,7 @@ describe('native IAM session-list transport', () => {
   });
 
   it('fails closed without configuration and on malformed or reserved config', () => {
-    expect(nativeSessionListConfigured()).toBe(false);
     process.env[NATIVE_SESSION_LIST_ENV] = raw;
-    expect(nativeSessionListConfigured()).toBe(true);
     const bad = (value: Record<string, unknown>) =>
       expect(() => nativeSessionListConfiguration(JSON.stringify(value))).toThrowError(
         expect.objectContaining({ code: 'NATIVE_IAM_SESSION_LIST_CONFIGURATION_INVALID' }),

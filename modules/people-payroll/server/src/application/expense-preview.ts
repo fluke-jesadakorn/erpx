@@ -3,7 +3,7 @@ import { mayEditExpense, type ExpenseActorFacts, type ExpenseRecordFacts, type E
 export type ExpensePreviewActor = ExpenseActorFacts & {
   companyId: string; branchId: string | null; departmentId: string | null;
 };
-export type ExpensePreviewInput = { personId?: string | null; requestKind?: "expense" | "payment" };
+type ExpensePreviewInput = { personId?: string | null; requestKind?: "expense" | "payment" };
 export interface ExpensePreviewPorts<Actor extends ExpensePreviewActor, Route> {
   options(actor: Actor): Promise<{ people: ExpenseRecordFacts[] }>;
   expense(actor: Actor, id: string): Promise<ExpenseRecordFacts>;

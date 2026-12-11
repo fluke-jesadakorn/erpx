@@ -4,8 +4,7 @@ export const supportTicketPortalSelectionSchema=z.object({ticketId:id.optional()
 export const supportTicketPortalPrepareSchema=z.object({ticketId:id,ticketVersion:version,customerName:z.string().trim().min(1).max(160),email:z.email().transform(value=>value.toLowerCase()),subject:z.string().trim().min(3).max(160),summary:z.string().trim().min(3).max(4000),expiresAt:z.number().int().positive(),reason}).strict();
 export const supportTicketPortalDecisionSchema=z.object({expectedVersion:version,action:z.enum(['approve','reject','revoke']),reason}).strict();
 export const supportTicketPortalResponseSchema=z.object({expectedBindingVersion:version,expectedResponseVersion:z.number().int().nonnegative(),message:z.string().trim().min(3).max(4000),reason}).strict();
-export const supportTicketPortalAcknowledgementSchema=z.object({expectedBindingVersion:version,responseId:id,responseVersion:version,note:z.string().trim().max(500).default('')}).strict();
-export type SupportTicketPortalSelection=z.infer<typeof supportTicketPortalSelectionSchema>;
+const supportTicketPortalAcknowledgementSchema=z.object({expectedBindingVersion:version,responseId:id,responseVersion:version,note:z.string().trim().max(500).default('')}).strict();
 export type SupportTicketPortalPrepareInput=z.infer<typeof supportTicketPortalPrepareSchema>;
 export type SupportTicketPortalDecisionInput=z.infer<typeof supportTicketPortalDecisionSchema>;
 export type SupportTicketPortalResponseInput=z.infer<typeof supportTicketPortalResponseSchema>;

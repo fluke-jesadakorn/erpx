@@ -53,15 +53,17 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(po).not.toContain('EXISTS(SELECT 1 FROM (${commerce.deliveries}) delivery');
     expect(ar).not.toContain(head.workforceRow);
     expect(po).toContain("import {ecommerceExistsGuard} from './read-tail-sql';");
-    expect(ar).toContain("import {ecommerceListingEvidence,ecommerceRowProbe,ecommerceScopeRow} from './read-tail-sql';");
+    expect(ar).toContain("import {ecommerceListingEvidence} from './read-tail-sql';");
     expect((po.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(3);
-    expect((ar.match(/ecommerceScopeRow\(/g) ?? []).length).toBe(1);
+    expect((ar.match(/ecommerceScopeRow\(/g) ?? []).length).toBe(0);
     expect(shared.match(/export const ecommerceExistsGuard = /g) ?? []).toHaveLength(1);
     expect(shared.match(/export const ecommerceScopeRow = /g) ?? []).toHaveLength(1);
     expect(po).toContain("NOT ${ecommerceExistsGuard('money_transaction_snapshots captured'");
     expect(po).toContain('OR ${ecommerceExistsGuard(`(${commerce.deliveries}) delivery`');
     expect(po).toContain("NOT ${ecommerceExistsGuard('ecommerce_fulfillment_links link'");
-    expect(ar).toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
+    // Lane874: workforce probe moved to the identity-owner native whole.
+    expect(ar).not.toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
+    expect(ar).toContain('identityAccessWorkforceActorScope(database,actor)');
   });
 
   test('binds and locks stay unchanged; composed guards stay read-only', () => {
@@ -75,7 +77,8 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
     expect(po).toContain('.bind(input.companyId)');
-    expect(ar).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
+    expect(ar).not.toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
+    expect(ar).toContain('identityAccessWorkforceActorScope(database,actor)');
     expect(po).toContain('LOCK_PACKAGE_SOURCES');
     expect(po).toContain('salesCommerceSettlementSourceReadLocks(database)');
     expect(po).toContain('ecommerceCommerceSourceReadLocks(database)');
@@ -84,13 +87,14 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
   });
 
-  test('both bare probes now compose from the r23 frame, byte-identically', () => {
+  test('receipt probe composes from the r23 frame; workforce probe is the identity whole (lane874)', () => {
     expect(pb).not.toContain(head.receiptProbe);
     expect((pb.match(/SELECT 1 FROM command_receipts WHERE command_id=\?/g) ?? []).length).toBe(0);
     expect(po).not.toContain(head.receiptProbe);
     expect(ar).not.toContain(head.receiptProbe);
     expect(pb).toContain("ecommerceRowProbe('command_receipts',");
-    expect(ar).toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
+    expect(ar).not.toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
+    expect(ar).toContain('identityAccessWorkforceActorScope(database,actor)');
     expect(pb).not.toContain('ecommerceExistsGuard');
     expect(pb).not.toContain('receiptAuditGuard');
   });
@@ -102,9 +106,10 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(po).toContain('AND ${checkoutSyncGuard},false)');
     expect(po).toContain('OR ${checkoutReturnGuard} FROM ecommerce_return_links');
     expect((po.match(/\$\{receiptAuditGuard\(/g) ?? []).length).toBe(2);
-    for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence']) {
+    for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
       expect(shared).toContain(`export const ${token} =`);
     }
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
     expect(read('adapters/attachment-purchases.ts')).toContain('LOCK_COMMERCE_PRODUCTS');
     expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
@@ -114,9 +119,12 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
     expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(ecommerce).toContain('nativeWrite(');
-    for (const token of ['readSource', 'checkoutRow', 'cartScope']) {
+    // Lane 918 retired the readSource/checkoutRow TS frames for r3 plan kinds.
+    for (const token of ['RD_CART_LINES', 'RD_CHECKOUT_DETAIL', 'cartScope']) {
       expect(ecommerce).toContain(token);
     }
+    expect(ecommerce).not.toContain('readSource');
+    expect(ecommerce).not.toContain('checkoutRow');
     // The retired open-cart assertion and cart lock now live in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");

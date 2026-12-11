@@ -11,7 +11,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { readFinanceSetup } from "../_native-setup";
-import { ledgerWorkspace } from "@erpx/finance-server/public/ledger";
+import { nativeJournalList } from "@erpx/finance-ui/lib/native-journal-list";
 
 export default async function FinanceSetupPage({ params, searchParams }: {
     params: Promise<{
@@ -22,7 +22,33 @@ export default async function FinanceSetupPage({ params, searchParams }: {
     const { holdingSlug } = await params, query = searchParams ? await searchParams : {}, requestedChart = typeof query.chart === "string" ? query.chart : null;
     const actor = await requireWorkContext(holdingSlug), base = workspaceBase(publicScope(actor));
     
-    const setup = (await readFinanceSetup(actor, holdingSlug)).setup, ledger = setup.charts.length ? await ledgerWorkspace(actor, requestedChart ?? undefined) : null;
+    const nativeActor = actor.authority && actor.iam
+      ? {
+          userId: actor.userId,
+          holdingId: actor.holdingId,
+          holdingSlug,
+          companyId: actor.companyId,
+          branchId: actor.branchId,
+          departmentId: actor.departmentId,
+          assignmentId: actor.assignmentId,
+          role: actor.role,
+          assignmentScope: actor.assignmentScope,
+          scope:
+            actor.scope.kind === "holding"
+              ? { kind: "holding" as const }
+              : actor.scope.kind === "branch"
+                ? { kind: "branch" as const, branchSlug: actor.scope.branchSlug ?? "" }
+                : {
+                    kind: "department" as const,
+                    branchSlug: actor.scope.branchSlug ?? undefined,
+                    departmentSlug: actor.scope.departmentSlug ?? "",
+                  },
+          authority: { revision: actor.authority.revision, assignmentVersion: actor.authority.assignmentVersion },
+          modules: actor.modules,
+          iam: { permissions: actor.iam.permissions },
+        }
+      : undefined;
+    const setup = (await readFinanceSetup(actor, holdingSlug)).setup, ledger = setup.charts.length ? await nativeJournalList(nativeActor, holdingSlug, { chart: requestedChart ?? undefined }) ?? null : null;
     const step = "opening";
     
     

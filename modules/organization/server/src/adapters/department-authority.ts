@@ -11,7 +11,6 @@ import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import { createDepartmentAuthorityApplication } from '@erpx/organization-server/application/department-authority';
 import { nativeOrgGuard, nativeOrgStatement } from './native-organization-owner-write';
 
-export {appointmentInput,departmentFlowInput} from '@erpx/organization-server/domain/department-authority';
 export type {FlowSelector} from '@erpx/organization-server/domain/department-authority';
 type UnitGuard = SqlStatement & {withContext(next: {companyId?: string; now?: number; db?: SqlDatabase}): SqlStatement};
 function powerGuard(db:SqlDatabase,key:string,actor:WorkContext,power:string){

@@ -47,14 +47,18 @@ describe('Platform Administration release-table EXISTS SELECT-head family dedupe
 
   test('locks, native reads and prior helpers are untouched', () => {
     const predicate = source('adapters/release-predicate.ts');
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
     expect(source('adapters/engineering-verification.ts')).not.toContain('SELECT source_fingerprint,software_version,release_manifest_sha256 FROM engineering_verification_contexts WHERE company_id=? AND run_id=?');
     expect(source('adapters/engineering-verification.ts')).toContain('nativeEngineeringPriorRead(companyId, run)');
-    for (const helper of ['releaseAcceptanceExistsSql', 'latestReleaseIdSql', 'activeBranchCountSql', 'businessAcceptanceSetupSql', 'releaseRevisionReadSql', 'releaseRevisionShareLockSql', 'releaseAcceptanceRowSql', 'latestReleaseRowSql', 'thbCurrencyProbeSql', 'releaseCurrencyPredicate']) {
+    for (const helper of ['releaseAcceptanceExistsSql', 'latestReleaseIdSql', 'activeBranchCountSql', 'businessAcceptanceSetupSql', 'releaseRevisionReadSql', 'releaseAcceptanceRowSql', 'latestReleaseRowSql', 'releaseCurrencyPredicate']) {
       expect(predicate).toContain(`export function ${helper}`);
     }
+    expect(predicate).toContain('function thbCurrencyProbeSql');
+    expect(predicate).not.toContain('export function thbCurrencyProbeSql');
+    expect(predicate).not.toContain('releaseRevisionShareLockSql');
+    expect(source('public/release-predicate.ts')).not.toContain('releaseRevisionShareLockSql');
     expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('readNativeReleaseChildImage(actor,id)');
     expect(source('adapters/native-owner-write.ts')).toContain('export function selectOneSql');
   });
@@ -69,6 +73,6 @@ describe('Platform Administration release-table EXISTS SELECT-head family dedupe
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
   });
 });

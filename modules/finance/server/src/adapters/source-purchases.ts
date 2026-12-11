@@ -3,16 +3,16 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {financePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {nativeFinanceReadFirst,FINANCE_RD_SOURCE_ACCESS_SCOPE} from './native-finance-read';
+import {nativeFinanceReadFirst} from './native-finance-read';
 
 /** Source visibility intersects purchase history with the actual current assignment.
  * Do not use a caller-supplied source label to grant an included posting foundation. */
 export async function financeSourceAccess(database:SqlDatabase,actor:WorkContext,capabilities:readonly string[]) {
   const mode=await financePackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,capabilities);
-  const current=mode==="disabled"||!!await nativeFinanceReadFirst<{allowed:boolean}>(FINANCE_RD_SOURCE_ACCESS_SCOPE,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);
+  const current=mode==="disabled"||!!await nativeFinanceReadFirst<{allowed:boolean}>('finance_rd_source_access_scope',[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);
   return Object.fromEntries(capabilities.map(capability=>[capability,{...access[capability],history:access[capability].history&&current,settleExisting:access[capability].settleExisting&&current,newWork:access[capability].newWork&&current}]));
 }
-export async function financeSourceHistoryAccess(database:SqlDatabase,actor:WorkContext,capabilities:readonly string[]) {
+async function financeSourceHistoryAccess(database:SqlDatabase,actor:WorkContext,capabilities:readonly string[]) {
   const access=await financeSourceAccess(database,actor,capabilities);
   return Object.fromEntries(capabilities.map(capability=>[capability,access[capability].history]));
 }

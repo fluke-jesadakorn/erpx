@@ -37,13 +37,6 @@ const noApprovalStepExistsPrefix = fragments.noApprovalStepExists;
  * and route-version (guard49) guards; emitted SQL and bind order stay unchanged. */
 const approvalRecordVersionExists = (table: string, column: string, versionFirst = false) =>
     tableExistsGuardSql(table, `id=? AND company_id=? AND ${versionFirst ? `version=? AND ${column}=?` : `${column}=? AND version=?`})`);
-export { participantSql } from '@erpx/workflow-server/adapters/approval-participant-projection';
-export type { ApprovalKind } from '@erpx/workflow-server/domain/approvals';
-export type { ApprovalPhase } from '@erpx/workflow-server/domain/approvals';
-export type { ApprovalInstance } from '@erpx/workflow-server/domain/approvals';
-export type { ApprovalStep } from '@erpx/workflow-server/domain/approvals';
-export type { ApprovalDecision } from '@erpx/workflow-server/domain/approvals';
-export type { ApprovalView } from '@erpx/workflow-server/domain/approvals';
 type ApprovalReadOverrides = Partial<Pick<ApprovalsRepository<SqlStatement>, "readCurrentApprovalEffect" | "readStepsForEffect" | "readApprovalViewHistory">>;
 export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides?: ApprovalReadOverrides): ApprovalPlanningPorts<SqlStatement> {
     const repository: ApprovalsRepository<SqlStatement> = { readCanOverrideStaffStepAppointed(companyId: string, person_id: string, now: number) { return organization_approvals(database).readCanOverrideStaffStepAppointed(companyId, person_id, now); },
@@ -214,8 +207,6 @@ export async function openApproval(db: SqlDatabase, key: string, kind: ApprovalK
     statements: SqlStatement[];
     instanceId: string;
 }> { return invoke(() => application(db).openApproval(key, kind, id, phase, requester, assignee, route, recordVersion)); }
-export async function initializeLegacyApproval(db: SqlDatabase, instance: ApprovalInstance): Promise<ApprovalInstance> { return invoke(() => application(db).initializeLegacyApproval(instance)); }
-export async function stepBlock(db: SqlDatabase, instance: ApprovalInstance, step: ApprovalStep, steps: ApprovalStep[]): Promise<string | null> { return invoke(() => application(db).stepBlock(instance, step, steps)); }
 export async function approvalView(db: SqlDatabase, kind: ApprovalKind, id: string, actor: Pick<StaffActor, "companyId" | "userId" | "role" | "assignmentId"> & {
     inspection?: true;
 }): Promise<ApprovalView> { return invoke(() => application(db).approvalView(kind, id, actor)); }

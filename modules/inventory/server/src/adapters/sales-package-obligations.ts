@@ -5,21 +5,13 @@ import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtim
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {packageSettlementSource,type PackageSettlementSourceLock} from '@erpx/commercial-server/public/package-settlement-sources';
 import {assertSalesPackageObligationSources} from '@erpx/sales-server/public/package-obligations';
-import {salesQualitySettlementSources as baseQuality,salesQualitySettlementSourceReadLocks} from '@erpx/quality-server/public/sales-package-sources';
-import {inventoryLotMovesSql} from '@erpx/inventory-server/adapters/inventory-read-projections';
-import {disposalCountsSql} from './read-tail-sql';
-import {INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS,nativeInventoryLock,nativeInventoryReadAll,INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES,INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE} from './native-inventory-read';
+import {salesQualitySettlementSourceReadLocks} from '@erpx/quality-server/public/sales-package-sources';
+import {nativeInventoryLock,nativeInventoryReadAll} from './native-inventory-read';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockSalesInventoryPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(salesQualitySettlementSourceReadLocks(database));await database.batch(recordAttachmentVersionSourceReadLocks(database));await database.batch(await nativeInventoryLock(INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS,[],database));sources.set(database,companyId);}
+export async function lockSalesInventoryPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(salesQualitySettlementSourceReadLocks(database));await database.batch(recordAttachmentVersionSourceReadLocks(database));await database.batch(await nativeInventoryLock('inventory_lock_sales_package_obligations',[],database));sources.set(database,companyId);}
 export function assertSalesInventoryPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error('SALES_INVENTORY_PACKAGE_OBLIGATION_SOURCE_REQUIRED');assertSalesPackageObligationSources(owner,database,companyId);}
-/** Raw reciprocal disposal identity is retained even when a malformed source
- * would be excluded by the normal valid-only Count/Files presentation port. */
-export const salesInventorySettlementSources={
- disposalCounts:disposalCountsSql(baseQuality.holds, " WHERE hold.source_type='customer_return'"),
- reservations:'SELECT * FROM inventory_order_reservations',lots:'SELECT * FROM inventory_lots',lotBalances:'SELECT * FROM inventory_lot_balances',lotMoves:inventoryLotMovesSql,fulfillmentLots:'SELECT * FROM inventory_fulfillment_lot_allocations'
-} as const;
 export async function readSalesInventorySettlementFacts(database:SqlDatabase,companyId:string,selection:'sales'|'ecommerce'){
- const kind=selection==='ecommerce'?INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE:INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES;
+ const kind=selection==='ecommerce'?'inventory_rd_sales_package_obligations_ecommerce':'inventory_rd_sales_package_obligations_sales';
  return (await nativeInventoryReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(kind,[companyId],database)).results;
 }
 export async function salesInventoryPackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){

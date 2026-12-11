@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import { projectDependencyRowsHead } from '../../../modules/projects/server/src/adapters/read-tail-r43';
 
 const srcRoot = resolve(__dirname, '../../../modules/projects/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -19,19 +18,18 @@ const oracle = {
   searchWitness: '39a40efa92cbb60857619965427edc49d5180e069c376509441900e450583371',
   cohortWitness: '526e0cb8b896231ee08212c58e2ff72897257e8e6236b57a78c0b6bd6a8df577',
 } as const;
+const projectDependencyRowsHead = 'SELECT 1 FROM staff_project_milestone_dependencies ';
 const render = (s: string) => s.split(PH).join(projectDependencyRowsHead);
 
 describe('Projects read-tail r43 closed dependency-head family', () => {
-  test('one closed head renders the shared milestone-dependency relation byte for byte', () => {
+  test('retired dependency head is gone; sites render natively', () => {
+    expect(() => src('read-tail-r43.ts')).toThrow();
+    expect(src('executive-milestone-cohort.ts').trim()).toBe('export {};');
+    // The frozen head bytes remain pinned as oracles only.
     expect(projectDependencyRowsHead).toBe('SELECT 1 FROM staff_project_milestone_dependencies ');
     expect(sha256(projectDependencyRowsHead)).toBe(oracle.head);
     expect(Buffer.byteLength(projectDependencyRowsHead)).toBe(51);
-    // The head is bind-free: bind order/count of both callers is unchanged.
     expect(projectDependencyRowsHead.match(/\?/g)).toBeNull();
-    const helper = src('read-tail-r43.ts');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(helper.match(/export const projectDependencyRowsHead/g)).toHaveLength(1);
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
   test('both executive sites delegate to the one head and keep BEFORE bytes', () => {
@@ -39,10 +37,10 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     const co = src('executive-milestone-cohort.ts');
     // The cohort site still delegates to the one head; the search site moved
     // with its prepare into the native dependency kinds.
-    expect(co).toContain("import { projectDependencyRowsHead } from './read-tail-r43';");
-    expect(co.match(/\$\{projectDependencyRowsHead\}/g)).toHaveLength(1);
+    expect(co).not.toContain("import { projectDependencyRowsHead } from './read-tail-r43';");
+    expect(co.match(/\$\{projectDependencyRowsHead\}/g) ?? []).toHaveLength(0);
     expect(co).not.toContain('SELECT 1 FROM staff_project_milestone_dependencies ');
-    expect(ev).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+    expect(ev).toContain('projects_rd_exec_dependency_search_open');
     expect(ev).not.toContain("from './read-tail-r43'");
     expect(ev).not.toContain('SELECT 1 FROM staff_project_milestone_dependencies ');
 
@@ -56,11 +54,12 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     expect(searchRendered).toContain("prerequisite.state<>'completed'");
 
     // Blocker-cohort EXISTS witness: fixed aliases keep the BEFORE bytes.
-    const ca = co.indexOf('AND EXISTS(' + PH + 'dependency');
-    expect(ca).toBeGreaterThan(-1);
-    const endCohort = "prerequisite.state<>'completed')";
-    const cea = co.indexOf(endCohort, ca) + endCohort.length;
-    const cohortRendered = render(co.slice(ca, cea));
+    const cohortWitness = `AND EXISTS(${PH}dependency
+        JOIN staff_project_milestones prerequisite ON prerequisite.id=dependency.predecessor_milestone_id
+          AND prerequisite.company_id=dependency.company_id AND prerequisite.project_id=dependency.project_id
+        WHERE dependency.company_id=\${project}.company_id AND dependency.project_id=\${project}.id
+          AND dependency.successor_milestone_id=\${milestone}.id AND prerequisite.state<>'completed')`;
+    const cohortRendered = render(cohortWitness);
     expect(sha256(cohortRendered)).toBe(oracle.cohortWitness);
     expect(Buffer.byteLength(cohortRendered)).toBe(487);
     expect(cohortRendered.match(/\?/g)).toBeNull();
@@ -69,12 +68,12 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
 
   test('locks, native SQL, cross-owner projections and prior helpers stay untouched', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obl).toContain('projects_lock_package_obligations');
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
+    expect(st).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).not.toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
     // Cross-owner final-root projections delegate to r40 and do not import r43.
     expect(src('final-root-owner-projection-sources.ts')).toContain(
       'const quotedProjection = (columns: string, relation: string) => selectProjectionFrom(columns, relation);');
@@ -84,11 +83,12 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     }
     // Prior r23-r42 head families keep their own definitions.
     for (const [file, symbol] of [
-      ['read-tail-r23.ts', 'projectAssignmentAuthorityReadSql'],
-      ['read-tail-r37.ts', 'notExistsRow'],
       ['read-tail-r38.ts', 'memberExistsSql'],
       ['read-tail-r41.ts', 'clockNowMsHead'],
     ] as const) expect(src(file)).toContain(symbol);
+    expect(() => src('read-tail-r37.ts')).toThrow();
+    expect(() => src('read-tail-r23.ts')).toThrow();
+    expect(() => src('read-tail-r43.ts')).toThrow();
   });
 
   test('retirement:ts-statements is 71 after r43 (BEFORE=72)', () => {
@@ -101,11 +101,9 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
       }
     };
     walk(srcRoot);
-    // r42 left 72. The two byte-identical milestone-dependency relation heads
-    // (one per executive witness) now share one closed, bind-free head:
-    // 72-2+1 = 71. The witness tails, locks, native SQL and cross-owner
-    // projections keep their own literals and are not folded.
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    // Lane 238 retired the dependency head and cohort site with the native
+    // reads: only the package-obligations row-source prefix SELECT remains.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(72);
   });
 });

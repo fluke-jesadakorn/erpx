@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialAgentReplyStateGuard, ownerVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -25,21 +25,26 @@ const TEAM_VERSION = 'EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND compan
 const ROOM_VERSION = 'EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND owner_id=? AND version=?)';
 
 describe('Collaboration read-tail r26 parameterized families', () => {
-  test('socialAgentReplyStateGuard stays byte-identical to both pre-dedupe literals', () => {
-    expect(socialAgentReplyStateGuard("state='failed'")).toBe(FAILED);
-    expect(socialAgentReplyStateGuard("state='running' AND lease_token=? AND lease_until>?")).toBe(RUNNING);
+  // socialAgentReplyStateGuard retired: both reply guards are owned by the
+  // native social_agent_failed_reply_guard and social_agent_current_lease_
+  // guard kinds; no TS generator remains.
+  test('socialAgentReplyStateGuard is absent from the shared fragment file', () => {
+    expect(shared.match(/socialAgentReplyStateGuard/g) ?? []).toHaveLength(0);
     for (const sql of [FAILED, RUNNING]) expect(sql.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('the owner-version renderer stays byte-identical to all pre-dedupe literals', () => {
-    expect(ownerVersionGuard('messaging_teams', 'owner_id', '')).toBe(TEAM_OWNER);
-    expect(ownerVersionGuard('messaging_teams', 'owner_id', ' AND version=?')).toBe(TEAM_VERSION);
-    expect(ownerVersionGuard('messaging_rooms', 'owner_id', ' AND version=?')).toBe(ROOM_VERSION);
+  // ownerVersionGuard retired (lane 247): the three guards are owned by the
+  // native messaging_team_owner_guard / *_owner_version_guard kinds.
+  test('the Rust owner-version guard plans stay byte-identical to all pre-dedupe literals', () => {
+    expect(planSql('messaging_team_owner_guard')).toBe(TEAM_OWNER);
+    expect(planSql('messaging_team_owner_version_guard')).toBe(TEAM_VERSION);
+    expect(planSql('messaging_room_owner_version_guard')).toBe(ROOM_VERSION);
+    expect(shared.match(/ownerVersionGuard/g) ?? []).toHaveLength(0);
     for (const sql of [TEAM_OWNER, TEAM_VERSION, ROOM_VERSION]) expect(sql.split('SELECT ').length - 1).toBe(1);
   });
 
   test('shared fragments are declared once, inline literals are gone, call sites remain', () => {
-    expect(shared.match(/export const socialAgentReplyStateGuard=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const socialAgentReplyStateGuard=/g) ?? []).toHaveLength(0);
     expect(shared.match(/export const messagingOwnerGuard=/g) ?? []).toHaveLength(0);
     expect(agent).not.toContain("EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='");
     expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?');

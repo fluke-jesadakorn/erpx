@@ -23,13 +23,13 @@ type Holding = Readonly<{
   companyId?: string;
 }>;
 type Config = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
-export type Descriptor = Readonly<{
+type Descriptor = Readonly<{
   company_id: string;
   branch_id: string | null;
   department_id: string | null;
   version: number;
 }>;
-export type DescriptorActor = Pick<WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
+type DescriptorActor = Pick<WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
 
 const ENV = 'ERPX_NATIVE_MAINTENANCE_LANE36_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
@@ -111,12 +111,6 @@ function settings(raw: string): Config {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs as number, holdings };
 }
 
-export function nativeMaintenanceLane36Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
-
 /** Resolve exactly one registered Holding. No default: an actor must name a
  * registered (holdingId, holdingSlug) and a legacy caller must present an
  * exact registered Host. A configured companyId additionally pins the actor. */
@@ -140,7 +134,7 @@ async function targetFor(config: Config, actor?: DescriptorActor): Promise<Holdi
 }
 
 /** The sole descriptor read. Absent configuration never probes the service. */
-export async function nativeAttachmentDescriptor(
+async function nativeAttachmentDescriptor(
   targetType: string,
   targetId: string,
   companyId: string,

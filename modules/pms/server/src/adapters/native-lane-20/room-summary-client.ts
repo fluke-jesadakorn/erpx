@@ -13,7 +13,7 @@ import {
  * executes the Company-scoped aggregate and returns the complete bounded
  * response shape. This bridge emits no SQL and has no fallback reader.
  */
-export type RoomSummary = Readonly<{
+type RoomSummary = Readonly<{
   total: number;
   active: number;
   dirty: number;
@@ -23,7 +23,7 @@ export type RoomSummary = Readonly<{
   occupied: number;
 }>;
 
-export type RoomSummaryFilters = Readonly<{
+type RoomSummaryFilters = Readonly<{
   propertyId: string;
   status: string;
   q: string;

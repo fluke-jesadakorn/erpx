@@ -1,5 +1,5 @@
 import { nativeCrmExecute } from './native-crm-command';
-import { nativeCrmReadAll, CRM_RD_ACTIVE_CUSTOMER_PARTIES, CRM_RD_IDENTITY_ACCOUNTS, CRM_RD_IDENTITY_ACCOUNTS_FILTERED, CRM_RD_IDENTITY_CONTACTS, CRM_RD_IDENTITY_CONTACTS_FILTERED, CRM_RD_IDENTITY_GUEST_LINKS, CRM_RD_IDENTITY_GUEST_LINKS_FILTERED } from './native-crm-read';
+import { nativeCrmReadAll } from './native-crm-read';
 import {commercePackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
 import 'server-only';
 
@@ -23,11 +23,11 @@ function application(a:WorkContext,provided?:SqlDatabase){let resource:Promise<S
 const ports:CRMIdentityPorts={canGuestReview:hasPermission(a,'commerce.approve')&&hasPermission(a,'pms.read'),canReview:hasPermission(a,'commerce.approve'),canCreate:hasPermission(a,'commerce.sales'),clock:{now:()=>Date.now()},authorize:permission=>{requirePermission(a,permission);},
 replay:async(key,operation,id,input)=>replayCommand(await database(),a,key,operation,id,input),
 async identities(){const write=await database(),filtered=await commercePackageEnforcementMode()!=='disabled'; const [accounts,contacts,customers]=await Promise.all([
-  nativeCrmReadAll<Row>(filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write),
-  nativeCrmReadAll<Row>(filtered?CRM_RD_IDENTITY_CONTACTS_FILTERED:CRM_RD_IDENTITY_CONTACTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write),
-  nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)
+  nativeCrmReadAll<Row>(filtered?'crm_rd_identity_accounts_filtered':'crm_rd_identity_accounts',[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write),
+  nativeCrmReadAll<Row>(filtered?'crm_rd_identity_contacts_filtered':'crm_rd_identity_contacts',[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write),
+  nativeCrmReadAll<Row>('crm_rd_active_customer_parties',[a.companyId],write)
  ]);
- const guestLinks=hasPermission(a,'pms.read')&&await crmReferenceHistory(write,a,'pms.reservations')?(await nativeCrmReadAll<Row>(filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write)).results:[];
+ const guestLinks=hasPermission(a,'pms.read')&&await crmReferenceHistory(write,a,'pms.reservations')?(await nativeCrmReadAll<Row>(filtered?'crm_rd_identity_guest_links_filtered':'crm_rd_identity_guest_links',[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId],write)).results:[];
  return {accounts:accounts.results,contacts:contacts.results,customers:customers.results,guestLinks};},
 commit:async(mutation,result)=>commit(await database(),a,mutation,result),
 };return createCRMIdentityApplication(ports);}

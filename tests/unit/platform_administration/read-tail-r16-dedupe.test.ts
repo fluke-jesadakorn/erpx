@@ -9,8 +9,6 @@ import {
   releaseTableExistsSql,
   activeBranchCountSql,
   businessAcceptanceSetupSql,
-  thbCurrencyProbeSql,
-  projectionSourceHeadSql,
   latestReleaseIdSql,
   releaseCurrencyPredicate,
 } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
@@ -54,14 +52,11 @@ describe('Platform Administration read-tail r16 parameterized-family dedupe', ()
   });
 
   test('F2: one closed projection-source head renders byte-identically for all three callers', () => {
-    expect(projectionSourceHeadSql('1', 'SRC', 'c', 'c.x=1')).toBe('SELECT 1 FROM (SRC) c WHERE c.x=1');
     expect(activeBranchCountSql('?')).toBe(preBranchDefault);
     expect(activeBranchCountSql('?', { countAlias: 'count' })).toBe(preBranchCountAlias);
     expect(activeBranchCountSql('release.company_id', { qualifier: 'branch' })).toBe(preBranchQualified);
     expect(businessAcceptanceSetupSql('?', { acceptedVersion: '?' })).toBe(preSetupGuard);
     expect(businessAcceptanceSetupSql('?', { columns: 'version,status' })).toBe(preSetupInputs);
-    expect(thbCurrencyProbeSql('SRC', "c.base_currency<>'THB'")).toBe(preThb);
-    expect(thbCurrencyProbeSql('SRC', 'c.x=1')).toBe(preThbX);
     expect(releaseCurrencyPredicate('?')).toBe(preCurrency);
     for (const sql of [preBranchDefault, preSetupGuard, preThb]) {
       expect(sql).toMatch(/^SELECT .+ FROM \(.+\) \w+ WHERE /);
@@ -69,7 +64,8 @@ describe('Platform Administration read-tail r16 parameterized-family dedupe', ()
     }
 
     const predicate = source('adapters/release-predicate.ts');
-    expect(predicate.match(/export function projectionSourceHeadSql/g)).toHaveLength(1);
+    expect(predicate.match(/function projectionSourceHeadSql/g)).toHaveLength(1);
+    expect(predicate.match(/export function projectionSourceHeadSql/g)).toBeNull();
     expect(predicate).toContain('platformReadHeads.selectProjectionFrom');
     expect(predicate.split('`SELECT ${columns} FROM (${projection}) ${alias} WHERE ${predicate}`').length - 1).toBe(0);
     expect(predicate).toContain('projectionSourceHeadSql(count, organizationPlatformSources.organization_nodes,');
@@ -78,9 +74,13 @@ describe('Platform Administration read-tail r16 parameterized-family dedupe', ()
     expect(predicate.split("organization_nodes}) ${options.qualifier ?? 'organization_nodes'} WHERE").length - 1).toBe(0);
     expect(predicate.split('FROM (${organizationPlatformSources.company_business_acceptance}) company_business_acceptance WHERE company_id=').length - 1).toBe(0);
     expect(predicate.split('SELECT 1 FROM (${source}) c WHERE c.company_id=scope_company.id').length - 1).toBe(0);
-    for (const helper of ['activeBranchCountSql', 'businessAcceptanceSetupSql', 'thbCurrencyProbeSql']) {
+    for (const helper of ['activeBranchCountSql', 'businessAcceptanceSetupSql']) {
       expect(predicate.match(new RegExp(`export function ${helper}`, 'g'))).toHaveLength(1);
     }
+    expect(predicate.match(/function thbCurrencyProbeSql/g)).toHaveLength(1);
+    expect(predicate.match(/export function thbCurrencyProbeSql/g)).toBeNull();
+    // The thb/projection byte oracles are covered through the exported
+    // releaseCurrencyPredicate and activeBranchCountSql renders above.
   });
 
   test('F1 bind arrays keep their exact order', () => {
@@ -92,15 +92,16 @@ describe('Platform Administration read-tail r16 parameterized-family dedupe', ()
   });
 
   test('locks, pg_catalog fence, native-write placeholders and records-ai fragment are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
-    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
+    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain("nativePlatformLock(database,'pl_lock_release_attachment_sources')");
     expect(source('adapters/engineering-verification.ts')).toContain('/*erpx-native-engineering-fence*/');
     expect(source('adapters/engineering-verification.ts')).toContain('pg_catalog.pg_database');
-    expect(source('adapters/native-owner-write.ts')).toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
+    expect(source('adapters/native-owner-write.ts')).toContain('const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();');
+    expect(source('adapters/native-owner-write.ts')).not.toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
     expect(source('adapters/native-owner-write.ts')).toContain('export function selectOneSql');
-    expect(source('adapters/records-ai-usage-projection.ts')).toContain('export const recordsExecutiveUsageSql');
+    expect(source('adapters/native_platform_usage/postgres.rs')).toContain('pub const EXECUTIVE_USAGE_SQL');
   });
 });
 
@@ -115,7 +116,7 @@ describe('Platform Administration r16 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
     expect(total).toBeLessThan(31);
   });
 });

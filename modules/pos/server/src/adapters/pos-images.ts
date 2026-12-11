@@ -11,7 +11,7 @@ import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/p
 import {posCommand} from '@erpx/pos-server/public/pos-core';
 import { readBoundedUploadBody } from "@erpx/files-server/public/attachments/upload";
 import { createAttachmentSet, reserveAttachmentFile, completeAttachmentUpload, scanAttachmentNow } from "@erpx/files-server/public/attachments/service";
-import { requirePosImageSource } from "@erpx/pos-server/public/pos-image-source";
+import { requirePosImageSource } from "@erpx/pos-server/adapters/pos-image-source";
 import { authorizePosProductImageTarget } from "@erpx/files-server/public/attachments/policy";
 import type { SqlDatabase, FileStore } from "@erpx/platform-runtime-server/public/runtime/types";
 import { createPosImages, type PosImagesUnit } from "@erpx/pos-server/application/pos-images";

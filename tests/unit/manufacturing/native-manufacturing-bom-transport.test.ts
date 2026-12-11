@@ -178,8 +178,8 @@ describe('Manufacturing report-actor native read cutover',()=>{
   const versioned="SELECT actor_id FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=?";
   it('routes both QC callers to the closed native kinds with no residual TS SQL',()=>{
     expect(source).not.toContain('reportActorSelect');
-    expect(source).toContain('MANUFACTURING_RD_REPORT_ACTOR_LATEST');
-    expect(source).toContain('MANUFACTURING_RD_REPORT_ACTOR_VERSION');
+    expect(source).toContain('report-actor-latest');
+    expect(source).toContain('report-actor-version');
     expect(source).not.toContain(latest);
     expect(source).not.toContain(versioned);
     for(const method of ['lastReportActor','lastOutputReportActor']){
@@ -207,7 +207,7 @@ describe('Manufacturing command-receipt replay native cutover',()=>{
     expect(registry).toContain(`"${sql}"`);
     expect(registry).toContain('RD_COMMAND_RECEIPT');
     expect(purchases).not.toContain(sql);
-    expect(purchases).toContain('MANUFACTURING_RD_COMMAND_RECEIPT');
+    expect(purchases).toContain('command-receipt');
   });
   it('registers the byte-identical bind order and no TypeScript fallback',()=>{
     expect(registry).toContain('PLAN_COMMAND_RECEIPT');
@@ -227,8 +227,8 @@ describe('Manufacturing routing guard native cutover',()=>{
   it('routes both routing guards through native owner kinds',()=>{
     expect(source).not.toContain('operationEventDoneGuardSql');
     expect(source).not.toContain('specificationOperationsGuardSql');
-    expect(source).toContain('MANUFACTURING_GUARD_COMPLETED_ROUTING');
-    expect(source).toContain('MANUFACTURING_GUARD_ROUTING_SEQUENCE');
+    expect(source).toContain('guard-completed-routing');
+    expect(source).toContain('guard-routing-sequence');
     expect(registry).toContain(`"${completed}"`);
     expect(registry).toContain(`"${sequence}"`);
     expect(source).toContain('return completedRoutingGuard(key,value,value2,id);');
@@ -241,7 +241,7 @@ describe('Manufacturing posting-source native cutover',()=>{
   it('delegates the fixed posting source state to the native owner kind',()=>{
     expect(source).not.toContain('productionAgg');
     expect(source).not.toContain('economicsGuard');
-    expect(source).toContain('MANUFACTURING_RD_POSTING_SOURCE_STATE');
+    expect(source).toContain("'posting-source-state'");
     expect(registry).toContain('PLAN_POSTING_SOURCE_STATE');
     expect(registry).toContain('RD_POSTING_SOURCE_STATE');
   });
@@ -256,7 +256,7 @@ describe('Manufacturing initial-physical-stock history native cutover',()=>{
     expect(source).not.toContain(movement);
     expect(source).not.toContain('const initialStockHistoryGuard');
     expect(source).toContain('nativeManufacturingLane28StockHistory');
-    expect(source).toContain('MANUFACTURING_LOCK_INITIAL_PHYSICAL_STOCK');
+    expect(source).toContain("'manufacturing_lock_initial_physical_stock'");
     const contract=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/manufacturing-lock-plan-sources.json',import.meta.url),'utf8');
     expect(contract).toContain('LOCK TABLE manufacturing_orders,manufacturing_material_reservations');
   });
@@ -289,7 +289,7 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
       expect(fragment).not.toContain(`export const ${emitter}`);
     }
     expect(fragment).not.toContain('SELECT');
-    expect(fragment).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    expect(fragment).toContain('purchase-workspace-records');
     // Selected-assignment/native-production probe helpers retired; their
     // former sole caller record-purchases.ts is deleted (Records in-file
     // require uses native plans); asFile remains the attachment oracle.
@@ -303,13 +303,13 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
     expect(fragment).not.toContain('export const manufacturingIdSelect');
     expect(fragment).not.toMatch(/compositionRoot|registerRead|readPlanRegistry/);
     for (const [name, old, helper] of [
-      ['attachment-read.ts', [opSpec, opEvents, lineSpec, prodSpec.replaceAll(src, '${manufacturingProductSources}')], 'MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE'],
-      ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS'],
-      ['attachment-purchases.ts', [asFile], 'MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE'],
-      ['purchases.ts', [actorScope], 'MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ'],
-      ['attachment-read.ts', [actorScope], 'MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE'],
-      ['production-command-sources.ts', ['SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC', 'SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?'], 'MANUFACTURING_RD_SPECIFICATIONS'],
-      ['package-obligations.ts', ['SELECT * FROM manufacturing_cost_movements'], 'MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS'],
+      ['attachment-read.ts', [opSpec, opEvents, lineSpec, prodSpec.replaceAll(src, '${manufacturingProductSources}')], 'attachment-order-image'],
+      ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'purchase-workspace-records'],
+      ['attachment-purchases.ts', [asFile], 'guard-attachment-purchase-source'],
+      ['purchases.ts', [actorScope], 'purchase-assignment-read'],
+      ['attachment-read.ts', [actorScope], 'attachment-actor-current-base'],
+      ['production-command-sources.ts', ['SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC', 'SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?'], 'specifications'],
+      ['package-obligations.ts', ['SELECT * FROM manufacturing_cost_movements'], 'package-obligations-facts'],
       ['metric-purchases.ts', ['SELECT id FROM manufacturing_orders'], 'requireManufacturingPurchasedRead'], // cutover: native gate shim, no IdSelect emitter
     ] as const) {
       const text = adapter(name);

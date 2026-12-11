@@ -9,12 +9,12 @@ import { leaveEvidenceSources } from '@erpx/files-server/public/leave-evidence-s
 import { leaveEvidenceDecisions } from '@erpx/workflow-server/public/leave-evidence-decisions';
 import { type LeaveEvidencePurpose, type LeaveEvidencePolicy, type LeaveAttachmentTarget } from '@erpx/people-payroll-server/domain/leave-evidence';
 import { createLeaveEvidenceApplication, type LeaveEvidenceRepository } from '@erpx/people-payroll-server/application/leave-evidence';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LEAVE_EVIDENCE_TARGET } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 export { leaveEvidencePurposes, parseLeaveEvidencePolicy } from '@erpx/people-payroll-server/domain/leave-evidence';
 export type { LeaveEvidencePolicy, LeaveEvidencePurpose } from '@erpx/people-payroll-server/domain/leave-evidence';
 function application(database: SqlDatabase) {
     const repository: LeaveEvidenceRepository = { target(leaveRequestId: string, companyId: string) {
-            return nativePeoplePayrollReadAll<LeaveAttachmentTarget>(PEOPLE_PAYROLL_RD_LEAVE_EVIDENCE_TARGET, [leaveRequestId, companyId], database).then(result => result.results[0] ?? null);
+            return nativePeoplePayrollReadAll<LeaveAttachmentTarget>('people_payroll_rd_leave_evidence_target', [leaveRequestId, companyId], database).then(result => result.results[0] ?? null);
         },
         recordedDecision(...args) { return leaveEvidenceDecisions(database).recordedDecision(...args); },
         availableCanonical(...args) { return leaveEvidenceSources(database).availableCanonical(...args); },

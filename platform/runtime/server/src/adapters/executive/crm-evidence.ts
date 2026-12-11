@@ -13,7 +13,7 @@ import { createCrmEvidenceApplication, type CrmEvidenceRepository } from '@erpx/
 import { executiveEvidenceSources } from '@erpx/crm-server/public/executive-evidence-sources';
 import {executiveFollowupEvidenceSources} from '@erpx/sales-server/public/executive-followup-evidence-sources';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
-import { planRuntimeControlPlane, RD_UTC_DATE } from '../native-runtime-control-plane';
+import { planRuntimeControlPlane } from '../native-runtime-control-plane';
 function application(database: SqlDatabase) {
     const repository: CrmEvidenceRepository = { ...executiveEvidenceSources(database), ...executiveFollowupEvidenceSources(database), async source0(companyId: string, userId: string, assignmentId: string, provider: string, metric: "opportunity-pipeline" | "overdue-followups", action: "search" | "open", value: string, queryHash: string, now: number, value2: string) {
             const rows = JSON.parse(value2) as Array<{ record_id: string; record_version: number | null }>;
@@ -25,7 +25,7 @@ function application(database: SqlDatabase) {
             });
             return { success: true, meta: { changes: rows.length } };
         }, async source1() {
-            const plan = await planRuntimeControlPlane(RD_UTC_DATE);
+            const plan = await planRuntimeControlPlane('runtime_rd_utc_date');
             return database.prepare(plan.sql).bind(...plan.values).first<{
                 utc_date: string;
             }>();

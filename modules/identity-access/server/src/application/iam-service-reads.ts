@@ -5,7 +5,7 @@ import type { RoleRevision } from "@erpx/identity-access-ui/lib/iam";
 import { permissionCatalog, hasPermission, evaluateAccess } from "@erpx/identity-access-ui/lib/permissions";
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
 import type { NativeSessionRow } from '@erpx/identity-access-server/public/native-session-list';
-export interface IamServiceReadPorts {
+interface IamServiceReadPorts {
     error: IdentityError;
     now(): number;
     companyScope(actor: IamActor): void;

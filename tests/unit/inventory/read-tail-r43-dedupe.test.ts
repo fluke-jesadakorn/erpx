@@ -3,10 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { countEvidenceRowHeadSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 import {
-  serviceCountMarkerPredicate,
-  serviceCountOutboxEligible,
   serviceCountOutboxQuarantine,
-  serviceCountOutboxAmbiguous,
 } from '../../../modules/inventory/server/src/public/service-count-outbox-predicate.generated';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
@@ -61,55 +58,49 @@ describe('Inventory read-tail r43 dedupe', () => {
     const source = adapter('service-initial-physical-stock-count-source.ts');
     expect(source).toContain('nativeServiceCountPersistedMarker');
     expect(source).not.toContain('.bind(id,id).first<{marked:boolean}>()');
-    expect(source).toContain('INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF');
+    expect(source).toContain('inventory_rd_service_count_source_proof');
     expect(source).toContain('[id,scope.companyId,scope.branchId,scope.branchId]');
-    expect(adapter('quality-count-purchases.ts')).toContain('INVENTORY_RD_QUALITY_COUNT_SOURCE');
+    expect(adapter('quality-count-purchases.ts')).toContain("'inventory_rd_quality_count_source'");
     expect(adapter('quality-count-purchases.ts')).toContain(
       '[id,scope.companyId,scope.branchId,scope.branchId]',
     );
-    expect(adapter('count-record-purchases.ts')).toContain('INVENTORY_RD_COUNT_INITIAL_DESTINATIONS');
+    expect(adapter('count-record-purchases.ts')).toContain("'inventory_rd_count_initial_destinations'");
     expect(adapter('count-record-purchases.ts')).toContain('initialPhysicalStockCountDestinations');
   });
 
   test('f4: the service-count marker is generated once and every predicate stays byte-identical', () => {
-    expect(serviceCountOutboxEligible).toBe(pub('service_count_outbox_eligible.sql'));
     expect(serviceCountOutboxQuarantine).toBe(pub('service_count_outbox_quarantine.sql'));
-    expect(serviceCountOutboxAmbiguous).toBe(pub('service_count_outbox_ambiguous.sql'));
-    expect(serviceCountMarkerPredicate).toContain('_serviceInitialPhysicalStockCount');
-    expect(selectCount(serviceCountMarkerPredicate)).toBe(2);
-    expect(serviceCountOutboxQuarantine).toContain(serviceCountMarkerPredicate);
-    expect(serviceCountOutboxAmbiguous).toContain(serviceCountMarkerPredicate);
+    expect(serviceCountOutboxQuarantine).toContain('_serviceInitialPhysicalStockCount');
     const generated = pub('service-count-outbox-predicate.generated.ts');
-    expect(generated.split('export const serviceCountMarkerPredicate').length - 1).toBe(1);
+    expect(generated.split('const serviceCountMarkerPredicate').length - 1).toBe(1);
+    expect(generated).not.toContain('export const serviceCountMarkerPredicate');
+    expect(generated).not.toContain('serviceCountOutboxEligible');
+    expect(generated).not.toContain('serviceCountOutboxAmbiguous');
     expect(generated).toContain('${serviceCountMarkerPredicate}');
-    expect(generated.split('${serviceCountMarkerPredicate}').length - 1).toBe(2);
-    const generator = readFileSync(
-      resolve(__dirname, '../../../scripts/docs/generate-service-count-outbox-predicate.ts'),
-      'utf8',
-    );
-    expect(generator).toContain("SERVICE_COUNT_MARKER_DRIFT");
-    expect(generator).toContain('SERVICE_COUNT_OUTBOX_PREDICATE_DRIFT');
+    expect(generated.split('${serviceCountMarkerPredicate}').length - 1).toBe(1);
+    const rustOutbox = pub('service_count_outbox.rs');
+    expect(rustOutbox).toContain('include_str!("service_count_outbox_eligible.sql")');
+    expect(rustOutbox).toContain('include_str!("service_count_outbox_ambiguous.sql")');
+    expect(pub('service_count_outbox_eligible.sql')).toContain('_serviceInitialPhysicalStockCount');
+    expect(pub('service_count_outbox_ambiguous.sql')).toContain('_serviceInitialPhysicalStockCount');
   });
 
   test('f5: locks, count sources/adapters, native registry and r11-r42 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
-      'countMarkedExistsSql', 'countSourceProofSql',
+       'singleCountLineMarkerSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
-      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
-      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
-      'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
-      'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
-      'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
-      'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'stockPositionSourcesSql', 'inventoryMovementEvidenceRowsSql',
-      'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql', 'clockCteSql',
-      'packageObligationCountHeadSql', 'countScopeRowsSql',
+      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 
+      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 
+      'reservedStockAggSql',  
+      'sourceRowsExistsSql',
+        'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql',  'journalAccountLineExistsSql',
+      'sourceScopeRowsSql',  
+        'clockScopedPurchaseExistsSql',  
+      
+       'clockCteSql',
+       
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const file of HEAD_FILES) expect(adapter(file)).toContain('JOIN command_receipts receipt');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);

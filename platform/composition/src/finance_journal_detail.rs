@@ -2086,10 +2086,6 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                         }
                         current.require_permission("finance.read")?;
                         current.require_permission("module.finance.read")?;
-                        let workspace = current.selection().workspace();
-                        if workspace.branch_id.is_some() || workspace.department_id.is_some() {
-                            return Err(setup_company_scope().into());
-                        }
                         Self::require_sales_purchase(
                             c,
                             current,

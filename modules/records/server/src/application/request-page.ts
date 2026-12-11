@@ -28,7 +28,7 @@ export interface RequestPageRepository {
         currency: string;
     } | null>;
 }
-export interface RequestPagePorts<Effect> {
+interface RequestPagePorts<Effect> {
     repository: RequestPageRepository;
     clock: Clock;
     identifiers: IdentifierSource;

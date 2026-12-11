@@ -28,7 +28,7 @@ import { assignmentApplies } from "@erpx/identity-access-server/domain/workspace
 import { productWorkspaceTarget } from "@erpx/identity-access-server/domain/product-workspace";
 
 export type ProductWorkspaceInput = NonNullable<ReturnType<typeof productWorkspaceTarget>>;
-export type ProductWorkRoleOption = { assignmentId: string; assignmentVersion: number; role: string; label: string; target: string; purchasePurpose: CapabilityPurpose; sourceRecord?:true };
+type ProductWorkRoleOption = { assignmentId: string; assignmentVersion: number; role: string; label: string; target: string; purchasePurpose: CapabilityPurpose; sourceRecord?:true };
 export function createProductWorkspace(ports: {
   access(input: ProductWorkspaceInput): Promise<AccountAccessContext>;
   modules(access: AccountAccessContext): Promise<ProductModuleAccess>;

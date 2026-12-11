@@ -12,10 +12,11 @@ const srcRoot = resolve(__dirname, '../../../modules/maintenance/server/src');
 const noExtra = 'SELECT company_id,branch_id branch_id,department_id department_id,version FROM maintenance_work_orders WHERE id=? AND company_id=?';
 
 describe('maintenance read-tail r29 descriptor-head delegation', () => {
-  it('renders the descriptor caller byte-identically through settlementRefSource', async () => {
-    const { settlementRefSource } = await import('../../../modules/maintenance/server/src/adapters/asset-settlement-refs');
-    expect(settlementRefSource('company_id,branch_id branch_id,department_id department_id,version', 'maintenance_work_orders', ' WHERE id=? AND company_id=?')).toBe(noExtra);
-    expect(settlementRefSource('x', 't')).toBe('SELECT x FROM t');
+  it('retires the TS descriptor head to the Rust read_head port', async () => {
+    const refs = await src('asset-settlement-refs.ts');
+    expect(refs).not.toContain('settlementRefSource');
+    const port = await src('read_head.rs');
+    expect(port).toContain('render_settlement_ref');
     expect(noExtra).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
@@ -27,23 +28,24 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
     ];
     const texts = await Promise.all(names.map(src));
     expect(texts[0].match(/SELECT/g)).toBeNull();
-    expect(texts[0]).toContain('renderHead(heads.settlementRef');
+    expect(texts[0]).not.toContain('renderHead(heads.settlementRef');
     expect((JSON.parse(await src('read-head-sources.json')) as { settlementRef: string }).settlementRef).toBe('SELECT {columns} FROM {source}{tail}');
-    expect(texts[0]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
-    for (const symbol of ['export const projectionHead', 'export const projectionLookup', 'export const existsGuardPrefix', 'export const notExistsGuardPrefix']) {
-      expect(texts[1]).toContain(symbol);
+    expect(texts[0]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_settlement_refs",[])');
+    for (const symbol of ['projectionHead =', 'projectionLookup =', 'existsGuardPrefix =', 'notExistsGuardPrefix =']) {
+      expect(texts[1]).not.toContain(symbol);
     }
+    expect(texts[1]).toContain('export const subqueryHead');
     expect(texts[2]).not.toContain('SELECT');
-    expect(texts[2]).toContain('MAINTENANCE_RD_WORK_DOWNTIME');
-    expect(texts[3]).toContain('MAINTENANCE_RD_PACKAGE_FACTS');
+    expect(texts[2]).toContain('maintenance_rd_work_downtime');
+    expect(texts[3]).toContain('maintenance_rd_package_facts');
     expect(texts[3]).not.toContain('export const factRow=');
     expect(texts[3]).not.toContain('export const scopedSourceCte=');
     expect(texts[3]).not.toContain('LOCK TABLE');
     expect(texts[4]).toContain('const journalLineSum=');
-    expect(texts[5]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
-    expect(texts[6]).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+    expect(texts[5]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_purchase_sources",[])');
+    expect(texts[6]).toContain('maintenance_rd_calendar_facts_true');
     expect(texts[6]).toContain('nativeMaintenanceReadAll');
-    expect(texts[7]).toContain('MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT');
+    expect(texts[7]).toContain('maintenance_rd_exec_metric_asset_downtime_open_default');
     expect(texts[7]).toContain('nativeMaintenancePlan');
     for (const text of texts) {
       expect(text).not.toMatch(/INSERT\s+INTO|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);

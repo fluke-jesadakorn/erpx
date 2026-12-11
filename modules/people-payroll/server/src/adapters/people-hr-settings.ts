@@ -1,6 +1,4 @@
 import {peoplePurchaseControls} from "@erpx/people-payroll-server/adapters/people-purchases";
-import {ppRd43ActiveLeavePolicyProjection} from './pp-read-tail-r43-sources';
-import {ppRd61HolidayCalendarsByCompanySql} from './pp-read-tail-r61-sources';
 import { readHrAffectedPeople, readHrCurrentPolicies, readHrEligibility, readHrEngagement, readHrFutureShifts, readHrPayGroups, type Lane8Actor } from './native-lane-8/client';
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

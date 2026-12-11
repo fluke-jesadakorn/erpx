@@ -1,8 +1,32 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
+
+// Pass-2 census cut: the TS read-tail helper modules are retired; the byte
+// oracles below recompose through these local copies of the former helpers.
+const billingPointReadSql = (columns: string, table: string, suffix: string) =>
+  billingProjectionSql(columns, `FROM ${table} WHERE ${suffix}`);
+const BILLING_PLAN_NAME_LATERAL_SQL =
+  `LEFT JOIN LATERAL (${billingProjectionSql('name', 'FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1')}) p ON TRUE`;
+const billingProviderCostsSql = (extra = "") =>
+  billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`);
+const billingUsageSnapshotSql = (columns: string, source: string) =>
+  billingPointReadSql(columns, `(${source}) billing_usage_snapshots`, 'holding_id=$1 AND month=$2');
+const billingUsageMeterSql = (columns: string, source: string) =>
+  billingPointReadSql(`${columns}\n    `, `(${source}) billing_usage_meters`, 'holding_id=$1 AND month=$2 ORDER BY source_key');
+const billingSeatUsageSql = (columns: string, source: string, tail: string) => {
+  const pivot = /^(\s*)WHERE /.exec(tail)!;
+  return billingPointReadSql(columns, `(${source}) billing_seat_usage${pivot[1].slice(0, -1)}`, tail.slice(pivot[0].length));
+};
+const billingWatermarkRevisionSql = (fields: string, orderBy: string, from: string, filter: string) =>
+  `(${billingProjectionSql(`md5(COALESCE(string_agg(jsonb_build_array(${fields})::text,',' ORDER BY ${orderBy}),''))`, `FROM ${from} WHERE ${filter}`)})`;
+const billingMetricCountSql = (label: string) =>
+  billingProjectionSql(`${label} label,count(*)::text value`, 'FROM ');
+const billingLegacySubscriptionSql = (projection: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${pad}FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')\n${pad}  AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)`)}`;
+const billingEnrollmentSubscriptionSql = (projection: string, from: string, holding: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${from}\n${pad}${BILLING_PLAN_NAME_LATERAL_SQL}\n${pad}WHERE ${holding}`)}`;
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
@@ -92,15 +116,11 @@ async function tsFiles(directory: URL): Promise<string[]> {
 
 describe('billing read-tail r36 dedupe of residual read heads', () => {
   it('authors the r29/r35 heads exactly once and keeps them read-only text', async () => {
-    for (const [file, fn, selects] of [
-      ['billing-read-tail-r29-sql.ts', 'billingPointReadSql', 0],
-      ['billing-read-tail-r35-sql.ts', 'billingProjectionSql', 1],
-    ] as const) {
-      const helper = await src(file);
-      expect(helper.split('SELECT').length - 1, file).toBe(selects); // r39: r29 delegates to r35
-      expect(helper.split(fn).length - 1, file).toBe(1);
-      expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    }
+    expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r29-sql.ts');
+    const helper = await src('billing-read-tail-r35-sql.ts');
+    expect(helper.split('SELECT').length - 1).toBe(1);
+    expect(helper.split('billingProjectionSql').length - 1).toBe(1);
+    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
   it('recomposes all six pre-r36 heads byte-for-byte with unchanged binds', () => {

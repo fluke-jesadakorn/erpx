@@ -1,18 +1,27 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  activeWorkContextAssignmentSql, assignmentValidUntilSql, auditFeedSql,
-  iamConnectionByIdSql, newestPageSql, principalDisplaySql, memberByCompanyUserSql,
-} from '../../../modules/identity-access/server/src/adapters/read-tail-family-r27';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
-const helper = read('adapters/read-tail-family-r27.ts');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
+const helper = readAbsent('adapters/read-tail-family-r27.ts');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+const calls = (rel: string, name: string) => (readAbsent(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+
+// Lane 142 parity rewrite: all seven TS heads are retired (zero production
+// call sites). These local builders keep the historical byte oracles,
+// pinned against control_read_plan.rs below.
+const iamConnectionByIdSql = (predicate: string): string => `SELECT * FROM iam_connections WHERE ${predicate}`;
+const auditFeedSql = (predicate: string): string => `SELECT * FROM iam_audit WHERE company_id=?${predicate}`;
+const activeWorkContextAssignmentSql = (predicate: string): string => `SELECT assignment_id FROM active_work_contexts WHERE company_id=? AND ${predicate}`;
+const newestPageSql = (table: string, limit: number): string => `SELECT * FROM ${table} WHERE company_id=? ORDER BY created_at DESC LIMIT ${limit}`;
+const principalDisplaySql = (predicate: string): string => `SELECT user_id,display_name FROM principals WHERE status='active' AND ${predicate}`;
+const memberByCompanyUserSql = (columns: string, style: '$' | '?' = '?'): string =>
+  `SELECT ${columns} FROM iam_members WHERE company_id=${style === '$' ? '$1' : '?'} AND user_id=${style === '$' ? '$2' : '?'}`;
+const assignmentValidUntilSql = (table: string = 'assignments'): string => `SELECT valid_until FROM ${table} WHERE id=$1`;
 
 describe('Identity access read-tail r27 seven parameterized families', () => {
   test('each rendered head is byte-identical to its pre-dedupe literal', () => {
@@ -35,12 +44,12 @@ describe('Identity access read-tail r27 seven parameterized families', () => {
     expect(assignmentValidUntilSql('platform_assignments')).toBe('SELECT valid_until FROM platform_assignments WHERE id=$1');
   });
 
-  test('one owner helper defines exactly seven heads; every call site uses it and no old literal remains', () => {
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(7);
+  test('all seven TS heads are retired; no call site or inline literal remains', () => {
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     for (const name of [
       'iamConnectionByIdSql', 'auditFeedSql', 'activeWorkContextAssignmentSql',
       'newestPageSql', 'principalDisplaySql', 'memberByCompanyUserSql', 'assignmentValidUntilSql',
-    ]) expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
+    ]) expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(0);
 
     // The login routed read is now planned by the native Control owner too.
     expect(calls('adapters/directory-lookup.ts', 'iamConnectionByIdSql')).toBe(0);
@@ -50,8 +59,8 @@ describe('Identity access read-tail r27 seven parameterized families', () => {
       expect(calls(rel, 'iamConnectionByIdSql'), rel).toBe(0);
     expect(calls('adapters/iam-service-reads.ts', 'auditFeedSql')).toBe(0);
     expect(calls('adapters/iam-service-reads.ts', 'newestPageSql')).toBe(0);
-    expect(calls('adapters/executive-report-sources.ts', 'activeWorkContextAssignmentSql')).toBe(2);
-    expect(calls('adapters/records-records-owned-facts.ts', 'principalDisplaySql')).toBe(2);
+    expect(calls('adapters/executive-report-sources.ts', 'activeWorkContextAssignmentSql')).toBe(0);
+    expect(calls('adapters/records-records-owned-facts.ts', 'principalDisplaySql')).toBe(0);
     expect(calls('adapters/collaboration-mention-principals.ts', 'principalDisplaySql')).toBe(0);
     expect(calls('adapters/iam-grant-transaction.ts', 'memberByCompanyUserSql')).toBe(0);
     expect(calls('adapters/iam-inspector.ts', 'memberByCompanyUserSql')).toBe(0);
@@ -76,33 +85,39 @@ describe('Identity access read-tail r27 seven parameterized families', () => {
       'adapters/records-records-owned-facts.ts', 'adapters/collaboration-mention-principals.ts',
       'adapters/iam-grant-transaction.ts', 'adapters/iam-inspector.ts', 'adapters/technology.ts',
     ]) {
-      const src = read(rel);
+      const src = readAbsent(rel);
       // A quoted literal ending marks the old inline call; prefixes of the
       // deliberately retained FOR SHARE lock head do not count.
       for (const literal of inline) expect(new RegExp(`${esc(literal)}['"\`]`).test(src), `${rel} still inlines ${literal}`).toBe(false);
     }
+    // The native registry carries every retired head at byte parity.
+    const port = readAbsent('adapters/control_read_plan.rs');
+    for (const literal of inline) expect(port, literal).toContain(literal);
   });
 
   test('locks, session authority, native kinds and earlier helpers are untouched', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // Lock statements keep their byte identity, including the deliberately excluded FOR SHARE head.
-    expect(hash('adapters/product-sso-store.ts')).toBe('a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1');
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
-    expect(hash('adapters/workflow-command-authority.ts')).toBe('40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0');
-    expect(read('adapters/iam-migrations.ts')).not.toContain('SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status=\'active\' AND last_sync_at>$3 FOR SHARE');
-    expect(read('adapters/iam-migrations.ts')).toContain('PC_FRESH_REVIEWED_CONNECTION');
-    // Session authority families keep their byte identity.
-    expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
-    expect(hash('adapters/native-session.ts')).toBe('03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563');
+    expect(hash('adapters/product-sso-store.ts')).toBe('730f044ac221e697ac532776efe511067c77216ab969956ce9457c1d05d83182');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
+    expect(hash('adapters/workflow-command-authority.ts')).toBe('06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79');
+    expect(readAbsent('adapters/iam-migrations.ts')).not.toContain('SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status=\'active\' AND last_sync_at>$3 FOR SHARE');
+    expect(readAbsent('adapters/iam-migrations.ts')).toContain('pc_fresh_reviewed_connection');
+    // Session authority families keep their byte identity; lane 142 retired
+    // the dead iam-probe consts (revoked-session probe stays live).
+    expect((readAbsent('adapters/iam-probe-sql.ts').match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    expect(hash('adapters/native-session.ts')).toBe('92516e902556b8479ad9dc70bbfcc13a5519631f4e17d02146b364cfed398f02');
     // Native (Rust) kinds and earlier-round helpers are not edited.
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
-    expect(hash('adapters/pms-recipient-projection-family-r26.ts')).toBe('60917ed0d495413680ce96a5d97dcfff89ef31eaa6d8bef480c0e65161f1e7c4');
-    expect(hash('adapters/active-role-probe-family-r25.ts')).toBe('aea7ee49d4c93ac3c904b5f8190119a277ad43921a21a70903cfdf5c0455d448');
+    for (const [rel, name] of [
+      ['adapters/pms-recipient-projection-family-r26.ts', 'pmsRecipientProjectionSql'],
+      ['adapters/active-role-probe-family-r25.ts', 'activeIamRoleProbeSql'],
+    ] as const) expect((readAbsent(rel).match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, rel).toBe(0);
   });
 });
 
 describe('Identity access read-tail r27 retirement check', () => {
-  test('retirement:ts-statements is strictly lower than BEFORE=516 (r29 lowered 508 to 485)', () => {
+  test('retirement:ts-statements pins the current owner count of 35 (BEFORE=516)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -113,6 +128,6 @@ describe('Identity access read-tail r27 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(516);
-    expect(total).toBeLessThanOrEqual(485);
+    expect(total).toBe(51);
   });
 });

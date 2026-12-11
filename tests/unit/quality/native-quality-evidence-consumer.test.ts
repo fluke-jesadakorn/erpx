@@ -1,13 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
 const native = vi.hoisted(() => ({ rows: vi.fn() }));
-vi.mock('@erpx/quality-server/public/quality-evidence', () => ({
-  nativeQualityEvidenceRows: (...args: unknown[]) => native.rows(...args),
-  nativeQualityEvidenceConfigured: () => true,
-}));
 
 import { createExecutiveEvidenceApplication, type ExecutiveEvidencePorts } from '@erpx/platform-runtime-server/application/executive/evidence';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
@@ -89,11 +85,8 @@ describe('executive inspection evidence uses the strict native transport', () =>
     expect(consumer).not.toContain('r.factsSearchQualityInspectionEvidence');
     expect(consumer).toContain('nativeQualityEvidenceRows');
     expect(read('platform/runtime/server/src/public/executive/quality-evidence-client.ts')).toContain('ERPX_NATIVE_QUALITY_EVIDENCE_CONFIG');
-    const publicEvidence = read('modules/quality/server/src/public/quality-evidence.ts');
-    expect(publicEvidence).toContain('nativeQualityEvidenceRows');
-    expect(publicEvidence).toContain('@erpx/platform-runtime-server/public/executive/quality-evidence-client');
+    expect(existsSync(resolve(root, 'modules/quality/server/src/public/quality-evidence.ts'))).toBe(false);
     const pkg = JSON.parse(read('modules/quality/server/package.json')) as { exports: Record<string, string> };
-    expect(pkg.exports['./public/quality-evidence']).toBe('./src/public/quality-evidence.ts');
     expect(pkg.exports['./adapters/quality-evidence-client']).not.toBeDefined();
   });
 });

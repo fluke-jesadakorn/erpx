@@ -1,15 +1,18 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 
 vi.mock("server-only", () => ({}));
 import {
-  createLane39BrandClient,
+  LANE39_CONFIG_ENV,
+  nativeWorkspaceChoiceBrands,
   type Lane39HoldingContext,
   type NativeLane39Transport,
 } from "../../../modules/brand/server/src/adapters/native-lane-39/client";
-import { createLane39EvidenceClient } from "../../../modules/brand/server/src/adapters/native-lane-39/evidence-client";
+import { nativeBrandEvidence } from "../../../modules/brand/server/src/adapters/native-lane-39/evidence-client";
 
 /** Exact dev value for ERPX_NATIVE_BRAND_LANE39_CONFIG (1..64 holdings). */
 export const DEV_CONFIG = {
@@ -43,12 +46,6 @@ const acme: Lane39HoldingContext = { holdingId: "h001", holdingSlug: "acme" };
 const northstar: Lane39HoldingContext = { holdingId: "h002", holdingSlug: "northstar" };
 const erpx: Lane39HoldingContext = { holdingId: "h003", holdingSlug: "erpx" };
 
-const ok = (brands: unknown) =>
-  new Response(JSON.stringify({ brands }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-
 const rows = [
   { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
   { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
@@ -57,21 +54,71 @@ const rows = [
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 describe("lane 39 Brand native workspace-choice transport", () => {
-  it("selects the exact WorkContext holding and pins target, Company set and response shape", async () => {
-    const transport: NativeLane39Transport = vi.fn(async (url, init) => {
-      expect(url.toString()).toBe(
-        "http://127.0.0.1:3198/api/v1/holdings/acme/branding/lane39-workspace-choice",
-      );
-      expect(init.method).toBe("POST");
-      expect(String(init.body)).toBe(JSON.stringify({ companyIds: ["co-a", "co-b"] }));
-      const headers = init.headers as Headers;
-      expect(headers.get("host")).toBe("acme.jesadakorn.com");
-      expect(headers.get("origin")).toBe("https://acme.jesadakorn.com");
-      expect(headers.get("x-erpx-context-company")).toBe("acme-co");
-      return ok(rows);
+  let server: Server;
+  let port: number;
+  let handler: () => { status: number; body: string };
+  const captured: Array<{ url: string; method: string | undefined; body: string; headers: Record<string, string | string[] | undefined> }> = [];
+  const priorEnv = process.env[LANE39_CONFIG_ENV];
+
+  beforeAll(async () => {
+    handler = () => ({ status: 200, body: JSON.stringify({ brands: rows }) });
+    server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        captured.push({
+          url: `http://127.0.0.1:${port}${req.url ?? ""}`,
+          method: req.method,
+          body: Buffer.concat(chunks).toString("utf8"),
+          headers: req.headers,
+        });
+        const out = handler();
+        res.writeHead(out.status, { "content-type": "application/json" });
+        res.end(out.body);
+      });
     });
-    const client = createLane39BrandClient(raw, transport);
-    expect(await client.workspaceChoices(["co-a", "co-b"], acme)).toEqual(rows);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    server.closeAllConnections?.();
+    await new Promise<void>((done) => server.close(() => done()));
+  });
+
+  beforeEach(() => {
+    captured.length = 0;
+    handler = () => ({ status: 200, body: JSON.stringify({ brands: rows }) });
+    process.env[LANE39_CONFIG_ENV] = JSON.stringify({
+      ...DEV_CONFIG,
+      privateBaseUrl: `http://127.0.0.1:${port}`,
+    });
+  });
+
+  afterEach(() => {
+    if (priorEnv === undefined) delete process.env[LANE39_CONFIG_ENV];
+    else process.env[LANE39_CONFIG_ENV] = priorEnv;
+  });
+
+  async function closedPortConfig(): Promise<string> {
+    const tmp = createServer();
+    await new Promise<void>((done) => tmp.listen(0, "127.0.0.1", done));
+    const dead = (tmp.address() as AddressInfo).port;
+    await new Promise<void>((done) => tmp.close(() => done()));
+    return JSON.stringify({ ...DEV_CONFIG, privateBaseUrl: `http://127.0.0.1:${dead}` });
+  }
+
+  it("selects the exact WorkContext holding and pins target, Company set and response shape", async () => {
+    expect(await nativeWorkspaceChoiceBrands(["co-a", "co-b"], acme)).toEqual(rows);
+    expect(captured).toHaveLength(1);
+    expect(captured[0].url).toBe(
+      `http://127.0.0.1:${port}/api/v1/holdings/acme/branding/lane39-workspace-choice`,
+    );
+    expect(captured[0].method).toBe("POST");
+    expect(captured[0].body).toBe(JSON.stringify({ companyIds: ["co-a", "co-b"] }));
+    expect(captured[0].headers.host).toBe("acme.jesadakorn.com");
+    expect(captured[0].headers.origin).toBe("https://acme.jesadakorn.com");
+    expect(captured[0].headers["x-erpx-context-company"]).toBe("acme-co");
   });
 
   it("routes the other two registered holdings by holdingId + holdingSlug", async () => {
@@ -79,28 +126,24 @@ describe("lane 39 Brand native workspace-choice transport", () => {
       [northstar, "northstar.jesadakorn.com", "northstar"],
       [erpx, "erpx-internal.jesadakorn.com", "erpx"],
     ] as const) {
-      const transport: NativeLane39Transport = vi.fn(async (url, init) => {
-        expect(url.toString()).toBe(
-          `http://127.0.0.1:3198/api/v1/holdings/${slug}/branding/lane39-workspace-choice`,
-        );
-        expect((init.headers as Headers).get("host")).toBe(host);
-        expect((init.headers as Headers).get("x-erpx-context-company")).toBeNull();
-        return ok(rows);
-      });
-      expect(await createLane39BrandClient(raw, transport).workspaceChoices(["co-a"], actor)).toEqual(rows);
+      captured.length = 0;
+      expect(await nativeWorkspaceChoiceBrands(["co-a"], actor)).toEqual(rows);
+      expect(captured[0].url).toBe(
+        `http://127.0.0.1:${port}/api/v1/holdings/${slug}/branding/lane39-workspace-choice`,
+      );
+      expect(captured[0].headers.host).toBe(host);
+      expect(captured[0].headers["x-erpx-context-company"]).toBeUndefined();
     }
   });
 
   it("never falls back to the first holding for an unmatched or absent WorkContext", async () => {
-    const transport: NativeLane39Transport = vi.fn(async () => ok(rows));
-    const client = createLane39BrandClient(raw, transport);
     for (const actor of [undefined, { holdingId: "h404", holdingSlug: "acme" }, { holdingId: "h001", holdingSlug: "northstar" }]) {
-      await expect(client.workspaceChoices(["co-a"], actor)).rejects.toMatchObject({
+      await expect(nativeWorkspaceChoiceBrands(["co-a"], actor)).rejects.toMatchObject({
         status: 503,
         code: "BRAND_WORKSPACE_CHOICE_TARGET_UNAVAILABLE",
       });
     }
-    expect(transport).not.toHaveBeenCalled();
+    expect(captured).toHaveLength(0);
   });
 
   it("refuses an unregistered scope kind, extra field, or drifted row", async () => {
@@ -110,11 +153,8 @@ describe("lane 39 Brand native workspace-choice transport", () => {
       [{ ...rows[0], scope_id: "bad id" }],
     ];
     for (const body of bad) {
-      const client = createLane39BrandClient(
-        raw,
-        vi.fn(async () => ok(body)),
-      );
-      await expect(client.workspaceChoices(["co-a"], acme)).rejects.toMatchObject({
+      handler = () => ({ status: 200, body: JSON.stringify({ brands: body }) });
+      await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toMatchObject({
         status: 503,
         code: "BRAND_WORKSPACE_CHOICE_RESPONSE_INVALID",
       });
@@ -122,69 +162,52 @@ describe("lane 39 Brand native workspace-choice transport", () => {
   });
 
   it("fails closed when unconfigured, unreachable, rejected, or malformed", async () => {
-    expect(() => createLane39BrandClient(undefined, vi.fn())).toThrowError(
-      expect.objectContaining({
-        status: 503,
-        code: "BRAND_WORKSPACE_CHOICE_UNAVAILABLE",
-      }),
-    );
-
-    const unreachable = createLane39BrandClient(
-      raw,
-      vi.fn(async () => {
-        throw new Error("connection refused");
-      }),
-    );
-    await expect(unreachable.workspaceChoices(["co-a"], acme)).rejects.toMatchObject({
+    delete process.env[LANE39_CONFIG_ENV];
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toMatchObject({
       status: 503,
       code: "BRAND_WORKSPACE_CHOICE_UNAVAILABLE",
     });
 
-    const rejected = createLane39BrandClient(
-      raw,
-      vi.fn(async () =>
-        new Response(JSON.stringify({ error: { code: "BRAND_WORKSPACE_CHOICE_REQUEST_INVALID", message: "bounded set" } }), {
-          status: 422,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-    await expect(rejected.workspaceChoices(["co-a"], acme)).rejects.toMatchObject({
+    process.env[LANE39_CONFIG_ENV] = await closedPortConfig();
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toMatchObject({
+      status: 503,
+      code: "BRAND_WORKSPACE_CHOICE_UNAVAILABLE",
+    });
+
+    process.env[LANE39_CONFIG_ENV] = JSON.stringify({
+      ...DEV_CONFIG,
+      privateBaseUrl: `http://127.0.0.1:${port}`,
+    });
+    handler = () => ({
+      status: 422,
+      body: JSON.stringify({ error: { code: "BRAND_WORKSPACE_CHOICE_REQUEST_INVALID", message: "bounded set" } }),
+    });
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toMatchObject({
       status: 422,
       code: "BRAND_WORKSPACE_CHOICE_REQUEST_INVALID",
     });
 
-    const malformed = createLane39BrandClient(
-      raw,
-      vi.fn(async () =>
-        new Response(JSON.stringify({ brands: "not-an-array" }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-    await expect(malformed.workspaceChoices(["co-a"], acme)).rejects.toMatchObject({
+    handler = () => ({ status: 200, body: JSON.stringify({ brands: "not-an-array" }) });
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toMatchObject({
       status: 503,
       code: "BRAND_WORKSPACE_CHOICE_RESPONSE_INVALID",
     });
   });
 
-  it("rejects 0 or 65 holdings and duplicate targets", () => {
-    expect(() => createLane39BrandClient(JSON.stringify({ ...DEV_CONFIG, holdings: [] }), vi.fn())).toThrow();
-    expect(() =>
-      createLane39BrandClient(
-        JSON.stringify({ ...DEV_CONFIG, holdings: Array.from({ length: 65 }, () => DEV_CONFIG.holdings[0]) }),
-        vi.fn(),
-      ),
-    ).toThrow();
-    expect(() =>
-      createLane39BrandClient(
-        JSON.stringify({ ...DEV_CONFIG, holdings: [DEV_CONFIG.holdings[0], DEV_CONFIG.holdings[0]] }),
-        vi.fn(),
-      ),
-    ).toThrow();
+  it("rejects 0 or 65 holdings and duplicate targets", async () => {
+    process.env[LANE39_CONFIG_ENV] = JSON.stringify({ ...DEV_CONFIG, holdings: [] });
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toThrow();
+    process.env[LANE39_CONFIG_ENV] = JSON.stringify({
+      ...DEV_CONFIG,
+      holdings: Array.from({ length: 65 }, () => DEV_CONFIG.holdings[0]),
+    });
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toThrow();
+    process.env[LANE39_CONFIG_ENV] = JSON.stringify({
+      ...DEV_CONFIG,
+      holdings: [DEV_CONFIG.holdings[0], DEV_CONFIG.holdings[0]],
+    });
+    await expect(nativeWorkspaceChoiceBrands(["co-a"], acme)).rejects.toThrow();
   });
-
   it("pins the brand owner SELECT KPI at the count after the r3 scope-head contract cut (0)", () => {
     let total = 0;
     const walk = (dir: string) => {
@@ -252,6 +275,19 @@ describe("lane 39 Brand native evidence transport", () => {
     companyId: "co-1", branchId: "br-1", from: 1, toExclusive: 2, query: "north",
     cursor: { branchName: "North", id: "profile-1" }, limit: 26,
   };
+  const priorEnv = process.env[LANE39_CONFIG_ENV];
+
+  async function withFetch<T>(transport: NativeLane39Transport, run: () => Promise<T>): Promise<T> {
+    process.env[LANE39_CONFIG_ENV] = raw;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(transport as never);
+    try {
+      return await run();
+    } finally {
+      spy.mockRestore();
+      if (priorEnv === undefined) delete process.env[LANE39_CONFIG_ENV];
+      else process.env[LANE39_CONFIG_ENV] = priorEnv;
+    }
+  }
 
   it("selects the exact WorkContext holding and pins the owner request and row shape", async () => {
     const transport: NativeLane39Transport = vi.fn(async (url, init) => {
@@ -266,8 +302,7 @@ describe("lane 39 Brand native evidence transport", () => {
       expect(headers.get("x-erpx-context-company")).toBe("co-1");
       return eok({ rows: evidenceRows });
     });
-    const client = createLane39EvidenceClient(raw, transport);
-    expect(await client.search(escope, acme)).toEqual(evidenceRows);
+    expect(await withFetch(transport, () => nativeBrandEvidence(escope, acme))).toEqual(evidenceRows);
   });
 
   it("routes the other two registered holdings by holdingId + holdingSlug", async () => {
@@ -282,18 +317,19 @@ describe("lane 39 Brand native evidence transport", () => {
         expect((init.headers as Headers).get("host")).toBe(host);
         return eok({ rows: evidenceRows });
       });
-      expect(await createLane39EvidenceClient(raw, transport).search(escope, actor)).toEqual(evidenceRows);
+      expect(await withFetch(transport, () => nativeBrandEvidence(escope, actor))).toEqual(evidenceRows);
     }
   });
 
   it("never falls back to the first holding for an unmatched or absent WorkContext", async () => {
     const transport: NativeLane39Transport = vi.fn(async () => eok({ rows: evidenceRows }));
-    const client = createLane39EvidenceClient(raw, transport);
-    for (const actor of [undefined, { holdingId: "h404", holdingSlug: "acme" }, { holdingId: "h001", holdingSlug: "northstar" }]) {
-      await expect(client.search(escope, actor)).rejects.toMatchObject({
-        status: 503, code: "BRAND_EVIDENCE_SEARCH_TARGET_UNAVAILABLE",
-      });
-    }
+    await withFetch(transport, async () => {
+      for (const actor of [undefined, { holdingId: "h404", holdingSlug: "acme" }, { holdingId: "h001", holdingSlug: "northstar" }]) {
+        await expect(nativeBrandEvidence(escope, actor)).rejects.toMatchObject({
+          status: 503, code: "BRAND_EVIDENCE_SEARCH_TARGET_UNAVAILABLE",
+        });
+      }
+    });
     expect(transport).not.toHaveBeenCalled();
   });
 
@@ -305,44 +341,52 @@ describe("lane 39 Brand native evidence transport", () => {
       { rows: "not-an-array" },
     ];
     for (const body of badRows) {
-      const client = createLane39EvidenceClient(raw, vi.fn(async () => eok(body)));
-      await expect(client.search(escope, acme)).rejects.toMatchObject({
-        status: 503, code: "BRAND_EVIDENCE_SEARCH_RESPONSE_INVALID",
+      const transport: NativeLane39Transport = vi.fn(async () => eok(body));
+      await withFetch(transport, async () => {
+        await expect(nativeBrandEvidence(escope, acme)).rejects.toMatchObject({
+          status: 503, code: "BRAND_EVIDENCE_SEARCH_RESPONSE_INVALID",
+        });
       });
     }
-    const client = createLane39EvidenceClient(raw, vi.fn(async () => eok({ rows: evidenceRows })));
-    await expect(client.search({ ...escope, from: 1, toExclusive: undefined }, acme)).rejects.toMatchObject({
-      status: 422, code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID",
-    });
-    await expect(client.search({ ...escope, limit: 52 }, acme)).rejects.toMatchObject({
-      status: 422, code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID",
+    const okTransport: NativeLane39Transport = vi.fn(async () => eok({ rows: evidenceRows }));
+    await withFetch(okTransport, async () => {
+      await expect(nativeBrandEvidence({ ...escope, from: 1, toExclusive: undefined }, acme)).rejects.toMatchObject({
+        status: 422, code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID",
+      });
+      await expect(nativeBrandEvidence({ ...escope, limit: 52 }, acme)).rejects.toMatchObject({
+        status: 422, code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID",
+      });
     });
   });
 
   it("fails closed when unconfigured, unreachable, rejected or malformed", async () => {
-    expect(() => createLane39EvidenceClient(undefined, vi.fn())).toThrowError(
-      expect.objectContaining({ status: 503, code: "BRAND_EVIDENCE_SEARCH_UNAVAILABLE" }),
-    );
-    const unreachable = createLane39EvidenceClient(raw, vi.fn(async () => { throw new Error("offline"); }));
-    await expect(unreachable.search(escope, acme)).rejects.toMatchObject({
+    delete process.env[LANE39_CONFIG_ENV];
+    await expect(nativeBrandEvidence(escope, acme)).rejects.toMatchObject({
       status: 503, code: "BRAND_EVIDENCE_SEARCH_UNAVAILABLE",
     });
-    const rejected = createLane39EvidenceClient(
-      raw,
-      vi.fn(async () =>
-        new Response(JSON.stringify({ error: { code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID", message: "bounded search" } }), {
-          status: 422, headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
-    await expect(rejected.search(escope, acme)).rejects.toMatchObject({
-      status: 422, code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID",
+    const unreachable: NativeLane39Transport = vi.fn(async () => { throw new Error("offline"); });
+    await withFetch(unreachable, async () => {
+      await expect(nativeBrandEvidence(escope, acme)).rejects.toMatchObject({
+        status: 503, code: "BRAND_EVIDENCE_SEARCH_UNAVAILABLE",
+      });
     });
-    const malformed = createLane39EvidenceClient(
-      raw, vi.fn(async () => new Response("not json", { status: 200, headers: { "content-type": "application/json" } })),
+    const rejected: NativeLane39Transport = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID", message: "bounded search" } }), {
+        status: 422, headers: { "content-type": "application/json" },
+      }),
     );
-    await expect(malformed.search(escope, acme)).rejects.toMatchObject({
-      status: 503, code: "BRAND_EVIDENCE_SEARCH_RESPONSE_INVALID",
+    await withFetch(rejected, async () => {
+      await expect(nativeBrandEvidence(escope, acme)).rejects.toMatchObject({
+        status: 422, code: "BRAND_EVIDENCE_SEARCH_REQUEST_INVALID",
+      });
+    });
+    const malformed: NativeLane39Transport = vi.fn(async () =>
+      new Response("not json", { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    await withFetch(malformed, async () => {
+      await expect(nativeBrandEvidence(escope, acme)).rejects.toMatchObject({
+        status: 503, code: "BRAND_EVIDENCE_SEARCH_RESPONSE_INVALID",
+      });
     });
   });
 
@@ -353,6 +397,18 @@ describe("lane 39 Brand native evidence transport", () => {
     );
     expect(owner).not.toMatch(/planBrandRead|BRAND_RD_EVIDENCE_SEARCH|db\.prepare|SELECT /);
     expect(owner).toContain("nativeBrandEvidence");
+    const evidenceClient = readFileSync(
+      resolve(process.cwd(), "modules/brand/server/src/adapters/native-lane-39/evidence-client.ts"),
+      "utf8",
+    );
+    expect(evidenceClient).not.toContain("export function createLane39EvidenceClient(");
+    expect(evidenceClient).toContain("function createLane39EvidenceClient(");
+    const workspaceClient = readFileSync(
+      resolve(process.cwd(), "modules/brand/server/src/adapters/native-lane-39/client.ts"),
+      "utf8",
+    );
+    expect(workspaceClient).not.toContain("export function createLane39BrandClient(");
+    expect(workspaceClient).toContain("function createLane39BrandClient(");
     const domain = readFileSync(
       resolve(process.cwd(), "modules/brand/server/src/adapters/native_lane_39/evidence_domain.rs"),
       "utf8",

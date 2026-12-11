@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createCapacityPlanner, type CapacityRepository } from "@erpx/planning-server/application/capacity";
+import { createCapacityPlanner } from "@erpx/planning-server/application/capacity";
+type CapacityRepository = Parameters<typeof createCapacityPlanner>[0]["repository"];
 import type { CapacityOperation } from "@erpx/planning-server/domain/capacity";
 
 const operation = (overrides: Partial<CapacityOperation> = {}): CapacityOperation => ({ id: "cut", name: "Cut", resource_id: "machine", status: "active", branch_id: "branch", setup_minutes: 15, run_minutes_per_batch: 100, work_weekdays_json: "[1,2,3,4,5]", daily_minutes: 120, resource_version: 7, ...overrides });
@@ -48,12 +49,12 @@ describe("planning metric native registry cutover", () => {
     expect(text.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(text).toContain("nativePlanningPlan(kind, values)");
     for (const kind of [
-      "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH",
-      "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH",
-      "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH",
-      "PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH", "PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS", "PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH",
-      "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH",
-      "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH",
+      "executive-metrics.planning-shortage-scenarios.open.month", "executive-metrics.planning-shortage-scenarios.open.status", "executive-metrics.planning-shortage-scenarios.open.branch",
+      "executive-metrics.proposed-planning-recommendations.open.month", "executive-metrics.proposed-planning-recommendations.open.status", "executive-metrics.proposed-planning-recommendations.open.branch",
+      "executive-metrics.capacity-feasible-recommendations.open.month", "executive-metrics.capacity-feasible-recommendations.open.status", "executive-metrics.capacity-feasible-recommendations.open.branch",
+      "executive-metrics.planning-shortage-scenarios.enforced.month", "executive-metrics.planning-shortage-scenarios.enforced.status", "executive-metrics.planning-shortage-scenarios.enforced.branch",
+      "executive-metrics.proposed-planning-recommendations.enforced.month", "executive-metrics.proposed-planning-recommendations.enforced.status", "executive-metrics.proposed-planning-recommendations.enforced.branch",
+      "executive-metrics.capacity-feasible-recommendations.enforced.month", "executive-metrics.capacity-feasible-recommendations.enforced.status", "executive-metrics.capacity-feasible-recommendations.enforced.branch",
     ]) expect(text).toContain(kind);
   });
   it("registers the branch label in exactly the six branch variants of the Rust tail registry", () => {

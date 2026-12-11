@@ -14,10 +14,3 @@ export const ppRd36SinglePred = (cols: string, table: string, col: string) =>
 export const ppRd36NumberedTwoPred = (cols: string, table: string, c1: string, c2: string) =>
   `SELECT ${cols} FROM ${table} WHERE ${c1}=$1 AND ${c2}=$2`;
 
-/** Family 3: three-predicate projection. Bind order: (c1, c2, c3). */
-export const ppRd36ThreePred = (cols: string, table: string, c1: string, c2: string, c3: string) =>
-  `SELECT ${cols} FROM ${table} WHERE ${c1}=? AND ${c2}=? AND ${c3}=?`;
-
-/** Family 4: two-predicate projection with optional tail. Bind order: (c1, c2). */
-export const ppRd36TwoPredTail = (cols: string, from: string, c1: string, c2: string, tail = '') =>
-  `SELECT ${cols} FROM ${from} WHERE ${c1}=? AND ${c2}=?${tail}`;

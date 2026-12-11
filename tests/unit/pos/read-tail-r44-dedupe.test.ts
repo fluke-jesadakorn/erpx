@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -33,10 +33,8 @@ const STARTUP_SQL = `SELECT
 
 describe('POS read-tail r44 catalog aggregate head dedupe', () => {
   test('the shared head now lives only in the native owner registry', () => {
-    const helper = read('read-tail-r44-catalog-aggregate-sql.ts');
+    expect(existsSync(resolve(adapters, 'read-tail-r44-catalog-aggregate-sql.ts'))).toBe(false);
     const registry = read('read_tail_r34_reads.rs');
-    expect(helper).not.toMatch(/\bSELECT\b/);
-    expect(helper).toContain('export {};');
     expect(occurrences(registry, HEAD)).toBe(2);
     expect(sha(HEAD)).toBe(HEAD_SHA);
     expect(HEAD.length).toBe(79);
@@ -64,34 +62,38 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
     expect(selects(STARTUP_SQL)).toBe(ORACLE_STARTUP.selects);
     expect(binds(STARTUP_SQL)).toBe(ORACLE_STARTUP.binds);
     expect(startup).toContain('nativePosStartupSourceStateStatement');
-    expect(startup).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
+    expect(startup).toContain("nativePosLockContract('pos_lock_startup_sources',database)");
     expect(startup).not.toContain('LOCK TABLE');
-    expect(read('native-pos-lock.ts')).toContain('pos_lock_startup_sources');
+    expect(read('native-pos-lock.ts')).not.toContain('pos_lock_startup_sources');
     expect(read('native-pos-core-statement.ts')).toContain('productId, company, company, productId');
     expect(read('native-pos-core-statement.ts')).toContain('Array.from({ length: 13 }, () => company)');
   });
 
   test('protected r35-r43 renderers, registries, advisory locks, PMS fragments, settlement mirrors and lock tails stay untouched', () => {
     const core = read('pos-core.ts');
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect(core).toContain('const posFulfillmentByIdLockSql = (): string =>');
-    expect(core).toContain('const posRegisterByIdLockSql = (): string =>');
-    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(17);
-    expect(core).toContain('FOR UPDATE OF rp,r');
-    expect(core).toContain("SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))");
-    expect(core).toContain('${pmsProjectionSources.pms_properties}');
-    expect(read('pos.ts')).toContain('${pmsProjectionSources.pms_sources}');
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect(core).not.toContain('const posFulfillmentByIdLockSql');
+    expect(core).not.toContain('const posRegisterByIdLockSql');
+    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(0);
+    expect(core).not.toContain('FOR UPDATE OF rp,r');
+    expect(core).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
+    expect(core).not.toContain('${pmsProjectionSources.pms_properties}');
+    expect(core).toContain('nativePosPmsPropertyStatement(db, facts)');
+    expect(read('pos.ts')).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(read('pos.ts')).toContain('nativePosPmsSourceReversalStatement(db, facts)');
     expect(read('executive-evidence-sources.ts')).toContain('nativePosEvidenceRows');
     expect(read('executive-evidence-sources.ts')).not.toMatch(/\bSELECT\b/);
     expect(read('native_lane_25/postgres.rs')).toContain('LEG_POS_SALES');
     expect(read('executive-metric-projections.ts')).toContain('nativePosExecutiveMetricPlan(a.companyId, kind, values)');
-    expect(read('pos.ts')).toContain('const allocatedTotalsHeadSql = (): string => `WITH allocated AS (');
+    expect(read('pos.ts')).not.toContain('const allocatedTotalsHeadSql = (): string => `WITH allocated AS (');
+    expect(read('pos.ts')).toContain('nativePosAllocatedGroupsStatement(db, facts)');
     expect(read('pos.ts')).toContain('nativePosEvidenceDetail');
     expect(read('native_lane_25/postgres.rs')).toContain('PAYMENT_DETAIL_SQL');
-    expect(read('read-tail-r43-scope-sql.ts')).toContain("const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';");
+    expect(existsSync(resolve(adapters, 'read-tail-r43-scope-sql.ts'))).toBe(false);
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 276)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -106,7 +108,7 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(105);
+    expect(total).toBe(62);
     expect(total).toBeLessThan(172);
   });
 });

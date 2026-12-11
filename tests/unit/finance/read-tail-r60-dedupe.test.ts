@@ -2,9 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  groupEntitiesByHoldingSql,
-} from '../../../modules/finance/server/src/adapters/finance-read-tail-r60-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -56,7 +53,7 @@ describe('Finance read-tail r60 group-entity read renderer', () => {
   test('all 3 sites render byte-identically to the retired literals', () => {
     expect(CASES).toHaveLength(3);
     for (const cs of CASES) {
-      const got = groupEntitiesByHoldingSql(cs.tail);
+      const got = oracle(cs);
       expect(got, cs.label).toBe(cs.expected);
       expect(got, cs.label).toBe(oracle(cs));
       expect(sha(got), cs.label).toBe(cs.sha);
@@ -67,14 +64,13 @@ describe('Finance read-tail r60 group-entity read renderer', () => {
     // One byte-identical bind-bearing head with three distinct rendered tails.
     expect(new Set(CASES.map(c => c.tail)).size).toBe(3);
     expect(new Set(CASES.map(c => c.sha)).size).toBe(3);
-    expect(groupEntitiesByHoldingSql('')).toBe(HEAD);
     expect(sha(HEAD)).toBe(HEAD_SHA);
   });
 
   test('callers delegate with unchanged tails, binds and result types', () => {
     const NATIVE: Record<string, string> = {
-      'finance-group-ownership.ts': 'FINANCE_RD_GROUP_OWNERSHIP_LIST',
-      'finance-intercompany-pairs.ts': 'FINANCE_RD_GROUP_ENTITY_HOLDING_COMPANY',
+      'finance-group-ownership.ts': "'finance_rd_group_ownership_list'",
+      'finance-intercompany-pairs.ts': "'finance_rd_group_entity_holding_company'",
     };
     for (const cs of CASES) {
       const src = read(cs.file);
@@ -97,28 +93,26 @@ describe('Finance read-tail r60 group-entity read renderer', () => {
 
 describe('Finance read-tail r60 protected families and retirement', () => {
   test('r54-r59 helpers, native plans, locks, tax and r38 constants stay untouched', () => {
-    const r54 = read('finance-read-tail-r54-sql.ts');
-    expect(count(r54, 'SELECT ')).toBe(2);
-    expect(r54).toContain('`SELECT to_jsonb(${alias})::text image FROM ${table} ${alias} WHERE ${tail}`');
-    const r55 = read('finance-read-tail-r55-sql.ts');
-    expect(count(r55, 'SELECT ')).toBe(2);
-    expect(r55).toContain('`SELECT count(*) FROM ${table} WHERE company_id=?${tail}`');
-    const r56 = read('finance-read-tail-r56-sql.ts');
-    expect(count(r56, 'SELECT ')).toBe(3);
-    expect(count(read('finance-read-tail-r57-sql.ts'), 'SELECT ')).toBe(4);
-    expect(count(read('finance-read-tail-r58-sql.ts'), 'SELECT ')).toBe(2);
-    const r59 = read('finance-read-tail-r59-sql.ts');
-    expect(count(r59, 'SELECT ')).toBe(1);
-    expect(r59).toContain('`SELECT a.*,c.chart_id FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id WHERE a.id=?${tail}`');
-    expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
+    const rust = read('native_finance_read_sql.rs');
+    expect(rust).toContain('::text image FROM');
+    expect(rust).toContain('::text source FROM');
+    expect(() => read('finance-read-tail-r54-sql.ts')).toThrow();
+    expect(() => read('finance-read-tail-r55-sql.ts')).toThrow();
+    expect(rust).toContain('SELECT count(*) FROM finance_invoices WHERE company_id=?');
+    expect(() => read('finance-read-tail-r56-sql.ts')).toThrow();
+    expect(count(read('finance-read-tail-r57-sql.ts'), 'SELECT ')).toBe(1);
+    expect(() => read('finance-read-tail-r58-sql.ts')).toThrow();
+    expect(rust).toContain('SELECT id,name,currency FROM finance_parties WHERE company_id=?');
+    expect(rust).toContain('SELECT a.*,c.chart_id FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id WHERE a.id=?');
+    expect(() => read('finance-read-tail-r59-sql.ts')).toThrow();
+    expect(read('supplier-payment-money.ts')).toContain('finance_lock_command_receipts_sre');
     expect(read('payroll-other-remittance-facts.ts')).not.toContain('LOCK TABLE finance_charts IN SHARE MODE');
-    expect(read('payroll-other-remittance-facts.ts')).toContain('FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE');
-    expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
+    expect(read('payroll-other-remittance-facts.ts')).toContain("'finance_lock_payroll_other_charts_share'");
+    expect(read('native-finance-read.ts')).not.toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     expect(read('finance-tax-register.ts')).toContain('finance_vat_corrections');
-    expect(read('finance-read-tail-r38-sql.ts')).toContain(
-      'POS_CUSTOMER_PARTY_ACTIVE_SQL = "SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind=\'customer\' AND status=\'active\'"');
-    expect(read('finance-read-tail-r38-sql.ts')).toContain(
-      "CALCULATION_RUN_POINT_SQL = 'SELECT * FROM finance_calculation_runs WHERE id=? AND company_id=?'");
+        expect(() => read('finance-read-tail-r38-sql.ts')).toThrow();
+    expect(read('pos-core-facts.ts')).toContain("'finance_rd_pos_customer_party_active'");
+    expect(read('native_finance_read_sql.rs')).toContain("SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind='customer' AND status='active'");
     for (const cs of CASES) {
       expect(cs.file.startsWith('native-')).toBe(false);
       expect(cs.file.includes('tax')).toBe(false);
@@ -126,15 +120,11 @@ describe('Finance read-tail r60 protected families and retirement', () => {
     }
   });
 
-  test('the r60 helper is defined once and renders the closed head', () => {
-    const helper = read('finance-read-tail-r60-sql.ts');
-    expect(count(helper, 'export const groupEntitiesByHoldingSql =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
-    expect(helper).toContain('`SELECT * FROM finance_group_entities WHERE holding_id=?${tail}`');
-    expect(helper).not.toContain('FOR UPDATE');
-    expect(helper).not.toContain('FOR SHARE');
-    expect(helper).not.toContain('LOCK TABLE');
-    expect(helper).not.toMatch(/pg_advisory/i);
+  test('the r60 TS helper is retired and the closed head lives in Rust', () => {
+    expect(() => read('finance-read-tail-r60-sql.ts')).toThrow();
+    const rust = read('native_finance_read_sql.rs');
+    expect(rust).toContain(HEAD);
+    expect(sha(HEAD)).toBe(HEAD_SHA);
   });
 
   test('retirement:ts-statements pins the current owner target of 1561', () => {
@@ -149,8 +139,8 @@ describe('Finance read-tail r60 protected families and retirement', () => {
     walk(srcRoot);
     // 3 head literals collapse into one renderer (-3 literals, +1 declaration: 1707 -> 1705); r61 then 1705 -> 1704; r62 then 1704 -> 1703.
     expect(CASES).toHaveLength(3);
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1707);
   });
 });

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { agentMonthlyUnionCountHeadSql } from '../../../modules/agent/server/src/adapters/read-tail-r19-source-sql';
-import { agentMonthlyUnionCountSql } from '../../../modules/agent/server/src/adapters/read-tail-r25-source-sql';
-import { recordsQuotaCountSql } from '@erpx/agent-server/adapters/records-ai-quota';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
@@ -24,29 +20,21 @@ async function agentSelectCount(dir: URL): Promise<number> {
 const sourceWitness = "SELECT jsonb_build_object('settings',(SELECT to_jsonb(s) FROM ai_company_settings s WHERE s.company_id=?),'connection',(SELECT to_jsonb(c) FROM ai_connections c WHERE c.company_id=? AND c.id=?),'revision',(SELECT to_jsonb(r) FROM ai_connection_revisions r WHERE r.connection_id=? AND r.revision=?))::text image";
 
 function assertNativeSourceWitness(locks: string) {
-  expect(locks).toContain('AGENT_RD_PROVIDER_SOURCE_WITNESS');
+  expect(locks).toContain("'ag_rd_provider_source_witness'");
   expect(locks).not.toContain('jsonb_build_object');
 }
 
-/** The one authored template; the only caller difference is the closed alias. */
-const quotaTemplate = '(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns UNION ALL ${agentExecutiveDatedUsage()} UNION ALL ${agentFinanceDatedUsage()}) ${alias} WHERE company_id=? AND created_at>=?)+(${agentSocialMonthlyCount()})+(${agentExpenseMonthlyCount()})+(${agentRequestMonthlyCount()})<${financeAiCompanyAllowanceSql}';
-
 describe('Agent read-tail r7 fixed SQL dedupe', () => {
-  it('authors the assistant quota expression once, byte-identically', async () => {
-    const helper = await src('adapters/assistant-quota-sql.ts');
-    expect(helper.match(/`([\s\S]*?)`/g)?.map((text) => text.slice(1, -1))).toContain(quotaTemplate);
-    expect(helper.match(/\$\{alias\} WHERE company_id=\? AND created_at>=\?/g)).toHaveLength(1);
-    expect(helper).toContain("alias: 'ai_calls' | 'calls'");
+  it('retires the assistant quota SQL module; guards delegate to native kinds', async () => {
+    await expect(src('adapters/assistant-quota-sql.ts')).rejects.toThrow();
   });
 
-  it('routes all assistant-quota guards through the native registry with unchanged binds', async () => {
-    const guided = await src('adapters/collaboration-guided-intake-quota.ts');
+  it('routes all assistant-quota guards through the native registry with unchanged binds; guided-intake quota adapter is retired', async () => {
+    await expect(src('adapters/collaboration-guided-intake-quota.ts')).rejects.toThrow();
     const assistant = await src('adapters/workspace-assistant.ts');
-    expect(guided).toContain('AGENT_GUARD_GUIDED_INTAKE_QUOTA');
-    expect(guided).toContain('[companyId, value2, companyId2, month, companyId3, month2, companyId4, month3, companyId5]');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_ASSISTANT_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_assistant_quota'");
     expect(assistant).toContain('[companyId,value,companyId,value2,companyId,value2,companyId,value2,companyId]');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
     expect(assistant).toContain('[companyId,value,companyId,month,companyId,month,companyId,month,companyId]');
     expect(assistant).not.toContain('ai_calls WHERE');
   });
@@ -64,15 +52,12 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
 
   /** Verbatim retired records quota count; the native registry now owns it. */
 
-  it('r9: the records quota read and guard are owned by the native registry', async () => {
+  it('r9: the records quota read and guard are owned by the native registry; the TS adapter is retired', async () => {
     const helper = await src('adapters/collaboration-agent-sources.ts');
-    const records = await src('adapters/records-ai-quota.ts');
+    await expect(src('adapters/records-ai-quota.ts')).rejects.toThrow();
     const registry = await src('adapters/native_read_sql.rs');
-    expect(helper).toContain('AGENT_RD_COLLABORATION_AGENT_QUOTA');
-    expect(helper).toContain('AGENT_GUARD_COLLABORATION_AGENT_QUOTA');
-    expect(records).toContain('recordsQuotaCountSql');
-    expect(records).toContain('AGENT_RD_RECORDS_AI_QUOTA');
-    expect(records).toContain('AGENT_GUARD_RECORDS_AI_QUOTA');
+    expect(helper).toContain("'ag_rd_collaboration_agent_quota'");
+    expect(helper).toContain("'ag_guard_collaboration_agent_quota'");
     expect(registry).toContain('AG_RD_RECORDS_AI_QUOTA');
     expect(registry).toContain('AG_GUARD_RECORDS_AI_QUOTA');
   });
@@ -86,8 +71,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
 
   it('r9: the distinct translation guard stays local and untouched', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
   });
 
   /** Verbatim pre-dedupe pool-member access (policyCandidates ↔ guardDefaultPolicy). */
@@ -99,8 +84,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(gov).not.toContain('agentPoolMemberAccessSql');
     expect(registry).toContain(poolMemberAccess);
     expect(registry).toContain(poolMemberAccess.replace('x.pool_id', 'p.id'));
-    expect(gov).toContain('AGENT_GUARD_DEFAULT_POLICY');
-    expect(gov).toContain('AGENT_GUARD_APPROVED_POLICY');
+    expect(gov).toContain("'ag_guard_default_policy'");
+    expect(gov).toContain("'ag_guard_approved_policy'");
   });
 
   it('r10: both consumers render the exact pre-dedupe EXISTS text', async () => {
@@ -118,8 +103,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     const registry = await src('adapters/native_read_sql.rs');
     expect(gov).not.toContain('agentPoolMemberAccessSql');
     expect(registry).toContain(poolMemberAccess);
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
   });
 
   /** Verbatim retired gateway policy statement; the native registry owns it. */
@@ -130,8 +115,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     const registry = await src('adapters/native_read_sql.rs');
     expect(gw).not.toContain('aiGatewayRequestCountSql');
     expect(gw).not.toContain('FROM ai_gateway_policies');
-    expect(gw).toContain('AGENT_RD_AI_GATEWAY_POLICY');
-    expect(gw).toContain('nativeAgentReadFirst<AiPolicyFacts>(AGENT_RD_AI_GATEWAY_POLICY,[start,end,start,end,start,end],db)');
+    expect(gw).toContain("'ag_rd_ai_gateway_policy'");
+    expect(gw).toContain("nativeAgentReadFirst<AiPolicyFacts>('ag_rd_ai_gateway_policy',[start,end,start,end,start,end],db)");
     expect(registry).toContain('AG_RD_AI_GATEWAY_POLICY');
     expect(registry).toContain(gatewayPolicyHead);
     expect(registry.match(/\(SELECT count\(\*\)::bigint FROM ai_gateway_requests r/g) ?? []).toHaveLength(2);
@@ -161,22 +146,21 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('SELECT * FROM ai_connections WHERE id=? AND company_id=? AND deleted_at IS NULL');
     expect(registry).toContain('SELECT * FROM ai_connections WHERE company_id=? AND deleted_at IS NULL ORDER BY created_at,id');
-    expect(rt).toContain('AGENT_RD_AI_CONNECTION,');
-    expect(rt).toContain('AGENT_RD_AI_CONNECTIONS');
+    expect(rt).toContain("'ag_rd_ai_connection',");
+    expect(rt).toContain("'ag_rd_ai_connections'");
   });
 
   it('r12: the r7-r11 constants, translation guard and source locks stay untouched', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    const helper = await src('adapters/assistant-quota-sql.ts');
     const assistant = await src('adapters/workspace-assistant.ts');
     const locks = await src('adapters/social-ai-source-locks.ts');
     const registry = await src('adapters/native_read_sql.rs');
     expect(gov).not.toContain('agentPoolMemberAccessSql');
     expect(registry).toContain(poolMemberAccess);
     expect(gov).not.toContain('privateSessionSelectSql');
-    expect(helper).toContain(quotaTemplate);
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    await expect(src('adapters/assistant-quota-sql.ts')).rejects.toThrow();
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
     assertNativeSourceWitness(locks);
   });
 
@@ -192,9 +176,9 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(registry).toContain(companySettingsRendered('*'));
     expect(registry).toContain('COALESCE((SELECT version FROM ai_company_settings WHERE company_id=?),0)=?');
     expect(registry).toContain("COALESCE((SELECT mode FROM ai_company_settings WHERE company_id=?),'deployment')='deployment'");
-    expect(rt).toContain('AGENT_RD_AI_COMPANY_SETTINGS');
-    expect(rt).toContain('AGENT_GUARD_AI_SNAPSHOT_SETTINGS');
-    expect(rt).toContain('AGENT_GUARD_AI_SNAPSHOT_DEPLOYMENT');
+    expect(rt).toContain("'ag_rd_ai_company_settings'");
+    expect(rt).toContain("'ag_guard_ai_snapshot_settings'");
+    expect(rt).toContain("'ag_guard_ai_snapshot_deployment'");
   });
 
   it('r13: all three consumers render the exact pre-dedupe SQL with unchanged binds', async () => {
@@ -209,17 +193,16 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
 
   it('r13: the r7-r12 constants, translation guard and source locks stay untouched', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    const helper = await src('adapters/assistant-quota-sql.ts');
     const assistant = await src('adapters/workspace-assistant.ts');
     const locks = await src('adapters/social-ai-source-locks.ts');
     const rt = await src('adapters/ai-runtime.ts');
     expect(gov).not.toContain('agentPoolMemberAccessSql');
     expect(gov).not.toContain('privateSessionSelectSql');
-    expect(helper).toContain(quotaTemplate);
+    await expect(src('adapters/assistant-quota-sql.ts')).rejects.toThrow();
     expect(rt).not.toContain('aiConnectionSelectSql');
-    expect(rt).toContain('AGENT_RD_AI_CONNECTION');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(rt).toContain("'ag_rd_ai_connection'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
     assertNativeSourceWitness(locks);
   });
 
@@ -234,8 +217,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(gov).not.toContain('agentActivePrivateSessionSql');
     expect(registry).toContain(activeSessionTemplate.replace('${expiresAt}', '?'));
     expect(registry.match(/SELECT 1 FROM ai_private_sessions s JOIN ai_private_session_controls c ON c\.session_id=s\.id/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(gov).toContain('AGENT_RD_ACTIVE_PRIVATE_SESSION');
-    expect(gov).toContain('AGENT_GUARD_PRIVATE_SESSION');
+    expect(gov).toContain("'ag_rd_active_private_session'");
+    expect(gov).toContain("'ag_guard_private_session'");
   });
 
   it('r16: both consumers render the exact witness with unchanged binds', async () => {
@@ -245,8 +228,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
       "SELECT 1 FROM ai_private_sessions s JOIN ai_private_session_controls c ON c.session_id=s.id WHERE s.id=? AND s.company_id=? AND s.user_id=? AND s.assignment_id=? AND c.status='active' AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
     );
     expect(registry).toContain(activeSessionTemplate.replace('${expiresAt}', '?'));
-    expect(gov).toContain('nativeAgentReadFirst(AGENT_RD_ACTIVE_PRIVATE_SESSION,[sessionId,companyId,userId,assignmentId,now],db)');
-    expect(gov).toContain('nativeAgentGuard(AGENT_GUARD_PRIVATE_SESSION,key,value,[sessionId,companyId,userId,assignmentId],db,companyId)');
+    expect(gov).toContain("nativeAgentReadFirst('ag_rd_active_private_session',[sessionId,companyId,userId,assignmentId,now],db)");
+    expect(gov).toContain("nativeAgentGuard('ag_guard_private_session',key,value,[sessionId,companyId,userId,assignmentId],db,companyId)");
   });
 
   it('r16: the translation guard, locks and r7-r15 families stay untouched', async () => {
@@ -265,9 +248,9 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(nativeLocks).toContain('SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c');
     expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
     assertNativeSourceWitness(locks);
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN_STATE');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_rd_workspace_turn_state'");
+    expect(assistant).toContain("'ag_rd_workspace_turn'");
   });
 
   /** Verbatim pre-dedupe parameterized company-scoped list projection
@@ -300,9 +283,9 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(nativeLocks).toContain('SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c');
     expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
     assertNativeSourceWitness(locks);
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN_STATE');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_rd_workspace_turn_state'");
+    expect(assistant).toContain("'ag_rd_workspace_turn'");
   });
 
   /** Verbatim pre-dedupe pool-child list projections (workspaceMembers / workspacePoolHistory). */
@@ -336,10 +319,10 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(gov).not.toContain('agentCompanyListSql');
     expect(registry).toContain(poolMemberAccess);
     expect(await src('adapters/native-owner-write.ts')).toContain('nativeOwnerWriteNoopSql = "SELECT 1"');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN_STATE');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_rd_workspace_turn_state'");
+    expect(assistant).toContain("'ag_rd_workspace_turn'");
     const nativeLocks = await src('adapters/native_lock_sql.rs');
     expect(gov).toContain('AGENT_LOCK_PRIVATE_SESSION');
     expect(gov).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');
@@ -353,10 +336,10 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
   it('r22: the source witness is owned by the native registry byte-identically', async () => {
     const locks = await src('adapters/social-ai-source-locks.ts');
     const registry = await src('adapters/native_read_sql.rs');
-    expect(locks).toContain('AGENT_RD_PROVIDER_SOURCE_WITNESS');
+    expect(locks).toContain("'ag_rd_provider_source_witness'");
     expect(locks).not.toContain('jsonb_build_object');
     expect(registry).toContain(sourceWitness);
-    expect(locks).toContain('nativeAgentReadFirst<string>(AGENT_RD_PROVIDER_SOURCE_WITNESS');
+    expect(locks).toContain("nativeAgentReadFirst<string>('ag_rd_provider_source_witness'");
     expect(locks).toContain('[snapshot.companyId,snapshot.companyId,snapshot.connectionId,snapshot.connectionId,snapshot.revision]');
   });
 
@@ -378,8 +361,8 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(nativeLocks).toContain('SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE');
     expect(nativeLocks).toContain('SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c');
     expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
     const locks = await src('adapters/social-ai-source-locks.ts');
     expect(locks).toContain('AGENT_LOCK_PROVIDER_SOURCES');
     expect(locks).not.toContain('LOCK TABLE');
@@ -402,46 +385,16 @@ it('workspace-native: the private-session projection is owned by Rust, not TS', 
   expect(privateSessionSelect).toContain('ai_private_sessions s JOIN ai_private_session_controls c');
 });
 
-/** r19: the monthly-union count head is authored once in read-tail-r19-source-sql
- * and shared by recordsQuotaCountSql (count/COUNT casings) and the r25
- * agentMonthlyUnionCountSql wrapper; byte oracles captured pre-dedupe (BEFORE=8). */
-const r19RecordsUnion =
-  "SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs";
-const r19Sha = (value: string) => createHash('sha256').update(Buffer.from(value, 'utf8')).digest('hex');
-
-describe('Agent read-tail r19 monthly-union count head dedupe (BEFORE=8)', () => {
-  it('owns the one head with exactly one SELECT token and renders both casings/aliases', async () => {
-    const head = await src('adapters/read-tail-r19-source-sql.ts');
-    expect(head.match(/SELECT /g)).toHaveLength(1);
-    expect(agentMonthlyUnionCountHeadSql('count', 'U')).toBe(
-      '(SELECT count(*) FROM (U) WHERE company_id=? AND month=?)',
-    );
-    expect(agentMonthlyUnionCountHeadSql('COUNT', 'U', 'calls')).toBe(
-      '(SELECT COUNT(*) FROM (U) calls WHERE company_id=? AND month=?)',
-    );
+/** r19 retired: the monthly-union count head modules and recordsQuotaCountSql
+ * are gone; the native registry owns the records quota read and guard. */
+describe('Agent read-tail r19 monthly-union count head retired (BEFORE=8)', () => {
+  it('the head, wrapper and records adapter modules are gone', async () => {
+    await expect(src('adapters/read-tail-r19-source-sql.ts')).rejects.toThrow();
+    await expect(src('adapters/read-tail-r25-source-sql.ts')).rejects.toThrow();
+    await expect(src('adapters/records-ai-quota.ts')).rejects.toThrow();
   });
 
-  it('recordsQuotaCountSql and the r25 wrapper delegate byte-for-byte', async () => {
-    const lower = `(SELECT count(*) FROM (${r19RecordsUnion}) calls WHERE company_id=? AND month=?)`;
-    const upper = `(SELECT COUNT(*) FROM (${r19RecordsUnion}) WHERE company_id=? AND month=?)`;
-    expect(recordsQuotaCountSql('count', 'calls')).toBe(lower);
-    expect(recordsQuotaCountSql('COUNT')).toBe(upper);
-    expect(r19Sha(recordsQuotaCountSql('count', 'calls'))).toBe(r19Sha(lower));
-    expect(agentMonthlyUnionCountSql('U')).toBe('(SELECT count(*) FROM (U) WHERE company_id=? AND month=?)');
-    expect(agentMonthlyUnionCountSql('U', 'calls')).toBe(
-      '(SELECT count(*) FROM (U) calls WHERE company_id=? AND month=?)',
-    );
-    const records = await src('adapters/records-ai-quota.ts');
-    expect(records).toContain('agentMonthlyUnionCountHeadSql(count,');
-    expect(records).not.toMatch(/SELECT /);
-    expect(records).toContain('AGENT_GUARD_RECORDS_AI_QUOTA');
-    expect(records).toContain('AGENT_RD_RECORDS_AI_QUOTA');
-    const helper = await src('adapters/read-tail-r25-source-sql.ts');
-    expect(helper).toContain("agentMonthlyUnionCountHeadSql('count', union, alias)");
-    expect(helper).not.toMatch(/SELECT /);
-  });
-
-  it('r19: TS SELECT tokens in modules/agent/server/src drop from 8 to 7', async () => {
+  it('r19: TS SELECT tokens in modules/agent/server/src drop from 8 to 2', async () => {
     let total = 0;
     const walk = async (dir: URL): Promise<void> => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -451,6 +404,6 @@ describe('Agent read-tail r19 monthly-union count head dedupe (BEFORE=8)', () =>
       }
     };
     await walk(new URL('../../../modules/agent/server/src/', import.meta.url));
-    expect(total).toBe(7);
+    expect(total).toBe(2);
   });
 });

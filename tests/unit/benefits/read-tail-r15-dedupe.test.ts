@@ -50,9 +50,9 @@ describe('Benefits read-tail r15 retired election related-fact family', () => {
 
   test('all three image reads delegate to owner-planned native kinds', () => {
     expect(src).toContain('nativeBenefitReadFirst<{person_id:string|null;image:string}>(images[type],[id,actor.companyId],database)');
-    expect(src).toContain('RD_ATTACHMENT_PLAN_IMAGE');
-    expect(src).toContain('RD_ATTACHMENT_DEPENDENT_IMAGE');
-    expect(src).toContain('RD_ATTACHMENT_ELECTION_IMAGE');
+    expect(src).toContain('benefits_rd_attachment_plan_image');
+    expect(src).toContain('benefits_rd_attachment_dependent_image');
+    expect(src).toContain('benefits_rd_attachment_election_image');
     expect(src).not.toContain('database.prepare');
   });
 });

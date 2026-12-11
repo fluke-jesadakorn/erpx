@@ -397,26 +397,18 @@ mod tests {
 
     #[test]
     fn typescript_adapters_carry_no_retired_fragment_tokens() {
-        let r23 = include_str!("read-tail-r23.ts");
-        assert!(!r23.contains("SELECT "));
-        assert!(r23.contains("canonical-read-heads.json"));
-        assert!(r23.contains("contract.assignmentAuthorityRead"));
+        let r23_port = include_str!("canonical_read_heads.rs");
+        assert!(r23_port.contains("CANONICAL_READ_HEADS_JSON"));
+        assert!(r23_port.contains("assignment_authority_read"));
         let r32 = include_str!("read-tail-r32.ts");
         assert!(!r32.contains("SELECT "));
         assert!(r32.contains("contract.purchaseSourceHead"));
-        let r37 = include_str!("read-tail-r37.ts");
-        assert!(!r37.contains("SELECT "));
-        assert!(r37.contains("contract.notExistsRow"));
-        assert!(r37.contains("contract.factUnionMilestoneTail"));
-        assert!(r37.contains("contract.factUnionTaskTail"));
-        assert!(r37.contains("contract.factUnionArm"));
         let r38 = include_str!("read-tail-r38.ts");
         assert!(!r38.contains("SELECT "));
         assert!(r38.contains("contract.memberExists"));
-        assert!(r38.contains("contract.evidenceHead"));
+        assert!(include_str!("canonical-read-heads.json").contains("\"evidenceHead\""));
         let r39 = include_str!("read-tail-r39.ts");
         assert!(!r39.contains("SELECT "));
-        assert!(r39.contains("contract.scopeBind"));
         assert!(r39.contains("contract.pointRead"));
         let r40 = include_str!("read-tail-r40.ts");
         assert!(!r40.contains("SELECT "));
@@ -426,8 +418,8 @@ mod tests {
         assert!(r45.contains("contract.selectBody"));
         let policy = include_str!("evaluation-source-policy.ts");
         assert!(!policy.contains("SELECT "));
-        assert!(policy.contains("heads.evaluationCurrent"));
-        assert!(policy.contains("heads.evaluationVisibleHead"));
+        assert!(policy.contains("contract.nativeSources"));
+        assert!(policy.contains("operations_rd_evaluation_visible_source_project_records_finance"));
         let record = include_str!("record-purchases.ts");
         assert!(!record.contains("SELECT "));
         assert!(record.contains("heads.recordNativeIdentity"));
@@ -435,12 +427,15 @@ mod tests {
 
         // Lock-bearing remainder stays at its owners, untouched by r19.
         let obligations = include_str!("package-obligations.ts");
-        assert!(obligations.contains("PROJECTS_LOCK_PACKAGE_OBLIGATIONS"));
-        assert_eq!(obligations.matches("SELECT ").count(), 3);
+        assert!(obligations.contains("projects_lock_package_obligations"));
+        // Lane 902 retired the dead TS row-source prefix: zero TS SELECT here.
+        assert_eq!(obligations.matches("SELECT ").count(), 0);
         let social = include_str!("social-purchase-sources.ts");
-        assert_eq!(social.matches("SELECT ").count(), 5);
-        let scheduled = include_str!("scheduled-tasks.ts");
-        assert_eq!(scheduled.matches("SELECT ").count(), 2);
+        assert_eq!(social.matches("SELECT ").count(), 0);
+        let scheduled_locks = include_str!("native_lock_sql.rs");
+        assert!(scheduled_locks.contains("PROJECTS_LOCK_ALERT_SOURCE"));
+        assert!(scheduled_locks.contains("PROJECTS_LOCK_PROJECT_SHARE"));
+        assert!(scheduled_locks.contains("PROJECTS_LOCK_ASSIGNMENT_SHARE"));
     }
 
     #[test]
@@ -449,20 +444,20 @@ mod tests {
         // The 10 retained fragments carry no lock clause themselves; every
         // lock lives in a prerequisite native statement at the owner.
         let obligations = include_str!("package-obligations.ts");
-        assert_eq!(obligations.matches("SELECT ").count(), 3);
+        assert_eq!(obligations.matches("SELECT ").count(), 0);
         assert!(!obligations.contains("FOR UPDATE"), "obligations");
         assert!(!obligations.contains("FOR SHARE"), "obligations");
         assert!(!obligations.contains("LOCK TABLE"), "obligations");
         assert!(!obligations.contains("canonical-read-heads.json"), "obligations");
         assert!(obligations.contains("r19 retained lock-bearing remainder"));
-        assert!(obligations.contains("PROJECTS_LOCK_PACKAGE_OBLIGATIONS"));
+        assert!(obligations.contains("projects_lock_package_obligations"));
         assert!(obligations.contains("lockProjectTaskSettlementSources"));
         assert!(obligations.contains("PROJECT_PACKAGE_OBLIGATION_SOURCE_REQUIRED"));
         let lock_fn = obligations
             .find("export async function lockProjectPackageObligationSources")
             .expect("settlement lock entry");
         let native_lock = obligations
-            .find("nativeProjectLock(PROJECTS_LOCK_PACKAGE_OBLIGATIONS")
+            .find("nativeProjectLock('projects_lock_package_obligations'")
             .expect("settlement table lock");
         assert!(lock_fn < native_lock, "lock precedes source registration");
         let assert_fn = obligations
@@ -479,7 +474,7 @@ mod tests {
         assert!(locks.contains("staff_project_handoffs,command_receipts IN SHARE MODE"));
 
         let social = include_str!("social-purchase-sources.ts");
-        assert_eq!(social.matches("SELECT ").count(), 5);
+        assert_eq!(social.matches("SELECT ").count(), 0);
         assert!(!social.contains("FOR UPDATE"), "social");
         assert!(!social.contains("FOR SHARE"), "social");
         assert!(!social.contains("LOCK TABLE"), "social");
@@ -487,32 +482,18 @@ mod tests {
         assert!(social.contains("r19 retained lock-bearing remainder"));
         assert!(social.contains("projectSocialSourceReadLocks"));
         assert!(social.contains("projectSocialAttachmentSourceReadLocks"));
-        assert!(social.contains("nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE,[],database)"));
-        assert!(social.contains("nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,[],database)"));
+        assert!(social.contains("nativeProjectLockStatement('projects_lock_project_members_share',[],database)"));
+        assert!(social.contains("nativeProjectLockStatement('projects_lock_project_members_share_exclusive',[],database)"));
         assert!(locks.contains("\"LOCK TABLE staff_projects,staff_project_members IN SHARE MODE\""));
         assert!(locks.contains("\"LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE\""));
 
-        let scheduled = include_str!("scheduled-tasks.ts");
-        assert_eq!(scheduled.matches("SELECT ").count(), 2);
-        assert!(!scheduled.contains("FOR UPDATE"), "scheduled");
-        assert!(!scheduled.contains("FOR SHARE"), "scheduled");
-        assert!(!scheduled.contains("LOCK TABLE"), "scheduled");
-        assert!(!scheduled.contains("canonical-read-heads.json"), "scheduled");
-        assert!(scheduled.contains("r19 retained lock-bearing remainder"));
         for kind in [
             "PROJECTS_LOCK_ALERT_SOURCE",
             "PROJECTS_LOCK_PROJECT_SHARE",
             "PROJECTS_LOCK_ASSIGNMENT_SHARE",
         ] {
-            assert!(scheduled.contains(kind), "{kind}");
+            assert!(locks.contains(kind), "{kind}");
         }
-        let txn = scheduled.find("owner.transaction(").expect("alert transaction");
-        let pin = scheduled
-            .find("nativeProjectLock(PROJECTS_LOCK_ALERT_SOURCE")
-            .expect("alert row pin");
-        assert!(txn < pin, "pin runs inside the owned transaction");
-        assert!(scheduled.contains("PROJECT_ALERT_SOURCE_CHANGED"));
-        assert!(scheduled.contains("PROJECT_ALERT_AUTHORITY_CHANGED"));
         assert!(locks.contains("FOR UPDATE OF t"));
         assert!(locks.contains("SELECT id FROM staff_projects WHERE id=? AND company_id=? FOR SHARE"));
         assert!(locks.contains("SELECT id FROM assignments WHERE id=? FOR SHARE"));

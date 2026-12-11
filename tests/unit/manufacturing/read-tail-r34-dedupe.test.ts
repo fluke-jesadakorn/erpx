@@ -46,26 +46,27 @@ describe('manufacturing read-tail r34 r15/r23 head-fold retirement', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r23-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r36-sql.ts'))).toBe(false);
     expect(src('package-obligations.ts')).not.toContain('manufacturingStockFootprintSelect');
-    expect(src('package-obligations.ts')).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS');
+    expect(src('package-obligations.ts')).toContain('package-obligations-facts');
   });
 
   it('routes the order readers to native kinds and retires the r15 helper', () => {
     const caller = src('production-command-sources.ts');
     expect(caller).not.toContain('manufacturingOrderJoinSelect(');
-    expect(caller).toContain('MANUFACTURING_RD_ORDERS');
-    expect(caller).toContain('MANUFACTURING_RD_ORDER_DETAIL');
-    expect(caller).toContain('MANUFACTURING_RD_SCOPED_ORDER');
+    expect(caller).toContain('orders');
+    expect(caller).toContain('order-detail');
+    expect(caller).toContain('scoped-order');
   });
 
   it('leaves locks/native witnesses untouched', () => {
-    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(src('production-command-sources.ts')).toContain('manufacturing_lock_order');
     const locks = src('finance-record-sources.ts');
-    expect(locks).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
-    expect(locks).toContain('MANUFACTURING_LOCK_SOURCES');
+    expect(locks).toContain('"manufacturing_lock_planning_sources"');
+    expect(locks).toContain('"manufacturing_lock_sources"');
+    expect(locks).not.toContain('MANUFACTURING_LOCK_SOURCES');
   });
 
   it('pins the manufacturing owner SELECT KPI at 22 after the retirement cut', () => {
-    expect(totalSelects()).toBe(20); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r19/r23/r36 helpers + r28 probe retired 29->28. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(totalSelects()).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r19/r23/r36 helpers + r28 probe retired 29->28. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(totalSelects()).toBeLessThan(50);
   });
 });

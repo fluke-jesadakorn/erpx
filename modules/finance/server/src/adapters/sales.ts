@@ -1,10 +1,6 @@
-import { versionStatusGuard } from './finance-read-tail-r45-sql';
-import{ensureCustomerReceipt}from '@erpx/finance-server/adapters/customer-receipt-issue';
-export{ensureCustomerReceipt};
-
 import "server-only";
-import {nativeFinanceLockEffect,FINANCE_LOCK_SALES_DEFAULTS_ROWU,FINANCE_LOCK_SALES_DEFAULTS_ROWS} from './native-finance-lock';
-import {nativeFinanceGuard,nativeFinanceReadScalarFirst,nativeFinanceReadFirst,nativeFinanceReadAll,FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,FINANCE_RD_SALES_DOCUMENT_NUMBER_INV,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE,FINANCE_RD_SALES_WORKSPACE_SUMMARY,FINANCE_RD_SALES_WORKSPACE_RECEIVED,FINANCE_RD_SALES_COMPLETION_RECEIPT,FINANCE_RD_SALES_CUSTOMER_RECEIPTS} from './native-finance-read';
+import {nativeFinanceLockEffect} from './native-finance-lock';
+import {nativeFinanceGuard,nativeFinanceReadScalarFirst,nativeFinanceReadFirst,nativeFinanceReadAll} from './native-finance-read';
 
 import { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -23,7 +19,6 @@ import { financeTransaction } from "@erpx/finance-server/public/finance-transact
 import { commerceFinanceSalesSources } from "@erpx/commerce-server/public/finance-sales-sources";
 import {commerceSalesDocuments} from '@erpx/commerce-server/public/commerce-pages';
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {createInvoice} from '@erpx/finance-server/public/finance';
 import {salesDefaultsReferences,withSalesPostingCommand} from '@erpx/finance-server/adapters/sales-posting-setup';
@@ -41,7 +36,7 @@ export async function salesDefaultsWorkspace(actor:WorkContext){return salesDefa
 async function validateDefaults(db: SqlDatabase, actor: WorkContext, input: z.infer<typeof salesDefaultsSchema>) {
   const ids = [input.receivableAccountId, input.revenueAccountId, ...(input.taxAccountId ? [input.taxAccountId] : [])];
   if (new Set(ids).size !== ids.length) throw new ApiError(422, "SALES_ACCOUNTS_INVALID", "Choose distinct receivable, revenue and VAT accounts.");
-  const accounts = (await nativeFinanceReadAll<Row>(ids.length===3?FINANCE_RD_SALES_DEFAULT_ACCOUNTS_THREE:FINANCE_RD_SALES_DEFAULT_ACCOUNTS_TWO,[actor.companyId,input.chartId,input.currency,...ids],db)).results;
+  const accounts = (await nativeFinanceReadAll<Row>(ids.length===3?'finance_rd_sales_default_accounts_three':'finance_rd_sales_default_accounts_two',[actor.companyId,input.chartId,input.currency,...ids],db)).results;
   const receivable = accounts.find(row => row.id === input.receivableAccountId), revenue = accounts.find(row => row.id === input.revenueAccountId), tax = accounts.find(row => row.id === input.taxAccountId);
   if (accounts.length !== ids.length || accounts.some(row => row.status !== "active" || row.chart_status !== "active") || receivable?.control_kind !== "receivable" || revenue?.category !== "revenue" || (input.taxAccountId && (tax?.category !== "liability" || tax?.control_kind !== "none")))
     throw new ApiError(422, "SALES_ACCOUNTS_INVALID", "Use active accounts on one Company ledger: trade receivables, revenue and output VAT.");
@@ -52,14 +47,14 @@ async function prepareDefaults(tx:SqlDatabase,actor:WorkContext,input:z.infer<ty
  const accounts=await validateDefaults(tx,actor,input),now=Date.now();
  // The native owner write carries receipt/audit/outbox for this command.
  await tx.batch([
-  ...accounts.map((account,index)=>nativeFinanceGuard(FINANCE_GUARD_ACTIVE_ACCOUNT_VERSION,key,`account-${index}`,[account.id,actor.companyId,account.version])),
+  ...accounts.map((account,index)=>nativeFinanceGuard('finance_guard_active_account_version',key,`account-${index}`,[account.id,actor.companyId,account.version])),
   await financeSalesDefaults(tx,actor.companyId).create({id,companyId:actor.companyId,chartId:input.chartId,currency:input.currency,receivableAccountId:input.receivableAccountId,revenueAccountId:input.revenueAccountId,taxAccountId:input.taxAccountId??null,reason:input.reason,userId:actor.userId,now}),
  ]);
  return {id,status:'draft' as const,version:1 as const};
 }
 async function decideDefaults(tx:SqlDatabase,actor:WorkContext,id:string,input:z.infer<typeof salesDefaultsDecisionSchema>,key:string,request:unknown){
  const previous=await replayCommand<{id:string;status:'approved'|'rejected';version:number}>(tx,actor,key,'finance.sales-defaults.decide',id,request);if(previous)return previous;
- const row=await nativeFinanceLockEffect(FINANCE_LOCK_SALES_DEFAULTS_ROWU, [id,actor.companyId], tx).first<SalesDefaults>();
+ const row=await nativeFinanceLockEffect('finance_lock_sales_defaults_rowu', [id,actor.companyId], tx).first<SalesDefaults>();
  if(!row||row.status!=='draft'||Number(row.version)!==input.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Refresh the sales defaults before review.');
  if(samePerson(actor,row.created_by))throw new ApiError(403,'INDEPENDENT_APPROVER_REQUIRED','A different Finance approver must review these defaults.');
  await validateDefaults(tx,actor,{chartId:row.chart_id,currency:row.currency,receivableAccountId:row.receivable_account_id,revenueAccountId:row.revenue_account_id,taxAccountId:row.tax_account_id??undefined,reason:row.reason});
@@ -88,8 +83,8 @@ export async function salesWorkspace(actor: WorkContext, raw: z.input<typeof sal
   const db = await database(actor), query = salesQuerySchema.parse(raw);
   const start = query.startDate ?? "", end = query.endDate ?? "", common = [actor.companyId, ...scopeArgs(actor), query.q, query.q, start, start, end, end];
   const invoiceWhere = `i.company_id=? AND i.kind='receivable' AND ${invoiceScope} AND (?='' OR strpos(lower(i.invoice_number||' '||party.name),lower(?))>0) AND (?='' OR i.invoice_date>=?) AND (?='' OR i.invoice_date<=?)`;
-  const summary = await nativeFinanceReadAll<Row>(FINANCE_RD_SALES_WORKSPACE_SUMMARY, common, db);
-  const received = await nativeFinanceReadAll<Row>(FINANCE_RD_SALES_WORKSPACE_RECEIVED, [actor.companyId, ...receiptScopeArgs(actor), query.q, query.q, query.q, start, start, end, end], db);
+  const summary = await nativeFinanceReadAll<Row>('finance_rd_sales_workspace_summary', common, db);
+  const received = await nativeFinanceReadAll<Row>('finance_rd_sales_workspace_received', [actor.companyId, ...receiptScopeArgs(actor), query.q, query.q, query.q, start, start, end, end], db);
   let page;
   if (query.tab === "quotations" || query.tab === "orders") {
     if (!hasPermission(actor, "commerce.read")) return { query, summary: summary.results, received: received.results, page: null, permissionRequired: "commerce.read" };
@@ -106,11 +101,11 @@ export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<t
   const db = await database(actor, "finance.write"); companyAuthority(actor); const input = salesInvoiceDraftSchema.parse(raw);
   const execute = async (tx: SqlDatabase) => {
     const previous = await replayCommand(tx, actor, key, "finance.sales-invoice.prepare", `invoice-${key}-invoice`, input); if (previous) return previous;
-    const defaults = await nativeFinanceLockEffect(FINANCE_LOCK_SALES_DEFAULTS_ROWS, [actor.companyId,input.currency], tx).first<SalesDefaults>();
+    const defaults = await nativeFinanceLockEffect('finance_lock_sales_defaults_rows', [actor.companyId,input.currency], tx).first<SalesDefaults>();
     if (!defaults) throw new ApiError(409, "SALES_DEFAULTS_REQUIRED", "Ask Finance to approve sales defaults for this currency.");
     await validateDefaults(tx, actor, { chartId: defaults.chart_id, currency: defaults.currency, receivableAccountId: defaults.receivable_account_id, revenueAccountId: defaults.revenue_account_id, taxAccountId: defaults.tax_account_id ?? undefined, reason: defaults.reason });
     const lines = input.lines.map(line => ({ ...line, accountId: defaults.revenue_account_id, taxAccountId: line.taxBps ? defaults.tax_account_id ?? undefined : undefined })), totals = calculateInvoiceLines(lines);
-    const number = await nativeFinanceReadScalarFirst<string>(FINANCE_RD_SALES_DOCUMENT_NUMBER_INV,[actor.companyId, input.invoiceDate],tx,"number");
+    const number = await nativeFinanceReadScalarFirst<string>('finance_rd_sales_document_number_inv',[actor.companyId, input.invoiceDate],tx,"number");
     const result = await createInvoice(actor, { kind: "receivable", partyId: input.partyId, invoiceNumber: number!, invoiceDate: input.invoiceDate, dueDate: input.dueDate, currency: input.currency, debitAccountId: defaults.receivable_account_id, creditAccountId: defaults.revenue_account_id, taxAccountId: defaults.tax_account_id ?? undefined, subtotal: totals.subtotal, tax: totals.tax, lines }, `${key}-invoice`, undefined, tx);
     // createInvoice owns its native command receipt in the caller transaction.
     return { ...result, number, total: minorToDecimal(totals.totalMinor), completionEvidence: { note: input.completionNote, confirmedBy: actor.userId, confirmedAt: Date.now(), invoiceRevision: 1 } };
@@ -120,11 +115,11 @@ export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<t
 
 export async function invoiceSalesCompletion(actor: WorkContext, invoiceId: string) {
   const db = await database(actor);
-  const receipt = await nativeFinanceReadFirst<{result_json:string}>(FINANCE_RD_SALES_COMPLETION_RECEIPT, [invoiceId, actor.companyId, ...scopeArgs(actor)], db);
+  const receipt = await nativeFinanceReadFirst<{result_json:string}>('finance_rd_sales_completion_receipt', [invoiceId, actor.companyId, ...scopeArgs(actor)], db);
   return receipt ? (JSON.parse(receipt.result_json).completionEvidence ?? null) as { note: string; confirmedBy: string; confirmedAt: number; invoiceRevision: number } | null : null;
 }
 
 export async function invoiceCustomerReceipts(actor: WorkContext, invoiceId: string) {
   const db = await database(actor);
-  return (await nativeFinanceReadAll<Row>(FINANCE_RD_SALES_CUSTOMER_RECEIPTS, [invoiceId, actor.companyId, ...scopeArgs(actor)], db)).results;
+  return (await nativeFinanceReadAll<Row>('finance_rd_sales_customer_receipts', [invoiceId, actor.companyId, ...scopeArgs(actor)], db)).results;
 }

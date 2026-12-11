@@ -411,8 +411,6 @@ pub fn evaluate_target_rollout_readiness(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
-    use std::io::Write;
 
     fn price(included: &str) -> EffectivePriceRow {
         EffectivePriceRow {
@@ -542,195 +540,136 @@ mod tests {
     }
 
     #[test]
-    fn readiness_matches_actual_typescript_oracle() {
+    fn readiness_matches_pinned_rust_scenarios() {
         let (_, september_end) = month_bounds("2026-09").unwrap();
-        let scenarios = json!([
-            {
-                "month": "2026-10",
-                "bps": 8000,
-                "now": september_end,
-                "storageLimit": 20000000000_i64,
-                "facts": facts()
-            },
-            {
-                "month": "2026-10",
-                "bps": 8801,
-                "now": september_end,
-                "storageLimit": 20000000000_i64,
-                "facts": facts()
-            },
-            {
-                "month": "2026-10",
-                "bps": 10000,
-                "now": september_end,
-                "storageLimit": 19999999999_i64,
-                "facts": facts()
-            },
-            {
-                "month": "2026-10",
-                "bps": 0,
-                "now": september_end,
-                "storageLimit": 0_i64,
-                "facts": {
-                    "price": null,
-                    "months": [
-                        {
-                            "month": "2026-08",
-                            "rated": {
-                                "state": "held", "mode": "shadow", "total_satang": null,
-                                "price_id": "stale", "meter_snapshot_id": "snap-a",
-                                "lines_json": "[]"
-                            },
-                            "snapshot": {"snapshot_id": "snap-b"},
-                            "operating_costs": [
-                                {"category": "infrastructure", "amount_satang": "1000", "source_state": "available"}
-                            ]
-                        },
-                        {
-                            "month": "2026-09",
-                            "rated": {
-                                "state": "ready", "mode": "shadow", "total_satang": "1000000",
-                                "price_id": "stale", "meter_snapshot_id": "snap-c",
-                                "lines_json": "[{\"kind\":\"ai\",\"fundingSource\":\"erpx\",\"amountSatang\":1,\"verifiedProviderCostSatang\":null}]"
-                            },
-                            "snapshot": {"snapshot_id": "snap-c"},
-                            "operating_costs": [
-                                {"category": "infrastructure", "amount_satang": "1000", "source_state": "available"},
-                                {"category": "backup", "amount_satang": "2000", "source_state": "available"},
-                                {"category": "stripe", "amount_satang": "3000", "source_state": "available"},
-                                {"category": "support", "amount_satang": "4000", "source_state": "available"}
-                            ]
-                        }
-                    ],
-                    "capacity": null
-                }
-            }
-        ]);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let module = root.join("modules/billing/server/src/application/target-rollout.ts");
-        let script = r#"const {calculateTargetRolloutReadiness}=await import(process.argv[1]);
-let raw='';for await(const c of process.stdin)raw+=c;
-const scenarios=JSON.parse(raw);
-const rows=value=>value==null?{rows:[],rowCount:0}:{rows:[value],rowCount:1};
-const outputs=[];
-for(const scenario of scenarios){
-  const facts=scenario.facts;
-  const repository={
-    effectivePrice:async()=>rows(facts.price),
-    ratedShadowPeriod:async(_holding,month)=>rows(facts.months.find(item=>item.month===month)?.rated??null),
-    usageSnapshot:async(_holding,month)=>rows(facts.months.find(item=>item.month===month)?.snapshot??null),
-    availableOperatingCosts:async(_holding,month)=>{const monthFacts=facts.months.find(item=>item.month===month);return {rows:monthFacts?.operating_costs??[],rowCount:monthFacts?.operating_costs?.length??0};},
-    capacityReview:async()=>rows(facts.capacity)
-  };
-  try {
-    outputs.push({ok:true,out:await calculateTargetRolloutReadiness(repository,'h001',scenario.month,scenario.bps,scenario.now,scenario.storageLimit)});
-  } catch(error) {
-    outputs.push({ok:false,code:error instanceof RangeError?'RANGE:'+error.message:'ERROR:'+error.message});
-  }
-}
-process.stdout.write(JSON.stringify(outputs));"#;
-        let mut child =
-            std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-                .current_dir(&root)
-                .args(["--conditions=react-server", "-e", script])
-                .arg(module)
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .spawn()
-                .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(scenarios.to_string().as_bytes())
-            .unwrap();
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "actual TS rollout oracle: {}",
-            String::from_utf8_lossy(&output.stderr)
+        let ready_facts = facts();
+
+        let accepted = evaluate_target_rollout_readiness(
+            "h001",
+            "2026-10",
+            8_000,
+            september_end,
+            20_000_000_000,
+            &ready_facts,
+        )
+        .unwrap();
+        assert!(accepted.ready);
+        assert!(accepted.blockers.is_empty());
+        assert_eq!(accepted.margins[0].gross_margin_bps, Some(8_800));
+
+        let below = evaluate_target_rollout_readiness(
+            "h001",
+            "2026-10",
+            8_801,
+            september_end,
+            20_000_000_000,
+            &ready_facts,
+        )
+        .unwrap();
+        assert!(!below.ready);
+        assert_eq!(
+            below.blockers,
+            [
+                "margin_below_threshold:2026-08",
+                "margin_below_threshold:2026-09",
+            ]
         );
-        let expected: Value = serde_json::from_slice(&output.stdout).unwrap();
-        let expected = expected.as_array().unwrap();
-        for (index, scenario) in scenarios.as_array().unwrap().iter().enumerate() {
-            let month_facts = scenario["facts"]["months"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|month| TargetRolloutMonthFacts {
-                    month: month["month"].as_str().unwrap().into(),
-                    rated: month["rated"]
-                        .as_object()
-                        .map(|rated| RatedShadowPeriodRow {
-                            state: rated["state"].as_str().unwrap().into(),
-                            mode: rated["mode"].as_str().unwrap().into(),
-                            total_satang: rated["total_satang"].as_str().map(str::to_owned),
-                            price_id: rated["price_id"].as_str().unwrap().into(),
-                            meter_snapshot_id: rated["meter_snapshot_id"].as_str().unwrap().into(),
-                            lines_json: rated["lines_json"].as_str().unwrap().into(),
-                        }),
-                    snapshot: month["snapshot"].as_object().map(|snapshot| {
-                        RolloutUsageSnapshotRow {
-                            snapshot_id: snapshot["snapshot_id"].as_str().unwrap().into(),
-                        }
-                    }),
-                    operating_costs: month["operating_costs"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|row| AvailableOperatingCostsRow {
-                            category: row["category"].as_str().unwrap().into(),
-                            amount_satang: row["amount_satang"].as_str().unwrap().into(),
-                            source_state: row["source_state"].as_str().unwrap().into(),
-                        })
-                        .collect(),
+
+        let capped = evaluate_target_rollout_readiness(
+            "h001",
+            "2026-10",
+            10_000,
+            september_end,
+            19_999_999_999,
+            &ready_facts,
+        )
+        .unwrap();
+        assert!(!capped.ready);
+        assert_eq!(
+            capped.blockers,
+            [
+                "margin_below_threshold:2026-08",
+                "margin_below_threshold:2026-09",
+                "company_storage_cap_not_raised",
+            ]
+        );
+
+        let operating = |rows: &[(&str, &str)]| -> Vec<AvailableOperatingCostsRow> {
+            rows.iter()
+                .map(|(category, amount)| AvailableOperatingCostsRow {
+                    category: (*category).into(),
+                    amount_satang: (*amount).into(),
+                    source_state: "available".into(),
                 })
-                .collect::<Vec<_>>();
-            let price = scenario["facts"]["price"]
-                .as_object()
-                .map(|price| EffectivePriceRow {
-                    id: price["id"].as_str().unwrap().into(),
-                    included_original_bytes: price["included_original_bytes"]
-                        .as_str()
-                        .unwrap()
-                        .into(),
-                    seat_terms_status: price["seat_terms_status"].as_str().unwrap().into(),
-                    rating_enabled: price["rating_enabled"].as_bool().unwrap(),
-                });
-            let capacity = scenario["facts"]["capacity"]
-                .as_object()
-                .map(|row| CapacityReviewRow {
-                    projected_original_bytes: row["projected_original_bytes"]
-                        .as_str()
-                        .unwrap()
-                        .into(),
-                    primary_available_bytes: row["primary_available_bytes"]
-                        .as_str()
-                        .unwrap()
-                        .into(),
-                    backup_available_bytes: row["backup_available_bytes"].as_str().unwrap().into(),
-                    reserved_bytes: row["reserved_bytes"].as_str().unwrap().into(),
-                    company_limit_bytes: row["company_limit_bytes"].as_str().unwrap().into(),
-                    source_state: row["source_state"].as_str().unwrap().into(),
-                });
-            let actual = evaluate_target_rollout_readiness(
-                "h001",
-                scenario["month"].as_str().unwrap(),
-                scenario["bps"].as_i64().unwrap(),
-                scenario["now"].as_i64().unwrap(),
-                scenario["storageLimit"].as_i64().unwrap(),
-                &TargetRolloutFacts {
-                    price,
-                    months: [month_facts[0].clone(), month_facts[1].clone()],
-                    capacity,
+                .collect()
+        };
+        let held_facts = TargetRolloutFacts {
+            price: None,
+            months: [
+                TargetRolloutMonthFacts {
+                    month: "2026-08".into(),
+                    rated: Some(RatedShadowPeriodRow {
+                        state: "held".into(),
+                        mode: "shadow".into(),
+                        total_satang: None,
+                        price_id: "stale".into(),
+                        meter_snapshot_id: "snap-a".into(),
+                        lines_json: "[]".into(),
+                    }),
+                    snapshot: Some(RolloutUsageSnapshotRow {
+                        snapshot_id: "snap-b".into(),
+                    }),
+                    operating_costs: operating(&[("infrastructure", "1000")]),
                 },
-            )
-            .unwrap();
-            assert_eq!(
-                &serde_json::to_value(&actual).unwrap(),
-                &expected[index]["out"],
-                "scenario {index}"
-            );
-        }
+                TargetRolloutMonthFacts {
+                    month: "2026-09".into(),
+                    rated: Some(RatedShadowPeriodRow {
+                        state: "ready".into(),
+                        mode: "shadow".into(),
+                        total_satang: Some("1000000".into()),
+                        price_id: "stale".into(),
+                        meter_snapshot_id: "snap-c".into(),
+                        lines_json: r#"[{"kind":"ai","fundingSource":"erpx","amountSatang":1,"verifiedProviderCostSatang":null}]"#.into(),
+                    }),
+                    snapshot: Some(RolloutUsageSnapshotRow {
+                        snapshot_id: "snap-c".into(),
+                    }),
+                    operating_costs: operating(&[
+                        ("infrastructure", "1000"),
+                        ("backup", "2000"),
+                        ("stripe", "3000"),
+                        ("support", "4000"),
+                    ]),
+                },
+            ],
+            capacity: None,
+        };
+        let held =
+            evaluate_target_rollout_readiness("h001", "2026-10", 0, september_end, 0, &held_facts)
+                .unwrap();
+        assert!(!held.ready);
+        assert_eq!(
+            held.blockers,
+            [
+                "complete_shadow_cycle_missing:2026-08",
+                "shadow_price_version_mismatch:2026-08",
+                "operating_costs_missing:2026-08:backup,stripe,support",
+                "provider_costs_unavailable:2026-08",
+                "margin_unavailable:2026-08",
+                "shadow_price_version_mismatch:2026-09",
+                "provider_costs_unavailable:2026-09",
+                "margin_unavailable:2026-09",
+                "capacity_review_missing",
+                "target_price_missing",
+                "seat_terms_pending",
+                "price_version_provisional",
+            ]
+        );
+        assert_eq!(
+            held.margins[0].missing_costs.join(","),
+            "backup,stripe,support"
+        );
+        assert_eq!(held.margins[1].rated_revenue_satang, Some(1_000_000));
+        assert_eq!(held.margins[1].gross_margin_bps, None);
     }
 }

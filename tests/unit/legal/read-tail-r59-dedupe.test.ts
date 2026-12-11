@@ -4,7 +4,11 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -68,20 +72,17 @@ describe('legal read-tail r59 point-read head reuse', () => {
     expect(ACTUAL['key/job']).toContain('id=? AND company_id=?');
   });
 
-  it('leaves one zero-token base renderer and no delegating r33/r34 definitions', async () => {
-    const r32 = await src('legal-read-tail-r32-sources.ts');
-    expect(r32.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r32).toContain("from './legal-read-tail-r36-sources'");
-    expect(r32).toContain("legalPointByKeySql(columns, table, 'id')");
-    expect(r32.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
+  it('retires the zero-token base renderer and the delegating r33/r34 definitions', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r32-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r33-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
   });
 
   it('removes the inline literals from every call site and leaves protected reads intact', async () => {
-    const [corpus, nativeReads, portalPurchases, knowledge, citations] = await Promise.all([
+    const [corpus, nativeReads, portalPurchases, knowledge, citations, plan] = await Promise.all([
       src('legal/law-corpus.ts'), src('native-legal-read.ts'),
       src('portal-purchases.ts'), src('legal/knowledge.ts'), src('legal/citations.ts'),
+      src('native_read_plan.rs'),
     ]);
     for (const [, value] of ORIGINALS) {
       expect(corpus).not.toContain(value);
@@ -90,7 +91,7 @@ describe('legal read-tail r59 point-read head reuse', () => {
     }
     // r57 native law-corpus cutover and r58 destruction documents head untouched.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalItemKeyHeadSql');
+    expect(plan).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalItemKeyHeadSql');
     // Locks and the inline citation chunk read remain where they were.
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');

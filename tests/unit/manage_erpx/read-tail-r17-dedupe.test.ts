@@ -38,7 +38,7 @@ describe('manage_erpx beta AI-usage fixed read native cutover (r7)', () => {
   it('keeps the caller bind order and shape through the native read transport', async () => {
     const api = await readFile(adapter('beta-api.ts'), 'utf8');
     expect(api).toContain(
-      'nativeManageOwnerReadFirst<Record<string,unknown>>(ME_RD_BETA_AI_USAGE,[companyId,month,companyId2,month2],db)',
+      "nativeManageOwnerReadFirst<Record<string,unknown>>('manage_rd_beta_ai_usage',[companyId,month,companyId2,month2],db)",
     );
     expect(api).not.toContain('usageHeadSql');
     expect(api).not.toContain('aiUsageSource');
@@ -48,7 +48,7 @@ describe('manage_erpx beta AI-usage fixed read native cutover (r7)', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=20 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(20);
   });
 });

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeCommerceGuard, nativeCommerceReadAll, RD_GUARD_RETURN_CREDIT_CAPACITY, RD_RETURN_CREDIT_ACCOUNT_TOTALS } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll } from './native-commerce-read';
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createCommerceReturnsApplication, type CommerceReturnsUnit } from "@erpx/commerce-server/application/commerce-return-accounting";
@@ -23,14 +23,14 @@ function unit(db: SqlDatabase): CommerceReturnsUnit<SqlStatement> {
             account_id: string;
             transaction_amount: number;
             base_amount: number;
-        }>(RD_RETURN_CREDIT_ACCOUNT_TOTALS,[facts.id, facts.returnId],db).then(results=>({results})),
+        }>('commerce_rd_return_credit_account_totals',[facts.id, facts.returnId],db).then(results=>({results})),
         prepareFinanceInvoices1: facts => CommerceReturnsFinanceFacts(db).prepareFinanceInvoices1(facts),
         prepareFinanceJournalLines1: facts => CommerceReturnsFinanceFacts(db).prepareFinanceJournalLines1(facts),
         guardRule1: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_CREDIT_CAPACITY, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_return_credit_capacity', facts.values),
         guardRule2: facts => CommerceReturnsFinanceFacts(db).guardRule2(facts),
         prepareJournal: (arg0: WorkContext, arg1: {
             chartId: string;

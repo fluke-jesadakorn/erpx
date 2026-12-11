@@ -3,10 +3,10 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {benefitAttachmentPeopleReadImage} from '@erpx/people-payroll-server/public/benefits-owner-facts';
 import {benefitEligibilitySourceWitness} from '@erpx/learning-server/public/benefit-source-facts';
-import {nativeBenefitReadFirst,RD_ATTACHMENT_DEPENDENT_IMAGE,RD_ATTACHMENT_ELECTION_IMAGE,RD_ATTACHMENT_PLAN_IMAGE} from '@erpx/benefits-server/adapters/native-benefit-read';
+import {nativeBenefitReadFirst} from '@erpx/benefits-server/adapters/native-benefit-read';
 
 const tables={benefit_plan:'benefit_plans',benefit_dependent:'benefit_dependents',benefit_election:'benefit_elections'} as const;
-const images={benefit_plan:RD_ATTACHMENT_PLAN_IMAGE,benefit_dependent:RD_ATTACHMENT_DEPENDENT_IMAGE,benefit_election:RD_ATTACHMENT_ELECTION_IMAGE} as const;
+const images={benefit_plan:'benefits_rd_attachment_plan_image',benefit_dependent:'benefits_rd_attachment_dependent_image',benefit_election:'benefits_rd_attachment_election_image'} as const;
 export function isBenefitAttachmentReadTarget(target:string):target is keyof typeof tables{return Object.hasOwn(tables,target);}
 
 /** Full owner facts protect deferred and lazy reads without changing the

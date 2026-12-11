@@ -42,17 +42,6 @@ export type VatReconciliation = {
     pendingCorrections: number;
     ready: boolean;
 };
-export type VatFamily = {
-    entries: TaxRow[];
-    returns: Array<{
-        id: string;
-        status: string;
-    }>;
-    billingCredits: Array<{
-        id: string;
-        status: string;
-    }>;
-};
 export type VatCorrectionMember = {
     previous: TaxRow;
     current: VatSource;
@@ -118,18 +107,6 @@ export function createVatFactsPolicy(error: FinanceError) {
     }
     return { validateVatFacts };
 }
-export type VatCommandResult = {
-    id: string;
-    status: string;
-    version: number;
-    taxMinor?: number;
-    deductibleMinor?: number;
-    entryCount?: number;
-    result?: VatResult;
-    filename?: string;
-    content?: string;
-    exportHash?: string;
-};
 export type VatReviewResult = {
     id: string;
     status: string;

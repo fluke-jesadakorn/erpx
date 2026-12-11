@@ -77,21 +77,16 @@ describe('legal read-tail r41 parameterized share-document read-head family', ()
   });
 
   it('leaves r9/r15/r16/r18-r40 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts',];
+    const names = [      'legal-read-tail-r29-sources.ts',  
+       'legal-read-tail-r29-sources.ts',
+       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',  'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql',  ];
+    const symbols = [        'legalPurchaseClockCteSql',
+       'legalPurchaseClockExistsSql',
+       
+      ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=221', async () => {

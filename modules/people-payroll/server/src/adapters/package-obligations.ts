@@ -5,7 +5,7 @@ import {ppRd45CompRevisionProjection,ppRd45EngagementProjection} from './pp-read
 import {finalPayCancellationTerminalSourceReadLocks} from '@erpx/people-payroll-server/adapters/final-pay-cancellation-terminal-sources';
 import "server-only";
 import {createHash} from "node:crypto";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_FACTS,PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_DUE,PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_LEDGER} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
@@ -35,11 +35,11 @@ export function assertPeoplePackageObligationSources(owner:PostgresDatabase,data
 export async function peoplePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
  assertPeoplePackageObligationSources(owner,database,input.companyId);
  if(input.moduleId!=="people_payroll"||!["people","people-workforce"].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error("PEOPLE_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
- const facts=(await nativePeoplePayrollReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>(PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_FACTS,[input.companyId,input.packageId==='people',input.now],database)).results;
+ const facts=(await nativePeoplePayrollReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>('people_payroll_rd_package_obligation_facts',[input.companyId,input.packageId==='people',input.now],database)).results;
  // An ended assignment can still have missed original accrual periods. Read
  // the raw schedule and immutable keys, without rollout or purchase filtering.
- const today=new Date(input.now).toISOString().slice(0,10),due=(await nativePeoplePayrollReadAll<{company_id:string;engagement_id:string;leave_type_id:string;assignment_id:string;policy_version_id:string;grant_kind:string;grant_units:number;accrual_units:number;accrual_period:string|null;carryover_limit:number|null;first_day:string;last_day:string}>(PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_DUE,[today,today,today,today,input.companyId,today],database)).results,
- ledger=(await nativePeoplePayrollReadAll<{id:string;engagement_id:string;leave_type_id:string;kind:string;units:number;effective_date:string;entitlement_year:number;command_key:string}>(PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_LEDGER,[input.companyId],database)).results;
+ const today=new Date(input.now).toISOString().slice(0,10),due=(await nativePeoplePayrollReadAll<{company_id:string;engagement_id:string;leave_type_id:string;assignment_id:string;policy_version_id:string;grant_kind:string;grant_units:number;accrual_units:number;accrual_period:string|null;carryover_limit:number|null;first_day:string;last_day:string}>('people_payroll_rd_package_obligation_due',[today,today,today,today,input.companyId,today],database)).results,
+ ledger=(await nativePeoplePayrollReadAll<{id:string;engagement_id:string;leave_type_id:string;kind:string;units:number;effective_date:string;entitlement_year:number;command_key:string}>('people_payroll_rd_package_obligation_ledger',[input.companyId],database)).results;
  for(const item of due){
   if(item.first_day>item.last_day)continue;
   const expected=(kind:string,units:number,date:string)=>{if(!units)return;const key=`leave:${item.grant_kind==='period'?item.assignment_id:item.engagement_id}:${kind}:${kind==='grant'||kind==='carryover'?date.slice(0,4):date}`,actual=ledger.find(row=>row.command_key===key&&row.kind===kind&&row.leave_type_id===item.leave_type_id),pending=!actual||actual.engagement_id!==item.engagement_id||actual.effective_date!==date||actual.entitlement_year!==Number(date.slice(0,4));facts.push({kind:'leave-accrual-due',id:`${key}:${item.leave_type_id}`,version:1,state:actual?'issued':'due',image:{source:item,key,kind,units,date,actual},pending});};

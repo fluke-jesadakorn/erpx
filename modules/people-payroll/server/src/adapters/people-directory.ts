@@ -1,9 +1,7 @@
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd57PeopleIdGuard} from './pp-read-tail-r57-sources';
 import {ppRd62PeopleEmailGuard} from './pp-read-tail-r62-sources';
 import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL } from './pp-read-tail-r19-sources';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {withPeoplePurchasedCommand} from "@erpx/people-payroll-server/adapters/people-purchases";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -77,7 +75,7 @@ function application(provided?: SqlDatabase) {
         stageSaveDirectoryPersonEffect11(value: string, companyId: string, engagement: string, value2: string, value3: string, userId: string, reason: string, commandId: string, now: number) { return nativePpStatement('pp_people_directory_stmt_8').bind(value, companyId, engagement, value2, value3, userId, reason, commandId, now); },
         readSaveDirectoryPersonPrevious(...args) { return peopleDirectoryOrganizationFacts(database).readSaveDirectoryPersonPrevious(...args); },
         readSaveDirectoryPersonNext(...args) { return peopleDirectoryOrganizationFacts(database).readSaveDirectoryPersonNext(...args); },
-        readSetDirectoryStatusEffect(companyId: string, personId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_CUTOFF,[companyId,personId],database).then(result=>result.results[0]); },
+        readSetDirectoryStatusEffect(companyId: string, personId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_people_access_cutoff',[companyId,personId],database).then(result=>result.results[0]); },
         guard25(commandId: string, value: "ended-engagements", companyId: string, personId: string) { return nativePpGuard("pp_guard_engagement_active_for_person", commandId, value, [companyId, personId]); },
         guard26(commandId: string, value: "version", personId: string, expectedVersion: number) {
             return nativePpGuard("pp_guard_people_version", commandId, value, [personId, expectedVersion]);

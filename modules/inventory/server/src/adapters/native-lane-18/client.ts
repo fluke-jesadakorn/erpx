@@ -17,14 +17,14 @@ import type { SqlValueRow } from '@erpx/platform-runtime-server/public/runtime/s
  * unknown target never reaches the private service.
  */
 export type Lane18Actor = Pick<WorkContext, 'holdingId' | 'holdingSlug' | 'companyId'>;
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
   companyId?: string;
 }>;
-export type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
+type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 type Row = SqlValueRow;
 
 const ENV = 'ERPX_NATIVE_INVENTORY_LANE18_READ_CONFIG';
@@ -195,8 +195,3 @@ export async function readStockAvailability(
   return parsePayload(payload);
 }
 
-export function nativeInventoryLane18Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

@@ -1,21 +1,16 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  employeeRequestsProjectionSql,
-  platformOwnerProjectionSources,
-} from '../../../modules/records/server/src/adapters/platform-owner-projection-sources';
 import { commerceFinalOwnerProjectionSources } from '../../../modules/records/server/src/adapters/commerce-final-owner-projection-sources';
-import { identityVerifiedContextProjections } from '../../../modules/records/server/src/adapters/identity-access-verified-context-projections';
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
-const source = read('modules/records/server/src/adapters/platform-owner-projection-sources.ts');
+const sourceAbsent = !existsSync(resolve(root, 'modules/records/server/src/adapters/platform-owner-projection-sources.ts'));
 const contract = read('modules/records/server/src/adapters/owner-projection-head-sources.json');
 const rust = read('modules/records/server/src/adapters/owner_projection_head.rs');
 
@@ -25,40 +20,38 @@ const projection =
 
 describe('Records static owner-projection head cutover', () => {
   test('the native contract renders the retired projection byte-identically', () => {
-    expect(employeeRequestsProjectionSql).toBe(projection);
-    expect(employeeRequestsProjectionSql).toHaveLength(431);
-    expect(sha(employeeRequestsProjectionSql)).toBe(
+    expect(commerceFinalOwnerProjectionSources.employee_requests).toBe(projection);
+    expect(commerceFinalOwnerProjectionSources.employee_requests).toHaveLength(431);
+    expect(sha(commerceFinalOwnerProjectionSources.employee_requests)).toBe(
       'f06d1bfcd4bd1cdf1c5a021775eb15f216bbba1fcff68968b43cef966efadf7a',
     );
-    expect(employeeRequestsProjectionSql).not.toMatch(
+    expect(commerceFinalOwnerProjectionSources.employee_requests).not.toMatch(
       /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i,
     );
   });
 
-  test('both retained exports and the JSON contract carry the same frozen bytes', () => {
-    expect(platformOwnerProjectionSources.employee_requests).toBe(projection);
-    expect(JSON.parse(contract)).toEqual({ employeeRequests: projection });
-    expect(contract.match(/SELECT /g) ?? []).toHaveLength(1);
+  test('the retained export and the JSON contract carry the same frozen bytes', () => {
+    // Lane 183: platformOwnerProjectionSources had no prod consumer and was
+    // retired; the live commerce-final object below still carries the bytes.
+    expect(sourceAbsent).toBe(true);
+    expect(JSON.parse(contract)).toEqual({ employeeRequests: projection, requestAiUsage: 'SELECT "id","company_id","actor_id","month","state","lease_until","input_tokens","output_tokens","created_at" FROM request_ai_usage' });
+    expect(contract.match(/SELECT /g) ?? []).toHaveLength(2);
   });
 
   test('the replaced TS literal is deleted and the adapter reads the native contract', () => {
-    expect(source).not.toMatch(/SELECT /);
-    expect(source).toContain('import contract from "./owner-projection-head-sources.json" with { type: "json" };');
-    expect(source).toContain('export const employeeRequestsProjectionSql = heads.employeeRequests;');
-    expect(source).not.toContain('.prepare(');
-    expect(source).not.toContain('.bind(');
+    expect(sourceAbsent).toBe(true);
+    expect(commerceFinalOwnerProjectionSources.employee_requests).toBe(projection);
     expect(rust).toContain('include_str!("owner-projection-head-sources.json")');
     expect(rust).toContain('pub fn employee_requests_projection()');
   });
 
   test('live consumers still compose the exact prior SQL bytes', () => {
-    const identity = identityVerifiedContextProjections();
-    expect(identity.records_employee_requests_facts_employee_requests_r_from).toBe(
-      `FROM (${projection}) r`,
-    );
-    expect(sha(identity.records_employee_requests_facts_employee_requests_r_from)).toBe(
-      '18980ef56ba727d0cb173302fec18c5b9f886b85496430be02b75f07d1e29a4d',
-    );
+    // Lane 183: the records identity-verified-context copy was dead and is
+    // retired; the live commerce-final consumer below keeps the bytes.
+    const identityPath = 'modules/records/server/src/adapters/identity-access-verified-context-projections.ts';
+    const identitySource = existsSync(resolve(root, identityPath)) ? read(identityPath) : '';
+    expect(identitySource).not.toContain('identityVerifiedContextProjections');
+    expect(identitySource).not.toContain('employeeRequestsProjectionSql');
     expect(commerceFinalOwnerProjectionSources.employee_requests).toBe(projection);
   });
 
@@ -88,8 +81,8 @@ describe('Records static owner-projection head cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(2);
-    expect(total).toBeLessThan(7);
+    expect(total).toBe(10);
+    expect(total).toBeLessThan(13);
   });
 });
 

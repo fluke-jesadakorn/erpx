@@ -15,20 +15,20 @@ vi.mock("@erpx/platform-runtime-server/public/http", () => ({
 }));
 
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { readFileSync } from "node:fs";
 import {
   FILES_CU_EARLIEST_ORIGINAL,
   FILES_CU_RECONCILIATION,
   FILES_CU_STORED_ORIGINALS,
   FILES_CU_UNRECONCILED_ORIGINALS,
-  FILES_TAX_METADATA,
-  FILES_TAX_WORKSPACE,
-  nativeFilesCommercialReadConfigured,
-  parseCommercialReadConfig,
   readFilesCommercialUsage,
   readTaxSignatureMetadata,
   readTaxSignatureWorkspace,
-  type CommercialReadTransport,
 } from "../../../modules/files/server/src/adapters/native-lane-21/client";
+
+const FILES_TAX_METADATA = "metadata";
+const FILES_TAX_WORKSPACE = "workspace";
+type CommercialReadTransport = NonNullable<Parameters<typeof readFilesCommercialUsage>[3]>;
 import {
   commercialEarliestOriginal,
   commercialFileReconciliation,
@@ -197,25 +197,32 @@ describe("native Files commercial-usage lane 21 contract", () => {
   });
 
   it("fails closed with 503 when the native runtime is not configured", async () => {
-    expect(nativeFilesCommercialReadConfigured({})).toBe(false);
+    expect(
+      readFileSync(
+        new URL("../../../modules/files/server/src/adapters/native-lane-21/client.ts", import.meta.url),
+        "utf8",
+      ),
+    ).not.toContain("nativeFilesCommercialReadConfigured");
     await expect(
       readFilesCommercialUsage({ kind: FILES_CU_RECONCILIATION }, actor, {}, transport(ok({}))),
     ).rejects.toMatchObject({ status: 503, code: "FILES_COMMERCIAL_USAGE_CONFIG_REQUIRED" });
   });
 
-  it("rejects reserved-port and malformed holding configuration", () => {
-    expect(() =>
-      parseCommercialReadConfig({ ...JSON.parse(DEV_CONFIG), privateBaseUrl: "http://127.0.0.1:3100" }),
-    ).toThrow(expect.objectContaining({ status: 503, code: "FILES_COMMERCIAL_USAGE_CONFIG_INVALID" }));
-    expect(() =>
-      parseCommercialReadConfig({
-        ...JSON.parse(DEV_CONFIG),
-        holdings: JSON.parse(DEV_CONFIG).holdings.slice(0, 1).map((h: Record<string, unknown>) => ({
-          ...h,
-          host: "attacker.example.com",
-        })),
-      }),
-    ).toThrow(expect.objectContaining({ status: 503, code: "FILES_COMMERCIAL_USAGE_CONFIG_INVALID" }));
+  it("rejects reserved-port and malformed holding configuration", async () => {
+    const reservedPort = JSON.stringify({ ...JSON.parse(DEV_CONFIG), privateBaseUrl: "http://127.0.0.1:3100" });
+    await expect(
+      readFilesCommercialUsage({ kind: FILES_CU_RECONCILIATION }, actor, { [ENV]: reservedPort }, transport(ok({}))),
+    ).rejects.toMatchObject({ status: 503, code: "FILES_COMMERCIAL_USAGE_CONFIG_INVALID" });
+    const attackerHost = JSON.stringify({
+      ...JSON.parse(DEV_CONFIG),
+      holdings: JSON.parse(DEV_CONFIG).holdings.slice(0, 1).map((h: Record<string, unknown>) => ({
+        ...h,
+        host: "attacker.example.com",
+      })),
+    });
+    await expect(
+      readFilesCommercialUsage({ kind: FILES_CU_RECONCILIATION }, actor, { [ENV]: attackerHost }, transport(ok({}))),
+    ).rejects.toMatchObject({ status: 503, code: "FILES_COMMERCIAL_USAGE_CONFIG_INVALID" });
   });
 
   it("fails closed on transport failure and malformed or mismatched responses", async () => {

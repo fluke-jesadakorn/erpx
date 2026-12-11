@@ -1,9 +1,9 @@
 import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/application/ports";
 import { productionScope, legalProductionScope, allReleaseCriteria, criteriaForScope, type ReleaseScopeVersion, type GateState } from "@erpx/platform-catalogue/production-scope";
-import { releaseSubmitSchema, releaseReviewSchema, releaseRevokeSchema, scopeVersionSchema, inputBlockers, evidenceSchema, type ReleaseRow, type ReviewRow, type ReleaseInputs, type ReleaseSubmit, type ReleaseReview, type ReleaseRevoke } from "@erpx/platform-administration-server/domain/release-acceptance";
-import { systemEvidenceInput, type SystemEvidenceInput } from "@erpx/platform-administration-server/domain/system-evidence";
+import { releaseSubmitSchema, releaseReviewSchema, releaseRevokeSchema, scopeVersionSchema, inputBlockers, evidenceSchema, type ReleaseRow, type ReviewRow, type ReleaseInputs, type ReleaseSubmit, type ReleaseReview, type ReleaseRevoke } from "../domain/release-acceptance";
+import { systemEvidenceInput, type SystemEvidenceInput } from "../domain/system-evidence";
 import type { z } from "zod";
-export type ReleaseCommand<Input = ReleaseSubmit | ReleaseReview | ReleaseRevoke | SystemEvidenceInput> = { key: string; operation: string; id: string; input: Input };
+type ReleaseCommand<Input = ReleaseSubmit | ReleaseReview | ReleaseRevoke | SystemEvidenceInput> = { key: string; operation: string; id: string; input: Input };
 export type ReleaseRepository = {
   inputFacts(scope: ReleaseScopeVersion): Promise<{ revision: { revision: number } | null; setup: { version: number; status: string } | null; branches: { count: number } | null; currency: { compatible: boolean } | null }>;
   row(releaseId: string | undefined, scope: ReleaseScopeVersion): Promise<ReleaseRow | null>; latest(scope: ReleaseScopeVersion): Promise<{ id: string } | null>; reviews(row: ReleaseRow): Promise<ReviewRow[]>;

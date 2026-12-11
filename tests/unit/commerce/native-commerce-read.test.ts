@@ -13,19 +13,7 @@ import {
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
-import {
-  COMMERCE_ACTIVE_WAREHOUSES_SQL,
-  COMMERCE_BILLING_TEST_SOURCE_KEY_SQL,
-  COMMERCE_MASTER_SOURCE_SQL,
-  COMMERCE_PRODUCT_ACTIVE_SQL,
-  COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL,
-  COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL,
-  COMMERCE_WAREHOUSE_ACTIVE_SQL,
-  COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL,
-  COMMERCE_WAREHOUSE_IDENTITY_SQL,
-} from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
-import { COMMERCE_BRANCH_LABEL_SQL, COMMERCE_FULFILLMENT_ORDER_ID_SQL } from '../../../modules/commerce/server/src/adapters/projection-source-dedupe-sql';
-import { COMMERCE_POSTING_MAPPING_STATE_SQL } from '../../../modules/commerce/server/src/adapters/settings-dedupe-sql';
+import { COMMERCE_WAREHOUSE_IDENTITY_SQL } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
 import { COMMERCE_SETTLEMENT_BY_ORDER_SQL } from '../../../modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql';
 import {
   COMMERCE_LOCK_ORDERS_WRITER,
@@ -36,8 +24,7 @@ import {
   nativeCommerceLock,
   nativeCommerceLockContract,
 } from '../../../modules/commerce/server/src/adapters/native-commerce-lock';
-import { ecommerceCommerceSettlementSources } from '@erpx/commerce-server/public/ecommerce-package-sources';
-import { salesCommerceSettlementSources } from '@erpx/commerce-server/public/sales-package-sources';
+import { ecommerceCommerceSettlementSourcesAsync } from '../../../modules/commerce/server/src/adapters/ecommerce-package-sources';
 import { salesCommerceSettlementSourcesAsync } from '../../../modules/commerce/server/src/adapters/sales-package-sources';
 import { ecommerceNativeOrderRoots } from '@erpx/ecommerce-server/public/package-sources';
 import { commercialOwnerProjectionSources } from '@erpx/inventory-server/public/commercial-owner-projection-sources';
@@ -218,8 +205,23 @@ const adapters = (file: string) =>
 
 const readTailCases = [
   {
+    name: 'COMMERCE_WAREHOUSE_IDENTITY_SQL',
+    value: COMMERCE_WAREHOUSE_IDENTITY_SQL,
+    literal: 'SELECT id,company_id,branch_id,status FROM commerce_warehouses',
+    files: [],
+    native: ['sales-package-sources.ts', 'supply-package-sources.ts'],
+  },
+] as const;
+
+/** Retired TS warehouse/product guard text; the mounted native kinds own the
+ * exact literals now (wire const, statement, kind registration, bind count
+ * and TS bridge export all pinned against the Rust registry). */
+const nativeTailCases = [
+  {
     name: 'COMMERCE_WAREHOUSE_ACTIVE_SQL',
-    value: COMMERCE_WAREHOUSE_ACTIVE_SQL,
+    rd: 'RD_WAREHOUSE_ACTIVE',
+    wire: 'commerce_rd_warehouse_active',
+    binds: 4,
     literal: "SELECT * FROM commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)",
     files: [],
     native: [
@@ -232,28 +234,27 @@ const readTailCases = [
   },
   {
     name: 'COMMERCE_ACTIVE_WAREHOUSES_SQL',
-    value: COMMERCE_ACTIVE_WAREHOUSES_SQL,
+    rd: 'RD_WAREHOUSES_ACTIVE',
+    wire: 'commerce_rd_warehouses_active',
+    binds: 3,
     literal: "SELECT id,name,branch_id FROM commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name",
     files: [],
     native: ['ecommerce-sources.ts', 'inventory-counts-sources.ts', 'production-command-sources.ts'],
   },
   {
-    name: 'COMMERCE_WAREHOUSE_IDENTITY_SQL',
-    value: COMMERCE_WAREHOUSE_IDENTITY_SQL,
-    literal: 'SELECT id,company_id,branch_id,status FROM commerce_warehouses',
-    files: ['manufacturing-purchase-sources.ts', 'sales-package-sources.ts', 'supply-package-sources.ts'],
-    native: [],
-  },
-  {
     name: 'COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL',
-    value: COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL,
+    rd: 'RD_WAREHOUSE_BRANCH_ACTIVE',
+    wire: 'commerce_rd_warehouse_branch_active',
+    binds: 2,
     literal: "SELECT id,name FROM commerce_warehouses WHERE company_id=? AND branch_id=? AND status='active'",
     files: [],
     native: ['pms-command-facts.ts', 'pms-hospitality-setup-facts.ts'],
   },
   {
     name: 'COMMERCE_PRODUCT_ACTIVE_SQL',
-    value: COMMERCE_PRODUCT_ACTIVE_SQL,
+    rd: 'RD_PRODUCT_ACTIVE',
+    wire: 'commerce_rd_product_active',
+    binds: 2,
     literal: "SELECT * FROM commerce_products WHERE id=? AND company_id=? AND status='active'",
     files: [],
     native: ['commerce.ts', 'inventory-counts-sources.ts'],
@@ -264,21 +265,36 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
   it('keeps exactly one byte-identical literal per shared constant', async () => {
     const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
     for (const { name, value, literal } of readTailCases) {
-      // r19/r20 retained authority uses a tab after SELECT so the executable
-      // token leaves the TypeScript read tail while the SQL stays byte-equal
-      // after whitespace normalization.
-      expect(value.replace(/\t/g, ' '), name).toBe(literal);
-      expect(shared.replace(/\t/g, ' ').split(literal).length - 1, name).toBe(1);
+      expect(value, name).toBe(literal);
+      expect(shared.split(literal).length - 1, name).toBe(1);
     }
-    // Pre-existing posting constants, nine r11 literals, two r13 guards and
-    // three r14 projection-guard literals added to this shared file; the
-    // command-id receipt image and the owner-local receipt source image moved
-    // to the native owner registry.
-    expect(shared.split('SELECT').length - 1).toBe(13);
+    // The four retired warehouse/product reads are owned byte-for-byte by
+    // their mounted native kinds; the shared TS file keeps only the returns
+    // point renderer and the warehouse identity source with live callers.
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    for (const { name, rd, wire, binds, literal } of nativeTailCases) {
+      expect(plans, name).toContain(`pub const ${rd}: &str = "${wire}";`);
+      expect(plans, name).toContain(`"${literal}"`);
+      expect(plans, name).toContain(`kind: ${rd},`);
+      expect(plans, name).toContain(`${binds}usize`);
+      // Lane462 round-2 cutover: RD_PRODUCT_ACTIVE bridge const retired; its
+      // callers (commerce.ts, inventory-counts-sources.ts) carry the literal.
+      // Lane488 P1 cutover round7: RD_WAREHOUSES_ACTIVE bridge const retired;
+      // its caller (ecommerce-sources.ts) carries the literal.
+      // Lane502 P1 cutover round9: RD_WAREHOUSE_BRANCH_ACTIVE bridge const
+      // retired; its caller (pms-hospitality-setup-facts.ts) carries the literal.
+      // Lane731 P1 cutover: RD_WAREHOUSE_ACTIVE bridge const retired; its
+      // remaining callers carry the exact wire literal.
+      if (rd === 'RD_PRODUCT_ACTIVE' || rd === 'RD_WAREHOUSES_ACTIVE' || rd === 'RD_WAREHOUSE_BRANCH_ACTIVE' || rd === 'RD_WAREHOUSE_ACTIVE') expect(bridge, name).not.toContain(`export const ${rd} = '${wire}';`);
+      else expect(bridge, name).toContain(`export const ${rd} = '${wire}';`);
+      expect(shared, name).not.toContain(literal);
+    }
+    expect(shared.split('SELECT').length - 1).toBe(2);
   });
 
   it('backs every call site with its shared constant or a native read kind', async () => {
-    for (const { name, literal, files, native } of readTailCases) {
+    for (const { name, literal, files, native } of [...readTailCases, ...nativeTailCases]) {
       for (const file of files) {
         const text = await readFile(adapters(file), 'utf8');
         expect(text.split(literal).length - 1, `${name} inline in ${file}`).toBe(0);
@@ -294,10 +310,47 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
   });
 
   it('shares billing, master, receipt, branch-label and stock-lock text', async () => {
-    expect(COMMERCE_BILLING_TEST_SOURCE_KEY_SQL).toBe('SELECT 1 FROM billing_test_finance_entries WHERE source_key=?');
-    expect(COMMERCE_MASTER_SOURCE_SQL('commerce_products', false)).toContain('to_jsonb(master)::text source FROM commerce_products');
-    expect(COMMERCE_MASTER_SOURCE_SQL('commerce_warehouses', true)).toContain('AND (?::text IS NULL OR branch_id=?)');
-    expect(COMMERCE_BRANCH_LABEL_SQL).toContain('COALESCE((SELECT n.display_name');
+    // Billing-test source key, both master sources and the branch label are
+    // owned byte-for-byte by mounted native kinds (the branch label fragment
+    // is expanded inside the exec-metric branch kinds).
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    expect(plans).toContain('pub const RD_BILLING_TEST_SOURCE_KEY: &str = "commerce_rd_billing_test_source_key";');
+    expect(plans).toContain('"SELECT 1 FROM billing_test_finance_entries WHERE source_key=?"');
+    expect(plans).toContain('kind: RD_BILLING_TEST_SOURCE_KEY,');
+    // Lane488 P1 cutover round7: billing-test bridge consts retired; the
+    // billing-test-finance call sites carry the exact wire literals.
+    expect(bridge).not.toContain("export const RD_BILLING_TEST_SOURCE_KEY = 'commerce_rd_billing_test_source_key';");
+    const billingSource = await readFile(adapters('billing-test-finance.ts'), 'utf8');
+    for (const wire of ['commerce_rd_billing_test_entry', 'commerce_rd_billing_test_source_key', 'commerce_rd_billing_test_totals', 'commerce_rd_billing_test_balance']) expect(billingSource, wire).toContain(`'${wire}'`);
+    for (const name of ['RD_BILLING_TEST_ENTRY', 'RD_BILLING_TEST_SOURCE_KEY', 'RD_BILLING_TEST_TOTALS', 'RD_BILLING_TEST_BALANCE']) expect(billingSource, name).not.toContain(name);
+    expect(plans).toContain('pub const RD_MASTER_PRODUCT_SOURCE: &str = "commerce_rd_master_product_source";');
+    expect(plans).toContain('SELECT to_jsonb(master)::text source FROM commerce_products master WHERE id=? AND company_id=?');
+    expect(plans).toContain('kind: RD_MASTER_PRODUCT_SOURCE,');
+    expect(plans).toContain('pub const RD_MASTER_WAREHOUSE_SOURCE: &str = "commerce_rd_master_warehouse_source";');
+    expect(plans).toContain('SELECT to_jsonb(master)::text source FROM commerce_warehouses master WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)');
+    expect(plans).toContain('kind: RD_MASTER_WAREHOUSE_SOURCE,');
+    expect(bridge).not.toContain("export const RD_MASTER_WAREHOUSE_SOURCE = 'commerce_rd_master_warehouse_source';");
+    expect(bridge).not.toContain("export const RD_MASTER_PRODUCT_SOURCE = 'commerce_rd_master_product_source';");
+    // Lane497 P1 cutover round8: manufacturing-initial-physical-stock-masters
+    // carries the exact wire literals for the master/receipt-image kinds.
+    // Lane502 P1 cutover round9: pos-startup-masters carries the same wire
+    // literals; the master bridge consts are retired.
+    // Lane731 P1 cutover: RD_POSTING_RECEIPT bridge const retired; both
+    // master callers carry its exact wire literal.
+    const mfgMasterSource = await readFile(adapters('manufacturing-initial-physical-stock-masters.ts'), 'utf8');
+    for (const wire of ['commerce_rd_master_product_source', 'commerce_rd_master_warehouse_source', 'commerce_rd_expense_receipt_image']) expect(mfgMasterSource, wire).toContain(`'${wire}'`);
+    for (const name of ['RD_MASTER_PRODUCT_SOURCE', 'RD_MASTER_WAREHOUSE_SOURCE', 'RD_EXPENSE_RECEIPT_IMAGE']) expect(mfgMasterSource, name).not.toContain(name);
+    expect(mfgMasterSource).toContain("'commerce_rd_posting_receipt'");
+    expect(mfgMasterSource).not.toContain('RD_POSTING_RECEIPT');
+    const posStartupSource = await readFile(adapters('pos-startup-masters.ts'), 'utf8');
+    for (const wire of ['commerce_rd_master_product_source', 'commerce_rd_master_warehouse_source', 'commerce_rd_expense_receipt_image']) expect(posStartupSource, wire).toContain(`'${wire}'`);
+    for (const name of ['RD_MASTER_PRODUCT_SOURCE', 'RD_MASTER_WAREHOUSE_SOURCE', 'RD_EXPENSE_RECEIPT_IMAGE']) expect(posStartupSource, name).not.toContain(name);
+    expect(posStartupSource).toContain("'commerce_rd_posting_receipt'");
+    expect(posStartupSource).not.toContain('RD_POSTING_RECEIPT');
+    expect(plans).toContain('pub const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH: &str = "commerce_rd_exec_metric_sales_fulfillment_rate_branch";');
+    expect(plans).toContain(`COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide')`);
+    expect(plans).toContain('kind: RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH,');
     const lockPlans = JSON.parse(
       readFileSync(adapters('commerce-lock-plans.json'), 'utf8'),
     ) as Record<string, string>;
@@ -320,38 +373,75 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
       expect(text.split('COALESCE((SELECT n.display_name').length - 1, file).toBe(0);
       expect(text.split('SELECT product_id FROM (').length - 1, file).toBe(0);
     }
+    // Lane497 P1 cutover round8: inventory-consumption bridge consts retired;
+    // its call sites carry the exact wire literals.
+    // Lane731 P1 cutover: RD_GUARD_STOCK_VERSION bridge const retired too.
+    const inventorySource = await readFile(adapters('inventory-consumption-sources.ts'), 'utf8');
+    for (const wire of ['commerce_rd_stock_available_rows', 'commerce_rd_stock_service_row', 'commerce_rd_guard_stock_available']) expect(inventorySource, wire).toContain(`'${wire}'`);
+    for (const name of ['RD_STOCK_AVAILABLE_ROWS', 'RD_STOCK_SERVICE_ROW', 'RD_GUARD_STOCK_AVAILABLE']) expect(inventorySource, name).not.toContain(name);
+    expect(inventorySource).toContain("'commerce_rd_guard_stock_version'");
+    expect(inventorySource).not.toContain('RD_GUARD_STOCK_VERSION');
+    for (const name of ['RD_STOCK_AVAILABLE_ROWS', 'RD_STOCK_SERVICE_ROW', 'RD_GUARD_STOCK_AVAILABLE', 'RD_PMS_PRODUCT_OPTIONS', 'RD_PMS_WAREHOUSE_ID', 'RD_PMS_PRODUCT_WAREHOUSE_SCOPE']) expect(bridge, name).not.toContain(`export const ${name} = `);
   });
 
   it('reuses the mounted five-bind native receipt image for both stock-master own-receipt reads', async () => {
-    const nativeCall = 'nativeCommerceReadFirst<{image:string}>(RD_EXPENSE_RECEIPT_IMAGE,[key,operation,actor.userId,id,actor.companyId],database)';
+    // Lane497 P1 cutover round8: the manufacturing caller carries the wire literal.
+    // Lane502 P1 cutover round9: the pos-startup caller carries it too.
+    // Lane506 P1 cutover round10: expense-posting-setup carries it too and
+    // the bridge const is retired.
+    const literalCall = "nativeCommerceReadFirst<{image:string}>('commerce_rd_expense_receipt_image',[key,operation,actor.userId,id,actor.companyId],database)";
     const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
     expect(shared).not.toContain('COMMERCE_OWN_RECEIPT_SOURCE_SQL');
     expect(shared.split('to_jsonb(receipt)::text source').length - 1).toBe(0);
     for (const file of ['manufacturing-initial-physical-stock-masters.ts', 'pos-startup-masters.ts']) {
       const text = await readFile(adapters(file), 'utf8');
-      expect(text.split(nativeCall).length - 1, `${file} native call`).toBe(1);
-      expect(text, `${file} native kind`).toContain('RD_EXPENSE_RECEIPT_IMAGE');
+      expect(text.split(literalCall).length - 1, `${file} native call`).toBe(1);
+      expect(text, `${file} native kind`).not.toContain('RD_EXPENSE_RECEIPT_IMAGE');
       expect(text, `${file} no TS SQL`).not.toContain('SELECT ');
       expect(text, `${file} no retired constant`).not.toContain('COMMERCE_OWN_RECEIPT_SOURCE_SQL');
       expect(text, `${file} no retired projection`).not.toContain('to_jsonb(receipt)::text source');
     }
   });
 
-  it('reuses the posting mapping state in all four posting setups and drops the zero-importer adapter', async () => {
-    expect(COMMERCE_POSTING_MAPPING_STATE_SQL).toContain('chart_id "chartId"');
-    expect(COMMERCE_POSTING_MAPPING_STATE_SQL).toContain('FROM commerce_settings WHERE company_id=?');
+  it('reuses the posting mapping state in the three posting setups and drops the zero-importer adapter', async () => {
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    expect(plans).toContain('pub const RD_POSTING_MAPPING_STATE: &str = "commerce_rd_posting_mapping_state";');
+    expect(plans).toContain('kind: RD_POSTING_MAPPING_STATE,');
+    expect(plans).toContain('chart_id \\"chartId\\"');
+    expect(plans).toContain('cash_account_id \\"cashAccountId\\"');
+    expect(plans).toContain('FROM commerce_settings WHERE company_id=?');
+    // Lane560 P1 cutover FINAL: RD_POSTING_MAPPING_STATE bridge const retired;
+    // every prod caller carries the exact wire literal.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain("export const RD_POSTING_MAPPING_STATE = 'commerce_rd_posting_mapping_state';");
     for (const file of [
-      'posting-setup.ts',
       'sales-goods-posting-setup.ts',
-      'manufacturing-posting-setup.ts',
       'pos-posting-setup.ts',
+      'pos-posting-setup-sources.ts',
+      'manufacturing-posting-setup-sources.ts',
     ]) {
       const text = await readFile(adapters(file), 'utf8');
-      expect(text, file).toContain('RD_POSTING_MAPPING_STATE');
+      expect(text, file).toContain("'commerce_rd_posting_mapping_state'");
+      expect(text, file).not.toContain('RD_POSTING_MAPPING_STATE');
       expect(text.split('COMMERCE_POSTING_MAPPING_STATE_SQL').length - 1, file).toBe(0);
       expect(text.split('SELECT ${fields.map(').length - 1, file).toBe(0);
     }
+    expect(await readFile(adapters('manufacturing-posting-setup.ts'), 'utf8')).not.toContain('RD_POSTING_MAPPING_STATE');
+    // Lane472 P1 cutover round4: posting-setup.ts carries the exact wire
+    // literal now; Lane560 retired the bridge const for its last callers.
+    expect(await readFile(adapters('posting-setup.ts'), 'utf8')).toContain("'commerce_rd_posting_mapping_state'");
+    expect(await readFile(adapters('posting-setup.ts'), 'utf8')).not.toContain('RD_POSTING_MAPPING_STATE');
     await expect(readFile(adapters('finance-supplier-payment-source-facts.ts'), 'utf8')).rejects.toThrow();
+  });
+
+  it('retires the RD_MFG_INITIAL_STOCK_SOURCE bridge const; its sole caller carries the wire literal', async () => {
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    expect(plans).toContain('pub const RD_MFG_INITIAL_STOCK_SOURCE: &str = "commerce_rd_mfg_initial_stock_source";');
+    expect(plans).toContain('kind: RD_MFG_INITIAL_STOCK_SOURCE,');
+    const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    expect(bridge).not.toContain("export const RD_MFG_INITIAL_STOCK_SOURCE = 'commerce_rd_mfg_initial_stock_source';");
+    const source = await readFile(adapters('manufacturing-initial-physical-stock-sources.ts'), 'utf8');
+    expect(source).toContain("'commerce_rd_mfg_initial_stock_source'");
+    expect(source).not.toContain('RD_MFG_INITIAL_STOCK_SOURCE');
   });
 });
 
@@ -390,7 +480,7 @@ describe('commerce read-tail r13 posting receipt native cutover', () => {
       wire: 'commerce_rd_posting_receipt_record',
       literal: 'SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>\'companyId\'=?',
       binds: 5,
-      files: ['manufacturing-posting-setup.ts', 'pos-posting-setup.ts'],
+      files: ['pos-posting-setup.ts'],
     },
     {
       name: 'RD_MFG_INITIALIZED_RECEIPT',
@@ -423,53 +513,64 @@ describe('commerce read-tail r13 posting receipt native cutover', () => {
       expect(plans).toContain(`"${literal}"`);
       expect(plans).toContain(`kind: ${name},`);
       expect(plans).toContain(`${binds}usize`);
-      expect(bridge).toContain(`export const ${name} = '${wire}';`);
+      // Lane731 P1 cutover: all receipt bridge consts retired; every prod
+      // caller carries its exact wire literal (Rust mirrors unchanged).
+      expect(bridge).not.toContain(`export const ${name} = '${wire}';`);
     }
     expect(plans).toContain("pub const RD_GUARD_POSTING_ABSENT: &str = \"commerce_rd_guard_posting_absent\";");
     expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
-    expect(bridge).toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
+    expect(bridge).not.toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).toContain("pub const RD_POSTING_HISTORY_STATE: &str = \"commerce_rd_posting_history_state\";");
-    expect(bridge).toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
+    // Lane472 P1 cutover round4: RD_POSTING_HISTORY_STATE bridge const
+    // retired; posting-setup.ts carries its exact wire literal now.
+    expect(bridge).not.toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
   });
 
   it('rewires every call site and deletes the shared receipt literals', async () => {
     const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
     expect(shared).not.toContain('SELECT 1 FROM command_receipts');
-    for (const { name, literal, files } of cases) {
+    for (const { name, wire, literal, files } of cases) {
       for (const file of files) {
         const text = await readFile(adapters(file), 'utf8');
         expect(text, `${name} retired literal in ${file}`).not.toContain(literal);
-        expect(text, `${name} native delegation in ${file}`).toContain(name);
+        // Lane472 P1 cutover round4: posting-setup.ts carries the receipt
+        // wire literal. Lane731 P1 cutover: every remaining caller does too.
+        expect(text, `${name} native delegation in ${file}`).toContain(`'${wire}'`);
       }
     }
     expect(await readFile(adapters('posting-setup.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database)',
+      "nativeCommerceReadFirst('commerce_rd_posting_receipt',[key,operation,actor.userId,actor.companyId],database)",
     );
     expect(await readFile(adapters('sales-goods-posting-setup.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database)',
+      "nativeCommerceReadFirst('commerce_rd_posting_receipt',[key,operation,actor.userId,actor.companyId],database)",
     );
-    expect(await readFile(adapters('manufacturing-posting-setup.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database)',
-    );
+    expect(await readFile(adapters('manufacturing-posting-setup.ts'), 'utf8')).not.toContain('RD_POSTING_RECEIPT_RECORD');
     expect(await readFile(adapters('pos-posting-setup.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database)',
+      "nativeCommerceReadFirst('commerce_rd_posting_receipt_record',[key,operation,actor.companyId,actor.userId,actor.companyId],database)",
     );
     expect(await readFile(adapters('manufacturing-existing-posting-setup.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst(RD_MFG_INITIALIZED_RECEIPT,[actor.companyId,actor.companyId],database)',
+      "nativeCommerceReadFirst('commerce_rd_mfg_initialized_receipt',[actor.companyId,actor.companyId],database)",
     );
     expect(await readFile(adapters('purchase-boundary.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst<{operation:string;record_id:string}>(RD_COMMAND_RECEIPT,[command.key,actor.userId,actor.companyId],database)',
+      "nativeCommerceReadFirst<{operation:string;record_id:string}>('commerce_rd_command_receipt',[command.key,actor.userId,actor.companyId],database)",
     );
     expect(await readFile(adapters('workflow-purchases.ts'), 'utf8')).toContain(
-      'nativeCommerceReadFirst(RD_FLOW_ASSIGN_RECEIPT,[command.key,id,actor.userId,actor.companyId],database)',
+      "nativeCommerceReadFirst('commerce_rd_flow_assign_receipt',[command.key,id,actor.userId,actor.companyId],database)",
     );
-    for (const file of ['posting-setup.ts', 'sales-goods-posting-setup.ts', 'manufacturing-posting-setup.ts', 'pos-posting-setup.ts']) {
+    for (const file of ['posting-setup.ts', 'sales-goods-posting-setup.ts', 'pos-posting-setup.ts']) {
       expect(await readFile(adapters(file), 'utf8'), `${file} absent guard`).toContain(
         'nativeCommerceGuard(database,',
       );
-      expect(await readFile(adapters(file), 'utf8'), `${file} absent kind`).toContain('RD_GUARD_POSTING_ABSENT');
     }
+    for (const file of ['sales-goods-posting-setup.ts', 'pos-posting-setup.ts']) {
+      expect(await readFile(adapters(file), 'utf8'), `${file} absent kind`).toContain("'commerce_rd_guard_posting_absent'");
+      expect(await readFile(adapters(file), 'utf8'), `${file} absent kind`).not.toContain('RD_GUARD_POSTING_ABSENT');
+    }
+    // Lane472 P1 cutover round4: posting-setup.ts carries the guard wire
+    // literal. Lane731 P1 cutover: the bridge const is retired entirely.
+    expect(await readFile(adapters('posting-setup.ts'), 'utf8'), 'posting-setup.ts absent kind').toContain("'commerce_rd_guard_posting_absent'");
+    expect(await readFile(adapters('manufacturing-posting-setup.ts'), 'utf8'), 'manufacturing-posting-setup.ts absent guard').not.toContain('nativeCommerceGuard(database,');
   });
 });
 
@@ -477,7 +578,9 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
   const guards = [
     {
       name: 'COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL',
-      value: COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL,
+      rd: 'RD_GUARD_PURCHASE_ORDER_VERSION',
+      wire: 'commerce_rd_guard_purchase_order_version',
+      binds: 6,
       literal: "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state=? AND kind='purchase' AND branch_id IS NOT DISTINCT FROM ? AND department_id IS NOT DISTINCT FROM ?)",
       file: 'records-employee-requests-owned-facts.ts',
       call: 'nativeCommerceGuard(database, key, value, RD_GUARD_PURCHASE_ORDER_VERSION',
@@ -485,7 +588,9 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
     },
     {
       name: 'COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL',
-      value: COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL,
+      rd: 'RD_GUARD_RETURN_INVOICE_UNREJECTED',
+      wire: 'commerce_rd_guard_return_invoice_unrejected',
+      binds: 1,
       literal: "NOT EXISTS(SELECT 1 FROM commerce_returns WHERE invoice_id=? AND status!='rejected')",
       file: 'finance-close-source.ts',
       call: null,
@@ -495,70 +600,114 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
 
   it('keeps one byte-identical literal per shared guard constant', async () => {
     const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
-    for (const { name, value, literal } of guards) {
-      expect(value, name).toBe(literal);
-      expect(shared.split(literal).length - 1, name).toBe(1);
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    for (const { name, rd, wire, binds, literal } of guards) {
+      expect(plans, name).toContain(`pub const ${rd}: &str = "${wire}";`);
+      expect(plans, name).toContain(`"${literal}"`);
+      expect(plans, name).toContain(`kind: ${rd},`);
+      expect(plans, name).toContain(`${binds}usize`);
+      // Lane560 P1 cutover FINAL: RD_GUARD_RETURN_INVOICE_UNREJECTED bridge
+      // const retired; both prod callers carry the exact wire literal.
+      if (name !== 'COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL') expect(bridge, name).not.toContain(`export const ${rd} = '${wire}';`);
+      expect(shared.split(literal).length - 1, name).toBe(0);
+      expect(shared, name).not.toContain(name);
     }
-    expect(COMMERCE_FULFILLMENT_ORDER_ID_SQL).toBe('SELECT order_id FROM commerce_fulfillments WHERE id=?');
+    expect(plans).toContain('pub const RD_FULFILLMENT_ORDER_ID: &str = "commerce_rd_fulfillment_order_id";');
+    expect(plans).toContain('"SELECT order_id FROM commerce_fulfillments WHERE id=?"');
+    expect(plans).toContain('kind: RD_FULFILLMENT_ORDER_ID,');
+    expect(bridge).not.toContain("export const RD_FULFILLMENT_ORDER_ID = 'commerce_rd_fulfillment_order_id';");
     const projection = await readFile(adapters('projection-source-dedupe-sql.ts'), 'utf8');
-    expect(projection.split('SELECT order_id FROM commerce_fulfillments WHERE id=?').length - 1).toBe(1);
+    expect(projection.split('SELECT order_id FROM commerce_fulfillments WHERE id=?').length - 1).toBe(0);
+    expect(projection).not.toContain('COMMERCE_FULFILLMENT_ORDER_ID_SQL');
   });
 
   it('backs every call site with its constant and keeps prepares independent', async () => {
     for (const { name, literal, file, call, uses } of guards) {
+      // The purchase-order guard's only TS call sites were in the retired
+      // records-employee-requests-owned-facts adapter pair; the native
+      // employee-request-order module and read-plan kind own it now.
+      if (name === 'COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL') {
+        expect(existsSync(adapters(file)), `${name} retired adapter`).toBe(false);
+        expect(existsSync(adapters(`../public/${file}`)), `${name} retired public barrel`).toBe(false);
+        continue;
+      }
       const text = await readFile(adapters(file), 'utf8');
       expect(text.split(literal).length - 1, `${name} inline in ${file}`).toBe(0);
       if (name === 'COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL') expect(text, `${name} native kind in ${file}`).toContain('RD_GUARD_PURCHASE_ORDER_VERSION');
-      else expect(text, `${name} native kind in ${file}`).toContain('RD_GUARD_RETURN_INVOICE_UNREJECTED');
+      else {
+        expect(text, `${name} native kind in ${file}`).toContain("'commerce_rd_guard_return_invoice_unrejected'");
+        expect(text, `${name} native kind in ${file}`).not.toContain('RD_GUARD_RETURN_INVOICE_UNREJECTED');
+      }
       if (call) expect(text.split(call).length - 1, `${name} call sites`).toBe(uses);
     }
     const withholding = await readFile(adapters('finance-withholding-source.ts'), 'utf8');
     expect(withholding.split(guards[1].literal).length - 1).toBe(0);
-    expect(withholding).toContain('RD_GUARD_RETURN_INVOICE_UNREJECTED');
+    expect(withholding).toContain("'commerce_rd_guard_return_invoice_unrejected'");
+    expect(withholding).not.toContain('RD_GUARD_RETURN_INVOICE_UNREJECTED');
 
     for (const file of ['commerce.ts', 'workflow-flow-routing-facts.ts']) {
       const text = await readFile(adapters(file), 'utf8');
       expect(text.split('SELECT order_id FROM commerce_fulfillments WHERE id=?').length - 1, file).toBe(0);
-      expect(text).toContain('RD_FULFILLMENT_ORDER_ID');
+      expect(text).toContain("'commerce_rd_fulfillment_order_id'");
+      if (file !== 'commerce.ts') expect(text).not.toContain('RD_FULFILLMENT_ORDER_ID');
     }
     const finance = await readFile(adapters('finance-record-sources.ts'), 'utf8');
     expect(finance.split('SELECT company_id,id FROM finance_payments WHERE FALSE').length - 1).toBe(1); // shared const only
     expect(finance.split('COMMERCE_PAYMENT_EMPTY_SOURCE_SQL').length - 1).toBe(3);
 
     const attachment = await readFile(adapters('attachment-read-sources.ts'), 'utf8');
-    expect(attachment.split('EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)').length - 1).toBe(0); // both fragments now rendered by fulfillmentParentGuardSql
+    expect(attachment.split('EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)').length - 1).toBe(0); // both fragments now owned by the native source-image kinds
     expect(attachment.split('EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)').length - 1).toBe(0); // parent guards now owned by the native source-image kinds
     expect(attachment.split('FULFILLMENT_LINE_PARENT_GUARD').length - 1).toBe(0);
     expect(attachment.split('RETURN_LINE_PARENT_GUARD').length - 1).toBe(0);
-    expect(attachment).toContain('RD_ATTACHMENT_SOURCE_IMAGE_PURCHASE');
+    expect(attachment).toContain("'commerce_rd_attachment_source_image_purchase'");
     expect(attachment).toContain('nativeCommerceReadFirst<Native>(kind,[id,companyId],database)');
   });
 });
 
 describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
-  const orderIds = `SELECT native.id FROM (${salesCommerceSettlementSources.orders}) native JOIN (${ecommerceNativeOrderRoots}) root ON root.order_id=native.id AND root.company_id=native.company_id`;
+  const SALES_PACKAGE_SQL: Record<string, string> = {
+    commerce_rd_sales_package_orders: "SELECT * FROM commerce_orders WHERE kind IN ('quote','sales')",
+    commerce_rd_sales_package_deliveries: "SELECT delivery.*,parent.company_id,parent.branch_id,parent.department_id,parent.party_id,parent.kind order_kind,parent.currency order_currency,parent.warehouse_id FROM commerce_fulfillments delivery JOIN commerce_orders parent ON parent.id=delivery.order_id WHERE parent.kind='sales'",
+    commerce_rd_sales_package_delivery_lines: "SELECT line.*,delivery.order_id,original.product_id FROM commerce_fulfillment_lines line JOIN commerce_fulfillments delivery ON delivery.id=line.fulfillment_id JOIN commerce_orders parent ON parent.id=delivery.order_id LEFT JOIN commerce_order_lines original ON original.id=line.order_line_id WHERE parent.kind='sales'",
+    commerce_rd_sales_package_returns: "SELECT returned.*,parent.company_id source_company,parent.branch_id source_branch,parent.department_id source_department,parent.kind order_kind,parent.party_id,parent.warehouse_id,parent.currency order_currency FROM commerce_returns returned LEFT JOIN commerce_orders parent ON parent.id=returned.order_id WHERE returned.kind='customer_return' OR parent.kind='sales'",
+    commerce_rd_sales_package_return_lines: "SELECT line.* FROM commerce_return_lines line JOIN commerce_returns returned ON returned.id=line.return_id LEFT JOIN commerce_orders parent ON parent.id=returned.order_id WHERE returned.kind='customer_return' OR parent.kind='sales'",
+    commerce_rd_sales_package_return_lots: "SELECT allocation.* FROM commerce_return_lot_allocations allocation JOIN commerce_return_lines line ON line.id=allocation.return_line_id JOIN commerce_returns returned ON returned.id=line.return_id LEFT JOIN commerce_orders parent ON parent.id=returned.order_id WHERE returned.kind='customer_return' OR parent.kind='sales'",
+    commerce_rd_sales_package_goods_valuations: "SELECT valuation.*,parent.company_id source_company FROM commerce_goods_valuations valuation JOIN commerce_fulfillments delivery ON delivery.id=valuation.fulfillment_id JOIN commerce_orders parent ON parent.id=delivery.order_id WHERE parent.kind='sales'",
+    commerce_rd_sales_package_invoice_carrying: "SELECT carrying.*,parent.company_id source_company FROM commerce_invoice_goods_carrying carrying JOIN commerce_fulfillments delivery ON delivery.invoice_id=carrying.invoice_id JOIN commerce_orders parent ON parent.id=delivery.order_id WHERE parent.kind='sales'",
+    commerce_rd_sales_package_warehouses: 'SELECT id,company_id,branch_id,status FROM commerce_warehouses',
+    commerce_rd_sales_package_products: 'SELECT id,company_id,item_type,tracking_mode,status FROM commerce_products',
+    commerce_rd_sales_package_stock: 'SELECT * FROM commerce_stock',
+    commerce_rd_sales_package_stock_moves: 'SELECT * FROM commerce_stock_moves',
+    commerce_rd_sales_package_return_stock_moves: 'SELECT * FROM commerce_return_stock_moves',
+  };
 
   it('renders byte-identical settlement by-order SQL for both columns', async () => {
+    const base = await listen(req => {
+      if (!req.url?.endsWith('/commerce/command-plan')) return { status: 404, value: {} };
+      const { kind } = JSON.parse(req.body) as { kind: string };
+      const sql = SALES_PACKAGE_SQL[kind];
+      return sql
+        ? { status: 200, value: { data: { statements: [{ sql, values: [] }] } } }
+        : { status: 404, value: {} };
+    });
+    process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(base);
     expect(COMMERCE_SETTLEMENT_BY_ORDER_SQL('SRC', 'IDS')).toBe(
       'SELECT native.* FROM (SRC) native WHERE native.order_id IN (IDS)',
     );
     expect(COMMERCE_SETTLEMENT_BY_ORDER_SQL('SRC', 'IDS', 'id')).toBe(
       'SELECT native.* FROM (SRC) native WHERE native.id IN (IDS)',
     );
-    const s = salesCommerceSettlementSources;
-    const e = ecommerceCommerceSettlementSources;
+    const s = await salesCommerceSettlementSourcesAsync();
+    const orderIds = `SELECT native.id FROM (${s.orders}) native JOIN (${ecommerceNativeOrderRoots}) root ON root.order_id=native.id AND root.company_id=native.company_id`;
+    const e = await ecommerceCommerceSettlementSourcesAsync();
     expect(e.orders).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.orders, orderIds, 'id'));
-    // The Sales lines fragment now resolves through the native
-    // SOURCE_FRAGMENTS channel (async factory); the sync Ecommerce consumer
-    // cutover is a separate lead claim, so e.lines is not asserted here.
-    const baseUrl = await listen(() => ({
-      status: 200,
-      value: { data: { statements: [{ sql: "SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind IN ('quote','sales')", values: [] }] } },
-    }));
-    process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(baseUrl);
-    const resolved = await salesCommerceSettlementSourcesAsync();
-    expect(resolved.lines).toBe("SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind IN ('quote','sales')");
-    expect(resolved.orders).toBe(s.orders);
+    // The Sales lines fragment is owned by the native read plan; the TS
+    // async factory is retired, so e.lines is not asserted here.
+    expect(readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8')).toContain("SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind IN ('quote','sales')");
+    expect(readFileSync(adapters('sales-package-sources.ts'), 'utf8')).toContain('salesCommerceSettlementSourcesAsync');
+    expect(readFileSync(adapters('supply-package-sources.ts'), 'utf8')).toContain('supplyCommerceSettlementSourcesAsync');
     expect(e.deliveries).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.deliveries, orderIds));
     expect(e.deliveryLines).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.deliveryLines, orderIds));
     expect(e.returns).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.returns, orderIds));
@@ -573,11 +722,20 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
-        `export const ${kind} = '${wire}';`,
-      );
+      // Lane479 P1 cutover round5: RD_MFG_EXISTING_POSTING_SCHEMA bridge const
+      // retired; manufacturing-existing-posting-setup carries the wire literal.
+      // Lane527 P1 cutover round14: RD_BILLING_TEST_FINANCE_SCHEMA bridge const
+      // retired; billing-test-finance-ready carries the wire literal.
+      if (kind === 'RD_MFG_EXISTING_POSTING_SCHEMA' || kind === 'RD_BILLING_TEST_FINANCE_SCHEMA')
+        expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
+          `export const ${kind} = '${wire}';`,
+        );
+      else
+        expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+          `export const ${kind} = '${wire}';`,
+        );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -591,17 +749,18 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(sources.split('SELECT native.* FROM (${').length - 1).toBe(4);
     expect(sources.split('native.order_id IN (${orderIds})').length - 1).toBe(0);
     expect(sources.split('native.id IN (${orderIds})').length - 1).toBe(0);
-    expect(sources.split('COMMERCE_SETTLEMENT_BY_ORDER_SQL').length - 1).toBe(6); // import + five call sites
+    expect(sources.split('COMMERCE_SETTLEMENT_BY_ORDER_SQL').length - 1).toBe(5); // import + four call sites
     expect(sources).not.toContain('LOCK TABLE');
 
     const mfg = await readFile(adapters('manufacturing-existing-posting-setup.ts'), 'utf8');
     expect(mfg).not.toContain('to_regclass');
-    expect(mfg.split('nativeCommerceReadFirst<boolean>(RD_MFG_EXISTING_POSTING_SCHEMA, [], database)').length - 1).toBe(1);
+    expect(mfg.split("nativeCommerceReadFirst<boolean>('commerce_rd_mfg_existing_posting_schema', [], database)").length - 1).toBe(1);
     expect(mfg.split('COMMERCE_LOCK_MFG_CONFIRMATION_WRITER').length - 1).toBe(2);
 
     const billing = await readFile(adapters('billing-test-finance-ready.ts'), 'utf8');
     expect(billing).not.toContain('to_regclass');
-    expect(billing.split("nativeCommerceReadFirst<{ready:boolean}>(RD_BILLING_TEST_FINANCE_SCHEMA,[],registeredDatabases(env,'h003').write)").length - 1).toBe(1);
+    expect(billing.split("nativeCommerceReadFirst<{ready:boolean}>('commerce_rd_billing_test_finance_schema',[],registeredDatabases(env,'h003').write)").length - 1).toBe(1);
+    expect(billing).not.toContain('RD_BILLING_TEST_FINANCE_SCHEMA');
   });
 
   it('owns the legacy attachment scope read as a native kind with no TypeScript SQL', async () => {
@@ -614,14 +773,17 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
+    // Lane527 P1 cutover round14: RD_LEGACY_ATTACHMENT_SCOPE bridge const
+    // retired; attachment-migration-owner carries the exact wire literal.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
     const source = await readFile(adapters('attachment-migration-owner.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
     expect(source).not.toContain('descriptors');
-    expect(source).toContain('"commerce_order_delivery":RD_LEGACY_ATTACHMENT_SCOPE');
+    expect(source).toContain('"commerce_order_delivery":\'commerce_rd_legacy_attachment_scope\'');
+    expect(source).not.toContain('RD_LEGACY_ATTACHMENT_SCOPE');
     expect(source).toContain(
       'nativeCommerceReadFirst<{company_id:string;branch_id:string|null;department_id:string|null;version:number}>(ownerKind,[id],db)',
     );
@@ -636,13 +798,14 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE,');
     expect(plans).toContain('fn expense_prerequisite_settings_source_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane548 P1 cutover round18: bridge const retired; the caller carries the wire literal.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE = 'commerce_rd_expense_prerequisite_settings_source';",
     );
     const source = await readFile(adapters('expense-posting-prerequisite-sources.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
     expect(source).toContain(
-      'nativeCommerceReadFirst<{source:string}>(RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE,[actor.companyId],database)',
+      "nativeCommerceReadFirst<{source:string}>('commerce_rd_expense_prerequisite_settings_source',[actor.companyId],database)",
     );
   });
 
@@ -655,6 +818,15 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const publicSource = await readFile(adapters('../public/native_commerce_read_sql.rs'), 'utf8');
     expect(publicSource).toContain('supplier_bill_receipt_ids');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain('RD_SUPPLIER_BILL_RECEIPT_IDS');
+    // Lane527 P1 cutover round14: RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS and
+    // RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS_ACTIVE bridge consts retired;
+    // supplier-bill-receipts carries the exact wire literals.
+    const bridgeText = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    expect(bridgeText).not.toContain("export const RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS = 'commerce_rd_supplier_bill_match_receipt_ids';");
+    expect(bridgeText).not.toContain("export const RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS_ACTIVE = 'commerce_rd_supplier_bill_match_receipt_ids_active';");
+    const receipts = await readFile(adapters('supplier-bill-receipts.ts'), 'utf8');
+    expect(receipts).toContain("invoiceId === null ? 'commerce_rd_supplier_bill_match_receipt_ids' : 'commerce_rd_supplier_bill_match_receipt_ids_active'");
+    expect(receipts).not.toContain('RD_SUPPLIER_BILL_MATCH_RECEIPT_IDS');
     expect(existsSync(adapters('supplier-bill-attachment-sources.ts'))).toBe(false);
     expect(existsSync(adapters('../public/supplier-bill-attachment-sources.ts'))).toBe(false);
   });
@@ -668,7 +840,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane513 P1 cutover round12: POS image bridge consts retired; the
+      // pos-images-facts call sites carry the exact wire literals.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -676,10 +850,10 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const source = await readFile(adapters('pos-images-facts.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
     expect(source).toContain(
-      'nativeCommerceReadFirst<{version:number}>(RD_POS_PRODUCT_VERSION,[facts.productId,facts.companyId],db)',
+      "nativeCommerceReadFirst<{version:number}>('commerce_rd_pos_product_version',[facts.productId,facts.companyId],db)",
     );
     expect(source).toContain(
-      'nativeCommerceReadFirst<string>(RD_POS_PRODUCT_IMAGE,[productId,companyId],db)',
+      "nativeCommerceReadFirst<string>('commerce_rd_pos_product_image',[productId,companyId],db)",
     );
     expect(source).toContain('COMMERCE_LOCK_PRODUCT_WRITER');
     expect(source).toContain('nativeCommerceLock(COMMERCE_LOCK_PRODUCT_WRITER,db)');
@@ -694,7 +868,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -710,7 +884,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane479 P1 cutover round5: transit bridge consts retired; the
+      // inventory-transit call site carries the exact wire literals.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -721,8 +897,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const source = await readFile(adapters('inventory-transit-sources.ts'), 'utf8');
     expect(source).not.toContain('EXISTS(SELECT');
     expect(source).not.toContain('SELECT ');
-    expect(source).toContain('ownerGuard(db,key,value,RD_TRANSIT_ACTIVE_LOCATION,[value2,company_id,value3])');
-    expect(source).toContain('ownerGuard(db,key,value,RD_TRANSIT_PRODUCT_VERSION,[product_id,companyId,product_version])');
+    expect(source).toContain("ownerGuard(db,key,value,'commerce_rd_transit_active_location',[value2,company_id,value3])");
+    expect(source).toContain("ownerGuard(db,key,value,'commerce_rd_transit_product_version',[product_id,companyId,product_version])");
+    expect(source).toContain("nativeCommerceReadFirst<Row>('commerce_rd_stock_by_warehouse_product',[target_warehouse_id,product_id],db)");
     expect(source).toContain('return nativeCommerceGuard(db,key,value,kind,args);');
   });
 
@@ -734,13 +911,16 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_POS_WAREHOUSES_ALL,');
     expect(plans).toContain('fn pos_warehouses_all_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane531 P1 cutover round15: RD_POS_WAREHOUSES_ALL bridge const
+    // retired; pos-facts.ts carries the exact wire literal now.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_POS_WAREHOUSES_ALL = 'commerce_rd_pos_warehouses_all';",
     );
     const source = await readFile(adapters('pos-facts.ts'), 'utf8');
     expect(source).not.toContain(sql);
+    expect(source).not.toContain('RD_POS_WAREHOUSES_ALL');
     expect(source).toContain(
-      'nativeCommerceReadAll<SqlValueRow>(RD_POS_WAREHOUSES_ALL,[facts.company,facts.branch,facts.branch2],db)',
+      "nativeCommerceReadAll<SqlValueRow>('commerce_rd_pos_warehouses_all',[facts.company,facts.branch,facts.branch2],db)",
     );
     expect(source).toContain('COUNT(DISTINCT p.id)::int count');
   });
@@ -756,16 +936,17 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,');
     expect(plans).toContain('fn mfg_posting_confirmation_image_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane479 P1 cutover round5: bridge const retired; call site literal below.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE = 'commerce_rd_mfg_existing_posting_confirmation_image';",
     );
     const source = await readFile(adapters('manufacturing-existing-posting-setup.ts'), 'utf8');
     expect(source).not.toContain(sql);
     expect(source).toContain(
-      'nativeCommerceReadFirst<string>(RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,[companyId],database)',
+      "nativeCommerceReadFirst<string>('commerce_rd_mfg_existing_posting_confirmation_image',[companyId],database)",
     );
     expect(source).not.toContain('SELECT to_jsonb(r)::text image FROM command_receipts r WHERE');
-    expect(source).toContain('RD_MFG_EXISTING_RECEIPT_IMAGE');
+    expect(source).toContain("'commerce_rd_mfg_existing_receipt_image'");
   });
 
   it('owns the sales delivery-notification line read as a native kind', async () => {
@@ -776,17 +957,28 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_SALES_NOTIFICATION_LINES,');
     expect(plans).toContain('fn sales_notification_lines_keep_their_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_SALES_NOTIFICATION_LINES = 'commerce_rd_sales_notification_lines';",
     );
     const source = await readFile(adapters('sales-order-sources.ts'), 'utf8');
     expect(source).not.toContain(sql);
-    expect(source).toContain(
-      'nativeCommerceReadAll<Row>(RD_SALES_NOTIFICATION_LINES,[fulfillmentId],write)',
-    );
+    // Wave15 commerce cuts deleted both notification call sites from this
+    // file; the kinds stay owned by the native registry and bridge above.
+    expect(source).not.toContain('RD_SALES_NOTIFICATION_LINES');
     expect(source).not.toContain('financeProjectionSources.finance_parties');
-    expect(source).toContain('RD_SALES_DELIVERY_NOTIFICATION_FACTS');
-    expect(source).toContain('RD_SALES_ORDER_WORK_ROWS');
+    expect(source).not.toContain('RD_SALES_DELIVERY_NOTIFICATION_FACTS');
+    // Lane537 P1 cutover round16: RD_SALES_ORDER_WORK_ROWS and
+    // RD_SALES_GOODS_POSTING_DOCUMENT_STATE bridge consts retired; the
+    // sales-order-sources and sales-goods-posting-setup call sites carry
+    // the exact wire literals.
+    expect(source).toContain("'commerce_rd_sales_order_work_rows'");
+    expect(source).not.toContain('RD_SALES_ORDER_WORK_ROWS');
+    const bridgeText = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    expect(bridgeText).not.toContain("export const RD_SALES_ORDER_WORK_ROWS = 'commerce_rd_sales_order_work_rows';");
+    expect(bridgeText).not.toContain("export const RD_SALES_GOODS_POSTING_DOCUMENT_STATE = 'commerce_rd_sales_goods_posting_document_state';");
+    const goodsSource = readFileSync(adapters('sales-goods-posting-setup.ts'), 'utf8');
+    expect(goodsSource).toContain("'commerce_rd_sales_goods_posting_document_state'");
+    expect(goodsSource).not.toContain('RD_SALES_GOODS_POSTING_DOCUMENT_STATE');
   });
 
   it('owns the purchase-control source and return-line reads as native kinds', async () => {
@@ -800,15 +992,16 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
       expect(plans).toContain(`${binds}usize`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane506 P1 cutover round10: purchase-control bridge consts retired.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
     expect(plans).toContain('fn purchase_control_reads_keep_their_exact_literals()');
     const source = await readFile(adapters('purchase-controls.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
-    expect(source).toContain('target.type === "invoice" ? RD_PURCHASE_CONTROL_INVOICE : RD_PURCHASE_CONTROL_ORDER');
-    expect(source).toContain('nativeCommerceReadAll<{id:string;has_stock:boolean|number}>(RD_PURCHASE_CONTROL_RETURN_LINES,[orderId,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database)');
+    expect(source).toContain("target.type === \"invoice\" ? 'commerce_rd_purchase_control_invoice' : 'commerce_rd_purchase_control_order'");
+    expect(source).toContain("nativeCommerceReadAll<{id:string;has_stock:boolean|number}>('commerce_rd_purchase_control_return_lines',[orderId,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database)");
   });
 
   it('owns the initial-count warehouse and stock-product master reads', async () => {
@@ -820,7 +1013,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane483 P1 cutover round6: initial-count bridge consts retired; the
+      // initial-physical-stock-count call site carries the exact wire literals.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -828,10 +1023,14 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const source = await readFile(adapters('initial-physical-stock-count-sources.ts'), 'utf8');
     expect(source).not.toContain('SELECT id,name,branch_id FROM commerce_warehouses');
     expect(source).not.toContain("SELECT * FROM commerce_products WHERE id=? AND company_id=? AND status='active' AND item_type='stock'");
-    expect(source).toContain('nativeCommerceReadAll<CountRow>(RD_INITIAL_COUNT_WAREHOUSES,[actor.companyId,actor.branchId,actor.branchId],database)');
-    expect(source).toContain('nativeCommerceReadFirst<CountRow>(RD_INITIAL_COUNT_STOCK_PRODUCT,[productId,actor.companyId],database)');
+    expect(source).toContain("nativeCommerceReadAll<CountRow>('commerce_rd_initial_count_warehouses',[actor.companyId,actor.branchId,actor.branchId],database)");
+    expect(source).toContain("nativeCommerceReadFirst<CountRow>('commerce_rd_initial_count_stock_product',[productId,actor.companyId],database)");
+    expect(source).toContain("nativeCommerceReadFirst<CountRow>('commerce_rd_initial_stock_source',[companyId],database)");
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
+      "export const RD_INITIAL_STOCK_SOURCE = 'commerce_rd_initial_stock_source';",
+    );
     expect(source).toContain('return {warehouses,products};');
-    expect(source).toContain('command_receipts');
+    expect(source).not.toContain('command_receipts');
   });
 
   it('owns the three PMS owner-local reads and the stock row-lock kind', async () => {
@@ -844,7 +1043,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane497 P1 cutover round8: PMS bridge consts retired; pms-command-facts
+      // carries the exact wire literals at the call sites below.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -855,9 +1056,16 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       "SELECT id FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND status='active'",
       "SELECT 1 FROM commerce_products p JOIN commerce_warehouses w ON w.id=? WHERE p.id=? AND p.company_id=? AND w.company_id=p.company_id AND w.branch_id=? AND p.status='active' AND w.status='active'",
     ]) expect(source).not.toContain(sql);
-    expect(source).toContain('nativeCommerceReadAll<{\n            id: string;\n            name: string;\n        }>(RD_PMS_PRODUCT_OPTIONS,[facts.companyId],db)');
-    expect(source).toContain('nativeCommerceReadFirst<{id:string}>(RD_PMS_WAREHOUSE_ID,[facts.warehouseId,facts.companyId,facts.branchId],db)');
-    expect(source).toContain("nativeCommerceReadFirst<{ '1': number }>(RD_PMS_PRODUCT_WAREHOUSE_SCOPE,[facts.warehouseId,facts.productId,facts.companyId,facts.branchId],db)");
+    expect(source).toContain("nativeCommerceReadAll<{\n            id: string;\n            name: string;\n        }>('commerce_rd_pms_product_options',[facts.companyId],db)");
+    expect(source).toContain("nativeCommerceReadFirst<{id:string}>('commerce_rd_pms_warehouse_id',[facts.warehouseId,facts.companyId,facts.branchId],db)");
+    expect(source).toContain("nativeCommerceReadFirst<{ '1': number }>('commerce_rd_pms_product_warehouse_scope',[facts.warehouseId,facts.productId,facts.companyId,facts.branchId],db)");
+    expect(source).toContain("'commerce_rd_warehouse_branch_active'");
+    for (const name of ['RD_PMS_PRODUCT_OPTIONS', 'RD_PMS_WAREHOUSE_ID', 'RD_PMS_PRODUCT_WAREHOUSE_SCOPE', 'RD_WAREHOUSE_BRANCH_ACTIVE']) expect(source, name).not.toContain(name);
+    // Lane502 P1 cutover round9: pms-hospitality-setup-facts carries the
+    // warehouse-branch-active wire literal too; its bridge const is retired.
+    const hospitalitySource = await readFile(adapters('pms-hospitality-setup-facts.ts'), 'utf8');
+    expect(hospitalitySource).toContain("'commerce_rd_warehouse_branch_active'");
+    expect(hospitalitySource).not.toContain('RD_WAREHOUSE_BRANCH_ACTIVE');
     expect(source).toContain('COMMERCE_LOCK_STOCK_QUANTITY_UPDATE');
     expect(source).toContain('nativeCommerceLock(COMMERCE_LOCK_STOCK_QUANTITY_UPDATE,db,[facts.warehouseId,facts.productId])');
   });
@@ -869,12 +1077,13 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_ATTACHMENT_PRODUCT_IMAGE,');
     expect(plans).toContain('fn attachment_product_image_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane479 P1 cutover round5: bridge const retired; call site literal below.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_ATTACHMENT_PRODUCT_IMAGE = 'commerce_rd_attachment_product_image';",
     );
     const source = await readFile(adapters('attachment-read-sources.ts'), 'utf8');
     expect(source).not.toContain(sql);
-    expect(source).toContain('nativeCommerceReadFirst<string>(RD_ATTACHMENT_PRODUCT_IMAGE,[id,companyId],database)');
+    expect(source).toContain("nativeCommerceReadFirst<string>('commerce_rd_attachment_product_image',[id,companyId],database)");
     expect(source).toContain('commerceAttachmentPosSourceImage(database,companyId,id)');
   });
 
@@ -890,7 +1099,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(marker);
       expect(plans).toContain(`kind: ${kind},`);
       expect(plans).toContain(`${binds}usize`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane502 P1 cutover round9: executive evidence bridge consts retired;
+      // executive-main-evidence-sources.ts carries the exact wire literals.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -898,8 +1109,10 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const source = await readFile(adapters('executive-main-evidence-sources.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
     expect(source).not.toContain('db.prepare(');
+    for (const wire of ['commerce_rd_exec_sales_orders_evidence', 'commerce_rd_exec_sales_cancellations_evidence', 'commerce_rd_exec_sales_cancellation_value_evidence', 'commerce_rd_exec_sales_fulfillment_evidence']) expect(source, wire).toContain(`'${wire}'`);
+    for (const name of ['RD_EXEC_SALES_ORDERS_EVIDENCE', 'RD_EXEC_SALES_CANCELLATIONS_EVIDENCE', 'RD_EXEC_SALES_CANCELLATION_VALUE_EVIDENCE', 'RD_EXEC_SALES_FULFILLMENT_EVIDENCE']) expect(source, name).not.toContain(name);
     expect(source).toContain('nativeCommerceReadAll<SalesOrderEvidenceRow>(orderEvidencePlan(metric)');
-    expect(source).toContain('nativeCommerceReadAll<SalesFulfillmentEvidenceRow>(RD_EXEC_SALES_FULFILLMENT_EVIDENCE');
+    expect(source).toContain("nativeCommerceReadAll<SalesFulfillmentEvidenceRow>('commerce_rd_exec_sales_fulfillment_evidence'");
     expect(source).toContain('EVIDENCE_CURSOR_INVALID');
     expect(source).toContain('factsSearchSalesOrderEvidence');
     expect(source).toContain('factsReadSalesFulfillmentEvidence');
@@ -917,7 +1130,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`"${wire}"`);
       expect(plans).toContain(marker);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -939,7 +1152,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(marker);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
@@ -950,11 +1163,11 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       'SELECT o.company_id,o.branch_id,NULL::text department_id,o.kind,f.version FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id WHERE f.id=? AND o.company_id=?',
       'SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM commerce_products WHERE id=? AND company_id=?',
     ]) expect(source).not.toContain(sql);
-    expect(source).toContain('nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>(RD_POLICY_PURCHASE_RECEIPT');
-    expect(source).toContain('(RD_POLICY_FULFILLMENT,[facts.targetId,facts.companyId],db)');
-    expect(source).toContain('(RD_POLICY_PRODUCT,[facts.targetId,facts.companyId],db)');
-    expect(source).toContain('(RD_POLICY_SALES_DELIVERY,[facts.targetId,facts.companyId],db)');
-    expect(source).toContain('(RD_POLICY_PURCHASE_ORDER,[facts.targetId,facts.companyId],db)');
+    expect(source).toContain("nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>('commerce_rd_policy_purchase_receipt'");
+    expect(source).toContain("('commerce_rd_policy_fulfillment',[facts.targetId,facts.companyId],db)");
+    expect(source).toContain("('commerce_rd_policy_product',[facts.targetId,facts.companyId],db)");
+    expect(source).toContain("('commerce_rd_policy_sales_delivery',[facts.targetId,facts.companyId],db)");
+    expect(source).toContain("('commerce_rd_policy_purchase_order',[facts.targetId,facts.companyId],db)");
     expect(source).not.toContain('commerceOrdersReadSql');
   });
 
@@ -964,12 +1177,13 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain('kind: RD_POSTING_PREREQUISITE_STATE,');
     expect(plans).toContain('5usize');
     expect(plans).toContain('fn posting_prerequisite_state_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane548 P1 cutover round18: bridge const retired; the caller carries the wire literal.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_POSTING_PREREQUISITE_STATE = 'commerce_rd_posting_prerequisite_state';",
     );
     const source = await readFile(adapters('posting-prerequisite-sources.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
-    expect(source).toContain('nativeCommerceReadFirst<{configured:boolean;history:boolean}>(RD_POSTING_PREREQUISITE_STATE,[companyId,companyId,companyId,companyId,companyId],database)');
+    expect(source).toContain("nativeCommerceReadFirst<{configured:boolean;history:boolean}>('commerce_rd_posting_prerequisite_state',[companyId,companyId,companyId,companyId,companyId],database)");
     expect(source).toContain('Commerce initial posting state is unavailable.');
   });
 
@@ -985,17 +1199,19 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       expect(plans).toContain(marker);
       expect(plans).toContain(`kind: ${kind},`);
       expect(plans).toContain(`${binds}usize`);
-      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+      // Lane488 P1 cutover round7: inventory-attachment bridge consts
+      // retired; the inventory-attachment-sources call sites carry literals.
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
         `export const ${kind} = '${wire}';`,
       );
     }
     expect(plans).toContain('fn inventory_attachment_images_keep_their_exact_literals()');
     const source = await readFile(adapters('inventory-attachment-sources.ts'), 'utf8');
     expect(source).not.toContain('SELECT ');
-    expect(source).toContain('(RD_INVENTORY_ATTACHMENT_WAREHOUSES,[input.companyId,JSON.stringify(input.warehouseIds)],database)');
-    expect(source).toContain('(RD_INVENTORY_ATTACHMENT_PRODUCTS,[input.companyId,JSON.stringify(input.productIds)],database)');
-    expect(source).toContain('(RD_INVENTORY_ATTACHMENT_STOCK,[input.companyId,JSON.stringify(input.warehouseIds),JSON.stringify(input.productIds)],database)');
-    expect(source).toContain('(RD_INVENTORY_ATTACHMENT_RECEIPT,[input.companyId,input.receiptId],database)');
+    expect(source).toContain("('commerce_rd_inventory_attachment_warehouses',[input.companyId,JSON.stringify(input.warehouseIds)],database)");
+    expect(source).toContain("('commerce_rd_inventory_attachment_products',[input.companyId,JSON.stringify(input.productIds)],database)");
+    expect(source).toContain("('commerce_rd_inventory_attachment_stock',[input.companyId,JSON.stringify(input.warehouseIds),JSON.stringify(input.productIds)],database)");
+    expect(source).toContain("('commerce_rd_inventory_attachment_receipt',[input.companyId,input.receiptId],database)");
     expect(source).toContain('COMMERCE_LOCK_INVENTORY_ATTACHMENT_SOURCES');
     expect(source).toContain('nativeCommerceLock(COMMERCE_LOCK_INVENTORY_ATTACHMENT_SOURCES,database)');
   });
@@ -1006,12 +1222,14 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain('"SELECT 1 FROM commerce_orders WHERE id=?"');
     expect(plans).toContain('kind: RD_WORKSPACE_ORDER_EXISTS,');
     expect(plans).toContain('fn workspace_order_exists_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane513 P1 cutover round12: workspace-order bridge const retired; the
+    // record-purchases call site carries the exact wire literal.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_WORKSPACE_ORDER_EXISTS = 'commerce_rd_workspace_order_exists';",
     );
     const source = await readFile(adapters('record-purchases.ts'), 'utf8');
     expect(source).not.toContain('SELECT 1 FROM commerce_orders WHERE id=?');
-    expect(source).toContain('nativeCommerceReadFirst<{ \'1\': number }>(RD_WORKSPACE_ORDER_EXISTS,[id],database)');
+    expect(source).toContain("nativeCommerceReadFirst<{ '1': number }>('commerce_rd_workspace_order_exists',[id],database)");
     // Cross-owner predicate builders stay; they are not executable reads here.
     expect(source).toContain('assignmentReadSql');
     expect(source).toContain('purchasedCapabilityPredicate');
@@ -1023,22 +1241,42 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain('"SELECT id,number FROM commerce_orders WHERE source_id=?"');
     expect(plans).toContain('kind: RD_ORDER_BY_SOURCE_ID,');
     expect(plans).toContain('fn order_by_source_id_keeps_its_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
+    // Lane483 P1 cutover round6: order-read bridge consts retired; the
+    // commerce-order-read call site carries the exact wire literals.
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
       "export const RD_ORDER_BY_SOURCE_ID = 'commerce_rd_order_by_source_id';",
     );
     const source = await readFile(adapters('commerce-order-read.ts'), 'utf8');
     expect(source).not.toContain('SELECT id,number FROM commerce_orders WHERE source_id=?');
-    expect(source).toContain('nativeCommerceReadAll<Row>(RD_ORDER_BY_SOURCE_ID,[facts.id],db)');
+    expect(source).toContain("nativeCommerceReadAll<Row>('commerce_rd_order_by_source_id',[facts.id],db)");
     expect(source).not.toContain('people_payrollProjectionSources');
     expect(source).not.toMatch(/db\.prepare\(/);
-    for (const name of ['RD_ORDER_READ_HISTORY','RD_ORDER_READ_FULFILLMENT_EVIDENCE','RD_ORDER_READ_CUSTOMER_NOTIFICATIONS','RD_ORDER_READ_NOTIFICATION_SETTINGS']) {
-      expect(source).toContain(name);
+    for (const [name, wire] of [['RD_ORDER_READ_HISTORY','commerce_rd_order_read_history'],['RD_ORDER_READ_FULFILLMENT_EVIDENCE','commerce_rd_order_read_fulfillment_evidence'],['RD_ORDER_READ_CUSTOMER_NOTIFICATIONS','commerce_rd_order_read_customer_notifications'],['RD_ORDER_READ_NOTIFICATION_SETTINGS','commerce_rd_order_read_notification_settings']] as const) {
+      expect(source).toContain(`'${wire}'`);
       expect(plans).toContain(`pub const ${name}: &str`);
+      expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain(
+        `export const ${name} = '${wire}';`,
+      );
     }
     expect(plans).toContain('commerce_rd_order_read_history');
     expect(plans).toContain('commerce_rd_order_read_fulfillment_evidence');
     expect(plans).toContain('commerce_rd_order_read_customer_notifications');
     expect(plans).toContain('commerce_rd_order_read_notification_settings');
+  });
+
+  it('owns the attachment current-scope reads as native kinds', async () => {
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    // Lane483 P1 cutover round6: attachment-scope bridge consts retired; the
+    // attachment-read scopeKind ternary carries the exact wire literals.
+    for (const [kind, wire] of [['RD_ATTACHMENT_CURRENT_SCOPE_BASE','commerce_rd_attachment_current_scope_base'],['RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY','commerce_rd_attachment_current_scope_authority'],['RD_ATTACHMENT_CURRENT_SCOPE_HR','commerce_rd_attachment_current_scope_hr'],['RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR','commerce_rd_attachment_current_scope_authority_hr']] as const) {
+      expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
+      expect(plans).toContain(`kind: ${kind},`);
+      expect(bridge).not.toContain(`export const ${kind} = '${wire}';`);
+    }
+    const source = await readFile(adapters('attachment-read.ts'), 'utf8');
+    expect(source).toContain("const scopeKind=actor.authority?(actor.iam?.hrAppointmentVersion!==undefined?'commerce_rd_attachment_current_scope_authority_hr':'commerce_rd_attachment_current_scope_authority'):(actor.iam?.hrAppointmentVersion!==undefined?'commerce_rd_attachment_current_scope_hr':'commerce_rd_attachment_current_scope_base')");
+    expect(source).not.toContain('RD_ATTACHMENT_CURRENT_SCOPE');
   });
 });
 
@@ -1073,14 +1311,48 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
   it('registers every exact guard literal in Rust and the TS bridge', () => {
     const plans = source('native_commerce_read_sql.rs');
     const bridge = source('native-commerce-read.ts');
+    // Lane455 P1 cutover: these TS bridge consts are retired; their exact
+    // wire literals now live at the commerce/production call sites instead.
+    // Lane462 round-2 cutover: the product/warehouse version guards retired
+    // here too; their literals live at the counts/transfers call sites.
+    // Lane472 P1 cutover round4: the refund cash/foreign-credit guards
+    // retired here too; their literals live at the finance-refund call site.
+    // Lane479 P1 cutover round5: the stock absent/snapshot guards retired
+    // here too; their literals live at the inventory-transit call site.
+    // Lane731 P1 cutover: RD_GUARD_STOCK_VERSION bridge const retired too;
+    // its literals live at the inventory-consumption/transit call sites.
+    const retiredBridgeGuards = new Set([
+      'RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE',
+      'RD_GUARD_RETURN_LINE_REMAINING',
+      'RD_GUARD_ORDER_LINE_FULFILLABLE',
+      'RD_GUARD_FULFILLMENT_INVOICE_ABSENT',
+      'RD_GUARD_RETURN_REQUESTED_VERSION',
+      'RD_GUARD_PRODUCT_COMPANY_ACTIVE',
+      'RD_GUARD_PRODUCT_COMPANY_VERSION',
+      'RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION',
+      'RD_GUARD_STOCK_ISSUE',
+      'RD_GUARD_STOCK_RESERVE_AVAILABILITY',
+      'RD_GUARD_STOCK_WAREHOUSE_EMPTY',
+      'RD_GUARD_PRODUCT_ACTIVE_VERSION',
+      'RD_GUARD_WAREHOUSE_VERSION_ACTIVE',
+      'RD_GUARD_WAREHOUSE_COMPANY_ACTIVE',
+      'RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE',
+      'RD_GUARD_REFUND_CASH_ACCOUNT',
+      'RD_GUARD_REFUND_FOREIGN_CREDIT',
+      'RD_GUARD_STOCK_ABSENT',
+      'RD_GUARD_STOCK_SNAPSHOT',
+      'RD_GUARD_STOCK_VERSION',
+    ]);
+    const literalConsumers = `${source('commerce.ts')}\n${source('production-command-sources.ts')}\n${source('inventory-counts-sources.ts')}\n${source('inventory-transfers-sources.ts')}\n${source('finance-refund-source.ts')}\n${source('inventory-transit-sources.ts')}\n${source('inventory-consumption-sources.ts')}`;
     for (const [kind, wire, sql] of nativeGuardCases) {
       expect(plans).toContain(`pub const ${kind}: &str =`);
       expect(plans).toContain(`"${wire}"`);
       expect(plans).toContain(`"${sql.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+      if (retiredBridgeGuards.has(kind)) expect(literalConsumers, kind).toContain(`'${wire}'`);
+      else expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values })');
@@ -1094,44 +1366,46 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
     expect(plans).toContain('"commerce_rd_billing_correction_external_credit"');
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_BILLING_CORRECTION_EXTERNAL_CREDIT,');
-    expect(bridge).toContain(
+    // Lane472 P1 cutover round4: bridge const retired; finance-refund-source
+    // carries the exact wire literal at the call site now.
+    expect(bridge).not.toContain(
       "export const RD_BILLING_CORRECTION_EXTERNAL_CREDIT = 'commerce_rd_billing_correction_external_credit';",
     );
     const refund = source('finance-refund-source.ts');
     expect(refund).not.toContain(sql);
     expect(refund).toContain(
-      'nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db)',
+      "nativeCommerceReadFirst<Record<string, unknown>>('commerce_rd_billing_correction_external_credit', [invoiceId], db)",
     );
   });
 
   it('rewires every caller to the native guard and deletes the TS literals', () => {
     const commerce = source('commerce.ts');
     for (const kind of [
-      'RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE',
-      'RD_GUARD_RETURN_LINE_REMAINING',
-      'RD_GUARD_ORDER_LINE_FULFILLABLE',
-      'RD_GUARD_FULFILLMENT_INVOICE_ABSENT',
-      'RD_GUARD_RETURN_REQUESTED_VERSION',
-      'RD_GUARD_PRODUCT_ACTIVE_VERSION',
-      'RD_GUARD_PRODUCT_COMPANY_VERSION',
-      'RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION',
+      "'commerce_rd_guard_warehouse_product_active'",
+      "'commerce_rd_guard_return_line_remaining'",
+      "'commerce_rd_guard_order_line_fulfillable'",
+      "'commerce_rd_guard_fulfillment_invoice_absent'",
+      "'commerce_rd_guard_return_requested_version'",
+      "'commerce_rd_guard_product_active_version'",
+      "'commerce_rd_guard_product_company_version'",
+      "'commerce_rd_guard_warehouse_company_branch_version'",
     ]) {
       expect(commerce).toContain(`nativeCommerceGuard(db, facts.key, facts.guardId, ${kind}`);
     }
     const counts = source('inventory-counts-sources.ts');
     for (const kind of [
-      'RD_GUARD_PRODUCT_ACTIVE_VERSION',
-      'RD_GUARD_WAREHOUSE_VERSION_ACTIVE',
-      'RD_GUARD_WAREHOUSE_COMPANY_ACTIVE',
+      "'commerce_rd_guard_product_active_version'",
+      "'commerce_rd_guard_warehouse_version_active'",
+      "'commerce_rd_guard_warehouse_company_active'",
     ]) {
       expect(counts).toContain(`nativeCommerceGuard(db, key, value, ${kind}`);
     }
     const transfers = source('inventory-transfers-sources.ts');
-    for (const kind of ['RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE', 'RD_GUARD_PRODUCT_ACTIVE_VERSION']) {
+    for (const kind of ["'commerce_rd_guard_warehouse_branch_version_active'", "'commerce_rd_guard_product_active_version'"]) {
       expect(transfers).toContain(`nativeCommerceGuard(db, key, value, ${kind}`);
     }
     const production = source('production-command-sources.ts');
-    expect(production.split('nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_COMPANY_ACTIVE').length - 1).toBe(2);
+    expect(production.split("nativeCommerceGuard(db, key, value, 'commerce_rd_guard_product_company_active'").length - 1).toBe(2);
 
     for (const text of [commerce, counts, transfers, production]) {
       expect(text).not.toContain('EXISTS(SELECT 1 FROM commerce_warehouses');
@@ -1143,20 +1417,25 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
     const shared = source('guarded-source-dedupe-sql.ts');
     expect(shared).not.toContain('COMMERCE_PRODUCT_ACTIVE_VERSION_GUARD_SQL');
     expect(shared).not.toContain('COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL');
-    // Retained byte-parity authority for public/native_read.rs only; the
-    // executable guard call sites no longer use this constant.
-    expect(shared.split('COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL').length - 1).toBe(1);
+    // The company-active guard is owned byte-for-byte by its mounted native
+    // kind; the shared TS file no longer carries the retired constant.
+    expect(shared.split('COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL').length - 1).toBe(0);
+    const plans = source('native_commerce_read_sql.rs');
+    expect(plans).toContain('pub const RD_GUARD_PRODUCT_COMPANY_ACTIVE: &str = "commerce_rd_guard_product_company_active";');
+    expect(plans).toContain('"EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status=\'active\')"');
+    expect(plans).toContain('kind: RD_GUARD_PRODUCT_COMPANY_ACTIVE,');
+    expect(source('production-command-sources.ts')).toContain("'commerce_rd_guard_product_company_active'");
   });
 
   it('keeps cross-owner projections but moves fixed stock locks and rowsets native', () => {
     expect(source('commerce.ts')).toContain('COMMERCE_LOCK_RETURN_UPDATE');
-    expect(source('commerce.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
+    expect(source('commerce.ts')).toContain("'commerce_rd_stock_by_warehouse_product'");
     expect(source('commerce.ts')).not.toContain('COMMERCE_STOCK_VERSION_GUARD_SQL');
-    expect(source('inventory-counts-sources.ts')).toContain('RD_COUNT_STOCK_OPTIONS');
-    expect(source('inventory-counts-sources.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
-    expect(source('inventory-transfers-sources.ts')).toContain('RD_TRANSFER_STOCK_AVAILABLE');
-    expect(source('inventory-transfers-sources.ts')).toContain('RD_STOCK_BY_WAREHOUSE_PRODUCT');
-    expect(source('production-command-sources.ts')).toContain('RD_PRODUCTION_STOCK_AVAILABLE');
+    expect(source('inventory-counts-sources.ts')).toContain("'commerce_rd_count_stock_options'");
+    expect(source('inventory-counts-sources.ts')).toContain("'commerce_rd_stock_by_warehouse_product'");
+    expect(source('inventory-transfers-sources.ts')).toContain("'commerce_rd_transfer_stock_available'");
+    expect(source('inventory-transfers-sources.ts')).toContain("'commerce_rd_stock_by_warehouse_product'");
+    expect(source('production-command-sources.ts')).toContain("'commerce_rd_production_stock_available'");
     expect(source('production-command-sources.ts')).toContain('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE');
   });
 
@@ -1172,9 +1451,44 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
       expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
       expect(plans).toContain(`"${sql.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`);
       expect(plans).toContain(`kind: ${kind},`);
-      expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+      // Lane472 P1 cutover round4: all four bridge consts retired; the
+      // workflow/finance-refund call sites carry the exact wire literals.
+      expect(bridge).not.toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(source('workflow-flow-routing-facts.ts')).toContain('RD_FLOW_PARENT');
+    expect(source('workflow-flow-routing-facts.ts')).toContain("'commerce_rd_flow_parent'");
+    expect(source('finance-refund-source.ts')).toContain("'commerce_rd_service_refund_cash_owner_shape'");
+    // Lane472 P1 cutover round4: the remaining retired bridge consts of this
+    // round stay deleted; their call sites carry the exact wire literals.
+    for (const retired of [
+      'RD_SERVICE_REFUND_CASH_ACCOUNTS',
+      'RD_REFUND_CASH_ACCOUNTS',
+      'RD_SERVICE_REFUND_CASH_SOURCE',
+      'RD_GUARD_SERVICE_REFUND_CASH_SOURCE',
+      'RD_FLOW_SERVICE_ORDER',
+      'RD_POSTING_SETUP_PRODUCT_ENTRY',
+      'RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED',
+      'RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT',
+      'RD_POSTING_SETUP_PRODUCT_ENTRY_ENG',
+    ]) {
+      expect(bridge, retired).not.toContain(`export const ${retired} = 'commerce_rd_`);
+    }
+    for (const wire of [
+      'commerce_rd_service_refund_cash_accounts',
+      'commerce_rd_refund_cash_accounts',
+      'commerce_rd_service_refund_cash_source',
+      'commerce_rd_guard_service_refund_cash_source',
+    ]) {
+      expect(source('finance-refund-source.ts'), wire).toContain(`'${wire}'`);
+    }
+    expect(source('workflow-flow-routing-facts.ts')).toContain("'commerce_rd_flow_service_order'");
+    for (const wire of [
+      'commerce_rd_posting_setup_product_entry',
+      'commerce_rd_posting_setup_product_entry_scheduled',
+      'commerce_rd_posting_setup_product_entry_built',
+      'commerce_rd_posting_setup_product_entry_eng',
+    ]) {
+      expect(source('posting-setup.ts'), wire).toContain(`'${wire}'`);
+    }
   });
 });
 
@@ -1211,54 +1525,62 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
       expect(plans).toContain(`"${sql}"`);
       expect(plans).toContain(`kind: ${kind},`);
       expect(plans).toContain(`${binds}usize`);
-      expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+      // Lane488 P1 cutover round7: RD_FULFILLMENT_CURRENT bridge const retired.
+      // Lane506 P1 cutover round10: RD_PRODUCT_SOURCE_IMAGE, RD_PRODUCT_CREATE_RECEIPT and RD_SERVICE_PRODUCTS bridge consts retired.
+      // Lane513 P1 cutover round12: RD_ORDER_ATTACHMENT_PURCHASE, RD_ORDER_ATTACHMENT_QUOTE_SALES and RD_GUARD_RETURN_CREDIT_CAPACITY bridge consts retired.
+      // Lane520 P1 cutover round13: RD_RETURN_VERSION_BY_COMPANY and RD_GUARD_RETURN_VERSION bridge consts retired.
+      // Lane537 P1 cutover round16: RD_ORDER_STATE_VERSION bridge const retired.
+      // Lane548 P1 cutover round18: RD_GUARD_ORDER_CONFIRMED_VERSION bridge const retired.
+      if (!['RD_POLICY_SALES_DELIVERY', 'RD_POLICY_PURCHASE_ORDER', 'RD_RETURN_STOCK_LINES', 'RD_GUARD_FULFILLMENT_ORDER_VERSION', 'RD_GUARD_SALES_SOURCE_ORDER', 'RD_FULFILLMENT_CURRENT', 'RD_PRODUCT_SOURCE_IMAGE', 'RD_PRODUCT_CREATE_RECEIPT', 'RD_SERVICE_PRODUCTS', 'RD_ORDER_ATTACHMENT_PURCHASE', 'RD_ORDER_ATTACHMENT_QUOTE_SALES', 'RD_GUARD_RETURN_CREDIT_CAPACITY', 'RD_RETURN_VERSION_BY_COMPANY', 'RD_GUARD_RETURN_VERSION', 'RD_ORDER_STATE_VERSION', 'RD_GUARD_ORDER_CONFIRMED_VERSION'].includes(kind)) expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+      else expect(bridge).not.toContain(`export const ${kind} = '${wire}';`);
     }
     expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
   });
 
   it('rewires every caller and deletes the owner SQL literal', () => {
     const af = source('attachments-operational-facts.ts');
-    expect(af).toContain('nativeCommerceReadFirst<TargetRow & { state: string }>(RD_ORDER_ATTACHMENT_PURCHASE,[facts.targetId,facts.companyId],db)');
-    expect(af).toContain('nativeCommerceReadFirst<TargetRow>(RD_ORDER_ATTACHMENT_QUOTE_SALES,[facts.targetId,facts.companyId],db)');
+    expect(af).toContain("nativeCommerceReadFirst<TargetRow & { state: string }>('commerce_rd_order_attachment_purchase',[facts.targetId,facts.companyId],db)");
+    expect(af).toContain("nativeCommerceReadFirst<TargetRow>('commerce_rd_order_attachment_quote_sales',[facts.targetId,facts.companyId],db)");
     expect(af).not.toContain('commerceOrdersReadSql');
 
     const ap = source('attachments-policy-facts.ts');
-    expect(ap).toContain('(RD_POLICY_SALES_DELIVERY,[facts.targetId,facts.companyId],db)');
-    expect(ap).toContain('(RD_POLICY_PURCHASE_ORDER,[facts.targetId,facts.companyId],db)');
+    expect(ap).toContain("('commerce_rd_policy_sales_delivery',[facts.targetId,facts.companyId],db)");
+    expect(ap).toContain("('commerce_rd_policy_purchase_order',[facts.targetId,facts.companyId],db)");
     expect(ap).not.toContain('commerceOrdersReadSql');
 
     expect(source('attachments-service-facts.ts')).toContain(
-      'RD_GUARD_FULFILLMENT_ORDER_VERSION,[targetId,companyId,version]',
+      "'commerce_rd_guard_fulfillment_order_version',[targetId,companyId,version]",
     );
     expect(source('ecommerce-sources.ts')).toContain(
-      'nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db)',
+      "nativeCommerceReadFirst<unknown>('commerce_rd_fulfillment_current', [id, orderId, version], db)",
     );
     expect(source('planning-resource-sources.ts')).toContain(
-      'nativeCommerceGuard(db, key, value, RD_GUARD_ORDER_CONFIRMED_VERSION, [id, companyId, version])',
+      "nativeCommerceGuard(db, key, value, 'commerce_rd_guard_order_confirmed_version', [id, companyId, version])",
     );
     expect(source('purchase-boundary.ts')).toContain(
-      'nativeCommerceReadFirst<unknown>(RD_RETURN_STOCK_LINES,[command.target.id],database)',
+      "nativeCommerceReadFirst<unknown>('commerce_rd_return_stock_lines',[command.target.id],database)",
     );
     expect(source('purchase-boundary.ts')).toContain(
-      'nativeCommerceGuard(database,key,"commerce-conversion-source",RD_GUARD_SALES_SOURCE_ORDER',
+      'nativeCommerceGuard(database,key,"commerce-conversion-source",\'commerce_rd_guard_sales_source_order\'',
     );
     expect(source('commerce-return-accounting.ts')).toContain(
-      'nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_CREDIT_CAPACITY, facts.values)',
+      "nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_return_credit_capacity', facts.values)",
     );
     expect(source('finance-tax-source-version.ts')).toContain(
-      'nativeCommerceReadFirst<{version:number}>(RD_RETURN_VERSION_BY_COMPANY,[id,companyId],db)',
+      "nativeCommerceReadFirst<{version:number}>('commerce_rd_return_version_by_company',[id,companyId],db)",
     );
     expect(source('finance-tax-source-version.ts')).toContain(
-      'nativeCommerceGuard(db,key,label,RD_GUARD_RETURN_VERSION,[id,companyId,version])',
+      "nativeCommerceGuard(db,key,label,'commerce_rd_guard_return_version',[id,companyId,version])",
     );
     expect(source('workflow-purchases.ts')).toContain(
-      'nativeCommerceReadFirst<{state:string;version:number}>(RD_ORDER_STATE_VERSION,[actor.companyId,id],database)',
+      "nativeCommerceReadFirst<{state:string;version:number}>('commerce_rd_order_state_version',[actor.companyId,id],database)",
     );
+    expect(source('workflow-purchases.ts')).not.toContain('RD_ORDER_STATE_VERSION');
     const sales = source('sales-service-products.ts');
-    expect(sales).toContain('nativeCommerceReadFirst<string>(RD_PRODUCT_SOURCE_IMAGE,[id,actor.companyId],database)');
-    expect(sales).toContain('nativeCommerceReadFirst<string>(RD_PRODUCT_CREATE_RECEIPT,[key,id,actor.userId,actor.companyId],database)');
-    expect(sales).toContain('nativeCommerceReadAll<{id:string;sku:string;name:string;unit:string;price_minor:number;tax_bps:number;status:\'active\'|\'archived\';version:number}>(RD_SERVICE_PRODUCTS,[actor.companyId],database)');
+    expect(sales).toContain("nativeCommerceReadFirst<string>('commerce_rd_product_source_image',[id,actor.companyId],database)");
+    expect(sales).toContain("nativeCommerceReadFirst<string>('commerce_rd_product_create_receipt',[key,id,actor.userId,actor.companyId],database)");
+    expect(sales).toContain("nativeCommerceReadAll<{id:string;sku:string;name:string;unit:string;price_minor:number;tax_bps:number;status:'active'|'archived';version:number}>('commerce_rd_service_products',[actor.companyId],database)");
     for (const [kind, , sql] of nativeSourceCases) {
       for (const file of ['attachments-operational-facts.ts','attachments-policy-facts.ts','attachments-service-facts.ts','ecommerce-sources.ts','planning-resource-sources.ts','purchase-boundary.ts','commerce-return-accounting.ts','finance-tax-source-version.ts','sales-service-products.ts']) {
         expect(source(file), `${kind} literal in ${file}`).not.toContain(sql);
@@ -1276,13 +1598,32 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
     expect(source('planning-resource-sources.ts')).toContain('COMMERCE_LOCK_ORDER_SOURCE_SHARE');
     expect(source('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     expect(source('finance-refund-source.ts')).not.toContain('financeProjectionSources');
-    expect(source('inventory-counts-sources.ts')).toContain('RD_COUNT_STOCK_OPTIONS');
+    expect(source('inventory-counts-sources.ts')).toContain("'commerce_rd_count_stock_options'");
     expect(source('production-command-sources.ts')).toContain('COMMERCE_LOCK_STOCK_WAREHOUSE_UPDATE');
-    expect(source('inventory-transfers-sources.ts')).toContain('RD_TRANSFER_STOCK_AVAILABLE');
-    expect(source('workflow-flow-routing-facts.ts')).toContain('RD_WORK_FULFILLMENTS_ROWS');
-    expect(source('purchase-boundary.ts')).toContain('RD_PURCHASE_STOCK_LINES');
-    expect(source('records-source-facts.ts')).toContain('RD_RECORD_SOURCE_ORDER');
-    expect(source('attachment-purchases.ts')).toContain('RD_ATTACHMENT_WITNESS_ORDER');
+    expect(source('inventory-transfers-sources.ts')).toContain("'commerce_rd_transfer_stock_available'");
+    expect(source('workflow-flow-routing-facts.ts')).toContain("'commerce_rd_work_fulfillments_rows'");
+    expect(source('purchase-boundary.ts')).toContain("'commerce_rd_purchase_stock_lines'");
+    expect(source('records-source-facts.ts')).toContain("'commerce_rd_record_source_order'");
+    expect(source('records-source-facts.ts')).toContain("'commerce_rd_guard_record_source_order'");
+    expect(source('records-source-facts.ts')).not.toContain('RD_RECORD_SOURCE_ORDER');
+    expect(source('manufacturing-accounting-sources.ts')).toContain("'commerce_rd_guard_mfg_inventory_mapping'");
+    expect(source('manufacturing-accounting-sources.ts')).toContain("'commerce_rd_guard_mfg_functional_currency'");
+    expect(source('manufacturing-accounting-sources.ts')).not.toContain('RD_GUARD_MFG_INVENTORY_MAPPING');
+    // Lane520 P1 cutover round13: RD_RECORD_SOURCE_ORDER, RD_GUARD_RECORD_SOURCE_ORDER, RD_GUARD_MFG_INVENTORY_MAPPING and RD_GUARD_MFG_FUNCTIONAL_CURRENCY bridge consts retired.
+    for (const retired of ['RD_RECORD_SOURCE_ORDER', 'RD_GUARD_RECORD_SOURCE_ORDER', 'RD_GUARD_MFG_INVENTORY_MAPPING', 'RD_GUARD_MFG_FUNCTIONAL_CURRENCY']) {
+      expect(source('native-commerce-read.ts'), retired).not.toContain(`export const ${retired} =`);
+    }
+    // Lane559 P1 cutover round19: RD_QUALITY_ORIGIN_ROW, RD_LANDED_COST_RECEIPT and RD_POS_INITIAL_STOCK_SOURCE bridge consts retired; sole consumers carry the literals.
+    expect(source('quality-purchase-sources.ts')).toContain("'commerce_rd_quality_origin_row'");
+    expect(source('quality-purchase-sources.ts')).not.toContain('RD_QUALITY_ORIGIN_ROW');
+    expect(source('landed-cost-purchase-sources.ts')).toContain("'commerce_rd_landed_cost_receipt'");
+    expect(source('landed-cost-purchase-sources.ts')).not.toContain('RD_LANDED_COST_RECEIPT');
+    expect(source('pos-initial-physical-stock-sources.ts')).toContain("'commerce_rd_pos_initial_stock_source'");
+    expect(source('pos-initial-physical-stock-sources.ts')).not.toContain('RD_POS_INITIAL_STOCK_SOURCE');
+    for (const retired of ['RD_QUALITY_ORIGIN_ROW', 'RD_LANDED_COST_RECEIPT', 'RD_POS_INITIAL_STOCK_SOURCE']) {
+      expect(source('native-commerce-read.ts'), retired).not.toContain(`export const ${retired} =`);
+    }
+    expect(source('attachment-purchases.ts')).toContain("'commerce_rd_attachment_witness_order'");
   });
 });
 

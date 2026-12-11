@@ -16,72 +16,6 @@ import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtim
 type Holding = Readonly<{ origin: string; holdingSlug: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[]; portalHoldingSlug?: string }>;
 
-export const CA_RD_SALES_REVIEW_COUNTS = 'customer_authority_rd_sales_review_counts';
-export const CA_RD_IDENTITY_CHANGE_HISTORY = 'customer_authority_rd_identity_change_history';
-export const CA_RD_DUPLICATE_REVIEW_HISTORY = 'customer_authority_rd_duplicate_review_history';
-export const CA_RD_ACCESS_EVENTS = 'customer_authority_rd_access_events';
-export const CA_RD_ACCESS_READS = 'customer_authority_rd_access_reads';
-export const CA_RD_ACCESS_IDENTITIES = 'customer_authority_rd_access_identities';
-export const CA_RD_DUPLICATE_REVIEWS_PENDING = 'customer_authority_rd_duplicate_reviews_pending';
-export const CA_RD_IDENTITY_CHANGE_EVENTS_MONTH = 'customer_authority_rd_identity_change_events_month';
-export const CA_RD_IDENTITY_CHANGE_EVENTS_ACTION = 'customer_authority_rd_identity_change_events_action';
-export const CA_RD_ACCESS_SOURCES = 'customer_authority_rd_access_sources';
-export const CA_RD_ACCESS_BINDING = 'customer_authority_rd_access_binding';
-export const CA_RD_ACCESS_ROWS = 'customer_authority_rd_access_rows';
-export const CA_RD_IDENTITY_CHANGE_ROWS = 'customer_authority_rd_identity_change_rows';
-export const CA_RD_DUPLICATE_REVIEW_ROWS = 'customer_authority_rd_duplicate_review_rows';
-export const CA_RD_PACKAGE_OBLIGATION_FACTS = 'customer_authority_rd_package_obligation_facts';
-
-/** Registered executive evidence reads. Optional query/cursor values are SQL
- * NULLs in the fixed owner statements, so callers pass them positionally. */
-export const CA_RD_EXEC_DUPLICATE_SEARCH = 'customer_authority_rd_exec_duplicate_search';
-export const CA_RD_EXEC_DUPLICATE_READ = 'customer_authority_rd_exec_duplicate_read';
-export const CA_RD_EXEC_IDENTITY_SEARCH = 'customer_authority_rd_exec_identity_search';
-export const CA_RD_EXEC_IDENTITY_READ = 'customer_authority_rd_exec_identity_read';
-
-/** Registered portal release/projection reads. The projection core binds the
- * caller's email, user id and installed-support flag. */
-export const CA_RD_PORTAL_RELEASE_ALLOWED = 'customer_authority_rd_portal_release_allowed';
-export const CA_RD_PORTAL_PROJECTION_CORE = 'customer_authority_rd_portal_projection_core';
-export const CA_RD_PORTAL_PROJECTION_CURRENT = 'customer_authority_rd_portal_projection_current';
-
-/** Registered portal support/binding read kinds. The owner Rust registry owns
- * their SQL; the `customer-access/command-plan` route plans them for the caller
- * to execute on its own open unit. No TypeScript SQL mirror is kept. */
-export const CA_RD_PORTAL_INSTALLED = 'portal-support.installed';
-export const CA_RD_PORTAL_LATEST_RESPONSE = 'portal-support.latest-response';
-export const CA_RD_PORTAL_REQUEST_SOURCE = 'portal-support.request-source';
-export const CA_RD_PORTAL_THREADS = 'portal-support.threads';
-export const CA_RD_PORTAL_REQUEST_ID = 'portal-support.request-id';
-export const CA_RD_PORTAL_STAFF_BINDING = 'portal-support.staff-binding';
-export const CA_RD_PORTAL_BINDING_LOCK = 'portal-binding.lock';
-export const CA_RD_PORTAL_IDENTITY_EXISTS = 'portal-binding.identity-exists';
-
-/** Registered portal purchase/binding read kinds. Their fixed SQL lives in the
- * owner Rust registry; callers pass only a kind and positional values. */
-export const CA_RD_PORTAL_PURCHASE_WITNESS_STAFF = 'customer_authority_rd_portal_purchase_witness_staff';
-export const CA_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL = 'customer_authority_rd_portal_purchase_witness_external';
-export const CA_RD_PORTAL_ATTACHMENT_WITNESS = 'customer_authority_rd_portal_attachment_witness';
-export const CA_RD_PORTAL_ATTACHMENT_STAFF_AUTHORITY = 'customer_authority_rd_portal_attachment_staff_authority';
-export const CA_RD_PORTAL_PURCHASE_SOURCE = 'customer_authority_rd_portal_purchase_source';
-export const CA_RD_PORTAL_BINDING_SCOPE = 'customer_authority_rd_portal_binding_scope';
-export const CA_RD_PORTAL_BINDING_FACTS_STAFF = 'customer_authority_rd_portal_binding_facts_staff';
-export const CA_RD_PORTAL_BINDING_FACTS_EXTERNAL = 'customer_authority_rd_portal_binding_facts_external';
-export const CA_RD_PORTAL_IDENTITY_CURRENT = 'customer_authority_rd_portal_identity_current';
-export const CA_RD_PORTAL_PURCHASE_HISTORY = 'customer_authority_rd_portal_purchase_history';
-export const CA_RD_PORTAL_PURCHASE_SETTLE_EXISTING = 'customer_authority_rd_portal_purchase_settle_existing';
-export const CA_RD_PORTAL_PURCHASE_NEW_WORK = 'customer_authority_rd_portal_purchase_new_work';
-export const CA_RD_PORTAL_WITHDRAW_LINK = 'customer_authority_rd_portal_withdraw_link';
-
-/** Registered portal file command guards. The owner plans the fixed scalar
- * condition; the caller passes it to the unchanged Workflow assertion path on
- * its own open unit. No guard SQL is composed in TypeScript. */
-export const CA_GD_PORTAL_FILE_SOURCE_STAFF = 'customer_authority_gd_portal_file_source_staff';
-export const CA_GD_PORTAL_FILE_SOURCE_EXTERNAL = 'customer_authority_gd_portal_file_source_external';
-export const CA_GD_PORTAL_FILE_STAFF_AUTHORITY = 'customer_authority_gd_portal_file_staff_authority';
-export const CA_GD_PORTAL_FILE_RELEASE = 'customer_authority_gd_portal_file_release';
-export const CA_GD_PORTAL_BINDING_VERSION = 'customer_authority_gd_portal_binding_version';
-
 /** An exact owner-planned statement: native SQL and its positional values. */
 export type OwnerReadStatement = Readonly<{ sql: string; values: readonly unknown[] }>;
 
@@ -190,7 +124,7 @@ export async function nativeOwnerReadStatement(
 /** Plan one owner read for a caller that carries only its Company (package
  * settlement and other non-WorkContext units). Ambiguous or unknown Company
  * configuration fails closed; the caller never chooses a holding or SQL. */
-export async function nativeCompanyReadStatement(
+async function nativeCompanyReadStatement(
   kind: string,
   values: readonly unknown[],
   companyId: string,
@@ -266,7 +200,7 @@ export function nativePortalGuard(
  * native read config designates the portal holding; a single configured
  * holding is used otherwise. Ambiguity or a bad designation fails closed, so
  * no caller can pick a holding or fall back to TypeScript SQL. */
-export async function nativePortalReadStatement(
+async function nativePortalReadStatement(
   kind: string,
   values: readonly unknown[],
 ): Promise<OwnerReadStatement> {

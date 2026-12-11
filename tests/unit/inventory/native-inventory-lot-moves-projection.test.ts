@@ -1,13 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
-vi.mock('server-only', () => ({}));
-import { inventoryLotMovesSql } from '../../../modules/inventory/server/src/adapters/inventory-read-projections';
-import { maintenanceSettlementStockSources } from '../../../modules/inventory/server/src/adapters/maintenance-settlement-sources';
-import { salesInventorySettlementSources } from '../../../modules/inventory/server/src/adapters/sales-package-obligations';
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const adapterDir = resolve(__dirname, '../../../modules/inventory/server/src/adapters');
+const read = (name: string) => readFileSync(resolve(adapterDir, name), 'utf8');
 
 describe('inventory lot-moves owner projection dedupe', () => {
-  it('exposes one canonical fixed SQL and shares it with every settlement source', () => {
-    expect(inventoryLotMovesSql).toBe('SELECT * FROM inventory_lot_moves');
-    expect(maintenanceSettlementStockSources.moves).toBe(inventoryLotMovesSql);
-    expect(salesInventorySettlementSources.lotMoves).toBe(inventoryLotMovesSql);
+  it('retired TS lot-moves literal and sales settlement sources; native registry owns the read', () => {
+    expect(read('inventory-read-projections.ts')).not.toContain('inventoryLotMovesSql');
+    expect(read('sales-package-obligations.ts')).not.toContain('salesInventorySettlementSources');
+    expect(read('sales-package-obligations.ts')).toContain('inventory_rd_sales_package_obligations_sales');
+    expect(read('native_command_sql.rs')).toContain('inventory_lot_moves');
   });
 });

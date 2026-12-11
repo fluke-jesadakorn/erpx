@@ -2,12 +2,11 @@ import { nativeLeaveLegacy } from "@erpx/collaboration-server/public/native/nati
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {
   nativePeoplePayrollReadAll,
-  PEOPLE_PAYROLL_RD_LEAVE_LEGACY_EMPLOYEE,
 } from "./native-people-payroll-read";
 import "server-only";
 export function leaveLegacyEmployeeFacts(database: SqlDatabase) {
     return { async readCreateLeaveEmployee(person_id: string, companyId: string) {
-            return (await nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_LEAVE_LEGACY_EMPLOYEE,[person_id,companyId],database)).results[0]??null;
+            return (await nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_leave_legacy_employee',[person_id,companyId],database)).results[0]??null;
         },
         stageCreateLeaveEffect(employeeId: string, person_id: string, companyId: string, value: string, department_id: string | null, legal_name: string, now: number) {
             return nativeLeaveLegacy(database).employee(companyId, [employeeId, person_id, companyId, value, department_id, legal_name, now]);

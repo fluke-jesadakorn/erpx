@@ -27,13 +27,13 @@ export type NativeAttachmentPageContext = {
   iam: { permissions: readonly string[] };
 };
 
-export type NativeAttachmentConfiguration = Readonly<{
+type NativeAttachmentConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
 }>;
 
-export type NativeAttachmentSetRow = Readonly<{
+type NativeAttachmentSetRow = Readonly<{
   id: string;
   targetType: string;
   targetId: string;
@@ -52,7 +52,7 @@ export type NativeAttachmentSetRow = Readonly<{
   links: readonly NativeAttachmentLinkRow[];
 }>;
 
-export type NativeAttachmentLinkRow = Readonly<{
+type NativeAttachmentLinkRow = Readonly<{
   id: string;
   sourceId: string | null;
   filename: string;
@@ -67,7 +67,7 @@ export type NativeAttachmentLinkRow = Readonly<{
   boundAt: number | null;
 }>;
 
-export type NativeAttachmentStatusRow = Readonly<{
+type NativeAttachmentStatusRow = Readonly<{
   linkId: string;
   setId: string;
   sourceId: string | null;
@@ -88,7 +88,7 @@ export type NativeAttachmentStatusRow = Readonly<{
   withdrawnAt: number | null;
 }>;
 
-export type NativeAttachmentListInput = Readonly<{
+type NativeAttachmentListInput = Readonly<{
   holdingSlug: string;
   targetType: string;
   targetId: string;
@@ -98,7 +98,7 @@ export type NativeAttachmentListInput = Readonly<{
   readOnly?: boolean;
 }>;
 
-export type NativeAttachmentReadTransport = (
+type NativeAttachmentReadTransport = (
   method: 'GET',
   url: URL,
   headers: Headers,
@@ -125,11 +125,11 @@ export class NativeAttachmentReadError extends Error {
   }
 }
 
-export class NativeProjectLinkContentError extends NativeAttachmentReadError {}
+class NativeProjectLinkContentError extends NativeAttachmentReadError {}
 export class NativeSupplierBillLinkContentError extends NativeAttachmentReadError {}
-export class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
-export class NativeIncidentLinkContentError extends NativeAttachmentReadError {}
-export class NativeSupportTicketLinkContentError extends NativeAttachmentReadError {}
+class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
+class NativeIncidentLinkContentError extends NativeAttachmentReadError {}
+class NativeSupportTicketLinkContentError extends NativeAttachmentReadError {}
 export class NativeBrandLinkContentError extends NativeAttachmentReadError {}
 
 const failure = (code: string, status?: number, message?: string): never => {
@@ -613,10 +613,6 @@ export function nativeAttachmentReadConfiguration(
   return value as unknown as NativeAttachmentConfiguration;
 }
 
-/** Shared deep target validation for the metadata and content transports. */
-export function nativeAttachmentTargetConfiguration(raw: NativeAttachmentConfiguration) {
-  return configuration(raw);
-}
 
 export function nativeAttachmentReadFailure(
   error: unknown,
@@ -884,7 +880,7 @@ export function createNativeAttachmentReadClient(
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   _method: 'GET',
   url: URL,
   headers: Headers,
@@ -936,16 +932,13 @@ export function directHttp(
 }
 
 /** Server-only command transport. It never falls back to the retained writer. */
-export type NativeAttachmentCommandTransport = (
+type NativeAttachmentCommandTransport = (
   url: URL,
   headers: Headers,
   body: string,
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export function nativeAttachmentCommandAvailable(): boolean {
-  return process.env.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG !== undefined;
-}
 
 /** Parse the same private Holding envelope as the read client with a distinct
  * failure code so an absent/malformed write configuration is never mistaken
@@ -1298,7 +1291,7 @@ export function createNativePortalAttachmentCommandClient(
 }
 
 /** Fresh bounded socket for one exact native command. */
-export function directCommandHttp(
+function directCommandHttp(
   url: URL,
   headers: Headers,
   body: string,
@@ -1355,7 +1348,7 @@ export function directCommandHttp(
 // verifies the bytes it returns. It never opens a database or renders owner SQL.
 // ---------------------------------------------------------------------------
 
-export type NativeAttachmentContentVariant = 'original' | 'preview';
+type NativeAttachmentContentVariant = 'original' | 'preview';
 
 const contentMediaTypes: Readonly<Record<NativeAttachmentContentVariant, readonly string[]>> = {
   original: [
@@ -1525,148 +1518,4 @@ async function sharedProjectError(response: Response): Promise<never> {
     }
   }
   throw new NativeProjectLinkContentError(code, response.status, message);
-}
-
-async function nativeContent(
-  request: Request,
-  actor: WorkContext,
-  path: string,
-  variant: NativeAttachmentContentVariant,
-): Promise<Response | undefined> {
-  const raw = process.env.ERPX_NATIVE_ATTACHMENT_CONTENT_CONFIG;
-  if (raw === undefined) return undefined;
-  let config: ReturnType<typeof nativeAttachmentTargetConfiguration>;
-  try {
-    config = nativeAttachmentTargetConfiguration(nativeAttachmentReadConfiguration(raw));
-  } catch {
-    return unavailable();
-  }
-  if (!actor.authority || !actor.iam)
-    return contentError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload before opening the file.');
-  const host = request.headers.get('host');
-  const holding = host ? config.holdings.get(host) : undefined;
-  if (!holding || holding.holdingSlug !== actor.holdingSlug || holding.holdingId !== String(actor.holdingId))
-    return contentError(403, 'NATIVE_ATTACHMENT_AUTHORITY_INVALID', 'The native file reader is unavailable.');
-  const headers = new Headers({
-    host: host!,
-    accept: '*/*',
-    'cache-control': 'no-cache',
-    'x-erpx-context-company': actor.companyId,
-    'x-erpx-context-assignment': actor.assignmentId,
-    'x-erpx-context-revision': String(actor.authority.revision),
-    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
-  });
-  const cookie = request.headers.get('cookie');
-  if (cookie) {
-    if (new TextEncoder().encode(cookie).length > 8192)
-      return contentError(503, 'NATIVE_ATTACHMENT_CONTENT_HEADER_LIMIT', 'The native file reader is unavailable.');
-    headers.set('cookie', cookie);
-  }
-  if (actor.scope.kind !== 'holding' && actor.scope.branchSlug)
-    headers.set('x-erpx-workspace-branch', actor.scope.branchSlug);
-  if (actor.scope.kind === 'department' && actor.scope.departmentSlug)
-    headers.set('x-erpx-workspace-department', actor.scope.departmentSlug);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.timeout);
-  let response: Response;
-  try {
-    response = await directHttp('GET', new URL(path, config.base), headers, undefined, controller.signal);
-  } catch {
-    return unavailable();
-  } finally {
-    clearTimeout(timer);
-  }
-  if (response.redirected || response.status !== 200) {
-    if ([401, 403, 404, 409, 422].includes(response.status) && response.body) {
-      try {
-        const error = JSON.parse(await response.text()) as { error?: { code?: unknown; message?: unknown } };
-        if (
-          record(error) &&
-          record(error.error) &&
-          text(error.error.code, 80) &&
-          text(error.error.message, 1000)
-        )
-          return contentError(response.status, error.error.code, error.error.message);
-      } catch {
-        // A malformed owner error keeps the bounded unavailable surface.
-      }
-    }
-    void response.body?.cancel().catch(() => undefined);
-    return unavailable();
-  }
-  const mediaType = response.headers.get('content-type');
-  const disposition = response.headers.get('content-disposition');
-  const checksum = response.headers.get('x-erpx-checksum-sha256');
-  if (
-    !mediaType ||
-    !contentMediaTypes[variant].includes(mediaType) ||
-    !contentDisposition(disposition, variant === 'preview' ? 'inline' : 'attachment') ||
-    !checksummed(checksum)
-  ) {
-    void response.body?.cancel().catch(() => undefined);
-    return unavailable();
-  }
-  if (!response.body) return unavailable();
-  const body = await readContentBytes(response, CONTENT_BODY_LIMIT, unavailable);
-  if (createHash('sha256').update(body).digest('hex') !== checksum) return unavailable();
-  const out = new Headers({
-    'Content-Type': mediaType,
-    'Content-Disposition': disposition!,
-    'Cache-Control': 'private, no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Accept-Ranges': 'none',
-  });
-  if (variant === 'preview') out.set('Content-Security-Policy', "sandbox; default-src 'none'");
-  return new Response(body as BodyInit, { headers: out });
-}
-
-/** True only when the private Rust content target is configured. */
-export function nativeAttachmentContentAvailable(): boolean {
-  return process.env.ERPX_NATIVE_ATTACHMENT_CONTENT_CONFIG !== undefined;
-}
-
-/** Transport one attachment-link content read to the Rust Axum router. */
-export function nativeAttachmentContentByLink(
-  request: Request,
-  actor: WorkContext,
-  linkId: string,
-  variant: NativeAttachmentContentVariant,
-): Promise<Response | undefined> {
-  if (!identifier(linkId) || linkId.includes('/') || linkId.includes('\\'))
-    return Promise.reject(contentError(404, 'ATTACHMENT_LINK_NOT_FOUND', 'File link not found.'));
-  const frontLocation = new URL(request.url).searchParams.get('frontLocation');
-  const query = new URLSearchParams({ variant });
-  if (frontLocation) query.set('frontLocation', frontLocation);
-  return nativeContent(
-    request,
-    actor,
-    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/content?${query.toString()}`,
-    variant,
-  );
-}
-
-/** Transport one attachment-id content read (legacy compatibility URLs). */
-export function nativeAttachmentContentByAttachment(
-  request: Request,
-  actor: WorkContext,
-  attachmentId: string,
-  variant: NativeAttachmentContentVariant,
-  page?: string,
-): Promise<Response | undefined> {
-  if (!identifier(attachmentId) || attachmentId.includes('/') || attachmentId.includes('\\'))
-    return Promise.reject(contentError(404, 'ATTACHMENT_NOT_FOUND', 'Attachment not found.'));
-  const query = new URLSearchParams({ variant });
-  if (page !== undefined) {
-    if (!/^[1-9]\d{0,4}$/.test(page))
-      return Promise.reject(contentError(422, 'ATTACHMENT_REQUEST_INVALID', 'Review the file request.'));
-    query.set('page', page);
-  }
-  const frontLocation = new URL(request.url).searchParams.get('frontLocation');
-  if (frontLocation) query.set('frontLocation', frontLocation);
-  return nativeContent(
-    request,
-    actor,
-    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/attachments/${encodeURIComponent(attachmentId)}/content?${query.toString()}`,
-    variant,
-  );
 }

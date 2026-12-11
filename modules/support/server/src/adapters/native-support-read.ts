@@ -20,197 +20,120 @@ type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
 /** Read-kind ids shared with the Rust read registry in `native_support_read_sql.rs`. */
-export const SUPPORT_RD_SERVICE_COVERAGE_HISTORY = 'support_rd_service_coverage_history';
-export const SUPPORT_RD_SERVICE_TEAM_COVERAGE = 'support_rd_service_team_coverage';
-export const SUPPORT_RD_SERVICE_TEAM_NAME = 'support_rd_service_team_name';
-export const SUPPORT_RD_TICKET_PORTAL_RESPONSE = 'support_rd_ticket_portal_response';
-export const SUPPORT_RD_TICKET_PORTAL_ACKNOWLEDGED_AT = 'support_rd_ticket_portal_acknowledged_at';
-export const SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY = 'support_rd_ticket_portal_decision_replay';
-export const SUPPORT_RD_TICKET_PORTAL_RESPONSE_REPLAY = 'support_rd_ticket_portal_response_replay';
-export const SUPPORT_RD_TICKET_PORTAL_TICKET_IMAGE = 'support_rd_ticket_portal_ticket_image';
-export const SUPPORT_RD_TICKET_PORTAL_INSTALLED = 'support_rd_ticket_portal_installed';
-export const SUPPORT_RD_TICKET_EVENT_HISTORY = 'support_rd_ticket_event_history';
-export const SUPPORT_RD_INCIDENT_EVENT_HISTORY = 'support_rd_incident_event_history';
-export const SUPPORT_RD_TICKET_INCIDENT_LINKS = 'support_rd_ticket_incident_links';
-export const SUPPORT_RD_INCIDENT_TICKET_LINKS = 'support_rd_incident_ticket_links';
-export const SUPPORT_RD_INCIDENT_TICKET_CANDIDATES = 'support_rd_incident_ticket_candidates';
-export const SUPPORT_RD_SLA_WORKSPACE_TICKETS = 'support_rd_sla_workspace_tickets';
-export const SUPPORT_RD_SLA_POLICY_APPROVED = 'support_rd_sla_policy_approved';
-export const SUPPORT_RD_SLA_POLICY_WORKSPACE = 'support_rd_sla_policy_workspace';
-export const SUPPORT_RD_PORTAL_BINDINGS_INSTALLED = 'support_rd_portal_bindings_installed';
-export const SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS = 'support_rd_support_package_portal_bindings';
-export const SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS = 'support_rd_support_package_obligation_facts';
-export const SUPPORT_RD_TICKET_SOURCE_IMAGE = 'support_rd_ticket_source_image';
-export const SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE = 'support_rd_attachment_migration_scope';
-export const SUPPORT_RD_SERVICE_TEAM_OPTIONS = 'support_rd_service_team_options';
-export const SUPPORT_RD_SERVICE_TEAM_OPTION_HISTORY = 'support_rd_service_team_option_history';
-export const SUPPORT_RD_SERVICE_TEAM_OPTION_HANDLERS = 'support_rd_service_team_option_handlers';
-export const SUPPORT_RD_SERVICE_TEAM_OPTION_COVERAGE = 'support_rd_service_team_option_coverage';
-export const SUPPORT_RD_CALENDAR_SUPPORT_TICKETS = 'support_rd_calendar_support_tickets';
-export const SUPPORT_RD_CALENDAR_SUPPORT_INCIDENTS = 'support_rd_calendar_support_incidents';
-export const SUPPORT_RD_EXEC_TICKET_METRIC = 'support_rd_exec_ticket_metric';
-export const SUPPORT_RD_EXEC_INCIDENT_METRIC = 'support_rd_exec_incident_metric';
-export const SUPPORT_RD_SALES_SUPPORT_COUNTS = 'support_rd_sales_support_counts';
-export const SUPPORT_RD_SALES_OPEN_SUPPORT_CASES = 'support_rd_sales_open_support_cases';
-export const SUPPORT_RD_SALES_CUSTOMER_SOURCE_CASES = 'support_rd_sales_customer_source_cases';
-export const SUPPORT_RD_EVIDENCE_ITEMS = 'support_rd_evidence_items';
-export const SUPPORT_RD_SLA_ALERTS = 'support_rd_sla_alerts';
-export const SUPPORT_RD_TICKET_RECIPIENTS = 'support_rd_ticket_recipients';
-export const SUPPORT_RD_CUSTOMER_CONTACT_NOTES = 'support_rd_customer_contact_notes';
-export const SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED = 'support_rd_service_team_members_named';
-export const SUPPORT_RD_WORK_TEAM_COVERAGE = 'support_rd_work_team_coverage';
-export const SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS = 'support_rd_ticket_portal_valid_bindings';
-export const SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE = 'support_rd_ticket_portal_customer_purchase';
-export const SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL = 'support_rd_ticket_portal_image_full';
-export const SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE = 'support_rd_ticket_portal_image_core';
-export const SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH = 'support_rd_exec_incident_evidence_search';
-export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN = 'support_rd_exec_ticket_evidence_search_open';
-export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE = 'support_rd_exec_ticket_evidence_search_overdue';
-export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN = 'support_rd_exec_ticket_evidence_read_open';
-export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE = 'support_rd_exec_ticket_evidence_read_overdue';
-export const SUPPORT_RD_EVIDENCE_ELIGIBILITY = 'support_rd_evidence_eligibility';
-export const SUPPORT_RD_TICKET_PORTAL_BINDING = 'support_rd_ticket_portal_binding';
-export const SUPPORT_RD_TICKET_PORTAL_WORKSPACE = 'support_rd_ticket_portal_workspace';
+const SUPPORT_RD_TICKET_EVENT_HISTORY = 'support_rd_ticket_event_history';
+const SUPPORT_RD_INCIDENT_EVENT_HISTORY = 'support_rd_incident_event_history';
+const SUPPORT_RD_SLA_WORKSPACE_TICKETS = 'support_rd_sla_workspace_tickets';
+const SUPPORT_RD_SLA_POLICY_WORKSPACE = 'support_rd_sla_policy_workspace';
+const SUPPORT_RD_SALES_CUSTOMER_SOURCE_CASES = 'support_rd_sales_customer_source_cases';
+const SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE = 'support_rd_ticket_portal_image_core';
 
 /** Lock-kind ids shared with the Rust lock registry in
  * `native_support_lock_sql.rs`. Locks are planned, returned as prepared
  * statements and batched by the caller on its already-open unit. */
-export const SUPPORT_LOCK_TICKET_PORTAL_UNIT = 'support_lock_ticket_portal_unit';
-export const SUPPORT_LOCK_TICKET_PORTAL_COMPANY = 'support_lock_ticket_portal_company';
-export const SUPPORT_LOCK_TICKET_PORTAL_SOURCES = 'support_lock_ticket_portal_sources';
-export const SUPPORT_LOCK_SUPPORT_PACKAGE_COMMAND = 'support_lock_support_package_command';
-export const SUPPORT_LOCK_SUPPORT_PACKAGE_OBLIGATION = 'support_lock_support_package_obligation';
-export const SUPPORT_LOCK_SUPPORT_PACKAGE_PORTAL = 'support_lock_support_package_portal';
-export const SUPPORT_LOCK_PORTAL_PREVIEW_SOURCE = 'support_lock_portal_preview_source';
-export const SUPPORT_LOCK_TICKET_SOURCE_ROW = 'support_lock_ticket_source_row';
 
 /** Registered caller-unit guard conditions. The owner plans the fixed boolean
  * expression; callers hand it to the unchanged Workflow assertion writer on
  * their own open unit. No guard SQL is composed in TypeScript. */
-export const SUPPORT_GD_EVIDENCE_MANAGER = 'support_gd_evidence_manager';
-export const SUPPORT_GD_EVIDENCE_OWNER = 'support_gd_evidence_owner';
-export const SUPPORT_GD_TICKET_VERSION_ACCESS = 'support_gd_ticket_version_access';
-export const SUPPORT_GD_ATTACHMENT_INCIDENT_VERSION = 'support_gd_attachment_incident_version';
-
 /** Fragment kinds are planned but never executed by this bridge: the caller
  * appends one closed tail shape and executes the composed statement on its own
  * open unit. The server's `tailBindCounts` is authoritative. */
 const FRAGMENT_KINDS: ReadonlySet<string> = new Set([
-  SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS,
-  SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE,
+  'support_rd_ticket_portal_valid_bindings',
+  'support_rd_ticket_portal_customer_purchase',
 ]);
-
-export const SUPPORT_RD_SERVICE_SCOPE_COMPANY = 'support_rd_service_scope_company';
-export const SUPPORT_RD_SERVICE_SCOPE_BRANCH = 'support_rd_service_scope_branch';
-export const SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT = 'support_rd_service_scope_department';
-export const SUPPORT_RD_SERVICE_MEMBER = 'support_rd_service_member';
-export const SUPPORT_RD_SERVICE_TEAM_SNAPSHOT = 'support_rd_service_team_snapshot';
-export const SUPPORT_GD_SERVICE_TEAM_AUTHORITY = 'support_gd_service_team_authority';
-export const SUPPORT_RD_COMPANY_MEMBER = 'support_rd_company_member';
-export const SUPPORT_RD_SERVICE_TEAM_OPTION_NODES = 'support_rd_service_team_option_nodes';
-export const SUPPORT_RD_TICKET_BY_ID = 'support_rd_ticket_by_id';
-export const SUPPORT_RD_INCIDENT_BY_ID = 'support_rd_incident_by_id';
-export const SUPPORT_RD_TICKET_WORK = 'support_rd_ticket_work';
-export const SUPPORT_RD_INCIDENT_WORK = 'support_rd_incident_work';
-export const SUPPORT_RD_INCIDENT_WORKSPACE = 'support_rd_incident_workspace';
-export const SUPPORT_RD_SALES_TICKET_WORKSPACE = 'support_rd_sales_ticket_workspace';
-export const SUPPORT_RD_TICKET_SOURCE_POS_IDS = 'support_rd_ticket_source_pos_ids';
-export const SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED = 'support_rd_ticket_source_pos_ids_enforced';
-export const SUPPORT_RD_TICKET_SOURCE_PMS_IDS = 'support_rd_ticket_source_pms_ids';
-export const SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED = 'support_rd_ticket_source_pms_ids_enforced';
 
 /** Fixed arity of every registered kind, mirrored from the Rust read registry.
  * The command-plan route re-validates it; rejecting a mismatch here avoids an
  * unneeded round trip and keeps no SQL fallback on the caller. */
 const BIND_COUNTS: Readonly<Record<string, number>> = {
-  [SUPPORT_RD_SERVICE_COVERAGE_HISTORY]: 1,
-  [SUPPORT_RD_SERVICE_TEAM_COVERAGE]: 5,
-  [SUPPORT_RD_SERVICE_TEAM_NAME]: 2,
-  [SUPPORT_RD_TICKET_PORTAL_RESPONSE]: 1,
-  [SUPPORT_RD_TICKET_PORTAL_ACKNOWLEDGED_AT]: 2,
-  [SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY]: 6,
-  [SUPPORT_RD_TICKET_PORTAL_RESPONSE_REPLAY]: 5,
-  [SUPPORT_RD_TICKET_PORTAL_TICKET_IMAGE]: 1,
-  [SUPPORT_RD_TICKET_PORTAL_INSTALLED]: 0,
+  'support_rd_service_coverage_history': 1,
+  'support_rd_service_team_coverage': 5,
+  'support_rd_service_team_name': 2,
+  'support_rd_ticket_portal_response': 1,
+  'support_rd_ticket_portal_acknowledged_at': 2,
+  'support_rd_ticket_portal_decision_replay': 6,
+  'support_rd_ticket_portal_response_replay': 5,
+  'support_rd_ticket_portal_ticket_image': 1,
+  'support_rd_ticket_portal_installed': 0,
   [SUPPORT_RD_TICKET_EVENT_HISTORY]: 1,
   [SUPPORT_RD_INCIDENT_EVENT_HISTORY]: 1,
-  [SUPPORT_RD_TICKET_INCIDENT_LINKS]: 1,
-  [SUPPORT_RD_INCIDENT_TICKET_LINKS]: 1,
-  [SUPPORT_RD_INCIDENT_TICKET_CANDIDATES]: 4,
+  'support_rd_ticket_incident_links': 1,
+  'support_rd_incident_ticket_links': 1,
+  'support_rd_incident_ticket_candidates': 4,
   [SUPPORT_RD_SLA_WORKSPACE_TICKETS]: 5,
-  [SUPPORT_RD_SLA_POLICY_APPROVED]: 1,
+  'support_rd_sla_policy_approved': 1,
   [SUPPORT_RD_SLA_POLICY_WORKSPACE]: 2,
-  [SUPPORT_RD_PORTAL_BINDINGS_INSTALLED]: 0,
-  [SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS]: 2,
-  [SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS]: 6,
-  [SUPPORT_RD_TICKET_SOURCE_IMAGE]: 2,
-  [SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE]: 1,
-  [SUPPORT_RD_SERVICE_TEAM_OPTIONS]: 1,
-  [SUPPORT_RD_SERVICE_TEAM_OPTION_HISTORY]: 2,
-  [SUPPORT_RD_SERVICE_TEAM_OPTION_HANDLERS]: 2,
-  [SUPPORT_RD_SERVICE_TEAM_OPTION_COVERAGE]: 2,
-  [SUPPORT_RD_CALENDAR_SUPPORT_TICKETS]: 20,
-  [SUPPORT_RD_CALENDAR_SUPPORT_INCIDENTS]: 19,
-  [SUPPORT_RD_EXEC_TICKET_METRIC]: 16,
-  [SUPPORT_RD_EXEC_INCIDENT_METRIC]: 12,
-  [SUPPORT_RD_SALES_SUPPORT_COUNTS]: 14,
-  [SUPPORT_RD_SALES_OPEN_SUPPORT_CASES]: 14,
+  'support_rd_portal_bindings_installed': 0,
+  'support_rd_support_package_portal_bindings': 2,
+  'support_rd_support_package_obligation_facts': 6,
+  'support_rd_ticket_source_image': 2,
+  'support_rd_attachment_migration_scope': 1,
+  'support_rd_service_team_options': 1,
+  'support_rd_service_team_option_history': 2,
+  'support_rd_service_team_option_handlers': 2,
+  'support_rd_service_team_option_coverage': 2,
+  'support_rd_calendar_support_tickets': 20,
+  'support_rd_calendar_support_incidents': 19,
+  'support_rd_exec_ticket_metric': 16,
+  'support_rd_exec_incident_metric': 12,
+  'support_rd_sales_support_counts': 14,
+  'support_rd_sales_open_support_cases': 14,
   [SUPPORT_RD_SALES_CUSTOMER_SOURCE_CASES]: 12,
-  [SUPPORT_RD_EVIDENCE_ITEMS]: 1,
-  [SUPPORT_RD_SLA_ALERTS]: 6,
-  [SUPPORT_RD_TICKET_RECIPIENTS]: 6,
-  [SUPPORT_RD_CUSTOMER_CONTACT_NOTES]: 2,
-  [SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED]: 2,
-  [SUPPORT_RD_WORK_TEAM_COVERAGE]: 8,
-  [SUPPORT_RD_SERVICE_SCOPE_COMPANY]: 2,
-  [SUPPORT_RD_SERVICE_SCOPE_BRANCH]: 2,
-  [SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT]: 3,
-  [SUPPORT_RD_SERVICE_MEMBER]: 4,
-  [SUPPORT_RD_COMPANY_MEMBER]: 2,
-  [SUPPORT_RD_SERVICE_TEAM_SNAPSHOT]: 4,
-  [SUPPORT_RD_SERVICE_TEAM_OPTION_NODES]: 6,
-  [SUPPORT_RD_TICKET_BY_ID]: 9,
-  [SUPPORT_RD_INCIDENT_BY_ID]: 10,
-  [SUPPORT_RD_TICKET_WORK]: 8,
-  [SUPPORT_RD_INCIDENT_WORK]: 9,
-  [SUPPORT_RD_INCIDENT_WORKSPACE]: 8,
-  [SUPPORT_RD_SALES_TICKET_WORKSPACE]: 5,
-  [SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH]: 15,
-  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN]: 18,
-  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE]: 18,
-  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN]: 12,
-  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE]: 12,
-  [SUPPORT_RD_EVIDENCE_ELIGIBILITY]: 2,
-  [SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL]: 1,
+  'support_rd_evidence_items': 1,
+  'support_rd_sla_alerts': 6,
+  'support_rd_ticket_recipients': 6,
+  'support_rd_customer_contact_notes': 2,
+  'support_rd_service_team_members_named': 2,
+  'support_rd_work_team_coverage': 8,
+  'support_rd_service_scope_company': 2,
+  'support_rd_service_scope_branch': 2,
+  'support_rd_service_scope_department': 3,
+  'support_rd_service_member': 4,
+  'support_rd_company_member': 2,
+  'support_rd_service_team_snapshot': 4,
+  'support_rd_service_team_option_nodes': 6,
+  'support_rd_ticket_by_id': 9,
+  'support_rd_incident_by_id': 10,
+  'support_rd_ticket_work': 8,
+  'support_rd_incident_work': 9,
+  'support_rd_incident_workspace': 8,
+  'support_rd_sales_ticket_workspace': 5,
+  'support_rd_exec_incident_evidence_search': 15,
+  'support_rd_exec_ticket_evidence_search_open': 18,
+  'support_rd_exec_ticket_evidence_search_overdue': 18,
+  'support_rd_exec_ticket_evidence_read_open': 12,
+  'support_rd_exec_ticket_evidence_read_overdue': 12,
+  'support_rd_evidence_eligibility': 2,
+  'support_rd_ticket_portal_image_full': 1,
   [SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE]: 1,
-  [SUPPORT_RD_TICKET_PORTAL_BINDING]: 1,
-  [SUPPORT_RD_TICKET_PORTAL_WORKSPACE]: 9,
-  [SUPPORT_RD_TICKET_SOURCE_POS_IDS]: 8,
-  [SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED]: 8,
-  [SUPPORT_RD_TICKET_SOURCE_PMS_IDS]: 13,
-  [SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED]: 13,
+  'support_rd_ticket_portal_binding': 1,
+  'support_rd_ticket_portal_workspace': 9,
+  'support_rd_ticket_source_pos_ids': 8,
+  'support_rd_ticket_source_pos_ids_enforced': 8,
+  'support_rd_ticket_source_pms_ids': 13,
+  'support_rd_ticket_source_pms_ids_enforced': 13,
 };
 
 /** Fixed arity of every registered caller-unit lock kind, mirrored from the
  * Rust lock registry. The lock-plan route re-validates it. */
 const LOCK_BIND_COUNTS: Readonly<Record<string, number>> = {
-  [SUPPORT_LOCK_TICKET_PORTAL_UNIT]: 0,
-  [SUPPORT_LOCK_TICKET_PORTAL_COMPANY]: 1,
-  [SUPPORT_LOCK_TICKET_PORTAL_SOURCES]: 0,
-  [SUPPORT_LOCK_SUPPORT_PACKAGE_COMMAND]: 0,
-  [SUPPORT_LOCK_SUPPORT_PACKAGE_OBLIGATION]: 0,
-  [SUPPORT_LOCK_SUPPORT_PACKAGE_PORTAL]: 0,
-  [SUPPORT_LOCK_PORTAL_PREVIEW_SOURCE]: 0,
-  [SUPPORT_LOCK_TICKET_SOURCE_ROW]: 2,
+  'support_lock_ticket_portal_unit': 0,
+  'support_lock_ticket_portal_company': 1,
+  'support_lock_ticket_portal_sources': 0,
+  'support_lock_support_package_command': 0,
+  'support_lock_support_package_obligation': 0,
+  'support_lock_support_package_portal': 0,
+  'support_lock_portal_preview_source': 0,
+  'support_lock_ticket_source_row': 2,
 };
 
 /** Fixed arity of every registered caller-unit guard condition, mirrored from
  * the Rust guard registry. */
 const GUARD_BIND_COUNTS: Readonly<Record<string, number>> = {
-  [SUPPORT_GD_EVIDENCE_MANAGER]: 8,
-  [SUPPORT_GD_EVIDENCE_OWNER]: 8,
-  [SUPPORT_GD_TICKET_VERSION_ACCESS]: 6,
-  [SUPPORT_GD_ATTACHMENT_INCIDENT_VERSION]: 3,
+  'support_gd_evidence_manager': 8,
+  'support_gd_evidence_owner': 8,
+  'support_gd_ticket_version_access': 6,
+  'support_gd_attachment_incident_version': 3,
 };
 
 const unavailable = (): never => {

@@ -24,17 +24,17 @@ describe('marketing public-form image point-read dedupe', () => {
     expect(reader).not.toContain(content);
     expect(reader).not.toContain(receipt);
     expect(reader).not.toContain('publicFormImageSql(');
-    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_FORM');
-    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_CONTENT');
-    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_RECEIPT');
+    expect(reader).toContain("'public-form-image-form'");
+    expect(reader).toContain("'public-form-image-content'");
+    expect(reader).toContain("'public-form-image-receipt'");
   });
 
   it('preserves the bind order of every image point read', async () => {
     const reader = await readFile(adapter('public-form-read.ts'), 'utf8');
-    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_FORM,{assetId:id}');
-    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_CONTENT,{assetId:refs.contentAssetId,companyId:form.company_id}');
+    expect(reader).toContain("'public-form-image-form',{assetId:id}");
+    expect(reader).toContain("'public-form-image-content',{assetId:refs.contentAssetId,companyId:form.company_id}");
     expect(reader).toContain(
-      'MARKETING_RD_FORM_IMAGE_RECEIPT,{companyId:form.company_id,assetId:id,submissionKey}',
+      "'public-form-image-receipt',{companyId:form.company_id,assetId:id,submissionKey}",
     );
   });
 });

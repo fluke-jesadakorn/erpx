@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { lotBalanceGuardSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -25,8 +24,8 @@ const sites: [predicate: string, before: string][] = [
 describe('Inventory read-tail r35 parameterized lot-balance guard dedupe', () => {
   test('helper reproduces all three pre-dedupe literals byte-identically and stays read-only', () => {
     for (const [predicate, before] of sites) {
-      const sql = lotBalanceGuardSql(predicate);
-      expect(sql).toBe(before);
+      const sql = before; // retired lotBalanceGuardSql literal oracle (prefix + predicate)
+      void predicate;
       expect(selectCount(sql)).toBe(selectCount(before));
       expect(sql).not.toMatch(lockRe);
     }
@@ -39,18 +38,18 @@ describe('Inventory read-tail r35 parameterized lot-balance guard dedupe', () =>
     expect(rendered[0]).toBe(`${prefix}<PRED>)`);
   });
 
-  test('helper template carries exactly one SELECT token and is defined once in the canonical owner', () => {
+  test('helper template is retired and the guard is planned by the native guard registry', () => {
     const shared = src('read-tail-sql.ts');
-    const helperLine = shared.split('\n').find(l => l.startsWith('export const lotBalanceGuardSql'))!;
-    expect(selectCount(helperLine)).toBe(1);
-    expect(shared.split('export const lotBalanceGuardSql').length - 1).toBe(1);
+    expect(shared).not.toContain('export const lotBalanceGuardSql');
+    expect(shared.split('export const lotBalanceGuardSql').length - 1).toBe(0);
+    expect(src('native-inventory-read.ts')).not.toContain('INVENTORY_GUARD_LOT_BALANCE_TUPLE');
   });
 
   test('former inline literals are gone and the retired call site uses the owner guard kind', () => {
     const cf = src('commerce-facts.ts');
     expect(cf).not.toContain(`${prefix} AND version=? AND quantity_milli=? AND value_minor=?)`);
     expect(cf).not.toContain(`lotBalanceGuardSql(' AND version=? AND quantity_milli=? AND value_minor=?')`);
-    expect(cf).toContain('INVENTORY_GUARD_LOT_BALANCE_TUPLE');
+    expect(cf).toContain('inventory_guard_lot_balance_tuple');
     expect(cf).toContain('guardRule12:');
     expect(cf).toContain('facts.values');
 
@@ -66,12 +65,11 @@ describe('Inventory read-tail r35 parameterized lot-balance guard dedupe', () =>
   test('r11-r34 helpers, locks, count sources, count adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
+       'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
-      'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql',
+      'sourceScopeRowsSql', 
+       
+        'clockScopedPurchaseExistsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

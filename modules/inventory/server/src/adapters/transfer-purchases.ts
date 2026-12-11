@@ -1,5 +1,5 @@
 import "server-only";
-import {nativeInventoryReadFirst,INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE} from './native-inventory-read';
+import {nativeInventoryReadFirst} from './native-inventory-read';
 import {purchaseReplayExists} from './native-replay-probe';
 import {transferStatus} from './native-scoped-field';
 import {randomUUID} from "node:crypto";
@@ -21,8 +21,8 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 type Actor=Pick<WorkContext,"userId"|"assignmentId"|"role"|"companyId"|"branchId"|"departmentId"|"authority"|"iam">;
 export type TransferPurchaseTarget={kind:"transfer"|"transit";id:string};
 type Source={id:string;company_id:string;source_branch_id:string;target_branch_id:string;source_warehouse_id:string;target_warehouse_id:string;transfer_id?:string;chart_id?:string;inventory_account_id?:string;currency?:string;source_warehouse_version?:number;target_warehouse_version?:number};
-export async function transferPurchaseSource(database:SqlDatabase,actor:Actor,target:TransferPurchaseTarget){
- const kind=target.kind==="transfer"?INVENTORY_RD_TRANSFER_PURCHASE_SOURCE:INVENTORY_RD_TRANSIT_PURCHASE_SOURCE;
+async function transferPurchaseSource(database:SqlDatabase,actor:Actor,target:TransferPurchaseTarget){
+ const kind=target.kind==="transfer"?'inventory_rd_transfer_purchase_source':'inventory_rd_transit_purchase_source';
  const row=await nativeInventoryReadFirst<Source>(kind,[target.id,actor.companyId,actor.branchId,actor.branchId,actor.branchId],database);
  if(!row)throw new ApiError(404,target.kind==="transfer"?"TRANSFER_NOT_FOUND":"TRANSIT_NOT_FOUND","This warehouse movement is unavailable in the current workspace.");
  return row;
@@ -31,7 +31,7 @@ async function current(database:SqlDatabase,actor:Actor,key:string,permissions:r
  if(actor.departmentId)throw new ApiError(403,"TRANSFER_ACCESS_CHANGED","Choose a current inventory assignment.");
  for(const permission of new Set(["inventory.read",...permissions])){
   if(!hasPermission(actor,permission))throw new ApiError(403,"TRANSFER_ACCESS_CHANGED","Choose a current authorized warehouse assignment.");
-  const assignment=await nativeInventoryReadFirst<{allowed:boolean}>(INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId],database);
+  const assignment=await nativeInventoryReadFirst<{allowed:boolean}>('inventory_rd_transfer_scope_allowed',[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId],database);
   if(!assignment?.allowed)throw new ApiError(403,"TRANSFER_ACCESS_CHANGED","The original warehouse assignment is no longer current.");
  }
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);

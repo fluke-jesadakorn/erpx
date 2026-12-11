@@ -1,8 +1,8 @@
 import { expenseAiResultSchema } from "@erpx/people-payroll-ui/lib/expense-ai";
 import { currentExpenseAiProposal, expenseAiDocuments, incompleteExpenseAiDocuments, type ExpenseAiEvidenceFacts, type ExpenseAiProposalFacts } from "@erpx/people-payroll-server/domain/expense-ai-rules";
 
-export type ExpenseAiStatusProposal = ExpenseAiProposalFacts & { id: string; state: string; result_json: string | null; error: string | null };
-export type ExpenseAiStatusSource<Claim extends { workflow_stage: string }> = { claim: Claim; evidence: ExpenseAiEvidenceFacts[]; sourceVersion: number; digest: string };
+type ExpenseAiStatusProposal = ExpenseAiProposalFacts & { id: string; state: string; result_json: string | null; error: string | null };
+type ExpenseAiStatusSource<Claim extends { workflow_stage: string }> = { claim: Claim; evidence: ExpenseAiEvidenceFacts[]; sourceVersion: number; digest: string };
 
 export interface ExpenseAiStatusPorts<Actor, Claim extends { workflow_stage: string }> {
   source(actor: Actor, id: string, paymentId: string | null): Promise<ExpenseAiStatusSource<Claim>>;

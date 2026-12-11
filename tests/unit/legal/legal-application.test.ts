@@ -1,5 +1,4 @@
-import type {ExecutedCopyRepository} from "@erpx/legal-server/application/executed-copies";
-import type {LegalDocumentRepository,DocumentStorage,DocumentIntake,DocumentProvider} from "@erpx/legal-server/application/documents";
+import type {DocumentStorage,DocumentProvider} from "@erpx/legal-server/application/documents";
 import {readFile,readdir} from "node:fs/promises";
 import {resolve} from "node:path";
 import approvalContract from "../../../modules/legal/server/src/adapters/legal-approval-sources.json" with {type:"json"};
@@ -14,15 +13,20 @@ import portalContract from "../../../modules/legal/server/src/adapters/legal-por
 import attachmentContract from "../../../modules/legal/server/src/adapters/legal-attachment-facts-sources.json" with {type:"json"};
 import canonicalContract from "../../../modules/legal/server/src/adapters/legal-canonical-attachment-sources.json" with {type:"json"};
 type LegalReferenceRepository=Parameters<typeof import("@erpx/legal-server/application/references").createLegalReferencesApplication>[0]["repository"];
+type LegalDocumentRepository=Parameters<typeof import("@erpx/legal-server/application/documents").createLegalDocumentApplication>[0]["repository"];
+type DocumentIntake=Parameters<typeof import("@erpx/legal-server/application/documents").createLegalDocumentApplication>[0]["fileIntake"];
+type LegalRegisterRepository=Parameters<typeof import("@erpx/legal-server/application/service").createLegalRegisterApplication>[0]["repository"];
 import { expect, it } from "vitest";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { createLegalAccessApplication, type LegalAccessRepository } from "@erpx/legal-server/application/access";
+import { createLegalAccessApplication } from "@erpx/legal-server/application/access";
+type LegalAccessRepository=Parameters<typeof createLegalAccessApplication>[0]["repository"];
 import { createLegalPeopleQuery } from "@erpx/legal-server/application/assignees";
 import { createLegalEnrollmentAccess } from "@erpx/legal-server/application/enrollment";
-import { createLegalInvitationWorker, type LegalInvitationRepository } from "@erpx/legal-server/application/invitations";
+import { createLegalInvitationWorker } from "@erpx/legal-server/application/invitations";
+type LegalInvitationRepository=Parameters<typeof createLegalInvitationWorker>[0]["repository"];
 import { readBoundedLegalBody } from "@erpx/legal-server/application/body";
 import { createLegalRuntimeApplication } from "@erpx/legal-server/application/runtime-gate";
-import { createLegalKnowledgeApplication, type LegalKnowledgeRepository } from "@erpx/legal-server/application/knowledge";
+import { createLegalKnowledgeApplication } from "@erpx/legal-server/application/knowledge";
 import { createLegalCitationQuery } from "@erpx/legal-server/application/citations";
 import { validateLegalAiCitations, type LegalEvidenceSource } from "@erpx/legal-server/domain/knowledge";
 import type { LegalItem } from "@erpx/legal-server/domain/model";
@@ -106,13 +110,13 @@ it("citation presence cannot replace an exact supplied quotation or independent 
 
 it("a Legal command replay returns retained results before stale-version checks or staging writes", async () => {
   const { createLegalRegisterApplication } = await import("@erpx/legal-server/application/service");
-  const source = repository<import("@erpx/legal-server/application/service").LegalRegisterRepository>({ replay: async () => ({ id: "item", version: 2 }) as never });
+  const source = repository<LegalRegisterRepository>({ replay: async () => ({ id: "item", version: 2 }) as never });
   const application = createLegalRegisterApplication({ actor, repository: source, require: () => {}, can: () => true, samePerson: () => false, permissionCatalog: [], clock: { now: () => { throw new Error("unexpected clock"); } }, identifiers: { next: () => { throw new Error("unexpected identifier"); } }, error, hash: () => "digest", utf8Length: () => 0, access: async () => ({ ...item, version: 99, state: "active" }), eligible: async () => {}, people: async () => [] });
   expect(await application.legalCommand({ action: "update", id: "item", expectedVersion: 1 }, "key")).toEqual({ id: "item", version: 2 });
 });
 it("a requester cannot change a submitted question despite current edit permission", async () => {
   const { createLegalRegisterApplication } = await import("@erpx/legal-server/application/service");
-  const application = createLegalRegisterApplication({ actor: { ...actor, role: "legal_requester" }, repository: repository<import("@erpx/legal-server/application/service").LegalRegisterRepository>({ replay: async () => null }), require: () => {}, can: () => true, samePerson: () => false, permissionCatalog: [], clock: { now: () => { throw new Error("unexpected clock"); } }, identifiers: { next: () => "identifier" }, error, hash: () => "digest", utf8Length: () => 0, access: async () => ({ ...item, kind: "request", version: 1, state: "review" }), eligible: async () => {}, people: async () => [] });
+  const application = createLegalRegisterApplication({ actor: { ...actor, role: "legal_requester" }, repository: repository<LegalRegisterRepository>({ replay: async () => null }), require: () => {}, can: () => true, samePerson: () => false, permissionCatalog: [], clock: { now: () => { throw new Error("unexpected clock"); } }, identifiers: { next: () => "identifier" }, error, hash: () => "digest", utf8Length: () => 0, access: async () => ({ ...item, kind: "request", version: 1, state: "review" }), eligible: async () => {}, people: async () => [] });
   await expect(application.legalCommand({ action: "update", id: "item", expectedVersion: 1 }, "key")).rejects.toThrow("LEGAL_REQUESTER_SCOPE");
 });
 it("the native Legal command set owns assignment, discussion, linking, counsel spending and contract approval", () => {
@@ -604,7 +608,7 @@ it("keeps the approval reviewer-membership and current-route guards in the nativ
   };
   await walk(resolve(__dirname, "../../../modules/legal/server/src"));
   expect(total).toBeLessThan(41);
-  expect(total).toBe(21);
+  expect(total).toBe(15);
 });
 
 
@@ -635,9 +639,12 @@ it("keeps the access visibility member guard in the native contract with fixed n
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-access-sources.json");
   expect(accessContract.visibilityMemberGuard).toContain("{alias}");
-  expect(shared).toContain("LEGAL_RD_ELIGIBLE_PROBE");
-  expect(shared).toContain("LEGAL_RD_MEMBER_EDIT_POINT");
-  expect(shared).toContain("LEGAL_GUARD_ITEMS_PREPARATION");
+  expect(shared).toContain("legal_rd_eligible_probe");
+  expect(shared).not.toContain('LEGAL_RD_ELIGIBLE_PROBE');
+  expect(shared).toContain("legal_rd_member_edit_point");
+  expect(shared).not.toContain('LEGAL_RD_MEMBER_EDIT_POINT');
+  expect(shared).toContain("legal_guard_items_preparation");
+  expect(shared).not.toContain('LEGAL_GUARD_ITEMS_PREPARATION');
   expect(rust).toContain('include_str!("legal-access-sources.json")');
   expect(rust).toContain('render_legal_visibility_member_guard');
   expect(rust).toContain('3c3fac29cdeec1715348d9d136b884a3d09a91322aab0a2f0c7983b1da954de6');
@@ -652,13 +659,19 @@ it("keeps the operations register, recursive hold preview and rule-impact reads 
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).not.toContain("legal-operations-sources.json"); // native-only fail-closed; JSON/Rust contract below remains pinned
   expect(shared).not.toContain("fill(contract.registerRows");
-  expect(shared).toContain("LEGAL_RD_OPS_REGISTER_ROWS_OPEN");
-  expect(shared).toContain("LEGAL_RD_OPS_REGISTER_ROWS_ENF");
+  expect(shared).toContain("legal_rd_ops_register_rows_open");
+  expect(shared).not.toContain('LEGAL_RD_OPS_REGISTER_ROWS_OPEN');
+  expect(shared).toContain("legal_rd_ops_register_rows_enf");
+  expect(shared).not.toContain('LEGAL_RD_OPS_REGISTER_ROWS_ENF');
   expect(shared).toContain("NATIVE_LEGAL_READ_PLAN_INVALID");
-  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN");
-  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF");
-  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN");
-  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF");
+  expect(shared).toContain("legal_rd_ops_hold_preview_n_open");
+  expect(shared).not.toContain('LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN');
+  expect(shared).toContain("legal_rd_ops_hold_preview_n_enf");
+  expect(shared).not.toContain('LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF');
+  expect(shared).toContain("legal_rd_ops_hold_preview_r_open");
+  expect(shared).not.toContain('LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN');
+  expect(shared).toContain("legal_rd_ops_hold_preview_r_enf");
+  expect(shared).not.toContain('LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF');
   expect(operationsContract.registerRows).toBe(
     "SELECT i.*,t.data FROM legal_items i JOIN {table} t ON t.item_id=i.id WHERE {visibility} AND {purchase} AND i.kind=? ORDER BY i.id LIMIT 10001",
   );
@@ -683,11 +696,11 @@ it("keeps the record-source guards in the native contract", async () => {
   expect(shared).toContain("fill(contract.nativeSource");
   expect(shared).toContain("fill(contract.actualSource");
   expect(shared).not.toContain("fill(contract.workspaceGuard"); // 28 native guard kinds; no fill fallback remains
-  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF");
-  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD");
-  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG");
-  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT");
-  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT");
+  expect(shared).toContain("'legal_rd_record_workspace_guard_n_true_enf'");
+  expect(shared).toContain("'legal_rd_record_workspace_guard_n_true_enf_prod'");
+  expect(shared).toContain("'legal_rd_record_workspace_guard_n_true_eng'");
+  expect(shared).toContain("'legal_rd_record_workspace_guard_n_true_enf_built'");
+  expect(shared).toContain("'legal_rd_record_workspace_guard_r_false_mgr_built'");
   expect(shared).toContain("NATIVE_LEGAL_READ_PLAN_INVALID");
   expect(recordContract.nativeSource).toContain("FROM legal_items legal_native");
   expect(recordContract.nativeSource).toContain("{scope}");
@@ -749,14 +762,22 @@ it("keeps the register list, count, hold and link reads in the native contract w
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-service-sources.json");
   expect(shared).toContain("fill(contract.listClause");
-  expect(shared).toContain("LEGAL_RD_SERVICE_ITEMS_N_OPEN");
-  expect(shared).toContain("LEGAL_RD_SERVICE_TOTAL_N_OPEN");
-  expect(shared).toContain("LEGAL_RD_SERVICE_COUNTS_N_OPEN");
-  expect(shared).toContain("LEGAL_RD_SERVICE_HOLDS_N");
-  expect(shared).toContain("LEGAL_RD_SERVICE_LINKS_N");
-  expect(shared).toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
-  expect(shared).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
-  expect(shared).toContain('LEGAL_GUARD_SETTINGS_ENABLED');
+  expect(shared).toContain("legal_rd_service_items_n_open");
+  expect(shared).not.toContain('LEGAL_RD_SERVICE_ITEMS_N_OPEN');
+  expect(shared).toContain("legal_rd_service_total_n_open");
+  expect(shared).not.toContain('LEGAL_RD_SERVICE_TOTAL_N_OPEN');
+  expect(shared).toContain("legal_rd_service_counts_n_open");
+  expect(shared).not.toContain('LEGAL_RD_SERVICE_COUNTS_N_OPEN');
+  expect(shared).toContain("legal_rd_service_holds_n");
+  expect(shared).not.toContain('LEGAL_RD_SERVICE_HOLDS_N');
+  expect(shared).toContain("legal_rd_service_links_n");
+  expect(shared).not.toContain('LEGAL_RD_SERVICE_LINKS_N');
+  expect(shared).toContain('legal_guard_hold_preservable');
+  expect(shared).not.toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
+  expect(shared).toContain('legal_guard_hold_sources_preservable');
+  expect(shared).not.toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
+  expect(shared).toContain('legal_guard_settings_enabled');
+  expect(shared).not.toContain('LEGAL_GUARD_SETTINGS_ENABLED');
   expect(serviceContract.listClause.startsWith("{visibility} AND (?::text IS NULL OR i.kind=?)")).toBe(true);
   expect(serviceContract.listClause).toContain("SELECT 1 FROM legal_documents d");
   expect(serviceContract.listClause).toContain("SELECT 1 FROM legal_document_inspections x");
@@ -790,9 +811,9 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
   expect(shared).not.toContain("fill(contract.sourceWitness");
   expect(shared).not.toContain("fill(contract.featureImage");
   expect(shared).toContain("LEGAL_SOURCE_WITNESS_KIND_UNKNOWN");
-  expect(shared).toContain("LEGAL_RD_CONFIGURATION_SETTINGS");
-  expect(shared).toContain("LEGAL_RD_ITEM_IMAGE");
-  expect(shared).toContain("LEGAL_RD_COMMAND_RECEIPT");
+  expect(shared).toContain("'legal_rd_configuration_settings'");
+  expect(shared).toContain("'legal_rd_item_image'");
+  expect(shared).toContain("'legal_rd_command_receipt'");
   expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(0);
   expect(purchasesContract.authority).toBe(
     "SELECT {assignment} allowed FROM ({actorScope}) legal_current_scope",
@@ -819,7 +840,7 @@ it("keeps the portal image fields and release guard in the native contract", asy
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-portal-purchases-sources.json");
   expect(shared).toContain("contract.portalImageFields");
-  expect(shared).toContain("LEGAL_RD_PORTAL_RELEASE_PROBE");
+  expect(shared).toContain("legal_rd_portal_release_probe"); expect(shared).not.toContain("LEGAL_RD_PORTAL_RELEASE_PROBE");
   expect(portalContract.portalImageFields).toContain("'settings',(SELECT to_jsonb(settings) FROM legal_settings settings");
   expect(portalContract.portalImageFields).toContain("'billing',(SELECT jsonb_agg(to_jsonb(entry) ORDER BY entry.id)");
   expect((portalContract.portalImageFields.match(/SELECT /g) ?? [])).toHaveLength(5);
@@ -840,8 +861,8 @@ it("keeps the owner version guard and active preservation read in the native att
   ]);
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).not.toContain("fill(contract.");
-  expect(shared).toContain("nativeLegalGuard(LEGAL_GUARD_ATTACHMENT_OWNER_VERSION");
-  expect(shared).toContain("LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS");
+  expect(shared).toContain("nativeLegalGuard('legal_guard_attachment_owner_version'"); expect(shared).not.toContain('LEGAL_GUARD_ATTACHMENT_OWNER_VERSION');
+  expect(shared).toContain('legal_rd_attachment_file_preservations'); expect(shared).not.toContain('LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS');
   expect(attachmentContract.ownerVersionGuard).toBe(
     "EXISTS(SELECT 1 FROM {table} WHERE id=? AND company_id=? AND version=?{extra})",
   );
@@ -866,8 +887,8 @@ it("keeps the canonical attachment image and current-assignment probe in the nat
   expect(shared).not.toContain("legal-canonical-attachment-sources.json");
   expect(shared).not.toContain("fill(contract.image");
   expect(shared).not.toContain("fill(contract.currentScope");
-  expect(shared).toContain("LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE");
-  expect(shared).toContain("LEGAL_RD_CANONICAL_CURRENT_SCOPE_");
+  expect(shared).toContain("legal_rd_canonical_attachment_image"); expect(shared).not.toContain("LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE");
+  expect(shared).toContain("legal_rd_canonical_current_scope_"); expect(shared).not.toContain("LEGAL_RD_CANONICAL_CURRENT_SCOPE_");
   expect(canonicalContract.image).toContain("jsonb_build_object('owner',?::jsonb,'settings',(SELECT to_jsonb(s) FROM legal_settings s");
   expect(canonicalContract.image).toContain("'disposals',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.document_id)");
   expect(canonicalContract.image).toContain("'holds',{holds}");

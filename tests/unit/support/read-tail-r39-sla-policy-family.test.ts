@@ -1,12 +1,18 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { supportEligibleFlagSql } from '../../../modules/support/server/src/adapters/eligibility-projection-sources';
-import { supportRecipientEligibility } from '../../../modules/support/server/src/adapters/support-recipient';
 import { finalRootOwnerProjectionSources as identityAccessProjections } from '@erpx/identity-access-server/public/final-root-owner-projection-sources';
+import { finalRootOwnerProjectionSources as payrollProjections } from '@erpx/people-payroll-server/public/final-root-owner-projection-sources';
+/** Inlined oracle: the retired r45 assignment-EXISTS head; the native registry owns the SQL. */
+const readTailR45AssignmentExistsSql = (alias: string, tail: string) =>
+    `EXISTS(SELECT 1 FROM (${identityAccessProjections.assignments}) ${alias} WHERE ${tail})`;
+
+/** Inlined oracles: the retired `supportRecipientEligibility` and `supportEligibleFlagSql` renderings. */
+const retiredRecipientEligibility = () => `EXISTS(SELECT 1 FROM (${identityAccessProjections.assignments}) a JOIN (${payrollProjections.hr_people}) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (${payrollProjections.hr_engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=t.owner_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))`;
+const retiredEligibleFlagSql = (predicate: string, alias: string) => `CASE WHEN ${readTailR45AssignmentExistsSql('m', `${predicate} AND m.user_id=?`)} THEN 1 ELSE 0 END ${alias}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
@@ -18,13 +24,13 @@ const reviewerCountSql = (predicate: string) =>
     `(SELECT COUNT(DISTINCT m.user_id) FROM (${identityAccessProjections.assignments}) m WHERE ${predicate})`;
 
 /** Exact projections inlined from the retired support-sla.ts:11-22 literals. */
-const policyRecipient = supportRecipientEligibility()
+const policyRecipient = retiredRecipientEligibility()
     .replaceAll('t.company_id', 'p.company_id')
     .replaceAll('t.owner_id', 'm.user_id')
     .replaceAll('t.branch_id', 'NULL::text')
     .replaceAll('t.department_id', 'NULL::text');
 const reviewerSql = `m.company_id=p.company_id AND m.user_id<>p.created_by AND m.scope_kind='holding' AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.company_id,'support.manage') AND ${policyRecipient}`;
-const flagSql = supportEligibleFlagSql(reviewerSql, 'actor_eligible');
+const flagSql = retiredEligibleFlagSql(reviewerSql, 'actor_eligible');
 const beforeWorkspace = `SELECT p.*,${flagSql} FROM support_sla_policies p WHERE p.company_id=? ORDER BY p.created_at DESC,p.id`;
 const beforeWork = `SELECT p.*,${flagSql},${reviewerCountSql(reviewerSql)} reviewers FROM support_sla_policies p WHERE p.company_id=? ORDER BY p.updated_at DESC`;
 
@@ -91,28 +97,25 @@ describe('Support SLA policy workspace/work native read family (r39)', () => {
     });
 
     test('locks, advisory and LOCK TABLE stay untouched; eligibility helpers retired', () => {
-        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
+        expect(src('adapters/support-ticket-read.ts')).toContain("nativeSupportLock('support_lock_ticket_source_row'");
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_unit');
         expect(src('adapters/support-incident-read.ts')).not.toContain('supportEligibleFlagSql(reviewerPredicate');
         expect(src('adapters/support-incident-read.ts')).not.toContain('incidentEligibilitySelect');
         expect(src('adapters/support-ticket-read-sources.ts')).not.toContain('supportReviewerCountSql');
-        expect(src('adapters/eligibility-projection-sources.ts')).not.toContain('supportReviewerCountSql');
+        expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
         expect(registry).not.toContain('LOCK TABLE support_sla_policies');
     });
 
     test('r47 deletes the replaced reviewer-count renderer and its dead sources', () => {
-        const eligibility = src('adapters/eligibility-projection-sources.ts');
+        expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
         const sources = src('adapters/support-ticket-read-sources.ts');
-        expect(eligibility).not.toContain('supportReviewerCountSql');
-        expect(eligibility).not.toContain('SELECT COUNT(DISTINCT');
-        expect(eligibility).not.toContain('identity_accessProjectionSources');
         expect(sources).not.toContain('supportReviewerCountSql');
         expect(sources).not.toContain('reviewers');
         expect(sources).not.toContain('eligible');
-        expect(sources).toContain('export const scope =');
+        expect(sources).not.toContain('export const scope =');
         expect(sources).toContain('args = (a: WorkContext)');
         expect(registry).toContain(`(SELECT COUNT(DISTINCT m.user_id) FROM (${identityAccessProjections.assignments}) m WHERE `.replaceAll('"', '\\"'));
         expect(registry).toContain('reviewer_count FROM support_tickets t');
@@ -122,9 +125,9 @@ describe('Support SLA policy workspace/work native read family (r39)', () => {
     test('retains the Support SQL budget and counts the remaining wire plans', () => {
         // The two shared SQL renderers are residual under
         // retire.support.read-tail-r43-r45-renderers.
-        expect(selectCount()).toBe(8);
+        expect(selectCount()).toBe(4);
         expect(selectCount()).toBeLessThanOrEqual(20);
         expect(selectCount()).toBeLessThan(38);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
     });
 });

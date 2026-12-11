@@ -2,7 +2,7 @@ import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/appli
 import type { ExecutedCopy, LegalItem } from "@erpx/legal-server/domain/model";
 import { executedCopyReview, type ExecutedCopyReview } from "@erpx/legal-server/domain/executed-copies";
 export type ExecutedCopySource = ExecutedCopy & { document_author: string; approved_author: string };
-export type ExecutedCopyRepository = {
+type ExecutedCopyRepository = {
   list(id: string): Promise<(ExecutedCopy & { document_name: string; document_version: number })[]>; reviews(id: string): Promise<Record<string, unknown>[]>;
   member(itemId: string): Promise<boolean>; replay(key: string, itemId: string, input: ExecutedCopyReview): Promise<Record<string, unknown> | null>;
   row(id: string, itemId: string): Promise<ExecutedCopySource | null>; samePerson(author: string): Promise<boolean>; approval(itemId: string): Promise<{ cycle: number } | null>;

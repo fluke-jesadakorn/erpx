@@ -6,16 +6,14 @@ import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { getDomainWork } from "@erpx/work-projection-server/adapters/domain-work";
 import { getWork } from "@erpx/work-projection-server/public/work";
-import { type WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createWorkSnapshot, type WorkSnapshotPorts } from "@erpx/work-projection-server/application/work-items";
-import { mergeWorkItems, nextWorkSteps as decideNextWorkSteps, type WorkSnapshot } from "@erpx/work-projection-server/domain/work-items";
+import { mergeWorkItems, type WorkSnapshot } from "@erpx/work-projection-server/domain/work-items";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export { mergeWorkItems };
 export type { WorkSnapshot };
-export function nextWorkSteps(items: WorkItem[], now = Date.now()) { return decideNextWorkSteps(items, now); }
-export function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
+function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
     return {
         source: async (name, actor) => {
             switch (name) {
@@ -36,7 +34,7 @@ export function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
                 case "collaborationActionWork": return (await import("@erpx/collaboration-server/public/collaboration-work")).collaborationActionWork(actor);
                 case "learningWork": return (await import("@erpx/learning-server/public/learning")).nativeLearningWork(actor);
                 case "benefitWork": return (await import("@erpx/benefits-server/public/benefits-native-read")).benefitWork(actor);
-                case "talentWork": return (await import("@erpx/talent-server/public/talent")).talentWork(actor);
+                case "talentWork": return []; // Rust work_snapshot owns Talent work; no TS fallback (see retired-source note below).
                 case "marketingWork": return (await import("@erpx/marketing-server/public/marketing")).marketingWork(actor);
                 case "manufacturingWork": return (await import("@erpx/manufacturing-server/public/production")).manufacturingWork(actor);
                 case "customerAccessWork": return (await import("@erpx/customer-authority-server/public/customer-access")).customerAccessWork(actor);
@@ -76,5 +74,4 @@ export function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
 }
 export async function readWorkSnapshot(actor: WorkContext): Promise<WorkSnapshot> { const { write } = await holdingResources(actor.holdingId); return createWorkSnapshot(workSnapshotPorts(write)).readWorkSnapshot(actor); }
 export async function workSnapshot(actor: WorkContext): Promise<WorkSnapshot> { const { write } = await holdingResources(actor.holdingId); const load=async () => { const measured = await measureReads(() => withPolicyReadSnapshot(() => createWorkSnapshot(workSnapshotPorts(write)).readWorkSnapshot(actor))); if (process.env.ERPX_PERF_LOG === '1') console.info(JSON.stringify({ event: "work_snapshot", ...measured.metrics, items: measured.result.items.length })); return measured.result; }; return process.env.ERPX_NATIVE_FIELD_SERVICE_WORK_CONFIG === undefined && process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG === undefined && !actor.modules.includes('field_service') ? cachedWorkSnapshot(actor,write,load) : load(); }
-export async function workItems(actor: WorkContext) { return (await workSnapshot(actor)).items; }
 /* Native Work snapshot/unread availability is owned by the Rust work_snapshot routes; unused TS availability wrappers retired. */

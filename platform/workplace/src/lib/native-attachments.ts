@@ -58,15 +58,16 @@ export function nativeAttachmentReadConfigured(): boolean {
   return nativeAttachmentReadAvailable();
 }
 
-/** Returns `undefined` only when no native configuration exists. A configured
- * native failure is surfaced and never replaced by the retained TypeScript read. */
+/** Fails closed when no native configuration exists. A configured native
+ * failure is surfaced and never replaced by the retained TypeScript read. */
 export async function nativeAttachmentSets(
   request: Request,
   actor: WorkContext,
   search: URLSearchParams,
-): Promise<Response | undefined> {
+): Promise<Response> {
   const reader = client();
-  if (!reader) return undefined;
+  if (!reader)
+    throw new ApiError(503, 'NATIVE_ATTACHMENT_READER_UNAVAILABLE', 'The native file reader is unavailable.');
   try {
     const componentKind = search.get('componentKind') ?? undefined;
     const expectedTargetVersion = search.get('expectedTargetVersion');
@@ -94,9 +95,10 @@ export async function nativeAttachmentStatus(
   request: Request,
   actor: WorkContext,
   linkId: string,
-): Promise<Response | undefined> {
+): Promise<Response> {
   const reader = client();
-  if (!reader) return undefined;
+  if (!reader)
+    throw new ApiError(503, 'NATIVE_ATTACHMENT_READER_UNAVAILABLE', 'The native file reader is unavailable.');
   try {
     const status = await reader.status(
       request.headers,

@@ -105,7 +105,7 @@ async function command(
   fallbackMessage: string,
 ): Promise<Response | undefined> {
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', fallbackMessage);
   const { host, holding } = target(settings, request, holdingSlug);
   if (!holding || !host) return closed(404, 'NOT_FOUND', 'Not found.');
   const origin = request.headers.get('origin');
@@ -142,7 +142,7 @@ async function command(
     const response = await nativeFinanceCommandHttp(url, headers, body, controller.signal);
     if (response.status === 404) {
       void response.body?.cancel().catch(() => undefined);
-      return undefined;
+      return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', fallbackMessage);
     }
     const value = await reply(response, replyLimit);
     if (response.status === expectedStatus) {
@@ -319,7 +319,7 @@ export async function nativeSupplierBatchExportRecovery(
   id: string,
 ): Promise<Response | undefined> {
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to recover the supplier export.');
   const { host, holding } = target(settings, request, holdingSlug);
   if (!holding || !host) return closed(404, 'NOT_FOUND', 'Not found.');
   if (!id || id.includes('/') || id.includes('\\')) {
@@ -348,7 +348,7 @@ export async function nativeSupplierBatchExportRecovery(
     const response = await nativeFinanceCommandHttp(url, headers, new Uint8Array(), controller.signal, 'GET');
     if (response.status === 404) {
       void response.body?.cancel().catch(() => undefined);
-      return undefined;
+      return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to recover the supplier export.');
     }
     const value = await reply(response, replyLimit);
     if (response.status !== 200) {

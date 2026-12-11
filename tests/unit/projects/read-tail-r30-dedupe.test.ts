@@ -23,7 +23,7 @@ describe('Projects read-tail r30 visible project rows retired to native Rust', (
 
   test('locks, r2-r29 helpers and spaced JOIN constants stay untouched', () => {
     const defs = src('project-read-projections.ts');
-    for (const kept of ['projectTaskOwnerSql', 'projectTaskMemberSql', 'projectOwnerOrMemberSql',
+    for (const kept of ['projectTaskOwnerSql', 'projectTaskMemberSql',
       'projectOwnerOrMemberColumnSql', 'projectMemberScopeSql', 'projectMemberScopeGuard',
       'projectHandoverSourceSql', 'socialProjectAudienceSql']) {
       expect(defs).toContain(kept);
@@ -31,30 +31,28 @@ describe('Projects read-tail r30 visible project rows retired to native Rust', (
     expect(defs).toContain("${memberExistsSql('', 'm', 'p', 'id', '?')}");
     expect(defs).not.toContain('(p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE');
     expect(src('clock-cte.ts')).toContain('export const projectsClockCte=');
-    expect(src('read-tail-r23.ts')).toContain('projectAssignmentAuthorityReadSql');
-    expect(src('read-tail-r27.ts')).toContain('projectMemberExistsSql');
-    expect(src('read-tail-r28.ts')).toContain('assignmentViewerSelect');
-    expect(src('read-tail-r29.ts')).toContain('orderedImageAggregateHead');
-    expect(src('package-obligations.ts')).toContain('export const projectPackageActualProof=');
-    expect(src('package-obligations.ts')).toContain('export const projectAssignmentScopeSql=');
-    expect(src('package-obligations.ts')).toContain('const tableRowsSql=`SELECT * FROM `;');
+    expect(() => src('read-tail-r23.ts')).toThrow();
+    expect(() => src('read-tail-r27.ts')).toThrow();
+    expect(() => src('read-tail-r28.ts')).toThrow();
+    expect(() => src('read-tail-r29.ts')).toThrow();
+    expect(src('package-obligations.ts')).not.toContain('export const projectPackageActualProof=');
+    expect(src('package-obligations.ts')).not.toContain('export const projectAssignmentScopeSql=');
+    expect(src('package-obligations.ts')).not.toContain('tableRowsSql');
     expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
-    expect(src('executive-main-evidence-sources.ts')).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+    expect(src('executive-main-evidence-sources.ts')).toContain('projects_rd_exec_dependency_search_open');
     expect(src('executive-main-evidence-sources.ts')).not.toContain('const projectDependencyBlockerLateral =');
     expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
-    const chains = src('executive-evidence-chains.ts');
-    expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
-    expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=l.project_id AND p.company_id=l.company_id');
+    expect(() => src('executive-evidence-chains.ts')).toThrow();
     expect(src('social-purchase-sources.ts')).not.toContain('membersJsonSql');
-    expect(src('social-purchase-sources.ts')).toContain('OPERATIONS_RD_PROJECT_SOCIAL_PURCHASE_SOURCES');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ALERT_SOURCE');
-    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
-    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
+    expect(src('social-purchase-sources.ts')).not.toContain('OPERATIONS_RD_PROJECT_SOCIAL_PURCHASE_SOURCES');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('scheduled-tasks.ts')).not.toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('scheduled-tasks.ts')).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('scheduled-tasks.ts')).not.toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(src('task-purchases.ts')).toContain('projects_lock_task_source');
     expect(untouchedInvariants()).toBe(true);
   });
 
@@ -69,13 +67,13 @@ describe('Projects read-tail r30 visible project rows retired to native Rust', (
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    // r30 visible-row head retired to native Rust (-1): 67 -> 66.
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    // Lane 238 retired the remaining TS proof/authority heads: only the
+    // package-obligations row-source prefix SELECT remains in TS.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
   });
 });
 
 function untouchedInvariants(): boolean {
   const alert = src('scheduled-tasks.ts');
-  return !alert.includes('project_alert_clock')
-    && alert.includes('PROJECTS_RD_TASK_ALERT_AUTHORITY');
+  return alert.trim() === 'export {};';
 }

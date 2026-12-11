@@ -14,12 +14,12 @@ import {legalKindCapability,type LegalPurchaseCapability} from '@erpx/legal-serv
 import type {LegalKind} from '@erpx/legal-server/domain/model';
 import {legalOwnedAttachmentPurpose} from '@erpx/legal-server/adapters/purchases';
 import {nativeLegalLock,LEGAL_LOCK_ATTACHMENT_OWNER} from './native-legal-lock';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_RD_ATTACHMENT_PURCHASE_SOURCE,LEGAL_GUARD_ATTACHMENT_PURCHASE_SOURCE} from './native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst} from './native-legal-read';
 export type LegalAttachmentPurchase={companyId:string;targetId:string;actor:WorkContext;purpose:CapabilityPurpose;capabilities:LegalPurchaseCapability[];witness:string};
 
 export async function legalAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string):Promise<LegalAttachmentPurchase|null>{
  if(type!=='legal_item'||await legalPackageEnforcementMode()==='disabled')return null;
- const row=await nativeLegalReadFirst<{kind:LegalKind;image:string}>(LEGAL_RD_ATTACHMENT_PURCHASE_SOURCE,[id,actor.companyId],database);if(!row)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Legal file source is unavailable.');
+ const row=await nativeLegalReadFirst<{kind:LegalKind;image:string}>('legal_rd_attachment_purchase_source',[id,actor.companyId],database);if(!row)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Legal file source is unavailable.');
  return {companyId:actor.companyId,targetId:id,actor,purpose:legalOwnedAttachmentPurpose(database,actor,id)??'new-work',capabilities:[legalKindCapability(row.kind),'legal.documents'],witness:row.image};
 }
 export async function authorizeLegalAttachmentPurchase(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation:AttachmentOperation){
@@ -36,7 +36,7 @@ export async function legalAttachmentSourceReadLocks(database:SqlDatabase,scopes
 export async function legalAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly LegalAttachmentPurchase[]){
  const mode=await legalPackageEnforcementMode();if(!scopes.length||mode==='disabled')return;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetId}:${scope.purpose}`,scope])).values()],boundaries=unique.flatMap(scope=>scope.capabilities.map(capability=>{const key=`legal-file-purchase:${randomUUID()}`;return {key,companyId:scope.companyId,boundary:purchaseCommandBoundary(database,mode,key,{companyId:scope.companyId,capability,purpose:scope.purpose})!};}));
- const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const a=scope.actor,key=`legal-file-${phase}:${randomUUID()}`;return [...workContextGuards(database,a,key),...iamMutationGuards(database,a,key),nativeLegalGuard(LEGAL_GUARD_ATTACHMENT_PURCHASE_SOURCE,key,'legal-file-source',[scope.targetId,scope.companyId,scope.witness,a.assignmentId,a.userId,a.role,a.branchId,a.branchId,a.departmentId,a.departmentId,a.userId],database),await nativeClearCommandAssertions(database, a.companyId, key)];}))).flat();
+ const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const a=scope.actor,key=`legal-file-${phase}:${randomUUID()}`;return [...workContextGuards(database,a,key),...iamMutationGuards(database,a,key),nativeLegalGuard('legal_guard_attachment_purchase_source',key,'legal-file-source',[scope.targetId,scope.companyId,scope.witness,a.assignmentId,a.userId,a.role,a.branchId,a.branchId,a.departmentId,a.departmentId,a.userId],database),await nativeClearCommandAssertions(database, a.companyId, key)];}))).flat();
  return {before:[...await guards('before'),...boundaries.flatMap(item=>item.boundary.before)],after:[...financeDeferredEffectStatements(database),...await guards('after'),...(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, item.companyId, item.key)]))).flat()],observe:observePurchaseResults};
 }
 export function legalAttachmentFailure(error:unknown){let current=error;for(let index=0;index<5&&current&&typeof current==='object';index++){const value=current as {code?:string;detail?:string;cause?:unknown};if(value.code==='23514'&&value.detail?.includes('legal-file-'))return new ApiError(409,'LEGAL_ATTACHMENT_CHANGED','The original Legal file source or current authority changed.');current=value.cause;}return null;}

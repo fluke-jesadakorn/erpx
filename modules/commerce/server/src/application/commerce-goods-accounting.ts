@@ -15,15 +15,15 @@ import type { AttachmentManifestItem } from "@erpx/files-server/public/attachmen
 import type { FunctionalFxEvidence } from "@erpx/finance-server/public/commerce-journal-contracts";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 export type Row = Record<string, string | number | null>;
-export type CommerceRows<Row> = {
+type CommerceRows<Row> = {
     results: Row[];
 };
-export type CommerceAttachmentBinding<Effect> = {
+type CommerceAttachmentBinding<Effect> = {
     manifest: AttachmentManifestItem[];
     guards: Effect[];
     steps: Effect[];
 };
-export type CommerceJournal<Effect> = {
+type CommerceJournal<Effect> = {
     steps: Effect[];
     guards: Effect[];
     preparedLines: Array<{

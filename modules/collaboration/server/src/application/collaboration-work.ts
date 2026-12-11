@@ -19,11 +19,11 @@ export interface CollaborationWorkRepository {
         results: Row[];
     }>;
 }
-export interface OwnerCommands<Effect> {
+interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>): Promise<Result>;
 }
-export interface CollaborationWorkPorts<Effect> {
+interface CollaborationWorkPorts<Effect> {
     repository: CollaborationWorkRepository;
     commands: OwnerCommands<Effect>;
     clock: Clock;

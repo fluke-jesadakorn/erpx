@@ -1,12 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  crmScopedDescListSql,
-  crmDistinctOwnerSql,
-  crmLeadRowSourceSql,
-} from '../../../modules/crm/server/src/adapters/read-tail-r40-sql';
-import { crmSingleKeySourceSql } from '../../../modules/crm/server/src/adapters/read-tail-r37-sql';
+import { crmLeadRowSourceSql } from '../../../modules/crm/server/src/adapters/read-tail-r40-sql';
 import { crmSelectBodySql } from '../../../modules/crm/server/src/adapters/read-tail-r46-sql';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
@@ -41,35 +36,6 @@ const OPP_EXISTS = 'OPP_EXISTS_SQL';
  * each interpolation replaced by the fragment its call site supplied. The
  * guest-link read retains its two-space continuation indentation. */
 const retired: Array<[string, string, string]> = [
-  ['account option list (identities)',
-    crmScopedDescListSql(
-      `a.id,a.kind,a.name,a.finance_party_id,a.review_evidence,a.version,p.name finance_customer_name FROM crm_accounts a LEFT JOIN (${FIN}) p ON p.id=a.finance_party_id AND p.company_id=a.company_id WHERE a.company_id=? AND ${ACCT_FILTER} AND ${ACCT_SCOPE}`,
-      'a.updated_at DESC LIMIT 200'),
-    `SELECT a.id,a.kind,a.name,a.finance_party_id,a.review_evidence,a.version,p.name finance_customer_name FROM crm_accounts a LEFT JOIN (${FIN}) p ON p.id=a.finance_party_id AND p.company_id=a.company_id WHERE a.company_id=? AND ${ACCT_FILTER} AND ${ACCT_SCOPE} ORDER BY a.updated_at DESC LIMIT 200`],
-  ['guest-link list (identities, multiline)',
-    crmScopedDescListSql(
-      `g.id,g.contact_id,g.guest_id,g.property_id,g.sharing_state,g.sharing_evidence,g.version,p.name property_name
-  FROM crm_guest_links g JOIN (${PMS_PROP}) p ON p.id=g.property_id AND p.company_id=g.company_id
-  JOIN crm_contacts c ON c.id=g.contact_id AND c.company_id=g.company_id JOIN crm_accounts acc ON acc.id=c.account_id
-  WHERE g.company_id=? AND ${GUEST_FILTER} AND (?::text IS NULL OR p.branch_id=?) AND ${CONTACT_SCOPE}`,
-      'g.created_at DESC LIMIT 200'),
-    `SELECT g.id,g.contact_id,g.guest_id,g.property_id,g.sharing_state,g.sharing_evidence,g.version,p.name property_name
-  FROM crm_guest_links g JOIN (${PMS_PROP}) p ON p.id=g.property_id AND p.company_id=g.company_id
-  JOIN crm_contacts c ON c.id=g.contact_id AND c.company_id=g.company_id JOIN crm_accounts acc ON acc.id=c.account_id
-  WHERE g.company_id=? AND ${GUEST_FILTER} AND (?::text IS NULL OR p.branch_id=?) AND ${CONTACT_SCOPE} ORDER BY g.created_at DESC LIMIT 200`],
-  ['guest candidate list (leads)',
-    crmScopedDescListSql(
-      `g.id,g.data_json::jsonb->>'name' name,p.id property_id,p.name property_name FROM (${PMS_REC}) g JOIN (${PMS_PROP}) p ON p.id=g.property_id AND p.company_id=? WHERE g.kind='guest' AND (?::text IS NULL OR p.branch_id=?)`,
-      'g.updated_at DESC LIMIT 200'),
-    `SELECT g.id,g.data_json::jsonb->>'name' name,p.id property_id,p.name property_name FROM (${PMS_REC}) g JOIN (${PMS_PROP}) p ON p.id=g.property_id AND p.company_id=? WHERE g.kind='guest' AND (?::text IS NULL OR p.branch_id=?) ORDER BY g.updated_at DESC LIMIT 200`],
-  ['owner directory (analytics)',
-    crmDistinctOwnerSql(
-      `l.owner_id id,COALESCE(person.legal_name,l.owner_id) name FROM crm_leads l LEFT JOIN (${HR}) person ON person.user_id=l.owner_id AND person.company_id=l.company_id AND person.merged_into_id IS NULL WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND ${CRM_WHERE} ORDER BY name`),
-    `SELECT DISTINCT l.owner_id id,COALESCE(person.legal_name,l.owner_id) name FROM crm_leads l LEFT JOIN (${HR}) person ON person.user_id=l.owner_id AND person.company_id=l.company_id AND person.merged_into_id IS NULL WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND ${CRM_WHERE} ORDER BY name`],
-  ['recipient directory (leads, inner single-key source)',
-    crmDistinctOwnerSql(
-      `c.owner_id id,p.legal_name name FROM (${crmSingleKeySourceSql('DISTINCT user_id owner_id', ASSIGN, 'assignments')}) c JOIN (${HR}) p ON p.user_id=c.owner_id AND p.company_id=? JOIN crm_leads l ON l.id=? WHERE ${ELIG} ORDER BY p.legal_name`),
-    `SELECT DISTINCT c.owner_id id,p.legal_name name FROM (${crmSingleKeySourceSql('DISTINCT user_id owner_id', ASSIGN, 'assignments')}) c JOIN (${HR}) p ON p.user_id=c.owner_id AND p.company_id=? JOIN crm_leads l ON l.id=? WHERE ${ELIG} ORDER BY p.legal_name`],
   ['metric lead rows (metric-purchases)',
     crmLeadRowSourceSql(
       `FROM crm_leads lead JOIN (${OPP_ROWS}) actual ON actual.id=lead.id AND actual.company_id=lead.company_id`),
@@ -90,7 +56,9 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
   test('the three r40 heads route through the owner bare-SELECT renderer', () => {
     const helper = src('read-tail-r40-sql.ts');
     expect(helper).toContain("import { crmSelectBodySql } from './read-tail-r46-sql';");
-    expect(helper.match(/crmSelectBodySql\(/g)).toHaveLength(3);
+    expect(helper.match(/crmSelectBodySql\(/g)).toHaveLength(1);
+    expect(helper).not.toContain('crmScopedDescListSql');
+    expect(helper).not.toContain('crmDistinctOwnerSql');
     const r46 = src('read-tail-r46-sql.ts');
     expect(r46.match(/crmSelectBodySql =/g)).toHaveLength(1);
     expect((r46.match(/SELECT /g) ?? []).length).toBe(1);
@@ -103,7 +71,7 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     const body = `g.id,g.contact_id,g.guest_id
   FROM crm_guest_links g
   WHERE g.company_id=? AND ${GUEST_FILTER} AND ${CONTACT_SCOPE}`;
-    expect(crmScopedDescListSql(body, 'g.created_at DESC LIMIT 200'))
+    expect(crmSelectBodySql(body + ' ORDER BY g.created_at DESC LIMIT 200'))
       .toBe(`SELECT g.id,g.contact_id,g.guest_id
   FROM crm_guest_links g
   WHERE g.company_id=? AND ${GUEST_FILTER} AND ${CONTACT_SCOPE} ORDER BY g.created_at DESC LIMIT 200`);
@@ -111,7 +79,7 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
 
   test('owns each renderer once and composes it at the seven retired sites', () => {
     const helper = src('read-tail-r40-sql.ts');
-    for (const name of ['crmScopedDescListSql', 'crmDistinctOwnerSql', 'crmLeadRowSourceSql']) {
+    for (const name of ['crmLeadRowSourceSql']) {
       expect(helper.match(new RegExp(`${name} =`, 'g'))).toHaveLength(1);
     }
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
@@ -121,8 +89,8 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     expect(i.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
     expect(i).not.toContain('crmNativeReadFilter(');
     expect(i).not.toContain('accountOrContactLeadScopeSql(');
-    expect(i).toContain('CRM_RD_IDENTITY_ACCOUNTS');
-    expect(i).toContain('CRM_RD_IDENTITY_GUEST_LINKS');
+    expect(i).toContain('crm_rd_identity_accounts');
+    expect(i).toContain('crm_rd_identity_guest_links');
     expect(i).not.toContain('`SELECT a.id,a.kind');
     expect(i).not.toContain('`SELECT g.id,g.contact_id');
 
@@ -138,8 +106,8 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     const a = src('analytics.ts');
     expect(a.match(/crmDistinctOwnerSql\(/g) ?? []).toHaveLength(0);
     expect(a).not.toContain("import {crmScopedDescListSql} from './read-tail-r40-sql';");
-    expect(a).toContain('CRM_RD_ANALYTICS_CANDIDATES_ENFORCED');
-    expect(a).toContain('CRM_RD_ANALYTICS_OWNER_OPTIONS');
+    expect(a).toContain('crm_rd_analytics_candidates_enforced');
+    expect(a).toContain('crm_rd_analytics_owner_options');
     expect(a).not.toContain('`SELECT DISTINCT l.owner_id');
 
     const m = src('metric-purchases.ts');
@@ -157,39 +125,27 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const i = src('identities.ts'), l = src('leads.ts'), a = src('analytics.ts');
-    expect(i).toContain('filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
-    expect(i).toContain('filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(i).toContain('filtered?\'crm_rd_identity_accounts_filtered\':\'crm_rd_identity_accounts\',[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(i).toContain('filtered?\'crm_rd_identity_guest_links_filtered\':\'crm_rd_identity_guest_links\',[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
     expect(l).not.toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
     expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_GUEST_CANDIDATES,[a.companyId,a.branchId,a.branchId],write)');
     expect(l).not.toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
-    expect(a).toContain('CRM_RD_ANALYTICS_OWNER_OPTIONS_SCOPED,[a.companyId,a.branchId,a.branchId,...crm.args],write)');
+    expect(a).toContain('\'crm_rd_analytics_owner_options_scoped\',[a.companyId,a.branchId,a.branchId,...crm.args],write)');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r39 helpers untouched', () => {
-    expect(src('purchases.ts')).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
+    expect(src('purchases.ts')).toContain('crm_lock_purchase_sources');
+    expect(src('purchases.ts')).toContain('crm_rd_command_receipt_exists');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
-      ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
-      ['read-tail-r26-sql.ts', 'export const crmGuestLinkReservationSourceSql'],
-      ['read-tail-r27-sql.ts', 'const crmOpportunityOwnerAnchor ='],
-      ['read-tail-r28-sql.ts', 'export const crmCaseEventReadSql'],
-      ['read-tail-r29-sql.ts', 'const crmAccountReadAnchor ='],
-      ['read-tail-r30-sql.ts', 'export const crmCurrentScopeAllowedSql'],
-      ['read-tail-r31-sql.ts', 'export const crmRevenueJournalHeadSql'],
-      ['read-tail-r32-sql.ts', 'export const crmCommerceOrderReadSql'],
       ['read-tail-r33-sql.ts', 'export const crmClockedSourceScopeSql'],
-      ['read-tail-r34-sql.ts', 'export const crmOwnedSourceRowSql'],
-      ['read-tail-r35-sql.ts', 'export const crmContactAccountReadSql'],
-      ['read-tail-r36-sql.ts', 'export const crmOpportunitySourceAnchorSql'],
       ['read-tail-r37-sql.ts', 'export const crmSalesOpportunitySql'],
-      ['read-tail-r39-sql.ts', 'export const crmClockedReadSql'],
     ] as const) expect(src(file)).toContain(token);
   });
 
   test('retirement:ts-statements drops from the r39 AFTER=99 to 91 after r41 reuse', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(95);
   });
 });

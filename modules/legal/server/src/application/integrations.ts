@@ -3,7 +3,7 @@ import type {Clock} from "@erpx/platform-shared-server/application/ports";
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
 import type {CalendarItem,CalendarQuery} from "@erpx/work-projection-server/public/rules/calendar-domain";
 import type {LegalItem} from "@erpx/legal-server/domain/model";
-export type LegalAssignedTask={id:string;item_id:string;title:string;record_title:string;state:string;updated_at:number};
+type LegalAssignedTask={id:string;item_id:string;title:string;record_title:string;state:string;updated_at:number};
 export function createLegalIntegrations(ports:{canRead():boolean;canEdit():boolean;canApprove():boolean;clock:Clock;featureCategories:readonly string[];repository:{records(now:number):Promise<{results:LegalItem[]}>;tasks(category:string):Promise<{results:LegalAssignedTask[]}>;approvals():Promise<{results:LegalItem[]}>;calendar(q:CalendarQuery,from:string,to:string,take:number):Promise<{results:(LegalItem&{item_id:string})[]}>}}){
 function legalOwnerLabel(ownerId: string, actor: WorkContext) {
   return ownerId === actor.userId ? "Me" : "Legal owner";

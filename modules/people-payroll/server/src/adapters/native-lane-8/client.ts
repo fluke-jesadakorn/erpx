@@ -26,15 +26,15 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type PayGroup = Readonly<{ id: string; name: string; currency: string; frequency: string }>;
-export type PersonOption = Readonly<{
+type PayGroup = Readonly<{ id: string; name: string; currency: string; frequency: string }>;
+type PersonOption = Readonly<{
   id: string;
   legal_name: string;
   email: string | null;
   version: number;
 }>;
-export type ApproverName = Readonly<{ legal_name: string }>;
-export type RosterShift = Readonly<{
+type ApproverName = Readonly<{ legal_name: string }>;
+type RosterShift = Readonly<{
   id: string;
   local_date: string;
   start_time: string;
@@ -42,13 +42,13 @@ export type RosterShift = Readonly<{
   end_local: string;
   timezone: string;
 }>;
-export type SqlLikeResult<T> = Readonly<{
+type SqlLikeResult<T> = Readonly<{
   results: T[];
   success: true;
   meta: Readonly<{ changes: 0; duration: 0 }>;
 }>;
 
-export type IssuableRun = Readonly<{
+type IssuableRun = Readonly<{
   id: string;
   input_digest: string;
   revision: number;
@@ -59,7 +59,7 @@ export type IssuableRun = Readonly<{
   pay_date: string;
   currency: string;
 }>;
-export type PayslipItemRow = Readonly<{
+type PayslipItemRow = Readonly<{
   id: string;
   engagement_id: string;
   person_id: string;
@@ -72,7 +72,7 @@ export type PayslipItemRow = Readonly<{
   net_minor: number;
   currency: string;
 }>;
-export type OwnSlipRow = Readonly<{
+type OwnSlipRow = Readonly<{
   id: string;
   run_id: string;
   run_revision: number;
@@ -86,7 +86,7 @@ export type OwnSlipRow = Readonly<{
   issued_at: number;
   snapshot_json: string;
 }>;
-export type SlipRow = Readonly<{
+type SlipRow = Readonly<{
   id: string;
   run_id: string;
   person_id: string;
@@ -96,9 +96,9 @@ export type SlipRow = Readonly<{
   export_sha256: string;
   issued_at: number;
 }>;
-export type PaymentRow = Readonly<{ status: string; settled_at: string | null; batch_status: string }>;
-export type ExportBytesRow = Readonly<{ export_html: string; export_sha256: string }>;
-export type CountryPackRow = Readonly<{
+type PaymentRow = Readonly<{ status: string; settled_at: string | null; batch_status: string }>;
+type ExportBytesRow = Readonly<{ export_html: string; export_sha256: string }>;
+type CountryPackRow = Readonly<{
   id: string;
   country_code: string;
   version: number;
@@ -108,29 +108,29 @@ export type CountryPackRow = Readonly<{
   source_digest: string;
   record_version: number;
 }>;
-export type PayGroupFacts = Readonly<{ country_code: string; currency: string; frequency: string }>;
-export type StatutoryRun = Readonly<{ mode: string; country_pack_id: string | null; currency: string }>;
-export type PayrollItemTotals = Readonly<{
+type PayGroupFacts = Readonly<{ country_code: string; currency: string; frequency: string }>;
+type StatutoryRun = Readonly<{ mode: string; country_pack_id: string | null; currency: string }>;
+type PayrollItemTotals = Readonly<{
   gross_minor: number;
   deductions_minor: number;
   net_minor: number;
   result_json: string;
 }>;
-export type HrEngagementRow = Readonly<{
+type HrEngagementRow = Readonly<{
   id: string;
   person_id: string;
   branch_id: string | null;
   department_id: string | null;
 }>;
-export type HrEligibilityRow = Readonly<{
+type HrEligibilityRow = Readonly<{
   eligible: boolean | null;
   version: number | null;
   top_level: boolean;
 }>;
-export type HrAffectedPerson = Readonly<{ engagement_id: string; person_id: string; name: string }>;
-export type HrFutureShift = Readonly<{ engagement_id: string; total: number }>;
-export type HrCurrentPolicy = Readonly<{ engagement_id: string; policy: string; calendar: string | null }>;
-export type HrPayGroupRow = Readonly<{ engagement_id: string; name: string | null }>;
+type HrAffectedPerson = Readonly<{ engagement_id: string; person_id: string; name: string }>;
+type HrFutureShift = Readonly<{ engagement_id: string; total: number }>;
+type HrCurrentPolicy = Readonly<{ engagement_id: string; policy: string; calendar: string | null }>;
+type HrPayGroupRow = Readonly<{ engagement_id: string; name: string | null }>;
 
 const ENV = "ERPX_NATIVE_PEOPLE_PAYROLL_LANE8_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);

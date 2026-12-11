@@ -1,8 +1,5 @@
 import {PP_LOCK_ENGAGEMENT_ROW, PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW, PP_LOCK_LEAVE_REQUEST_OWNED_ROW, ppLockFirst} from './pp-lock-tail-r68-native';
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
-import {ppRd36ThreePred} from './pp-read-tail-r36-sources';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEAVE_ACCRUAL_COMPANIES,PEOPLE_PAYROLL_RD_LEAVE_REPORT_1,PEOPLE_PAYROLL_RD_LEAVE_REPORT_2,PEOPLE_PAYROLL_RD_LEAVE_REPORT_3,PEOPLE_PAYROLL_RD_LEAVE_REPORT_4,PEOPLE_PAYROLL_RD_LEAVE_REPORT_5,PEOPLE_PAYROLL_RD_LEAVE_REPORT_6,PEOPLE_PAYROLL_RD_LEAVE_REPORT_7,PEOPLE_PAYROLL_RD_LEAVE_REPORT_8,PEOPLE_PAYROLL_RD_LEAVE_REPORT_9,PEOPLE_PAYROLL_RD_LEAVE_REPORT_10,PEOPLE_PAYROLL_RD_LEAVE_REPORT_11,PEOPLE_PAYROLL_RD_LEAVE_REPORT_12,PEOPLE_PAYROLL_RD_LEAVE_REPORT_13,PEOPLE_PAYROLL_RD_LEAVE_REPORT_14,PEOPLE_PAYROLL_RD_LEAVE_REPORT_15, PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT, PEOPLE_PAYROLL_RD_LEAVE_PREVIEW_TYPE, PEOPLE_PAYROLL_RD_LEAVE_NORMALIZE_LEGACY, PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS, PEOPLE_PAYROLL_RD_LEAVE_POLICY_VERSION_ROW} from './native-people-payroll-read';
-import { ppRd27LeaveRequestListSql, ppRd27IdByIdCompanySql } from './pp-read-tail-r27-sources';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {withWorkforcePurchasedRead,withWorkforcePurchasedCommand,withWorkforceAccrualTransaction} from "@erpx/people-payroll-server/adapters/workforce-purchases";
@@ -31,27 +28,27 @@ export { leaveAdminSchema, leaveEditSchema, leaveListFilterSchema, type LeaveCal
 function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfServicePorts<SqlStatement> {
     let database = provided!;
     const r: LeaveSelfServiceRepository<SqlStatement> = { readPolicyForMatches(companyId: string, engagement_id: string, date: string, date2: string, date3: string, date4: string) {
-            return nativePeoplePayrollReadAll<Policy>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_1,[companyId, engagement_id, date, date2, date3, date4],database).then(result => result.results);
+            return nativePeoplePayrollReadAll<Policy>('people_payroll_rd_leave_report_1',[companyId, engagement_id, date, date2, date3, date4],database).then(result => result.results);
         },
         readBalanceEffect(companyId: string, engagementId: string, leaveTypeId: string, year: number) {
-            return nativePeoplePayrollReadAll<{ available: number; reserved: number; used: number; accrued: number }>(PEOPLE_PAYROLL_RD_LEAVE_BALANCE_EFFECT,[companyId,engagementId,leaveTypeId,year],database).then(result=>result.results[0]);
+            return nativePeoplePayrollReadAll<{ available: number; reserved: number; used: number; accrued: number }>('people_payroll_rd_leave_balance_effect',[companyId,engagementId,leaveTypeId,year],database).then(result=>result.results[0]);
         },
-        readPreviewLeaveType(policy_version_id: string, leaveTypeId: string, companyId: string, startDate: string, endDate: string) { return nativePeoplePayrollReadAll<LeaveType>(PEOPLE_PAYROLL_RD_LEAVE_PREVIEW_TYPE,[policy_version_id,leaveTypeId,companyId,startDate,endDate],database).then(result=>result.results[0]);
+        readPreviewLeaveType(policy_version_id: string, leaveTypeId: string, companyId: string, startDate: string, endDate: string) { return nativePeoplePayrollReadAll<LeaveType>('people_payroll_rd_leave_preview_type',[policy_version_id,leaveTypeId,companyId,startDate,endDate],database).then(result=>result.results[0]);
         },
         readPreviewLeaveHolidays(holiday_calendar_id: string, startDate: string, endDate: string) {
             return nativePeoplePayrollReadAll<{
                 holiday_date: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_2,[holiday_calendar_id, startDate, endDate],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_2',[holiday_calendar_id, startDate, endDate],database).then(result => result.results);
         },
         readPreviewLeavePublished(companyId: string, department_id: string | null, endDate: string, startDate: string) {
             return nativePeoplePayrollReadAll<{
                 week_start: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_3,[companyId, department_id, endDate, startDate],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_3',[companyId, department_id, endDate, startDate],database).then(result => result.results);
         },
         readPreviewLeaveRosterDates(companyId: string, engagement_id: string, startDate: string, endDate: string) {
             return nativePeoplePayrollReadAll<{
                 local_date: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_4,[companyId, engagement_id, startDate, endDate],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_4',[companyId, engagement_id, startDate, endDate],database).then(result => result.results);
         },
         readPreviewLeaveCandidates(companyId: string, engagement_id: string, excludeId: string | null, startDate: string, endDate: string) {
             return nativePeoplePayrollReadAll<{
@@ -60,20 +57,20 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 state: string;
                 leave_date: string;
                 segment: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_5,[companyId, engagement_id, excludeId, startDate, endDate],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_5',[companyId, engagement_id, excludeId, startDate, endDate],database).then(result => result.results);
         },
         readPreviewLeaveLegacy(companyId: string, engagement_id: string, excludeId: string | null, endDate: string, startDate: string) {
             return nativePeoplePayrollReadAll<{
                 id: string;
                 number: string;
                 state: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_6,[companyId, engagement_id, excludeId, endDate, startDate],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_6',[companyId, engagement_id, excludeId, endDate, startDate],database).then(result => result.results);
         },
         readPreviewLeaveApprovers(companyId: string, value: string) {
             return nativePeoplePayrollReadAll<{
                 user_id: string;
                 legal_name: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_7,[companyId, value],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_7',[companyId, value],database).then(result => result.results);
         },
         readSaveSelfServiceLeaveEffect(engagement_id: string) { return ppLockFirst(PP_LOCK_ENGAGEMENT_ROW, [engagement_id], database); },
         readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string) {
@@ -93,13 +90,13 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         stageSaveSelfServiceLeaveEffect5(value: string, id: string, companyId: string, date: string, segment: "full" | "first_half" | "second_half", units: number, source: "roster" | "workweek") { return nativePpStatement('leave_ss_stmt_4').bind(value, id, companyId, date, segment, units, source); },
         stageSaveSelfServiceLeaveEffect6(value: string, companyId: string, engagement_id: string, leaveTypeId: string, id: string, value2: number, value3: string, year: number, value4: string, value5: "Pending leave reservation", userId: string, now: number) { return nativePpStatement('leave_ss_stmt_5').bind(value, companyId, engagement_id, leaveTypeId, id, value2, value3, year, value4, value5, userId, now); },
         readNormalizeLegacyLeaveExisting(recordId: string, companyId: string, userId: string) {
-            return nativePeoplePayrollReadAll<{ leave_type_id: string; end_date: string; start_segment: 'full' | 'first_half' | 'second_half'; end_segment: 'full' | 'first_half' | 'second_half' }>(PEOPLE_PAYROLL_RD_LEAVE_NORMALIZE_LEGACY,[recordId,companyId,userId],database).then(result=>result.results[0]);
+            return nativePeoplePayrollReadAll<{ leave_type_id: string; end_date: string; start_segment: 'full' | 'first_half' | 'second_half'; end_segment: 'full' | 'first_half' | 'second_half' }>('people_payroll_rd_leave_normalize_legacy',[recordId,companyId,userId],database).then(result=>result.results[0]);
         },
-        async readAdministerLeaveEffect(leaveTypeId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, [leaveTypeId, companyId], database)).results[0] ?? null; },
-        async readAdministerLeaveEffect2(engagementId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, [engagementId, companyId], database)).results[0] ?? null; },
-        async readAdministerLeaveEffect3(leaveTypeId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, [leaveTypeId, companyId], database)).results[0] ?? null; },
-        readAdministerLeaveEffect4(calendarId: string, companyId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS,[calendarId,companyId],database).then(result=>result.results[0]); },
-        async readAdministerLeaveEffect5(engagementId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, [engagementId, companyId], database)).results[0] ?? null; },
+        async readAdministerLeaveEffect(leaveTypeId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>('people_payroll_rd_leave_type_id_company_exists', [leaveTypeId, companyId], database)).results[0] ?? null; },
+        async readAdministerLeaveEffect2(engagementId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>('people_payroll_rd_hr_engagement_id_company_exists', [engagementId, companyId], database)).results[0] ?? null; },
+        async readAdministerLeaveEffect3(leaveTypeId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>('people_payroll_rd_leave_type_id_company_exists', [leaveTypeId, companyId], database)).results[0] ?? null; },
+        readAdministerLeaveEffect4(calendarId: string, companyId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_leave_calendar_exists',[calendarId,companyId],database).then(result=>result.results[0]); },
+        async readAdministerLeaveEffect5(engagementId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>('people_payroll_rd_hr_engagement_id_company_exists', [engagementId, companyId], database)).results[0] ?? null; },
         stageAdministerLeaveEffect(id: string, companyId: string, code: string, name: string, description: string, tracked: boolean, evidenceAfterUnits: number | null, evidenceNote: string, value: string, userId: string, now: number, now2: number) {
             return nativePpStatement('leave_ss_stmt_6')
                 .bind(id, companyId, code, name, description, tracked, evidenceAfterUnits, evidenceNote, value, userId, now, now2);
@@ -115,10 +112,10 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 id: string;
                 policy_key: string;
                 effective_from: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_8,[companyId, engagementId, value, effectiveFrom],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_8',[companyId, engagementId, value, effectiveFrom],database).then(result => result.results);
         },
         stageAdministerLeaveEffect6(value: string, id: string) { return nativePpStatement('leave_ss_stmt_11').bind(value, id); },
-        readAdministerLeaveEffect6(policyVersionId: string, companyId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_LEAVE_POLICY_VERSION_ROW,[policyVersionId,companyId],database).then(result=>result.results[0]); },
+        readAdministerLeaveEffect6(policyVersionId: string, companyId: string) { return nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_leave_policy_version_row',[policyVersionId,companyId],database).then(result=>result.results[0]); },
         stageAdministerLeaveEffect7(id: string, companyId: string, engagementId: string, policyVersionId: string, calendarId: string | null, effectiveFrom: string, effectiveTo: string | null, userId: string, now: number, engagementId2: string, companyId2: string) { return nativePpStatement('leave_ss_stmt_12').bind(id, companyId, engagementId, policyVersionId, calendarId, effectiveFrom, effectiveTo, userId, now, engagementId2, companyId2); },
         readAdministerLeaveRow(id: string, companyId: string) {
             return ppLockFirst<{
@@ -142,7 +139,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 carryover_limit: number | null;
                 first_day: string;
                 last_day: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_9,[effectiveDate, effectiveDate2, effectiveDate3, effectiveDate4, effectiveDate5, value, value2],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_9',[effectiveDate, effectiveDate2, effectiveDate3, effectiveDate4, effectiveDate5, value, value2],database).then(result => result.results);
         },
         stageRunLeaveAccrualsResult(value: string, company_id: string, engagement_id: string, leave_type_id: string, kind: string, units: number, date: string, value2: string, value3: string, now: number, value4: string[]) {
             return nativePpStatement('leave_ss_stmt_15')
@@ -153,7 +150,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 id: string;
                 name: string;
                 tracked: boolean;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_10,[companyId],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_10',[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities2(companyId: string) {
             return nativePeoplePayrollReadAll<{
@@ -162,20 +159,20 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 version: number;
                 effective_from: string;
                 effective_to: string | null;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_11,[companyId],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_11',[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities3(companyId: string) {
             return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_12,[companyId],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_12',[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities4(companyId: string) {
             return nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
                 worker_type: string;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_13,[companyId],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_13',[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities5(companyId: string) {
             return nativePeoplePayrollReadAll<{
@@ -185,7 +182,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 effective_from: string;
                 effective_to: string | null;
                 version: number;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_14,[companyId],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_14',[companyId],database).then(result => result.results);
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities6(companyId: string) {
             return nativePeoplePayrollReadAll<{
@@ -193,7 +190,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 eligible: boolean;
                 version: number;
                 top_level: boolean;
-            }>(PEOPLE_PAYROLL_RD_LEAVE_REPORT_15,[companyId],database).then(result => result.results);
+            }>('people_payroll_rd_leave_report_15',[companyId],database).then(result => result.results);
         } };
     return { repository: r, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => {
             if (!provided)
@@ -242,5 +239,5 @@ export async function normalizeLegacyLeave(context: WorkContext, input: {
 }, recordId?: string) { const summary = await nativeLeaveSummary(context), { write } = await holdingResources(context.holdingId); return invoke(() => createLeaveSelfServiceApplication(serviceContext(write)).normalizeLegacyLeave(context, input, recordId, summary)); }
 export async function listOwnLeave(context: WorkContext, state?: string) { const summary = await nativeLeaveSummary(context), { write } = await holdingResources(context.holdingId); return invoke(() => createLeaveSelfServiceApplication(serviceContext(write)).listOwnLeave(context, state, summary)); }
 export async function administerLeave(context: WorkContext, raw: z.infer<typeof leaveAdminSchema>, key: string) { return withWorkforcePurchasedCommand(context,{key,operation:"leave.policy.manage",purpose:raw.resource==="assignment_end"?"settle-existing":"new-work",permission:"leave.policy.manage",target:{kind:"configuration",id:context.companyId}},tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx,Boolean(tx))).administerLeave(context,raw,key))); }
-export async function runLeaveAccruals(db: SqlDatabase, effectiveDate: string, companyId?: string) { if(await peoplePackageEnforcementMode()==="disabled")return invoke(()=>createLeaveSelfServiceApplication(serviceContext(db)).runLeaveAccruals(effectiveDate,companyId));return withWorkforceAccrualTransaction(db,async(tx,permits)=>{const companies=companyId?[{company_id:companyId}]:(await nativePeoplePayrollReadAll<{company_id:string}>(PEOPLE_PAYROLL_RD_LEAVE_ACCRUAL_COMPANIES,[],tx)).results;let inserted=0;for(const company of companies)if(await permits(company.company_id))inserted+=await invoke(()=>createLeaveSelfServiceApplication(serviceContext(tx,true)).runLeaveAccruals(effectiveDate,company.company_id));return inserted;}); }
+export async function runLeaveAccruals(db: SqlDatabase, effectiveDate: string, companyId?: string) { if(await peoplePackageEnforcementMode()==="disabled")return invoke(()=>createLeaveSelfServiceApplication(serviceContext(db)).runLeaveAccruals(effectiveDate,companyId));return withWorkforceAccrualTransaction(db,async(tx,permits)=>{const companies=companyId?[{company_id:companyId}]:(await nativePeoplePayrollReadAll<{company_id:string}>('people_payroll_rd_leave_accrual_companies',[],tx)).results;let inserted=0;for(const company of companies)if(await permits(company.company_id))inserted+=await invoke(()=>createLeaveSelfServiceApplication(serviceContext(tx,true)).runLeaveAccruals(effectiveDate,company.company_id));return inserted;}); }
 export async function leaveAdministration(context: WorkContext) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).leaveAdministration(context))); }

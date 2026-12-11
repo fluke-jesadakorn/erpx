@@ -4,10 +4,10 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {channelSchema,createMessagingChannel,createMessagingRoom,manageMessaging,manageSchema,messageSchema,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
+import {channelSchema,manageMessaging,manageSchema,messageSchema,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
 import { nativeMessagingPeople } from '@erpx/collaboration-server/public/native-messaging-page';
 import { uploadMessagingFile,discardMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
-import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingAvailable, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
+import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
@@ -37,12 +37,6 @@ async function handle(request: Request, context: Context) {
       actor = await requireWorkContext(holdingSlug);
     const url = new URL(request.url);
     if (request.method === "GET" && p[0] === "files" && p.length === 2) {
-      if (!nativeMessagingAvailable())
-        throw new ApiError(
-          503,
-          "NATIVE_COLLABORATION_UNAVAILABLE",
-          "The native Collaboration service is unavailable.",
-        );
       const variant =
         url.searchParams.get("variant") === "preview" ? "preview" : "original";
       return await nativeMessagingFileContent(request, actor, p[1], variant);
@@ -78,12 +72,6 @@ async function handle(request: Request, context: Context) {
     let data: unknown;
     if (request.method === "GET") {
       if (!p.length) {
-        if (!nativeMessagingAvailable())
-          throw new ApiError(
-            503,
-            "NATIVE_COLLABORATION_UNAVAILABLE",
-            "The native messaging overview service is unavailable.",
-          );
         data = await nativeMessagingOverview(request, holdingSlug);
       } else if (p[0] === "people" && p.length === 1)
         data = await nativeMessagingPeople(
@@ -118,14 +106,10 @@ async function handle(request: Request, context: Context) {
       if(p[0]==='files'&&p[2]==='discard'&&p.length===3)data=await discardMessagingFile(db,actor,p[1],z.object({reason:z.string().trim().min(3).max(1000)}).parse(input),key);
       else if (p[0] === "rooms" && p.length === 1) {
         const room = roomSchema.parse(input);
-        data = nativeMessagingAvailable()
-          ? await nativeCreateRoom(request, holdingSlug, room, key)
-          : await createMessagingRoom(db, actor, room, key);
+        data = await nativeCreateRoom(request, holdingSlug, room, key);
       } else if (p[0] === "teams" && p[2] === "channels" && p.length === 3) {
         const channel = channelSchema.parse(input);
-        data = nativeMessagingAvailable()
-          ? await nativeCreateChannel(request, holdingSlug, p[1], channel, key)
-          : await createMessagingChannel(db, actor, p[1], channel, key);
+        data = await nativeCreateChannel(request, holdingSlug, p[1], channel, key);
       }
       else if (["rooms", "teams"].includes(p[0]) && p.length === 2)
         data = await manageMessaging(
@@ -139,7 +123,7 @@ async function handle(request: Request, context: Context) {
       else if (p[0] === "rooms" && p[2] === "messages" && p.length === 3) {
         const message = messageSchema.parse(input);
         data =
-          nativeMessagingAvailable() && message.files.length === 0
+          message.files.length === 0
             ? await nativeSendMessage(
                 request,
                 holdingSlug,

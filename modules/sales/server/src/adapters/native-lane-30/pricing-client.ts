@@ -10,16 +10,16 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * target is resolved from the caller's WorkContext; there is no first-Holding
  * fallback and no TypeScript SQL fallback.
  */
-export type PriceListActor = Pick<
+type PriceListActor = Pick<
   WorkContext,
   "holdingId" | "holdingSlug" | "companyId"
 >;
-export type PriceListClientRow = Record<string, string | number | null>;
-export type PriceListWorkspace = Readonly<{
+type PriceListClientRow = Record<string, string | number | null>;
+type PriceListWorkspace = Readonly<{
   lists: PriceListClientRow[];
   items: PriceListClientRow[];
 }>;
-export type PriceListTransport = (
+type PriceListTransport = (
   url: URL,
   headers: Headers,
   signal: AbortSignal,
@@ -34,7 +34,7 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export const NATIVE_SALES_PRICE_LIST_CONFIG_ENV = "ERPX_NATIVE_SALES_PRICE_LIST_CONFIG";
+const NATIVE_SALES_PRICE_LIST_CONFIG_ENV = "ERPX_NATIVE_SALES_PRICE_LIST_CONFIG";
 const ROUTE = "/api/v1/holdings/{holding_slug}/sales/price-list-workspace";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -214,7 +214,7 @@ const directTransport: PriceListTransport = (url, headers, signal) =>
     outgoing.end();
   });
 
-export function createPriceListWorkspaceClient(
+function createPriceListWorkspaceClient(
   rawConfig: string,
   transport: PriceListTransport = directTransport,
 ) {

@@ -1,9 +1,8 @@
 import 'server-only';
-import {singleCountLineMarkerSql,countCreateMarkedRowsSql,childJsonAggSql,childJoinJsonAggSql,countEvidenceRowHeadSql,sourceImagesHeadSql} from './read-tail-sql';
+import {singleCountLineMarkerSql,countCreateMarkedRowsSql,countEvidenceRowHeadSql} from './read-tail-sql';
 import {servicePartsPostingSourceRows} from '@erpx/commerce-server/public/service-parts-posting-proof';
 export const serviceInitialPhysicalStockCapabilities=['service.orders','service.parts-assets','finance.service-invoice'] as const;
 export const serviceInitialPhysicalStockMarker='_serviceInitialPhysicalStockCount';
-export type ServiceInitialPhysicalStockProof={kind:'service-initial-physical-stock-count';countId:string;companyId:string;warehouseId:string;branchId:string;productId:string;countCommandId:string;serviceSetupCommandId:string;serviceSetupRequestHash:string;chartId:string;inventoryAccountId:string;varianceAccountId:string;currency:string};
 /** Existing-table proof keeps pre-1062 ordinary readers schema compatible.
  * 1062 guarantees every committed private Count marker has its native source;
  * the same native Service proof supports distinct initialize and existing confirmation receipts. Invalid markers are never ordinary Supply records. */
@@ -20,14 +19,3 @@ export const serviceInitialPhysicalStockCountSourceRows=`${countEvidenceRowHeadS
  AND ${singleCountLineMarkerSql}`;
 
 export const serviceInitialPhysicalStockMarkedRows=countCreateMarkedRowsSql(serviceInitialPhysicalStockMarker);
-/** Full private receipt/native lineage, with absence witnesses. No1062 relation is queried. */
-export const serviceInitialPhysicalStockSourceImages=`${sourceImagesHeadSql}
- jsonb_build_object('count',to_jsonb(c),'lines',${childJsonAggSql('inventory_count_lines','l','l.count_id=c.id')},
- 'lots',${childJoinJsonAggSql('inventory_count_lot_lines','lot','inventory_count_lines l ON l.id=lot.count_line_id','l.count_id=c.id')},
- 'decisions',${childJsonAggSql('inventory_count_decisions','d','d.count_id=c.id')},
- 'moves',${childJsonAggSql('inventory_adjustment_moves','m','m.count_id=c.id')},
- 'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'proof',source.source_proof)::text image
- FROM inventory_counts c JOIN (${serviceInitialPhysicalStockMarkedRows}) marker ON marker.id=c.id
- LEFT JOIN (${serviceInitialPhysicalStockCountSourceRows}) source ON source.id=c.id AND source.company_id=c.company_id
- LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
- LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'${serviceInitialPhysicalStockMarker}'->>'serviceSetupCommandId'`;

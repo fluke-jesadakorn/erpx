@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type {RecordScope} from '@erpx/operations-server/public/staff-policy';
 import type {RequestKind} from '@erpx/people-payroll-ui/lib/employee-services';
-export type EmployeeRequest = RecordScope & {
+type EmployeeRequest = RecordScope & {
     engagement_id?: string | null;
     id: string;
     kind: RequestKind;
@@ -31,10 +31,7 @@ export type EmployeeRequest = RecordScope & {
     created_at: number;
     updated_at: number;
 };
-import {nativeEmployeeRequestReadRepository} from './employee-requests-read';
 import {nativeDepartmentOverridePendingRequests} from './native-department-override-read/client';
-/** Switch to the owner's canonical native read repository; no local TS SQL. */
-export const departmentOverrideRequest = (db: SqlDatabase, companyId: string, id: string): Promise<EmployeeRequest | null> => nativeEmployeeRequestReadRepository(db).readReadRequestForOverrideRow(id, companyId);
 /** The owner executes the pending department-override statement on its Holding
  *  pool and returns typed rows. No TypeScript SQL or fallback remains for this
  *  family; the `db` argument stays for the out-of-owner callers. */

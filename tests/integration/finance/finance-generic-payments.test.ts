@@ -9,7 +9,7 @@ import {listStaffNotifications,notificationsPage,visibleNotifications} from "@er
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
 import { financePurchaseControls } from "@erpx/finance-server/public/purchases";
 import { financeWorkbench, paymentRecordsWorkspace, paymentObligationsWorkspace, financeSetupWorkspace } from "@erpx/finance-server/public/finance-workspace";
-import { ledgerWorkspace, journalDetail, workJournalRows } from "@erpx/finance-server/public/ledger";
+import { journalDetail, workJournalRows } from "@erpx/finance-server/public/ledger";
 import { beforeAll,beforeEach,afterEach,describe,expect,it,vi } from "vitest";
 import { applyMigrations,env,type TestMigration } from "../../support/runtime-env";
 import { expenseDb as db,expenseFixture,key } from "../../support/helpers/expense-fixture";
@@ -45,14 +45,14 @@ const financialRows=()=>Promise.all(["finance_invoices","finance_payments","fina
 it("package Finance denies unpurchased money and reads, while shadow retains original authority",async()=>{
  const {supplier,invoice}=await payable(),input={partyId:String(supplier.id),kind:"payment" as const,paymentNumber:key(),paymentDate:"2026-09-12",currency:"THB",amount:"100",bankAccount:f.accounts.cash},before=await financialRows();vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");
  await expect(createPayment(f.reviewer,input,key())).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});await expect(createInvoice(f.reviewer,{partyId:String(supplier.id),kind:"payable",invoiceNumber:key(),invoiceDate:"2026-09-10",dueDate:"2026-09-12",currency:"THB",subtotal:"100",tax:"0",debitAccountId:f.accounts.expense,creditAccountId:f.accounts.payable},key())).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
- for(const read of [()=>getInvoice(f.owner,String(invoice.id)),()=>bankWorkspace(f.owner,{}),()=>invoicesPage(f.owner,{}),()=>financeWorkbench(f.owner),()=>paymentRecordsWorkspace(f.owner,{}),()=>paymentObligationsWorkspace(f.owner,{}),()=>financeSetupWorkspace(f.owner),()=>ledgerWorkspace(f.owner),()=>journalDetail(f.owner,"unavailable")])await expect(read()).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});expect(await workInvoiceRows(f.owner,db)).toEqual([]);expect(await workJournalRows(f.owner,db)).toEqual([]);expect(await financialRows()).toEqual(before);
+ for(const read of [()=>getInvoice(f.owner,String(invoice.id)),()=>bankWorkspace(f.owner,{}),()=>invoicesPage(f.owner,{}),()=>financeWorkbench(f.owner),()=>paymentRecordsWorkspace(f.owner,{}),()=>paymentObligationsWorkspace(f.owner,{}),()=>financeSetupWorkspace(f.owner),()=>journalDetail(f.owner,"unavailable")])await expect(read()).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});expect(await workInvoiceRows(f.owner,db)).toEqual([]);expect(await workJournalRows(f.owner,db)).toEqual([]);expect(await financialRows()).toEqual(before);
  vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","shadow");const log=vi.spyOn(console,"info").mockImplementation(()=>{});
  try{expect(await getInvoice(f.owner,String(invoice.id))).toMatchObject({invoice:{id:invoice.id}});await createPayment(f.reviewer,input,key());expect(log.mock.calls.some(args=>String(args[0]).includes("commercial.purchase.shadow")&&String(args[0]).includes("PACKAGE_REQUIRED"))).toBe(true);await expect(createPayment({...f.payer,role:"auditor"},input,key())).rejects.toMatchObject({status:403});}finally{log.mockRestore();}
 });
 it("package Finance preserves POS accounting references without granting general Finance work",async()=>{
  await financePackage("active",null,"pos");vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");
  expect((await financeChartListNative(f.owner)).map(row=>row.id)).toContain(f.chart);expect((await listAccounts(f.owner,f.chart)).map(row=>row.id)).toContain(f.accounts.cash);
- for(const read of [()=>financeSetupWorkspace(f.owner),()=>ledgerWorkspace(f.owner)])await expect(read()).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
+ for(const read of [()=>financeSetupWorkspace(f.owner)])await expect(read()).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
  const before=await financialRows();expect(await financialRows()).toEqual(before);
 });
 it("package Finance-only draining prepares an invoice-bound payment and completes independent bank settlement and replay",async()=>{

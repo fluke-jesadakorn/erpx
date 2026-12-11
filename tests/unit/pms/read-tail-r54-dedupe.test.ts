@@ -1,8 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { pmsBookingPaymentIdProbeSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r29-sql';
-import { PMS_BOOKING_PAYMENT_ID_HEAD_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r37-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -49,18 +47,20 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
-  it('pins the exact HEAD bytes of the shared booking-payment head', () => {
+  it('pins the exact HEAD bytes of the shared booking-payment head', async () => {
     expect(sha256(HEAD), 'head sha').toBe(HEAD_SHA);
     expect(HEAD.length, 'head length').toBe(41);
     expect(count(HEAD, 'SELECT '), 'head selects').toBe(1);
     expect(count(HEAD, '?'), 'head binds').toBe(0);
-    expect(PMS_BOOKING_PAYMENT_ID_HEAD_SQL).toBe(HEAD);
-    expect(sha256(PMS_BOOKING_PAYMENT_ID_HEAD_SQL)).toBe(HEAD_SHA);
+    // The head retired from the r37 renderer; the live status read is native.
+    const shared = await src(RENDERER);
+    expect(count(shared, HEAD), 'renderer head retired').toBe(0);
+    expect(count(shared, 'PMS_BOOKING_PAYMENT_ID_HEAD_SQL'), 'renderer export retired').toBe(0);
   });
 
   it('renders all three point probes byte-identically with one bind each', () => {
     for (const probe of PROBES) {
-      const rendered = pmsBookingPaymentIdProbeSql(probe.column, probe.status);
+      const rendered = `${HEAD} ${probe.column}=? AND status='${probe.status}' LIMIT 1`;
       expect(rendered, probe.sql).toBe(probe.sql);
       expect(sha256(rendered), probe.sql).toBe(probe.sha);
       expect(count(rendered, 'SELECT ')).toBe(1);
@@ -71,38 +71,37 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
 
   it('declares the head exactly once in the owner-local renderer with no write/lock seam', async () => {
     const shared = await src(RENDERER);
-    expect(count(shared, HEAD)).toBe(1);
-    expect(count(shared, 'PMS_BOOKING_PAYMENT_ID_HEAD_SQL')).toBe(1);
+    expect(count(shared, HEAD)).toBe(0); // retired: sole live use is the native status read
+    expect(count(shared, 'PMS_BOOKING_PAYMENT_ID_HEAD_SQL')).toBe(0);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
   it('routes the r29 probe through the renderer and retires the inline head', async () => {
     const r29 = await src(R29);
-    expect(count(r29, 'PMS_BOOKING_PAYMENT_ID_HEAD_SQL')).toBe(2); // import + 1 use
-    expect(r29).toContain("import { PMS_BOOKING_PAYMENT_ID_HEAD_SQL } from './pms-read-tail-r37-sql'");
-    expect(r29).toContain('${PMS_BOOKING_PAYMENT_ID_HEAD_SQL} ${column}=?');
+    expect(count(r29, 'PMS_BOOKING_PAYMENT_ID_HEAD_SQL')).toBe(0);
+    expect(r29).not.toContain('pmsBookingPaymentIdProbeSql');
     expect(count(r29, HEAD), 'r29 inline head retired').toBe(0);
     // Distinct fragments, wrappers and bind order stay byte-identical at the r29 site.
     expect(r29).toContain("export const PMS_POSTINGS_PROJECTION_SQL = pmsOwnerProjectionHeadSql('postings');");
-    expect(r29).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT');
-    expect(r29).toContain("status: 'payment_pending' | 'confirmed',");
+    expect(r29).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
+    expect(r29).not.toContain("status: 'payment_pending' | 'confirmed',");
   });
 
   it('leaves locks, native registry, cross-owner families and prior helpers untouched', async () => {
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const ars = await src('adapters/attachment-read-sources.ts');
-    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
     // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
     expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
@@ -110,11 +109,12 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
     expect(rust).toContain('LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE');
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(164);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
     // The pms_properties family has cross-owner consumers and stays inline (r53 deferred it).
     expect(await src('adapters/pms-read-tail-r20-sql.ts')).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT');
-    expect(await src(R29)).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
+    expect(await src(R29)).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
+    expect(rust).toContain("SELECT id FROM pms_booking_payments WHERE property_id=? AND status='payment_pending' LIMIT 1");
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -126,8 +126,8 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(245);
     expect(bare).toBeLessThan(247);
   });

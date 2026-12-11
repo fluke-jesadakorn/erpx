@@ -15,7 +15,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/settings/screen.tsx; modules/brand/ui/src/components/brand-identity-console.tsx",
     "api": "modules/brand/server/src/adapters/branding_http.rs",
-    "service": "modules/brand/server/src/public/brand-identity.ts",
+    "service": "modules/brand/server/src/adapters/branding_http.rs",
     "schema": "migrations/postgres/holding-write/0025_workspace_branding.sql; migrations/postgres/holding-write/0964_brand_identity_lifecycle.sql",
     "test": "tests/integration/brand/brand-identity.test.ts; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
     "gap": "Recorded 2026-10-03 engineering acceptance covers: Create/edit/preview a versioned identity draft; Independently publish the current reviewed version. Company brand/IP approval is separate. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision.",

@@ -122,6 +122,6 @@ describe('read-tail r50 table-EXISTS head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

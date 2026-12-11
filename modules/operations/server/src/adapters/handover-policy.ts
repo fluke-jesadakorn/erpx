@@ -7,7 +7,7 @@ import {operationsProjectSourceExists} from './project-source-exists';
 import {operationsActiveDelegationSql} from './task-delegation-source';
 
 /** Same task-participant categories used by task reads, with an SQL user expression. */
-export function handoverTaskAccessSql(task: string, user: string) {
+function handoverTaskAccessSql(task: string, user: string) {
   return `(iam_same_person(${task}.creator_user_id,${user},${task}.company_id)
     OR iam_same_person(${task}.assignee_user_id,${user},${task}.company_id)
     OR EXISTS(${operationsActiveDelegationSql('1','hd',`${task}.id`,`${task}.company_id`,'floor(extract(epoch FROM clock_timestamp())*1000)::bigint',`\n      AND iam_same_person(hd.delegate_user_id,${user},${task}.company_id)`,' ','\n      AND ')})

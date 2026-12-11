@@ -1,10 +1,32 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { BILLING_PLAN_NAME_LATERAL_SQL } from '../../../modules/billing/server/src/adapters/billing-read-tail-r18-sql';
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
-import { billingEnrollmentSubscriptionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r33-sql';
-import { billingLegacySubscriptionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r32-sql';
+
+// Pass-2 census cut: the TS read-tail helper modules are retired; the byte
+// oracles below recompose through these local copies of the former helpers.
+const billingPointReadSql = (columns: string, table: string, suffix: string) =>
+  billingProjectionSql(columns, `FROM ${table} WHERE ${suffix}`);
+const BILLING_PLAN_NAME_LATERAL_SQL =
+  `LEFT JOIN LATERAL (${billingProjectionSql('name', 'FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1')}) p ON TRUE`;
+const billingProviderCostsSql = (extra = "") =>
+  billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`);
+const billingUsageSnapshotSql = (columns: string, source: string) =>
+  billingPointReadSql(columns, `(${source}) billing_usage_snapshots`, 'holding_id=$1 AND month=$2');
+const billingUsageMeterSql = (columns: string, source: string) =>
+  billingPointReadSql(`${columns}\n    `, `(${source}) billing_usage_meters`, 'holding_id=$1 AND month=$2 ORDER BY source_key');
+const billingSeatUsageSql = (columns: string, source: string, tail: string) => {
+  const pivot = /^(\s*)WHERE /.exec(tail)!;
+  return billingPointReadSql(columns, `(${source}) billing_seat_usage${pivot[1].slice(0, -1)}`, tail.slice(pivot[0].length));
+};
+const billingWatermarkRevisionSql = (fields: string, orderBy: string, from: string, filter: string) =>
+  `(${billingProjectionSql(`md5(COALESCE(string_agg(jsonb_build_array(${fields})::text,',' ORDER BY ${orderBy}),''))`, `FROM ${from} WHERE ${filter}`)})`;
+const billingMetricCountSql = (label: string) =>
+  billingProjectionSql(`${label} label,count(*)::text value`, 'FROM ');
+const billingLegacySubscriptionSql = (projection: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${pad}FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')\n${pad}  AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)`)}`;
+const billingEnrollmentSubscriptionSql = (projection: string, from: string, holding: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${from}\n${pad}${BILLING_PLAN_NAME_LATERAL_SQL}\n${pad}WHERE ${holding}`)}`;
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
@@ -83,14 +105,11 @@ async function tsFiles(directory: URL): Promise<string[]> {
 
 describe('billing read-tail r41 dedupe of the r18 plan-name lateral', () => {
   it('turns the r18 lateral head into a strict specialization of the r35 projection head', async () => {
-    const lateral = await src('billing-read-tail-r18-sql.ts');
-    expect(lateral.split('SELECT').length - 1).toBe(0);
-    expect(lateral.split('billingProjectionSql(').length - 1).toBe(1);
-    expect(lateral).toContain("import { billingProjectionSql } from './billing-read-tail-r35-sql';");
+    expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r18-sql.ts');
     const projection = await src('billing-read-tail-r35-sql.ts');
     expect(projection.split('SELECT').length - 1).toBe(1);
     expect(projection.split('billingProjectionSql').length - 1).toBe(1);
-    for (const helper of [lateral, projection]) {
+    for (const helper of [projection]) {
       expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
@@ -132,13 +151,8 @@ describe('billing read-tail r41 dedupe of the r18 plan-name lateral', () => {
     const rust = await src('native_lane_38/postgres.rs');
     expect(rust).toContain(LATERAL);
     expect(rust).toContain("'legacy'::text source_kind,b.holding_id record_id,'Legacy subscription'::text plan_name,b.status");
-    const r33 = await src('billing-read-tail-r33-sql.ts');
-    expect(r33.split("from './billing-read-tail-r18-sql'").length - 1).toBe(1);
-    expect(r33.split('${BILLING_PLAN_NAME_LATERAL_SQL}').length - 1).toBe(1);
-    expect(r33.split('SELECT').length - 1).toBe(0);
-    expect(r33.split('billingProjectionSql(').length - 1).toBe(1);
-    expect(r33).toContain("import { billingProjectionSql } from './billing-read-tail-r35-sql';");
-    expect((await src('billing-read-tail-r32-sql.ts')).split('SELECT').length - 1).toBe(0);
+    expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r33-sql.ts');
+    expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r32-sql.ts');
   });
 
   it('leaves FOR UPDATE, advisory, native and try-lock reads untouched', async () => {

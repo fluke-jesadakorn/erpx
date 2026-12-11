@@ -1,7 +1,7 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_TIME_ENTRY,PEOPLE_PAYROLL_RD_ATTACHMENT_PROVISION } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 const financeGuardKinds: Record<string, string> = {
   overtime_request: 'pp_attach_guard_finance_overtime',
   time_entry: 'pp_attach_guard_finance_time_entry',
@@ -47,6 +47,6 @@ if(!allowedTargets.has(targetType))return null;
   return nativePpStatement(kind).bind(now, targetId, expectedVersion);
 }
 export function FinanceAttachmentPeoplePayrollFacts(db:SqlDatabase){return {
-readOwner6:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ATTACHMENT_TIME_ENTRY,[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),
-readOwner11:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ATTACHMENT_PROVISION,[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+readOwner6:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>nativePeoplePayrollReadAll<Row>('people_payroll_rd_attachment_time_entry',[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),
+readOwner11:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>nativePeoplePayrollReadAll<Row>('people_payroll_rd_attachment_provision',[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}

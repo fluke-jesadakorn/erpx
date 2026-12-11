@@ -4,10 +4,10 @@ vi.mock('server-only', () => ({}));
 import {
   nativePosEvidenceRows,
   nativePosEvidenceConfiguration,
-  nativePosEvidenceConfigured,
-  type NativePosEvidenceActor,
-  type NativePosEvidenceFilters,
 } from '../../../modules/pos/server/src/adapters/native-lane-25/client';
+
+type NativePosEvidenceActor = Parameters<typeof nativePosEvidenceRows>[0];
+type NativePosEvidenceFilters = Parameters<typeof nativePosEvidenceRows>[1];
 
 const ENV = 'ERPX_NATIVE_POS_LANE25_CONFIG';
 const previous = process.env[ENV];
@@ -169,8 +169,6 @@ describe('native POS evidence transport (lane 25)', () => {
   });
 
   it('keeps 1..64 holding registration strict', () => {
-    expect(nativePosEvidenceConfigured({ [ENV]: config() })).toBe(true);
-    expect(nativePosEvidenceConfigured({})).toBe(false);
     expect(nativePosEvidenceConfiguration(config()).holdings).toHaveLength(3);
     expect(nativePosEvidenceConfiguration(config()).holdings[2].companyId).toBe('acme-co');
     expect(() => nativePosEvidenceConfiguration(config({ holdings: [] }))).toThrow();

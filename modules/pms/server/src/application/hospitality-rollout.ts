@@ -14,7 +14,7 @@ export type PmsRolloutRow = {
     reason: string;
     changed_at: number;
 };
-export type PmsRolloutInput = z.infer<typeof changeSchema>;
+type PmsRolloutInput = z.infer<typeof changeSchema>;
 export type PmsRolloutRelease = Awaited<ReturnType<typeof import("@erpx/platform-administration-server/public/release-acceptance").companyReleaseStatus>>;
 export interface PmsRolloutRepository {
     rollouts(companyId: string): Promise<PmsRolloutRow[]>;

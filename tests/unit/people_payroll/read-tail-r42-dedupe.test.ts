@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  ppRd42ActivePersonPoint,
   ppRd42FourColOwnerProjection,
-  ppRd42IdVersionLiteralGuard,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r42-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -17,7 +15,7 @@ type Oracle = {
   file: string;
   call: string;
   literal: string;
-  render: (args: string[]) => string;
+  render?: (args: string[]) => string;
   binds: string;
 };
 
@@ -27,7 +25,6 @@ const oracles: Oracle[] = [
     file: 'executive-report-sources.ts',
     call: 'ppRd42ActivePersonPoint("legal_name","hr_people","company_id","user_id")',
     literal: "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL",
-    render: a => ppRd42ActivePersonPoint(a[0], a[1], a[2], a[3]),
     binds: '.bind(companyId, recipientId)',
   },
   {
@@ -55,12 +52,11 @@ const migrated: Array<[string, string, string, string, string]> = [
 const argsOf = (call: string) => JSON.parse('[' + call.slice(call.indexOf('(') + 1, -1) + ']') as string[];
 
 describe('People Payroll read-tail r42 three-family dedupe', () => {
-  test('the three shared builders own byte-identical, read-only literals', () => {
-    expect(ppRd42ActivePersonPoint('id', 't', 'a', 'b')).toBe("SELECT id FROM t WHERE a=? AND b=? AND status='active' AND merged_into_id IS NULL");
+  test('the shared builders own byte-identical, read-only literals', () => {
     expect(ppRd42FourColOwnerProjection('a,b,c,d', 't')).toBe('SELECT a,b,c,d FROM t');
-    expect(ppRd42IdVersionLiteralGuard('t', 'status')).toBe('EXISTS(SELECT 1 FROM t WHERE id=? AND version=? AND status=?)');
     for (const o of oracles) {
-      expect(o.render(argsOf(o.call)), o.file + ' ' + o.call).toBe(o.literal);
+      if (o.render) expect(o.render(argsOf(o.call)), o.file + ' ' + o.call).toBe(o.literal);
+      else expect(src('native_read_sql.rs'), o.file + ' ' + o.call).toContain(JSON.stringify(o.literal));
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(3);
@@ -68,7 +64,7 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
     const shared = src('pp-read-tail-r42-sources.ts');
-    expect((shared.match(/export const ppRd42/g) ?? []).length).toBe(3);
+    expect((shared.match(/export const ppRd42/g) ?? []).length).toBe(1);
     for (const o of oracles) {
       const text = src(o.file);
       if (o.file === 'beta-management-sources.ts') {
@@ -106,10 +102,10 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     const text = src('organization-authority-people.ts');
     expect(text).not.toContain('ppRd42ActivePersonPoint("user_id","hr_people","id","company_id")');
     expect(text).not.toContain("SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL");
-    expect(text).toContain('PEOPLE_PAYROLL_RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON');
+    expect(text).toContain('people_payroll_rd_organization_authority_selector_person');
     expect(text).toContain('[personId,companyId]');
     expect(src('native_read_sql.rs')).toContain("SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL");
-    expect(src('native-people-payroll-read.ts')).toContain('PEOPLE_PAYROLL_RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON');
+    expect(src('native-people-payroll-read.ts')).not.toContain("export const PEOPLE_PAYROLL_RD_ORGANIZATION_AUTHORITY_SELECTOR_PERSON = '");
   });
 
   test('locks, native kinds and r1-r41 builders stay untouched', () => {
@@ -119,12 +115,9 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('organization-authority-people.ts')).toContain("nativePpStatement('pp_organization_self_ceo')");
-    expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36TwoPredTail');
+    expect(src('pp-read-tail-r36-sources.ts')).not.toContain('ppRd36TwoPredTail');
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
-    expect(src('pp-read-tail-r40-sources.ts')).toContain('export const ppRd40UnlinkedUserByCompany');
-    expect(src('pp-read-tail-r39-sources.ts')).toContain('export const ppRd39NumberedThreePred');
-    expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
-    expect(src('pp-read-tail-r37-sources.ts')).toContain('export const ppRd37IdVersionInGuard');
+    expect(src('pp-read-tail-r37-sources.ts')).not.toContain('ppRd37IdVersionInGuard');
     expect(src('pp-read-tail-r33-sources.ts')).toContain('export const ppRd33FourColByIdCompany');
   });
 
@@ -141,6 +134,6 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1306);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

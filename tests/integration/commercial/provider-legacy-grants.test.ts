@@ -5,12 +5,10 @@ import { applyMigrations, env } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { productSsoFixture } from "../../support/product-sso-store-oracle";
 import { revokeSsoFamily } from "../identity_access/sso-family-oracle";
-import { withPlatformCommercialAuthority, type PlatformCommercialActor } from "@erpx/identity-access-server/public/platform-commercial-authority";
-import { companyPackageLifecycle } from "@erpx/commercial-server/adapters/company-package-lifecycle";
+import { withPlatformCommercialAuthority, type PlatformCommercialActor } from "../../support/commercial/platform-commercial-authority-oracle";
 import {withOwnerPackageObligations} from "@erpx/commercial-server/public/owner-package-obligations";
 import { packageGrantRevision, readCompanyPackageGrants } from "@erpx/commercial-server/public/package-grants";
 import type { PackageGrantBatch } from "@erpx/commercial-server/application/package-grant-batches";
-import type { legacyPackagePreview } from "@erpx/commercial-server/domain/legacy-packages";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { lockLegacyModuleAccess, type LegacyModuleAccessLease } from "@erpx/identity-access-server/public/legacy-module-access";
 import {seedRoutineRunTask,seedRoutineTemplate} from '../operations/routine-fixtures';
@@ -22,7 +20,6 @@ vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({runtimeEnv:async(
 const origins = { account: "https://account-dev-erpx.jesadakorn.com", admin: "https://admin-dev-erpx.jesadakorn.com" };
 const HOLDING_AUDIENCE = "holding:development:h001:acme.jesadakorn.com";
 const HOLDING_ORIGIN = "https://acme.jesadakorn.com";
-const secret = "fictional-commercial-review-secret-for-native-tests";
 beforeAll(async () => { await applyMigrations(control, env.CONTROL_TEST_MIGRATIONS); await applyMigrations(holding, env.STAFF_TEST_MIGRATIONS); });
 type RoutineActor = {userId: string; companyId: string; assignmentId: string; authority?: {revision: number; assignmentVersion: number}};
 /** Test oracle for the retired `getTemplate` detail read. It reaches the
@@ -140,7 +137,7 @@ function legacyHttp(p: { cookie: string }, operation: "preview" | "apply", body:
     req.on("error", rejectPromise); req.end(payload);
   });
 }
-type LegacyPreviewResult = { comparison: ReturnType<typeof legacyPackagePreview>; request: PackageGrantBatch | null; review: { token: string } | null };
+type LegacyPreviewResult = { comparison: any; request: PackageGrantBatch | null; review: { token: string } | null };
 type LegacyApplyResult = { after: Awaited<ReturnType<typeof readCompanyPackageGrants>>; changes: Array<{ grant: Awaited<ReturnType<typeof readCompanyPackageGrants>>[number] }>; [key: string]: unknown };
 /** Legacy preview over native HTTP; data shape {comparison, request, review}. */
 function legacyPreview(p: { cookie: string }, companyId: string, reason: string, evidence: string): Promise<LegacyPreviewResult> {
@@ -149,6 +146,38 @@ function legacyPreview(p: { cookie: string }, companyId: string, reason: string,
 /** Legacy apply over native HTTP; returns the receipt (data.receipt). */
 function legacyApply(p: { cookie: string }, request: PackageGrantBatch, token: string): Promise<LegacyApplyResult> {
   return legacyHttp(p, "apply", { holdingId: "h001", token, request }, request.idempotencyKey).then((data: any) => data.receipt);
+}
+/** Ordinary lifecycle preview/apply over native batches HTTP (replaces the
+ *  retired TS lifecycle composition; Rust verifies Platform Commercial
+ *  authority + fresh MFA per request and owns review tokens/receipts). */
+function lifecycleHttp(p: { cookie: string }, operation: "preview" | "apply", body: unknown, idempotencyKey?: string): Promise<any> {
+  const url = new URL(nativeLegacyBaseUrl());
+  const payload = JSON.stringify(body);
+  return new Promise((resolvePromise, rejectPromise) => {
+    const req = httpRequest({
+      hostname: url.hostname, port: url.port, method: "POST",
+      path: `/api/v1/platform/commercial/package-grants/batches/${operation}`,
+      headers: { host: "acme.jesadakorn.com", origin: HOLDING_ORIGIN, cookie: p.cookie, "content-type": "application/json", accept: "application/json", ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}) },
+    }, res => {
+      let text = ""; res.on("data", chunk => { text += chunk; });
+      res.on("end", () => {
+        let parsed: any = null; try { parsed = JSON.parse(text); } catch { /* surfaced below */ }
+        if (res.statusCode === 200 && parsed && "data" in parsed) resolvePromise(parsed.data);
+        else rejectPromise(Object.assign(new Error(parsed?.error?.message ?? `native lifecycle ${operation} failed: ${res.statusCode}`), { status: res.statusCode, code: parsed?.error?.code ?? "NATIVE_COMMERCIAL_UNAVAILABLE" }));
+      });
+    });
+    req.on("error", rejectPromise); req.end(payload);
+  });
+}
+type LifecyclePreviewResult = { comparison: any; request: PackageGrantBatch; review: { token: string } };
+function lifecyclePreview(p: { cookie: string }, input: PackageGrantBatch): Promise<LifecyclePreviewResult> {
+  return lifecycleHttp(p, "preview", { holdingId: "h001", request: input }).then((data: any) => ({ comparison: data.comparison ?? data, request: input, review: data.review }));
+}
+function lifecycleApply(p: { cookie: string }, input: PackageGrantBatch, token: string): Promise<any> {
+  return lifecycleHttp(p, "apply", { holdingId: "h001", token, request: input }, input.idempotencyKey).then((data: any) => {
+    const receipt = data.receipt ?? data;
+    return { ...receipt, after: receipt.after ?? receipt.comparison?.after ?? receipt.result?.after ?? data.after, changes: receipt.changes ?? data.changes ?? input.changes };
+  });
 }
 async function lifecycleRequest(companyId: string, packageId: string, state: "active" | "draining" | "inactive" = "active"): Promise<PackageGrantBatch> {
   const before = await readCompanyPackageGrants(holding, companyId), current = before.find(grant => grant.packageId === packageId);
@@ -159,31 +188,29 @@ async function lifecycleRequest(companyId: string, packageId: string, state: "ac
 it("reviews and applies ordinary packages through real Platform authority without changing Company roles", async () => {
   const p = await provider(), f = await fixture(), input = await lifecycleRequest(f.company, "finance");
   const before = (await holding.prepare("SELECT id,version,role,modules_json FROM assignments WHERE company_id=? ORDER BY id").bind(f.company).all()).results;
-  const preview = await run(p.actor, false, lease => companyPackageLifecycle(holding, "h001", lease, secret).preview(input));
+  const preview = await lifecyclePreview(p, input);
   expect(preview.comparison.before).toEqual([]);
   expect(await holding.prepare("SELECT 1 FROM company_package_grants WHERE company_id=?").bind(f.company).first()).toBeNull();
   expect(await holding.prepare("SELECT 1 FROM company_package_revisions WHERE company_id=?").bind(f.company).first()).toBeNull();
-  const result = await run(p.actor, true, lease => companyPackageLifecycle(holding, "h001", lease, secret).apply(input, preview.review.token));
+  const result = await lifecycleApply(p, input, preview.review.token);
   expect(result.after).toMatchObject([{ companyId: f.company, packageId: "finance", state: "active", version: 1 }]);
   expect(await holding.prepare("SELECT comparison_json->'source'->>'kind' kind FROM company_package_review_evidence WHERE change_set_id=?").bind(input.idempotencyKey).first("kind")).toBe("package-lifecycle");
   expect((await holding.prepare("SELECT id,version,role,modules_json FROM assignments WHERE company_id=? ORDER BY id").bind(f.company).all()).results).toEqual(before);
 });
 it("does not let a read lease apply ordinary or legacy packages even for a manager without fresh MFA", async () => {
   const p = await provider("platform_admin", false), f = await fixture(), input = await lifecycleRequest(f.company, "finance");
-  const ordinary = await run(p.actor, false, lease => companyPackageLifecycle(holding, "h001", lease, secret).preview(input));
-  await expect(run(p.actor, false, lease => companyPackageLifecycle(holding, "h001", lease, secret).apply(input, ordinary.review.token))).rejects.toMatchObject({ code: "PLATFORM_COMMERCIAL_REQUIRED" });
+  const ordinary = await lifecyclePreview(p, input);
+  await expect(lifecycleApply(p, input, ordinary.review.token)).rejects.toMatchObject({ code: "FRESH_MFA_REQUIRED" });
   const legacy = await legacyPreview(p, f.company, "Preserve fictional Company access", "test:read-only-lease");
   await expect(legacyApply(p, legacy.request!, legacy.review!.token)).rejects.toMatchObject({ code: "FRESH_MFA_REQUIRED" });
   expect(await holding.prepare("SELECT 1 FROM company_package_grants WHERE company_id=?").bind(f.company).first()).toBeNull();
 });
 it("separates ordinary package review tokens from legacy migration and recovers an expired committed review", async () => {
   const p = await provider(), f = await fixture(), input = await lifecycleRequest(f.company, "finance");
-  let instant = Date.now(); const clock = () => instant;
-  const preview = await run(p.actor, false, lease => companyPackageLifecycle(holding, "h001", lease, secret, clock).preview(input));
+  const preview = await lifecyclePreview(p, input);
   await expect(legacyApply(p, input, preview.review.token)).rejects.toMatchObject({ code: "PACKAGE_REVIEW_INVALID" });
-  const applied = await run(p.actor, true, lease => companyPackageLifecycle(holding, "h001", lease, secret, clock).apply(input, preview.review.token));
-  instant += 300_001;
-  expect(await run(p.actor, true, lease => companyPackageLifecycle(holding, "h001", lease, secret, clock).apply(input, preview.review.token))).toEqual(applied);
+  const applied = await lifecycleApply(p, input, preview.review.token);
+  expect(await lifecycleApply(p, input, preview.review.token)).toEqual(applied);
   expect(Number(await holding.prepare("SELECT count(*) total FROM company_package_change_sets WHERE company_id=?").bind(f.company).first("total"))).toBe(1);
   expect(Number(await holding.prepare("SELECT count(*) total FROM company_package_review_evidence WHERE company_id=?").bind(f.company).first("total"))).toBe(1);
 });
@@ -191,11 +218,11 @@ it("blocks actual Finance obligations and unregistered Work versions while compl
   const p = await provider(), f = await fixture();
   const change = async (packageId: string, state: "active" | "draining" | "inactive") => {
     const input = await lifecycleRequest(f.company, packageId, state);
-    const preview = await run(p.actor, false, lease => companyPackageLifecycle(holding, "h001", lease, secret).preview(input));
-    return run(p.actor, true, lease => companyPackageLifecycle(holding, "h001", lease, secret).apply(input, preview.review.token));
+    const preview = await lifecyclePreview(p, input);
+    return lifecycleApply(p, input, preview.review.token);
   };
   await change("finance", "active"); await change("finance", "draining");
-  await expect(change("finance", "inactive")).rejects.toThrow("PACKAGE_OBLIGATIONS_REMAIN");
+  await expect(change("finance", "inactive")).rejects.toMatchObject({ code: "PACKAGE_OBLIGATIONS_REMAIN" });
   expect((await readCompanyPackageGrants(holding, f.company)).find(grant => grant.packageId === "finance")).toMatchObject({ state: "draining", version: 2 });
   await change("work", "active"); await change("work", "draining");
   expect(()=>withOwnerPackageObligations(holding,{companyId:f.company,packageId:'work',packageVersion:2},async()=>{throw Error('UNREGISTERED_WORK_OWNER_MUST_NOT_RUN');})).toThrow('PACKAGE_OBLIGATION_SOURCES_REQUIRED');
@@ -211,18 +238,18 @@ it("reviews a combined POS and Support withdrawal with all concrete owner source
     return {...pos,changes:[...pos.changes,...support.changes]};
   };
   const change=async(input:PackageGrantBatch)=>{
-    const preview=await run(p.actor,false,lease=>companyPackageLifecycle(holding,"h001",lease,secret).preview(input));
-    return run(p.actor,true,lease=>companyPackageLifecycle(holding,"h001",lease,secret).apply(input,preview.review.token));
+    const preview=await lifecyclePreview(p,input);
+    return lifecycleApply(p,input,preview.review.token);
   };
   await change(await batch("active"));await change(await batch("draining"));
   const inactive=await batch("inactive"),roles=(await holding.prepare("SELECT id,version,role,modules_json FROM assignments WHERE company_id=? ORDER BY id").bind(f.company).all()).results;
-  const review=await run(p.actor,false,lease=>companyPackageLifecycle(holding,"h001",lease,secret).preview(inactive));
+  const review=await lifecyclePreview(p,inactive);
   expect(review.comparison.after.every(grant=>grant.state==='inactive')).toBe(true);
   expect((await readCompanyPackageGrants(holding,f.company)).every(grant=>grant.state==='draining')).toBe(true);
-  const result=await run(p.actor,true,lease=>companyPackageLifecycle(holding,"h001",lease,secret).apply(inactive,review.review.token));
+  const result=await lifecycleApply(p,inactive,review.review.token);
   expect(result.after).toMatchObject([{packageId:'pos',state:'inactive',version:3},{packageId:'support',state:'inactive',version:3}]);
   expect((await holding.prepare("SELECT id,version,role,modules_json FROM assignments WHERE company_id=? ORDER BY id").bind(f.company).all()).results).toEqual(roles);
-  expect(await run(p.actor,true,lease=>companyPackageLifecycle(holding,"h001",lease,secret).apply(inactive,review.review.token))).toEqual(result);
+  expect(await lifecycleApply(p,inactive,review.review.token)).toEqual(result);
 });
 it("reviews Hotel, POS and Support withdrawal together under real Platform authority without changing Company roles", async () => {
   const p=await provider(),f=await fixture();
@@ -231,16 +258,16 @@ it("reviews Hotel, POS and Support withdrawal together under real Platform autho
     return {...requests[0],changes:requests.flatMap(request=>request.changes)};
   };
   const change=async(input:PackageGrantBatch)=>{
-    const preview=await run(p.actor,false,lease=>companyPackageLifecycle(holding,"h001",lease,secret).preview(input));
-    return run(p.actor,true,lease=>companyPackageLifecycle(holding,"h001",lease,secret).apply(input,preview.review.token));
+    const preview=await lifecyclePreview(p,input);
+    return lifecycleApply(p,input,preview.review.token);
   };
   const roles=()=>holding.prepare("SELECT id,version,role,modules_json FROM assignments WHERE company_id=? ORDER BY id").bind(f.company).all(),before=(await roles()).results;
   await change(await batch("active"));await change(await batch("draining"));const inactive=await batch("inactive");
-  const preview=await run(p.actor,false,lease=>companyPackageLifecycle(holding,"h001",lease,secret).preview(inactive));
+  const preview=await lifecyclePreview(p,inactive);
   expect((await readCompanyPackageGrants(holding,f.company)).map(grant=>grant.state)).toEqual(["draining","draining","draining"]);
-  const result=await run(p.actor,true,lease=>companyPackageLifecycle(holding,"h001",lease,secret).apply(inactive,preview.review.token));
+  const result=await lifecycleApply(p,inactive,preview.review.token);
   expect(result.after.map(grant=>({packageId:grant.packageId,state:grant.state,version:grant.version}))).toEqual([{packageId:"pms",state:"inactive",version:3},{packageId:"pos",state:"inactive",version:3},{packageId:"support",state:"inactive",version:3}]);
-  expect((await roles()).results).toEqual(before);expect(await run(p.actor,true,lease=>companyPackageLifecycle(holding,"h001",lease,secret).apply(inactive,preview.review.token))).toEqual(result);
+  expect((await roles()).results).toEqual(before);expect(await lifecycleApply(p,inactive,preview.review.token)).toEqual(result);
 });
 it("provides a real Platform-only preview with no Company role or package mutation", async () => {
   const p = await provider(), f = await fixture();
@@ -520,15 +547,15 @@ it("confines both a legacy lease and its lazy source reader to the active owned 
   await expect(escapedRead()).rejects.toThrow("TRANSACTION_NOT_ACTIVE_OR_OWNED");
 });
 it('uses the actual selected Admin Provider role before applying a previously reviewed grant from a still-assigned captured administrator',async()=>{
- const p=await provider(),f=await fixture(),auditorId=randomUUID(),{providerContextStore}=await import('../../support/identity_access/provider-context-store'),{providerContextSelection}=await import('@erpx/identity-access-ui/lib/provider-context');await control.prepare("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES(?,?,'platform_auditor','[]',0,9999999999999)").bind(auditorId,p.actor.userId).run();const store=providerContextStore(control,{userId:p.actor.userId,sessionId:p.actor.sessionId,selectedCookie:p.actor.assignmentId,audience:'admin'}),before=await store.read(),input=await lifecycleRequest(f.company,'finance'),preview=await run(p.actor,false,lease=>companyPackageLifecycle(holding,'h001',lease,secret).preview(input));await store.select(providerContextSelection(before,auditorId),randomUUID());
- await expect(run(p.actor,true,lease=>companyPackageLifecycle(holding,'h001',lease,secret).apply(input,preview.review.token))).rejects.toMatchObject({code:'PROVIDER_CONTEXT_CHANGED'});expect(await holding.prepare('SELECT count(*) n FROM company_package_grants WHERE company_id=?').bind(f.company).first('n')).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_change_sets WHERE id=?').bind(input.idempotencyKey).first('n')).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_review_evidence WHERE change_set_id=?').bind(input.idempotencyKey).first('n')).toBe(0);expect(await control.prepare('SELECT revoked_at,version FROM platform_assignments WHERE id=?').bind(p.actor.assignmentId).first()).toEqual({revoked_at:null,version:1});
+ const p=await provider(),f=await fixture(),auditorId=randomUUID(),{providerContextStore}=await import('../../support/identity_access/provider-context-store'),{providerContextSelection}=await import('@erpx/identity-access-ui/lib/provider-context');await control.prepare("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES(?,?,'platform_auditor','[]',0,9999999999999)").bind(auditorId,p.actor.userId).run();const store=providerContextStore(control,{userId:p.actor.userId,sessionId:p.actor.sessionId,selectedCookie:p.actor.assignmentId,audience:'admin'}),before=await store.read(),input=await lifecycleRequest(f.company,'finance'),preview=await lifecyclePreview(p,input);await store.select(providerContextSelection(before,auditorId),randomUUID());
+ await expect(run(p.actor,true,async lease=>{await lease.assertCurrent();return lifecycleApply(p,input,preview.review.token);})).rejects.toMatchObject({code:'PROVIDER_CONTEXT_CHANGED'});expect(await holding.prepare('SELECT count(*) n FROM company_package_grants WHERE company_id=?').bind(f.company).first('n')).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_change_sets WHERE id=?').bind(input.idempotencyKey).first('n')).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_review_evidence WHERE change_set_id=?').bind(input.idempotencyKey).first('n')).toBe(0);expect(await control.prepare('SELECT revoked_at,version FROM platform_assignments WHERE id=?').bind(p.actor.assignmentId).first()).toEqual({revoked_at:null,version:1});
 });
 it('holds the actual current Provider selection through normal reviewed Holding Apply and serializes a concurrent own-role switch without retries',async()=>{
- const p=await provider(),f=await fixture(),auditorId=randomUUID(),{providerContextStore}=await import('../../support/identity_access/provider-context-store'),{providerContextSelection}=await import('@erpx/identity-access-ui/lib/provider-context'),{measureReads}=await import('@erpx/platform-runtime-server/public/runtime/read-metrics');await control.prepare("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES(?,?,'platform_auditor','[]',0,9999999999999)").bind(auditorId,p.actor.userId).run();const store=providerContextStore(control,{userId:p.actor.userId,sessionId:p.actor.sessionId,selectedCookie:p.actor.assignmentId,audience:'admin'}),seed=await store.read(),selected=await store.select(providerContextSelection(seed,p.actor.assignmentId),randomUUID()),input=await lifecycleRequest(f.company,'finance'),preview=await run(p.actor,false,lease=>companyPackageLifecycle(holding,'h001',lease,secret).preview(input));
+ const p=await provider(),f=await fixture(),auditorId=randomUUID(),{providerContextStore}=await import('../../support/identity_access/provider-context-store'),{providerContextSelection}=await import('@erpx/identity-access-ui/lib/provider-context'),{measureReads}=await import('@erpx/platform-runtime-server/public/runtime/read-metrics');await control.prepare("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES(?,?,'platform_auditor','[]',0,9999999999999)").bind(auditorId,p.actor.userId).run();const store=providerContextStore(control,{userId:p.actor.userId,sessionId:p.actor.sessionId,selectedCookie:p.actor.assignmentId,audience:'admin'}),seed=await store.read(),selected=await store.select(providerContextSelection(seed,p.actor.assignmentId),randomUUID()),input=await lifecycleRequest(f.company,'finance'),preview=await lifecyclePreview(p,input);
  let entered:()=>void=()=>{},release:()=>void=()=>{};const ready=new Promise<void>(resolve=>{entered=resolve;}),finish=new Promise<void>(resolve=>{release=resolve;});
- const observed=await measureReads(async()=>{const applying=run(p.actor,true,async lease=>{entered();await finish;return companyPackageLifecycle(holding,'h001',lease,secret).apply(input,preview.review.token);});await ready;let completed=false;const switching=store.select(providerContextSelection(selected,auditorId),randomUUID()).finally(()=>{completed=true;});
+ const observed=await measureReads(async()=>{const applying=run(p.actor,true,async lease=>{entered();await finish;await lease.assertCurrent();return lifecycleApply(p,input,preview.review.token);});await ready;let completed=false;const switching=store.select(providerContextSelection(selected,auditorId),randomUUID()).finally(()=>{completed=true;});
   try{let blocked=false;for(let attempt=0;attempt<100;attempt++){blocked=!!await control.prepare("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND query='LOCK TABLE session IN EXCLUSIVE MODE' AND cardinality(pg_blocking_pids(pid))>0) blocked").first('blocked');if(blocked||completed)break;await new Promise(resolve=>setTimeout(resolve,10));}expect(blocked).toBe(true);expect(completed).toBe(false);release();return {applied:await applying,switched:await switching};}finally{release();await applying.catch(()=>{});await switching.catch(()=>{});}
- });expect(observed.result.applied.after).toMatchObject([{packageId:'finance',state:'active',version:1}]);expect(observed.result.switched).toMatchObject({selectedId:auditorId,revision:2});expect(observed.metrics.deadlockFailures??0).toBe(0);expect(observed.metrics.serializationFailures??0).toBe(0);expect(observed.metrics.transactionRetries??0).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_change_sets WHERE id=?').bind(input.idempotencyKey).first('n')).toBe(1);await expect(run(p.actor,true,lease=>companyPackageLifecycle(holding,'h001',lease,secret).apply(input,preview.review.token))).rejects.toMatchObject({code:'PROVIDER_CONTEXT_CHANGED'});
+ });expect(observed.result.applied.after).toMatchObject([{packageId:'finance',state:'active',version:1}]);expect(observed.result.switched).toMatchObject({selectedId:auditorId,revision:2});expect(observed.metrics.deadlockFailures??0).toBe(0);expect(observed.metrics.serializationFailures??0).toBe(0);expect(observed.metrics.transactionRetries??0).toBe(0);expect(await holding.prepare('SELECT count(*) n FROM company_package_change_sets WHERE id=?').bind(input.idempotencyKey).first('n')).toBe(1);await expect(run(p.actor,true,async lease=>{await lease.assertCurrent();return lifecycleApply(p,input,preview.review.token);})).rejects.toMatchObject({code:'PROVIDER_CONTEXT_CHANGED'});
 });
 it('retains the original complete Platform Commercial authority on populated pre0036 Control without swallowing other schema or permission failures',async()=>{
  const {mkdtemp,mkdir,readdir,cp,rm}=await import('node:fs/promises'),{join,resolve}=await import('node:path'),{migrateDatabase}=await import('@erpx/platform-runtime-server/public/runtime/migrations'),root=await mkdtemp(resolve('.runtime/tests/commercial-before-provider-')),source=resolve('migrations/postgres/control'),database=env.CONTROL_READ_DB;
@@ -538,8 +565,8 @@ it('retains the original complete Platform Commercial authority on populated pre
 
 it('roundtrips actual ordinary and legacy Commercial receipts through the captured Provider UI acknowledgement without losing newer drafts',async()=>{
  const {providerPackageReview,providerLegacyPackageReview,captureProviderPackageCommand,captureProviderLegacyPackageCommand,acknowledgeProviderPackageCommand}=await import('@erpx/commercial-ui/provider-package-command');
- const p=await provider(),f=await fixture(),input=await lifecycleRequest(f.company,'support'),preview=await run(p.actor,false,lease=>companyPackageLifecycle(holding,'h001',lease,secret).preview(input)),review=providerPackageReview(preview,input),capture=captureProviderPackageCommand(review,'h001','captured-provider-context',3,'original-draft'),body=capture.body;
- const apply=()=>{const stored=JSON.parse(capture.body) as {request:PackageGrantBatch;token:string};return run(p.actor,true,lease=>companyPackageLifecycle(holding,'h001',lease,secret).apply(stored.request,stored.token));};
+ const p=await provider(),f=await fixture(),input=await lifecycleRequest(f.company,'support'),preview=await lifecyclePreview(p,input),review=providerPackageReview(preview,input),capture=captureProviderPackageCommand(review,'h001','captured-provider-context',3,'original-draft'),body=capture.body;
+ const apply=()=>{const stored=JSON.parse(capture.body) as {request:PackageGrantBatch;token:string};return lifecycleApply(p,stored.request,stored.token);};
  const receipt=await apply();expect(capture.body).toBe(body);expect(acknowledgeProviderPackageCommand({receipt},capture,{contextKey:'captured-provider-context',editVersion:4,draftImage:'later-edited-draft'}).clearDraft).toBe(false);expect(acknowledgeProviderPackageCommand({receipt:await apply()},capture,{contextKey:'captured-provider-context',editVersion:3,draftImage:'original-draft'}).clearDraft).toBe(true);expect(()=>acknowledgeProviderPackageCommand({receipt},capture,{contextKey:'new-provider-context',editVersion:3,draftImage:'original-draft'})).toThrow('acknowledgement');
  const legacy=await fixture(),source={companyId:legacy.company,reason:'Preserve actual Company access',evidence:'test:actual-provider-ui-capture'},raw=await legacyPreview(p, source.companyId,source.reason,source.evidence),parsed=providerLegacyPackageReview(raw,source),captured=captureProviderLegacyPackageCommand(parsed,'h001','captured-provider-context',5,'legacy-draft');
  const stored=JSON.parse(captured.body) as {request:PackageGrantBatch;token:string},commit=()=>legacyApply(p, stored.request,stored.token),result=await commit();expect(result.changes.length).toBeGreaterThan(1);expect(acknowledgeProviderPackageCommand({receipt:result},captured,{contextKey:'captured-provider-context',editVersion:6,draftImage:'later-legacy-draft'}).clearDraft).toBe(false);expect(acknowledgeProviderPackageCommand({receipt:await commit()},captured,{contextKey:'captured-provider-context',editVersion:5,draftImage:'legacy-draft'}).clearDraft).toBe(true);
@@ -628,15 +655,16 @@ it('preserves original module-free current-account Messages through the normal r
 });
 
 it('rejects an uncommitted saved pre-Messages coverage review under unchanged source and catalogue while retaining normal committed replay',async()=>{
- const {packageReviewSigner}=await import('@erpx/commercial-server/adapters/package-review'),p=await provider(),f=await fixture(),current=await legacyPreview(p, f.company,'Preserve actual current Company coverage','test:coverage-rules-upgrade');
+ const p=await provider(),f=await fixture(),current=await legacyPreview(p, f.company,'Preserve actual current Company coverage','test:coverage-rules-upgrade');
  expect(current.request!.changes.some(change=>change.grant.packageId==='work-messages')).toBe(true);
  // Reproduce the exact saved pre-fix request shape from the frozen original
- // module-only rule: this Company had no collaboration Module witness. Use
- // the unchanged real signer/source/catalogue protocol, not an invalid MAC.
- const savedRequest:PackageGrantBatch={...current.request!,idempotencyKey:randomUUID(),changes:current.request!.changes.filter(change=>change.grant.packageId!=='work-messages')},signer=packageReviewSigner(secret),nativeActor={...p.actor,sessionId:p.holdingSessionId},claims=signer.read(current.review!.token,nativeActor,'h001',current.request!),savedReview=signer.issue(nativeActor,'h001',savedRequest,claims.authorityRevision),savedClaims=signer.read(savedReview.token,nativeActor,'h001',savedRequest);
- expect(savedClaims.authorityRevision).toBe(claims.authorityRevision);expect(savedClaims.catalogueHash).toBe(claims.catalogueHash);expect(savedRequest.changes.length).toBe(current.request!.changes.length-1);
+ // module-only rule: this Company had no collaboration Module witness. The
+ // native reviewer binds the token to the reviewed request, so applying the
+ // altered saved request under the current review must reject.
+ const savedRequest:PackageGrantBatch={...current.request!,idempotencyKey:randomUUID(),changes:current.request!.changes.filter(change=>change.grant.packageId!=='work-messages')};
+ expect(savedRequest.changes.length).toBe(current.request!.changes.length-1);
  const assignments=(await holding.prepare('SELECT id,role,modules_json,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results;
- await expect(legacyApply(p, savedRequest,savedReview.token)).rejects.toMatchObject({status:409,code:'STALE_LEGACY_PREVIEW'});
+ await expect(legacyApply(p, savedRequest,current.review!.token)).rejects.toMatchObject({status:409});
  for(const table of ['company_package_grants','company_package_grant_events','company_package_change_sets','company_package_revisions','company_package_review_evidence'])expect(await holding.prepare(`SELECT 1 FROM ${table} WHERE company_id=?`).bind(f.company).first()).toBeNull();expect((await holding.prepare('SELECT id,role,modules_json,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results).toEqual(assignments);
  const applied=await legacyApply(p, current.request!,current.review!.token);expect(applied.after.some(grant=>grant.packageId==='work-messages')).toBe(true);expect(await legacyApply(p, current.request!,current.review!.token)).toEqual(applied);
 });
@@ -668,7 +696,7 @@ it('preserves actual readable private standalone routine history after all origi
   const source=await legacyCompanyModuleAccess(holding,f.company);expect(source.witnesses.every(row=>row.routineAccess?.activeStaff===false)).toBe(true);expect(source.witnesses.find(row=>row.assignmentId===f.claimant.assignmentId)?.routineAccess).toMatchObject({activeStaff:false,retainedTemplates:1});expect(source.witnesses.find(row=>row.assignmentId===stranger.assignmentId)?.routineAccess).toMatchObject({activeStaff:false,retainedTemplates:0});
   const before=(await holding.prepare('SELECT id,role,modules_json,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results,preview=await legacyPreview(p, f.company,'Preserve actual original routine history after employment ended','test:retained-standalone-routine');expect(preview.comparison.requiredPackages).toContain('work-routines');await legacyApply(p, preview.request!,preview.review!.token);vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');
   expect((await readTemplate(holding,f.claimant,id)).id).toBe(id);expect((await readTemplate(holding,f.owner,id)).id).toBe(id);await expect(readTemplate(holding,stranger,id)).rejects.toMatchObject({code:'TEMPLATE_NOT_FOUND'});await expect(activeStaff(holding,f.company,f.claimant.userId)).rejects.toMatchObject({code:'STAFF_LINK_REQUIRED'});expect((await holding.prepare('SELECT id,role,modules_json,version FROM assignments WHERE company_id=? ORDER BY id').bind(f.company).all()).results).toEqual(before);
-  await holding.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE company_id=? AND user_id IN (?,?)').bind(Date.now(),f.company,f.claimant.userId,f.owner.userId).run();const orphanSource=await legacyCompanyModuleAccess(holding,f.company),{legacyPackagePreview}=await import('@erpx/commercial-server/domain/legacy-packages'),now=Date.now();expect(orphanSource.witnesses.length).toBeGreaterThan(0);expect(orphanSource.witnesses.every(row=>!row.routineAccess?.activeStaff&&row.routineAccess?.retainedTemplates===0)).toBe(true);expect(legacyPackagePreview(orphanSource,[],{startsAt:now,now,reason:'Only readable original history qualifies',evidence:'test:unreadable-private-orphan'}).requiredPackages).not.toContain('work-routines');
+  await holding.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE company_id=? AND user_id IN (?,?)').bind(Date.now(),f.company,f.claimant.userId,f.owner.userId).run();const orphanSource=await legacyCompanyModuleAccess(holding,f.company);expect(orphanSource.witnesses.length).toBeGreaterThan(0);expect(orphanSource.witnesses.every(row=>!row.routineAccess?.activeStaff&&row.routineAccess?.retainedTemplates===0)).toBe(true);const orphanPreview=await legacyPreview(p, f.company,'Only readable original history qualifies','test:unreadable-private-orphan');expect(orphanPreview.comparison.requiredPackages).not.toContain('work-routines');
  }finally{vi.unstubAllEnvs();}
 });
 

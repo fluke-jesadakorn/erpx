@@ -31,7 +31,6 @@ const resourceAcquisition = new Set(["holdingResources", "holdingMigrationDataba
 const resourceBinding = /^(?:CONTROL|H\d{3})(?:_READ)?_(?:DB|FILES)$/;
 const presentationSqlExports: Record<string, ReadonlySet<string>> = {
   "modules/pos/server/src/public/pos-core.ts": new Set(["one", "all", "run"]),
-  "modules/work-projection/server/src/public/calendar/access.ts": new Set(["rows", "one", "run"]),
   "modules/work-projection/server/src/public/list-page.ts": new Set(["readListPage"]),
   "modules/workflow/server/src/public/commands.ts": new Set(["assertion"]),
 };

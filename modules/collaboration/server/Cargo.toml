@@ -222,3 +222,7 @@ path = "../../../tests/integration/collaboration/rust-pms-social-publish-postgre
 [[test]]
 name = "messaging_people"
 path = "../../../tests/unit/collaboration/rust-messaging-people.test.rs"
+
+[[test]]
+name = "read_tail_purchase_actor"
+path = "../../../tests/unit/collaboration/rust-read-tail-purchase-actor.test.rs"

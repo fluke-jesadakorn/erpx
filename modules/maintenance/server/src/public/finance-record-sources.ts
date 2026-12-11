@@ -1,1 +1,1 @@
-export {maintenanceFinanceRecordSources,maintenanceFinanceSourceReadLocks} from "@erpx/maintenance-server/adapters/finance-record-sources";
+export {maintenanceFinanceJournalSourceStatement,maintenanceFinanceSourceReadLocks} from "@erpx/maintenance-server/adapters/finance-record-sources";

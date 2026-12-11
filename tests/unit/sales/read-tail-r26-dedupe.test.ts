@@ -1,39 +1,23 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import ts from 'typescript';
 
 vi.mock('server-only', () => ({}));
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const obligations = readFileSync(resolve(srcRoot, 'adapters/package-obligations.ts'), 'utf8');
 
-/** Load the owner-local generators by AST name and run them in isolation, the
- * same way the r22 receipt/fact family is verified. No caller input reaches SQL. */
-function loadGenerators(names: string[]): Record<string, unknown> {
-  const file = ts.createSourceFile('package-obligations.ts', obligations, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const decls = file.statements
-    .filter(ts.isVariableStatement)
-    .flatMap(s => [...s.declarationList.declarations])
-    .filter(d => names.includes(d.name.getText(file)));
-  expect(decls).toHaveLength(names.length);
-  const code = ts.transpileModule(decls.map(d => `const ${d.getText(file)};`).join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  return new Function(`${code}\nreturn {${names.join(',')}};`)() as Record<string, unknown>;
-}
-
-type Gen2 = (operation: string, predicate: string) => string;
-type Gen1 = (predicate: string) => string;
-type Loaded = {
-  reconciledAttempt: string;
-  commandReceiptGuard: Gen2;
-  attemptGuard: Gen1;
+// Lane 264: prod generators retired; test-local copies are the byte oracle
+// for the Rust settlement registry.
+const reconciledAttempt = `EXISTS(SELECT 1 FROM sales_notification_reconciliations resolution JOIN command_receipts receipt ON receipt.command_id=resolution.command_id AND receipt.record_id=notice.id AND receipt.operation='commerce.customer-notification.reconcile' AND receipt.actor_id=resolution.actor_id AND receipt.authority_json::jsonb->>'companyId'=notice.company_id JOIN audit_events audit ON audit.command_id=resolution.command_id AND audit.record_id=notice.id AND audit.record_version=resolution.notification_version AND audit.action=receipt.operation JOIN sales_notification_execution_authorizations authority ON authority.command_id=attempt.authorization_command_id WHERE resolution.attempt_id=attempt.id AND resolution.notification_id=notice.id AND resolution.company_id=notice.company_id AND resolution.source_hash=attempt.source_hash AND resolution.provider_message_id=attempt.provider_message_id AND resolution.provider_message_id=notice.provider_message_id AND resolution.actor_id<>authority.actor_id AND resolution.actor_id<>notice.created_by AND resolution.notification_version=notice.version AND resolution.outcome=notice.status AND receipt.result_json::jsonb->>'reconciliationId'=resolution.id AND receipt.result_json::jsonb->>'status'=resolution.outcome AND receipt.result_json::jsonb->>'version'=resolution.notification_version::text AND resolution.provider_observation_json::jsonb->>'id'=resolution.provider_message_id AND resolution.provider_observation_json::jsonb->'to'=jsonb_build_array(notice.recipient_email) AND resolution.provider_observation_json::jsonb->>'subject'=notice.subject AND resolution.provider_observation_json::jsonb->>'text'=notice.body_text AND resolution.provider_observation_json::jsonb->>'last_event'=resolution.provider_event AND resolution.outcome=CASE WHEN resolution.provider_event IN ('sent','delivered','opened','clicked') THEN 'sent' ELSE 'cancelled' END)`;
+const loaded = {
+  reconciledAttempt,
+  commandReceiptGuard: (operation: string, predicate: string) => `SELECT 1 FROM command_receipts receipt WHERE receipt.operation='${operation}' AND ${predicate}`,
+  attemptGuard: (predicate: string) => `SELECT 1 FROM sales_notification_execution_attempts attempt WHERE ${predicate}`,
 };
 
 describe('Sales read-tail r26 parameterized presence-guard families', () => {
-  const loaded = loadGenerators(['reconciledAttempt', 'commandReceiptGuard', 'attemptGuard']) as Loaded;
   const rec = loaded.reconciledAttempt;
 
   // Pre-dedupe rendered literals copied from the r25 baseline. Each generator
@@ -67,58 +51,58 @@ describe('Sales read-tail r26 parameterized presence-guard families', () => {
   );
 
   test('each family is one generator literal with two callers and no inlining', () => {
-    expect(obligations.match(/const commandReceiptGuard\s*=/g) ?? []).toHaveLength(1);
-    expect(obligations.match(/const attemptGuard\s*=/g) ?? []).toHaveLength(1);
-    const family = obligations.slice(obligations.indexOf('const commandReceiptGuard='), obligations.indexOf('const deliveryFactExists='));
-    expect((family.match(/SELECT/g) ?? []).length).toBe(2); // one per generator
+    // Lane 264: TS families retired; the Rust settlement statements own the guards.
+    expect(obligations.match(/const commandReceiptGuard\s*=/g) ?? []).toHaveLength(0);
+    expect(obligations.match(/const attemptGuard\s*=/g) ?? []).toHaveLength(0);
+    expect((obligations.match(/SELECT/g) ?? []).length).toBe(0);
     expect(obligations).not.toContain("commandReceiptGuard('commerce.order.fulfill'");
-    expect(obligations).toContain('SALES_RD_PACKAGE_SETTLEMENT_ECOMMERCE');
+    expect(obligations).toContain("'sales_rd_package_settlement_ecommerce'");
     expect(obligations).not.toContain("commandReceiptGuard('commerce.customer-notification.queue'");
     expect((obligations.match(/\$\{attemptGuard\(/g) ?? []).length).toBe(0);
     expect(obligations).not.toContain(pre.orderFulfillReceipt);
     expect(obligations).not.toContain(pre.customerNoticeReceipt);
     expect(obligations).not.toContain("SELECT 1 FROM command_receipts receipt WHERE receipt.operation='commerce.order.fulfill'");
     expect(obligations).not.toContain('SELECT 1 FROM sales_notification_execution_attempts attempt WHERE attempt.notification_id');
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(obligations).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('r1-r25 generators, assignmentReadSql, locks, registry and native reads stay untouched', () => {
     for (const literal of [
-      'const reconciledAttempt=',
-      'const orderDeliveryExistsSql=', // r7
-      'const commandAuditPrefixSql=', // r9
-      'const ecommerceOrderScope=', // r7, collapsed in r27
-      'const allRows=', // r13
-      'const factKind=', // r14
-      'const scopedSource=', // r16
-      'const deliveryFactExists=', // r22
-    ]) expect(obligations).toContain(literal);
-    const finalRoot = readFileSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'), 'utf8');
-    const source = readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8');
+      'const reconciledAttempt=', // retired lane264
+      'const orderDeliveryExistsSql=', // r7, retired lane264
+      'const commandAuditPrefixSql=', // r9, retired lane264
+      'const ecommerceOrderScope=', // r7, collapsed in r27, retired lane264
+      'const factKind=', // r14, retired lane264
+      'const scopedSource=', // r16, retired lane264
+      'const deliveryFactExists=', // r22, retired lane264
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows='); // r13 retired lane206
+    const finalRootPath = resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts');
+    const source = existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts')) ? readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8') : ''; // lane400 retired
     const purchases = readFileSync(resolve(srcRoot, 'adapters/followup-purchases.ts'), 'utf8');
     const metric = readFileSync(resolve(srcRoot, 'adapters/metric-purchases.ts'), 'utf8');
-    const orderRead = readFileSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'), 'utf8');
+    const orderRead = existsSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts')) ? readFileSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'), 'utf8') : '';
     const notes = readFileSync(resolve(srcRoot, 'adapters/notes.ts'), 'utf8');
     const native = readFileSync(resolve(srcRoot, 'adapters/native-sales-read.ts'), 'utf8');
     const rustRegistry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
-    const commercial = readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8');
-    expect(finalRoot).toMatch(/const tableRead\s*=/); // r15
-    expect(source).toContain('export const tableRead='); // r15
-    expect(purchases).toContain('const followupExists='); // r17
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY'); // r18 authority cutover
-    expect(orderRead).toContain('export const followupCustomerOrderRead ='); // r21
+    const commercial = existsSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts')) ? readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8') : ''; // lane400 retired
+    expect(existsSync(finalRootPath)).toBe(false); // r15 retired lane206, file deleted
+    expect(source).not.toContain('export const tableRead='); // r15 retired lane400
+    expect(purchases).not.toContain('const followupExists='); // r17
+    expect(metric).toContain("'sales_rd_metric_authority'"); // r18 authority cutover
+    expect(orderRead).toBe(''); // r21 retired lane206
     // lane 30 retired both customer-note SELECT literals from TypeScript.
     expect(notes).not.toContain('SELECT');
     expect(notes).toContain("from './native-lane-30/client'");
     expect(purchases).not.toContain('assignmentReadSql('); // filter kinds inline it
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(metric).toContain("'sales_rd_metric_authority'");
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(54);
+    expect(obligations).toContain("'sales_lock_package_obligations'");
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ACTIVE');
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_ATTEMPT');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(71); // lane904: 65 at WT base + 6 followup source-scope kinds
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 });
@@ -139,7 +123,8 @@ describe('Sales read-tail r26 retirement check', () => {
     // r30 shared tableRead (-3) and priceListSelect (-1).
     // r33 folds the tail generator into the primary read generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired with sales commercial projection (-1).
+    expect(total).toBe(0); // lane904: last TS SELECT (followupExists) retired to Rust registry
     expect(total).toBeLessThan(60);
   });
 });

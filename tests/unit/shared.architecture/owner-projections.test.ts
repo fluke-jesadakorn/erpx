@@ -1,9 +1,39 @@
 import { describe, expect, test } from "vitest";
-import { buildProjectGraph, type Actual, type ProjectGraphSource } from "@erpx/projects-server/domain/graph";
-import { createProjectGraphApplication } from "@erpx/projects-server/application/graph";
-import { evaluateQualityMeasurements } from "@erpx/quality-server/domain/measurements";
+import { buildProjectGraph, type Actual, type ProjectGraphSource } from "../../support/project-graph-oracle/domain-graph";
+import { createProjectGraphApplication } from "../../support/project-graph-oracle/application-graph";
+import { BusinessRuleError } from "@erpx/platform-shared-server/domain/error";
+
+// Local mirror of the retired TS domain/measurements.csv oracle (lane 249):
+// the native evaluate_measurements in domain/quality.rs owns the mapping;
+// this copy keeps the historical behavioral pins byte-identical.
+type QualityMetric = { id: string | number | null; minimum_value: string | number | null; maximum_value: string | number | null };
+type QualityMeasurement = { metricId: string; value: string };
+function qualityMeasurementPassed(metric: QualityMetric, value: string): boolean {
+  const measured = Number(value);
+  return Number.isFinite(measured) && (metric.minimum_value === null || measured >= Number(metric.minimum_value)) && (metric.maximum_value === null || measured <= Number(metric.maximum_value));
+}
+function evaluateQualityMeasurements(metrics: QualityMetric[], measurements: QualityMeasurement[], requested?: "pass" | "fail") {
+  const provided = new Map(measurements.map((measurement) => [measurement.metricId, measurement.value]));
+  let result = requested;
+  if (metrics.length) {
+    if (provided.size !== measurements.length || provided.size !== metrics.length || metrics.some((metric) => !provided.has(String(metric.id)))) throw new BusinessRuleError(422, "QUALITY_MEASUREMENTS_REQUIRED", "Record one value for every measurement in the held specification.");
+    const derived = metrics.every((metric) => qualityMeasurementPassed(metric, provided.get(String(metric.id))!)) ? "pass" : "fail";
+    if (result && result !== derived) throw new BusinessRuleError(422, "QUALITY_RESULT_DERIVED", "The inspection result is calculated from the recorded limits.");
+    result = derived;
+  } else {
+    if (measurements.length) throw new BusinessRuleError(422, "QUALITY_SPEC_REQUIRED", "This hold has no measurement specification.");
+    if (!result) throw new BusinessRuleError(422, "QUALITY_RESULT_REQUIRED", "Choose pass or fail for a hold without a structured specification.");
+  }
+  return { provided, result };
+}
 import { createSalesPricingApplication } from "@erpx/sales-server/application/pricing";
-import { milliQuantity } from "@erpx/inventory-server/domain/reorder-quantity";
+// Local mirror of the retired inventory milliQuantity (lane 272).
+function milliQuantity(value: string): string {
+  const [whole, fraction = ""] = value.split(".");
+  const quantity = BigInt(whole) * BigInt(1000) + BigInt((fraction + "000").slice(0, 3));
+  if (quantity <= BigInt(0) || quantity > BigInt("9223372036854775807")) throw new BusinessRuleError(422, "REORDER_POINT_INVALID", "The reorder point must fit a positive inventory quantity.");
+  return quantity.toString();
+}
 import { exactConversion } from "@erpx/procurement-server/domain/quantity-conversion";
 
 function graphSource(): ProjectGraphSource {

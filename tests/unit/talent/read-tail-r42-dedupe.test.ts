@@ -63,6 +63,22 @@ describe('Talent read-tail r42 source-row select head family', () => {
     expect(src('native_talent_read_sql.rs')).toContain("'ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment");
   });
 
+  test('duplicate domain path-parser barrel retired from public/product-entry; rules and domain paths stay live', () => {
+    const barrel = readFileSync(resolve(__dirname, '../../../modules/talent/server/src/public/product-entry.ts'), 'utf8');
+    expect(barrel).not.toMatch(/\btalentHireSourceEntry\b/);
+    expect(barrel).not.toMatch(/\btalentCandidatePrivacySourceEntry\b/);
+    expect(barrel).toContain('talentHireProductSourceEntry');
+    expect(barrel).toContain('talentCandidatePrivacyProductSourceEntry');
+    expect(barrel).toContain('beginTalentProductSourceRead');
+    expect(barrel).toContain('TalentProductPresentationOptions');
+    const rules = readFileSync(resolve(__dirname, '../../../modules/talent/server/src/public/rules/product-entry.ts'), 'utf8');
+    expect(rules).toMatch(/\btalentHireSourceEntry\b/);
+    expect(rules).toMatch(/\btalentCandidatePrivacySourceEntry\b/);
+    const domain = readFileSync(resolve(__dirname, '../../../modules/talent/server/src/domain/product-entry.ts'), 'utf8');
+    expect(domain).toContain('export function talentHireSourceEntry');
+    expect(domain).toContain('export function talentCandidatePrivacySourceEntry');
+  });
+
   test('keeps the talent owner SELECT KPI at 0 (r37 head deleted; r41 inlined; r42/r36/r27 TS heads deleted)', () => {
     const files: string[] = [];
     const walk = (d: string) => {

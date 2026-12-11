@@ -1,13 +1,11 @@
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { expenseAiProposals, expenseAiExisting, expenseAiProposalRow, expenseAiLease, expenseAiQueued } from './pp-read-tail-r66-native';
-import { PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD } from './pp-read-tail-r24-sources';
 import { ppRd43AiReservationProjection } from './pp-read-tail-r43-sources';
-import {PEOPLE_PAYROLL_RD_EXPENSE_AUTHORITY_PROBE,nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY,PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY_VERSION,PEOPLE_PAYROLL_RD_EXPENSE_AI_ACCOUNTS,PEOPLE_PAYROLL_RD_EXPENSE_AI_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_AI_QUOTA} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {peoplePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {captureExpenseQueueActor,withExpensePurchasedRead,withExpensePurchasedCommand,expenseFinalRead} from "@erpx/people-payroll-server/adapters/expense-purchases";
 import {withExpenseAiPurchasedClaim,withExpenseAiPurchasedMutation,expenseJobUnavailable} from "@erpx/people-payroll-server/adapters/expense-ai-purchases";
 import { hospitalityOwnerProjectionSources as agentProjectionSources } from "@erpx/agent-server/public/hospitality-owner-projection-sources";
-import { hospitalityOwnerProjectionSources as collaborationProjectionSources } from "@erpx/collaboration-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as manage_erpxProjectionSources } from "@erpx/manage-erpx-server/public/hospitality-owner-projection-sources";
@@ -90,7 +88,7 @@ function providerGuards(db: SqlDatabase, key: string, snapshot: Providers) {
 
 async function receiptPolicy(db: SqlDatabase, companyId: string, version?: number | null) {
   if (version == null) return null;
-  const policy = (await nativePeoplePayrollReadAll<{version:number;timezone:string;daily_limit:number;monthly_limit:number}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY,[companyId,version],db)).results[0];
+  const policy = (await nativePeoplePayrollReadAll<{version:number;timezone:string;daily_limit:number;monthly_limit:number}>('people_payroll_rd_expense_ai_policy',[companyId,version],db)).results[0];
   if (!policy) throw new ApiError(409,"AI_STALE","The Company Finance AI policy changed. Prepare receipt suggestions manually or review the policy.");
   await assertProductionModuleEnabled(db,companyId,"finance");
   return policy;
@@ -100,7 +98,7 @@ function receiptPolicyGuards(db: SqlDatabase, companyId: string, version: number
 }
 
 /** Provider resolution and persistence remain bound to the caller's native database. */
-export function nativeExpenseAiStatus(db: SqlDatabase, env: BetaEnvironment) {
+function nativeExpenseAiStatus(db: SqlDatabase, env: BetaEnvironment) {
   return createExpenseAiStatus<StaffActor, AiClaim>({
     source: (actor, id, paymentId) => expenseAiSource(db, actor.companyId, id, paymentId),
     allowed: (actor, claim, paymentId) => expenseAiAllowed(db, actor, claim, paymentId),
@@ -116,7 +114,7 @@ export function nativeExpenseAiStatus(db: SqlDatabase, env: BetaEnvironment) {
       }
     },
     async financePolicyVersion(actor) {
-      const policy = (await nativePeoplePayrollReadAll<{ version: number }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_POLICY_VERSION,[actor.companyId],db)).results[0];
+      const policy = (await nativePeoplePayrollReadAll<{ version: number }>('people_payroll_rd_expense_ai_policy_version',[actor.companyId],db)).results[0];
       return policy?.version;
     },
   });
@@ -140,7 +138,7 @@ function originalNativeExpenseAiQueue(db: SqlDatabase, env: BetaEnvironment) {
     )).results[0] ?? null,
     now: Date.now,
     month: now => new Date(now).toISOString().slice(0, 7),
-    async quota(actor, month, now) { return (await nativePeoplePayrollReadAll<{ used: number; allowance: number; busy: number }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_QUOTA,[actor.companyId,month,actor.companyId,month,actor.companyId,actor.companyId,now],db)).results[0]; },
+    async quota(actor, month, now) { return (await nativePeoplePayrollReadAll<{ used: number; allowance: number; busy: number }>('people_payroll_rd_expense_ai_quota',[actor.companyId,month,actor.companyId,month,actor.companyId,actor.companyId,now],db)).results[0]; },
     async prepareQueue(actor, id, input, key, capturedSource, capturedConfiguration, financePolicy, capturedAuthority, existing, now, month) {
       const source = capturedSource.native as Awaited<ReturnType<typeof expenseAiSource>>;
       const configuration = capturedConfiguration.native as Awaited<ReturnType<typeof providers>>;
@@ -198,7 +196,7 @@ function expenseAiUsageStatements(db: SqlDatabase, id: string, lease: string, ro
   return (["image", "text"] as const).filter(kind => usage[kind].attempted).map(kind => aiUsageStatement(db, `${id}:${lease}:${kind}`, snapshot[kind], "expense", status, usage[kind].input, usage[kind].output, actor?.branchId ?? null));
 }
 /** Timers, file bytes, provider protocols and atomic lease-guarded batches are native effects. */
-export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: BetaEnvironment, generate = generateProviderJson) {
+function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: BetaEnvironment, generate = generateProviderJson) {
   return createRunExpenseAi({
     error: violation => new ApiError(violation.status, violation.code, violation.message),
     async claim(id) {
@@ -229,8 +227,8 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
     source: async (companyId, id, paymentId) => { const native = await expenseAiSource(db, companyId, id, paymentId); return { ...native, native }; },
     configuration: async companyId => { const native = await providers(db, companyId, env); return { snapshot: JSON.stringify(native.snapshot), native }; },
     allowed: (actor, claim, paymentId) => expenseAiAllowed(db, actor, claim, paymentId,"settle-existing"),
-    async accounts(companyId) { return (await nativePeoplePayrollReadAll<{ id: string; name: string; currency: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_ACCOUNTS,[companyId],db)).results; },
-    async periods(companyId) { return (await nativePeoplePayrollReadAll<{ id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AI_PERIODS,[companyId],db)).results; },
+    async accounts(companyId) { return (await nativePeoplePayrollReadAll<{ id: string; name: string; currency: string }>('people_payroll_rd_expense_ai_accounts',[companyId],db)).results; },
+    async periods(companyId) { return (await nativePeoplePayrollReadAll<{ id: string }>('people_payroll_rd_expense_ai_periods',[companyId],db)).results; },
     async renew(id, lease) { await withExpenseAiPurchasedMutation(db,id,async database=>{await nativePpStatement('pp_expense_ai_renew').bind(Date.now()+120000,id,lease).run();}); },
     async imageContent(context, batch) {
       const content: Exclude<AiMessage["content"], string> = [
@@ -321,7 +319,7 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
        if(JSON.stringify(authority.args)!==JSON.stringify(originalAuthority.args)||source.digest!==capturedSource.digest||!await expenseAiAllowed(database,actor,source.claim,row.payment_draft_id,'settle-existing'))throw new ApiError(409,'AI_STALE','The original Expense source or queued authority changed before completion.');
        await apply(database,authority,source);
        expenseFinalRead(database,actor,async()=>{
-        if((await expenseAiSource(database,row.company_id,row.expense_id,row.payment_draft_id)).digest!==source.digest||JSON.stringify((await providers(database,row.company_id,env)).snapshot)!==row.provider_json||!(await nativePeoplePayrollReadAll<{allowed:boolean}>(PEOPLE_PAYROLL_RD_EXPENSE_AUTHORITY_PROBE,authority.args,database)).results[0]?.allowed)throw new ApiError(409,'AI_STALE','The original Expense source changed during completion.');
+        if((await expenseAiSource(database,row.company_id,row.expense_id,row.payment_draft_id)).digest!==source.digest||JSON.stringify((await providers(database,row.company_id,env)).snapshot)!==row.provider_json||!(await nativePeoplePayrollReadAll<{allowed:boolean}>('people_payroll_rd_expense_authority_probe',authority.args,database)).results[0]?.allowed)throw new ApiError(409,'AI_STALE','The original Expense source changed during completion.');
        });
       });
     },
@@ -351,4 +349,4 @@ export async function drainExpenseAi(db: SqlDatabase, files: FileStore, env: Bet
   })(expenseId);
 }
 
-export function nativeExpenseAiQueue(db: SqlDatabase, env: BetaEnvironment){return (...args:Parameters<ReturnType<typeof originalNativeExpenseAiQueue>>)=>withExpensePurchasedCommand(db,args[0],{key:args[3],purpose:"new-work"},database=>originalNativeExpenseAiQueue(database, env)(...args));}
+function nativeExpenseAiQueue(db: SqlDatabase, env: BetaEnvironment){return (...args:Parameters<ReturnType<typeof originalNativeExpenseAiQueue>>)=>withExpensePurchasedCommand(db,args[0],{key:args[3],purpose:"new-work"},database=>originalNativeExpenseAiQueue(database, env)(...args));}

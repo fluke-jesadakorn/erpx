@@ -2,9 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningImageSourceRows } from '../../../modules/planning/server/src/adapters/planning-image-source-sql';
-import { planningJsonbRowByKey } from '../../../modules/planning/server/src/adapters/planning-jsonb-row-sql';
-import { planningJsonbAggOrdered } from '../../../modules/planning/server/src/adapters/planning-jsonb-agg-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -27,53 +24,45 @@ const rustConst = (name: string): string => {
 // "SELECT <columns>,\n <image> image\n FROM <from>" -- and differ only in the
 // fixed server-owned columns/image/FROM fragments, so one owner-local head now
 // emits both. r1-r14 deduped the nested jsonb row/agg fragments, not this head.
+const COMPARISON_ROW = "(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id)";
+const RECOMMENDATION_ROW = '(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id)';
+const CALENDAR_AGG = '(SELECT jsonb_agg(to_jsonb(calendar) ORDER BY calendar.work_date) FROM production_resource_calendar calendar WHERE calendar.resource_id=resource.id)';
+const RESOURCES_AGG = `(SELECT jsonb_agg(jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),
+ 'calendar',${CALENDAR_AGG}) ORDER BY allocation.id)
+ FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id WHERE allocation.scenario_id=scenario.id)`;
 const ORIG_SCENARIO = `SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,
  jsonb_build_object('scenario',to_jsonb(scenario),
- 'comparison',${planningJsonbRowByKey('planning_scenarios','comparison',"comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id")},
- 'recommendation',${planningJsonbRowByKey('planning_recommendations','recommendation','recommendation.scenario_id=scenario.id')},
- 'resources',${planningJsonbAggOrdered(`jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n 'calendar',${planningJsonbAggOrdered('to_jsonb(calendar)','calendar.work_date',' FROM production_resource_calendar calendar','calendar.resource_id=resource.id')})`,'allocation.id','\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id','allocation.scenario_id=scenario.id')}) image
+ 'comparison',${COMPARISON_ROW},
+ 'recommendation',${RECOMMENDATION_ROW},
+ 'resources',${RESOURCES_AGG}) image
  FROM planning_scenarios scenario`;
 const ORIG_RECOMMENDATION = `SELECT recommendation.id,recommendation.scenario_id,scenario.company_id,
  jsonb_build_object('recommendation',to_jsonb(recommendation),'scenario',scenario.image) image
  FROM planning_recommendations recommendation LEFT JOIN (${ORIG_SCENARIO}) scenario ON scenario.id=recommendation.scenario_id`;
 
-const generatedScenario = planningImageSourceRows(
-  'scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id',
-  `jsonb_build_object('scenario',to_jsonb(scenario),
- 'comparison',${planningJsonbRowByKey('planning_scenarios','comparison',"comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id")},
- 'recommendation',${planningJsonbRowByKey('planning_recommendations','recommendation','recommendation.scenario_id=scenario.id')},
- 'resources',${planningJsonbAggOrdered(`jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n 'calendar',${planningJsonbAggOrdered('to_jsonb(calendar)','calendar.work_date',' FROM production_resource_calendar calendar','calendar.resource_id=resource.id')})`,'allocation.id','\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id','allocation.scenario_id=scenario.id')})`,
-  'planning_scenarios scenario',
-);
-const generatedRecommendation = planningImageSourceRows(
-  'recommendation.id,recommendation.scenario_id,scenario.company_id',
-  `jsonb_build_object('recommendation',to_jsonb(recommendation),'scenario',scenario.image)`,
-  `planning_recommendations recommendation LEFT JOIN (${ORIG_SCENARIO}) scenario ON scenario.id=recommendation.scenario_id`,
-);
 
 describe('Planning read-tail r15 parameterized image-source row family', () => {
-  test('head reproduces both pre-dedupe sources byte-identically', () => {
-    expect(generatedScenario).toBe(ORIG_SCENARIO);
-    expect(generatedRecommendation).toBe(ORIG_RECOMMENDATION);
+  test('retired TS head is deleted; native registry owns both pre-dedupe sources', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
+    for (const sql of [ORIG_SCENARIO, ORIG_RECOMMENDATION]) {
+      expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    }
   });
 
   test('live attachment sources are native bindless kinds over the byte-identical registry SQL', () => {
     expect(rustConst('SQL_ATTACHMENT_SCENARIO_SOURCE')).toBe(ORIG_SCENARIO);
     expect(rustConst('SQL_ATTACHMENT_RECOMMENDATION_SOURCE')).toBe(ORIG_RECOMMENDATION);
     const bridge = src('native-planning-read.ts');
-    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
-    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE = 'attachments.planning-recommendation-source-rows';");
-    expect(bridge).toContain('export async function nativePlanningSourceSql');
+    expect(bridge).not.toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE'); expect(bridge).toContain("'attachments.planning-scenario-source-rows'");
+    expect(bridge).not.toContain('PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE'); expect(bridge).toContain("'attachments.planning-recommendation-source-rows'");
+    expect(bridge).not.toContain('nativePlanningSourceSql');
   });
 
-  test('both former sites are retired to the native kinds behind the public barrel', () => {
-    const attachment = src('attachment-read-sources.ts');
-    expect(attachment.trim()).toBe("import 'server-only';");
-    expect(selectCount(attachment)).toBe(0);
-    const barrel = readFileSync(resolve(srcRoot, 'public/attachment-read-sources.ts'), 'utf8');
-    expect(barrel).toContain('nativePlanningSourceSql');
-    expect(barrel).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE');
-    expect(barrel).toContain('PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE');
+  test('both former sites are retired to the native kinds behind the native bridge', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/attachment-read-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/attachment-read-sources.ts'))).toBe(false);
   });
 
   test('native include_str! contract owns all three attachment-lineage heads', () => {
@@ -103,13 +92,10 @@ describe('Planning read-tail r15 parameterized image-source row family', () => {
     ]);
   });
 
-  test('shared module delegates the read head and stays read-only', () => {
-    const shared = src('planning-image-source-sql.ts');
-    expect(selectCount(shared)).toBe(0);
-    expect(shared).toContain("from './planning-read-tail-contract'");
+  test('TS wrappers are deleted; the native contract port stays read-only', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
     expect(src('planning-read-tail-contract.ts')).toContain("planning-read-tail-sources.json");
-    expect(shared).toContain('planningReadTailSources.sourceRows');
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(src('planning-read-tail-contract.ts')).toContain('planningReadTailSources');
     for (const sql of [ORIG_SCENARIO, ORIG_RECOMMENDATION]) {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
@@ -125,8 +111,8 @@ describe('Planning read-tail r15 parameterized image-source row family', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
-    expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
-    expect(src('planning-jsonb-agg-sql.ts')).toContain('planningJsonbAggOrdered');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');

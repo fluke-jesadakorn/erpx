@@ -26,13 +26,17 @@ describe('Ecommerce read-tail r23 bare one-row probe dedupe', () => {
 
   test('F2: family is defined once and composed once at each of the two call sites', () => {
     expect((shared.match(/export const ecommerceRowProbe = /g) ?? []).length).toBe(1);
-    expect((ar.match(/ecommerceRowProbe\(/g) ?? []).length).toBe(1);
+    expect((ar.match(/ecommerceRowProbe\(/g) ?? []).length).toBe(0);
     expect((pb.match(/ecommerceRowProbe\(/g) ?? []).length).toBe(1);
-    expect((ar.match(/ecommerceRowProbe\(/g) ?? []).length + (pb.match(/ecommerceRowProbe\(/g) ?? []).length).toBe(2);
+    expect((ar.match(/ecommerceRowProbe\(/g) ?? []).length + (pb.match(/ecommerceRowProbe\(/g) ?? []).length).toBe(1);
     expect(ar).not.toContain('SELECT 1 FROM${ecommerceScopeRow(');
     expect(pb).not.toContain('"SELECT 1 FROM command_receipts WHERE command_id=?');
     expect(shared).not.toContain('command_receipts WHERE command_id=?');
-    expect(ar).toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
+    // Lane874: the workforce probe is the byte-identical identity-owner whole
+    // statement (identity_access_workforce_actor_scope_*), planned natively.
+    expect(ar).not.toContain("ecommerceRowProbe(ecommerceScopeRow('workforce_actor_scope', true, ''),current.where,'')");
+    expect(ar).not.toContain('currentAssignmentReadScope(');
+    expect(ar).toContain('identityAccessWorkforceActorScope(database,actor)');
     expect(pb).toContain("ecommerceRowProbe('command_receipts',\"command_id=?");
   });
 
@@ -44,7 +48,10 @@ describe('Ecommerce read-tail r23 bare one-row probe dedupe', () => {
       expect(sql).toMatch(/^SELECT 1 FROM/);
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(ar).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
+    expect(ar).not.toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
+    expect(ar).toContain('await (await identityAccessWorkforceActorScope(database,actor)).first()');
+    // The retired splice head is byte-identical to the identity kind head.
+    expect(assignmentProbe('<where>')).toBe('SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE <where>');
     expect(pb).toContain('.bind(command.key,command.operation,command.id,actor.userId,actor.companyId)');
   });
 
@@ -52,10 +59,11 @@ describe('Ecommerce read-tail r23 bare one-row probe dedupe', () => {
     for (const token of [
       'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceScopeRow',
       'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList',
-      'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence',
+      'ecommerceListingChannelRow', 'ecommerceListingEvidence',
     ]) {
       expect(shared).toContain(`export const ${token} =`);
     }
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     expect((shared.match(/export const ecommerceSelectOne = /g) ?? []).length).toBe(1);
     expect((shared.match(/ecommerceSelectOne\(/g) ?? []).length).toBe(3);
     expect((read('adapters/package-obligations.ts').match(/ecommerceSelectOne\(/g) ?? []).length).toBe(2);

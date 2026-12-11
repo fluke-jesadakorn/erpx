@@ -1,5 +1,5 @@
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeSupportReadAll,SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE} from './native-support-read';
+import {nativeSupportReadAll} from './native-support-read';
 
 type Scope = {company_id:string;branch_id:string|null;department_id:string|null;version:number};
 
@@ -8,5 +8,5 @@ type Scope = {company_id:string;branch_id:string|null;department_id:string|null;
  * unit. This module carries no SQL for this read. */
 export function legacyAttachmentScopesupport(db:SqlDatabase,kind:string,id:string):Promise<Scope|null>{
  if(kind!=='support_ticket')return Promise.resolve(null);
- return nativeSupportReadAll<Scope>(SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE,[id],db).then(result => result.results[0]??null);
+ return nativeSupportReadAll<Scope>('support_rd_attachment_migration_scope',[id],db).then(result => result.results[0]??null);
 }

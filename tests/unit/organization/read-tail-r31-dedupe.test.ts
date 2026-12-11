@@ -1,50 +1,63 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { companyNodeByIdKind } from '../../../modules/organization/server/src/adapters/organization-column-alias-families-r31';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-column-alias-families-r31.ts');
 const sources = read('org-sources.ts');
 const engineering = read('engineering-company-source.ts');
 
 describe('Organization read-tail r31 company-node-by-kind projection family', () => {
-  test('companyNodeByIdKind stays byte-identical to both replaced literals', () => {
-    expect(companyNodeByIdKind('1')).toBe(
-      "SELECT 1 FROM organization_nodes WHERE id=? AND kind='company'",
-    );
-    expect(companyNodeByIdKind('display_name')).toBe(
-      "SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'",
-    );
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
+    }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_read_company_exists']) expect(nativeRs).toContain(kind);
   });
 
-  test('r31 family is defined once and every r17-r30 helper is untouched', () => {
-    expect(helper.match(/export const companyNodeByIdKind =/g) ?? []).toHaveLength(1);
-    const prior = read('organization-column-alias-families.ts');
-    const r27 = read('organization-column-alias-families-r27.ts');
-    const r28 = read('organization-column-alias-families-r28.ts');
-    const r29 = read('organization-column-alias-families-r29.ts');
-    const r30 = read('organization-column-alias-families-r30.ts');
-    const tail = read('organization-read-tail-sources.ts');
-    for (const name of ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']) {
-      expect(prior.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    for (const name of ['activeNodeByKind', 'twoColumnLookup', 'nodeKindByIdCompany', 'versionedNodeActiveGuard']) {
-      expect(r27.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    for (const name of ['companySnapshotAggregate', 'correlatedNodeJson']) {
-      expect(r28.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    for (const name of ['maxVersionSubquery', 'impactCount']) {
-      expect(r29.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    expect(r30.match(/export const activeLevelAbsent =/g) ?? []).toHaveLength(1);
-    for (const name of ['departmentSnapshotMissing', 'ownerVersionGuardSource']) {
-      expect(tail.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-  });
 
   test('inline literals are gone and each caller uses companyNodeByIdKind', () => {
     expect(sources).not.toContain("SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'");
@@ -67,9 +80,6 @@ describe('Organization read-tail r31 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // r31 cut one new family (2 literals -> 1 helper statement) below the
-    // canonical r30-after 280; the task's BEFORE baseline is 280. Later
-    // rounds cut further families, so use a ceiling like the r27-r29 tests.
     expect(space).toBeLessThanOrEqual(277);
     expect(space).toBeLessThan(280);
   });

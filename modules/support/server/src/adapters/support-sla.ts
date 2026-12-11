@@ -3,7 +3,6 @@ import { headers as requestHeaders } from 'next/headers';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { WorkItem } from '@erpx/work-projection-ui/lib/work-item';
-export { supportPolicyCreateSchema, supportPolicyChangeSchema, supportClockAttachSchema, supportClockValue } from "@erpx/support-server/domain/support-sla";
 
 type Settings = Readonly<{
   base: URL;
@@ -78,7 +77,7 @@ const workItem = (value: unknown): value is WorkItem => {
  * exact Holding target comes from configuration and the caller's work context;
  * no caller SQL, payload shaping or TypeScript read fallback remains.
  */
-export function createSlaPolicyReader(raw: string, transport: Transport = direct) {
+function createSlaPolicyReader(raw: string, transport: Transport = direct) {
   const config = settings(raw);
   const read = async (actor: WorkContext, incoming: Pick<Headers, 'get'>, path: string): Promise<unknown> => {
     const host = incoming.get('host');

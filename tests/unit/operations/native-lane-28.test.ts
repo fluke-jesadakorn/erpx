@@ -8,9 +8,9 @@ vi.mock('server-only', () => ({}));
 import {
   nativeLane28StaffLevels,
   nativeLane28LevelHistory,
-  nativeLane28Configured,
-  type NativeStaffLevelFacts,
 } from '../../../modules/operations/server/src/adapters/native-lane-28/client';
+
+type NativeStaffLevelFacts = Awaited<ReturnType<typeof nativeLane28StaffLevels>>;
 
 const host = 'acme.example.test';
 const origin = `https://${host}`;
@@ -76,7 +76,6 @@ const facts: NativeStaffLevelFacts = {
 describe('native Operations lane-28 staff-level facts transport', () => {
   it('fails closed when the native owner transport is not configured', async () => {
     delete process.env[ENV];
-    expect(nativeLane28Configured()).toBe(false);
     await expect(nativeLane28StaffLevels(company)).rejects.toMatchObject({
       status: 503,
       code: 'OPERATIONS_LANE28_CONFIGURATION_REQUIRED',

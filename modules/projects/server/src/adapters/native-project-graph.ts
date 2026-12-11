@@ -155,14 +155,14 @@ function mapFailure(error: unknown): never {
  * the complete graph; there is no TypeScript graph query or fallback. An
  * absent or invalid native configuration is a 503.
  */
-export type NativeGraphTransport = (
+type NativeGraphTransport = (
   url: URL,
   outgoing: Readonly<Record<string, string>>,
   timeoutMs: number,
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export function createNativeProjectGraphReader(
+function createNativeProjectGraphReader(
   incoming: Pick<Headers, 'get'>,
   transport: NativeGraphTransport = get,
 ) {

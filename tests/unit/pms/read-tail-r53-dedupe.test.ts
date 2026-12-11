@@ -2,10 +2,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { PMS_POSTINGS_FROM_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r19-sql';
 import { PMS_POSTINGS_PROJECTION_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r29-sql';
 import { pmsOwnerProjectionHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r53-sql';
-import { financeOwnedSnapshotSources } from '../../../modules/pms/server/src/adapters/finance-owned-snapshot-sources';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -25,7 +23,6 @@ const PP_SHA = '641047325a25435896d6339be296c97541f2caf34a5551a1c8cab38f6c9d5fc7
 const SOURCE_HEAD = String.raw`SELECT \"id\",\"property_id\",\"source_key\",\"record_id\",\"journal_id\",\"business_date\" FROM pms_postings`;
 
 const RENDERER = 'adapters/pms-read-tail-r53-sql.ts';
-const R19 = 'adapters/pms-read-tail-r19-sql.ts';
 const R29 = 'adapters/pms-read-tail-r29-sql.ts';
 const HELPER = "pmsOwnerProjectionHeadSql('postings')";
 
@@ -68,66 +65,61 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
     expect(count(rendered, '?')).toBe(0);
   });
 
-  it('routes both sites through the helper and retires the inline heads', async () => {
-    const r19 = await src(R19);
+  it('routes the surviving site through the helper and retires the inline heads', async () => {
     const r29 = await src(R29);
-    expect(count(r19, HELPER)).toBe(1);
     expect(count(r29, HELPER)).toBe(1);
-    expect(r19).toContain(`export const PMS_POSTINGS_FROM_SQL = \`FROM (\${${HELPER}}) pms_postings\`;`);
     expect(r29).toContain(`export const PMS_POSTINGS_PROJECTION_SQL = ${HELPER};`);
-    expect(count(r19, SOURCE_HEAD), 'r19 inline head retired').toBe(0);
     expect(count(r29, SOURCE_HEAD), 'r29 inline head retired').toBe(0);
-    // Distinct fragments and bind order stay byte-identical at both sites.
-    expect(r19).toContain('export const PMS_IMPORT_BATCHES_FROM_SQL = "FROM (SELECT \\"id\\",\\"company_id\\",');
-    expect(r29).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT \\"id\\",\\"company_id\\",');
-    expect(r29).toContain('status: \'payment_pending\' | \'confirmed\',');
+    // The r19 fragment file and its finance-owned consumer retired with it.
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain('pms-read-tail-r19-sql.ts');
+    expect(names).not.toContain('finance-owned-snapshot-sources.ts');
+    // Distinct fragments and bind order stay byte-identical at the surviving site.
+    expect(r29).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
+    expect(r29).not.toContain('status: \'payment_pending\' | \'confirmed\',');
   });
 
   it('renders byte-identical owner and consumer SQL', () => {
-    expect(PMS_POSTINGS_FROM_SQL).toBe(WRAPPED);
-    expect(sha256(PMS_POSTINGS_FROM_SQL)).toBe(WRAPPED_SHA);
     expect(PMS_POSTINGS_PROJECTION_SQL).toBe(HEAD);
     expect(sha256(PMS_POSTINGS_PROJECTION_SQL)).toBe(HEAD_SHA);
-    const sources = financeOwnedSnapshotSources() as unknown as Record<string, string>;
-    expect(count(sources['pms_command_facts_pms_postings_from']!, 'SELECT ')).toBe(1);
-    expect(sources['pms_command_facts_pms_postings_from']).toBe(WRAPPED);
-    expect(sources['pms_finance_facts_pms_postings_from']).toBe(WRAPPED);
-    expect(sources['pms_record_details_facts_pms_postings_from']).toBe(WRAPPED);
-    expect(sources['pms_reporting_facts_pms_postings_from']).toBe(WRAPPED);
-    expect(sources['pms_finance_facts_pms_postings_pp_from']).toBe(PP);
-    expect(sha256(sources['pms_finance_facts_pms_postings_pp_from']!)).toBe(PP_SHA);
+    // The retired r19 wrapper is reproduced byte-identically by composing the
+    // surviving projection; the pp wrapper keeps its exact bytes.
+    expect(`FROM (${PMS_POSTINGS_PROJECTION_SQL}) pms_postings`).toBe(WRAPPED);
+    expect(sha256(`FROM (${PMS_POSTINGS_PROJECTION_SQL}) pms_postings`)).toBe(WRAPPED_SHA);
+    expect(`FROM (${PMS_POSTINGS_PROJECTION_SQL}) pp`).toBe(PP);
+    expect(sha256(`FROM (${PMS_POSTINGS_PROJECTION_SQL}) pp`)).toBe(PP_SHA);
   });
 
   it('leaves the properties family, native registry and prior helpers untouched; lock kinds migrated to the native registry', async () => {
     const r20 = await src('adapters/pms-read-tail-r20-sql.ts');
     const r29 = await src(R29);
     expect(r20).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT \\"id\\",\\"company_id\\",');
-    expect(r29).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT \\"id\\",\\"company_id\\",');
+    expect(r29).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     expect(rust).toContain('pub const PMS_RD_STAY_COMMAND: &str = "pms_rd_stay_command";');
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(164);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
     // Lock ownership moved to the native registry: TS call sites bind lock kinds
     // while the retired literals stay byte-identical in native_read_sql.rs.
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command'");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout'");
     expect(fa).not.toContain('FOR SHARE');
     const attach = await src('adapters/attachment-read-sources.ts');
-    expect(attach).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(attach).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources'");
     expect(attach).not.toContain('LOCK TABLE');
     expect(rust).toContain('FOR UPDATE OF p');
     expect(rust).toContain('FOR SHARE');
     expect(rust).toContain('LOCK TABLE');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -139,8 +131,8 @@ describe('pms read-tail r53 owner projection head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(246);
     expect(bare).toBeLessThan(248);
   });

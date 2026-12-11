@@ -1,1 +1,1 @@
-export {commerceOwnerSourceReadLocks,commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";
+export {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";

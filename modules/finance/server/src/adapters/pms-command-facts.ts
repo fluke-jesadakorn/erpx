@@ -1,8 +1,8 @@
 import { financePostingGuard, financeReferenceOptions, type Lane4Actor } from './native-lane-4/client';
 import { nativePmsFinanceFacts } from '@erpx/collaboration-server/public/native/native-pms-finance-facts';
 import "server-only";
-import {nativeFinanceLockEffect,FINANCE_LOCK_PERIODS_OPEN_ROWS,FINANCE_LOCK_ACCOUNTS_CATEGORY_ROWS,FINANCE_LOCK_BANK_TRANSACTIONS_B_ROWU} from './native-finance-lock';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_PMS_RECEIPT_CREDITS,FINANCE_RD_PMS_JOURNAL_LINES,FINANCE_RD_PMS_BANK_TRANSACTIONS,FINANCE_RD_PMS_REVENUE_ACCOUNT} from './native-finance-read';
+import {nativeFinanceLockEffect} from './native-finance-lock';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
     return {
@@ -20,14 +20,14 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             chartId: string; currency: string; receivableAccountId: string;
             advanceAccountId: string;
             postings: Array<{entryId: string; date: string; journalId: string}>;
-        }) => nativeFinanceReadAll<{entryId: string; amount: string}>(FINANCE_RD_PMS_RECEIPT_CREDITS,[JSON.stringify(facts.postings),facts.companyId,facts.chartId,facts.currency,facts.propertyId,facts.receivableAccountId,facts.advanceAccountId,facts.propertyId,facts.branchId],db).then(r=>r.results),
+        }) => nativeFinanceReadAll<{entryId: string; amount: string}>('finance_rd_pms_receipt_credits',[JSON.stringify(facts.postings),facts.companyId,facts.chartId,facts.currency,facts.propertyId,facts.receivableAccountId,facts.advanceAccountId,facts.propertyId,facts.branchId],db).then(r=>r.results),
         readFinanceJournalLines: (facts: {
             id: string;
         }) => nativeFinanceReadAll<{
             account_id: string;
             debit: number;
             credit: number;
-        }>(FINANCE_RD_PMS_JOURNAL_LINES,[facts.id],db).then(r=>r.results),
+        }>('finance_rd_pms_journal_lines',[facts.id],db).then(r=>r.results),
         readFinanceBankTransactions: (facts: {
             companyId: string;
             bank: string;
@@ -39,7 +39,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             amount_minor: number;
             currency: string;
             version: number;
-        }>(FINANCE_RD_PMS_BANK_TRANSACTIONS,[facts.companyId, facts.bank, facts.currency],db).then(r=>r.results),
+        }>('finance_rd_pms_bank_transactions',[facts.companyId, facts.bank, facts.currency],db).then(r=>r.results),
         readFinanceCharts2: (facts: {
             chartId: string;
             companyId: string;
@@ -50,13 +50,13 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             companyId: string;
             chartId: string;
             currency: string;
-        }) => nativeFinanceLockEffect(FINANCE_LOCK_ACCOUNTS_CATEGORY_ROWS, [facts.id,facts.companyId,facts.chartId,facts.currency], db).first<{category:string}>(),
+        }) => nativeFinanceLockEffect('finance_lock_accounts_category_rows', [facts.id,facts.companyId,facts.chartId,facts.currency], db).first<{category:string}>(),
         readFinanceAccounts3: (facts: {
             account: string;
             companyId: string;
             chartId: string;
             currency: string;
-        }) => nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_PMS_REVENUE_ACCOUNT,[facts.account, facts.companyId, facts.chartId, facts.currency],db),
+        }) => nativeFinanceReadFirst<Record<string,unknown>>('finance_rd_pms_revenue_account',[facts.account, facts.companyId, facts.chartId, facts.currency],db),
         readFinanceAccounts4: (facts: {
             id: string;
             companyId: string;
@@ -67,7 +67,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             companyId: string;
             date: string;
             date2: string;
-        }) => nativeFinanceLockEffect(FINANCE_LOCK_PERIODS_OPEN_ROWS, [facts.companyId,facts.date,facts.date2], db).raw<{id:string}>(),
+        }) => nativeFinanceLockEffect('finance_lock_periods_open_rows', [facts.companyId,facts.date,facts.date2], db).raw<{id:string}>(),
         insertFinanceParties: (facts: {
             party: string;
             companyId: string;
@@ -147,7 +147,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
         updateFinanceBankTransactions: (facts: {
             bankTransactionId: string;
             companyId: string;
-        }) => nativeFinanceLockEffect(FINANCE_LOCK_BANK_TRANSACTIONS_B_ROWU, [facts.bankTransactionId,facts.companyId], db).first<{
+        }) => nativeFinanceLockEffect('finance_lock_bank_transactions_b_rowu', [facts.bankTransactionId,facts.companyId], db).first<{
             id: string;
             version: number;
             match_status: string;

@@ -65,7 +65,11 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     expect((preR26.cartLocked.match(/\?/g) ?? []).length).toBe(6);
     expect((preR26.reviewChannel.match(/\?/g) ?? []).length).toBe(2);
     expect((preR26.reviewListing.match(/\?/g) ?? []).length).toBe(2);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(2);
+    // Lane 918 cut the checkout-detail and review reads to r3 plan kinds.
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(0);
+    expect(src).toContain('RD_CHECKOUT_DETAIL');
+    expect(src).toContain('RD_CHANNEL_REVIEW');
+    expect(src).toContain('RD_LISTING_REVIEW');
   });
 
   test('F2: optional WHERE rebuilds both CTE frames byte-identically with zero binds', () => {
@@ -114,10 +118,13 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     for (const token of [
       'ecommerceSelectOne', 'ecommerceScalar', 'ecommerceModuleAssignment', 'ecommerceRowProbe',
       'ecommerceScopeRow', 'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList',
-      'ecommerceListingFrame', 'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence',
+      'ecommerceListingChannelRow', 'ecommerceListingEvidence',
     ]) {
       expect(shared).toContain(`export const ${token} =`);
     }
+    expect(shared).toContain('const ecommerceListingFrame = ');
+    expect(shared).not.toContain('export const ecommerceListingFrame = ');
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
@@ -150,10 +157,13 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
       }
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(src).toContain('.bind(id,...scopeValues(a))');
+    // Lane 918: the detail read binds through the RD_CHECKOUT_DETAIL r3 plan
+    // kind beside the checkout lock; listing/review bind [id, companyId] alike.
+    expect(src).toContain('ecommerceNativeRead(write, RD_CHECKOUT_DETAIL, [id, ...scopeValues(a)])');
     expect(src).toContain('.first<Row>();');
     expect(src).toContain('ecommerceNativeLock(write, LOCK_CHECKOUT, [id, ...scopeValues(a)]).first<Row>()');
-    expect(src).toContain('.bind(id, a.companyId).first<Row>()');
+    expect(src).toContain('ecommerceNativeRead(write, RD_LISTING, [id, a.companyId]).first<Row>()');
+    expect(src).toContain('[id, a.companyId]).first<Row>()');
     expect(po).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean|null}>()');
   });
 });

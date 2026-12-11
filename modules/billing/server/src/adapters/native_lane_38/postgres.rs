@@ -338,6 +338,109 @@ impl BillingEvidenceRead for PgBillingEvidenceRead {
     }
 }
 
+// ---- Executive metric projection family (wave 3) ------------------------------
+//
+// The statement text is the allow-listed owner-write SQL for the retained
+// `billing_rd_exec_metric_*` kinds, resolved through
+// `billing_owner_statement` (the same owner-local resolution the native R3
+// target read uses) and executed here; no statement text crosses the wire
+// and the retired TypeScript plan transport is gone for these metrics. Bind
+// order is byte-identical to the retired TypeScript values arrays.
+
+use super::application::BillingMetricRead;
+use super::domain::{MetricProjectionInput, metric_kind, unavailable_metric};
+use crate::adapters::billing_owner_write::{BillingOwnerWriteInput, billing_owner_statement};
+use erpx_platform_shared_server::public::HoldingId;
+
+fn metric_values(holding: &str, input: &MetricProjectionInput) -> Vec<Value> {
+    if input.metric_id == "active-subscriptions" {
+        vec![
+            json!(holding),
+            json!(input.now),
+            json!(input.now),
+            json!(holding),
+            json!(input.now),
+        ]
+    } else {
+        vec![
+            json!(holding),
+            json!(input.from_ms.unwrap_or_default()),
+            json!(input.to_exclusive_ms.unwrap_or_default()),
+            json!(input.now),
+        ]
+    }
+}
+
+fn metric_row(row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
+    let get = |name: &str| -> Result<String, BusinessError> {
+        row.try_get::<String, _>(name)
+            .map_err(|_| unavailable_metric())
+    };
+    Ok(json!({
+        "label": get("label")?,
+        "value": get("value")?,
+    }))
+}
+
+#[derive(Clone)]
+pub struct PgBillingMetricRead {
+    pool: DatabasePool,
+}
+
+impl PgBillingMetricRead {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl BillingMetricRead for PgBillingMetricRead {
+    fn metric_projection<'a>(
+        &'a self,
+        holding: &'a str,
+        input: &'a MetricProjectionInput,
+    ) -> super::application::Lane38Future<'a, Vec<Value>> {
+        let pool = self.pool.clone();
+        let holding_owned = holding.to_owned();
+        let input = input.clone();
+        Box::pin(async move {
+            let kind =
+                metric_kind(&input.metric_id, &input.breakdown).ok_or_else(unavailable_metric)?;
+            let holding_id = HoldingId::new(&holding_owned).map_err(|_| unavailable_metric())?;
+            let values = metric_values(&holding_owned, &input);
+            let statement = billing_owner_statement(
+                &holding_id,
+                &BillingOwnerWriteInput {
+                    kind: kind.to_owned(),
+                    values: values.clone(),
+                    now: input.now,
+                },
+            )
+            .map_err(|_| unavailable_metric())?;
+            let binds: Vec<Bind> = values
+                .iter()
+                .map(|value| match value {
+                    Value::String(text) => Ok(Bind::Text(text.clone())),
+                    Value::Number(number) => number
+                        .as_i64()
+                        .map(Bind::Int)
+                        .ok_or_else(unavailable_metric),
+                    _ => Err(unavailable_metric()),
+                })
+                .collect::<Result<Vec<_>, BusinessError>>()?;
+            let (sql, count) = placeholders(&statement.sql);
+            if count != binds.len() {
+                return Err(unavailable_metric());
+            }
+            let args = arguments(&binds)?;
+            let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
+                .fetch_all(pool.raw())
+                .await
+                .map_err(|_| unavailable_metric())?;
+            rows.iter().map(metric_row).collect()
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,6 +524,94 @@ mod tests {
                 WATERMARK_SQL.contains(table),
                 "owner read must stay on Billing-owned table: {table}"
             );
+        }
+    }
+
+    #[test]
+    fn native_lane_38_metric_binds_match_retained_values_order() {
+        let active = MetricProjectionInput {
+            metric_id: "active-subscriptions".to_owned(),
+            breakdown: "status".to_owned(),
+            from_ms: None,
+            to_exclusive_ms: None,
+            now: 1_000,
+        };
+        assert_eq!(
+            metric_values("acme", &active),
+            vec![
+                json!("acme"),
+                json!(1_000),
+                json!(1_000),
+                json!("acme"),
+                json!(1_000)
+            ]
+        );
+        let overdue = MetricProjectionInput {
+            metric_id: "overdue-invoices".to_owned(),
+            breakdown: "month".to_owned(),
+            from_ms: Some(2_000),
+            to_exclusive_ms: Some(3_000),
+            now: 1_000,
+        };
+        assert_eq!(
+            metric_values("acme", &overdue),
+            vec![json!("acme"), json!(2_000), json!(3_000), json!(1_000)]
+        );
+    }
+
+    #[test]
+    fn native_lane_38_metric_statements_are_owner_local_selects() {
+        let holding = HoldingId::new("acme").expect("valid holding");
+        for (metric_id, breakdown, expected_binds, table) in [
+            ("active-subscriptions", "status", 5, "billing_enrollments"),
+            ("active-subscriptions", "plan", 5, "beta_billing"),
+            ("active-subscriptions", "default", 5, "billing_plans"),
+            ("overdue-invoices", "month", 4, "billing_invoices"),
+            ("overdue-invoices", "status", 4, "billing_invoices"),
+            ("overdue-invoices", "default", 4, "billing_invoices"),
+        ] {
+            let input = MetricProjectionInput {
+                metric_id: metric_id.to_owned(),
+                breakdown: breakdown.to_owned(),
+                from_ms: Some(2_000),
+                to_exclusive_ms: Some(3_000),
+                now: 1_000,
+            };
+            let values = if metric_id == "active-subscriptions" {
+                metric_values(
+                    "acme",
+                    &MetricProjectionInput {
+                        from_ms: None,
+                        to_exclusive_ms: None,
+                        ..input.clone()
+                    },
+                )
+            } else {
+                metric_values("acme", &input)
+            };
+            let statement = billing_owner_statement(
+                &holding,
+                &BillingOwnerWriteInput {
+                    kind: metric_kind(metric_id, breakdown).expect("kind").to_owned(),
+                    values,
+                    now: 1_000,
+                },
+            )
+            .expect("owner statement");
+            let upper = statement.sql.to_ascii_uppercase();
+            assert!(
+                upper.starts_with("WITH SUBSCRIPTIONS") || upper.starts_with("SELECT "),
+                "{metric_id}/{breakdown} must be a read"
+            );
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", ";"] {
+                assert!(
+                    !statement.sql.contains(forbidden),
+                    "metric read must not mutate: {forbidden}"
+                );
+            }
+            assert!(statement.sql.contains(table));
+            assert_eq!(statement.sql.matches('?').count(), expected_binds);
+            assert_eq!(statement.values.len(), expected_binds);
         }
     }
 }

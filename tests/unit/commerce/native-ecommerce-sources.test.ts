@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -5,7 +6,6 @@ vi.mock('server-only', () => ({}));
 
 import {
   ecommerceCurrencyConfiguration,
-  NativeCommerceEcommerceSourcesError,
 } from '../../../modules/commerce/server/src/adapters/native-ecommerce-sources';
 
 const host = 'acme.example.com';
@@ -51,9 +51,10 @@ describe('native Ecommerce configuration read transport', () => {
 
   it('fails closed on a malformed native owner transport configuration', async () => {
     process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config('http://127.0.0.1:3100');
-    await expect(ecommerceCurrencyConfiguration(database, company)).rejects.toBeInstanceOf(
-      NativeCommerceEcommerceSourcesError,
-    );
+    await expect(ecommerceCurrencyConfiguration(database, company)).rejects.toMatchObject({
+      name: 'NativeCommerceEcommerceSourcesError',
+    });
+    expect(readFileSync(new URL('../../../modules/commerce/server/src/adapters/native-ecommerce-sources.ts', import.meta.url), 'utf8')).not.toContain('export class NativeCommerceEcommerceSourcesError');
   });
 
   it('carries no SQL and maps the mounted currency route configuration reply', async () => {

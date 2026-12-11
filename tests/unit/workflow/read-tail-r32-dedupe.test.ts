@@ -11,8 +11,11 @@ vi.mock('../../../modules/workflow/server/src/adapters/native-workflow-read', ()
 import { nativeWorkflowReadFirst } from '../../../modules/workflow/server/src/adapters/native-workflow-read';
 import { nativeFlowPlanningPorts } from '../../../modules/workflow/server/src/adapters/flow-planning-ports';
 import { nativeApprovalPlanningPorts } from '../../../modules/workflow/server/src/adapters/approval-planning';
-import { approvalInstancesStarWhereSql, approvalStepsStarSql, approvalStepsByInstanceSql } from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
-import { workApprovalSettlementSources } from '../../../modules/workflow/server/src/adapters/work-package-obligation-sources';
+import { fragments } from '../../../modules/workflow/server/src/adapters/read-fragments';
+const approvalStepsStarSql = fragments.approvalStepsStar;
+const approvalInstancesStarWhereSql = fragments.approvalInstancesStarWhere;
+const approvalStepsByInstanceSql = `${approvalStepsStarSql} WHERE instance_id=? ORDER BY ordinal`;
+const workApprovalSettlementSources = { instances: `${fragments.approvalInstancesStarWhere}record_type='task'`, steps: fragments.approvalStepsStar, decisions: fragments.workSettlementDecisions, routineOutbox: fragments.workSettlementRoutineOutbox, routineAudits: fragments.workSettlementRoutineAudits } as const;
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 function capture() {
@@ -81,7 +84,7 @@ describe('approval-instance star-where prefix dedupe (r32)', () => {
       readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
     ]);
     expect(src).not.toMatch(/SELECT \* FROM approval_instances WHERE /);
-    expect(src).toContain('fragments.approvalInstancesStarWhere');
+    expect(src).not.toContain('approvalInstancesStarWhere');
     expect((JSON.parse(contract) as Record<string, string>).approvalInstancesStarWhere).toBe('SELECT * FROM approval_instances WHERE ');
   });
 });
@@ -100,7 +103,7 @@ describe('approval-steps star projection span dedupe (r33)', () => {
       readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
     ]);
     expect(projectionSrc).not.toMatch(/SELECT \* FROM approval_steps/);
-    expect(projectionSrc).toContain('fragments.approvalStepsStar');
+    expect(projectionSrc).not.toContain('approvalStepsStar');
     expect(settlementSrc).not.toContain('SELECT * FROM approval_steps');
     const fragments = JSON.parse(contract) as Record<string, string>;
     expect(Object.values(fragments).filter(value => value === 'SELECT * FROM approval_steps')).toHaveLength(1);

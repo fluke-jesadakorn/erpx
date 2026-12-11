@@ -11,11 +11,11 @@ import type {LegalKind} from "@erpx/legal-server/domain/model";
 import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
 import {engineeringVerificationPredicate,engineeringVerificationContext} from "@erpx/platform-administration-server/public/engineering-verification";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {nativeLegalReadAll,LEGAL_RD_WORK_ROWS_N_ENF,LEGAL_RD_WORK_ROWS_N_MGR,LEGAL_RD_WORK_ROWS_R_ENF,LEGAL_RD_WORK_ROWS_R_MGR,LEGAL_RD_WORK_ROWS_N_ENF_PROD,LEGAL_RD_WORK_ROWS_N_MGR_PROD,LEGAL_RD_WORK_ROWS_R_ENF_PROD,LEGAL_RD_WORK_ROWS_R_MGR_PROD,LEGAL_RD_WORK_ROWS_N_ENF_BUILT,LEGAL_RD_WORK_ROWS_N_MGR_BUILT,LEGAL_RD_WORK_ROWS_R_ENF_BUILT,LEGAL_RD_WORK_ROWS_R_MGR_BUILT,LEGAL_RD_WORK_ROWS_N_ENG,LEGAL_RD_WORK_ROWS_R_ENG} from './native-legal-read';
-const WORK_TRUE_KINDS={n:{enf:LEGAL_RD_WORK_ROWS_N_ENF,mgr:LEGAL_RD_WORK_ROWS_N_MGR},r:{enf:LEGAL_RD_WORK_ROWS_R_ENF,mgr:LEGAL_RD_WORK_ROWS_R_MGR}} as const;
-const WORK_PROD_KINDS={n:{enf:LEGAL_RD_WORK_ROWS_N_ENF_PROD,mgr:LEGAL_RD_WORK_ROWS_N_MGR_PROD},r:{enf:LEGAL_RD_WORK_ROWS_R_ENF_PROD,mgr:LEGAL_RD_WORK_ROWS_R_MGR_PROD}} as const;
-const WORK_BUILT_KINDS={n:{enf:LEGAL_RD_WORK_ROWS_N_ENF_BUILT,mgr:LEGAL_RD_WORK_ROWS_N_MGR_BUILT},r:{enf:LEGAL_RD_WORK_ROWS_R_ENF_BUILT,mgr:LEGAL_RD_WORK_ROWS_R_MGR_BUILT}} as const;
-const WORK_ENG_KINDS={n:LEGAL_RD_WORK_ROWS_N_ENG,r:LEGAL_RD_WORK_ROWS_R_ENG} as const;
+import {nativeLegalReadAll} from './native-legal-read';
+const WORK_TRUE_KINDS={n:{enf:'legal_rd_work_rows_n_enf',mgr:'legal_rd_work_rows_n_mgr'},r:{enf:'legal_rd_work_rows_r_enf',mgr:'legal_rd_work_rows_r_mgr'}} as const;
+const WORK_PROD_KINDS={n:{enf:'legal_rd_work_rows_n_enf_prod',mgr:'legal_rd_work_rows_n_mgr_prod'},r:{enf:'legal_rd_work_rows_r_enf_prod',mgr:'legal_rd_work_rows_r_mgr_prod'}} as const;
+const WORK_BUILT_KINDS={n:{enf:'legal_rd_work_rows_n_enf_built',mgr:'legal_rd_work_rows_n_mgr_built'},r:{enf:'legal_rd_work_rows_r_enf_built',mgr:'legal_rd_work_rows_r_mgr_built'}} as const;
+const WORK_ENG_KINDS={n:'legal_rd_work_rows_n_eng',r:'legal_rd_work_rows_r_eng'} as const;
 /** Re-resolve native identifiers after shared Flow enrichment. An enrichment
  * cannot restore missing-source work or elevate a history-only decision. */
 export async function filterLegalPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){

@@ -6,7 +6,4 @@ export {
   preventivePlans,
   preventivePlanDetail,
   preventivePlanWork,
-  nativePreventiveReadConfigured,
-  type NativePreventivePlan,
-  type NativePreventivePlanDetail,
 } from '../adapters/native-preventive-read';

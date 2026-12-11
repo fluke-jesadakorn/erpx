@@ -1,14 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import { qualitySourceArmHead } from '../../../modules/quality/server/src/adapters/quality-source-arm-head';
-import { qualitySourceRows } from '../../../modules/quality/server/src/adapters/quality-source-rows-sql';
-import { evidenceHead, inspectionEvidenceSource, holdEvidenceSource, inspectionMetricSource } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
-import { hospitalityOwnerProjectionSources } from '../../../modules/quality/server/src/adapters/hospitality-owner-projection-sources';
-import { QUALITY_HOLD_SOURCE_SELECT, inventoryExecutiveOwnerProjections } from '../../../modules/quality/server/src/adapters/inventory-executive-owner-projections';
-import { collaborationNotificationSnapshotSources } from '../../../modules/quality/server/src/adapters/collaboration-notification-snapshot-sources';
-import { inventoryQualityHoldReadSource } from '../../../modules/quality/server/src/adapters/inventory-hold-read-source';
+import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
 import { qualityAttachmentReadSourceImage } from '../../../modules/quality/server/src/adapters/attachment-read-sources';
 import { qualityHoldPurchaseSource, qualityPurchaseSourceRows } from '../../../modules/quality/server/src/adapters/purchase-sources';
 import { executiveMainEvidenceSources } from '../../../modules/quality/server/src/adapters/executive-main-evidence-sources';
@@ -57,15 +52,15 @@ const capture = async (fn: () => unknown) => {
 
 describe('quality read-tail r26 closed projection family (P)', () => {
   test('the six closed sources reproduce their pre-dedupe literals byte-for-byte', async () => {
-    expect(hospitalityOwnerProjectionSources.inventory_quality_inspection_attachments).toBe(before.hospitality.inventory_quality_inspection_attachments);
-    expect(hospitalityOwnerProjectionSources.inventory_quality_inspections).toBe(before.hospitality.inventory_quality_inspections);
-    expect(QUALITY_HOLD_SOURCE_SELECT).toBe(before.holdSelect);
-    expect(inventoryExecutiveOwnerProjections.inventory_quality_holds).toBe(before.holdSelect);
-    expect(collaborationNotificationSnapshotSources().quality_notifications_inventory_quality_holds_h_from).toBe(`FROM (${before.holdSelect}) h`);
-    expect(collaborationNotificationSnapshotSources().quality_notifications_inventory_quality_alerts_a_from).toBe(before.notifications.quality_notifications_inventory_quality_alerts_a_from);
-    expect(collaborationNotificationSnapshotSources().quality_notifications_inventory_quality_holds_h_join).toBe(`JOIN (${before.holdSelect}) h`);
-    expect(inventoryQualityHoldReadSource()).toBe(before.inventoryHoldRead);
-    expect(read('adapters/attachment-read-sources.ts')).toContain('RD_ATTACHMENT_IMAGE_SPEC');
+    // Lane 249: hospitality/collaboration/inventory snapshot sources and
+    // QUALITY_HOLD_SOURCE_SELECT retired (zero production consumers).
+    for (const file of ['adapters/hospitality-owner-projection-sources.ts', 'adapters/collaboration-notification-snapshot-sources.ts', 'adapters/inventory-quality-snapshot-sources.ts', 'adapters/inventory-executive-owner-projections.ts']) {
+      expect(read(file)).toContain('export {};');
+    }
+    expect(read('adapters/inventory-executive-owner-projections.ts')).not.toContain('QUALITY_HOLD_SOURCE_SELECT');
+    expect(existsSync(resolve(srcRoot, 'adapters/inventory-hold-read-source.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/inventory-hold-read-source.ts'))).toBe(false);
+    expect(read('adapters/attachment-read-sources.ts')).toContain('quality_rd_attachment_image_spec');
     expect(read('adapters/native_quality_read_sql.rs')).toContain(`(${before.specs}) s WHERE s.id=? AND s.company_id=?`);
   });
   test('none of the closed sources or the shared head carries a bind or a lock', () => {
@@ -81,29 +76,23 @@ describe('quality read-tail r26 closed projection family (P)', () => {
     expect(qualitySourceArmHead('x', 'y')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
   test('all six call sites route through qualitySourceArmHead with no residual inline copy', () => {
-    const files = [
-      'adapters/hospitality-owner-projection-sources.ts',
-      'adapters/inventory-executive-owner-projections.ts',
-      'adapters/collaboration-notification-snapshot-sources.ts',
-      'adapters/inventory-hold-read-source.ts',
-    ];
-    for (const file of files) expect(read(file)).toContain('qualitySourceArmHead(');
-    expect(read('adapters/hospitality-owner-projection-sources.ts').match(/qualitySourceArmHead\(/g)).toHaveLength(2);
-    expect(read('adapters/inventory-executive-owner-projections.ts').match(/qualitySourceArmHead\(/g)).toHaveLength(1);
-    expect(read('adapters/inventory-executive-owner-projections.ts')).not.toContain('QUALITY_HOLD_SOURCE_SELECT = "SELECT');
-    expect(read('adapters/collaboration-notification-snapshot-sources.ts').match(/qualitySourceArmHead\(/g)).toHaveLength(1);
-    expect(read('adapters/inventory-hold-read-source.ts').match(/qualitySourceArmHead\(/g)).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/inventory-hold-read-source.ts'))).toBe(false);
+    for (const file of ['adapters/hospitality-owner-projection-sources.ts', 'adapters/inventory-executive-owner-projections.ts', 'adapters/collaboration-notification-snapshot-sources.ts']) {
+      expect(read(file)).not.toContain('qualitySourceArmHead(');
+      expect(read(file)).toContain('export {};');
+    }
     expect(read('adapters/attachment-read-sources.ts').match(/qualitySourceArmHead\(/g)).toBeNull();
-    expect(read('adapters/attachment-read-sources.ts')).toContain('RD_ATTACHMENT_IMAGE_HOLD');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('quality_rd_attachment_image_hold');
     expect(read('adapters/attachment-read-sources.ts')).not.toContain('const specs=`SELECT');
     expect(read('adapters/quality-source-arm-head.ts').match(/SELECT /g) ?? []).toHaveLength(0);
   });
 });
 
 describe('quality read-tail r26 point-read family (Q)', () => {
-  test('the qualitySourceRows head reproduces the held point read with binds untouched', async () => {
-    expect(qualitySourceRows('inventory_quality_holds')).toBe('SELECT * FROM inventory_quality_holds');
-    expect(read('adapters/purchase-sources.ts')).toContain('nativeQualityPlanFirst<QualitySource>(RD_HOLD_SOURCE');
+  test('the retired source-rows head reproduces the held point read via evidenceHead', async () => {
+    expect(evidenceHead('*', ' FROM inventory_quality_holds', '')).toBe('SELECT * FROM inventory_quality_holds');
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-source-rows-sql.ts'))).toBe(false);
+    expect(read('adapters/purchase-sources.ts')).toContain('nativeQualityPlanFirst<QualitySource>("quality_rd_hold_source"');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('SELECT * FROM inventory_quality_holds WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)');
   });
   test('evidenceHead reproduces the remaining scope reads byte-for-byte', () => {
@@ -114,14 +103,14 @@ describe('quality read-tail r26 point-read family (Q)', () => {
     // Exact call-text oracles: a duplicated relation or predicate would still
     // typecheck and would only surface as a changed prepared statement.
     expect(read('adapters/attachment-read.ts')).not.toContain('evidenceHead(');
-    expect(read('adapters/attachment-read.ts')).toContain('RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN');
+    expect(read('adapters/attachment-read.ts')).toContain('quality_rd_attachment_read_current_scope_plain');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g');
-    expect(read('adapters/purchases.ts')).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
+    expect(read('adapters/purchases.ts')).toContain('nativeQualityPlanFirst<{allowed:boolean}>("quality_rd_current_scope"');
     expect(read('adapters/attachment-read.ts')).not.toContain('`SELECT 1 FROM${qualityWorkScopeTuple(');
     expect(read('adapters/purchases.ts')).not.toContain('"SELECT id,company_id,product_id,created_by FROM inventory_quality_specs');
     expect(read('adapters/purchases.ts')).not.toContain('"SELECT 1 FROM command_receipts');
     expect(read('adapters/purchases.ts').match(/evidenceHead\(/g)).toBeNull();
-    expect(read('adapters/quality-source-rows-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-source-rows-sql.ts'))).toBe(false);
   });
 });
 
@@ -137,12 +126,12 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
     // Exact call-text oracles for the heads whose enclosing readers need a live
     // transaction (alerts) or a settlement lock (supply) and cannot be replayed
     // through a bare prepare recorder.
-    expect(read('adapters/alerts.ts')).toContain('nativeQualityPlanAll<Alert>(RD_ALERTS');
+    expect(read('adapters/alerts.ts')).toContain('nativeQualityPlanAll<Alert>("quality_rd_alerts"');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('a.*,h.company_id,h.branch_id,h.status,h.version hold_version');
     expect(read('adapters/supply-package-obligations.ts')).not.toContain('evidenceHead(');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED(');
     expect(read('adapters/native_quality_read_sql.rs')).toContain("hold.*,source.kind source_kind,source.witness FROM inventory_quality_holds hold CROSS JOIN scope");
-    expect(read('adapters/attachment-read-sources.ts')).toContain('RD_ATTACHMENT_IMAGE_HOLD');
+    expect(read('adapters/attachment-read-sources.ts')).toContain('quality_rd_attachment_image_hold');
   });
   test('composed reader SQL stays byte-identical to the pre-dedupe captured statements', async () => {
     const actor = { companyId: 'c', branchId: 'b' } as any;
@@ -166,21 +155,22 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
-    expect(read('adapters/supply-package-obligations.ts')).toContain('nativeQualityLock(QUALITY_LOCK_SUPPLY_OBLIGATIONS');
+    expect(read('adapters/supply-package-obligations.ts')).toContain('nativeQualityLock("quality_lock_supply_obligations"');
+    expect(read('adapters/supply-package-obligations.ts')).not.toContain('QUALITY_LOCK_SUPPLY_OBLIGATIONS');
     const calendar = read('adapters/calendar-quality-facts.ts');
     expect(calendar).not.toContain('qualityClockCte');
     expect(calendar).not.toContain('scopeSql(');
     expect(calendar).not.toContain('qualityPurchaseSourceRows');
     expect(calendar).not.toContain('qualityWorkScopeTuple(');
     expect(calendar).not.toContain('.prepare(');
-    expect(calendar).toContain('RD_CALENDAR_QUALITY_FACTS_ENFORCED');
+    expect(calendar).toContain('quality_rd_calendar_quality_facts_enforced');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('WITH quality_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('quality_calendar_source CROSS JOIN quality_calendar_clock');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT h.company_id,h.branch_id,NULL::text department_id) quality_calendar_scope');
     expect(read('adapters/executive-metric-projections.ts')).not.toContain('qualityBranchDisplayLabelSql');
-    expect(read('adapters/executive-metric-projections.ts')).toContain('RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH');
+    expect(read('adapters/executive-metric-projections.ts')).toContain('quality_rd_exec_metric_quality_holds_branch');
     const entry = read('adapters/product-entry.ts');
-    expect(entry).toContain('nativeQualityPlanFirst<{kind:string}>(RD_PRODUCT_ENTRY_SOURCE');
+    expect(entry).toContain('nativeQualityPlanFirst<{kind:string}>("quality_rd_product_entry_source"');
     expect(entry).not.toContain('qualityClockCte');
     expect(entry).not.toContain('scopeSql');
     const purchase = read('adapters/attachment-purchases.ts');
@@ -194,19 +184,16 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
     expect(recorded).not.toContain('EXISTS(${qualityClockCte("quality_source_clock")} SELECT 1 FROM');
     expect(read('adapters/customer_return_hold_statement.rs')).toContain('customer_return_hold_statements');
     const counts: Record<string, number> = {
-      'quality-work-scope-sql': 0, 'native-source-wrapper-sql': 0, 'inspection-evidence-source-sql': 1,
-      'quality-lineage-recursion-sql': 0, 'quality-child-agg-sql': 0,
-      'quality-receipt-guard-sql': 0, 'quality-source-rows-sql': 0, 'quality-scope-sql': 0,
-      'quality-alert-recipient-sql': 0, 'quality-id-source-sql': 0,
-      'quality-attachment-source-select-sql': 0, 'quality-return-anchor-sql': 0,
-      'quality-obligation-fact-arm-sql': 0, 'quality-lineage-terminal-sql': 0, 'quality-source-arm-head': 0,
+      'inspection-evidence-source-sql': 1,
+      'quality-lineage-recursion-sql': 0, 
+      'quality-scope-sql': 0,
+      
+      
+      'quality-lineage-terminal-sql': 0, 'quality-source-arm-head': 0,
     };
     for (const [name, count] of Object.entries(counts)) {
       expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(count);
     }
-    expect(inspectionEvidenceSource('x').startsWith('SELECT ')).toBe(true);
-    expect(holdEvidenceSource('x').startsWith('SELECT ')).toBe(true);
-    expect(inspectionMetricSource('x', '').startsWith('SELECT ')).toBe(true);
   });
 });
 

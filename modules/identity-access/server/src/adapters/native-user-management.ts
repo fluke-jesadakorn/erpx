@@ -276,10 +276,4 @@ export function nativeUserManagementDecideReview(
   );
 }
 
-/** Reconcile policy candidates for the current Holding (native worker ingress). */
-export function nativeUserManagementReconcile(
-  headers: Headers,
-  holdingSlug: string,
-): Promise<unknown> {
-  return request(headers, holdingSlug, '/reconcile', 'POST', {});
-}
+

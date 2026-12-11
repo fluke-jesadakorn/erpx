@@ -54,9 +54,9 @@ it('reads the daily plan through the mounted native owner-read kind without loca
  const ownerRow=vi.fn(async()=>({items_json:'[]',version:1})),ownerWrite=vi.fn(async()=>({})),prepare=vi.fn();
  vi.doMock('../../../modules/work-projection/server/src/adapters/native-owner-write',()=>({nativeOwnerWrite:ownerWrite,nativeOwnerWriteRow:ownerRow}));
  try{
-  const {dailyPlanUnit}=await import('@erpx/work-projection-server/adapters/daily-plan');
-  const row=await dailyPlanUnit({prepare} as never).read('company','user','2026-09-26');
-  expect(row).toEqual({items_json:'[]',version:1});
+  const {readDailyPlan}=await import('@erpx/work-projection-server/adapters/daily-plan');
+  const row=await readDailyPlan({prepare} as never,{companyId:'company',userId:'user'},'2026-09-26',{items:[],unavailableSources:[]});
+  expect(row.version).toBe(1);expect(row.items).toEqual([]);
   expect(ownerRow).toHaveBeenCalledWith('wp_daily_plan_read',['company','user','2026-09-26'],'wp-daily-plan-read:company:user:2026-09-26',{companyId:'company'});
   expect(ownerWrite).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();

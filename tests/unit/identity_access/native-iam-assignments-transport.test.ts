@@ -5,7 +5,6 @@ import {
   nativeIamAssignmentsAvailable,
   nativeIamAssignmentsConfiguration,
   nativeIamAssignmentsFailure,
-  type NativeIamAssignmentsConfiguration,
   type NativeIamPageContext,
 } from '../../../modules/identity-access/server/src/public/native-iam-assignments';
 
@@ -115,7 +114,7 @@ const ok = (value: unknown) =>
   });
 const client = (raw = config(), transport = vi.fn()) =>
   createNativeIamAssignmentsClient(
-    nativeIamAssignmentsConfiguration(raw) as NativeIamAssignmentsConfiguration,
+    nativeIamAssignmentsConfiguration(raw) as ReturnType<typeof nativeIamAssignmentsConfiguration>,
     transport,
   );
 
@@ -336,7 +335,7 @@ describe('native Identity Access assignment transport', () => {
       expect(
         codeOf(() =>
           createNativeIamAssignmentsClient(
-            nativeIamAssignmentsConfiguration(raw) as NativeIamAssignmentsConfiguration,
+            nativeIamAssignmentsConfiguration(raw) as ReturnType<typeof nativeIamAssignmentsConfiguration>,
           ),
         ),
       ).toBe('NATIVE_IAM_ASSIGNMENTS_CONFIGURATION_INVALID');
@@ -424,7 +423,7 @@ describe('retired access-review command routes', () => {
     });
   });
 
-  it('keeps unrelated IAM GET reads on the retained handler', async () => {
+  it('fails closed for IAM GET reads instead of falling back to TypeScript', async () => {
     delete process.env.ERPX_NATIVE_IAM_CONFIG;
     const { GET } = await route();
     const response = await GET(
@@ -436,7 +435,10 @@ describe('retired access-review command routes', () => {
         }),
       } as never,
     );
-    expect(response.status).not.toBe(503);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'NATIVE_IAM_REQUIRED' },
+    });
   });
 });
 

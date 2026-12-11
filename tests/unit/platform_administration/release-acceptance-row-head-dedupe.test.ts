@@ -34,24 +34,29 @@ describe('Platform Administration release-acceptance row SELECT-head family dedu
     expect(predicate).toContain('fillReadHead(platformReadHeads.selectRowByPredicate, { columns, predicate, suffix, table });');
     expect(predicate.match(/export function releaseAcceptanceRowSql/g)).toHaveLength(1);
     expect(predicate.match(/export function latestReleaseRowSql/g)).toHaveLength(1);
-    expect(acceptance).toContain("releaseAcceptanceRowSql('version,revoked_at','company_id=? AND id=?')");
-    expect(finance).toContain("releaseAcceptanceRowSql('company_id,NULL::text branch_id,NULL::text department_id,version','id=? AND company_id=?')");
+    expect(acceptance).toContain('nativeReleaseAcceptanceEvidenceRow(companyId,id)');
+    expect(finance).toContain('nativeFinanceReleaseOwnerRow(facts.companyId,facts.targetId)');
+    expect(acceptance).not.toContain('executeNativeFirst');
+    expect(finance).not.toContain('executeNativeFirst');
     expect(`${predicate}\n${acceptance}\n${finance}`).not.toContain(preEvidence);
     expect(`${predicate}\n${acceptance}\n${finance}`).not.toContain(preFinance);
   });
 
   test('locks and native reads are untouched', () => {
     const predicate = source('adapters/release-predicate.ts');
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
-    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
+    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain("nativePlatformLock(database,'pl_lock_release_attachment_sources')");
     expect(source('adapters/engineering-verification.ts')).not.toContain('SELECT source_fingerprint,software_version,release_manifest_sha256 FROM engineering_verification_contexts WHERE company_id=? AND run_id=?');
     expect(source('adapters/engineering-verification.ts')).toContain('nativeEngineeringPriorRead(companyId, run)');
     expect(source('adapters/native_lane_33/postgres.rs')).toContain('jsonb_build_object(');
-    for (const helper of ['thbCurrencyProbeSql', 'releaseAcceptanceExistsSql', 'latestReleaseIdSql', 'activeBranchCountSql', 'businessAcceptanceSetupSql', 'releaseRevisionReadSql', 'releaseRevisionShareLockSql']) {
+    for (const helper of ['releaseAcceptanceExistsSql', 'latestReleaseIdSql', 'activeBranchCountSql', 'businessAcceptanceSetupSql', 'releaseRevisionReadSql']) {
       expect(predicate + source('adapters/company-release-attachment-read-sources.ts')).toContain(`export function ${helper}`);
     }
+    expect(predicate).toContain('function thbCurrencyProbeSql');
+    expect(predicate).not.toContain('export function thbCurrencyProbeSql');
+    expect(predicate).not.toContain('releaseRevisionShareLockSql');
   });
 
   test('retirement:ts-statements stays strictly below the r9 BEFORE=33 baseline', () => {

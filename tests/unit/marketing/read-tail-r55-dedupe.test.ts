@@ -3,7 +3,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
-import { marketingPackageSettlementSources } from '../../../modules/marketing/server/src/adapters/package-obligations';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -57,29 +56,32 @@ async function ownerTokens(): Promise<{ spaced: number; bare: number }> {
 }
 
 describe('marketing read-tail r55 native read-port cutover', () => {
-  it('renders the byte-identical candidate settlement projection from shared heads', () => {
-    const rendered = marketingPackageSettlementSources.candidates;
-    expect(rendered).toBe(CANDIDATES);
-    expect(sha(rendered)).toBe('25b2bfd56f7dba70af3306635aa1fe1ca3fbc7173603adaafa2c087516624a7b');
-    expect(rendered).toHaveLength(1291);
-    expect(rendered).toContain('command_receipts');
-    expect(rendered).toContain('marketing_lead_candidates c LEFT JOIN');
+  it('renders the byte-identical candidate settlement projection from shared heads', async () => {
+    // Lane 210: the TS settlement projections are retired; the native
+    // package-obligations read owns the candidate settlement statement.
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('valid.id IS NOT NULL');
+    expect(sha(CANDIDATES)).toBe('25b2bfd56f7dba70af3306635aa1fe1ca3fbc7173603adaafa2c087516624a7b');
+    expect(CANDIDATES).toHaveLength(1291);
+    expect(CANDIDATES).toContain('command_receipts');
   });
 
   it('deletes the inline candidate SELECT family from the TS owner', async () => {
     const source = await src('package-obligations.ts');
     expect(source.match(/SELECT /g)).toBeNull();
-    expect(source).toContain('marketingSelectHeadSql(');
-    expect(source).toContain('marketingPointExistsSql(');
-    expect(source).toContain('MARKETING_RD_PACKAGE_OBLIGATIONS');
-    expect(source).toContain('nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(MARKETING_RD_PACKAGE_OBLIGATIONS');
+    expect(source).not.toContain('marketingPackageSettlementSources');
+    expect(source).toContain("'marketing-package-obligations'");
+    expect(source).toContain("nativeMarketingReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>('marketing-package-obligations'");
   });
 
   it('cuts the workspace asset point/list reads over with no TS fallback', async () => {
     const source = await src('marketing.ts');
     expect(source).not.toContain('nativeMarketingReadConfigured');
-    expect(source).toContain('nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST,{companyId:a.companyId},write)');
-    expect(source).toContain('nativeMarketingReadFirst<Row>(MARKETING_RD_ASSET_POINT,{assetId:id,companyId:a.companyId},write)');
+    expect(source).toContain("nativeMarketingReadAll<Row>('marketing-asset-list',{companyId:a.companyId},write)");
+    expect(source).toContain("nativeMarketingReadFirst<Row>('marketing-asset-point',{assetId:id,companyId:a.companyId},write)");
     expect(source).not.toContain("marketingCompanyListSql('marketing_assets','')");
     expect(source).not.toContain("marketingLocalPointReadSql('asset')");
   });

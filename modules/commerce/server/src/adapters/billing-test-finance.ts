@@ -19,7 +19,7 @@ import { returnCompletionValues } from "@erpx/commerce-server/public/commerce-re
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import type { LocalInvoice, Account } from "@erpx/commerce-server/application/billing-test-finance";
 import { COMMERCE_LOCK_BILLING_TEST_FINANCE_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
-import { nativeCommerceReadFirst, RD_BILLING_TEST_BALANCE, RD_BILLING_TEST_ENTRY, RD_BILLING_TEST_SOURCE_KEY, RD_BILLING_TEST_TOTALS } from "./native-commerce-read";
+import { nativeCommerceReadFirst } from "./native-commerce-read";
 function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
     return {
         readBillingTestFinanceDocuments1: (facts: {
@@ -49,7 +49,7 @@ function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
         }) => nativeCommerceReadFirst<{
             entry_kind: string;
             amount_satang: number;
-        }>(RD_BILLING_TEST_ENTRY,[facts.key],db),
+        }>('commerce_rd_billing_test_entry',[facts.key],db),
         writeBillingTestFinanceEntries1: (facts: {
             key: string;
             stripe_id: string;
@@ -70,13 +70,13 @@ function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
         }) => nativeBillingTest('billing-test.line', [facts.key, facts.fact1, facts.debit, facts.amount, facts.key2, facts.fact5, facts.credit, facts.amount2], facts.key, `billing-test:line:${facts.key}`, facts.key),
         readBillingTestFinanceEntries2: (facts: {
             issuedKey: string;
-        }) => nativeCommerceReadFirst<Record<string,unknown>>(RD_BILLING_TEST_SOURCE_KEY,[facts.issuedKey],db),
+        }) => nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_billing_test_source_key',[facts.issuedKey],db),
         readBillingTestFinanceEntries3: (facts: {
             fact0: string;
-        }) => nativeCommerceReadFirst<Record<string,unknown>>(RD_BILLING_TEST_SOURCE_KEY,[facts.fact0],db),
+        }) => nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_billing_test_source_key',[facts.fact0],db),
         readBillingTestFinanceEntries4: (facts: {
             fact0: string;
-        }) => nativeCommerceReadFirst<Record<string,unknown>>(RD_BILLING_TEST_SOURCE_KEY,[facts.fact0],db),
+        }) => nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_billing_test_source_key',[facts.fact0],db),
         readBillingTestFinanceEntries5: (facts: {
             stripe_id: string;
         }) => nativeCommerceReadFirst<{
@@ -84,12 +84,12 @@ function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
             received: number;
             reversed: number;
             credited: number;
-        }>(RD_BILLING_TEST_TOTALS,[facts.stripe_id],db),
+        }>('commerce_rd_billing_test_totals',[facts.stripe_id],db),
         readBillingTestFinanceLines1: (facts: {
             stripe_id: string;
         }) => nativeCommerceReadFirst<{
             balance: number;
-        }>(RD_BILLING_TEST_BALANCE,[facts.stripe_id],db), transaction: work => {
+        }>('commerce_rd_billing_test_balance',[facts.stripe_id],db), transaction: work => {
             if (!isTransactionalSqlDatabase(db))
                 throw new Error("TEST_FINANCE_TRANSACTION_REQUIRED");
             return db.transaction(tx => work(unit(tx)));

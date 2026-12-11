@@ -8,15 +8,11 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { posCommerceAccountDefaults, posGeneratedAccountSpecs } from "@erpx/pos-ui/lib/pos-bootstrap";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 export type PosRow = Record<string, string | number | boolean | null>;
-export type PosRows<Row> = {
+type PosRows<Row> = {
     results: Row[];
 };
-export type PosEffect = {
+type PosEffect = {
     run(): Promise<PosRows<Record<string, unknown>>>;
-};
-export type PosAttachmentBinding<Effect> = {
-    guards: Effect[];
-    steps: Effect[];
 };
 export type PosUnit<Effect extends PosEffect> = {
     reversalRequest(id: string): Promise<PosRow | null>;

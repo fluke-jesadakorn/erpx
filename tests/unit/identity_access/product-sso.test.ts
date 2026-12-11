@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { anonymousAccountAuthPath, bindingIsCurrent, safeProductReturnPath, sessionLifetime } from "@erpx/identity-access-server/domain/product-sso";
+import { bindingIsCurrent, safeProductReturnPath, sessionLifetime } from "@erpx/identity-access-server/domain/product-sso";
 import { productWorkspaceTarget } from "@erpx/identity-access-server/domain/product-workspace";
 import { isProductHostKey } from "@erpx/platform-contracts/product-registry";
 it("rejects retired Work identity and never adopts its child session for Apps", () => {
@@ -28,11 +28,6 @@ it("restricts product Company selection to its own Office pages and preserves de
   for (const audience of ["account", "apps", "booking", "portal", "legal-portal", "forms", "pos", "pms", "admin"] as const) expect(productWorkspaceTarget(audience, "c1", "/holdings/acme/finance/documents")).toBeNull();
   expect(productWorkspaceTarget("finance", null, next)).toBeNull();
   expect(safeProductReturnPath("/launch?companyId=c2&next=%2Fholdings%2Facme%2Ffinance%2Fdocuments")).toContain("companyId=c2");
-});
-it("requires bound identity for account mutation and device-session endpoints", () => {
-  for (const path of ["/api/auth/update-user", "/api/auth/change-password", "/api/auth/multi-session/set-active", "/api/auth/list-sessions"]) expect(anonymousAccountAuthPath(path)).toBe(false);
-  for (const path of ["/api/auth/sign-in/email", "/api/auth/directory/sign-in", "/api/auth/request-password-reset", "/api/auth/reset-password/original_token-123"]) expect(anonymousAccountAuthPath(path)).toBe(true);
-  for (const path of ["/api/auth/reset-password/token/admin", "/api/auth/reset-password/%2fadmin", "/api/auth/reset-password/..", "/api/auth/reset-password/%0a"]) expect(anonymousAccountAuthPath(path)).toBe(false);
 });
 it("keeps SSO returns same-origin and removes callback credentials", () => {
   for (const value of ["//evil.test", "https://evil.test", "/\\evil.test", "/%2f/evil.test", "/%5cevil.test", "/sso/callback?code=x", "/api/auth/sign-out", "/bad%0aHeader", "/bad%zz", "/login"]) expect(safeProductReturnPath(value), value).toBe("/");

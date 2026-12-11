@@ -51,14 +51,14 @@ describe('Commerce r29 fulfillment/invoice kind family native cutover', () => {
     expect(plans).toContain('EntrypointKind::FulfillmentKind => FULFILLMENT_KIND_SQL');
     expect(plans).toContain('EntrypointKind::InvoiceKind => INVOICE_KIND_SQL');
     const client = read('native-lane-13/client.ts');
-    expect(client).toContain("export type EntrypointKind = 'orderKind' | 'orderFacts' | 'fulfillmentKind' | 'invoiceKind' | 'returnKind'");
+    expect(client).toContain("type EntrypointKind = 'orderKind' | 'orderFacts' | 'fulfillmentKind' | 'invoiceKind' | 'returnKind'");
     expect(client).toContain("nativeCommerceEntrypointKind(kind: Exclude<EntrypointKind, 'orderFacts'>");
     expect(client).toContain('/commerce/entrypoint-facts');
     expect(client).not.toContain('SELECT ');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(210);
+    expect(count(src, /SELECT /g)).toBe(100);
     expect((read('entrypoint-facts.ts').match(/SELECT /g) ?? []).length).toBe(3);
   });
 });

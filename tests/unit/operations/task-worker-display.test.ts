@@ -129,7 +129,8 @@ it('keeps Project draining creation unavailable without querying private picker 
 
 import type { ComponentProps, ReactElement } from "react";
 import { TaskEditor as DetailTaskEditor } from "@erpx/records-ui/components/loaders/modules--staff-work-controls";
-import { createStaffTasksApplication, type StaffTasksPorts, type StaffTasksRepository } from "@erpx/operations-server/application/staff-tasks";
+import { createStaffTasksApplication, type StaffTasksRepository } from "@erpx/operations-server/application/staff-tasks";
+type StaffTasksPorts<Effect> = Parameters<typeof createStaffTasksApplication<Effect>>[0];
 import type { TaskRow } from "@erpx/operations-server/domain/staff-tasks";
 import type { ProjectEditorScope } from "@erpx/projects-ui/lib/project-editor-command";
 

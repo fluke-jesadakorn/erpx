@@ -34,7 +34,7 @@ type Settings = Readonly<{
 
 export type ReferenceKind = 'accounts' | 'charts' | 'parties';
 export type GuardKind = 'chart_active' | 'account_liability' | 'party_customer';
-export type GuardArgs = Readonly<{ id: string; chartId?: string; currency: string }>;
+type GuardArgs = Readonly<{ id: string; chartId?: string; currency: string }>;
 export type AccountOption = Readonly<{
   id: string;
   name: string;

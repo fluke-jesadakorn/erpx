@@ -9,7 +9,7 @@ import { pmsFinancialHotelOverview } from "@erpx/pms-server/adapters/pms/home";
 import { requirePmsFinancialRead } from "@erpx/pms-server/adapters/property-purchase-boundary";
 import { pmsFinancialOverviewFacts } from "@erpx/finance-server/public/pms-finance-facts";
 import { createPmsFinancialOverview, type PmsFinancialOverviewRepository } from "@erpx/pms-server/application/finance";
-import { nativePmsReadAll, PMS_RD_FINANCE_LIABILITIES, PMS_RD_FINANCE_TRANSFERS } from "../native-pms-read";
+import { nativePmsReadAll } from "../native-pms-read";
 function repository(db: SqlDatabase): PmsFinancialOverviewRepository {
     const financial = pmsFinancialOverviewFacts(db);
     return {
@@ -25,7 +25,7 @@ function repository(db: SqlDatabase): PmsFinancialOverviewRepository {
             id: string;
             refund_payable: number;
             unallocated: number;
-        }>(PMS_RD_FINANCE_LIABILITIES, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db),
+        }>('pms_rd_finance_liabilities', [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db),
         transfers: (facts: {
             companyId: string;
             branchId: string | null;
@@ -48,7 +48,7 @@ function repository(db: SqlDatabase): PmsFinancialOverviewRepository {
             entry_id: string | null;
             finance_payment_id: string | null;
             updated_at: number;
-        }>(PMS_RD_FINANCE_TRANSFERS, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db),
+        }>('pms_rd_finance_transfers', [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db),
         exceptions: facts => financial.exceptions(facts),
         documents: facts => financial.documents(facts), hotel: (actor, id) => loadPms(db, actor, id), hotels: (actor, id) => pmsFinancialHotelOverview(db, actor, id)
     };

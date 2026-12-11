@@ -28,7 +28,7 @@ export class NativeCommercialOwnerWriteError extends Error {
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-export type CommercialOwnerWriteKind =
+type CommercialOwnerWriteKind =
   | 'review.evidence' | 'grant.revision-anchor' | 'change-set.receipt'
   | 'usage.snapshot-ensure' | 'usage.snapshot-finish' | 'usage.meter'
   | 'usage.meter-prune' | 'usage.seat' | 'usage.seat-prune' | 'purchase.assertion';

@@ -1,1 +1,1 @@
-export {legalEnrollmentContinuation,legalEnrollmentContinueRequest} from '@erpx/legal-server/adapters/enrollment-continuation';
+export {legalEnrollmentContinueRequest} from '@erpx/legal-server/adapters/enrollment-continuation';

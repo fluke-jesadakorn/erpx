@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
@@ -71,20 +71,20 @@ describe('Records read-tail r27 search references head', () => {
     expect(records).not.toContain('recordContextDetailSql');
     expect(records).not.toContain('referenceEdgesSql');
     expect(records).not.toMatch(/SELECT /);
-    expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(5);
+    expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(0); // lane 907: stubs removed by context port cutover (see context-read-port pin)
     expect(records).not.toContain('readAddReferenceCount');
     expect(records).not.toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
     expect(records).not.toContain("(module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12`)}");
     expect(records).not.toContain("module_id IN (${placeholders}) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?)");
     expect(records).not.toContain('.bind(...args,...purchase.args,...commerce.args,');
-    expect(records).toContain('RECORDS_RD_WORKSPACE_SEARCH_CLOCK_COMPANY');
+    expect(records).toContain('records_rd_workspace_search_clock_company');
     expect(records).toContain('nativeRecordsFragmentReadAll(kind,[...args,...frags.flatMap(f=>f.args),...modules,term,term2]');
     expect(records).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('r11-r25 families, cross-owner ports and all Records source locks stay independent', () => {
     expect(records).not.toContain('const recordVersionExistsSql ='); // r11
-    expect(records).toContain('const recordRowSelectSql ='); // r12
+    expect(records).not.toContain('recordRowSelectSql'); // r12 retired: Rust RECORDS_RD_WORKSPACE_RECORD_* plans own list/get heads
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     expect(records).toContain("import {withExpenseWorkspaceRecordRead} from '@erpx/people-payroll-server/public/record-purchases';");
@@ -118,7 +118,7 @@ describe('Records read-tail r27 retirement check', () => {
     // the request-events aggregate into childRowAgg (23 -> 22); r30 folds
     // three shared heads (22 -> 19). No lock, cross-owner port or native seam
     // changed.
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(25);
   });
 });

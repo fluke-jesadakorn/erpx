@@ -38,21 +38,16 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
     return createSocialApplication({ async feed(context, filter) {
             const scope = await scopeSql(context);
             const followingBindings = filter === "following" ? [context.userId, context.userId, context.userId] : [];
-            const [topicExists, commentsByPost] = await Promise.all([
-                filter === "following" ? nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists') : Promise.resolve(""),
-                nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post'),
-            ]);
+            const topicExists = filter === "following" ? await nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists') : "";
             const response = await nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed',[...purchase.args,context.userId, context.userId, ...scope.bindings, ...followingBindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql}${filterSql(filter, topicExists)} AND ${purchase.where}`});
             const rows = response.results;
-            const commentStatements = rows.map((row) => db.prepare(commentsByPost).bind(row.id));
-            const comments = commentStatements.length ? await db.batch(commentStatements) : [];
+            const comments = await Promise.all(rows.map((row) => nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed_comments_by_post',[row.id])));
             return { rows, comments };
         }, async stories(context) {
             const scope = await scopeSql(context, "social_stories");
             return nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_stories',[...purchase.args,...scope.bindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql} AND ${purchase.where}`});
         } });
 }
-export function listFeed(holdingId: string, context: WorkContext, filter: FeedFilter = "all") { return holdingResources(holdingId).then(async({ write: db }) => exposed(() => workSocialReadScope(db,context).then(scope=>application(db,scope).listFeed(holdingId, context, filter)))); }
+function listFeed(holdingId: string, context: WorkContext, filter: FeedFilter = "all") { return holdingResources(holdingId).then(async({ write: db }) => exposed(() => workSocialReadScope(db,context).then(scope=>application(db,scope).listFeed(holdingId, context, filter)))); }
 export function listStories(holdingId: string, context: WorkContext) { return holdingResources(holdingId).then(async({ write: db }) => exposed(() => workSocialReadScope(db,context,true).then(scope=>application(db,scope).listStories(holdingId, context)))); }
-export { feedFilterSchema, createPostSchema, createCommentSchema, setActiveSchema, createStorySchema } from '@erpx/collaboration-server/domain/social';
-export type { FeedFilter, SocialComment, SocialPost } from '@erpx/collaboration-server/domain/social';
+export { createStorySchema } from '@erpx/collaboration-server/domain/social';

@@ -60,7 +60,7 @@ async function fingerprint(actor: WorkContext, operation: string, recordId: stri
  * audit / outbox executes in Rust under the caller Idempotency-Key. There is
  * no TypeScript `executeCommand` fallback.
  */
-export type NativeFilesBoundary = Readonly<{
+type NativeFilesBoundary = Readonly<{
   before?: SqlStatement[];
   after?: SqlStatement[];
   observe?: (results: SqlResult[]) => void;

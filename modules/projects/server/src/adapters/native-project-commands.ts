@@ -11,7 +11,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * fallback: an absent or invalid Projects configuration is unavailable.
  */
 
-export type NativeProjectCommandOperation =
+type NativeProjectCommandOperation =
   | 'work-log.save'
   | 'work-log.review'
   | 'cost-allocation.create'
@@ -20,7 +20,7 @@ export type NativeProjectCommandOperation =
   | 'milestone.transition'
   | 'project.save';
 
-export type NativeProjectCommandInput = Readonly<{
+type NativeProjectCommandInput = Readonly<{
   operation: NativeProjectCommandOperation;
   /** Existing project id, omitted for project creation or allocation-only review. */
   projectId?: string;
@@ -34,7 +34,7 @@ export type NativeProjectCommandInput = Readonly<{
   departmentSlug?: string;
 }>;
 
-export type NativeProjectCommandReceipt = Readonly<{
+type NativeProjectCommandReceipt = Readonly<{
   id: string;
   version: number;
   state?: string;

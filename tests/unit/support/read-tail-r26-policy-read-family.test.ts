@@ -32,9 +32,9 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(registry).toContain(`"${beforePolicy}"`);
         expect(registry).toContain(`"${beforeApproved}"`);
         expect(bridge).not.toContain("SUPPORT_RD_SLA_POLICY_POINT = 'support_rd_sla_policy_point'");
-        expect(bridge).toContain("SUPPORT_RD_SLA_POLICY_APPROVED = 'support_rd_sla_policy_approved'");
+        expect(bridge).not.toContain('SUPPORT_RD_SLA_POLICY_APPROVED');
         expect(bridge).not.toContain('[SUPPORT_RD_SLA_POLICY_POINT]: 2');
-        expect(bridge).toContain('[SUPPORT_RD_SLA_POLICY_APPROVED]: 1');
+        expect(bridge).toContain("'support_rd_sla_policy_approved': 1");
         expect(sla).toContain('/support/sla/policies');
     });
 
@@ -42,7 +42,7 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(sla).toContain('ERPX_NATIVE_SUPPORT_READ_CONFIG');
         expect(sla).not.toContain('SUPPORT_RD_SLA_POLICY_POINT');
         expect(sla).not.toContain('supportPolicySelect');
-        expect(support).toContain('SUPPORT_RD_SLA_POLICY_APPROVED');
+        expect(support).toContain('support_rd_sla_policy_approved');
         expect(support).not.toContain('supportPolicySelect');
         expect(() => src('adapters/support-policy-read-sources.ts')).toThrow();
         expect(sla).not.toContain(beforePolicy);
@@ -52,18 +52,18 @@ describe('Support SLA policy native read port (r28)', () => {
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
         expect(sla).toContain('NATIVE_SUPPORT_SLA_POLICY_READ_UNAVAILABLE');
         expect(support).toContain('requirePurchase("support.tickets")');
-        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
+        expect(src('adapters/support-ticket-read.ts')).toContain("nativeSupportLock('support_lock_ticket_source_row'");
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_unit');
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
-        expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/support-incidents.ts')).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
+        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
+        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
-        expect(src('adapters/support-evidence.ts')).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
-        expect(src('adapters/executive-main-evidence-sources.ts')).toContain('SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH');
+        expect(src('adapters/support-evidence.ts')).toContain('support_rd_evidence_eligibility');
+        expect(readFileSync(resolve(__dirname, '../../../platform/runtime/server/src/adapters/executive/evidence.ts'), 'utf8')).toContain('support_rd_exec_incident_evidence_search');
         expect(() => src('adapters/actor-scope-read-sql.ts')).toThrow();
     });
 
@@ -73,9 +73,9 @@ describe('Support SLA policy native read port (r28)', () => {
         process.env.ERPX_NATIVE_SUPPORT_PLAN_CONFIG = config;
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok(beforeApproved, ['company']));
         try {
-            const { nativeSupportReadAll, SUPPORT_RD_SLA_POLICY_APPROVED } =
+            const { nativeSupportReadAll } =
                 await import('@erpx/support-server/adapters/native-support-read');
-            await expect(nativeSupportReadAll(SUPPORT_RD_SLA_POLICY_APPROVED, ['company'], db)
+            await expect(nativeSupportReadAll('support_rd_sla_policy_approved', ['company'], db)
                 .then((result: { results: unknown[] }) => result.results)).resolves.toEqual([{ id: 'policy-1' }]);
             expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({
                 kind: 'support_rd_sla_policy_approved',
@@ -100,7 +100,7 @@ describe('Support SLA policy native read port (r28)', () => {
         // The two shared SQL renderers are residual under
         // retire.support.read-tail-r43-r45-renderers. The unused TS
         // actorScopeCteSql helper is deleted (9 -> 8).
-        expect(total).toBe(8);
+        expect(total).toBe(4);
         expect(total).toBeLessThanOrEqual(20);
         expect(total).toBeLessThan(50);
     });

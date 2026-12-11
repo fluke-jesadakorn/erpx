@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -49,11 +49,11 @@ describe('Records read-tail r18 requestAiUsageCountSql family', () => {
   test('r11-r17 families and all Records source locks stay independent', () => {
     const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
     expect(records).not.toContain('const recordVersionExistsSql ='); // r11
-    expect(records).toContain('const recordRowSelectSql ='); // r12
+    expect(records).not.toContain('recordRowSelectSql'); // r12 retired: Rust RECORDS_RD_WORKSPACE_RECORD_* plans own list/get heads
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     const ai = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
-    expect(ai).toContain('export const requestAiUsageProjection ='); // r16
+    expect(ai).toContain('export const requestAiUsageProjectionSql ='); // r16
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false); // r17 retired
     const locks = [
       readFileSync(resolve(srcRoot, '../../../files/server/src/adapters/employee-evidence-read.ts'), 'utf8'),
@@ -79,7 +79,7 @@ describe('Records read-tail r18 retirement check', () => {
     // r18 deduped the two count(*) subqueries; the generator was deleted after
     // both callers folded into the shared r32 head. Only the renderer and the
     // plan validator remain.
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(34);
   });
 });

@@ -18,13 +18,13 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {initialPhysicalStockCapabilities,initialPhysicalStockMarker} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
-import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
+import {nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-export {initialPhysicalStockCapabilities,initialPhysicalStockMarker,initialPhysicalStockCountSourceRows,initialPhysicalStockMarkedRows,type InitialPhysicalStockProof} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
-export async function initialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst(INVENTORY_RD_COUNT_MARKED_EXISTS,[initialPhysicalStockMarker,id],database));}
-export async function initialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>(INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF,[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
-export async function initialPhysicalStockSourceLeases(database:SqlDatabase){const receipts=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,[],database),inventory=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,[],database);return [...receipts,...inventory,...initialPhysicalStockCommerceSourceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
-export async function requireInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
+export {initialPhysicalStockCapabilities,type InitialPhysicalStockProof} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
+export async function initialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst('inventory_rd_count_marked_exists',[initialPhysicalStockMarker,id],database));}
+export async function initialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>('inventory_rd_initial_count_source_proof',[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
+async function initialPhysicalStockSourceLeases(database:SqlDatabase){const receipts=await nativeInventoryLock('inventory_lock_count_source_receipts',[],database),inventory=await nativeInventoryLock('inventory_lock_count_source_inventory',[],database);return [...receipts,...inventory,...initialPhysicalStockCommerceSourceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
+async function requireInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
  if(actor.departmentId)throw new ApiError(403,'INVENTORY_SCOPE_REQUIRED','Use a current Company or Branch Stock assignment.');
  requirePermission(actor,'inventory.read');requirePermission(actor,permission);
  const current=await requireQueuedCommandAuthority(database,actor,permission);requirePermission(current,'inventory.read');

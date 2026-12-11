@@ -1,12 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDirectoryOperations, type DirectoryOperationPorts, type OperationTransaction } from "@erpx/identity-access-server/application/directory-operations";
-import { createAutomationProvider, type AutomationProviderPorts } from "@erpx/identity-access-server/application/automation-provider";
+import { createDirectoryOperations, type OperationTransaction } from "@erpx/identity-access-server/application/directory-operations";
+import { createAutomationProvider } from "@erpx/identity-access-server/application/automation-provider";
 import { createDirectories, createRunDirectoryJob, type DirectoryPorts, type DirectoryTransaction } from "../../support/legacy-directory/directories";
 import { createPasswordResetCompleted } from "@erpx/identity-access-server/application/auth-hooks";
 import { createDirectorySignIn } from "@erpx/identity-access-server/application/directory-auth";
 import { createIamServiceCommands, type IamServiceCommandPorts, type IamServiceTransaction } from "@erpx/identity-access-server/application/iam-service-commands";
 import { createDirectoryPolicy } from "@erpx/identity-access-server/domain/directory-provider";
-import { canonical, type DirectoryOperationJob, type State } from "@erpx/identity-access-server/domain/directory-operations";
+import { type DirectoryOperationJob, type State } from "@erpx/identity-access-server/domain/directory-operations";
+
+const canonical = (value: unknown): unknown => Array.isArray(value)
+    ? value.map(canonical)
+    : value && typeof value === "object"
+        ? Object.fromEntries(Object.entries(value as Record<string, unknown>)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, x]) => [k, canonical(x)]))
+        : value;
 import type { ConnectionRow } from "@erpx/identity-access-server/domain/directories";
 import type { DirectorySecret } from "@erpx/identity-access-server/domain/providers";
 import type { IamActor } from "@erpx/identity-access-server/domain/iam-actor";
@@ -30,7 +38,7 @@ function operations() {
     });
     const hash = (value: unknown) => JSON.stringify(canonical(value));
     const job: DirectoryOperationJob = { id: "operation", company_id: actor.companyId, connection_id: connection.id, connection_version: 1, state_version: 1, definition: input, evidence: { connectionVersion: 1, stateVersion: 1, inventory, objects: [], companies: [actor.companyId], identityLinks: [] }, provision_id: null, created_by: actor.userId, assignment_id: actor.assignmentId, approval_mode: "direct", mfa_session_id: actor.sessionId, review_id: null, steps: [] };
-    const ports = strict<DirectoryOperationPorts>({ error, now: () => 1000, id: () => "new-id", hash, failureCode: (e) => e instanceof Error && "code" in e ? String(e.code) : "DIRECTORY_UNAVAILABLE", companyScope: () => { }, authorize: () => { }, fresh: vi.fn(async () => { }), validateTarget: createDirectoryPolicy(error).validateObjectTarget, apply: vi.fn(async () => ({ verified: true })), command: async (_actor, _key, _operation, _payload, _permission, run) => run(tx), snapshot: async (run) => run(tx), review: vi.fn(async () => ({ id: "review" })), dueOperations: async () => [{ id: job.id, connection_id: connection.id }], withConnectionLock: async (_row, run, failed) => { try {
+    const ports = strict<Parameters<typeof createDirectoryOperations>[0]>({ error, now: () => 1000, id: () => "new-id", hash, failureCode: (e) => e instanceof Error && "code" in e ? String(e.code) : "DIRECTORY_UNAVAILABLE", companyScope: () => { }, authorize: () => { }, fresh: vi.fn(async () => { }), validateTarget: createDirectoryPolicy(error).validateObjectTarget, apply: vi.fn(async () => ({ verified: true })), command: async (_actor, _key, _operation, _payload, _permission, run) => run(tx), snapshot: async (run) => run(tx), review: vi.fn(async () => ({ id: "review" })), dueOperations: async () => [{ id: job.id, connection_id: connection.id }], withConnectionLock: async (_row, run, failed) => { try {
             await run(tx);
         }
         catch (e) {
@@ -64,7 +72,7 @@ describe("Directory automation with injected owned transactions", () => {
         throw e;
     } }; c.tx.recordVerificationAudit = vi.fn(async () => { throw new Error("late audit failure"); }); await c.service.drainDirectoryOperations(); expect(committed).toBe(false); expect(rolledBack).toBe(true); expect(c.tx.recordVerificationAudit).toHaveBeenCalledOnce(); expect(c.tx.recordVerificationEvent).not.toHaveBeenCalled(); expect(c.tx.failOperation).toHaveBeenCalledWith(expect.objectContaining({ retry: true, code: "DIRECTORY_UNAVAILABLE" })); });
 });
-function provider() { const secret: DirectorySecret = { allowedHosts: ["directory.test"], connectionIds: [connection.id], identityAliases: {}, writeOperations: ["group.members"], writeBaseDns: ["dc=example,dc=test"] }; const ports: AutomationProviderPorts = { error, secret: async () => secret, windowsInventory: vi.fn(async () => inventory), univentionInventory: vi.fn(async () => inventory), runnerApply: vi.fn(async () => ({ verified: true })), udmApply: vi.fn(async () => ({ verified: true })) }; return { secret, ports, service: createAutomationProvider(ports) }; }
+function provider() { const secret: DirectorySecret = { allowedHosts: ["directory.test"], connectionIds: [connection.id], identityAliases: {}, writeOperations: ["group.members"], writeBaseDns: ["dc=example,dc=test"] }; const ports: Parameters<typeof createAutomationProvider>[0] = { error, secret: async () => secret, windowsInventory: vi.fn(async () => inventory), univentionInventory: vi.fn(async () => inventory), runnerApply: vi.fn(async () => ({ verified: true })), udmApply: vi.fn(async () => ({ verified: true })) }; return { secret, ports, service: createAutomationProvider(ports) }; }
 describe("Provider policy before native effects", () => {
     it("rejects unsupported preparation without reading a secret or invoking drivers", async () => { const c = provider(); c.ports.secret = vi.fn(c.ports.secret); await expect(c.service.readAutomationInventory({ ...connection, provider: "entra_id" })).rejects.toMatchObject({ code: "PROVIDER_UNSUPPORTED" }); expect(c.ports.secret).not.toHaveBeenCalled(); expect(c.ports.windowsInventory).not.toHaveBeenCalled(); });
     it("keeps installed write-operation approval ahead of driver effects", async () => { const c = provider(); c.secret.writeOperations = []; await expect(c.service.applyDirectoryAction(connection, "operation", input.action, inventory)).rejects.toMatchObject({ code: "DIRECTORY_WRITE_NOT_APPROVED" }); expect(c.ports.udmApply).not.toHaveBeenCalled(); });

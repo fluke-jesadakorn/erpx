@@ -5,10 +5,10 @@ import type { SpendingKind, SpendingTemplate } from "@erpx/platform-shared-ui/li
 import { hasIndependentSpendingTeam, independentAccountingCandidates, selectSpendingException } from "@erpx/people-payroll-server/domain/expense-routing-rules";
 import type { ExpenseCommandPort } from "@erpx/people-payroll-server/application/expense-commands";
 
-export type ExpenseRoutingGuard = { readonly native: unknown };
+type ExpenseRoutingGuard = { readonly native: unknown };
 export type ExpenseRoutePlan = { scope: RecordScope; steps: RouteStep[]; blockedReason: string | null; guards?: ExpenseRoutingGuard[] };
-export type ExpenseProfileRoster = { people: OrganizationPerson[]; issues(person: OrganizationPerson): string[] };
-export type ExpenseSavedParticipant = { stage?: string; requiredRole?: string; candidateUserIds?: string[]; snapshot?: Record<string, unknown> };
+type ExpenseProfileRoster = { people: OrganizationPerson[]; issues(person: OrganizationPerson): string[] };
+type ExpenseSavedParticipant = { stage?: string; requiredRole?: string; candidateUserIds?: string[]; snapshot?: Record<string, unknown> };
 export interface ExpenseRoutingPorts {
   error: ExpenseCommandPort["error"];
   /** Only native policy errors become a blocked route; infrastructure failures propagate. */

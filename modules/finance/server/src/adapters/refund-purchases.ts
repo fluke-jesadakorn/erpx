@@ -1,7 +1,7 @@
 import "server-only";
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
-import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_PARTIES_PAYMENTS_SHARE,FINANCE_LOCK_REFUND_OBLIGATIONS_SRE,FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE} from './native-finance-lock';
-import {nativeFinanceReadAll,FINANCE_RD_REFUND_INSTRUCTIONS,FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS} from './native-finance-read';
+import {nativeFinanceLock,nativeFinanceLockEffect} from './native-finance-lock';
+import {nativeFinanceReadAll} from './native-finance-read';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -19,7 +19,7 @@ type Operation="finance.refund.approve"|"finance.refund.prepare"|"finance.refund
 async function source(database:SqlDatabase,actor:WorkContext,target:Target,lock=false){
  if(target.type==="obligation")return {ids:[target.id],links:[] as {id:string;obligation_id:string}[]};
  const ids=[...new Set(target.ids)].sort();if(!ids.length)return {ids:[],links:[] as {id:string;obligation_id:string}[]};
- const links=lock?(await nativeFinanceLockEffect(FINANCE_LOCK_REFUND_INSTRUCTIONS_SHARE,[actor.companyId,JSON.stringify(ids)],database).all<{id:string;obligation_id:string}>()).results:(await nativeFinanceReadAll<{id:string;obligation_id:string}>(FINANCE_RD_REFUND_INSTRUCTIONS,[actor.companyId,JSON.stringify(ids)],database)).results;
+ const links=lock?(await nativeFinanceLockEffect('finance_lock_refund_instructions_share',[actor.companyId,JSON.stringify(ids)],database).all<{id:string;obligation_id:string}>()).results:(await nativeFinanceReadAll<{id:string;obligation_id:string}>('finance_rd_refund_instructions',[actor.companyId,JSON.stringify(ids)],database)).results;
  if(links.length!==ids.length)throw new ApiError(404,"REFUND_INSTRUCTION_NOT_FOUND","The actual refund instruction is unavailable in this Company.");
  return {ids:[...new Set(links.map(row=>row.obligation_id))].sort(),links};
 }
@@ -28,7 +28,7 @@ export async function withRefundPurchasedRead<Result>(actor:WorkContext,target:T
  if(await financePackageEnforcementMode()==="disabled")return run(database);
  let resolved=await source(database,actor,target);
  if(recoverExport&&target.type==="instructions"&&target.ids.length===1){
-  const linked=(await nativeFinanceReadAll<{id:string}>(FINANCE_RD_REFUND_INSTRUCTION_SIBLINGS,[target.ids[0],actor.companyId],database)).results;
+  const linked=(await nativeFinanceReadAll<{id:string}>('finance_rd_refund_instruction_siblings',[target.ids[0],actor.companyId],database)).results;
   if(linked.length)resolved=await source(database,actor,{type:"instructions",ids:linked.map(row=>row.id)});
  }
  for(const id of resolved.ids)await requireFinanceDocumentHistory(database,actor,"refund",id);
@@ -64,8 +64,8 @@ export async function withServiceRefundCashPreparation<Result>(actor:WorkContext
   // All source table leases precede the first native snapshot/advisory SELECT.
   // The closed writer option takes instruction SRE directly, without upgrade.
   await executeWithNativeEffects(database,[...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),...serviceRefundCashSourceReadLocks(database),
-   ...(await nativeFinanceLock(FINANCE_LOCK_PARTIES_PAYMENTS_SHARE, [], database)),
-   ...(await nativeFinanceLock(FINANCE_LOCK_REFUND_OBLIGATIONS_SRE, [], database))],{db:database,companyId:actor.companyId});
+   ...(await nativeFinanceLock('finance_lock_parties_payments_share', [], database)),
+   ...(await nativeFinanceLock('finance_lock_refund_obligations_sre', [], database))],{db:database,companyId:actor.companyId});
   await database.batch(companyPurchaseReadLocks(database,actor.companyId));
   if(!await serviceRefundCashOwnerShape(database,actor,id))throw cashSourceChanged();
   const captured=new Map<string,ServiceRefundCashSource>(),guard=`service-refund-cash:${crypto.randomUUID()}`;

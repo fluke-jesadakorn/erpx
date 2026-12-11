@@ -4,13 +4,13 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import { publishInboxEvent } from "@erpx/collaboration-server/public/inbox";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { fail } from "@erpx/work-projection-server/adapters/calendar/access";
-import { calendarRemindersWorkProjectionFacts } from "@erpx/work-projection-server/public/calendar-reminders-facts";
+import { calendarRemindersWorkProjectionFacts } from "@erpx/work-projection-server/adapters/calendar-reminders-facts";
 import { createCalendarReminders, type CalendarRemindersUnit } from "@erpx/work-projection-server/application/calendar/reminders";
 import {withCalendarReminderDelivery} from '@erpx/work-projection-server/adapters/calendar/reminder-purchases';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 const service = createCalendarReminders<SqlStatement>({ clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, fail });
-export function calendarRemindersUnit(db: SqlDatabase): CalendarRemindersUnit<SqlStatement> {
+function calendarRemindersUnit(db: SqlDatabase): CalendarRemindersUnit<SqlStatement> {
     return { read1: facts => calendarRemindersWorkProjectionFacts(db).read1(facts),
         read2: facts => calendarRemindersWorkProjectionFacts(db).read2(facts),
         read3: facts => calendarRemindersWorkProjectionFacts(db).read3(facts),

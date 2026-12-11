@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
@@ -62,8 +62,8 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
 
   test('the incident workspace is native and the portal customer head stays renderer-backed', () => {
     const incidents = src('support-incidents.ts');
-    expect(incidents).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
-    expect(incidents).toContain('SUPPORT_RD_SALES_TICKET_WORKSPACE');
+    expect(incidents).toContain('support_rd_incident_workspace');
+    expect(incidents).toContain('support_rd_sales_ticket_workspace');
     expect(incidents).not.toContain("from './read-tail-r43-sql'");
     expect(incidents).not.toContain('readTailR43ColumnsFromSql');
     expect(incidents).not.toContain('`SELECT ${columns} FROM ${table} t WHERE');
@@ -71,31 +71,31 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
     const portal = src('ticket-portal-sources.ts');
     expect(portal).toContain("from './read-tail-r43-sql'");
     expect(portal).toContain('readTailR43ColumnsFromSql(columns,`(${head}) binding`)');
-    expect(portal).toContain('nativeSupportReadFragment(SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS,tailBinds)');
+    expect(portal).toContain("nativeSupportReadFragment('support_rd_ticket_portal_valid_bindings',tailBinds)");
     expect(portal).not.toContain('supportTicketPortalValidBindings');
   });
 
   test('native registry kinds, locks, advisory, eligibility wrappers and r18-r42 helpers stay untouched', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
     expect(src('native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
     expect(src('native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
-    expect(bridge).toContain('SUPPORT_RD_INCIDENT_WORK');
+    expect(bridge).not.toContain('SUPPORT_RD_TICKET_WORK');
+    expect(bridge).not.toContain('SUPPORT_RD_INCIDENT_WORK');
     const ticket = src('support-ticket-read.ts');
-    expect(ticket).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
+    expect(ticket).toContain("nativeSupportLock('support_lock_ticket_source_row'");
     const unit = src('ticket-portal-unit.ts');
-    expect(unit).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
-    expect(unit).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
-    expect(src('eligibility-projection-sources.ts')).toContain('supportEligibleFlagSql');
-    expect(src('ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
+    expect(unit).toContain('support_lock_ticket_portal_company');
+    expect(unit).toContain('support_lock_ticket_portal_unit');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
+    expect(src('ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
   });
 
   test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
     // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
     // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-    expect(totalSelects()).toBe(7);
+    expect(totalSelects()).toBe(3);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

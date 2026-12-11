@@ -5,7 +5,7 @@
  * Locking reads, r17-r33 fragments and the native read registry are untouched. */
 
 /** Rank 1: byte-identical receipt-recovery predicate shared by both receipt heads. */
-export const PMS_NEEDS_RECEIPT_RECOVERY_SQL =
+const PMS_NEEDS_RECEIPT_RECOVERY_SQL =
   "(p.status='refund_review' AND r.state='requested' AND r.allocations_json::jsonb='[]'::jsonb AND NOT EXISTS(SELECT 1 FROM pms_records e WHERE e.property_id=p.property_id AND e.kind='entry' AND e.data_json::jsonb->>'sourceKey'='online-payment:'||p.id)) needs_receipt_recovery";
 
 type RefundPaymentHead =

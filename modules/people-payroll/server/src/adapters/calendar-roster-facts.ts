@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { peoplePackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_OPEN, PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ENFORCED, PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENTS_OPEN, PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENTS_ENFORCED } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll} from './native-people-payroll-read';
 export function calendarRosterPeoplePayrollFacts(db: SqlDatabase) {
     return { read1: async (facts: {
             value1: string;
@@ -28,7 +28,7 @@ export function calendarRosterPeoplePayrollFacts(db: SqlDatabase) {
                 department_id: string;
                 branch_id: string | null;
                 owner_name: string;
-            }>(await peoplePackageEnforcementMode()==='enforced'?PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ENFORCED:PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_OPEN,[facts.value1, facts.value2, facts.value3, facts.value4, facts.value5, facts.value6, facts.value6, facts.value7, facts.value7, facts.value7, facts.value8],db).then(result => result.results);
+            }>(await peoplePackageEnforcementMode()==='enforced'?'people_payroll_rd_roster_shifts_enforced':'people_payroll_rd_roster_shifts_open',[facts.value1, facts.value2, facts.value3, facts.value4, facts.value5, facts.value6, facts.value6, facts.value7, facts.value7, facts.value7, facts.value8],db).then(result => result.results);
         },
         read2: async (facts: {
             value1: string;
@@ -36,5 +36,5 @@ export function calendarRosterPeoplePayrollFacts(db: SqlDatabase) {
             shift_id: string;
             id: string;
             name: string;
-        }>(await peoplePackageEnforcementMode()==='enforced'?PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENTS_ENFORCED:PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENTS_OPEN,[facts.value1],db).then(result => result.results) };
+        }>(await peoplePackageEnforcementMode()==='enforced'?'people_payroll_rd_roster_assignments_enforced':'people_payroll_rd_roster_assignments_open',[facts.value1],db).then(result => result.results) };
 }

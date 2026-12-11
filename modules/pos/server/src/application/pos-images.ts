@@ -2,7 +2,7 @@ import type { AttachmentTargetScope, AttachmentSetDto } from "@erpx/files-server
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { PosRow } from "@erpx/pos-server/domain/pos-model";
-export type PosRows<Row> = {
+type PosRows<Row> = {
     results: Row[];
 };
 export type PosImagesUnit = {

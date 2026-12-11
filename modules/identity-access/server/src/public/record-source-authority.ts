@@ -3,13 +3,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { StaffActor } from '@erpx/operations-server/public/staff-policy';
-import {
-  IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
-  IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
-  IA_WORKFORCE_ACTOR_SCOPE_BASE,
-  IA_WORKFORCE_ACTOR_SCOPE_HR,
-  planIdentityControlRead,
-} from '../adapters/native-control-read-plan';
+import { planIdentityControlRead } from '../adapters/native-control-read-plan';
 import {
   assignmentReadSql,
   currentAssignmentReadScope,
@@ -21,10 +15,10 @@ export { assignmentReadSql, currentAssignmentReadScope };
  * count: base, active authority, HR appointment, or both. An unexpected shape
  * fails closed instead of composing caller SQL. */
 const WORKFORCE_ACTOR_SCOPE_KINDS = new Map<number, string>([
-  [16, IA_WORKFORCE_ACTOR_SCOPE_BASE],
-  [22, IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY],
-  [20, IA_WORKFORCE_ACTOR_SCOPE_HR],
-  [26, IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR],
+  [16, 'identity_access_workforce_actor_scope_base'],
+  [22, 'identity_access_workforce_actor_scope_authority'],
+  [20, 'identity_access_workforce_actor_scope_hr'],
+  [26, 'identity_access_workforce_actor_scope_authority_hr'],
 ]);
 
 /** Plan the byte-identical current workforce actor-scope witness on the caller's

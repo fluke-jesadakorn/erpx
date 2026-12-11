@@ -29,5 +29,5 @@ export const intercompanyPairDecisionSchema = z.object({
 });
 
 export type PairFactRow=Record<string,string|number|null>;
-export type PairEvidence={entity:PairFactRow;journal:PairFactRow;lines:PairFactRow[];net:string};
+type PairEvidence={entity:PairFactRow;journal:PairFactRow;lines:PairFactRow[];net:string};
 export type PairSource={evidence:PairEvidence[];hash:string};

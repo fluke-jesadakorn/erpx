@@ -10,12 +10,12 @@ import { readablePmsSource, pmsSourceLink } from '@erpx/pms-server/public/pms/so
 import {getTask,taskSourceReadGuard} from '@erpx/operations-server/public/staff-task-read';
 import {readablePost,sourceGuard} from '@erpx/collaboration-server/public/social-source';
 import{createNativeSupportTicketRead}from '@erpx/support-server/public/support-ticket-read';
-import { nativeRecordsGuard, nativeRecordsReadFirst, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT } from './native-records-read';
+import { nativeRecordsGuard, nativeRecordsReadFirst } from './native-records-read';
 // The owner read callbacks preserve recursive source references on the same DB.
 const{getSupportTicket,supportTicketSourceGuards}=createNativeSupportTicketRead({read:readSourceRecord,visible:visibleSourceRecord,guards:sourceRecordGuards});
 import { createSourceRecordApplication } from '@erpx/records-server/application/source-record-policy';
 import { sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
-export { sourceRecordKind, sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
+export { sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
 import { ownedRecordSource as commerceSource } from '@erpx/commerce-server/public/records-source-facts';
 import { ownedRecordSource as posSource } from '@erpx/pos-server/public/records-source-facts';
 import { headers } from 'next/headers';
@@ -61,7 +61,7 @@ function maintConfig(raw: string): MaintenanceNativeSettings {
     }
     return value as MaintenanceNativeSettings;
 }
-export async function nativeMaintenanceSourceRecord(actor: WorkContext, kind: MaintenanceSourceKind, id: string, version?: number): Promise<SourceRow | undefined> {
+async function nativeMaintenanceSourceRecord(actor: WorkContext, kind: MaintenanceSourceKind, id: string, version?: number): Promise<SourceRow | undefined> {
     const raw = process.env.ERPX_NATIVE_MAINTENANCE_CONFIG;
     if (raw === undefined) return undefined;
     const settings = maintConfig(raw);
@@ -226,7 +226,7 @@ async function readAssetDetail(settings: AssetNativeSettings, actor: WorkContext
     return { id: row.id, company_id: row.company_id, branch_id: branchId, department_id: departmentId,
         version: row.version, title: row.name, status: row.lifecycle_status };
 }
-export async function nativeAssetSourceRecord(actor: WorkContext, id: string, version?: number): Promise<SourceRow | undefined> {
+async function nativeAssetSourceRecord(actor: WorkContext, id: string, version?: number): Promise<SourceRow | undefined> {
     const raw = process.env.ERPX_NATIVE_ASSETS_CONFIG;
     if (raw === undefined) return undefined;
     const settings = assetConfig(raw);
@@ -241,16 +241,128 @@ export async function nativeAssetSourceRecord(actor: WorkContext, id: string, ve
     if (version !== undefined && recheck.version !== version) return assetFail(409, 'SOURCE_RECORD_CHANGED');
     return recheck;
 }
+/** Native Field source-record bridge. The owning Rust port
+ * (`erpx_field_service_server::public::source_record`) reads the order row
+ * inside the caller's serializable unit and checks the requested version;
+ * this transport carries only the scoped read to that native owner. No owner
+ * SQL or fallback remains in TypeScript. */
+type FieldNativeSettings = {
+    privateBaseUrl: string;
+    timeoutMs: number;
+    holdings: { origin: string; holdingSlug: string; holdingId: string }[];
+};
+const fieldFail = (status: number, code: string): never => {
+    throw new ApiError(status, code, 'The native Field source record is unavailable.');
+};
+const fieldObject = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+const fieldText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+function fieldConfig(raw: string): FieldNativeSettings {
+    let value: unknown;
+    try { value = JSON.parse(raw); } catch { return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID'); }
+    if (!fieldObject(value) || typeof value.privateBaseUrl !== 'string' ||
+        !Number.isSafeInteger(value.timeoutMs) || (value.timeoutMs as number) < 250 || (value.timeoutMs as number) > 30000 ||
+        !Array.isArray(value.holdings) || value.holdings.length < 1 || value.holdings.length > 64)
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID');
+    let base: URL;
+    try { base = new URL(value.privateBaseUrl); } catch { return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID'); }
+    if (base.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(base.hostname) || !base.port ||
+        base.username || base.password || value.privateBaseUrl !== base.origin)
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID');
+    for (const holding of value.holdings) {
+        if (!fieldObject(holding) || typeof holding.origin !== 'string' ||
+            typeof holding.holdingSlug !== 'string' || !fieldText(holding.holdingId))
+            return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID');
+        try {
+            const origin = new URL(holding.origin);
+            if (origin.protocol !== 'https:' || holding.origin !== origin.origin || origin.port)
+                return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID');
+        } catch { return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_CONFIG_INVALID'); }
+    }
+    return value as FieldNativeSettings;
+}
+export async function nativeFieldSourceRecord(actor: WorkContext, id: string, version?: number): Promise<SourceRow | undefined> {
+    const raw = process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
+    if (raw === undefined) return undefined;
+    const settings = fieldConfig(raw);
+    const target = settings.holdings.find(h => h.holdingSlug === actor.holdingSlug && h.holdingId === actor.holdingId);
+    if (!target || !actor.authority || !actor.iam) return fieldFail(409, 'WORK_CONTEXT_CHANGED');
+    const incoming = await headers();
+    const host = incoming.get('host');
+    if (!host || new URL(target.origin).host !== host) return fieldFail(409, 'WORK_CONTEXT_CHANGED');
+    const h = new Headers({ host, accept: 'application/json', 'cache-control': 'no-cache' });
+    const cookie = incoming.get('cookie');
+    if (cookie) {
+        if (new TextEncoder().encode(cookie).length > 8192) return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_COOKIE_LIMIT');
+        h.set('cookie', cookie);
+    }
+    h.set('x-erpx-context-company', actor.companyId);
+    h.set('x-erpx-context-assignment', actor.assignmentId);
+    h.set('x-erpx-context-revision', String(actor.authority.revision));
+    h.set('x-erpx-context-assignment-version', String(actor.authority.assignmentVersion));
+    if (actor.scope.kind !== 'holding' && actor.scope.branchSlug) h.set('x-erpx-workspace-branch', actor.scope.branchSlug);
+    if (actor.scope.kind === 'department') h.set('x-erpx-workspace-department', actor.scope.departmentSlug);
+    const url = new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/field-service/orders/${encodeURIComponent(id)}/source-record`, settings.privateBaseUrl);
+    if (version !== undefined) url.searchParams.set('version', String(version));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), settings.timeoutMs);
+    let response: Response;
+    try { response = await fetch(url, { method: 'GET', headers: h, signal: controller.signal, redirect: 'error', cache: 'no-store' }); }
+    catch { return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_UNAVAILABLE'); }
+    finally { clearTimeout(timer); }
+    if (response.status === 403 || response.status === 404) {
+        void response.body?.cancel().catch(() => undefined);
+        return fieldFail(response.status, 'SOURCE_RECORD_NOT_FOUND');
+    }
+    if (response.status === 409) {
+        let conflict: unknown;
+        try { conflict = await response.json(); } catch { conflict = undefined; }
+        if (fieldObject(conflict) && fieldObject(conflict.error) && conflict.error.code === 'SOURCE_RECORD_CHANGED')
+            return fieldFail(409, 'SOURCE_RECORD_CHANGED');
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_UNAVAILABLE');
+    }
+    if (!response.ok || response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
+        void response.body?.cancel().catch(() => undefined);
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_UNAVAILABLE');
+    }
+    let parsed: unknown;
+    try { parsed = await response.json(); } catch { return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_RESPONSE_INVALID'); }
+    if (!fieldObject(parsed) || !fieldObject(parsed.data) || !fieldObject(parsed.context))
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_RESPONSE_INVALID');
+    const context = parsed.context;
+    if (context.companyId !== actor.companyId || context.assignmentId !== actor.assignmentId ||
+        context.revision !== actor.authority.revision || context.assignmentVersion !== actor.authority.assignmentVersion ||
+        !Array.isArray(context.permissions) ||
+        !actor.iam.permissions.every(permission => (context.permissions as unknown[]).includes(permission)))
+        return fieldFail(409, 'WORK_CONTEXT_CHANGED');
+    const row = parsed.data;
+    if (!fieldText(row.id) || !fieldText(row.companyId) ||
+        typeof row.version !== 'number' || !Number.isSafeInteger(row.version) ||
+        typeof row.title !== 'string' || typeof row.status !== 'string')
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_RESPONSE_INVALID');
+    if (row.id !== id || row.companyId !== actor.companyId) return fieldFail(404, 'SOURCE_RECORD_NOT_FOUND');
+    if (version !== undefined && row.version !== version) return fieldFail(409, 'SOURCE_RECORD_CHANGED');
+    const branchId = row.branchId, departmentId = row.departmentId;
+    if (!(branchId === null || typeof branchId === 'string') || !(departmentId === null || typeof departmentId === 'string'))
+        return fieldFail(503, 'NATIVE_FIELD_SOURCE_RECORD_RESPONSE_INVALID');
+    return { id: row.id, company_id: row.companyId, branch_id: branchId, department_id: departmentId,
+        version: row.version, title: row.title, status: row.status };
+}
 // The pms_record guard condition (the PMS-owned source union plus readable
 // predicate, rendered to one fixed condition at this call site) now resolves
 // through the native Records guard kind and the unchanged Workflow assertion
 // path on the caller's open unit; binds stay in the retired order.
 function application(provided?: SqlDatabase, requestedVersion?: number): ReturnType<typeof createSourceRecordApplication<SqlStatement>> {
     let database = provided!;
-    return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await nativeRecordsReadFirst(RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT, [a.assignmentId, a.companyId, a.userId, a.role, now, now], a.companyId, database), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
+    return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await nativeRecordsReadFirst('records_rd_source_policy_assignment_grant', [a.assignmentId, a.companyId, a.userId, a.role, now, now], a.companyId, database), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
             switch (kind) {
                 case 'commerce_order': return commerceSource(database).read(a, kind, id);
-                case 'field_service_order': throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');
+                case 'field_service_order': return fromNative(async () => {
+                    if (provided) throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');
+                    const record = await nativeFieldSourceRecord(a, id, requestedVersion);
+                    if (record === undefined) throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE', 'The native Field source is unavailable.');
+                    return record;
+                });
                 case 'pos_sale': return posSource(database).read(a, kind, id);
                 case 'asset': return fromNative(async () => {
                     if (provided) throw new BusinessRuleError(503, 'ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Asset-linked operation requires the native Records transaction.');
@@ -266,7 +378,7 @@ function application(provided?: SqlDatabase, requestedVersion?: number): ReturnT
                     return record;
                 });
             }
-        }, taskGuard: (a, id, version, key, step) => taskSourceReadGuard(database, a, id, version, key, step), postGuard: async (a, id, key, step) => sourceGuard(database, key, await fromNative(() => readablePost(database, a, id)), a.userId, step), pmsGuard: (a, key, source, step) => nativeRecordsGuard(database, a.companyId, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId]), supportGuards: (a, key, source, step) => fromNative(() => supportTicketSourceGuards(database, a, key, source.id, source.version, step)), sourceGuards: (a, key, source, step) => {
+        }, taskGuard: (a, id, version, key, step) => taskSourceReadGuard(database, a, id, version, key, step), postGuard: async (a, id, key, step) => sourceGuard(database, key, await fromNative(() => readablePost(database, a, id)), a.userId, step), pmsGuard: (a, key, source, step) => nativeRecordsGuard(database, a.companyId, 'records_guard_source_policy_pms_record', key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId]), supportGuards: (a, key, source, step) => fromNative(() => supportTicketSourceGuards(database, a, key, source.id, source.version, step)), sourceGuards: (a, key, source, step) => {
             switch (source.kind) {
                 case 'commerce_order': return commerceSource(database).guards(a, key, { ...source, kind: source.kind }, step);
                 case 'field_service_order': throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');

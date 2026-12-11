@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import {
   nativePosRegisterPropertyStatement,
-  nativePosFulfillmentPropertyStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-hotel-reads';
 import { posOwnerConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
@@ -23,15 +22,6 @@ const cases = [
     bridge: nativePosRegisterPropertyStatement,
     args: ['co', 'reg'],
     list: false,
-  },
-  {
-    name: 'fulfillment property rows for a day assertion',
-    kind: 'pos_hotel_fulfillment_property',
-    sql: 'SELECT DISTINCT r.property_id,r.branch_id FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id JOIN pos_registers r ON r.id=s.register_id WHERE s.company_id=? AND l.fulfillment_id=?',
-    values: ['co', 'ful'],
-    bridge: nativePosFulfillmentPropertyStatement,
-    args: ['co', 'ful'],
-    list: true,
   },
 ] as const;
 
@@ -90,5 +80,10 @@ describe('native POS hotel day-assertion property bridge (round 32)', () => {
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     for (const item of cases) expect(core).not.toContain(item.sql);
     expect(core.match(/nativePos(RegisterProperty)Statement\(db/g)).toHaveLength(1);
+    const registry = readFileSync(new URL('../../../modules/pos/server/src/adapters/hotel_reads.rs', import.meta.url), 'utf8');
+    expect(registry).toContain('"pos_hotel_fulfillment_property"');
+    expect(registry).toContain('SELECT DISTINCT r.property_id,r.branch_id FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id JOIN pos_registers r ON r.id=s.register_id WHERE s.company_id=? AND l.fulfillment_id=?');
+    const bridge = readFileSync(new URL('../../../modules/pos/server/src/adapters/native-pos-hotel-reads.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('nativePosFulfillmentPropertyStatement');
   });
 });

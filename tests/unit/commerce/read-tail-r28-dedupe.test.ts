@@ -42,7 +42,7 @@ const FAMILY: Site[] = [
     file: 'initial-physical-stock-count-sources.ts',
     sql: `${HEAD}${COUNT_TAIL}`,
     kind: 'commerce_rd_count_active_stock_products',
-    call: 'nativeCommerceReadAll<CountRow>(RD_COUNT_ACTIVE_STOCK_PRODUCTS,[actor.companyId],database)',
+    call: "nativeCommerceReadAll<CountRow>('commerce_rd_count_active_stock_products',[actor.companyId],database)",
     digest: '9f7f17f9a4e004ad60a665eddaafa85c3ad159d6f1ee3c7cdba9a8579e4b9bb3',
   },
   {
@@ -50,7 +50,7 @@ const FAMILY: Site[] = [
     file: 'inventory-counts-sources.ts',
     sql: `${HEAD}${ACTIVE_TAIL}`,
     kind: 'commerce_rd_count_active_products',
-    call: 'nativeCommerceReadAll<CountRow>(RD_COUNT_ACTIVE_PRODUCTS, [companyId], db)',
+    call: "nativeCommerceReadAll<CountRow>('commerce_rd_count_active_products', [companyId], db)",
     digest: 'da2b441213678fbe35457faad9bdf0d1c059b652885bb54771c1419fea8d71a2',
   },
 ];
@@ -75,16 +75,22 @@ describe('Commerce r28 products master-selector family native cutover', () => {
       norm('return { results: await nativeCommerceReadAll<CountRow>'),
     );
     const bridge = read('native-commerce-read.ts');
-    expect(bridge).toContain(
+    // Lane483 P1 cutover round6: the RD_COUNT_ACTIVE_STOCK_PRODUCTS bridge
+    // const is retired; the initial-count source carries the wire literal.
+    expect(bridge).not.toContain(
       "export const RD_COUNT_ACTIVE_STOCK_PRODUCTS = 'commerce_rd_count_active_stock_products';",
     );
-    expect(bridge).toContain(
+    // Lane462 round-2 cutover: the RD_COUNT_ACTIVE_PRODUCTS bridge const is
+    // retired; the count source carries the exact wire literal at its call.
+    expect(bridge).not.toContain(
       "export const RD_COUNT_ACTIVE_PRODUCTS = 'commerce_rd_count_active_products';",
     );
-    expect(bridge).not.toContain('SELECT ');
-    expect(read('initial-physical-stock-count-sources.ts')).toContain('nativeCommerceReadFirst<CountRow>(RD_WAREHOUSE_ACTIVE');
-    expect(read('inventory-counts-sources.ts')).toContain('nativeCommerceReadAll<CountRow>(RD_WAREHOUSES_ACTIVE');
-    expect(read('inventory-counts-sources.ts')).toContain('nativeCommerceReadFirst<CountRow>(RD_PRODUCT_ACTIVE');
+    // The bridge now carries the mirrored scheduled-fragment contract
+    // literals; only this family's retired head must stay absent.
+    expect(bridge).not.toContain(HEAD);
+    expect(read('initial-physical-stock-count-sources.ts')).toContain("nativeCommerceReadFirst<CountRow>('commerce_rd_warehouse_active'");
+    expect(read('inventory-counts-sources.ts')).toContain("nativeCommerceReadAll<CountRow>('commerce_rd_warehouses_active'");
+    expect(read('inventory-counts-sources.ts')).toContain("nativeCommerceReadFirst<CountRow>('commerce_rd_product_active'");
   });
 
   test('exact retired literals are owned by the native read registry', () => {
@@ -100,7 +106,7 @@ describe('Commerce r28 products master-selector family native cutover', () => {
       expect(plans).toContain(`"${site.sql}"`);
       expect(plans).toContain(`kind: ${constant},`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).toContain('fn inventory_count_product_selectors_keep_their_exact_literals()');
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe(
       '8e79df210ce8ad27cffa3c548605370f0c5085579c6fb949db45574a0300f397',
@@ -110,22 +116,25 @@ describe('Commerce r28 products master-selector family native cutover', () => {
 
   test('protected renderers, row locks, native registries and accounting locks stay untouched', () => {
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
-    expect(read('read-tail-r25-dedupe-sql.ts')).toContain('nativeCommerceReadPlan('); expect(read('read-tail-r25-dedupe-sql.ts')).not.toContain('SELECT ');
+    expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r26-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r27-dedupe-sql.ts'))).toBe(false);
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
-    expect(read('guarded-source-dedupe-sql.ts')).toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
-    expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
+    expect(read('guarded-source-dedupe-sql.ts')).not.toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
+    expect(read('native_commerce_read_sql.rs')).toContain('"SELECT 1 FROM commerce_fulfillments WHERE order_id=? AND invoice_id IS NULL LIMIT 1"');
+    expect(read('native_commerce_read_sql.rs')).toContain('kind: RD_FLOW_FULFILLMENT_PENDING,');
+    expect(existsSync(resolve(adapters, 'attachment-parent-guard-sql.ts'))).toBe(false);
+    expect(read('native_commerce_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)');
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
-    expect(read('commerce-goods-accounting.ts')).toContain('RD_INVOICE_GOODS_CARRYING');
+    expect(read('commerce-goods-accounting.ts')).toContain("'commerce_rd_invoice_goods_carrying'");
     expect(read('sales-package-sources.ts')).toContain('COMMERCE_LOCK_SALES_SETTLEMENT_SOURCES');
     expect(read('supply-package-sources.ts')).toContain('COMMERCE_LOCK_SUPPLY_SETTLEMENT_SOURCES');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(210);
-    expect((read('initial-physical-stock-count-sources.ts').match(/SELECT /g) ?? []).length).toBe(1);
+    expect(count(src, /SELECT /g)).toBe(100);
+    expect((read('initial-physical-stock-count-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('inventory-counts-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
 });

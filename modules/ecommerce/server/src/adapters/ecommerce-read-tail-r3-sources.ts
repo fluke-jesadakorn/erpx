@@ -5,14 +5,14 @@ import contract from "./ecommerce-read-tail-r3-sources.json" with { type: "json"
 
 /**
  * Native-owned Ecommerce read-tail r3 plan adapter. The exact fixed cart,
- * checkout and source-identity statements live in the owner JSON contract
+ * checkout, source-identity and repository single-row statements live in the owner JSON contract
  * (bound into `erpx-ecommerce-server` with `include_str!`); this bridge
  * selects a closed kind and prepares the returned statement on the caller's
  * already-open unit. It emits no SQL and accepts no caller-supplied statement
  * or relation name.
  */
 type PlanSource = typeof contract;
-export type EcommerceNativePlanKind = keyof PlanSource;
+type EcommerceNativePlanKind = keyof PlanSource;
 
 const binds: Record<EcommerceNativePlanKind, number> = {
   ecommerceCartRead: 6,
@@ -25,6 +25,11 @@ const binds: Record<EcommerceNativePlanKind, number> = {
   ecommerceCommerceProductsLock: 0,
   ecommerceEcommerceSourcesLock: 0,
   ecommercePackageSourcesLock: 0,
+  ecommerceListingRead: 2,
+  ecommerceCartLinesRead: 1,
+  ecommerceChannelReviewRead: 2,
+  ecommerceListingReviewRead: 2,
+  ecommerceCheckoutDetailRead: 6,
 };
 
 export const RD_CART = "ecommerce_rd_cart" as const;
@@ -37,8 +42,13 @@ export const LOCK_CHECKOUT = "ecommerce_lock_checkout" as const;
 export const LOCK_COMMERCE_PRODUCTS = "ecommerce_lock_commerce_products" as const;
 export const LOCK_ECOMMERCE_SOURCES = "ecommerce_lock_ecommerce_sources" as const;
 export const LOCK_PACKAGE_SOURCES = "ecommerce_lock_package_sources" as const;
+export const RD_LISTING = "ecommerce_rd_listing" as const;
+export const RD_CART_LINES = "ecommerce_rd_cart_lines" as const;
+export const RD_CHANNEL_REVIEW = "ecommerce_rd_channel_review" as const;
+export const RD_LISTING_REVIEW = "ecommerce_rd_listing_review" as const;
+export const RD_CHECKOUT_DETAIL = "ecommerce_rd_checkout_detail" as const;
 
-export type EcommerceNativePlanId =
+type EcommerceNativePlanId =
   | typeof RD_CART
   | typeof RD_SOURCE_CHANNEL
   | typeof RD_SOURCE_LISTING
@@ -48,7 +58,12 @@ export type EcommerceNativePlanId =
   | typeof LOCK_CHECKOUT
   | typeof LOCK_COMMERCE_PRODUCTS
   | typeof LOCK_ECOMMERCE_SOURCES
-  | typeof LOCK_PACKAGE_SOURCES;
+  | typeof LOCK_PACKAGE_SOURCES
+  | typeof RD_LISTING
+  | typeof RD_CART_LINES
+  | typeof RD_CHANNEL_REVIEW
+  | typeof RD_LISTING_REVIEW
+  | typeof RD_CHECKOUT_DETAIL;
 
 const sources: Record<EcommerceNativePlanId, { source: EcommerceNativePlanKind; lock: boolean }> = {
   [RD_CART]: { source: "ecommerceCartRead", lock: false },
@@ -61,6 +76,11 @@ const sources: Record<EcommerceNativePlanId, { source: EcommerceNativePlanKind; 
   [LOCK_COMMERCE_PRODUCTS]: { source: "ecommerceCommerceProductsLock", lock: true },
   [LOCK_ECOMMERCE_SOURCES]: { source: "ecommerceEcommerceSourcesLock", lock: true },
   [LOCK_PACKAGE_SOURCES]: { source: "ecommercePackageSourcesLock", lock: true },
+  [RD_LISTING]: { source: "ecommerceListingRead", lock: false },
+  [RD_CART_LINES]: { source: "ecommerceCartLinesRead", lock: false },
+  [RD_CHANNEL_REVIEW]: { source: "ecommerceChannelReviewRead", lock: false },
+  [RD_LISTING_REVIEW]: { source: "ecommerceListingReviewRead", lock: false },
+  [RD_CHECKOUT_DETAIL]: { source: "ecommerceCheckoutDetailRead", lock: false },
 };
 
 function source(kind: EcommerceNativePlanId) {
@@ -69,13 +89,8 @@ function source(kind: EcommerceNativePlanId) {
   return { sql: contract[entry.source], bindCount: binds[entry.source], lock: entry.lock };
 }
 
-/** The exact owner-authored SQL for one closed kind. */
-export function ecommercePlanSql(kind: EcommerceNativePlanId): string {
-  return source(kind).sql;
-}
-
 /** Prepare one closed owner plan on the caller's open unit. */
-export function ecommerceNativePlan(
+function ecommerceNativePlan(
   database: SqlDatabase,
   kind: EcommerceNativePlanId,
   values: readonly unknown[],

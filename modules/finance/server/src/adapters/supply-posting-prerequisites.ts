@@ -1,6 +1,6 @@
 import 'server-only';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD} from './native-finance-read';
-import {nativeFinanceLock,FINANCE_LOCK_WRITER_CHART_ROWX,FINANCE_LOCK_WRITER_ACCOUNT_ROWX,FINANCE_LOCK_WRITER_PERIOD_ROWX,FINANCE_LOCK_WRITER_RATE_ROWX} from './native-finance-lock';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceLock} from './native-finance-lock';
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -24,7 +24,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_ROWX,account:FINANCE_LOCK_WRITER_ACCOUNT_ROWX,period:FINANCE_LOCK_WRITER_PERIOD_ROWX,rate:FINANCE_LOCK_WRITER_RATE_ROWX} as const;
+const writerLocks={chart:'finance_lock_writer_chart_rowx',account:'finance_lock_writer_account_rowx',period:'finance_lock_writer_period_rowx',rate:'finance_lock_writer_rate_rowx'} as const;
 const capabilities=['supply.receiving','finance.inventory-valuation'] as const;
 type Request={expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -33,9 +33,9 @@ type Rate=Native&{currency:string;effective_date:string;currency_per_usd:string;
 async function references(database:SqlDatabase,actor:WorkContext){
  const [finance,periods,rates,money]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
-  nativeFinanceReadAll<Period>(FINANCE_RD_POSTING_PREREQ_PERIODS,[actor.companyId],database),
-  nativeFinanceReadAll<Rate>(FINANCE_RD_POSTING_PREREQ_FX_RATES,[actor.companyId],database),
-  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,[actor.companyId,actor.companyId],database),
+  nativeFinanceReadAll<Period>('finance_rd_posting_prereq_periods',[actor.companyId],database),
+  nativeFinanceReadAll<Rate>('finance_rd_posting_prereq_fx_rates',[actor.companyId],database),
+  nativeFinanceReadAll<{kind:string;source:string}>('finance_rd_posting_prereq_money_image',[actor.companyId,actor.companyId],database),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results};
 }
@@ -94,7 +94,7 @@ export async function withSupplyPostingPrerequisiteCommand<Result extends {id:st
  const write=await owner(actor),operation=operations[kind],permission=kind==='rate'?'finance.approve':'finance.write';
  try{return await write.transaction(async database=>{
   await leases(database,actor.companyId,kind);const current=await authority(database,actor,permission);
-  const receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database);
+  const receipt=await nativeFinanceReadFirst<{record_id:string}>('finance_rd_posting_receipt_record',[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,guard=`supply-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));

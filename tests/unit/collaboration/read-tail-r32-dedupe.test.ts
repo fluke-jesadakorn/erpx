@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostDraftById, socialAiMonthlyUsageCount } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 247 retired socialAiMonthlyUsageCount; local oracle pins the retired bytes.
+const socialAiMonthlyUsageCount = (cols: string) => `SELECT ${cols} FROM social_ai_usage WHERE company_id=? AND month=?`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -43,12 +44,13 @@ describe('Collaboration read-tail r32 parameterized families', () => {
     expect(socialHome).not.toContain("SELECT id,author_id,parent_comment_id FROM social_comments WHERE id=? AND post_id=?");
   });
 
-  test('socialPostDraftById renders the four draft-identity reads byte-identically', () => {
-    expect(socialPostDraftById('*')).toBe('SELECT *' + DRAFT_HEAD);
-    expect(socialPostDraftById('COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id')).toBe('SELECT COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id' + DRAFT_HEAD);
-    expect(socialPostDraftById('sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id')).toBe('SELECT sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id' + DRAFT_HEAD);
-    expect(socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id')).toBe('SELECT comment_parent_post_id,edit_post_id,published_post_id' + DRAFT_HEAD);
-    expect(shared.match(/export const socialPostDraftById=/g) ?? []).toHaveLength(1);
+  // socialPostDraftById and socialTargetImage retired (lane 149): the four
+  // draft-identity reads are planned by the native draft kinds below; the
+  // DRAFT_HEAD literal pins the retired rendering against the Rust plan.
+  test('the TS draft readers are absent and the plan owns the draft-identity bytes', () => {
+    expect('SELECT *' + DRAFT_HEAD).toBe('SELECT * FROM social_post_drafts WHERE id=? AND company_id=?');
+    expect(shared.match(/socialPostDraftById/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialTargetImage/g) ?? []).toHaveLength(0);
     expect(socialHome).toContain("'social_home_draft_publish_read'");
     expect(homeRead).toContain("'social_upload_draft'");
     expect(purchases).toContain("'work_social_draft_post'");
@@ -65,11 +67,13 @@ describe('Collaboration read-tail r32 parameterized families', () => {
     expect(socialAiMonthlyUsageCount('count(*)')).toBe('SELECT count(*)' + AI_HEAD);
     expect(socialAiMonthlyUsageCount('COUNT(*)')).toBe('SELECT COUNT(*)' + AI_HEAD);
     expect(socialAiMonthlyUsageCount('input_tokens,output_tokens')).toBe('SELECT input_tokens,output_tokens' + AI_HEAD);
-    expect(shared.match(/export const socialAiMonthlyUsageCount=/g) ?? []).toHaveLength(1);
-    expect(beta).toContain("socialAiMonthlyUsageCount('input_tokens,output_tokens')");
-    expect(recordsCount).toContain("socialAiMonthlyUsageCount('COUNT(*)')");
-    expect(budget).toContain("socialAiMonthlyUsageCount('count(*)')");
-    expect(agentUsage).toContain("socialAiMonthlyUsageCount('count(*)')");
+    expect(shared.match(/socialAiMonthlyUsageCount/g) ?? []).toHaveLength(0);
+    // beta-management-sources and social-ai-budget-projections retired
+    // (lane 140): empty stubs pending lead file deletion.
+    expect(beta).not.toContain('betaManagementCollaborationSources');
+    expect(recordsCount).not.toContain('socialAiMonthlyUsageCount');
+    expect(budget).not.toContain('socialMonthlyUsageCountSql');
+    expect(agentUsage).not.toContain('socialAiMonthlyUsageCount');
     expect(beta).not.toContain('SELECT input_tokens,output_tokens FROM social_ai_usage WHERE company_id=?');
     expect(recordsCount).not.toContain('SELECT COUNT(*) FROM social_ai_usage WHERE company_id=?');
   });
@@ -79,8 +83,8 @@ describe('Collaboration read-tail r32 lock/notification isolation', () => {
   test('lock statements and notification helpers stay untouched', () => {
     const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/;
     for (const sql of [
-      socialPostDraftById('*'),
-      socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id'),
+      'SELECT *' + DRAFT_HEAD,
+      'SELECT comment_parent_post_id,edit_post_id,published_post_id' + DRAFT_HEAD,
       socialAiMonthlyUsageCount('count(*)'),
       socialAiMonthlyUsageCount('input_tokens,output_tokens'),
     ]) expect(sql).not.toMatch(lockRe);
@@ -122,7 +126,7 @@ describe('Collaboration read-tail r32 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(375);
   });
 });

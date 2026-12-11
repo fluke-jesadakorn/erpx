@@ -14,7 +14,7 @@ import {projectSchema,taskSchema,taskDetail,listTasks} from '@erpx/operations-se
 import {saveTask} from '../../support/operations/staff-tasks-fixture';
 import {taskWorkState} from '@erpx/operations-server/public/staff-task-read';
 import {getTask} from '@erpx/operations-server/public/staff-task-read';
-import { templateSchema } from "@erpx/operations-server/public/routines";
+import { templateSchema } from "@erpx/operations-server/domain/routines";
 import {seedRoutineFor,seedRoutineRunTask,seedRoutineSchedule} from "./routine-fixtures";
 import {createLeave,submitLeave,approveLeave,transitionLeave,leaveDraftSchema,leaveDecisionSchema,leaveLifecycleSchema} from '@erpx/people-payroll-server/public/leave';
 import {getLeave} from '@erpx/people-payroll-server/public/leave-read';

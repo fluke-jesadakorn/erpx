@@ -1,1 +1,1 @@
-export {talentMetricHistoryAccess} from "@erpx/talent-server/adapters/metric-purchases";
+export {talentMetricHistoryAccessFromNative} from "@erpx/talent-server/adapters/native-metric-gate";

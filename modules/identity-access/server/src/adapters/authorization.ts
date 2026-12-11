@@ -9,7 +9,7 @@ import { memoizeInRequest } from "@erpx/platform-runtime-server/public/runtime/r
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { loadIamAuthority, iamRoles } from "@erpx/identity-access-server/public/iam-store";
 import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_MANAGE_ERPX_GRANTS, PC_PLATFORM_CONTEXT_ASSIGNMENTS, PC_PLATFORM_REVOKED_SESSION, planIdentityControlRead, planIdentityStatement } from "./native-control-read-plan";
+import { planIdentityControlRead, planIdentityStatement } from "./native-control-read-plan";
 import { cookieValue } from '@erpx/identity-access-server/domain/authorization';
 import { readWorkspacePreference } from "@erpx/work-projection-server/public/workspace-preferences";
 import { cache } from "react";
@@ -31,7 +31,7 @@ const sessionMemoKey = Symbol.for("erpx.identity.session");
 export const currentSession = cache(() => memoizeInRequest(sessionMemoKey, () => measureReadPhase('session', readCurrentSession)));
 async function readCurrentSession() { return createIdentitySession({ headers, authenticate: createIdentitySessionAuthenticator() })(); }
 /** Render-only presentation facts. They never replace a command authority check. */
-export type WorkspaceCompanyPresentationFact = WorkspaceCompany & { slug: string };
+type WorkspaceCompanyPresentationFact = WorkspaceCompany & { slug: string };
 async function nativeAccountCompanies(holdingId?:HoldingId){
     const raw=process.env.ERPX_NATIVE_FIELD_SERVICE_WORKSPACE_CONFIG;
     if(!raw||!process.env.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG)throw identityError(503,'NATIVE_ACCOUNT_COMPANIES_TARGET_UNAVAILABLE','The native Company selection is not configured.');
@@ -97,14 +97,14 @@ export async function requirePlatformContext(): Promise<PlatformContext> {
             id: string;
             role: string;
             modules_json: string;
-        }>(env.CONTROL_DB, await planIdentityControlRead(PC_PLATFORM_CONTEXT_ASSIGNMENTS, [userId, now, now]))).results, revoked: async (sessionId, userId) => Boolean(await planIdentityStatement(env.CONTROL_DB, PC_PLATFORM_REVOKED_SESSION, [sessionId, userId]).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
+        }>(env.CONTROL_DB, await planIdentityControlRead('pc_platform_context_assignments', [userId, now, now]))).results, revoked: async (sessionId, userId) => Boolean(await planIdentityStatement(env.CONTROL_DB, 'pc_platform_revoked_session', [sessionId, userId]).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
 }
 export async function canEnterManageErpx() {
     let write: SqlDatabase;
     return createCanEnterManageErpx({ session: currentSession, platform: requirePlatformContext, ready: async () => { write = (await holdingResources('h003')).write; }, now: Date.now, grants: async (userId, now) => (await executeNativeAll<{
             role: string;
             company_id: string;
-        }>(write, await planIdentityControlRead(PC_MANAGE_ERPX_GRANTS, [userId, now, now, now, now]))).results, roles: (companyId, ids) => iamRoles(write, companyId, ids) })();
+        }>(write, await planIdentityControlRead('pc_manage_erpx_grants', [userId, now, now, now, now]))).results, roles: (companyId, ids) => iamRoles(write, companyId, ids) })();
 }
 export async function requireManageErpxContext() { return createManageErpxContext({ headers, work: () => requireWorkContext('erpx'), account: () => requireAccountAccess('erpx'), platform: requirePlatformContext, error: identityError, isApiError: (error): error is ApiError => error instanceof ApiError })(); }
 export async function firstAuthorizedWorkspace(holdingSlug:string):Promise<HoldingWorkspaceScope|null>{

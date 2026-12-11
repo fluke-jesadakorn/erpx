@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { invoiceLineSchema } from '@erpx/finance-server/domain/finance-invoice-lines';
 export const moneySchema = z.string().regex(/^-?\d+(\.\d{1,6})?$/, "Use a decimal money amount.");
-export const lineSchema = z.object({
+const lineSchema = z.object({
     accountId: z.string().min(1).max(128),
     description: z.string().max(500).optional(),
     debit: moneySchema,
@@ -19,24 +19,6 @@ export const createJournalSchema = z.object({
     sourceId: z.string().max(128).optional(),
     isOpening: z.boolean().default(false),
     lines: z.array(lineSchema).min(2).max(500),
-});
-export const openingTrialBalanceSchema = z.object({
-    chartId: z.string().min(1).max(128),
-    periodId: z.string().min(1).max(128),
-    entryDate: z.string().date(),
-    currency: z.string().length(3).transform((value) => value.toUpperCase()),
-    lines: z.array(lineSchema.pick({ accountId: true, description: true, debit: true, credit: true }).extend({
-        subledgerKind: z.enum(["none", "receivable", "payable"]).default("none"),
-    })).min(2).max(500),
-    subledgerItems: z.array(z.object({
-        kind: z.enum(["receivable", "payable"]),
-        partyId: z.string().min(1).max(128),
-        reference: z.string().trim().min(1).max(120),
-        dueDate: z.string().date(),
-        controlAccountId: z.string().min(1).max(128),
-        offsetAccountId: z.string().min(1).max(128),
-        amount: moneySchema,
-    })).max(2000).default([]),
 });
 export const createChartSchema = z.object({
     name: z.string().trim().min(1).max(160),
@@ -62,11 +44,6 @@ export const createPeriodSchema = z.object({
     name: z.string().trim().min(1).max(100),
     startDate: z.string().date(),
     endDate: z.string().date(),
-});
-export const closeProofSchema = z.object({
-    proof: z.string().trim().min(1).max(2000),
-    expectedVersion: z.number().int().nonnegative().optional(),
-    attachmentSetIds: z.array(z.string().min(1)).max(20).default([]),
 });
 export const reversePaymentSchema = z.object({
     expectedVersion: z.number().int().positive(),
@@ -145,12 +122,6 @@ export type FunctionalFxEvidence = {
     sourceRateId: string | null;
     targetRateId: string | null;
     usedLatestFallback: boolean;
-};
-export type PreparedJournalLine = Omit<JournalLineInput, 'debit' | 'credit'> & {
-    debit: number;
-    credit: number;
-    baseDebit: number;
-    baseCredit: number;
 };
 export type HistoricalAgingRow = Record<string, string | number | null | boolean> & {
     id:string;source_id:string|null;

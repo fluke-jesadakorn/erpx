@@ -4,9 +4,7 @@ const peoplepayrollSources=peoplepayrollSnapshotSources();
 const organizationFinalSources=organizationFinalOwnerProjections();
 import { createIamAuthority, type IamAuthorityMember } from "@erpx/identity-access-server/application/authority";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_IAM_AUTHORITY_COMPANY, PC_IAM_AUTHORITY_PLATFORM, PC_IAM_CURRENT_AUTHORITY_GUARD, PC_IAM_PUBLISHED_ROLE, PC_IAM_ROLES_JSON, PC_HR_APPOINTMENT_GUARD, planIdentityControlRead, planIdentityGuard, planIdentityStatement } from "./native-control-read-plan";
-import { iamMemberVersionProbeSql } from "./read-tail-family-r34";
-import { revokedSessionHeadSql } from "./read-tail-family-r36";
+import { planIdentityControlRead, planIdentityGuard, planIdentityStatement } from "./native-control-read-plan";
 import "server-only";
 import type { PermissionActor, RoleRevision } from "@erpx/identity-access-ui/lib/iam";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -23,7 +21,7 @@ export async function iamRole(db: SqlDatabase, companyId: string, id: string): P
         grantable_json: string[] | string;
         scopes_json: string[] | string;
         status: string;
-    }>(db, await planIdentityControlRead(PC_IAM_PUBLISHED_ROLE, [companyId, id]));
+    }>(db, await planIdentityControlRead('pc_iam_published_role', [companyId, id]));
     return r
         ? {
             id: r.id,
@@ -53,7 +51,7 @@ export async function iamRoles(db: SqlDatabase, companyId: string, ids: readonly
         permissions_json: string[] | string;
         grantable_json: string[] | string;
         scopes_json: string[] | string;
-    }>(db, await planIdentityControlRead(PC_IAM_ROLES_JSON, [companyId, JSON.stringify(unique)]))).results;
+    }>(db, await planIdentityControlRead('pc_iam_roles_json', [companyId, JSON.stringify(unique)]))).results;
     const roles = new Map<string, RoleRevision>();
     for (const r of rows)
         if (!roles.has(r.id))
@@ -63,12 +61,12 @@ export async function iamRoles(db: SqlDatabase, companyId: string, ids: readonly
             });
     return roles;
 }
-export async function readIamAuthorityFacts(db: SqlDatabase, companyId: string, userId: string, roleId: string, sessionId?: string) {
+async function readIamAuthorityFacts(db: SqlDatabase, companyId: string, userId: string, roleId: string, sessionId?: string) {
     // One authoritative snapshot per invocation, never reused across requests or transactions.
     // Keep policy decisions in the application service and mutation guards in the write transaction.
     // PostgreSQL resolves every referenced relation before evaluating CASE.
     // Control has no Holding HR projections; omit those relations for Platform.
-    const row = await planIdentityStatement(db, companyId === 'platform' ? PC_IAM_AUTHORITY_PLATFORM : PC_IAM_AUTHORITY_COMPANY, [companyId, userId, roleId, sessionId ?? null, Date.now()]).first<{
+    const row = await planIdentityStatement(db, companyId === 'platform' ? 'pc_iam_authority_platform' : 'pc_iam_authority_company', [companyId, userId, roleId, sessionId ?? null, Date.now()]).first<{
             role: RoleRevision | string | null;
             member: IamAuthorityMember | string | null;
             person_id: string | null;
@@ -115,7 +113,7 @@ export function iamMutationGuards(db: SqlDatabase, actor: PermissionActor & {
 }, key: string): SqlStatement[] {
     const iam = actor.iam;
     return [
-        planIdentityGuard(db, actor.companyId, key, "iam-current-authority", PC_IAM_CURRENT_AUTHORITY_GUARD, [actor.authority?.sessionId ?? null,actor.companyId,actor.userId,iam?.queuedAssignmentVersion ?? null,actor.assignmentId,iam?.queuedAssignmentVersion ?? null,actor.assignmentId,actor.companyId,actor.userId,iam?.identityVersion ?? null,iam?.identityVersion ?? null,iam?.emergencyUntil ?? null,iam?.emergencyUntil ?? null,iam?.identityVersion ?? null,actor.companyId,actor.userId,iam?.identityVersion ?? null,actor.role,actor.companyId,iam?.roleRevision ?? null,iam?.roleRevision ?? null]),
-        ...(iam?.hrAppointmentVersion === undefined ? [] : [planIdentityGuard(db, actor.companyId, key, "hr-appointment-current", PC_HR_APPOINTMENT_GUARD, [actor.companyId,actor.companyId,iam.hrAppointmentVersion,actor.userId])]),
+        planIdentityGuard(db, actor.companyId, key, "iam-current-authority", 'pc_iam_current_authority_guard', [actor.authority?.sessionId ?? null,actor.companyId,actor.userId,iam?.queuedAssignmentVersion ?? null,actor.assignmentId,iam?.queuedAssignmentVersion ?? null,actor.assignmentId,actor.companyId,actor.userId,iam?.identityVersion ?? null,iam?.identityVersion ?? null,iam?.emergencyUntil ?? null,iam?.emergencyUntil ?? null,iam?.identityVersion ?? null,actor.companyId,actor.userId,iam?.identityVersion ?? null,actor.role,actor.companyId,iam?.roleRevision ?? null,iam?.roleRevision ?? null]),
+        ...(iam?.hrAppointmentVersion === undefined ? [] : [planIdentityGuard(db, actor.companyId, key, "hr-appointment-current", 'pc_hr_appointment_guard', [actor.companyId,actor.companyId,iam.hrAppointmentVersion,actor.userId])]),
     ];
 }

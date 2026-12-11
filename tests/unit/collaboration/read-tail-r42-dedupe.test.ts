@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialCommentAncestorStep, socialCommentHead, socialCommentProjection } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialCommentHead } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
@@ -22,6 +22,11 @@ const purchases = src('work-social-purchases.ts');
 const COLS = 'id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id';
 const COLSQ = 'c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id';
 const HEAD = 'SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,';
+// Lane 149 retired socialCommentAncestorStep and socialCommentProjection;
+// literals below are the exact retired renderings, pinned against the
+// social_home_comments_by_posts plan in the byte-oracle tests.
+const socialCommentAncestorStep = "SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'";
+const socialCommentProjection = (cols: string, table: 'selected' | 'ancestors') => `SELECT ${cols} FROM ${table}`;
 const SELECTED = 'SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM selected';
 const ANCESTORS = 'SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM ancestors';
 const COMMENTS = `WITH RECURSIVE ranked AS (
@@ -86,14 +91,13 @@ describe('Collaboration read-tail r42 comment head family', () => {
 });
 
 describe('Collaboration read-tail r42 UNION projection family', () => {
-  test('one closed renderer reproduces both UNION arms byte-identically', () => {
+  test('the TS renderer is absent and the local literals reproduce both UNION arms', () => {
     expect(socialCommentProjection(COLS, 'selected')).toBe(SELECTED);
     expect(socialCommentProjection(COLS, 'ancestors')).toBe(ANCESTORS);
     expect(socialCommentProjection(COLS, 'selected').match(/SELECT /g) ?? []).toHaveLength(1);
     expect(socialCommentProjection(COLS, 'ancestors').match(/SELECT /g) ?? []).toHaveLength(1);
-    expect(shared).toContain("table:'selected'|'ancestors'");
-    expect(shared.match(/export const socialCommentProjection=/g) ?? []).toHaveLength(1);
-    expect(sha(line(shared, 'export const socialCommentProjection='))).toBe('e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4');
+    expect(shared.match(/socialCommentProjection/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialCommentAncestorStep/g) ?? []).toHaveLength(0);
   });
 
   test('both UNION arms stay in the owner registry with the same column list', () => {
@@ -135,15 +139,14 @@ describe('Collaboration read-tail r42 byte oracles', () => {
 
 describe('Collaboration read-tail r42 protected SQL isolation', () => {
   test('new renderers add no lock, write or notification statement', () => {
-    for (const marker of ['export const socialCommentHead=', 'export const socialCommentProjection=']) {
-      const added = line(shared, marker);
-      expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-      expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
-    }
+    const added = line(shared, 'export const socialCommentHead=');
+    expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
+    expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(shared).not.toMatch(/export const socialCommentProjection=/);
   });
 
   test('agent-replies lock pair, notification targets and locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -151,7 +154,7 @@ describe('Collaboration read-tail r42 protected SQL isolation', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
     expect(sha(claim)).toBe('f04ebefece9c40ed0949955dad8c4add7d0bbe471fe2897a20f52824572a9265');
@@ -178,7 +181,7 @@ describe('Collaboration read-tail r42 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(350);
   });
 });

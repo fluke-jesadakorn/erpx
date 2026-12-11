@@ -12,7 +12,7 @@ const integer=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger
 const nullableNumber=(v:unknown):v is number|null=>v===null||integer(v);
 const equalSet=(a:readonly string[],b:unknown)=>Array.isArray(b)&&b.every(text)&&new Set(a).size===new Set(b).size&&a.every(x=>b.includes(x));
 function fail(code:string,status=503):never{throw new ApiError(status,code,'The native Field Inbox is unavailable.');}
-export function createNativeFieldInboxReader(raw:string,send:typeof nativeFieldInboxCandidatesRequest=nativeFieldInboxCandidatesRequest){
+function createNativeFieldInboxReader(raw:string,send:typeof nativeFieldInboxCandidatesRequest=nativeFieldInboxCandidatesRequest){
  let config:ReturnType<typeof nativeHoldingConfiguration>;try{config=nativeHoldingConfiguration(raw,originProfile());}catch{return fail('NATIVE_FIELD_INBOX_CONFIGURATION_INVALID');}
  return async(incoming:Pick<Headers,'get'>,actor:WorkContext,query:NativeFieldInboxQuery):Promise<Candidate[]>=>{
   const target=config.holdings.find(h=>new URL(h.origin).host===incoming.get('host')&&h.holdingId===actor.holdingId&&h.holdingSlug===actor.holdingSlug);
@@ -58,7 +58,7 @@ export async function nativeFieldInboxCandidates(actor:WorkContext,query:NativeF
  return createNativeFieldInboxReader(raw)(incoming,actor,query);
 }
 
-export function createNativeFieldInboxState(raw:string,send:typeof nativeFieldInboxStateRequest=nativeFieldInboxStateRequest){
+function createNativeFieldInboxState(raw:string,send:typeof nativeFieldInboxStateRequest=nativeFieldInboxStateRequest){
  let config:ReturnType<typeof nativeHoldingConfiguration>;try{config=nativeHoldingConfiguration(raw,originProfile());}catch{return fail('NATIVE_FIELD_INBOX_CONFIGURATION_INVALID');}
  return async(incoming:Pick<Headers,'get'>,actor:WorkContext,id:string,body:string,key:string)=>{
   const target=config.holdings.find(h=>new URL(h.origin).host===incoming.get('host')&&h.holdingId===actor.holdingId&&h.holdingSlug===actor.holdingSlug);

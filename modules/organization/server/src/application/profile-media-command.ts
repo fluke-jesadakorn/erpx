@@ -1,8 +1,8 @@
 import {BusinessRuleError, type Clock, type IdentifierSource} from '@erpx/platform-shared-server/index';
 import {profileUploadMetadata, profileRemovalMetadata, type ProfileMediaKind, type ProfileMediaUpload, type ProfileMediaRemoval, type ProfileMediaResult} from '@erpx/organization-server/domain/profile-media-command';
 
-export type ProfileUploadReceiptInput = {kind: ProfileMediaKind; expectedVersion: number; digest: string};
-export type ProfileRemovalReceiptInput = {kind: ProfileMediaKind; version: number};
+type ProfileUploadReceiptInput = {kind: ProfileMediaKind; expectedVersion: number; digest: string};
+type ProfileRemovalReceiptInput = {kind: ProfileMediaKind; version: number};
 export interface ProfileMediaCommandPorts {
   actor: {holdingId: string; userId: string};
   clock: Clock;

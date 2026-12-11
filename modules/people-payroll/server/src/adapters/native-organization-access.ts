@@ -10,9 +10,9 @@ import {
 import { nativeOrganizationConfigured } from './native-organization-config';
 
 /** Request-scoped headers used by the native Organization access ingress. */
-export type NativeOrganizationIncomingHeaders = Pick<Headers, 'get'>;
+type NativeOrganizationIncomingHeaders = Pick<Headers, 'get'>;
 
-export type PeopleOrganizationAccessDependencies = Readonly<{
+type PeopleOrganizationAccessDependencies = Readonly<{
   /** Request headers. Defaults to the Next request scope; supplied by tests
    * and by callers that already hold the rendered request. */
   request?: () => Promise<NativeOrganizationIncomingHeaders>;

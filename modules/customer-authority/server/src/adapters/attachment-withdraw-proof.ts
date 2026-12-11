@@ -6,12 +6,12 @@ import {
 } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { isOwnedTransactionDatabase } from '@erpx/platform-runtime-server/adapters/runtime/postgres';
-import { CA_RD_PORTAL_IDENTITY_CURRENT, CA_RD_PORTAL_WITHDRAW_LINK, nativePortalReadFirst } from './native-owner-read';
+import { nativePortalReadFirst } from './native-owner-read';
 
 /** Stable owner scope a Customer Authority proof grants for one Files withdraw.
  * A native Files command consumes this value instead of trusting a header, a
  * request label or the external customer's submitted email. */
-export type PortalAttachmentWithdrawProof = Readonly<{
+type PortalAttachmentWithdrawProof = Readonly<{
   kind: 'customer-portal';
   userId: string;
   email: string;
@@ -74,7 +74,7 @@ function requireOwner(
  * Company's evidence. */
 async function linkScope(database: SqlDatabase, companyId: string, linkId: string) {
   const row = await nativePortalReadFirst<{ set_id: string; company_id: string; binding_id: string }>(
-    CA_RD_PORTAL_WITHDRAW_LINK,
+    'customer_authority_rd_portal_withdraw_link',
     [linkId, companyId, TARGET],
     database,
   );
@@ -91,7 +91,7 @@ async function bindingCurrent(
 ) {
   const email = proof.email.toLowerCase();
   const current = await nativePortalReadFirst(
-    CA_RD_PORTAL_IDENTITY_CURRENT,
+    'customer_authority_rd_portal_identity_current',
     [proof.bindingId, proof.companyId, proof.userId, email, email],
     database,
   );
@@ -130,26 +130,4 @@ export async function portalAttachmentWithdrawProof(
   });
   await bindingCurrent(database, proof);
   return proof;
-}
-
-/** Revalidate the same proof and link target inside the caller's final
- * transaction. A binding that expired, moved, lost the exact identity or a link
- * that changed owner cannot reach the Files write. */
-export async function requirePortalAttachmentWithdrawCurrent(
-  database: SqlDatabase,
-  proof: PortalAttachmentWithdrawProof,
-): Promise<void> {
-  const actor: PortalActor = {
-    role: 'external_customer',
-    email: proof.email,
-    userId: proof.userId,
-    companyId: proof.companyId,
-    assignmentId: proof.assignmentId,
-    holdingId: proof.holdingId,
-  };
-  const row = await linkScope(database, actor.companyId, proof.linkId);
-  requireOwner(actor, row);
-  if (row.binding_id !== proof.bindingId || row.set_id !== proof.setId)
-    throw bindingChanged();
-  await bindingCurrent(database, proof);
 }

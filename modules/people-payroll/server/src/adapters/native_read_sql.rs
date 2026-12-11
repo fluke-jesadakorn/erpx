@@ -219,6 +219,41 @@ const READ_RD_EXPENSE_AI_ACTOR: NativeReadStatement = NativeReadStatement { kind
 pub const RD_EXPENSE_AI_APPROVERS: &str = "people_payroll_rd_expense_ai_approvers";
 const SQL_RD_EXPENSE_AI_APPROVERS: &str = "SELECT s.approver_user_id FROM (SELECT \"id\",\"instance_id\",\"ordinal\",\"approver_user_id\",\"authority\",\"state\",\"approver_pool_json\",\"required_role\",\"stage\",\"route_snapshot_json\" FROM approval_steps) s JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) i ON i.id=s.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND s.state='approved' AND i.cycle=(SELECT MAX(cycle) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"record_type\",\"record_id\",\"phase\",\"cycle\",\"requester_user_id\",\"assignee_user_id\",\"state\",\"current_step\",\"blocked_reason\",\"version\",\"created_at\",\"updated_at\",\"insertion_order\" FROM approval_instances) approval_instances WHERE record_type='expense' AND record_id=?)";
 const READ_RD_EXPENSE_AI_APPROVERS: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_APPROVERS, sql: SQL_RD_EXPENSE_AI_APPROVERS, bind_count: 3 };
+/// Native successor of the TypeScript `expense-ai-source.ts`
+/// `expenseEvidenceSql` (v1 variant). The owner plans
+/// this literal; the caller runs it on its open unit.
+pub const RD_EXPENSE_AI_EVIDENCE_V1: &str = "people_payroll_rd_expense_ai_evidence_v1";
+const SQL_RD_EXPENSE_AI_EVIDENCE_V1: &str = r#"SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
+ 'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
+ 'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))
+ )) manifest FROM (SELECT * FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a WHERE revoked_at IS NULL AND ((owner_type='expense_claim' AND owner_id=?) OR (owner_type='expense_payment' AND owner_id=?))  ORDER BY id) a"#;
+const READ_RD_EXPENSE_AI_EVIDENCE_V1: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_EVIDENCE_V1, sql: SQL_RD_EXPENSE_AI_EVIDENCE_V1, bind_count: 2 };
+/// Native successor of the TypeScript `expense-ai-source.ts`
+/// `expenseEvidenceSql` (v2 bound variant). The owner plans
+/// this literal; the caller runs it on its open unit.
+pub const RD_EXPENSE_AI_EVIDENCE_V2_BOUND: &str = "people_payroll_rd_expense_ai_evidence_v2_bound";
+const SQL_RD_EXPENSE_AI_EVIDENCE_V2_BOUND: &str = r#"SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
+ 'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
+ 'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))
+ )) manifest FROM (SELECT * FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a WHERE revoked_at IS NULL AND ((owner_type='expense_claim' AND owner_id=?) OR (owner_type='expense_payment' AND owner_id=?)) AND a.source_state='available' AND EXISTS(
+         SELECT 1 FROM (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id
+         WHERE l.attachment_id=a.id AND l.state='bound'
+           AND s.company_id=? AND s.target_type=a.owner_type AND s.target_id=a.owner_id
+       ) ORDER BY id) a"#;
+const READ_RD_EXPENSE_AI_EVIDENCE_V2_BOUND: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_EVIDENCE_V2_BOUND, sql: SQL_RD_EXPENSE_AI_EVIDENCE_V2_BOUND, bind_count: 3 };
+/// Native successor of the TypeScript `expense-ai-source.ts`
+/// `expenseEvidenceSql` (v2 bound variant). The owner plans
+/// this literal; the caller runs it on its open unit.
+pub const RD_EXPENSE_AI_EVIDENCE_V2_DRAFT: &str = "people_payroll_rd_expense_ai_evidence_v2_draft";
+const SQL_RD_EXPENSE_AI_EVIDENCE_V2_DRAFT: &str = r#"SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
+ 'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
+ 'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))
+ )) manifest FROM (SELECT * FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a WHERE revoked_at IS NULL AND ((owner_type='expense_claim' AND owner_id=?) OR (owner_type='expense_payment' AND owner_id=?)) AND a.source_state='available' AND EXISTS(
+         SELECT 1 FROM (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id
+         WHERE l.attachment_id=a.id AND l.state IN ('draft','bound')
+           AND s.company_id=? AND s.target_type=a.owner_type AND s.target_id=a.owner_id
+       ) ORDER BY id) a"#;
+const READ_RD_EXPENSE_AI_EVIDENCE_V2_DRAFT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AI_EVIDENCE_V2_DRAFT, sql: SQL_RD_EXPENSE_AI_EVIDENCE_V2_DRAFT, bind_count: 3 };
 pub const RD_EXPENSE_AUDIT_ASSIGNMENT: &str = "people_payroll_rd_expense_audit_assignment";
 const SQL_RD_EXPENSE_AUDIT_ASSIGNMENT: &str = "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'expense.audit.read') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?))";
 const READ_RD_EXPENSE_AUDIT_ASSIGNMENT: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_AUDIT_ASSIGNMENT, sql: SQL_RD_EXPENSE_AUDIT_ASSIGNMENT, bind_count: 6 };
@@ -4454,6 +4489,12 @@ const READ_PROFILE_WORK_MEMBER: NativeReadStatement = NativeReadStatement { kind
 pub const RD_PEOPLE_CURRENT_ALLOWED_FRAG: &str = "people_payroll_rd_people_current_allowed_frag";
 const SQL_PEOPLE_CURRENT_ALLOWED_FRAG: &str = r#"SELECT __ERPX_PURCHASE_FRAGMENT__ allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) people_owner_scope"#;
 const READ_PEOPLE_CURRENT_ALLOWED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_CURRENT_ALLOWED_FRAG, sql: SQL_PEOPLE_CURRENT_ALLOWED_FRAG, bind_count: 3 };
+/// Concrete no-permission successor of the fragment kind above: the exact
+/// assignment/scope EXISTS the TypeScript caller used to splice (assignment,
+/// user, role, then company, branch, department binds in that order).
+pub const RD_PEOPLE_CURRENT_ALLOWED: &str = "people_payroll_rd_people_current_allowed";
+const SQL_PEOPLE_CURRENT_ALLOWED: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=people_owner_scope.company_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active') AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=people_owner_scope.branch_id OR a.scope_kind='department' AND a.scope_node_id=people_owner_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) people_owner_scope"#;
+const READ_PEOPLE_CURRENT_ALLOWED: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_CURRENT_ALLOWED, sql: SQL_PEOPLE_CURRENT_ALLOWED, bind_count: 6 };
 
 pub const RD_EVALUATION_EMPLOYEES_ROWS: &str = "people_payroll_rd_evaluation_employees_rows";
 const SQL_EVALUATION_EMPLOYEES_ROWS: &str = r#"WITH RECURSIVE team AS (
@@ -4495,6 +4536,38 @@ const SQL_DIRECTORY_PAGE_SELECTED: &str = r#"WITH accounts AS (
     (?::text IS NOT NULL AND id=?) OR (?::text IS NOT NULL AND ("userId"=? OR accounts @> jsonb_build_array(jsonb_build_object('id',?::text))))
     OR (?::text IS NOT NULL AND "personId"=(SELECT person_id FROM people_lifecycle_cases WHERE id=? AND company_id=?)) LIMIT 1"#;
 const READ_DIRECTORY_PAGE_SELECTED: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_PAGE_SELECTED, sql: SQL_DIRECTORY_PAGE_SELECTED, bind_count: 16 };
+
+/// Native successor of the TypeScript `people-directory-page.ts` directory
+/// CTE (the page-port query head). The owner plans this literal once; the
+/// caller appends its filter conditions and executes it on its open unit
+/// with the original eight binds.
+pub const RD_DIRECTORY_PAGE_CTE: &str = "people_payroll_rd_directory_page_cte";
+const SQL_DIRECTORY_PAGE_CTE: &str = r#"WITH accounts AS (
+    SELECT * FROM jsonb_to_recordset(?::jsonb) AS a(id text,name text,email text,"personId" text)
+  ), people AS (
+    SELECT p.id,p.id AS "personId",COALESCE(p.user_id,(SELECT a.id FROM accounts a WHERE a."personId"=p.id ORDER BY a.id LIMIT 1)) AS "userId",p.legal_name AS name,
+      COALESCE(p.email,'') AS email,COALESCE(e.job_title,'') AS "jobTitle",
+      COALESCE(e.status,p.status) AS status,p.status AS profile_status,
+      e.id AS "engagementId",e.position_id AS "positionId",e.manager_person_id AS "managerPersonId",e.level_id,e.department_id,
+      COALESCE((SELECT jsonb_agg(a) FROM accounts a WHERE a."personId"=p.id OR a.id=p.user_id),'[]'::jsonb) AS accounts,
+      retirement.definition->>'lastWorkingDate' AS "retirementDate",
+      retirement.effective_at<=? AS "retired"
+    FROM hr_people p
+    LEFT JOIN LATERAL (SELECT * FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id AND x.worker_type='employee'
+      ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON true
+    LEFT JOIN LATERAL (SELECT definition,effective_at FROM people_lifecycle_cases c
+      WHERE c.company_id=p.company_id AND c.person_id=p.id AND c.engagement_id=e.id
+        AND ?=1 AND c.definition->>'departureReason'='retirement' AND c.status IN ('scheduled','completed')
+      ORDER BY c.updated_at DESC,c.id LIMIT 1) retirement ON true
+    WHERE p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee'
+      AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)
+  ), directory AS (
+    SELECT * FROM people
+    UNION ALL SELECT 'account-'||a.id,NULL,a.id,a.name,a.email,''::text,'Profile not linked','active',
+      NULL,NULL,NULL,NULL,NULL,jsonb_build_array(a),NULL,NULL
+      FROM accounts a WHERE false AND a."personId" IS NULL AND NOT EXISTS(SELECT 1 FROM people p WHERE p."userId"=a.id)
+  ) SELECT *,name AS page_key FROM directory"#;
+const READ_DIRECTORY_PAGE_CTE: NativeReadStatement = NativeReadStatement { kind: RD_DIRECTORY_PAGE_CTE, sql: SQL_DIRECTORY_PAGE_CTE, bind_count: 8 };
 
 pub const RD_ORGANIZATION_PERSON_LINKS: &str = "people_payroll_rd_organization_person_links";
 const SQL_ORGANIZATION_PERSON_LINKS: &str = r#"
@@ -5781,6 +5854,9 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXPENSE_AI_PAYMENT,
     READ_RD_EXPENSE_AI_ACTOR,
     READ_RD_EXPENSE_AI_APPROVERS,
+    READ_RD_EXPENSE_AI_EVIDENCE_V1,
+    READ_RD_EXPENSE_AI_EVIDENCE_V2_BOUND,
+    READ_RD_EXPENSE_AI_EVIDENCE_V2_DRAFT,
     READ_RD_EXPENSE_PARTICIPANT,
     READ_RD_EXPENSE_LEGACY_IDS,
     READ_RD_EXPENSE_LEGACY_VERSION_ROW,
@@ -6204,8 +6280,10 @@ const READS: &[NativeReadStatement] = &[
     READ_PROJECT_WORKER_SELF_DIRECTORY_IMAGE,
     READ_PROFILE_WORK_MEMBER,
     READ_PEOPLE_CURRENT_ALLOWED_FRAG,
+    READ_PEOPLE_CURRENT_ALLOWED,
     READ_EVALUATION_EMPLOYEES_ROWS,
     READ_DIRECTORY_PAGE_SELECTED,
+    READ_DIRECTORY_PAGE_CTE,
     READ_ORGANIZATION_PERSON_LINKS,
     READ_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS,
     READ_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS,
@@ -6702,7 +6780,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 702);
+        assert_eq!(READS.len(), 707);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -6727,7 +6805,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 702);
+        assert_eq!(READS.len(), 707);
     }
 
     #[test]
@@ -7121,7 +7199,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 702);
+        assert_eq!(READS.len(), 707);
     }
 
 
@@ -7133,6 +7211,7 @@ mod tests {
             (RD_PROFILE_WORK_MEMBER, 2usize, "company_name"),
             (RD_EVALUATION_EMPLOYEES_ROWS, 9usize, "WITH RECURSIVE team"),
             (RD_DIRECTORY_PAGE_SELECTED, 16usize, "people_lifecycle_cases"),
+            (RD_DIRECTORY_PAGE_CTE, 8usize, "jsonb_to_recordset(?::jsonb)"),
             (RD_ORGANIZATION_PERSON_LINKS, 3usize, "jsonb_to_recordset(?::jsonb)"),
             (RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS, 1usize, "leave_policy_assignments"),
         ] {
@@ -7171,7 +7250,15 @@ mod tests {
             assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         );
-        assert_eq!(READS.len(), 702);
+        let concrete = read_statement(RD_PEOPLE_CURRENT_ALLOWED).expect("concrete kind");
+        assert_eq!(concrete.bind_count, 6);
+        assert_eq!(concrete.sql.matches('?').count(), 6);
+        assert!(!is_fragment_read(RD_PEOPLE_CURRENT_ALLOWED));
+        assert!(is_read(RD_PEOPLE_CURRENT_ALLOWED));
+        assert!(concrete.sql.contains("iam_roles role WHERE role.id=a.role"));
+        assert!(concrete.sql.contains("people_owner_scope.company_id"));
+        assert!(!concrete.sql.contains(FRAGMENT_MARKER));
+        assert_eq!(READS.len(), 707);
     }
 
     #[test]
@@ -7195,7 +7282,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 702);
+        assert_eq!(READS.len(), 707);
     }
     #[test]
     fn pp_g5r2_six_site_read_plans_are_ledger_free_and_bounded() {
@@ -7273,7 +7360,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 702);
+        assert_eq!(READS.len(), 707);
     }
 
     #[test]
@@ -7475,6 +7562,30 @@ mod tests {
             tampered_values.push(serde_json::json!(fragment.replace("engineering_subject.company_id", "?")));
             assert!(dynamic_statement_with_version(kind, &tampered_values, &version).is_none(), "{kind} tampered");
         }
+    }
+
+    #[test]
+    fn expense_ai_evidence_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, needle) in [
+            (RD_EXPENSE_AI_EVIDENCE_V1, 2usize, ")) manifest FROM (SELECT * FROM (SELECT \"id\",\"upload_id\""),
+            (RD_EXPENSE_AI_EVIDENCE_V2_BOUND, 3usize, "l.state='bound'"),
+            (RD_EXPENSE_AI_EVIDENCE_V2_DRAFT, 3usize, "l.state IN ('draft','bound')"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert!(read.sql.contains(needle), "{kind}");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"), "{kind}");
+            assert!(!upper.contains("INSERT"), "{kind}");
+            assert!(!upper.contains("UPDATE "), "{kind}");
+            assert!(!upper.contains("DELETE"), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
+            assert!(is_read(kind), "{kind}");
+        }
+        assert_eq!(READS.len(), 707);
     }
 
 }

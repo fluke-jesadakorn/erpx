@@ -21,7 +21,6 @@ const ownerSelectCount=()=>{
 
 describe('Assets read-tail r33 projection-from head family',()=>{
  it('renders the physical lineage aggregate byte-identically from the one projection-from head',async()=>{
-  const {assetPhysicalAggSql}=await import('../../../modules/assets/server/src/adapters/financial-workflow-sources');
   const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
   // The pre-r33 literal, rebuilt verbatim; the a/e/l/w aliases and the purchase
   // owner's link alias must all render byte-identically after delegation.
@@ -34,25 +33,23 @@ describe('Assets read-tail r33 projection-from head family',()=>{
    ['link','operational_asset_finance_links link WHERE link.asset_id=r.id'],
   ];
   for(const [alias,from] of cases){
-   expect(assetPhysicalAggSql(alias,from)).toBe(before(alias,from));
    expect(`(${assetProjectionFromSql(`jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id)`,` ${from}`)})`).toBe(before(alias,from));
   }
   const text=src('adapters/financial-workflow-sources.ts');
-  expect(text).toContain('assetProjectionFromSql(`jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id)`,` ${from}`)');
+  expect(text).not.toContain('assetPhysicalAggSql');
+  expect(text).not.toContain('assetProjectionFromSql(`jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id)`,` ${from}`)');
   expect(text.split('(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${from})').length-1).toBe(0);
-  expect(text.split('assetProjectionFromSql(').length-1).toBe(2);
-  // The Finance physical SHARE lock and the r20 image witness floor stay untouched.
+  expect(text.split('assetProjectionFromSql(').length-1).toBe(0);
+  // The Finance physical SHARE lock stays untouched; the image witness helper is retired.
   expect(text).toContain('export function assetsFinancialPhysicalSourceLocks');
   expect(text).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
-  expect(text).toContain('export const assetSourceImageSql = (projection:string,tail="") =>');
+  expect(text).not.toContain('assetSourceImageSql');
  });
 
- it('renders the package settlement assets source byte-identically for the cross-owner maintenance consumer',async()=>{
-  const {assetPackageSettlementSources}=await import('../../../modules/assets/server/src/adapters/package-obligations');
+ it('retires the package settlement TS sources to the native obligation plans',async()=>{
   const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
-  const {assetSourceProbeSql}=await import('../../../modules/assets/server/src/adapters/record-purchases');
+  const assetSourceProbeSql=(from:string,where:string)=>assetProjectionFromSql("1",` ${from}`,` WHERE ${where}`);
   const {talentSettlementPlacements}=await import('@erpx/organization-server/public/talent-settlement-sources');
-  const {projectionLookup}=await import('../../../modules/maintenance/server/src/adapters/projection-lookup');
   const exists=(from:string,where:string)=>`EXISTS(${assetSourceProbeSql(from,where)})`;
   const sourceExists=(source:string,alias:string,where:string)=>exists(`(${source}) ${alias}`,where);
   const placements=talentSettlementPlacements;
@@ -61,19 +58,22 @@ describe('Assets read-tail r33 projection-from head family',()=>{
   const projection=`asset.*,COALESCE(${sourceExists(placements,"branch",branchPred)} AND (asset.department_id IS NULL OR ${sourceExists(placements,"department",departmentPred)}),false) source_valid`;
   // The pre-r33 literal, rebuilt verbatim from the same owner-owned fragments.
   const before=`SELECT ${projection} FROM operational_assets asset`;
-  expect(assetPackageSettlementSources.assets).toBe(before);
   expect(assetProjectionFromSql(projection," operational_assets asset")).toBe(before);
   // The cross-owner Maintenance consumer embeds this text in its fact-row CTE and
   // must observe identical bytes after the delegation.
-  expect(projectionLookup('version',assetPackageSettlementSources.assets,'actual','actual.id=plan.asset_id AND actual.company_id=plan.company_id'))
-   .toBe(`(SELECT version FROM (${before}) actual WHERE actual.id=plan.asset_id AND actual.company_id=plan.company_id)`);
+  const maintLookup=readFileSync(resolve(__dirname,'../../../modules/maintenance/server/src/adapters/projection-lookup.ts'),'utf8');
+  expect(maintLookup).not.toContain('projectionLookup');
+  expect(maintLookup).toContain('export const subqueryHead');
+  const maintRust=readFileSync(resolve(__dirname,'../../../modules/maintenance/server/src/adapters/read_head.rs'),'utf8');
+  expect(maintRust).toContain('projection_head');
   const text=src('adapters/package-obligations.ts');
-  expect(text).toContain('import {assetProjectionFromSql} from "./asset-scope-tuple"');
-  expect(text).toContain('assets:assetProjectionFromSql(`asset.*,COALESCE(');
-  expect(text).toContain('source_valid`," operational_assets asset")');
+  expect(text).not.toContain('assetPackageSettlementSources');
+  expect(text).not.toContain('import {assetProjectionFromSql} from "./asset-scope-tuple"');
+  expect(text).not.toContain('import {assetAllRowsSql} from "./asset-all-rows-sql"');
+  expect(text).not.toContain('source_valid');
   expect((text.match(/SELECT/g)??[])).toHaveLength(0);
-  expect(text).toContain('ASSETS_LK_PACKAGE_OBLIGATION');
-  expect(text).toContain('links:assetAllRowsSql("operational_asset_finance_links")} as const;');
+  expect(text).toContain('"asset-lock-package-obligation"');
+  expect(text).toContain('nativeAssetsReadAll');
  });
 
  it('renders the metric source segment byte-identically with unchanged binds',async()=>{
@@ -101,14 +101,20 @@ describe('Assets read-tail r33 projection-from head family',()=>{
    expect(composed).toBe(before(table,capability));
   }
   const text=src('adapters/metric-purchases.ts');
-  expect(text).toContain('nativeAssetsClockScalar');
-  expect(text).toContain('const clock=await nativeAssetsClockScalar()');
+  // Lane 915: the enforced metric source is planned by the Rust registry
+  // (byte-exactness pinned in Rust); metric-purchases composes no SQL.
+  expect(text).toContain('nativeAssetsPlan');
+  expect(text).not.toContain('nativeAssetsClockScalar');
   expect(text).not.toContain('assetClockNowMsSql');
-  expect(text).toContain('import {assetProjectionFromSql} from "./asset-scope-tuple"');
-  expect(text).toContain('assetProjectionFromSql("asset_metric_owned.*",` ${definition.table} asset_metric_owned CROSS JOIN asset_metric_clock`');
-  expect(text).toContain('assignmentReadSql("asset_metric_owned","records.read")');
-  expect(text).toContain('purchasedCapabilityPredicate("asset_metric_owned.company_id",definition.capability,"history","asset_metric_clock.now_ms")');
-  expect(text).toContain('args:[actor.assignmentId,actor.userId,actor.role]');
+  expect(text).not.toContain('import {assetProjectionFromSql} from "./asset-scope-tuple"');
+  expect(text).not.toContain('assetProjectionFromSql("asset_metric_owned.*",` ${definition.table} asset_metric_owned CROSS JOIN asset_metric_clock`');
+  expect(text).not.toContain('assignmentReadSql("asset_metric_owned","records.read")');
+  expect(text).not.toContain('purchasedCapabilityPredicate("asset_metric_owned.company_id",definition.capability,"history","asset_metric_clock.now_ms")');
+  expect(text).toContain('asset-metric-source-enforced-operational-assets');
+  expect(text).toContain('asset-metric-source-enforced-maintenance-work');
+  expect(text).toContain('asset-metric-source-open-operational-assets');
+  expect(text).toContain('asset-metric-source-open-maintenance-work');
+  expect(text).toContain('args:[...planned.values]');
   expect((text.match(/SELECT/g)??[])).toHaveLength(0);
  });
 
@@ -129,8 +135,8 @@ describe('Assets read-tail r33 projection-from head family',()=>{
   expect((src('adapters/metric-purchases.ts').match(/SELECT/g)??[])).toHaveLength(0);
   expect(src('adapters/financial-workflow-sources.ts').split('(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${from})').length-1).toBe(0);
   // Locks, native plans and earlier families are not re-opened.
-  expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
-  expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
+  expect(src('adapters/purchases.ts')).toContain('asset-lock-purchase');
+  expect(src('adapters/native-assets-read.ts')).toContain("'package-obligations-base'");
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE');
  });
 });

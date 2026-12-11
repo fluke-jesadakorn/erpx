@@ -15,20 +15,20 @@ import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from 
  * fallback.
  */
 
-export const RD_PORTAL_ACTION_BY_KEY = 'c360_rd_portal_action_by_key';
-export const RD_PORTAL_ACTION_BY_BINDING = 'c360_rd_portal_action_by_binding';
-export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';
-export const RD_PORTAL_RELEASE_TRUE = 'c360_rd_portal_release_true';
-export const RD_PORTAL_RELEASE_FALSE = 'c360_rd_portal_release_false';
+const RD_PORTAL_ACTION_BY_KEY = 'c360_rd_portal_action_by_key';
+const RD_PORTAL_ACTION_BY_BINDING = 'c360_rd_portal_action_by_binding';
+const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';
+const RD_PORTAL_RELEASE_TRUE = 'c360_rd_portal_release_true';
+const RD_PORTAL_RELEASE_FALSE = 'c360_rd_portal_release_false';
 const RD_TIMELINE_METRIC_MONTH = 'c360_rd_timeline_metric_month';
 const RD_TIMELINE_METRIC_SOURCE = 'c360_rd_timeline_metric_source';
-export const RD_PORTAL_RELEASE_ENG = 'c360_rd_portal_release_eng';
+const RD_PORTAL_RELEASE_ENG = 'c360_rd_portal_release_eng';
 const rdSeq = (name: string, count: number): readonly string[] =>
   Array.from({ length: count }, (_, i) => `c360_rd_${name}_${i + 1}`);
 /** r20/r21 kind families; index = legal_requester*8+service*4+finance*2+legal (17th/33rd are unregistered). */
-export const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);
-export const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);
-export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);
+const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);
+const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);
+const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);
 export { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 
 const KINDS = new Set<string>([
@@ -67,7 +67,7 @@ type Settings = Readonly<{
   holdings: readonly Holding[];
   portalHoldingSlug?: string;
 }>;
-export type OwnerReadStatement = { sql: string; values: unknown[] };
+type OwnerReadStatement = { sql: string; values: unknown[] };
 type Send = (url: URL, init: RequestInit, signal: AbortSignal) => Promise<Response>;
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -182,6 +182,14 @@ function statement(value: unknown, lock: boolean): OwnerReadStatement {
 
 const direct: Send = (url, init, signal) => fetch(url, { ...init, signal });
 
+function holdingFor(settings: Settings): Holding | undefined {
+  return settings.holdings.find((entry) =>
+    settings.portalHoldingSlug !== undefined
+      ? entry.holdingSlug === settings.portalHoldingSlug
+      : settings.holdings.length === 1,
+  );
+}
+
 /** Plan one registered statement. No caller-supplied SQL is ever accepted. */
 async function planned(
   kind: string,
@@ -192,11 +200,7 @@ async function planned(
   if ((lock ? !LOCKS.has(kind) : !KINDS.has(kind)) || values.length > 64 || !values.every(bind)) return invalid();
   const settings = nativeC360ReadConfiguration(process.env.ERPX_NATIVE_CUSTOMER_360_READ_CONFIG);
   if (settings === undefined) return unavailable();
-  const holding = settings.holdings.find((entry) =>
-    settings.portalHoldingSlug !== undefined
-      ? entry.holdingSlug === settings.portalHoldingSlug
-      : settings.holdings.length === 1,
-  );
+  const holding = holdingFor(settings);
   if (holding === undefined) return unavailable();
   const url = new URL(
     `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/customer-360/read-plan`,
@@ -273,6 +277,91 @@ export async function nativeC360TimelineMetricStatement(
   ];
   const values = [...flags, ...s.args, a.companyId, ...(supportVisible ? s.supportPolicy.bindings : []), fromMs, toMs];
   return planned(month ? RD_TIMELINE_METRIC_MONTH : RD_TIMELINE_METRIC_SOURCE, values, direct, false);
+}
+
+export type PortalPackageObligationFactRow = {
+  kind: string;
+  id: string;
+  fact: unknown;
+  pending: boolean | null;
+};
+
+const FACTS_BODY_LIMIT = 4 * 1024 * 1024;
+
+/**
+ * Direct-data counterpart of the `c360_rd_portal_package_obligations` plan:
+ * the mounted native route executes the registered UNION in Rust and
+ * returns fact rows, so no statement crosses this bridge. The Company bind
+ * comes from the registered Holding configuration, never from a caller.
+ * `package-obligations.ts` keeps executing the plan on its locked caller
+ * transaction until composition mounts the route and rewires the settlement
+ * caller (STOP-listed cutover); missing configuration or any configured
+ * failure fails closed with no TypeScript fallback.
+ */
+export async function nativeC360PackageObligationsFacts(
+  send: Send = direct,
+): Promise<PortalPackageObligationFactRow[]> {
+  const settings = nativeC360ReadConfiguration(process.env.ERPX_NATIVE_CUSTOMER_360_READ_CONFIG);
+  if (settings === undefined) return unavailable();
+  const holding = holdingFor(settings);
+  if (holding === undefined) return unavailable();
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/customer-360/package-obligations`,
+    settings.privateBaseUrl,
+  );
+  let response: Response;
+  try {
+    response = await send(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          host: new URL(holding.origin).host,
+          origin: holding.origin,
+          'content-type': 'application/json',
+          accept: 'application/json',
+          'cache-control': 'no-cache',
+          'x-erpx-context-company': holding.companyId,
+        },
+        body: JSON.stringify({ now: Date.now() }),
+        cache: 'no-store',
+        redirect: 'error',
+      },
+      AbortSignal.timeout(settings.timeoutMs),
+    );
+  } catch {
+    return unavailable();
+  }
+  if (response.status !== 200) {
+    void response.body?.cancel().catch(() => undefined);
+    return unavailable();
+  }
+  const textBody = await response.text();
+  if (textBody.length > FACTS_BODY_LIMIT) return unavailable();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(textBody);
+  } catch {
+    return unavailable();
+  }
+  const facts =
+    object(payload) && object(payload.data) && Array.isArray(payload.data.facts)
+      ? payload.data.facts
+      : undefined;
+  if (facts === undefined || facts.length > 100000) return unavailable();
+  const rows: PortalPackageObligationFactRow[] = [];
+  for (const fact of facts) {
+    if (
+      !object(fact) ||
+      !text(fact.kind) ||
+      !text(fact.id) ||
+      !('fact' in fact) ||
+      !(fact.pending === null || typeof fact.pending === 'boolean')
+    )
+      return unavailable();
+    rows.push(fact as PortalPackageObligationFactRow);
+  }
+  return rows;
 }
 
 /** Plan one registered caller-unit lock. Reads are rejected; no caller-supplied

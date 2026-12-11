@@ -4,9 +4,9 @@ import { preferenceSchema, manualRateSchema, currencyScaleSchema, conversionSche
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 export type MoneyActor = Pick<WorkContext, 'companyId'>;
-export type PreferenceInput = z.infer<typeof preferenceSchema>;
-export type RateInput = z.infer<typeof manualRateSchema>;
-export type ScaleInput = z.infer<typeof currencyScaleSchema>;
+type PreferenceInput = z.infer<typeof preferenceSchema>;
+type RateInput = z.infer<typeof manualRateSchema>;
+type ScaleInput = z.infer<typeof currencyScaleSchema>;
 export interface CompanyMoneyPorts {
     error: FinanceError;
     authorize(actor: WorkContext, permission: string): WorkContext;

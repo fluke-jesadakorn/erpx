@@ -166,4 +166,3 @@ export function backfillLegacyAttachments(db: SqlDatabase, options: {
 export function reconcileAttachmentStorage(db: SqlDatabase, files: FileStore, options: {
     verifyChecksums?: boolean;
 } = {}) { return application(db).reconcileAttachmentStorage(files, options); }
-export type { AttachmentUnavailableSource } from '@erpx/files-server/domain/attachments/migration';

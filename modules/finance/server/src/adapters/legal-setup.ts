@@ -1,4 +1,4 @@
-import {nativeFinanceReadFirst,nativeFinanceFragmentReadFirst,FINANCE_RD_ASSIGNMENT_VERSION,FINANCE_RD_LEGAL_SETUP_ENTRY,FINANCE_RD_LEGAL_SETUP_ENTRY_PROD,FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT,FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceFragmentReadFirst} from './native-finance-read';
 import { engineeringVerificationPredicate } from "@erpx/platform-administration-server/public/engineering-verification";
 import "server-only";
 import { readPurchasedAccesses } from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -35,17 +35,17 @@ export async function financeProductLegalSetupEntry(scope: LegalSetupScope) {
   // rejected by the planner fail-closed (422-class invalid) before any
   // statement executes, never defaulting to a wrong template.
   const production=process.env.NODE_ENV==="production",engineering=production?engineeringVerificationPredicate("engineering_subject.company_id"):"FALSE";
-  const kind=scheduled==="TRUE"?FINANCE_RD_LEGAL_SETUP_ENTRY
-    :production&&engineering==="FALSE"&&scheduled.startsWith("EXISTS(")&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance'")&&scheduled.endsWith("AND FALSE)) END))")?FINANCE_RD_LEGAL_SETUP_ENTRY_PROD
-    :production&&engineering==="FALSE"&&scheduled.startsWith("EXISTS(")&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance'")&&scheduled.endsWith("END))")&&/release\.software_version='release-[0-9a-f]{64}'/.test(scheduled)?FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT
-    :production&&engineering!=="FALSE"&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='finance'")?FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG:"";
-  const current=await nativeFinanceFragmentReadFirst<Record<string,unknown>>(kind,fragments,[scope.companyId,scope.branchId,scope.departmentId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database,kind===FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_BUILT||kind===FINANCE_RD_LEGAL_SETUP_ENTRY_PROD_ENG?scheduled:undefined);
+  const kind=scheduled==="TRUE"?'finance_rd_legal_setup_entry'
+    :production&&engineering==="FALSE"&&scheduled.startsWith("EXISTS(")&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance'")&&scheduled.endsWith("AND FALSE)) END))")?'finance_rd_legal_setup_entry_prod'
+    :production&&engineering==="FALSE"&&scheduled.startsWith("EXISTS(")&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance'")&&scheduled.endsWith("END))")&&/release\.software_version='release-[0-9a-f]{64}'/.test(scheduled)?'finance_rd_legal_setup_entry_prod_built'
+    :production&&engineering!=="FALSE"&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='finance'")?'finance_rd_legal_setup_entry_prod_eng':"";
+  const current=await nativeFinanceFragmentReadFirst<Record<string,unknown>>(kind,fragments,[scope.companyId,scope.branchId,scope.departmentId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database,kind==='finance_rd_legal_setup_entry_prod_built'||kind==='finance_rd_legal_setup_entry_prod_eng'?scheduled:undefined);
   return current ? { revision: permitted[0][1].revision } : null;
 }
 
 async function strictLegalSetupScope(actor:WorkContext,captured?:LegalSetupScope):Promise<LegalSetupScope>{
  const database=(await holdingResources(actor.holdingId)).write;await requireFinanceCurrentAuthority(database,actor,`finance-legal-product:${crypto.randomUUID()}`);
- const version=captured?.assignmentVersion??actor.authority?.assignmentVersion??actor.iam?.queuedAssignmentVersion??await nativeFinanceReadFirst<number>(FINANCE_RD_ASSIGNMENT_VERSION,[actor.assignmentId,actor.userId,actor.companyId,actor.role],database);
+ const version=captured?.assignmentVersion??actor.authority?.assignmentVersion??actor.iam?.queuedAssignmentVersion??await nativeFinanceReadFirst<number>('finance_rd_assignment_version',[actor.assignmentId,actor.userId,actor.companyId,actor.role],database);
  const scope=captured??{...actor,assignmentVersion:version??0};if(!await financeProductLegalSetupEntry(scope))throw new ApiError(403,"PACKAGE_REQUIRED","An authorized accounting product or included foundation is required for Company legal setup.");return scope;
 }
 

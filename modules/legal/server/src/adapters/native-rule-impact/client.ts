@@ -18,7 +18,7 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type NativeRuleImpactActor = Readonly<{
+type NativeRuleImpactActor = Readonly<{
   holdingId: string;
   holdingSlug: string;
   companyId: string;
@@ -27,12 +27,12 @@ export type NativeRuleImpactActor = Readonly<{
   departmentId?: string | null;
 }>;
 
-export type NativeRuleImpactAuthority = Readonly<{
+type NativeRuleImpactAuthority = Readonly<{
   companyEnabled: boolean;
   rulePurchased: boolean;
 }>;
 
-export type NativeRuleImpactItem = Readonly<{
+type NativeRuleImpactItem = Readonly<{
   id: string;
   kind: string;
   title: string;
@@ -41,7 +41,7 @@ export type NativeRuleImpactItem = Readonly<{
   version: number;
 }>;
 
-export type NativeRuleImpactRead = Readonly<{
+type NativeRuleImpactRead = Readonly<{
   rule_id: string;
   rule_version: number;
   items: readonly NativeRuleImpactItem[];

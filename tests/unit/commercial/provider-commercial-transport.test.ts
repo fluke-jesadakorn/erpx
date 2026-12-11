@@ -74,9 +74,9 @@ it("fails closed on the snapshot read when the native workspace service is uncon
   expect(guarded.session).not.toHaveBeenCalled();
 });
 
-import {providerPackageReview,captureProviderPackageCommand,acknowledgeProviderPackageCommand,providerLegacyPackageReview,captureProviderLegacyPackageCommand} from '@erpx/commercial-ui/provider-package-command';
+import {providerPackageReview,captureProviderPackageCommand,acknowledgeProviderPackageCommand} from '@erpx/commercial-ui/provider-package-command';
 import {createProviderCommercialPageContext} from '@erpx/commercial-server/application/provider-page-context';
-import type {PackageGrantBatch} from '@erpx/commercial-server/public/package-grants';
+import type {PackageGrantBatch} from '@erpx/commercial-server/application/package-grant-batches';
 const packageRequest:PackageGrantBatch={companyId:'owned-company',expectedRevision:'a'.repeat(64),idempotencyKey:'captured-request-key',changes:[{expectedVersion:3,grant:{companyId:'owned-company',packageId:'finance',packageVersion:1,state:'draining',startsAt:0,endsAt:null,version:4,reason:'Reviewed outstanding Finance work',evidence:'test:original-reviewed-source'}}]};
 const packageComparison={companyId:packageRequest.companyId,expectedRevision:packageRequest.expectedRevision,before:[],after:[packageRequest.changes[0].grant],changes:packageRequest.changes},packageReview={comparison:packageComparison,request:packageRequest,review:{token:'opaque-reviewed-owner-token',expiresAt:1234}};
 it('provider package acknowledgement validates the exact reviewed Company, revision, versions, periods, reason and source evidence',()=>{
@@ -97,15 +97,12 @@ it('provider Commercial SSR snapshots bind original display flags to the same mi
  const raced=vi.fn().mockResolvedValueOnce(context).mockResolvedValueOnce({...context,contextKey:'d'.repeat(64),revision:2});await expect(createProviderCommercialPageContext({context:raced,overview,changed:()=>Error('PROVIDER_CONTEXT_CHANGED')})()).rejects.toThrow('PROVIDER_CONTEXT_CHANGED');
 });
 
-import {legacyPackagePreview} from '@erpx/commercial-server/public/rules/legacy-packages';
-const legacyFacts={companyId:'owned-company',beta:false,observedAt:100,revision:'legacy-source-revision',witnesses:[{assignmentId:'existing-assignment',assignmentVersion:2,roleId:'existing-finance-role',roleRevision:3,scopeKind:'company',scopeNodeId:null,modules:['finance'],validUntil:10000,identityVersion:2,hrAppointmentVersion:null,compatibility:[]}]};
-function legacyReview(){const input={companyId:legacyFacts.companyId,reason:'Preserve existing Company access',evidence:'test:original-legacy-source'},comparison=legacyPackagePreview(legacyFacts,[],{...input,now:100,startsAt:100}),request={companyId:input.companyId,expectedRevision:'a'.repeat(64),idempotencyKey:'captured-legacy-request',changes:comparison.changes};return {input,value:{comparison,request,review:{token:'original-legacy-source-token',expiresAt:10000}}};}
-it('legacy migration captures the actual multibatch owner comparison and exact response before clearing its original local draft',()=>{
- const {input,value}=legacyReview(),review=providerLegacyPackageReview(value,input),capture=captureProviderLegacyPackageCommand(review,'original-holding','original-provider',4,'captured-legacy-draft'),receipt={companyId:input.companyId,expectedRevision:value.request.expectedRevision,before:value.comparison.before,after:value.comparison.after,changes:[...value.comparison.changes].reverse()};expect(review.comparison.roles[0].modulesBefore).toEqual(['finance']);expect(review.request!.changes.length).toBeGreaterThan(1);expect(acknowledgeProviderPackageCommand({receipt},capture,{contextKey:'original-provider',editVersion:4,draftImage:'captured-legacy-draft'}).clearDraft).toBe(true);expect(acknowledgeProviderPackageCommand({receipt},capture,{contextKey:'original-provider',editVersion:5,draftImage:'later-reason'}).clearDraft).toBe(false);expect(capture.key).toBe(value.request.idempotencyKey);expect(JSON.parse(capture.body).token).toBe(value.review.token);
- for(const bad of [{...value,comparison:{...value.comparison,companyId:'foreign'}},{...value,request:{...value.request,changes:[{...value.request.changes[0],grant:{...value.request.changes[0].grant,reason:'Substituted reason'}}]}},{...value,comparison:{...value.comparison,roles:[{...value.comparison.roles[0],modulesBefore:null}]}},{...value,comparison:{...value.comparison,authorityChanges:['added authority']}}])expect(()=>providerLegacyPackageReview(bad,input)).toThrow('acknowledgement');
-});
-it('legacy no-change or blocked comparison never fabricates an applicable reviewed request',()=>{
- const {input,value}=legacyReview(),comparison=legacyPackagePreview(legacyFacts,value.comparison.after,{...input,now:100,startsAt:100}),review=providerLegacyPackageReview({comparison,request:null,review:null},input);expect(review.request).toBeNull();expect(review.comparison.changes).toEqual([]);expect(()=>captureProviderLegacyPackageCommand(review,'original-holding','original-provider',1,'draft')).toThrow();expect(()=>providerLegacyPackageReview({comparison,request:value.request,review:value.review},input)).toThrow();
+it('TS legacy-packages retired; Rust legacy_package_preview owns the preview',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs');const {resolve}=await import('node:path');
+ expect(existsSync(resolve(process.cwd(),'modules/commercial/server/src/public/rules/legacy-packages.ts'))).toBe(false);
+ expect(existsSync(resolve(process.cwd(),'modules/commercial/server/src/domain/legacy-packages.ts'))).toBe(false);
+ const rs=readFileSync(resolve(process.cwd(),'modules/commercial/server/src/domain/legacy_packages.rs'),'utf8');
+ expect(rs).toContain('pub fn legacy_package_preview(');expect(rs).toContain('UNMAPPED_LEGACY_MODULE');expect(rs).toContain('STALE_LEGACY_PREVIEW');
 });
 it('known-stale or wrong-account Provider observation never acknowledges even an otherwise matching captured receipt',()=>{
  const capture=captureProviderPackageCommand(packageReview,'original-holding','original-context',7,'original-draft');expect(()=>acknowledgeProviderPackageCommand({receipt:packageComparison},capture,{contextKey:'original-context',editVersion:7,draftImage:'original-draft',blocked:true})).toThrow('acknowledgement');
@@ -125,18 +122,11 @@ it('actual Commercial pages preserve original host, login and Commercial denial 
  const {default:Page}=await import('@erpx/product-admin-ui/routes/provider/commercial/packages/page');guarded.host.mockReturnValue('finance-dev-erpx.jesadakorn.com');await expect(Page({searchParams:Promise.resolve({})})).rejects.toThrow('NOT_FOUND');expect(guarded.page).not.toHaveBeenCalled();guarded.host.mockReturnValue('admin-dev-erpx.jesadakorn.com');guarded.page.mockRejectedValueOnce(Error('UNAUTHENTICATED'));await expect(Page({searchParams:Promise.resolve({})})).rejects.toThrow('REDIRECT:/sso/start?next=%2Fprovider%2Fcommercial%2Fpackages');guarded.page.mockRejectedValueOnce(Error('FORBIDDEN'));const denied=await Page({searchParams:Promise.resolve({})});expect(pageElement(denied,'CompanyPackageManager')).toBeUndefined();expect(pageElement(denied,'ProviderContextBoundary')).toBeUndefined();
 });
 
-it('forwards Service lifecycle through exact native Holding transport without authority claims or fallback',async()=>{
- const {createNativeServiceCommercialTransport}=await import('../../../modules/commercial/server/src/adapters/native-service-commercial');
- const config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingId:'h001',holdingSlug:'acme'}]};
- const send=vi.fn(async(_input:Parameters<typeof import('@erpx/platform-native-sdk/field-service-parts').nativeServicePackageRequest>[0])=>{void _input;return {status:200,body:{data:{receipt:{companyId:'company'}}}};});
- const run=createNativeServiceCommercialTransport(JSON.stringify(config),send),body='{"holdingId":"h001","request":{"changes":[]},"token":"captured"}';
- const h=new Headers({host:'acme.example.test',origin:'https://acme.example.test',cookie:'__Host-erpx-product=synthetic','content-type':'application/json','idempotency-key':'captured-service-key','x-erpx-platform-assignment':'hint','x-forwarded-host':'forged','authorization':'never-forward'});
- expect(await run(h,'apply',{body})).toEqual({receipt:{companyId:'company'}});
- expect(send).toHaveBeenCalledOnce();const call=send.mock.calls[0]![0];expect(call).toMatchObject({baseUrl:config.privateBaseUrl,operation:'apply',body,slug:'acme'});
- expect([...call.headers.keys()].sort()).toEqual(['accept','content-type','cookie','host','idempotency-key','origin','x-erpx-platform-assignment']);
- h.set('origin','https://foreign.example.test');await expect(run(h,'apply',{body})).rejects.toMatchObject({status:403,code:'ORIGIN_FORBIDDEN'});expect(send).toHaveBeenCalledOnce();
- h.set('origin',config.holdings[0]!.origin);send.mockRejectedValueOnce(Error('offline'));
- await expect(run(h,'apply',{body})).rejects.toMatchObject({status:503,code:'NATIVE_SERVICE_COMMERCIAL_UNAVAILABLE'});expect(send).toHaveBeenCalledTimes(2);expect(guarded.holding).not.toHaveBeenCalled();
+it('the TS native Service commercial transport is deleted; the native owner serves the lifecycle',async()=>{
+ const {existsSync,readFileSync}=await import('node:fs');
+ const {resolve}=await import('node:path');
+ expect(existsSync(resolve(process.cwd(),'modules/commercial/server/src/adapters/native-service-commercial.ts'))).toBe(false);
+ expect(readFileSync(resolve(process.cwd(),'modules/commercial/server/src/adapters/native-wave2.ts'),'utf8')).not.toContain('createNativeServiceCommercialTransport');
 });
 it('fences native Service grants below legacy HTTP, receipts and internal transaction entrypoints',async()=>{
  const {packageGrantStore}=await import('@erpx/commercial-server/public/package-grants');

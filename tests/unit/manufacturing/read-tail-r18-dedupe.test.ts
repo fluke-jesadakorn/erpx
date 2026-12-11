@@ -43,7 +43,7 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
     expect(target).not.toContain('export const manufacturingPurchaseRecordBranchSelect');
     expect(target).not.toContain('manufacturingPurchaseSpecificationRows');
     expect(target).not.toContain('SELECT');
-    expect(target).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    expect(target).toContain('purchase-workspace-records');
     for (const { original } of BRANCHES) expect(target).not.toContain(original);
   });
 
@@ -52,9 +52,9 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
     expect(target.split('from "./manufacturing-read-tail-r18-sql"').length - 1).toBe(0); // round 17: emitter retired
     expect(target).not.toContain('manufacturingPurchaseRecordBranchSelect');
     expect(target).not.toContain('planningRows(');
-    expect(target).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
-    expect(target).toContain('MANUFACTURING_RD_PURCHASE_SOURCE_SCENARIO');
-    expect(target).toContain('MANUFACTURING_RD_PURCHASE_SOURCE_RECOMMENDATION');
+    expect(target).toContain('purchase-workspace-records');
+    expect(target).toContain('purchase-source-scenario');
+    expect(target).toContain('purchase-source-recommendation');
     expect(target).toContain('nativeManufacturingReadAll');
     expect(target).toContain('nativeManufacturingReadFirst');
     for (const { original } of BRANCHES) expect(target).not.toContain(original);
@@ -68,20 +68,20 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
     }
     const helper = await src('purchases.ts');
     expect(helper).not.toContain('export const manufacturingPurchaseRecordBranchSelect');
-    expect(helper).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    expect(helper).toContain('purchase-workspace-records');
     await expect(src('manufacturing-read-tail-r18-sql.ts')).rejects.toThrow(); // r18 emitter retired round 17
     expect(await src('attachment-read.ts')).not.toContain('manufacturingOrderLineageAgg'); // retired to the native RD_ATTACHMENT_*_IMAGE plans
     expect(await src('finance-record-sources.ts')).not.toContain('manufacturingJournalLineSum'); // round 21: wrapper inlined into debit/credit SumSelect sites
     expect(await src('finance-record-sources.ts')).toContain('manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")');
     const command = await src('production-command-sources.ts');
-    expect(command).toContain('MANUFACTURING_GUARD_APPROVED_SPECIFICATION');
-    expect(command).toContain('MANUFACTURING_GUARD_COMPLETED_ROUTING');
+    expect(command).toContain('guard-approved-specification');
+    expect(command).toContain('guard-completed-routing');
     await expect(src('manufacturing-read-tail-r16-sql.ts')).rejects.toThrow(); // r16 retired to its native RD plans
     await expect(src('manufacturing-read-tail-r17-sql.ts')).rejects.toThrow(); // r17 retired to its native RD plans
     expect(await src('purchases.ts')).not.toContain('export const manufacturingRowsSelect');
-    expect(await src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
-    expect(await src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
-    expect(command).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(await src('package-obligations.ts')).toContain('manufacturing_lock_package_obligations');
+    expect(await src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
+    expect(command).toContain('manufacturing_lock_order');
   });
 
   it('lowers the manufacturing owner SELECT KPI strictly below the recorded BEFORE=89 baseline', async () => {

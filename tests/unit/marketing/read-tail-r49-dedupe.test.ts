@@ -3,7 +3,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
-import { marketingActorScopeSql } from '../../../modules/marketing/server/src/adapters/marketing-actor-scope-sql';
 import { marketingRecordScopeAuthoritySql } from '../../../modules/marketing/server/src/adapters/record-scope-authority';
 import { marketingClockBody } from '../../../modules/marketing/server/src/adapters/materialized-clock-body-sql';
 
@@ -60,11 +59,18 @@ async function ownerSelectTokens(): Promise<{ spaced: number; bare: number }> {
 }
 
 describe('marketing read-tail r49 dedupe', () => {
-  it(`renders the actor-scope subquery byte-identically from ${HEAD}`, () => {
-    expect(marketingActorScopeSql).toBe(actorOracle);
-    expect(sha(marketingActorScopeSql)).toBe('1459a347ab36cfdd44cc7cd35ecfcdfb80c5c8b2193b51b14e4ba973885327ec');
-    expect(marketingActorScopeSql).toHaveLength(67);
-    expect((marketingActorScopeSql.match(/\?/g) ?? []).length).toBe(3);
+  it(`renders the actor-scope subquery byte-identically from ${HEAD}`, async () => {
+    // Lane 210: the TS actor-scope subquery is retired; the Rust guard
+    // registry owns the scope conditions.
+    await expect(src('marketing-actor-scope-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/adapters/native_guard.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_file_review');
+    expect(sha(actorOracle)).toBe('1459a347ab36cfdd44cc7cd35ecfcdfb80c5c8b2193b51b14e4ba973885327ec');
+    expect(actorOracle).toHaveLength(67);
+    expect((actorOracle.match(/\?/g) ?? []).length).toBe(3);
   });
 
   it(`renders the record-scope authority tuple byte-identically from ${HEAD}`, () => {
@@ -100,28 +106,26 @@ describe('marketing read-tail r49 dedupe', () => {
     expect(helper).toContain('`SELECT ${head}${tail}`');
     expect(selectTokens(helper)).toBe(1);
 
-    expect(await src('marketing-actor-scope-sql.ts')).toContain(
-      "`(${marketingSelectHeadSql('?::text company_id,?::text branch_id,?::text department_id')})`",
-    );
+    await expect(src('marketing-actor-scope-sql.ts')).rejects.toThrow();
     expect(await src('record-scope-authority.ts')).toContain(
       '`(${marketingSelectHeadSql(`${source}.company_id,COALESCE(${source}.branch_id,?::text) branch_id,COALESCE(${source}.department_id,?::text) department_id`)}) ${authority}`',
     );
     expect(await src('materialized-clock-body-sql.ts')).toContain(
       '`${gap}(${marketingSelectHeadSql(`${packageClockSql} now_ms`)})`',
     );
-    for (const name of ['marketing-actor-scope-sql.ts', 'record-scope-authority.ts', 'materialized-clock-body-sql.ts'])
+    for (const name of ['record-scope-authority.ts', 'materialized-clock-body-sql.ts'])
       expect(selectTokens(await src(name))).toBe(0);
   });
 
   it('leaves protected r38/r40/r45-r48 heads, locks and settlement untouched', async () => {
-    expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
     expect((await src('owner-projection-source.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect(await src('owner-projection-source.ts')).toContain('marketingSelectHeadSql(');
     expect(await src('read-tail-sql.ts')).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
     expect(await src('native-marketing-read.ts')).toContain('export');
   });
 

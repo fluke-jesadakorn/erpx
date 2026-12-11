@@ -1,6 +1,6 @@
 import { nativePpGuard, nativePpLock, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_EVALUATION_DEFINITIONS, PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENTS, PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_PROJECTION, PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_EVIDENCE, PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_HISTORY, PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_SALARY, PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID, PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT, PEOPLE_PAYROLL_RD_EVALUATION_LAST_RUN, PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT, PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID, PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES, PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY, PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES } from './native-people-payroll-read';
-import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL } from './pp-read-tail-r19-sources';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
+import { PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import{nativeEvaluationReadRepository}from '@erpx/people-payroll-server/adapters/people-evaluation-read';
 import {evaluationEngagementTimezone,evaluationPayBasisRow} from './people-evaluation-native-read';
 import {requirePerformanceHistory,withPerformancePurchasedRead,performanceDefinitionPurpose,withPerformancePurchasedCommand,performancePurchaseControls} from '@erpx/people-payroll-server/adapters/performance-purchases';
@@ -22,7 +22,7 @@ import { attachmentLinkStatus } from '@erpx/files-server/public/attachments/serv
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { type Row, type AssessmentRow, type EvaluationEmployee, createEvaluationQuerySchema } from '@erpx/people-payroll-server/domain/people-evaluation';
 import { createPeopleEvaluationApplication, type PeopleEvaluationRepository } from '@erpx/people-payroll-server/application/people-evaluation';
-export type { EvaluationQuery, EvaluationEmployee, EvaluationRow } from '@erpx/people-payroll-server/domain/people-evaluation';
+export type {EvaluationQuery, EvaluationRow} from "@erpx/people-payroll-server/domain/people-evaluation";
 import type {EvaluationWorkspace as NativeEvaluationWorkspace} from '@erpx/people-payroll-server/application/people-evaluation';
 export type EvaluationWorkspace=NativeEvaluationWorkspace&{purchase?:{newWork:boolean;settleExisting:boolean;history:boolean;revision:string}};
 import { peopleEvaluationWorkflowFacts } from '@erpx/workflow-server/public/people-evaluation-facts';
@@ -51,10 +51,10 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         stageSaveEvaluationDefinitionEffect2(value: string, userId: string, reason: string, now: number, id: string) { return nativePpStatement('people_eval_stmt_1').bind(value, userId, reason, now, id); },
         stageSaveEvaluationDefinitionEffect3(id: string, companyId: string, kind: "skill" | "benchmark" | "policy" | "role" | "band" | "cycle", value: string, userId: string, userId2: string, reason: string, now: number, now2: number) { return nativePpStatement('people_eval_stmt_2').bind(id, companyId, kind, value, userId, userId2, reason, now, now2); },
         readEvaluationWorkspaceDefinitions(companyId: string) {
-            return nativePeoplePayrollReadAll<{ id: string; kind: DefinitionKind; version: number; payload_json: string; updated_at: number }>(PEOPLE_PAYROLL_RD_EVALUATION_DEFINITIONS, [companyId], database);
+            return nativePeoplePayrollReadAll<{ id: string; kind: DefinitionKind; version: number; payload_json: string; updated_at: number }>('people_payroll_rd_evaluation_definitions', [companyId], database);
         },
-        readEvaluationWorkspaceAssessments(companyId: string, id: string, date: string) { return nativePeoplePayrollReadAll<AssessmentRow>(PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENTS, [companyId, id, date], database); },
-        readEvaluationWorkspaceWages(id: string, date: string, date2: string) { return nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES, [id, date, date2], database); },
+        readEvaluationWorkspaceAssessments(companyId: string, id: string, date: string) { return nativePeoplePayrollReadAll<AssessmentRow>('people_payroll_rd_evaluation_assessments', [companyId, id, date], database); },
+        readEvaluationWorkspaceWages(id: string, date: string, date2: string) { return nativePeoplePayrollReadAll<Compensation>('people_payroll_rd_eval_workspace_wages', [id, date, date2], database); },
         readEvaluationWorkspaceBasisRow(id: string, companyId: string, date: string) {
             return evaluationPayBasisRow(database, id, companyId, date);
         },
@@ -74,7 +74,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard27(key: string, value: "period-overlap", id: string, cycleId: string, periodEnd: string, periodStart: string) { return nativePpGuard("pp_guard_eval_period_overlap", key, value, [id, cycleId, periodEnd, periodStart]); },
         stageCreateEvaluationAssessmentEffect3(id: string, companyId: string, id2: string, cycleId: string, id3: string, version: number, periodStart: string, periodEnd: string, value: string, userId: string, reason: string, now: number, now2: number) { return nativePpStatement('people_eval_stmt_4').bind(id, companyId, id2, cycleId, id3, version, periodStart, periodEnd, value, userId, reason, now, now2); },
         readSaveEvaluationAssessmentEvidence(assessmentId: string, companyId: string) {
-            return nativePeoplePayrollReadAll<{ id: string; observed_on: string }>(PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_PROJECTION, [assessmentId, companyId], database);
+            return nativePeoplePayrollReadAll<{ id: string; observed_on: string }>('people_payroll_rd_evaluation_evidence_projection', [assessmentId, companyId], database);
         },
         stageSaveEvaluationAssessmentGuards(id: string) { return nativePpLock("pp_lock_engagement", [id]); },
         guard31(key: string, value: "engagement-version", id: string, version: number) { return nativePpGuard("pp_guard_eval_engagement_version", key, value, [id, version]); },
@@ -94,10 +94,10 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard45(key: string, value: "cycle-open", cycle_id: string, version: number) { return nativePpGuard("pp_guard_eval_def_open", key, value, [cycle_id, version]); },
         guard46(key: string, value: "no-pay-draft", assessmentId: string) { return nativePpGuard("pp_guard_eval_draft_not_draft", key, value, [assessmentId]); },
         stageTransitionEvaluationAssessmentEffect4(value: string, userId: string, value2: string | null, value3: string, reason: string, now: number, assessmentId: string) { return nativePpStatement('people_eval_stmt_6').bind(value, userId, value2, value3, reason, now, assessmentId); },
-        readEvaluationDetailEvidence(assessmentId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_EVIDENCE, [assessmentId, companyId], database); },
-        readEvaluationDetailHistory(assessmentId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_HISTORY, [assessmentId, companyId], database); },
-        readEvaluationDetailSalary(id: string) { return nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY, [id], database); },
-        readEvaluationDetailSalary2(assessmentId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_SALARY, [assessmentId, companyId], database); },
+        readEvaluationDetailEvidence(assessmentId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>('people_payroll_rd_evaluation_detail_evidence', [assessmentId, companyId], database); },
+        readEvaluationDetailHistory(assessmentId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>('people_payroll_rd_evaluation_detail_history', [assessmentId, companyId], database); },
+        readEvaluationDetailSalary(id: string) { return nativePeoplePayrollReadAll<Compensation>('people_payroll_rd_eval_detail_salary', [id], database); },
+        readEvaluationDetailSalary2(assessmentId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>('people_payroll_rd_evaluation_detail_salary', [assessmentId, companyId], database); },
         readEvaluationDetailFiles(...args) { return peopleEvaluationFilesFacts(database).readEvaluationDetailFiles(...args); },
         readEvaluationEvidenceSourcesTasksprojectslearning(...args) { return peopleEvaluationStaffWorkFacts(database).readEvaluationEvidenceSourcesTasksprojectslearning(...args); },
         readEvaluationEvidenceSourcesTasksprojectslearning2(...args) { return peopleEvaluationProjectsFacts(database).readEvaluationEvidenceSourcesTasksprojectslearning2(...args); },
@@ -111,18 +111,18 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard62(key: string, value: "cycle-open", cycle_id: string, version: number) { return nativePpGuard("pp_guard_eval_def_open", key, value, [cycle_id, version]); },
         stageAddEvaluationEvidenceEffect4(id: string, companyId: string, assessmentId: string, sourceType: "file" | "kpi" | "task" | "project" | "learning", sourceId: string | null, description: string, observedOn: string, value: string, userId: string, now: number) { return nativePpStatement('people_eval_stmt_7').bind(id, companyId, assessmentId, sourceType, sourceId, description, observedOn, value, userId, now); },
         stageAddEvaluationEvidenceEffect5(userId: string, userId2: string, now: number, assessmentId: string) { return nativePpStatement('people_eval_stmt_8').bind(userId, userId2, now, assessmentId); },
-        readReadEvaluationEvidenceEvidence(evidenceId: string, companyId: string) { return one<Row>(PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID, [evidenceId, companyId]); },
+        readReadEvaluationEvidenceEvidence(evidenceId: string, companyId: string) { return one<Row>('people_payroll_rd_evaluation_evidence_by_id', [evidenceId, companyId]); },
         stageConfirmEvaluationPayBasisEffect(engagementId: string) { return nativePpLock("pp_lock_engagement", [engagementId]); },
         guard67(key: string, value: "engagement-version", engagementId: string, version: number) { return nativePpGuard("pp_guard_eval_engagement_version", key, value, [engagementId, version]); },
         guard68(key: string, value: "basis-version", engagementId: string, expectedVersion: number) { return nativePpGuard("pp_guard_eval_basis_version", key, value, [engagementId, expectedVersion]); },
         stageConfirmEvaluationPayBasisEffect2(engagementId: string, companyId: string, value: number, effectiveFrom: string, value2: string, userId: string, now: number) { return nativePpStatement('people_eval_stmt_9').bind(engagementId, companyId, value, effectiveFrom, value2, userId, now); },
         readCreateEvaluationCompensationDraftE(id: string, companyId: string) {
-            return one<{ pay_group_id: string | null; status: string }>(PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT, [id, companyId]);
+            return one<{ pay_group_id: string | null; status: string }>('people_payroll_rd_evaluation_engagement', [id, companyId]);
         },
         readCreateEvaluationCompensationDraftLastRun(companyId: string, pay_group_id: string) {
-            return one<{ period_end: string }>(PEOPLE_PAYROLL_RD_EVALUATION_LAST_RUN, [companyId, pay_group_id]);
+            return one<{ period_end: string }>('people_payroll_rd_evaluation_last_run', [companyId, pay_group_id]);
         },
-        readCreateEvaluationCompensationDraftWages(id: string, effectiveFrom: string, effectiveFrom2: string) { return nativePeoplePayrollReadAll<Compensation & { components_json: string }>(PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES, [id, effectiveFrom, effectiveFrom2], database); },
+        readCreateEvaluationCompensationDraftWages(id: string, effectiveFrom: string, effectiveFrom2: string) { return nativePeoplePayrollReadAll<Compensation & { components_json: string }>('people_payroll_rd_eval_draft_wages', [id, effectiveFrom, effectiveFrom2], database); },
         readCreateEvaluationCompensationDraftBasis(id: string, companyId: string, effectiveFrom: string) {
             return evaluationPayBasisRow(database, id, companyId, effectiveFrom);
         },
@@ -132,7 +132,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard77(key: string, value: "engagement-version", id: string, version: number) { return nativePpGuard("pp_guard_eval_active_engagement", key, value, [id, version]); },
         stageCreateEvaluationCompensationDraftEffect2(compId: string, id: string, effectiveFrom: string, effective_to: string | null, pay_frequency: string, base: number, hourly_rate: number, daily_rate: number, standard_daily_hours: number, expected_hours: number, currency: string, components_json: string, userId: string, now: number, now2: number) { return nativePpStatement('people_eval_stmt_10').bind(compId, id, effectiveFrom, effective_to, pay_frequency, base, hourly_rate, daily_rate, standard_daily_hours, expected_hours, currency, components_json, userId, now, now2); },
         stageCreateEvaluationCompensationDraftEffect3(id: string, companyId: string, assessmentId: string, expectedVersion: number, compId: string, id2: string, version: number, version2: number, id3: string, version3: number, version4: number, reason: string, userId: string, now: number, now2: number, value: string, value2: string) { return nativePpStatement('people_eval_stmt_11').bind(id, companyId, assessmentId, expectedVersion, compId, id2, version, version2, id3, version3, version4, reason, userId, now, now2, value, value2); },
-        readApproveEvaluationCompensationDraft(draftId: string, companyId: string) { return one<Row>(PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT, [draftId, companyId]); },
+        readApproveEvaluationCompensationDraft(draftId: string, companyId: string) { return one<Row>('people_payroll_rd_evaluation_compensation_draft', [draftId, companyId]); },
         readApproveEvaluationCompensationEffect(...args) { return peopleEvaluationIdentityAccessFacts(database).readApproveEvaluationCompensationEffect(...args); },
         stageApproveEvaluationCompensationEffect(id: string) { return nativePpLock("pp_lock_engagement", [id]); },
         stageApproveEvaluationCompensationEffect2(id: string) { return nativePpLock("pp_lock_compensation_engagement", [id]); },
@@ -150,7 +150,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         stageApproveEvaluationCompensationEffect4(userId: string, now: number, compensation_id: unknown) { return nativePpStatement('people_eval_stmt_13').bind(userId, now, compensation_id); },
         stageApproveEvaluationCompensationEffect5(userId: string, reason: string, now: number, draftId: string) { return nativePpStatement('people_eval_stmt_14').bind(userId, reason, now, draftId); },
         stageApproveEvaluationCompensationEffect6(...args) { return peopleEvaluationWorkflowFacts(database).stageApproveEvaluationCompensationEffect6(...args); },
-        readCancelEvaluationCompensationDraft(draftId: string, companyId: string) { return one<Row>(PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID, [draftId, companyId]); },
+        readCancelEvaluationCompensationDraft(draftId: string, companyId: string) { return one<Row>('people_payroll_rd_evaluation_compensation_draft_by_id', [draftId, companyId]); },
         stageCancelEvaluationCompensationEffect(id: string) { return nativePpLock("pp_lock_engagement", [id]); },
         guard100(key: string, value: "engagement-version", id: string, version: number) { return nativePpGuard("pp_guard_eval_engagement_version", key, value, [id, version]); },
         stageCancelEvaluationCompensationEffect2(draftId: string) { return nativePpLock("pp_lock_compensation_draft", [draftId]); },
@@ -192,7 +192,7 @@ export async function createEvaluationAssessment(actor: WorkContext, raw: unknow
 export async function saveEvaluationAssessment(actor: WorkContext, assessmentId: string, raw: unknown, key: string) { return withPerformancePurchasedCommand(actor,{key,operation:'people.evaluation.assessment.save',purpose:'new-work'},(database,current)=>invoke(()=>application(database, actor).saveEvaluationAssessment(current, assessmentId, raw, key))); }
 export async function transitionEvaluationAssessment(actor: WorkContext, assessmentId: string, raw: unknown, key: string) { return withPerformancePurchasedCommand(actor,{key,operation:'people.evaluation.assessment.transition',purpose:raw&&typeof raw==='object'&&'action' in raw&&raw.action==='reopen'?'new-work':'settle-existing'},(database,current)=>invoke(()=>application(database, actor).transitionEvaluationAssessment(current, assessmentId, raw, key))); }
 export async function evaluationDetail(actor: WorkContext, assessmentId: string,provided?:SqlDatabase) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database, actor).evaluationDetail(actor, assessmentId)),provided); }
-export async function evaluationEvidenceSources(db: SqlDatabase, actor: WorkContext, employee: EvaluationEmployee, sourceId: string | null = null) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database, actor).evaluationEvidenceSources(actor, employee, sourceId)),db); }
+async function evaluationEvidenceSources(db: SqlDatabase, actor: WorkContext, employee: EvaluationEmployee, sourceId: string | null = null) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database, actor).evaluationEvidenceSources(actor, employee, sourceId)),db); }
 export async function addEvaluationEvidence(actor: WorkContext, assessmentId: string, raw: unknown, key: string) { return withPerformancePurchasedCommand(actor,{key,operation:'people.evaluation.evidence.add',purpose:'settle-existing'},(database,current)=>invoke(()=>application(database, actor).addEvaluationEvidence(current, assessmentId, raw, key))); }
 export async function readEvaluationEvidence(actor: WorkContext, evidenceId: string,provided?:SqlDatabase) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database, actor).readEvaluationEvidence(actor, evidenceId)),provided); }
 export async function confirmEvaluationPayBasis(actor: WorkContext, engagementId: string, raw: unknown, key: string) { return withPerformancePurchasedCommand(actor,{key,operation:'people.evaluation.basis.confirm',purpose:'new-work'},(database,current)=>invoke(()=>application(database, actor).confirmEvaluationPayBasis(current, engagementId, raw, key))); }

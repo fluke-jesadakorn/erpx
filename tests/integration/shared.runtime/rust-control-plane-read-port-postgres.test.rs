@@ -41,22 +41,22 @@ const POSTGRES_TS: &str =
 #[test]
 fn port_sql_is_owned_by_the_native_planner() {
     for (kind, ts) in [
-        ("RD_MIGRATION_RECEIPTS", MIGRATIONS_TS),
-        ("RD_RECEIPT_TABLE_PRESENT", MIGRATIONS_TS),
-        ("RD_MIGRATION_CHECKSUM", MIGRATIONS_TS),
-        ("RD_COVERAGE_PROCEDURE_PRESENT", MIGRATIONS_TS),
-        ("RD_MIGRATION_LOCK", MIGRATIONS_TS),
-        ("RD_MIGRATION_UNLOCK", MIGRATIONS_TS),
-        ("RD_RUNTIME_HEALTH", POSTGRES_TS),
-        ("RD_OBJECT_LOCK", POSTGRES_TS),
-        ("RD_OBJECT_UNLOCK", POSTGRES_TS),
-        ("RD_OBJECT_XACT_LOCK", POSTGRES_TS),
-        ("RD_PAIR_LOCK", POSTGRES_TS),
-        ("RD_PAIR_UNLOCK", POSTGRES_TS),
+        ("runtime_rd_migration_receipts", MIGRATIONS_TS),
+        ("runtime_rd_receipt_table_present", MIGRATIONS_TS),
+        ("runtime_rd_migration_checksum", MIGRATIONS_TS),
+        ("runtime_rd_coverage_procedure_present", MIGRATIONS_TS),
+        ("runtime_rd_migration_lock", MIGRATIONS_TS),
+        ("runtime_rd_migration_unlock", MIGRATIONS_TS),
+        ("runtime_rd_runtime_health", POSTGRES_TS),
+        ("runtime_rd_object_lock", POSTGRES_TS),
+        ("runtime_rd_object_unlock", POSTGRES_TS),
+        ("runtime_rd_object_xact_lock", POSTGRES_TS),
+        ("runtime_rd_pair_lock", POSTGRES_TS),
+        ("runtime_rd_pair_unlock", POSTGRES_TS),
     ] {
         assert!(
-            ts.contains(&format!("planRuntimeControlPlane({kind})"))
-                || ts.contains(&format!("planRuntimeControlPlane({kind},")),
+            ts.contains(&format!("planRuntimeControlPlane('{kind}')"))
+                || ts.contains(&format!("planRuntimeControlPlane('{kind}',")),
             "retained TS does not plan {kind}"
         );
     }

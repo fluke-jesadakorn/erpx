@@ -1,16 +1,13 @@
-import { nativeEmployeeRequestReadRepository, getEmployeeRequest, requestAttachments, employeeRequestDetail, employeeRequestUpload } from '@erpx/records-server/adapters/employee-requests-read';
-export { getEmployeeRequest, requestAttachments, employeeRequestDetail, employeeRequestUpload };
-import { EmployeeRequestsCommerceOwnedFacts } from '@erpx/commerce-server/public/records-employee-requests-owned-facts';
+import { nativeEmployeeRequestReadRepository } from '@erpx/records-server/adapters/employee-requests-read';
 import { EmployeeRequestsProcurementOwnedFacts } from '@erpx/procurement-server/public/records-employee-requests-owned-facts';
 import { EmployeeRequestsIdentityAccessFacts } from '@erpx/identity-access-server/public/records-employee-requests-facts';
 import { namedRoute } from '@erpx/records-server/public/request-preview';
 import { stageRecordRouteCheck } from '@erpx/workflow-server/public/records-route-checks';
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
-import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { activeStaff, notification } from '@erpx/operations-server/public/staff-policy';
-import { nativeRecordsGuard, RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION } from './native-records-read';
+import { nativeRecordsGuard } from './native-records-read';
 import { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
 import { resourceRequestRoute, expenseRoute, spendingStepCandidates, expenseAuthoritySnapshot } from '@erpx/people-payroll-server/public/expense-routing';
 import { departmentRoute, departmentStepEligible } from '@erpx/organization-server/public/department-authority-reads';
@@ -21,14 +18,10 @@ import type { WorkItem } from '@erpx/work-projection-ui/lib/work-item';
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
-import { employeeRequestSchema, type EmployeeRequest, requestOwn as purerequestOwn } from '@erpx/records-server/domain/employee-requests';
+import { type EmployeeRequest } from '@erpx/records-server/domain/employee-requests';
 import { createEmployeeRequestsApplication, type EmployeeRequestsRepository } from '@erpx/records-server/application/employee-requests';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { nativeRecordsStatement } from '@erpx/records-ui/public/native/native-records-command';
-export { employeeRequestSchema } from '@erpx/records-server/domain/employee-requests';
-export { requestActionSchema } from '@erpx/records-server/domain/employee-requests';
-export type { EmployeeRequest } from '@erpx/records-server/domain/employee-requests';
-export type { SavedApproval } from '@erpx/records-server/domain/employee-requests';
 
 /** Read/handoff-only adapter. The TS request write commands were retired; the
  * native save/action routes own all employee-request writes. */
@@ -36,7 +29,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
     let database = provided!;
     const repository: EmployeeRequestsRepository<SqlStatement> = {
         guard1(key: string, value: "request-version", id: string, company_id: string, version: number, state: string, evidence_version: number) {
-            return nativeRecordsGuard(database, company_id, RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION, key, value, [id, company_id, version, state, evidence_version]);
+            return nativeRecordsGuard(database, company_id, 'records_guard_employee_request_version', key, value, [id, company_id, version, state, evidence_version]);
         },
         readReadRequestForOverrideRow(...args) { return nativeEmployeeRequestReadRepository(database).readReadRequestForOverrideRow(...args); },
         readReadEmployeeRequestRow(...args) { return nativeEmployeeRequestReadRepository(database).readReadEmployeeRequestRow(...args); },
@@ -114,9 +107,6 @@ function fromNativeSync<Result>(run: () => Result) {
     }
 }
 export function requestVersionGuard(db: SqlDatabase, key: string, row: EmployeeRequest) { return invokeSync(() => application(db).requestVersionGuard(key, row)); }
-export function requestOwn(actor: WorkContext, row: EmployeeRequest) { return invokeSync(() => purerequestOwn(actor, row)); }
-export async function listEmployeeRequests(db: SqlDatabase, actor: WorkContext) { return invoke(() => application(db, actor).listEmployeeRequests(actor)); }
 export async function employeeRequestWork(db: SqlDatabase, actor: WorkContext): Promise<WorkItem[]> { return invoke(() => application(db, actor).employeeRequestWork(actor)); }
 export async function prepareRequestOrderHandoff(db: SqlDatabase, actor: WorkContext, requestId: string, orderId: string, key: string, expectedVersion?: number, editing = false, rfqId?: string) { return invoke(() => application(db, actor).prepareRequestOrderHandoff(actor, requestId, orderId, key, expectedVersion, editing, rfqId)); }
 export async function requestQuotationSource(db: SqlDatabase, actor: WorkContext, id: string) { return invoke(() => application(db, actor).requestQuotationSource(actor, id)); }
-export async function previewEmployeeRequest(db: SqlDatabase, actor: WorkContext, input: z.infer<typeof employeeRequestSchema>, id?: string) { return invoke(() => application(db, actor).previewEmployeeRequest(actor, input, id)); }

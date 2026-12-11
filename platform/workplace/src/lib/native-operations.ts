@@ -77,9 +77,9 @@ export function nativeOperationsAvailable(): boolean {
 export async function nativeOperationsWorkspace(
   actor: WorkContext,
   holdingSlug: string,
-): Promise<OperationsWorkspace | undefined> {
+): Promise<OperationsWorkspace> {
   const native = client();
-  if (!native) return undefined;
+  if (!native) throw new NativeOperationsError('NATIVE_OPERATIONS_CONFIGURATION_INVALID');
   if (actor.holdingSlug !== holdingSlug)
     throw new NativeOperationsError('NATIVE_OPERATIONS_CONTEXT_CHANGED');
   const page = pageContext(actor);
@@ -95,9 +95,9 @@ export async function nativeOperationsDetail(
   actor: WorkContext,
   holdingSlug: string,
   id: string,
-): Promise<OperationsDetail | undefined> {
+): Promise<OperationsDetail> {
   const native = client();
-  if (!native) return undefined;
+  if (!native) throw new NativeOperationsError('NATIVE_OPERATIONS_CONFIGURATION_INVALID');
   if (actor.holdingSlug !== holdingSlug)
     throw new NativeOperationsError('NATIVE_OPERATIONS_CONTEXT_CHANGED');
   if (!id || id.length > 200) throw new NativeOperationsError('NATIVE_OPERATIONS_REQUEST_INVALID');
@@ -116,9 +116,9 @@ export async function nativeOperationsCommand(
   holdingSlug: string,
   body: string,
   key: string,
-): Promise<NativeOperationsReceipt | undefined> {
+): Promise<NativeOperationsReceipt> {
   const native = client();
-  if (!native) return undefined;
+  if (!native) throw new NativeOperationsError('NATIVE_OPERATIONS_CONFIGURATION_INVALID');
   if (actor.holdingSlug !== holdingSlug)
     throw new NativeOperationsError('NATIVE_OPERATIONS_CONTEXT_CHANGED');
   if (!body || body.length > 64 * 1024 || !key)

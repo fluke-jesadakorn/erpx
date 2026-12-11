@@ -11,7 +11,6 @@
     "./public/executive-evidence-sources": "./src/public/executive-evidence-sources.ts",
     "./public/executive-metric-projections": "./src/public/executive-metric-projections.ts",
     "./public/workspace-choice-brand": "./src/public/workspace-choice-brand.ts",
-    "./public/brand-identity": "./src/public/brand-identity.ts",
     "./public/branding": "./src/public/branding.ts",
     "./domain/branding": "./src/domain/branding.ts"
   },

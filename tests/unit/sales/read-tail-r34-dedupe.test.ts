@@ -5,11 +5,9 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { tableRead } from '../../../modules/sales/server/src/adapters/followup-source-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
-const followupSource = read('followup-source-sql.ts');
+const followupSource = existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts')) ? read('followup-source-sql.ts') : '';
 const registry = read('native_sales_read_sql.rs');
 const workflowSource = read('workflow-notification-source.ts');
 const followups = read('followups.ts');
@@ -45,31 +43,29 @@ describe('Sales read-tail r34 pointRead folded onto native reads', () => {
     expect(sha(sql)).toBe(hash);
   });
 
-  test('tableRead remains the one owner-local projection composer', () => {
-    expect((followupSource.match(/export const tableRead\s*=/g) ?? []).length).toBe(1);
-    expect(followupSource).toContain('export const tableRead=(columns:string,table:string)=>`SELECT ${columns} FROM ${table}`;');
-    expect(tableRead('C', 'T')).toBe('SELECT C FROM T');
+  test('tableRead projection composer stays retired (lane 400, native-owned)', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'))).toBe(false);
+    expect(followupSource).not.toContain('tableRead');
     expect(followupSource).not.toContain('authorityScopeRead');
   });
 
   test('all retired callers use native point reads and bind the same identities', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/point-read.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/by-key.ts'))).toBe(false);
-    expect(workflowSource).toContain('nativeSalesReadFirst<{id:string}>(SALES_RD_NOTIFICATION_BY_FULFILLMENT,[fulfillmentId],db)');
-    expect(followups).toContain('nativeSalesReadAll<Row>(SALES_RD_FOLLOWUP_EVENTS,[id],write)');
-    expect(notifications).toContain('nativeSalesReadFirst<Row>(SALES_RD_NOTIFICATION_SETTINGS,[actor.companyId],write)');
+    expect(workflowSource).toContain("nativeSalesReadFirst<{id:string}>('sales_rd_notification_by_fulfillment',[fulfillmentId],db)");
+    expect(workflowSource).not.toContain('SALES_RD_NOTIFICATION_BY_FULFILLMENT');
+    expect(followups).toContain("nativeSalesReadAll<Row>('sales_rd_followup_events',[id],write)");
+    expect(notifications).toContain("nativeSalesReadFirst<Row>('sales_rd_notification_settings',[actor.companyId],write)");
   });
 });
 
 describe('Sales read-tail r34 retirement check', () => {
   test('locks, cross-owner sources and native reads stay untouched', () => {
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    expect(followupSource).not.toContain('@erpx/people-payroll-server/public/commercial-owner-projection-sources');
-    expect(followupSource).not.toContain('export const clockNowMs=');
-    expect(followupSource).not.toContain('@erpx/commercial-server/public/purchased-capability-sql');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
+    expect(existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'))).toBe(false);
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ACTIVE');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
   });
 
   test('retirement:ts-statements drops from 46 to 14', () => {
@@ -85,7 +81,8 @@ describe('Sales read-tail r34 retirement check', () => {
     // r34: pointRead no longer inlines SELECT; it delegates to tableRead (-1).
     // r18: authority reads and the scope tuple moved to the native registry (-2).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(13);
+    // lane 400: tableRead composer retired with the sales commercial projection (-1).
+    expect(total).toBe(1);
     expect(total).toBeLessThan(46);
   });
 });

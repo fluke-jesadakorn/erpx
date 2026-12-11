@@ -28,10 +28,9 @@ test('keeps the Projects purchase provider DOM-free for specialized descendants 
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {StaffActor,StaffPerson} from "@erpx/operations-server/public/staff-policy";
 import {projectSchema,type ProjectRow} from "@erpx/projects-server/domain/staff-projects";
-import {createStaffProjectsApplication,type StaffProjectsPorts,type StaffProjectsRepository} from "@erpx/projects-server/application/staff-projects";
-import {createProjectMilestoneApplication} from "@erpx/projects-server/application/milestones";
-import {createProjectStructureApplication,type ProjectStructurePorts,type ProjectStructureRepository} from "@erpx/projects-server/application/structure";
+import {createStaffProjectsApplication,type StaffProjectsRepository} from "@erpx/projects-server/application/staff-projects";
 import {projectMilestoneSchema,type ProjectMilestoneRow} from "@erpx/projects-server/domain/milestones";
+type StaffProjectsPorts<Effect> = Parameters<typeof createStaffProjectsApplication<Effect>>[0];
 const actor:WorkContext={userId:'owner',name:'Owner',email:'owner@example.test',assignmentId:'assignment',role:'holding_owner',companyId:'company',branchId:null,departmentId:null,holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,modules:['projects','finance'],assignments:[],workspaces:[]};
 const project:ProjectRow={id:'project',company_id:'company',branch_id:'branch',department_id:'department',title:'Owned implementation',description:'Approved work',owner_user_id:'owner',lifecycle_status:'active',version:4,updated_at:1};
 const staff:StaffPerson={company_id:'company',branch_id:'branch',department_id:'department',person_id:'person',user_id:'owner',legal_name:'Owner',engagement_id:'engagement',engagement_version:2,worker_type:'employee',start_date:'2026-01-01',end_date:null,manager_person_id:null,level_id:null,level_name:null,level_rank:null};
@@ -42,15 +41,14 @@ function brief(facts:Partial<StaffProjectsRepository<string>>={}){const calls:st
 const milestone:ProjectMilestoneRow={id:'milestone',company_id:'company',project_id:'project',parent_milestone_id:null,ordinal_position:0,title:'Delivery',description:'',due_at:1,owner_user_id:'member',owner_name:'Member',state:'planned',version:1,created_by:'owner',completed_at:null,created_at:1,updated_at:1,depends_on_ids:[],depends_on_titles:[],blocked_by_titles:[],blocked_by_count:0};
 const milestoneInput=projectMilestoneSchema.parse({title:'Delivery',dueAt:'2026-10-08T12:00:00Z',ownerUserId:'member'});
 const time={id:'time',project_id:'project',user_id:'member',work_date:'2026-10-05',minutes:30,state:'submitted' as const,version:1,reviewed_by:null,rejection_reason:'',created_at:1,updated_at:1,is_actor:false,can_review:true};
-function structure(facts:Partial<ProjectStructureRepository>={}){const calls:string[]=[],ports:ProjectStructurePorts={...common(calls),repository:repository<ProjectStructureRepository>({currentProjectAuthority:async()=>({}),currentWorkAuthority:async()=>({}),graphTasks:async()=>({results:[]}),graphActuals:async()=>({results:[]}),handoffs:async()=>({results:[]}),handoffProject:async()=>null,handoffWork:async()=>({results:[]}),...facts},calls),listMilestones:async()=>[]};return {calls,ports,app:createProjectStructureApplication(ports)};}
 describe('Project brief and member ownership',()=>{
      test('missing current visible project keeps the existing 404 behavior',async()=>{const f=brief({visibleProject:async()=>null});await expect(f.app.getProject(actor,'missing')).rejects.toMatchObject({status:404,code:'PROJECT_NOT_FOUND'});});
 });
 describe('Milestone dependency and lifecycle decisions',()=>{
- test('durable graph constraint becomes a lifecycle error with the exact original cause',()=>{const app=createProjectMilestoneApplication<string>({repository:{milestoneRows:async()=>({results:[]})},getProject:async()=>({...project})}),cause=Object.assign(new Error('PROJECT_EXECUTION_GRAPH_CYCLE'),{code:'23514'});try{app.projectConstraint(cause);}catch(error){expect(error).toMatchObject({code:'PROJECT_EXECUTION_GRAPH_CYCLE',status:409,cause});}});
+ test('durable graph constraint becomes a lifecycle error with the exact original cause',async()=>{const {readFileSync}=await import('node:fs');const {resolve}=await import('node:path');const root=resolve(__dirname,'../../../modules/projects/server/src');expect(()=>readFileSync(resolve(root,'application','milestones.ts'),'utf8')).toThrow();const rs=readFileSync(resolve(root,'adapters','project_commands.rs'),'utf8');expect(rs).toContain('"23514"');expect(rs).toContain('"PROJECT_EXECUTION_GRAPH_CYCLE" => Some(BusinessError::new(');expect(rs).toContain('FailureKind::Conflict');});
 });
 describe('Project graph reads',()=>{
- test('oversized graph rejects project graph construction before reading its actuals',async()=>{const f=structure({graphTasks:async()=>({results:Array.from({length:1001},(_,i)=>({id:'task'+i,title:'Task',state:'completed',version:1,assignee_user_id:'owner',milestone_id:null,binding_version:null}))})});await expect(f.app.projectGraph(actor,'project')).rejects.toMatchObject({code:'PROJECT_GRAPH_TOO_LARGE'});});
+ test('TS graph application is retired in favor of the native graph read',async()=>{const {readFileSync}=await import('node:fs');const {resolve}=await import('node:path');const root=resolve(__dirname,'../../../modules/projects/server/src');expect(()=>readFileSync(resolve(root,'application','graph.ts'),'utf8')).toThrow();expect(readFileSync(resolve(root,'application','structure.ts'),'utf8')).not.toContain('createProjectGraphApplication');expect(readFileSync(resolve(root,'domain','graph.ts'),'utf8')).not.toContain('buildProjectGraph');expect(readFileSync(resolve(root,'adapters','native-project-graph.ts'),'utf8')).toContain('nativeProjectGraph');});
 });
 
 
@@ -618,19 +616,20 @@ describe('Native Projects command transport',()=>{
 it('keeps one fixed Projects executive-evidence projection for the search and by-id readers',async()=>{
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../../../modules/projects/server/src/adapters/executive-main-evidence-sources.ts',import.meta.url),'utf8');
- expect(source).toContain('PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN');
- expect(source).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+ expect(source).toContain('projects_rd_exec_milestone_search_open');
+ expect(source).toContain('projects_rd_exec_dependency_search_open');
  expect(source).not.toContain('const milestoneEvidenceSelect');
  expect(source).not.toContain('const dependencyEvidenceSelect');
  const helper=await readFile(new URL('../../../modules/projects/server/src/adapters/read-tail-r38.ts',import.meta.url),'utf8');
  expect(source).not.toContain("const milestoneEvidenceSelect = evidenceProjectionHead('milestone');");
  expect(source).not.toContain("const dependencyEvidenceSelect = evidenceProjectionHead('dependency');");
- expect(helper).toContain("'milestone' | 'dependency' | 'actual-hours' | 'posted-cost'");
- expect(helper.split('m.title,m.due_at,m.owner_user_id,').length-1).toBe(1);
- expect(helper.split('m.title,m.due_at,m.state,m.version,').length-1).toBe(1);
+ expect(helper).not.toContain("'milestone' | 'dependency' | 'actual-hours' | 'posted-cost'");
+ expect(helper).not.toContain('evidenceProjectionHead');
+ expect(helper.split('m.title,m.due_at,m.owner_user_id,').length-1).toBe(0);
+ expect(helper.split('m.title,m.due_at,m.state,m.version,').length-1).toBe(0);
  expect(source).not.toContain('SELECT m.id,m.project_id,p.title project_title');
- expect(source.match(/PROJECTS_RD_EXEC_MILESTONE_SEARCH_/g)).toHaveLength(16);
- expect(source.match(/PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_/g)).toHaveLength(16);
+ expect(source.match(/projects_rd_exec_milestone_search_/g)).toHaveLength(8);
+ expect(source.match(/projects_rd_exec_dependency_search_/g)).toHaveLength(8);
 });
 it('keeps one byte-identical literal per Projects actual-evidence and blocker family',async()=>{
  const {readFile}=await import('node:fs/promises');
@@ -641,12 +640,12 @@ it('keeps one byte-identical literal per Projects actual-evidence and blocker fa
  expect(count('projectActualHoursEvidenceFrom(projectSource.sql)')).toBe(0);
  expect(count('const projectPostedCostEvidenceHead =')).toBe(0);
  expect(count('${projectPostedCostEvidenceHead}')).toBe(0);
- expect(source).toContain('PROJECTS_RD_EXEC_ACTUAL_HOURS_SEARCH_OPEN');
- expect(source).toContain('PROJECTS_RD_EXEC_POSTED_COST_SEARCH_OPEN');
+ expect(source).toContain('projects_rd_exec_actual_hours_search_open');
+ expect(source).toContain('projects_rd_exec_posted_cost_search_open');
  expect(count('const projectDependencyBlockerLateral =')).toBe(0);
  expect(count('projectDependencyBlockerLateral(projectSource.sql)')).toBe(0);
- expect(helper.split('l.work_date::text work_date,l.work_date::text sort_date').length-1).toBe(1);
- expect(helper.split('j.entry_date::text entry_date,j.entry_date::text sort_date').length-1).toBe(1);
+ expect(helper.split('l.work_date::text work_date,l.work_date::text sort_date').length-1).toBe(0);
+ expect(helper.split('j.entry_date::text entry_date,j.entry_date::text sort_date').length-1).toBe(0);
  expect(source).not.toContain('SELECT l.id,l.project_id,p.title project_title');
  expect(source).not.toContain('SELECT a.id,a.project_id,p.title project_title');
  expect(count("SELECT jsonb_agg(jsonb_build_object('id',pr.id")).toBe(0);
@@ -674,7 +673,7 @@ it('keeps one shared definition per byte-identical Projects collaboration-home S
  expect(source).not.toContain('p.company_id=workforce_actor_scope.company_id');
  expect(source).not.toContain('scope.where');
  expect(source).not.toContain('.prepare(');
- expect(source).toContain('PROJECTS_RD_COLLABORATION_HOME_PROJECTS');
+ expect(source).toContain('projects_rd_collaboration_home_projects');
  expect(source).toContain('nativeProjectReadFirst<{image:string}>(dispatch.kind');
  expect(count('${workforceActorScope}')).toBe(0);
  expect(count('${projectAudienceClock}')).toBe(0);
@@ -700,17 +699,16 @@ it('keeps one byte-identical member-scope guard for the Projects assertion reade
  expect(count(home,'EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=? AND p.company_id=? AND ${projectMemberScopeSql})')).toBe(0);
  expect(count(ops,'EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=? AND p.company_id=? AND (p.owner_user_id=?')).toBe(0);
 });
-it('keeps one owner-local fixed SQL definition for the Projects settlement-source row reads',async()=>{
+it('retires the TS row-source prefix with the native settlement read (lane 902)',async()=>{
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../../../modules/projects/server/src/adapters/package-obligations.ts',import.meta.url),'utf8');
  const count=(token:string)=>source.split(token).length-1;
- expect(source).toContain('const tableRowsSql=`SELECT * FROM `;');
- // One shared prefix; the projects row source delegates to it (r42).
- expect(count('SELECT * FROM ')).toBe(1);
- expect(count('export const projectRowsSql=`${tableRowsSql}staff_projects`;')).toBe(1);
- for(const table of ['staff_project_members','staff_project_milestones','staff_project_work_logs','staff_project_cost_allocations','staff_project_package_actuals','staff_project_handoffs']){
-   expect(count(`\${tableRowsSql}${table}`)).toBe(1);
- }
+ // The dead SELECT * prefix and its projectRowsSql export are gone; the
+ // settlement read runs through the Rust projects_rd_package_obligations kind.
+ expect(count('SELECT * FROM ')).toBe(0);
+ expect(count('tableRowsSql')).toBe(0);
+ expect(count('projectRowsSql')).toBe(0);
+ expect(source).toContain('projects_rd_package_obligations');
 });
 
 it('keeps one byte-identical alias-parameterized family for the Projects closed root-owner projections',async()=>{
@@ -731,7 +729,7 @@ it('keeps one byte-identical native-source identity probe for the Projects recor
  const count=(token:string)=>source.split(token).length-1;
  expect(count('const nativeSourceIdentity =')).toBe(1);
  expect(count('nativeSourceIdentity(')).toBe(1);
- expect(count('PROJECTS_RD_NATIVE_SOURCE_IDENTITY')).toBe(2);
+ expect(count('projects_rd_native_source_identity')).toBe(1);
  expect(source).not.toContain('EXISTS(SELECT 1 FROM (${nativeSources}) project_source_identity WHERE project_source_identity.id=${id})');
  expect(source).not.toContain('database.prepare(`SELECT 1 FROM (${nativeSources}) native WHERE id=?`)');
 });

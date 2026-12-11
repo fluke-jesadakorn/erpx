@@ -12,11 +12,6 @@ import 'server-only';
 export const ppRd45EngagementProjection = (cols: string) =>
   `SELECT ${cols} FROM hr_engagements`;
 
-/** Payroll run point-read head; the column list is the fixed owner fragment and
- * the id/company predicates plus caller binds are unchanged. */
-export const ppRd45RunByIdProjection = (cols: string) =>
-  `SELECT ${cols} FROM hr_payroll_runs WHERE id=? AND company_id=?`;
-
 /** Closed owner person projection head; the column list is the only fixed owner
  * fragment and the caller keeps no inline copy. */
 export const ppRd45PeopleProjection = (cols: string) =>

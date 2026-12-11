@@ -1,103 +1,52 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import { finalRootOwnerProjectionSources as commerce } from '@erpx/commerce-server/public/final-root-owner-projection-sources';
-import { jsonbAggregateHead } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r45-sources';
-import { jsonbAggFact } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-sql';
-import { portalPurchaseBindingSource } from '../../../modules/customer-authority/server/src/adapters/portal-purchase-binding-source';
 
 const srcRoot = resolve(__dirname, '../../../modules/customer-authority/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
-// Verbatim pre-dedupe literals from HEAD (BEFORE=21). The r21 customer-document
-// aggregate and the Portal attachment identity witness open the same closed
-// JSONB aggregate head; only the alias, order, source and closing bytes vary.
-const AGG_HEAD = '(SELECT jsonb_agg(to_jsonb(';
-const aggOriginal = (alias: string) => `(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id)`;
-const aggBody = (alias: string) => `${alias}) ORDER BY ${alias}.id)`;
 const IDENTITY_AGG = '(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.user_id) FROM customer_access_identities i WHERE i.binding_id=b.id)';
-const IDENTITY_BODY = 'i) ORDER BY i.user_id) FROM customer_access_identities i WHERE i.binding_id=b.id)';
 
-const readOnly = (sql: string) => {
-  expect(sql).toContain('SELECT ');
-  expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-};
-
-describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
-  test('renders byte-identically to both pre-dedupe aggregate literals', () => {
-    for (const alias of ['b', 'o', 'f', 'a', 'r']) {
-      expect(jsonbAggregateHead(aggBody(alias)), alias).toBe(aggOriginal(alias));
-      expect(jsonbAggFact(alias), alias).toBe(aggOriginal(alias));
-      readOnly(jsonbAggFact(alias));
-    }
-    expect(jsonbAggregateHead(IDENTITY_BODY)).toBe(IDENTITY_AGG);
-    expect(IDENTITY_AGG.startsWith(AGG_HEAD)).toBe(true);
-    expect(aggOriginal('b').startsWith(AGG_HEAD)).toBe(true);
-    readOnly(IDENTITY_AGG);
-  });
-
-  test('the full attachment witness keeps its exact pre-dedupe SQL bytes', () => {
-    const projection = `jsonb_build_object('binding',to_jsonb(b),'order',to_jsonb(o),
- 'identities',${jsonbAggregateHead(IDENTITY_BODY)})::text image`;
-    const after = `${portalPurchaseBindingSource(projection, "'sales','quote'")}
- WHERE b.id=? AND b.company_id=?`;
-    const before = `SELECT jsonb_build_object('binding',to_jsonb(b),'order',to_jsonb(o),
- 'identities',${IDENTITY_AGG})::text image
- FROM customer_access_bindings b JOIN (${commerce.commerce_orders}) o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote')
- WHERE b.id=? AND b.company_id=?`;
-    expect(after).toBe(before);
-    readOnly(after);
-  });
-
-  test('one owner-local renderer with delegating call sites', () => {
-    const head = src('customer-authority-read-tail-r45-sources.ts');
-    expect(head.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(head).toContain('export const jsonbAggregateHead');
-    expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-
-    const shared = src('customer-authority-read-sql.ts');
-    expect(shared.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(shared).not.toContain(AGG_HEAD);
-    expect(shared).toContain('jsonbAggregateHead(');
-    expect(shared).toContain("from './customer-authority-read-tail-r45-sources'");
-    expect(shared).toContain('export const selectOneProbe');
-
-    const read = src('attachment-read.ts');
-    expect(read.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(read).not.toContain(AGG_HEAD);
-    expect(read).not.toContain('jsonbAggregateHead(');
-    expect(read).not.toContain('${portalPurchaseBindingSource(');
-    expect(read).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
+describe('Customer Authority read-tail r45 retired JSONB aggregate head', () => {
+  test('aggregate head builders are absent; the native attachment witness carries the exact SQL', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r45-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-sql.ts'))).toBe(false);
+    const owner = src('owner_read_sql.rs');
+    expect(owner).toContain('SQL_RD_PORTAL_ATTACHMENT_WITNESS');
+    expect(owner).toContain(`" 'identities',${IDENTITY_AGG})::text image\\n"`);
+    expect(owner).toContain('SQL_RD_PORTAL_PROJECTION_CORE');
+    expect(owner).toContain('jsonb_agg(to_jsonb(b) ORDER BY b.id)');
   });
 
   test('prepared statements, binds, locks, native kinds and eligibility stay pinned', () => {
     const read = src('attachment-read.ts');
     expect(read).toContain('nativeOwnerReadFirst');
-    expect(read).toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
-    expect(read).not.toContain('.bind(id,actor.companyId)');
+    expect(read).toContain("'customer_authority_rd_portal_identity_current'");
+    expect(read).not.toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
+    expect(read).toContain("'customer_authority_rd_portal_attachment_witness'");
+    expect(read).not.toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
+    expect(read).not.toContain('jsonbAggregateHead(');
+    expect(read).not.toContain('jsonbAggFact(');
     expect(read).toContain('PORTAL_ATTACHMENT_TARGET_NOT_FOUND');
     expect(read).toContain('CA_LOCK_COMPANY_PACKAGE_GRANTS');
     expect(read).toContain('customerPortalSourceReadLocks(database)');
     expect(read).toContain('privateFileDenialAuthorityWitness(database,actor)');
-    expect(read).not.toContain('bindingIdentityCurrentSql');
 
-    const projection = src('portal-projection-unit.ts');
-    expect(projection).toContain('CA_RD_PORTAL_PROJECTION_CORE');
-    expect(projection).toContain('[actor.email.toLowerCase(),actor.userId,installed]');
-    expect(projection).not.toContain('jsonbAggFact(');
-    expect(projection).not.toContain('.bind(actor.email.toLowerCase(),actor.userId)');
-
-    expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-projection-unit.ts'))).toBe(false);
+    expect(src('portal-access.ts')).toContain("'customer_authority_rd_portal_binding_scope'");
+    expect(src('portal-access.ts')).not.toContain('CA_RD_PORTAL_BINDING_SCOPE');
+    expect(src('portal-access.ts')).not.toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
     expect(src('portal-source-locks.ts')).toContain('CA_LOCK_PORTAL_SOURCES');
-    expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
-    expect(src('manager-eligibility.ts')).toContain('export const');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'assignment-eligibility-source.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'manager-eligibility.ts'))).toBe(false);
+    expect(src('owner_read_sql.rs')).toContain('actor_eligible');
     expect(src('native-owner-read.ts')).toContain('export');
-    for (const name of [
-      'customer-authority-read-tail-r40-sources.ts',
-      'customer-authority-read-tail-r41-sources.ts',
-      'customer-authority-read-tail-r44-sources.ts',
-    ]) expect(src(name), name).toBeTruthy();
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r40-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r25-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r41-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r44-sources.ts'))).toBe(false);
+    expect(src('owner_read_sql.rs')).toContain('const SQL_RD_PORTAL_BINDING_SCOPE: &str = concat!(');
   });
 
   test('retirement:ts-statements is strictly below the BEFORE=21 baseline', () => {
@@ -112,6 +61,6 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(21);
-    expect(total).toBe(4);
+    expect(total).toBe(0);
   });
 });

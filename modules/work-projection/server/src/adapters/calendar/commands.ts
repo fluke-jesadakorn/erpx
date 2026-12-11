@@ -12,7 +12,7 @@ import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/
 import type { Result } from "@erpx/work-projection-server/domain/calendar/commands";
 import { calendarAccess, needPermission, requirePlacement, fail } from "@erpx/work-projection-server/adapters/calendar/access";
 import { appointmentWarningMessages } from "@erpx/work-projection-server/adapters/calendar/appointments";
-import { calendarCommandsWorkProjectionFacts } from "@erpx/work-projection-server/public/calendar-commands-facts";
+import { calendarCommandsWorkProjectionFacts } from "@erpx/work-projection-server/adapters/calendar-commands-facts";
 import { calendarCommandsOperationsFacts } from "@erpx/operations-server/public/calendar-commands-facts";
 import { calendarCommandsPeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-commands-facts";
 import { calendarCommandsIdentityAccessFacts } from "@erpx/identity-access-server/public/calendar-commands-facts";
@@ -23,7 +23,7 @@ import { withRosterPurchasedTransaction } from "@erpx/people-payroll-server/publ
 import {isManualCalendarCommand,withCalendarPurchasedTransaction} from '@erpx/work-projection-server/adapters/calendar/purchases';
 import {calendarCommandSchema,type CalendarCommand} from '@erpx/work-projection-server/public/rules/calendar-domain';
 const service = createCalendarCommands<SqlStatement>({ clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, fail, requirePlacement });
-export function calendarCommandsUnit(db: SqlDatabase, roster?: {actor: WorkContext; key: string},people?:{actor:WorkContext;key:string;input:{id:string;action:"task.plan"|"task.complete"}},manual?:{actor:WorkContext;key:string;input:CalendarCommand}): CalendarCommandsUnit<SqlStatement> {
+function calendarCommandsUnit(db: SqlDatabase, roster?: {actor: WorkContext; key: string},people?:{actor:WorkContext;key:string;input:{id:string;action:"task.plan"|"task.complete"}},manual?:{actor:WorkContext;key:string;input:CalendarCommand}): CalendarCommandsUnit<SqlStatement> {
     const commandActor = roster?.actor ?? people?.actor ?? manual?.actor;
     return { reschedule: (...args) => rescheduleRosterShift(db, ...args), read1: facts => nativeCalendarRead.read1(facts),
         read2: facts => calendarCommandsOperationsFacts(db).read2(facts),
@@ -95,4 +95,4 @@ export function calendarCommand(database: PostgresDatabase, actor: WorkContext, 
     const input=calendarCommandSchema.parse(raw),manual=isManualCalendarCommand(input)?{actor,key,input}:undefined;
     return service.calendarCommand(calendarCommandsUnit(database, roster,people,manual), actor, input, key);
 }
-export type { Result, SeriesRow } from "@erpx/work-projection-server/domain/calendar/commands";
+export type { SeriesRow } from "@erpx/work-projection-server/domain/calendar/commands";

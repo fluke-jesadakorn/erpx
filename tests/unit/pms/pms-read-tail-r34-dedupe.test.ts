@@ -1,12 +1,12 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { PMS_NEEDS_RECEIPT_RECOVERY_SQL, pmsRefundPaymentJoinHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r34-sql';
+import { pmsRefundPaymentJoinHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r34-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
 const SHARED = 'adapters/pms-read-tail-r34-sql.ts';
 
-const F = PMS_NEEDS_RECEIPT_RECOVERY_SQL;
+const F = "(p.status='refund_review' AND r.state='requested' AND r.allocations_json::jsonb='[]'::jsonb AND NOT EXISTS(SELECT 1 FROM pms_records e WHERE e.property_id=p.property_id AND e.kind='entry' AND e.data_json::jsonb->>'sourceKey'='online-payment:'||p.id)) needs_receipt_recovery";
 const HEADS = {
   requestId: 'SELECT r.id FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id',
   brief: 'SELECT r.id,r.amount_minor,r.state,r.reason FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id',
@@ -64,42 +64,42 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     expect(pos).not.toContain(HEADS.requestId);
     const controls = await src('adapters/hospitality-day-controls.ts');
     expect(controls).not.toContain("pmsRefundPaymentJoinHeadSql('count')");
-    expect(controls).toContain('PMS_RD_FAILED_BOOKING_REFUNDS');
-    expect(controls).toContain('PMS_RD_FAILED_COUNTER_REFUNDS');
+    expect(controls).toContain("'pms_rd_failed_booking_refunds'");
+    expect(controls).toContain("'pms_rd_failed_counter_refunds'");
     expect(controls).not.toContain(HEADS.count);
     const details = await src('adapters/pms/record-details.ts');
     expect(details).not.toContain("pmsRefundPaymentJoinHeadSql('detail')");
-    expect(details).toContain('PMS_RD_REFUND_DETAIL_BOOKING');
-    expect(details).toContain('PMS_RD_REFUND_DETAIL_COUNTER');
+    expect(details).toContain("'pms_rd_refund_detail_booking'");
+    expect(details).toContain("'pms_rd_refund_detail_counter'");
     expect(details).not.toContain(HEADS.detail);
     const pms = await src('adapters/pms.ts');
     expect(pms).not.toContain("pmsRefundPaymentJoinHeadSql('detailReceipt')");
-    expect(pms).toContain('PMS_RD_REFUND_DETAIL_RECEIPTS');
+    expect(pms).toContain("'pms_rd_refund_detail_receipts'");
     expect(pms).not.toContain(HEADS.detailReceipt);
     const refunds = await src('adapters/pms-booking-refunds.ts');
     expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('property')");
     expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('fullReceipt')");
     expect(refunds).not.toContain('PMS_RD_REFUND_PROPERTY');
-    expect(refunds).toContain('PMS_RD_REFUND_RECEIPTS');
+    expect(refunds).not.toContain('PMS_RD_REFUND_RECEIPTS');
     const booking = await src('adapters/pms-booking.ts');
     expect(booking).not.toContain("pmsRefundPaymentJoinHeadSql('brief')");
-    expect(booking).toContain('PMS_RD_REFUND_BRIEF');
+    expect(booking).toContain("'pms_rd_refund_brief'");
   });
 
-  it('leaves locks in the Rust registry, r18-r33 fragments and the native read registry untouched', async () => {
+  it('leaves locks in the Rust registry, r18-r32 fragments, r33 retired to the native registry untouched', async () => {
     const shared = await src(SHARED);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(refunds).toContain("nativePmsLockFirst<BookingPaymentRow>('pms_lock_booking_payment_property'");
     expect(refunds).not.toContain('FOR UPDATE');
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE');
-    expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33]) {
+    expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
+    for (const n of [20, 21, 22, 27, 29, 31]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -111,8 +111,8 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(344);
   });
 });

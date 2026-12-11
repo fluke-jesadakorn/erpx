@@ -2,7 +2,6 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { applyMigrations, env } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { legacyCompanyModuleAccess } from "@erpx/identity-access-server/public/legacy-module-access";
-import { legacyPackagePreview } from "@erpx/commercial-server/domain/legacy-packages";
 import { createProductWorkspace } from "@erpx/identity-access-server/application/product-workspace";
 import { productWorkspaceTarget } from "@erpx/identity-access-server/domain/product-workspace";
 import { workspaceGrantsForAccount, type AccountAccessContext } from "@erpx/identity-access-server/public/authorization";
@@ -55,10 +54,13 @@ it("proves old Company group labels from current published permissions while pre
   expect(witness.modules.filter(id => ["commerce", "iam", "people"].includes(id))).toEqual(["commerce", "iam", "people"]);
   expect(witness.compatibility.find(proof => proof.label === "commerce")?.modules).toEqual(["sales", "procurement", "inventory"]);
   expect(witness.compatibility.find(proof => proof.label === "iam")?.modules).toEqual(["identity_access"]);
-  const now = Date.now(), plan = legacyPackagePreview(facts, [], { startsAt: now, now, reason: "Review actual published owner access", evidence: "test:historical-groups" });
-  expect(plan.requiredPackages).toContain("sales"); expect(plan.requiredPackages).toContain("supply");
-  expect(plan.requiredPackages).not.toContain("legal"); expect(plan.requiredPackages).not.toContain("manufacturing");
-  expect(plan.roles.every(role => role.missingPurchasedCoverage.length === 0)).toBe(true);
+  // TS legacy-packages retired; Rust legacy_package_preview owns the preview
+  // (requiredPackages / role coverage are pinned in
+  // tests/unit/commercial/legacy-packages.test.ts and the Rust suites).
+  const { existsSync, readFileSync } = await import("node:fs"); const { resolve } = await import("node:path");
+  expect(existsSync(resolve(process.cwd(), "modules/commercial/server/src/domain/legacy-packages.ts"))).toBe(false);
+  const rs = readFileSync(resolve(process.cwd(), "modules/commercial/server/src/domain/legacy_packages.rs"), "utf8");
+  expect(rs).toContain("pub fn legacy_package_preview("); expect(rs).toContain("UNMAPPED_LEGACY_MODULE"); expect(rs).toContain("STALE_LEGACY_PREVIEW");
   expect(await db.prepare("SELECT modules_json,version FROM assignments WHERE id=?").bind(f.owner.assignmentId).first()).toEqual(before);
   expect(await db.prepare("SELECT 1 FROM company_package_grants WHERE company_id=?").bind(f.company).first()).toBeNull();
 });
@@ -84,17 +86,12 @@ it("projects the published commerce/iam/people legacy witness into current Sales
   ]));
 
   const now = Date.now();
-  const preview = legacyPackagePreview(facts, [], {
-    startsAt: now,
-    now,
-    reason: "Review legacy compatibility for direct Sales entry",
-    evidence: "test:legacy-direct-sales-entry",
-  });
-  const ownerCoverage = preview.roles.find(row => row.assignmentId === f.owner.assignmentId)!;
-  expect(ownerCoverage.compatibilityLabels).toEqual(["commerce", "iam", "people"]);
-  expect(ownerCoverage.purchaseCoverageModules).toEqual(["identity_access", "inventory", "people_payroll", "procurement", "sales"]);
-  expect(ownerCoverage.missingPurchasedCoverage).toEqual([]);
-  expect(preview.requiredPackages).toEqual(expect.arrayContaining(["sales", "supply", "people-payroll"]));
+  // Explicit active grants for the packages the retired TS preview required
+  // (sales/supply/people-payroll); no TS preview logic is reimplemented here.
+  const reviewedGrants = ["sales", "supply", "people-payroll"].map(packageId => ({
+    companyId: f.company, packageId, packageVersion: 1, state: "active" as const, startsAt: now, endsAt: null,
+    version: 1, reason: "Review legacy compatibility for direct Sales entry", evidence: "test:legacy-direct-sales-entry",
+  }));
 
   const sessionId = crypto.randomUUID(), expiresAt = Date.now() + 600_000;
   const scope = { kind: "holding" as const, holdingId: "h001" as const, holdingSlug: "test", holdingName: "Fixture", companyId: f.company };
@@ -116,7 +113,7 @@ it("projects the published commerce/iam/people legacy witness into current Sales
     // Only the in-memory projection is supplied to the current host; no grant store or write path is used.
     purchaseFacts: async account => {
       const actual = await readCompanyPurchaseFacts(db, account.scope.companyId);
-      return { ...actual, grants: preview.after.map(grant => ({ ...grant })) };
+      return { ...actual, grants: reviewedGrants.map(grant => ({ ...grant })) };
     },
     ready: async () => true,
     selection: async (account, applicable) => {

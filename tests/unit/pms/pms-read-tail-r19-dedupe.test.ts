@@ -1,11 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { PMS_POSTINGS_FROM_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r19-sql';
+import { PMS_POSTINGS_PROJECTION_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r29-sql';
+import { pmsOwnerProjectionHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r53-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
-const SHARED = 'adapters/pms-read-tail-r19-sql.ts';
-const CALL_SITE = 'adapters/finance-owned-snapshot-sources.ts';
 // File-text forms: inner column quotes are backslash-escaped in the TS source.
 const IMPORT_BATCHES = String.raw`FROM (SELECT \"id\",\"company_id\",\"property_id\",\"cutover_date\",\"property_version\",\"definition_json\",\"report_json\",\"state\",\"created_by\",\"approved_by\",\"opening_journal_id\",\"version\",\"created_at\",\"updated_at\" FROM pms_import_batches) pms_import_batches`;
 const POSTINGS = String.raw`FROM (SELECT \"id\",\"property_id\",\"source_key\",\"record_id\",\"journal_id\",\"business_date\" FROM pms_postings) pms_postings`;
@@ -21,33 +20,24 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r19 byte-identical projection-fragment dedupe', () => {
-  it('declares each shared SQL text exactly once', async () => {
-    const shared = await src(SHARED);
-    expect(shared.split(IMPORT_BATCHES).length - 1).toBe(1);
-    // r53 folds the byte-identical postings head into the owner-local renderer;
-    // the exported fragment keeps its exact HEAD value.
-    expect(shared.split("pmsOwnerProjectionHeadSql('postings')").length - 1).toBe(1);
-    expect(PMS_POSTINGS_FROM_SQL).toBe(POSTINGS_RUNTIME);
-  });
-
-  it('routes every projection source through the shared fragments with no inline literal', async () => {
-    const text = await src(CALL_SITE);
-    // one import + four call sites for each fragment
-    expect(text.split('PMS_IMPORT_BATCHES_FROM_SQL').length - 1).toBe(5);
-    expect(text.split('PMS_POSTINGS_FROM_SQL').length - 1).toBe(5);
-    expect(text).not.toContain(IMPORT_BATCHES);
-    expect(text).not.toContain(POSTINGS);
+  it('retires the shared fragments to the surviving r29/r53 owners', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain('pms-read-tail-r19-sql.ts');
+    expect(names).not.toContain('finance-owned-snapshot-sources.ts');
+    // The postings fragment is reproduced byte-identically by the surviving
+    // r53 head renderer composed at the r29 projection site.
+    expect(PMS_POSTINGS_PROJECTION_SQL).toBe(pmsOwnerProjectionHeadSql('postings'));
+    expect(`FROM (${PMS_POSTINGS_PROJECTION_SQL}) pms_postings`).toBe(POSTINGS_RUNTIME);
   });
 
   it('keeps the fragments read-only and leaves distinct aliases inline', async () => {
     for (const sql of [IMPORT_BATCHES, POSTINGS]) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
-    const text = await src(CALL_SITE);
-    // the pp wrapper stays inline; r31 routes the distinct-alias pms_import_batches
-    // wrapper through a closed helper with byte-identical generated SQL
-    expect(text).toContain('FROM (${PMS_POSTINGS_PROJECTION_SQL}) pp');
-    expect(text).toContain("pmsFinanceSnapshotWrapperSql('importBatches','JOIN','b')");
+    const r29 = await src('adapters/pms-read-tail-r29-sql.ts');
+    // The distinct-alias ten-column join stays inline at its surviving owner.
+    expect(r29).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
+    expect(r29).toContain('export const PMS_POSTINGS_PROJECTION_SQL');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r18 after=487 baseline', async () => {
@@ -56,7 +46,7 @@ describe('pms read-tail r19 byte-identical projection-fragment dedupe', () => {
     // r20 deduped the 3x pms_properties and 3x pms_records projections below r19 after=481.
     // r21 deduped the 4x parameterized recipient cross-join fragment below r20 after=477.
     // r30 deduped the 3-SELECT parameterized payment-identity union below r29 after=361.
-    expect(count).toBe(116);
+    expect(count).toBe(60);
     expect(count).toBeLessThan(487);
   });
 });

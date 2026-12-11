@@ -5,7 +5,6 @@ import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
 import { ecommerceListingChannelRow, ecommerceExistsGuard } from "./read-tail-sql";
 import { ecommerceAttachmentVersionStep } from "./ecommerce-read-tail-r32-sources";
-const versionOwners:Record<string,string>={"ecommerce_listing": "ecommerce_listings"};
 const allowedTargets=new Set<string>(["ecommerce_listing"]);
 /** r18: the r9 attachment-owner guard and the r14 owner guard share one
  *  byte-identical parameterized EXISTS-head frame. Alias the single shared
@@ -30,15 +29,7 @@ if(!allowedTargets.has(targetType))return null;
       attachmentVersionGuardSql("ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id", "l.id=? AND c.company_id=? AND l.version=?"),
       [targetId, companyId, version],
     );
-  const table = versionOwners[targetType];
-  if (!table) return null;
-  return assertion(
-    db,
-    commandId,
-    `attachment-owner-${index}`,
-    attachmentVersionGuardSql(table, "id=? AND company_id=? AND version=?"),
-    [targetId, companyId, version],
-  );
+  return null;
 }
 function remainingOperationalAttachmentRecordVersionStep(
   db: SqlDatabase,

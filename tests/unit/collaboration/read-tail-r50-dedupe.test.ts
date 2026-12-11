@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostRevisionsAgg, socialPostRevisionsAggBy, socialPostRevisionsFileAgg, socialTaskOriginPostExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialPostRevisionsFileAgg, socialTaskOriginPostExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 149 retired socialPostRevisionsAgg and de-exported
+// socialPostRevisionsAggBy (internal-only: FileAgg is the sole live caller);
+// local literals pin both retired renderings.
+const socialPostRevisionsAggBy = (alias: string, tail: string) => `(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM social_post_revisions ${alias} ${tail})`;
+const socialPostRevisionsAgg = (tail: string) => socialPostRevisionsAggBy('r', tail);
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -110,29 +115,24 @@ describe('Collaboration read-tail r50 per-site byte oracles', () => {
 });
 
 describe('Collaboration read-tail r50 revisions-aggregate fold', () => {
-  test('one alias-parameterized renderer plus two retained thin wrappers replace the two heads', () => {
-    expect(shared.match(/export const socialPostRevisionsAggBy=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialPostRevisionsAgg=/g) ?? []).toHaveLength(1);
+  test('one internal renderer plus one live wrapper remain; the r wrapper is retired', () => {
+    expect(shared.match(/export const socialPostRevisionsAggBy=/g) ?? []).toHaveLength(0);
+    expect(shared.match(/export const socialPostRevisionsAgg=/g) ?? []).toHaveLength(0);
     expect(shared.match(/export const socialPostRevisionsFileAgg=/g) ?? []).toHaveLength(1);
-    expect(sha(line('export const socialPostRevisionsAggBy='))).toBe('3c07a462c17fee49a2fecfa6e3d5fae2929899ecf180f1d4e002bd077554ef64');
-    expect(sha(line('export const socialPostRevisionsAgg='))).toBe('69bcdd6271524e9466d33d6d2b0dd21a3dfb9caed2ce81658c8bbb2cd457575d');
+    expect(sha(line('const socialPostRevisionsAggBy='))).toBe('e14b8a547e72fa444b6bbc6d19b7fd893993004bfa21bbc8b0ec9bf7c6acf626');
     expect(sha(line('export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
-    expect(line('export const socialPostRevisionsAggBy=')).toContain('jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM social_post_revisions ${alias}');
-    for (const marker of ['export const socialPostRevisionsAgg=', 'export const socialPostRevisionsFileAgg=']) {
-      const wrapper = line(marker);
-      expect(wrapper).not.toContain('SELECT ');
-      expect(wrapper).toContain('socialPostRevisionsAggBy(');
-    }
-    expect(line('export const socialPostRevisionsAgg=')).toContain("socialPostRevisionsAggBy('r',tail)");
-    expect(line('export const socialPostRevisionsFileAgg=')).toContain("socialPostRevisionsAggBy('revision',tail)");
+    expect(line('const socialPostRevisionsAggBy=')).toContain('jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM social_post_revisions ${alias}');
+    const wrapper = line('export const socialPostRevisionsFileAgg=');
+    expect(wrapper).not.toContain('SELECT ');
+    expect(wrapper).toContain('socialPostRevisionsAggBy(');
+    expect(wrapper).toContain("socialPostRevisionsAggBy('revision',tail)");
     expect((shared.match(/jsonb_agg\(to_jsonb\(\$\{alias\}\) ORDER BY \$\{alias\}\.id\) FROM social_post_revisions \$\{alias\}/g) ?? []).length).toBe(1);
   });
 
   test('the new renderer adds no lock, write or notification statement', () => {
-    const added = ['export const socialPostRevisionsAggBy=', 'export const socialPostRevisionsAgg=', 'export const socialPostRevisionsFileAgg='];
-    for (const marker of added) expect(line(marker)).not.toMatch(lockRe);
-    expect((line('export const socialPostRevisionsAggBy=').match(/SELECT /g) ?? []).length).toBe(1);
-    expect((line('export const socialPostRevisionsAgg=').match(/SELECT /g) ?? []).length).toBe(0);
+    expect(shared).not.toContain('export const socialPostRevisionsAgg=');
+    for (const marker of ['const socialPostRevisionsAggBy=', 'export const socialPostRevisionsFileAgg=']) expect(line(marker)).not.toMatch(lockRe);
+    expect((line('const socialPostRevisionsAggBy=').match(/SELECT /g) ?? []).length).toBe(1);
     expect((line('export const socialPostRevisionsFileAgg=').match(/SELECT /g) ?? []).length).toBe(0);
   });
 
@@ -155,10 +155,10 @@ describe('Collaboration read-tail r50 revisions-aggregate fold', () => {
 
 describe('Collaboration read-tail r50 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -187,7 +187,7 @@ describe('Collaboration read-tail r50 KPI pins', () => {
     // Two byte-identical revision aggregate heads -> one alias-parameterized
     // renderer with two thin wrappers. Net: 333 -> 332.
     // r51 folded the shared count head: 332 -> 331.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(333);
   });
 });

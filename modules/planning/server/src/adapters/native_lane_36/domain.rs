@@ -16,9 +16,12 @@ pub const KIND_SCOPED_RECOMMENDATION: &str = "scoped-recommendation";
 pub const KIND_COMPARISON: &str = "comparison";
 pub const KIND_EXECUTIVE_SHORTAGE: &str = "executive-shortage";
 pub const KIND_EXECUTIVE_RECOMMENDATION: &str = "executive-recommendation";
+pub const KIND_RESOURCES: &str = "resources";
+pub const KIND_CALENDAR: &str = "calendar";
+pub const KIND_EXECUTIVE_METRIC: &str = "executive-metric";
 
 /// The closed discriminator set. The wire accepts no other value.
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 10] = [
     KIND_RECOMMENDATIONS,
     KIND_SCENARIOS,
     KIND_SCENARIO,
@@ -26,6 +29,9 @@ pub const KINDS: [&str; 7] = [
     KIND_COMPARISON,
     KIND_EXECUTIVE_SHORTAGE,
     KIND_EXECUTIVE_RECOMMENDATION,
+    KIND_RESOURCES,
+    KIND_CALENDAR,
+    KIND_EXECUTIVE_METRIC,
 ];
 
 pub fn valid_kind(value: &str) -> bool {
@@ -47,6 +53,22 @@ pub fn is_row_kind(kind: &str) -> bool {
 /// The recommendation projection has exactly two retained eligibility branches.
 pub fn valid_eligibility(value: &str) -> bool {
     matches!(value, "proposed" | "capacity")
+}
+
+/// The three Planning executive metric ids served by the executed route.
+pub fn valid_metric(value: &str) -> bool {
+    matches!(
+        value,
+        "planning-shortage-scenarios"
+            | "proposed-planning-recommendations"
+            | "capacity-feasible-recommendations"
+    )
+}
+
+/// The three closed breakdown shapes; the TS `default` breakdown folds to
+/// `month` at the caller, exactly as the retired plan dispatch did.
+pub fn valid_shape(value: &str) -> bool {
+    matches!(value, "month" | "status" | "branch")
 }
 
 /// Bounded record identifier. Postgres ids are text; only the same safe
@@ -88,6 +110,17 @@ pub struct LaneScope {
     pub to: Option<String>,
     /// Closed eligibility branch of the executive recommendation read.
     pub eligibility: Option<String>,
+    /// Executive-metric facts: closed metric id and breakdown shape, the
+    /// enforced purchased-source selector and its actor scope binds. The
+    /// department bind may be SQL NULL; assignment, user and role are
+    /// mandatory exactly when `enforced` is set and absent otherwise.
+    pub metric: Option<String>,
+    pub shape: Option<String>,
+    pub enforced: bool,
+    pub department: Option<String>,
+    pub assignment: Option<String>,
+    pub user_id: Option<String>,
+    pub role: Option<String>,
 }
 
 impl LaneScope {
@@ -131,6 +164,13 @@ impl LaneScope {
             from: None,
             to: None,
             eligibility: None,
+            metric: None,
+            shape: None,
+            enforced: false,
+            department: None,
+            assignment: None,
+            user_id: None,
+            role: None,
         })
     }
 
@@ -173,6 +213,69 @@ impl LaneScope {
         Ok(scope)
     }
 
+    /// Executive-metric reads carry the closed metric id and breakdown
+    /// shape, the bounded window and, exactly for the enforced arm, the
+    /// actor assignment/user/role binds (department may be SQL NULL). The
+    /// open arm refuses every enforced bind so scope cannot be smuggled.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_executive_metric(
+        kind: &str,
+        company_id: &str,
+        branch: Option<&str>,
+        metric: Option<&str>,
+        shape: Option<&str>,
+        enforced: bool,
+        department: Option<&str>,
+        assignment: Option<&str>,
+        user_id: Option<&str>,
+        role: Option<&str>,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> Result<Self, BusinessError> {
+        if kind != KIND_EXECUTIVE_METRIC {
+            return Err(invalid());
+        }
+        let bounded = |value: &str| {
+            if valid_scope(value) {
+                Ok(value.to_owned())
+            } else {
+                Err(invalid())
+            }
+        };
+        let metric = metric
+            .filter(|value| valid_metric(value))
+            .map(str::to_owned)
+            .ok_or_else(invalid)?;
+        let shape = shape
+            .filter(|value| valid_shape(value))
+            .map(str::to_owned)
+            .ok_or_else(invalid)?;
+        let from = from.map(bounded).transpose()?.ok_or_else(invalid)?;
+        let to = to.map(bounded).transpose()?.ok_or_else(invalid)?;
+        let department = department.map(bounded).transpose()?;
+        let assignment = assignment.map(bounded).transpose()?;
+        let user_id = user_id.map(bounded).transpose()?;
+        let role = role.map(bounded).transpose()?;
+        if enforced {
+            if assignment.is_none() || user_id.is_none() || role.is_none() {
+                return Err(invalid());
+            }
+        } else if department.is_some() || assignment.is_some() || user_id.is_some() || role.is_some() {
+            return Err(invalid());
+        }
+        let mut scope = Self::new(kind, company_id, branch, None, None, None)?;
+        scope.metric = Some(metric);
+        scope.shape = Some(shape);
+        scope.enforced = enforced;
+        scope.department = department;
+        scope.assignment = assignment;
+        scope.user_id = user_id;
+        scope.role = role;
+        scope.from = Some(from);
+        scope.to = Some(to);
+        Ok(scope)
+    }
+
     /// List reads carry only Company and optional branch scope.
     pub fn new_list(kind: &str, company_id: &str, branch: Option<&str>) -> Result<Self, BusinessError> {
         Self::new(kind, company_id, branch, None, None, None)
@@ -190,6 +293,13 @@ impl LaneScope {
             self.from.as_deref(),
             self.to.as_deref(),
             self.eligibility.as_deref(),
+            self.metric.as_deref(),
+            self.shape.as_deref(),
+            self.enforced,
+            self.department.as_deref(),
+            self.assignment.as_deref(),
+            self.user_id.as_deref(),
+            self.role.as_deref(),
         ])
     }
 }
@@ -237,6 +347,37 @@ pub struct ScenarioListItem {
     pub updated_at: i64,
     pub context_json: String,
     pub specification_name: String,
+}
+
+/// Exact row shape of the resource scoped list (the registered
+/// `command-sources.resources` statement over `production_resources`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ResourceListItem {
+    pub id: String,
+    pub company_id: String,
+    pub branch_id: String,
+    pub code: String,
+    pub name: String,
+    pub daily_minutes: i64,
+    pub work_weekdays_json: String,
+    pub status: String,
+    pub version: i64,
+    pub created_by: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Exact row shape of the calendar scoped list (the registered
+/// `command-sources.calendar` statement over `production_resource_calendar`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CalendarListItem {
+    pub resource_id: String,
+    pub work_date: String,
+    pub available_minutes: i64,
+    pub reason: String,
+    pub version: i64,
+    pub updated_by: String,
+    pub updated_at: i64,
 }
 
 /// Exact row shape of the single scenario row read.
@@ -296,8 +437,11 @@ pub struct ComparisonRow {
 
 /// Exact row shape of the executive evidence projection. Left-joined owner
 /// facts stay nullable so the runtime evidence presenter keeps its existing
-/// fallback labels. The duplicate `scenario_version` projection in the
-/// registered statement resolves to the scenario's version, as in TS.
+/// fallback labels. The duplicate bare `r.scenario_version` projection in
+/// the registered statement is the recommendation's pinned scenario version:
+/// name lookup resolves `scenario_version` to the scenario's own version
+/// (the first duplicate), while `scenario_version_ref` carries the second
+/// duplicate by column position, matching the native evidence search row.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ExecutiveRow {
     pub scenario_id: String,
@@ -324,10 +468,19 @@ pub struct ExecutiveRow {
     pub required_minutes: Option<String>,
     pub feasible_date: Option<String>,
     pub recommendation_version: Option<i64>,
+    pub scenario_version_ref: Option<i64>,
     pub recommendation_created_at: Option<i64>,
     pub recommendation_updated_at: Option<i64>,
     pub shortage_count: String,
     pub shortage_items_json: String,
+}
+
+/// Exact row shape of one executive-metric aggregate (`RawMetricRow`):
+/// one breakdown label and its `count(*)::text` value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ExecutiveMetricRow {
+    pub label: String,
+    pub value: String,
 }
 
 /// One closed response. List reads return an array; row reads return one row
@@ -367,11 +520,20 @@ mod tests {
         assert!(KINDS.iter().all(|kind| valid_kind(kind)));
         assert!(is_row_kind(KIND_SCENARIO));
         assert!(!is_row_kind(KIND_SCENARIOS));
-        assert!(!valid_kind("resources"));
-        assert!(!valid_kind("calendar"));
+        assert!(valid_kind(KIND_RESOURCES));
+        assert!(valid_kind(KIND_CALENDAR));
+        assert!(!valid_kind("warehouses"));
         assert!(valid_kind(KIND_SCENARIOS));
         assert!(valid_kind(KIND_EXECUTIVE_SHORTAGE));
         assert!(valid_kind(KIND_EXECUTIVE_RECOMMENDATION));
+        assert!(valid_kind(KIND_EXECUTIVE_METRIC));
+        assert!(!is_row_kind(KIND_EXECUTIVE_METRIC));
+        assert!(valid_metric("planning-shortage-scenarios"));
+        assert!(valid_metric("proposed-planning-recommendations"));
+        assert!(valid_metric("capacity-feasible-recommendations"));
+        assert!(!valid_metric("brand-profiles"));
+        assert!(valid_shape("month") && valid_shape("status") && valid_shape("branch"));
+        assert!(!valid_shape("default"));
         assert!(is_row_kind(KIND_EXECUTIVE_SHORTAGE));
         assert!(valid_eligibility("proposed"));
         assert!(valid_eligibility("capacity"));
@@ -479,6 +641,77 @@ mod tests {
     }
 
     #[test]
+    fn executive_metric_scope_requires_closed_metric_shape_window_and_enforced_binds() {
+        let open = LaneScope::new_executive_metric(
+            KIND_EXECUTIVE_METRIC,
+            "company-1",
+            Some("branch-1"),
+            Some("planning-shortage-scenarios"),
+            Some("month"),
+            false,
+            None,
+            None,
+            None,
+            None,
+            Some("2026-01-01"),
+            Some("2026-12-31"),
+        )
+        .unwrap();
+        assert_eq!(open.metric.as_deref(), Some("planning-shortage-scenarios"));
+        assert_eq!(open.oracle_key()[9], json!("planning-shortage-scenarios"));
+        assert_eq!(open.oracle_key()[11], json!(false));
+        // Open arm refuses smuggled enforced binds.
+        assert!(LaneScope::new_executive_metric(
+            KIND_EXECUTIVE_METRIC, "company-1", None,
+            Some("planning-shortage-scenarios"), Some("month"), false,
+            None, Some("assignment-1"), None, None,
+            Some("2026-01-01"), Some("2026-12-31"),
+        )
+        .is_err());
+        // Enforced arm requires assignment, user and role; department may be NULL.
+        let enforced = LaneScope::new_executive_metric(
+            KIND_EXECUTIVE_METRIC, "company-1", None,
+            Some("capacity-feasible-recommendations"), Some("branch"), true,
+            None, Some("assignment-1"), Some("user-1"), Some("records.review"),
+            Some("2026-01-01"), Some("2026-12-31"),
+        )
+        .unwrap();
+        assert!(enforced.enforced);
+        assert_eq!(enforced.department, None);
+        assert!(LaneScope::new_executive_metric(
+            KIND_EXECUTIVE_METRIC, "company-1", None,
+            Some("capacity-feasible-recommendations"), Some("branch"), true,
+            None, Some("assignment-1"), None, Some("records.review"),
+            Some("2026-01-01"), Some("2026-12-31"),
+        )
+        .is_err());
+        // Closed metric/shape/window and kind are mandatory.
+        for (metric, shape, from) in [
+            (Some("bogus"), Some("month"), Some("2026-01-01")),
+            (Some("planning-shortage-scenarios"), Some("default"), Some("2026-01-01")),
+            (Some("planning-shortage-scenarios"), Some("month"), None),
+            (None, Some("month"), Some("2026-01-01")),
+        ] {
+            assert!(LaneScope::new_executive_metric(
+                KIND_EXECUTIVE_METRIC, "company-1", None,
+                metric, shape, false, None, None, None, None,
+                from, Some("2026-12-31"),
+            )
+            .is_err());
+        }
+        assert!(LaneScope::new_executive_metric(
+            KIND_EXECUTIVE_SHORTAGE, "company-1", None,
+            Some("planning-shortage-scenarios"), Some("month"), false,
+            None, None, None, None, Some("2026-01-01"), Some("2026-12-31"),
+        )
+        .is_err());
+        let row = ExecutiveMetricRow { label: "2026-01".into(), value: "3".into() };
+        let value = serde_json::to_value(&row).unwrap();
+        assert_eq!(value.as_object().unwrap().len(), 2);
+        assert_eq!(value["label"], "2026-01");
+    }
+
+    #[test]
     fn response_shapes_are_closed() {
         let recommendation = RecommendationListItem {
             id: "r1".into(),
@@ -550,15 +783,48 @@ mod tests {
             required_minutes: Some("60".into()),
             feasible_date: Some("2026-10-04".into()),
             recommendation_version: Some(1),
+            scenario_version_ref: Some(2),
             recommendation_created_at: Some(30),
             recommendation_updated_at: Some(40),
             shortage_count: "1".into(),
             shortage_items_json: "[]".into(),
         };
         let executive_value = serde_json::to_value(&executive).unwrap();
-        assert_eq!(executive_value.as_object().unwrap().len(), 28);
+        assert_eq!(executive_value.as_object().unwrap().len(), 29);
         assert!(executive_value["warehouse_name"].is_null());
         assert_eq!(executive_value["scenario_version"], 2);
+        assert_eq!(executive_value["scenario_version_ref"], 2);
+
+        let resource = ResourceListItem {
+            id: "resource-1".into(),
+            company_id: "company-1".into(),
+            branch_id: "branch-1".into(),
+            code: "ASM".into(),
+            name: "Assembly".into(),
+            daily_minutes: 480,
+            work_weekdays_json: "[1,2,3,4,5]".into(),
+            status: "active".into(),
+            version: 1,
+            created_by: "planner".into(),
+            created_at: 10,
+            updated_at: 20,
+        };
+        let resource_value = serde_json::to_value(&resource).unwrap();
+        assert_eq!(resource_value.as_object().unwrap().len(), 12);
+        assert_eq!(resource_value["company_id"], "company-1");
+
+        let calendar = CalendarListItem {
+            resource_id: "resource-1".into(),
+            work_date: "2026-10-04".into(),
+            available_minutes: 480,
+            reason: "standard".into(),
+            version: 1,
+            updated_by: "planner".into(),
+            updated_at: 20,
+        };
+        let calendar_value = serde_json::to_value(&calendar).unwrap();
+        assert_eq!(calendar_value.as_object().unwrap().len(), 7);
+        assert_eq!(calendar_value["work_date"], "2026-10-04");
 
         let list = LaneData::List(vec![value]);
         assert_eq!(list.len(), 1);

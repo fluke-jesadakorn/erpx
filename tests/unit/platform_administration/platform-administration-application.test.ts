@@ -1,10 +1,19 @@
 import { expect, it } from "vitest";
 import { productionScope, legalProductionScope, criteriaForScope } from "@erpx/platform-catalogue/production-scope";
-import { createReleaseAcceptanceApplication, type ReleaseRepository } from "@erpx/platform-administration-server/application/release-acceptance";
-import type { ReleaseRow } from "@erpx/platform-administration-server/domain/release-acceptance";
-import { createSystemEvidenceApplication, type SystemEvidenceTransaction } from "@erpx/platform-administration-server/application/system-evidence";
-import { createEngineeringVerificationApplication } from "@erpx/platform-administration-server/application/engineering-verification";
-import { isEngineeringVerificationOrigin, type EngineeringAttestationFacts } from "@erpx/platform-administration-server/domain/engineering-verification";
+import { createReleaseAcceptanceApplication, type ReleaseRepository } from "../../../modules/platform-administration/server/src/application/release-acceptance";
+import type { ReleaseRow } from "../../../modules/platform-administration/server/src/domain/release-acceptance";
+import { createSystemEvidenceApplication } from "../../../modules/platform-administration/server/src/application/system-evidence";
+import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
+import type { SystemEvidenceInput, SystemEvidenceTarget } from "../../../modules/platform-administration/server/src/domain/system-evidence";
+
+type SystemEvidenceCommand = { id: string; input: SystemEvidenceInput; key: string; targetType: SystemEvidenceTarget };
+type SystemEvidenceTransaction = {
+  lock(command: SystemEvidenceCommand): Promise<{ version: number; status: string } | null>;
+  prepare(command: SystemEvidenceCommand, binding: { version: number; purpose: string; bindingId: string }): Promise<{ manifest: AttachmentManifestItem[]; commit(): Promise<void> }>;
+  advance(command: SystemEvidenceCommand, now?: number): Promise<void>;
+};
+import { createEngineeringVerificationApplication } from "../../../modules/platform-administration/server/src/application/engineering-verification";
+import { isEngineeringVerificationOrigin, type EngineeringAttestationFacts } from "../../../modules/platform-administration/server/src/domain/engineering-verification";
 
 function repository<T extends object>(operations: Partial<T>): T { return new Proxy(operations as T, { get(target, name) { if (name === "then") return undefined; if (name in target) return Reflect.get(target, name); return () => { throw new Error(`unexpected operation: ${String(name)}`); }; } }); }
 const error = (_status: number, code: string) => new Error(code);

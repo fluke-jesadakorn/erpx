@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { packageObligationDocumentRowsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -22,21 +21,21 @@ const docCases: DocCase[] = [['pos-package-obligations.ts', ',true'], ['pms-pack
 
 describe('Inventory read-tail r27 package-obligation document row dedupe', () => {
   test('canonical helper renders byte-identical read-only SQL for every consumer', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const packageObligationDocumentRowsSql'); // retired to inventory_rd_pos_package_facts / inventory_rd_pms_package_obligations plans
     for (const [, pending] of docCases) {
-      expect(packageObligationDocumentRowsSql(pending)).toBe(docRows(pending));
-      readOnly(packageObligationDocumentRowsSql(pending));
+      readOnly(docRows(pending));
     }
   });
 
   test('r27 helper literal is defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('packageObligationDocumentRowsSql =')).toHaveLength(2);
+    expect(shared).not.toContain('export const packageObligationDocumentRowsSql');
   });
 
   test('document rows are composed, never inlined, in their adapters', () => {
     const kinds: Record<string, string> = {
-      'pos-package-obligations.ts': 'INVENTORY_RD_POS_PACKAGE_FACTS',
-      'pms-package-obligations.ts': 'INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS',
+      'pos-package-obligations.ts': 'inventory_rd_pos_package_facts',
+      'pms-package-obligations.ts': 'inventory_rd_pms_package_obligations',
     };
     for (const [file, pending] of docCases) {
       const text = src(file);

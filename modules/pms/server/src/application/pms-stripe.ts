@@ -8,10 +8,10 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
-export type PmsProviderRows<Row> = {
+type PmsProviderRows<Row> = {
     results: Row[];
 };
-export type PmsProviderWrite = {
+type PmsProviderWrite = {
     run(): Promise<PmsProviderRows<Record<string, unknown>>>;
 };
 export type PmsCounterPaymentUnit = {
@@ -233,7 +233,7 @@ export type PmsCounterPaymentRepository = PmsCounterPaymentUnit & {
     transaction<Result>(work: (unit: PmsCounterPaymentUnit) => Promise<Result>, purchase?: PmsCounterPurchase): Promise<Result>;
     requirePurchase(input: PmsCounterPurchase): Promise<void>;
 };
-export type PmsCounterPaymentPorts = {
+type PmsCounterPaymentPorts = {
     clock: Clock;
     uuid(): `${string}-${string}-${string}-${string}-${string}`;
     hash(value: string): string;

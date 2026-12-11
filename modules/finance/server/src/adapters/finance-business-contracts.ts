@@ -1,7 +1,5 @@
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONTRACT_CUSTOMER, FINANCE_RD_CONTRACT_DIMENSIONS, FINANCE_RD_CONTRACT_DIMENSION_VALUE, FINANCE_RD_CONTRACT_TAX_CODE, FINANCE_RD_CONTRACT_BILLING_RUN, FINANCE_RD_CONTRACT_BILLING_EXISTS, FINANCE_RD_CONTRACT_BILL_SOURCE, FINANCE_RD_CONTRACT_POSTED_CORRECTION, FINANCE_RD_CONTRACT_POINT, FINANCE_RD_CONTRACT_CHART_POINT, FINANCE_RD_CONTRACT_SECONDARY_RULE, FINANCE_RD_CONTRACT_BILLED_WINDOW, FINANCE_RD_CONTRACT_POSTED_CREDIT, FINANCE_RD_CONTRACT_CHILD_BILL, FINANCE_RD_CONTRACT_RECOGNITION_EXISTS, FINANCE_RD_CONTRACT_BILL_CONTRACT_ID, FINANCE_RD_CONTRACT_RECOGNITION_INVOICE, FINANCE_RD_CONTRACT_OPEN_PERIOD, FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS, FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, FINANCE_RD_CONTRACT_RECOGNITION_ROW, FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, FINANCE_RD_CONTRACT_ZERO_BILL_ROW, FINANCE_RD_CONTRACT_PARENT_BILL_ROW, FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS, FINANCE_RD_CONTRACT_WORKSPACE_BILLS, FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS, FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS, FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS, FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS, FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION, FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION, FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED, FINANCE_GUARD_RECOGNITION_DRAFT_VERSION, FINANCE_GUARD_RECOGNITION_POSTED_VERSION, FINANCE_RD_CONTRACT_CONFIGURATION_ACCOUNTS } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst } from './native-finance-read';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { recognitionRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import { billingRevisionSchema } from '@erpx/finance-server/domain/business-billing-revision';
@@ -53,67 +51,67 @@ async function exposed<T>(action: () => Promise<T>) {
 function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlDatabase | undefined, prepare: (holdingId: string) => Promise<void>): BusinessContractPorts<SqlStatement> {
     const repository: BusinessContractRepository<SqlStatement> = { async contract(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_POINT, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_point', [id, companyId], db);
         }, async configurationChart(chartId: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_CHART_POINT, [chartId, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_chart_point', [chartId, companyId], db);
         }, async secondaryBook(companyId: string, chartId: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_SECONDARY_RULE, [companyId, chartId], db);
+            return nativeFinanceReadFirst('finance_rd_contract_secondary_rule', [companyId, chartId], db);
         }, async configurationAccounts(companyId: string, chartId: string, ids: string[]) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_CONFIGURATION_ACCOUNTS,[companyId,chartId,ids.join(',')],db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_configuration_accounts',[companyId,chartId,ids.join(',')],db);
         }, async customer(partyId: string, companyId: string, currency: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_CUSTOMER, [partyId, companyId, currency], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_customer', [partyId, companyId, currency], db);
         }, async dimensions(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_DIMENSIONS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_dimensions', [companyId], db);
         }, async dimensionValue(companyId: string, id: string | number | null, value: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_DIMENSION_VALUE, [companyId, id, value], db);
+            return nativeFinanceReadFirst('finance_rd_contract_dimension_value', [companyId, id, value], db);
         }, async taxCode(companyId: string, taxCode: string | undefined, taxCode2: string | undefined, startDate: string, startDate2: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_TAX_CODE, [companyId, taxCode, taxCode2, startDate, startDate2], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_tax_code', [companyId, taxCode, taxCode2, startDate, startDate2], db);
         }, async billedWindow(root_id: string | number | null, startDate: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_BILLED_WINDOW, [root_id, startDate], db);
+            return nativeFinanceReadFirst('finance_rd_contract_billed_window', [root_id, startDate], db);
         }, guardContractParent(key: string, value: "contract-parent", id: string | number | null, companyId: string, value2: number) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION,key,value,[id, companyId, value2]);
+            return nativeFinanceGuard('finance_guard_business_contract_active_version',key,value,[id, companyId, value2]);
         }, async prepareContract(id: string, companyId: string, root: string, value: string | number | null, number: string, name: string, chartId: string, partyId: string, startDate: string, endDate: string, edition: number, value2: string, sourceHash: string, userId: string, reason: string, now: number, now2: number) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_contract', [id, companyId, root, value, number, name, chartId, partyId, startDate, endDate, edition, value2, sourceHash, userId, reason, now, now2]);
         }, async retainedBilledWindow(root_id: string | number | null, startDate: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_BILLED_WINDOW, [root_id, startDate], db);
+            return nativeFinanceReadFirst('finance_rd_contract_billed_window', [root_id, startDate], db);
         }, guardContractVersion(key: string, value: "contract-version", id: string, companyId: string, status: "draft" | "active", expectedVersion: number) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, key, value, [id, companyId, status, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_business_contract_status_version', key, value, [id, companyId, status, expectedVersion]);
         }, async supersedeParent(now: number, id: string | number | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'supersede_contract', [now, id]);
         }, async decideContract(status: "active" | "rejected" | "cancelled", userId: string, version: number, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_contract', [status, userId, version, now, id]);
-        }, async postedOwnerCredit(postedCorrectionId: string, companyId: string, userId: string, id: string) { const db = read(); return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_POSTED_CREDIT, [postedCorrectionId, companyId, userId, id], db); }, async parentBill(parentId: unknown, companyId: string, contractId: string) {
+        }, async postedOwnerCredit(postedCorrectionId: string, companyId: string, userId: string, id: string) { const db = read(); return nativeFinanceReadFirst<Row>('finance_rd_contract_posted_credit', [postedCorrectionId, companyId, userId, id], db); }, async parentBill(parentId: unknown, companyId: string, contractId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_BILLING_RUN, [parentId, companyId, contractId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_billing_run', [parentId, companyId, contractId], db);
         }, async childBill(parentId: unknown) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_CHILD_BILL, [parentId], db);
+            return nativeFinanceReadFirst('finance_rd_contract_child_bill', [parentId], db);
         }, async recognitionExists(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_RECOGNITION_EXISTS, [id], db);
+            return nativeFinanceReadFirst('finance_rd_contract_recognition_exists', [id], db);
         }, async billingExists(root_id: string | number | null, billingKey: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_BILLING_EXISTS, [root_id, billingKey], db);
+            return nativeFinanceReadFirst('finance_rd_contract_billing_exists', [root_id, billingKey], db);
         }, guardBillParent(key: string, value: "billing-parent-version", id: string | number | null, companyId: string, version: string | number | null, id2: string | number | null) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, key, value, [id, companyId, version, id2]);
+            return nativeFinanceGuard('finance_guard_business_billing_run_version', key, value, [id, companyId, version, id2]);
         }, guardParentInvoice(key: string, value: "billing-parent-invoice", invoice_id: string | number, companyId: string, original_invoice_version: string | number | null) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_CONTRACT_INVOICE_DRAFT_VOIDED,key,value,[
+            return nativeFinanceGuard('finance_guard_contract_invoice_draft_voided',key,value,[
                 invoice_id,
                 companyId,
                 original_invoice_version,
@@ -123,7 +121,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'void_contract_invoice', [now, invoice_id, companyId]);
         }, guardBillingContract(key: string, value: "contract-version", contractId: string, companyId: string, version: number, retainedEdition: boolean) {
             const db = read();
-            return nativeFinanceGuard(retainedEdition ? FINANCE_GUARD_BUSINESS_CONTRACT_RETAINED_VERSION : FINANCE_GUARD_BUSINESS_CONTRACT_ACTIVE_VERSION,key,value,[contractId, companyId, version]);
+            return nativeFinanceGuard(retainedEdition ? 'finance_guard_business_contract_retained_version' : 'finance_guard_business_contract_active_version',key,value,[contractId, companyId, version]);
         }, async prepareBill(id: string, companyId: string, contractId: string, root_id: string | number | null, version: number, billingKey: string, serviceFrom: string, serviceTo: string, value: string, value2: string, sourceHash: string, value3: string | null, value4: number | null, value5: string | number, now: number, value6: "draft" | null, value7: string | number | null, value8: string | number | null, value9: number, value10: string | null, value11: string | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_bill', [id, companyId, contractId, root_id, version, billingKey, serviceFrom, serviceTo, value, value2, sourceHash, value3, value4, value5, now, value6, value7, value8, value9, value10, value11]);
@@ -131,77 +129,77 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             const db = read();
             return nativeFinanceReadFirst<{
                 contract_id: string;
-            }>(FINANCE_RD_CONTRACT_BILL_CONTRACT_ID, [parentId, companyId], db);
+            }>('finance_rd_contract_bill_contract_id', [parentId, companyId], db);
         }, async billSource(billingId: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_BILL_SOURCE, [billingId, companyId], db);
-        }, async postedCorrection(id: string | number | null) { const db = read(); return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_POSTED_CORRECTION, [id], db); }, async recognitionInvoice(invoice_id: string | number | null, companyId: string) {
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_bill_source', [billingId, companyId], db);
+        }, async postedCorrection(id: string | number | null) { const db = read(); return nativeFinanceReadFirst('finance_rd_contract_posted_correction', [id], db); }, async recognitionInvoice(invoice_id: string | number | null, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_RECOGNITION_INVOICE, [invoice_id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_recognition_invoice', [invoice_id, companyId], db);
         }, async openPeriod(periodId: unknown, companyId: string, entryDate: unknown, entryDate2: unknown) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_OPEN_PERIOD, [periodId, companyId, entryDate, entryDate2], db);
+            return nativeFinanceReadFirst('finance_rd_contract_open_period', [periodId, companyId, entryDate, entryDate2], db);
         }, async recognitionExistsItem(billingRunId: unknown, itemKey: unknown) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS, [billingRunId, itemKey], db);
+            return nativeFinanceReadFirst('finance_rd_contract_recognition_item_exists', [billingRunId, itemKey], db);
         }, async prepareRecognition(id: string, companyId: string, billingRunId: unknown, itemKey: unknown, date: string, entryDate: unknown, periodId: unknown, value: number, accountId: string, sourceHash: string, userId: string, reason: unknown, now: number, now2: number) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_recognition', [id, companyId, billingRunId, itemKey, date, entryDate, periodId, value, accountId, sourceHash, userId, reason, now, now2]);
         }, async recognition(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_RECOGNITION_ROW, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_recognition_row', [id, companyId], db);
         }, guardRecognitionDraft(key: string, value: "recognition-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_RECOGNITION_DRAFT_VERSION,key,value,[id, companyId, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_recognition_draft_version',key,value,[id, companyId, expectedVersion]);
         }, async decideRecognition(status: "rejected" | "posted", version: number, userId: string, value: string | null, reason: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_recognition', [status, version, userId, value, reason, now, id]);
         }, async postedRecognition(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_posted_recognition_row', [id, companyId], db);
         }, guardPostedRecognition(key: string, value: "recognition-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_RECOGNITION_POSTED_VERSION,key,value,[id, companyId, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_recognition_posted_version',key,value,[id, companyId, expectedVersion]);
         }, async reverseRecognition(reversalId: string, reason: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'reverse_recognition', [reversalId, reason, now, id]);
         }, async zeroBill(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_ZERO_BILL_ROW, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_zero_bill_row', [id, companyId], db);
         }, async zeroChildBill(id: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_CHILD_BILL, [id], db);
+            return nativeFinanceReadFirst('finance_rd_contract_child_bill', [id], db);
         }, async zeroParentBill(parent_run_id: string | number, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_PARENT_BILL_ROW, [parent_run_id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_contract_parent_bill_row', [parent_run_id, companyId], db);
         }, guardZeroBill(key: string, value: "zero-usage-version", id: string, companyId: string, expectedVersion: number, id2: string) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, key, value, [id, companyId, expectedVersion, id2]);
+            return nativeFinanceGuard('finance_guard_business_billing_run_draft', key, value, [id, companyId, expectedVersion, id2]);
         }, async decideZeroBill(value: "rejected" | "approved", userId: string, reason: string, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'approve_no_charge', [value, userId, reason, id]);
         }, async workspaceContracts(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_contracts', [companyId], db);
         }, async workspaceBills(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_BILLS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_bills', [companyId], db);
         }, async workspaceRecognitions(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_recognitions', [companyId], db);
         }, async workspaceAccounts(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_accounts', [companyId], db);
         }, async workspaceCustomers(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_customers', [companyId], db);
         }, async workspaceCharts(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_charts', [companyId], db);
         }, async workspacePeriods(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, [companyId], db);
-        }, async workspaceCorrections(companyId: string) { const db = read(); return nativeFinanceReadAll<Row>(FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS, [companyId], db); }, contractDecisionEvidence(value: string, key: string, id: string, op: string, userId: string, assignmentId: string, expectedVersion: number, value2: string, now: number) { return financeBusinessContractEffects(read()).contractDecisionEvidence(value, key, id, op, userId, assignmentId, expectedVersion, value2, now); }, recognitionDecisionEvidence(value: string, key: string, id: string, op: string, userId: string, assignmentId: string, expectedVersion: number, value2: string, now: number) { return financeBusinessContractEffects(read()).recognitionDecisionEvidence(value, key, id, op, userId, assignmentId, expectedVersion, value2, now); } };
+            return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_periods', [companyId], db);
+        }, async workspaceCorrections(companyId: string) { const db = read(); return nativeFinanceReadAll<Row>('finance_rd_contract_workspace_corrections', [companyId], db); }, contractDecisionEvidence(value: string, key: string, id: string, op: string, userId: string, assignmentId: string, expectedVersion: number, value2: string, now: number) { return financeBusinessContractEffects(read()).contractDecisionEvidence(value, key, id, op, userId, assignmentId, expectedVersion, value2, now); }, recognitionDecisionEvidence(value: string, key: string, id: string, op: string, userId: string, assignmentId: string, expectedVersion: number, value2: string, now: number) { return financeBusinessContractEffects(read()).recognitionDecisionEvidence(value, key, id, op, userId, assignmentId, expectedVersion, value2, now); } };
     return { repository, prepare, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, hash: sha256, requirePermission: (actor, permission) => {
             try {
                 return requirePermission(actor, permission);

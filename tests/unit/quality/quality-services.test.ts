@@ -84,6 +84,7 @@ describe('existing Quality/Count product source destinations',()=>{
 
 import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
 describe('retired Quality stock new-work read branch',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
  test('the quality-stock adapter, barrel and Commerce package exports are absent',()=>{
@@ -112,9 +113,9 @@ describe('quality metric branch-label dedupe',()=>{
   expect(text.match(/SELECT n\.display_name/g)??[]).toHaveLength(0);
   expect(text).not.toContain('qualityBranchDisplayLabelSql');
   expect(text).not.toContain('.prepare(');
-  expect(text).toContain('RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH');
-  expect(text).toContain('RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH');
-  expect(text).toContain('RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH');
+  expect(text).toContain('quality_rd_exec_metric_quality_holds_branch');
+  expect(text).toContain('quality_rd_exec_metric_quality_releases_branch');
+  expect(text).toContain('quality_rd_exec_metric_inspection_pass_rate_branch');
  });
 });
 describe('quality attachment owner version-guard dedupe',()=>{
@@ -133,7 +134,7 @@ describe('quality attachment owner version-guard dedupe',()=>{
  test('the spec attachment owner facts still delegate to the native guard bridge',()=>{
   const operational=readFileSync(source('modules/quality/server/src/adapters/attachments-operational-facts.ts'),'utf8');
   const bridge=readFileSync(source('modules/quality/server/src/adapters/native-quality-read.ts'),'utf8');
-  expect(operational).toContain('RD_ATTACH_SPEC_CAS');
+  expect(operational).toContain('quality_rd_attach_spec_cas');
   expect(operational).toContain('nativeQualityGuardAssertion(');
   expect(bridge).toContain('export async function nativeQualityReadSql(');
   expect(bridge).toContain('export function nativeQualityGuardAssertion(');
@@ -154,10 +155,11 @@ describe('retired Quality dead read branch',()=>{
   expect(adapter).not.toContain('inventory_quality_specs');
   expect(adapter).not.toContain('quality-evidence-version');
   expect(adapter).not.toContain('SELECT');
-  expect(adapter).toContain('nativeQualityWork');
+  expect(adapter).not.toContain('nativeQualityWork');
   expect(adapter).toContain('nativeQualityHoldDetail');
   expect(adapter).toContain('getQualityHold');
-  expect(adapter).toContain('qualityWork');
+  expect(adapter).not.toContain('qualityWork');
+  expect(readFileSync(source('modules/quality/server/src/adapters/quality_work.rs'),'utf8')).toContain('pub fn visible_quality_holds');
  });
  test('native Quality owner decisions own the retired guard assertions',()=>{
   const decisions=readFileSync(source('tests/unit/quality/rust-quality-decisions.test.rs'),'utf8');
@@ -186,12 +188,12 @@ describe('quality attachment owner-scope reads are fully native',()=>{
    expect(value).not.toContain('SELECT ');
    expect(value).not.toContain('qualityAttachmentScopeReadSql');
   }
-  expect(migration).toContain('RD_LEGACY_ATTACHMENT_SCOPE');
-  expect(operational).toContain('RD_ATTACHMENT_SPEC_SCOPE');
+  expect(migration).toContain('quality_rd_legacy_attachment_scope');
+  expect(operational).toContain('quality_rd_attachment_spec_scope');
   expect(scope).toContain('readNativeQualityScope');
   expect(policy).toContain('readDescriptor');
   expect(policy).toContain('readQualityHold');
-  expect(policy).toContain('RD_ATTACHMENT_DESCRIPTOR');
+  expect(policy).toContain('quality_rd_attachment_descriptor');
   expect(operational).toContain('nativeQualityGuardAssertion');
  });
 });
@@ -199,20 +201,18 @@ describe('quality package-obligation scope and clock CTE dedupe',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
  const files=(dir:string):string[]=>readdirSync(dir).flatMap(name=>{const path=join(dir,name);return statSync(path).isDirectory()?files(path):path.endsWith('.ts')?[path]:[];});
  test('one fixed scope CTE and one fixed clock CTE back the obligation and purchase reads',async()=>{
-  const {qualityPackageScopeCte,qualityClockCte}=await import('../../../modules/quality/server/src/adapters/quality-scope-sql');
+  const {qualityClockCte}=await import('../../../modules/quality/server/src/adapters/quality-scope-sql');
   const {packageClockSql}=await import('@erpx/commercial-server/public/purchased-capability-sql');
-  expect(qualityPackageScopeCte).toBe('(SELECT ?::text company_id,?::boolean full)');
-  expect(qualityPackageScopeCte.match(/SELECT /g)).toHaveLength(1);
   for(const name of ['quality_source_clock','quality_entry_clock','quality_calendar_clock'])expect(qualityClockCte(name)).toBe(`WITH ${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`);
   const supply='modules/quality/server/src/adapters/supply-package-obligations.ts';
   const manuf='modules/quality/server/src/adapters/manufacturing-package-obligations.ts';
   const supplyText=readFileSync(source(supply),'utf8');
   expect(supplyText).not.toContain('qualityPackageScopeCte');
   expect(supplyText).not.toContain('.prepare(');
-  expect(supplyText).toContain('nativeQualityPlanAll<{kind:string;id:string;fact:unknown;pending:boolean}>(RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply"],database)');
+  expect(supplyText).toContain('nativeQualityPlanAll<{kind:string;id:string;fact:unknown;pending:boolean}>("quality_rd_supply_package_obligations",[input.companyId,input.packageId==="supply"],database)');
   expect(readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8')).toContain('WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED(');
   const manufText=readFileSync(source(manuf),'utf8');
-  expect(manufText).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
+  expect(manufText).toContain('nativeQualityPlanAll("quality_rd_manufacturing_obligations"');
   expect(manufText).not.toContain('qualityPackageScopeCte');
   const clockSites=[['modules/quality/server/src/adapters/record-purchases.ts','quality_source_clock']] as const;
   for(const [path,name] of clockSites){const text=readFileSync(source(path),'utf8');expect(text).toContain(`qualityClockCte("${name}")`);expect(text).not.toContain(`WITH ${name} AS MATERIALIZED (SELECT`);}
@@ -220,7 +220,7 @@ describe('quality package-obligation scope and clock CTE dedupe',()=>{
   expect(calendarText).not.toContain('qualityClockCte');
   expect(readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8')).toContain('WITH quality_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)');
   const entry=readFileSync(source('modules/quality/server/src/adapters/product-entry.ts'),'utf8');
-  expect(entry).toContain('nativeQualityPlanFirst<{kind:string}>(RD_PRODUCT_ENTRY_SOURCE');
+  expect(entry).toContain('nativeQualityPlanFirst<{kind:string}>("quality_rd_product_entry_source"');
   expect(entry).not.toContain('qualityClockCte');
  });
  test('the owner TS statement KPI stays strictly below the r17 BEFORE=75 baseline',()=>{
@@ -231,83 +231,77 @@ describe('quality package-obligation scope and clock CTE dedupe',()=>{
 });
 describe('quality command-receipt guard dedupe',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
- test('one parameterized helper reproduces the four receipt authority/result guards',async()=>{
-  const {qualityReceiptGuardSql}=await import('../../../modules/quality/server/src/adapters/quality-receipt-guard-sql');
-  const cases=[
-   ['hold.id','quality.hold.release','hold.company_id','version','hold.version::text','hold.released_by'],
-   ['alert.id','quality.alert.acknowledge','hold.company_id','version','alert.version::text','alert.acknowledged_by'],
-   ['spec.id','quality.spec.activate','spec.company_id','status',"'active'",'spec.approved_by'],
-   ['spec.id','quality.spec.cancel','spec.company_id','status',"'cancelled'",undefined],
-  ] as const;
+ test('the native supply successor inlines the four receipt authority/result guards',()=>{
+  const registry=readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8');
+  const supply=registry.match(/const SQL_SUPPLY_PACKAGE_OBLIGATIONS: &str = r#"([\s\S]*?)"#;/)?.[1];
+  if(supply===undefined)throw new Error('missing SQL_SUPPLY_PACKAGE_OBLIGATIONS');
   const expected=[
    "SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=hold.id AND receipt.operation='quality.hold.release' AND receipt.actor_id=hold.released_by AND receipt.authority_json::jsonb->>'companyId'=hold.company_id AND receipt.result_json::jsonb->>'version'=hold.version::text",
    "SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=alert.id AND receipt.operation='quality.alert.acknowledge' AND receipt.actor_id=alert.acknowledged_by AND receipt.authority_json::jsonb->>'companyId'=hold.company_id AND receipt.result_json::jsonb->>'version'=alert.version::text",
    "SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=spec.id AND receipt.operation='quality.spec.activate' AND receipt.actor_id=spec.approved_by AND receipt.authority_json::jsonb->>'companyId'=spec.company_id AND receipt.result_json::jsonb->>'status'='active'",
    "SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=spec.id AND receipt.operation='quality.spec.cancel' AND receipt.authority_json::jsonb->>'companyId'=spec.company_id AND receipt.result_json::jsonb->>'status'='cancelled'",
   ] as const;
-  for(const [record,operation,company,field,value,actor] of cases){
-   const sql=qualityReceiptGuardSql(record,operation,company,field,value,actor);
-   const i=cases.findIndex(item=>item[0]===record&&item[1]===operation);
-   expect(sql).toBe(expected[i]);
-   expect(sql.match(/SELECT /g)).toHaveLength(1);
-  }
+  for(const guard of expected)expect(supply).toContain(guard);
+  expect(createHash('sha256').update(supply).digest('hex')).toBe('64542736679ae3e82a214d67cf3154e369808fae4ad1724e316719351a6ea53f');
   const adapter=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
   expect(adapter.match(/qualityReceiptGuardSql\(/g)).toBeNull();
-  expect(adapter).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
+  expect(adapter).toContain('quality_rd_supply_package_obligations');
   expect(adapter).not.toContain('SELECT 1 FROM command_receipts receipt');
-  const guardHelper=readFileSync(source('modules/quality/server/src/adapters/quality-receipt-guard-sql.ts'),'utf8');
-  expect(guardHelper.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(guardHelper).toContain('import {evidenceHead} from "./inspection-evidence-source-sql";');
-  expect(guardHelper).toContain("evidenceHead('1', ` FROM command_receipts receipt WHERE");
+  expect(existsSync(source('modules/quality/server/src/adapters/quality-receipt-guard-sql.ts'))).toBe(false);
  });
 });
 describe('quality hold child aggregate dedupe',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
- test('one parameterized helper reproduces the six hold-keyed child aggregates byte-for-byte',async()=>{
-  const {qualityChildAggSql}=await import('../../../modules/quality/server/src/adapters/quality-child-agg-sql');
+ test('the native successors inline the six hold-keyed child aggregates byte-for-byte',()=>{
+  const registry=readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8');
+  const rustSql=(name:string)=>{const sql=registry.match(new RegExp('const '+name+': &str = r#"([\\s\\S]*?)"#;'))?.[1];if(sql===undefined)throw new Error('missing '+name);return sql;};
+  const supplySql=rustSql('SQL_SUPPLY_PACKAGE_OBLIGATIONS'),imageSql=rustSql('SQL_ATTACHMENT_IMAGE_HOLD');
   const cases=[
-   ['inventory_quality_inspections','i','hold_id','h.id'],
-   ['inventory_quality_cancellations','c','hold_id','h.id'],
-   ['inventory_quality_disposition_events','d','hold_id','h.id'],
-   ['inventory_quality_inspections','inspection','hold_id','hold.id'],
-   ['inventory_quality_cancellations','event','hold_id','hold.id'],
-   ['inventory_quality_disposition_events','event','hold_id','hold.id'],
+   [imageSql,'inventory_quality_inspections','i','hold_id','h.id'],
+   [imageSql,'inventory_quality_cancellations','c','hold_id','h.id'],
+   [imageSql,'inventory_quality_disposition_events','d','hold_id','h.id'],
+   [supplySql,'inventory_quality_inspections','inspection','hold_id','hold.id'],
+   [supplySql,'inventory_quality_cancellations','event','hold_id','hold.id'],
+   [supplySql,'inventory_quality_disposition_events','event','hold_id','hold.id'],
   ] as const;
-  for(const [table,alias,key,parent] of cases){
-   const sql=qualityChildAggSql(table,alias,key,parent);
-   expect(sql).toBe(`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${table} ${alias} WHERE ${alias}.${key}=${parent})`);
+  for(const [owner,table,alias,key,parent] of cases){
+   const sql=`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${table} ${alias} WHERE ${alias}.${key}=${parent})`;
+   expect(owner).toContain(sql);
    expect(sql.match(/SELECT /g)).toHaveLength(1);
   }
+  expect(createHash('sha256').update(imageSql).digest('hex')).toBe('8dcbc9c41d8805a6b73622deb7143670048cca85a838be523258088c1bb166ef');
   const supply=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
   expect(supply).not.toContain('qualityChildAggSql(');
-  expect(supply).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
+  expect(supply).toContain('quality_rd_supply_package_obligations');
   expect(supply).not.toMatch(/jsonb_agg\(to_jsonb\((i|c|d|inspection|event)\) ORDER BY \1\.id\) FROM inventory_quality_/);
   const attach=readFileSync(source('modules/quality/server/src/adapters/attachment-read-sources.ts'),'utf8');
   expect(attach).not.toContain('qualityChildAggSql(');
-  expect(attach).toContain('RD_ATTACHMENT_IMAGE_HOLD');
+  expect(attach).toContain('quality_rd_attachment_image_hold');
  });
 });
 describe('quality r15 child aggregate family dedupe',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
- test('spec-metric and inspection-joined child aggregates stay byte-identical through the shared helpers',async()=>{
-  const {qualityChildAggSql,qualityJoinedChildAggSql}=await import('../../../modules/quality/server/src/adapters/quality-child-agg-sql');
+ test('spec-metric and inspection-joined child aggregates stay byte-identical in the native successors',()=>{
+  const registry=readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8');
+  const rustSql=(name:string)=>{const sql=registry.match(new RegExp('const '+name+': &str = r#"([\\s\\S]*?)"#;'))?.[1];if(sql===undefined)throw new Error('missing '+name);return sql;};
+  const supplySql=rustSql('SQL_SUPPLY_PACKAGE_OBLIGATIONS'),imageSql=rustSql('SQL_ATTACHMENT_IMAGE_HOLD'),imageSpecSql=rustSql('SQL_ATTACHMENT_IMAGE_SPEC');
   const spec=[
-   ['inventory_quality_spec_metrics','m','spec_id','s.id'],
-   ['inventory_quality_spec_metrics','metric','spec_id','spec.id'],
+   [imageSql,'inventory_quality_spec_metrics','m','spec_id','s.id'],
+   [imageSpecSql,'inventory_quality_spec_metrics','m','spec_id','s.id'],
+   [supplySql,'inventory_quality_spec_metrics','metric','spec_id','spec.id'],
   ] as const;
-  for(const [table,alias,key,parent] of spec){
-   const sql=qualityChildAggSql(table,alias,key,parent);
-   expect(sql).toBe(`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${table} ${alias} WHERE ${alias}.${key}=${parent})`);
+  for(const [owner,table,alias,key,parent] of spec){
+   const sql=`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${table} ${alias} WHERE ${alias}.${key}=${parent})`;
+   expect(owner).toContain(sql);
    expect(sql.match(/SELECT /g)).toHaveLength(1);
   }
   const joined=[
-   ['inventory_quality_measurements','m','m.id','inspection_id','h.id','(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_quality_measurements m JOIN inventory_quality_inspections i ON i.id=m.inspection_id WHERE i.hold_id=h.id)'],
-   ['inventory_quality_inspection_attachments','a','a.inspection_id,a.attachment_id','inspection_id','h.id','(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.inspection_id,a.attachment_id) FROM inventory_quality_inspection_attachments a JOIN inventory_quality_inspections i ON i.id=a.inspection_id WHERE i.hold_id=h.id)'],
+   '(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_quality_measurements m JOIN inventory_quality_inspections i ON i.id=m.inspection_id WHERE i.hold_id=h.id)',
+   '(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.inspection_id,a.attachment_id) FROM inventory_quality_inspection_attachments a JOIN inventory_quality_inspections i ON i.id=a.inspection_id WHERE i.hold_id=h.id)',
   ] as const;
-  for(const [table,alias,order,key,parent,before] of joined){
-   const sql=qualityJoinedChildAggSql(table,alias,order,key,parent);
-   expect(sql).toBe(before);
-   expect(sql.match(/SELECT /g)).toHaveLength(1);
+  for(const before of joined){
+   expect(imageSql).toContain(before);
+   expect(before.match(/SELECT /g)).toHaveLength(1);
   }
   const attach=readFileSync(source('modules/quality/server/src/adapters/attachment-read-sources.ts'),'utf8');
   const supply=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
@@ -318,10 +312,7 @@ describe('quality r15 child aggregate family dedupe',()=>{
   expect(supply).not.toContain('jsonb_agg(to_jsonb(metric) ORDER BY metric.id) FROM inventory_quality_spec_metrics');
   expect(attach).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_quality_measurements');
   expect(attach).not.toContain('jsonb_agg(to_jsonb(a) ORDER BY a.inspection_id,a.attachment_id) FROM inventory_quality_inspection_attachments');
-  const aggHelper=readFileSync(source('modules/quality/server/src/adapters/quality-child-agg-sql.ts'),'utf8');
-  expect(aggHelper.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(aggHelper).toContain('import {scopeSql} from "./quality-scope-sql";');
-  expect(aggHelper).toContain('scopeSql(`jsonb_agg(to_jsonb(${alias}) ORDER BY ${order}) FROM ${table} ${alias} WHERE ${alias}.${key}=${parent}`)');
+  expect(existsSync(source('modules/quality/server/src/adapters/quality-child-agg-sql.ts'))).toBe(false);
  });
 });
 describe('quality source-rows family dedupe (r12)',()=>{
@@ -332,28 +323,27 @@ describe('quality source-rows family dedupe (r12)',()=>{
   dispositions:'SELECT * FROM inventory_quality_disposition_events',
   cancellations:'SELECT * FROM inventory_quality_cancellations',
  } as const;
- test('one parameterized helper reproduces the four full-row source reads byte-for-byte',async()=>{
-  const {qualitySourceRows}=await import('../../../modules/quality/server/src/adapters/quality-source-rows-sql');
+ test('the retired source-rows helper and sales sources are deleted to native successors',async()=>{
+  expect(existsSync(source('modules/quality/server/src/adapters/quality-source-rows-sql.ts'))).toBe(false);
   for(const literal of Object.values(pre)){
-   const table=literal.slice('SELECT * FROM '.length);
-   expect(qualitySourceRows(table)).toBe(literal);
-   expect(qualitySourceRows(table).match(/SELECT /g)).toHaveLength(1);
+   expect(literal.startsWith('SELECT * FROM ')).toBe(true);
+   expect(literal.match(/SELECT /g)).toHaveLength(1);
   }
-  const {salesQualitySettlementSources}=await import('../../../modules/quality/server/src/adapters/sales-package-sources');
-  for(const [key,literal] of Object.entries(pre))expect(salesQualitySettlementSources[key as keyof typeof pre]).toBe(literal);
+  const registry=readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8');
+  expect(registry).toContain('SELECT * FROM inventory_quality_holds WHERE id=? AND company_id=?');
+  const sales=readFileSync(source('modules/quality/server/src/adapters/sales-package-sources.ts'),'utf8');
+  expect(sales).not.toContain('salesQualitySettlementSources');
  });
  test('the four callers share one helper literal with no inline copies',()=>{
   const adapter=readFileSync(source('modules/quality/server/src/adapters/sales-package-sources.ts'),'utf8');
-  expect(adapter.match(/qualitySourceRows\(/g)).toHaveLength(4);
+  expect(adapter.match(/qualitySourceRows\(/g)).toBeNull();
   for(const literal of Object.values(pre))expect(adapter).not.toContain(literal);
-  const helper=readFileSync(source('modules/quality/server/src/adapters/quality-source-rows-sql.ts'),'utf8');
-  expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
+  expect(existsSync(source('modules/quality/server/src/adapters/quality-source-rows-sql.ts'))).toBe(false);
  });
  test('source locks and r10/r11 helpers stay independent and untouched',()=>{
   const adapter=readFileSync(source('modules/quality/server/src/adapters/sales-package-sources.ts'),'utf8');
   expect(adapter).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
   expect(adapter).toContain('export function salesQualitySettlementSourceReadLocks');
-  const helper=readFileSync(source('modules/quality/server/src/adapters/quality-source-rows-sql.ts'),'utf8');
-  expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  expect(existsSync(source('modules/quality/server/src/adapters/quality-source-rows-sql.ts'))).toBe(false);
  });
 });

@@ -302,14 +302,14 @@ function validCommand(value: unknown, key: string, id?: string): value is Record
   );
 }
 
-/** Exact native defaults POST only. An absent config selects the legacy route. */
+/** Exact native defaults POST only. An absent config fails closed; no legacy route is selected. */
 export async function nativeSalesDefaultsCommand(
   request: Request,
   holdingSlug: string,
   id?: string,
 ): Promise<Response | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_SALES_DEFAULTS_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return closed(503, 'NATIVE_FINANCE_SALES_DEFAULTS_UNAVAILABLE', 'Unable to confirm sales defaults.');
   const settings = configuration(raw);
   const host = request.headers.get('host');
   const target = settings.holdings.find(
@@ -408,7 +408,7 @@ export async function nativeSalesDefaultsWorkspace(
   holdingSlug: string,
 ): Promise<NativeSalesDefaultsWorkspace | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_SALES_DEFAULTS_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
   return createNativeSalesDefaultsReader(raw)(await headers(), actor, holdingSlug);
 }

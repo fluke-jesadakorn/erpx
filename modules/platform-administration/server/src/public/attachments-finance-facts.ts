@@ -1,1 +1,1 @@
-export {FinanceAttachmentPlatformAdministrationFacts} from "@erpx/platform-administration-server/adapters/attachments-finance-facts";
+export {FinanceAttachmentPlatformAdministrationFacts} from "../adapters/attachments-finance-facts";

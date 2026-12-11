@@ -1,1 +1,1 @@
-export { pmsSourcesSql, pmsSourceReadableSql, pmsPostSourcesReadableSql } from "@erpx/pms-server/adapters/pms/source-policy";
+export { pmsSourcesSql, pmsSourceReadableSql } from "@erpx/pms-server/adapters/pms/source-policy";

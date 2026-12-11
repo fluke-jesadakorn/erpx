@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -28,14 +28,13 @@ describe('legal read-tail r36 arbitrary-key point-read family', () => {
   });
 
   it('keeps one definition and removes every inline family literal from the callers', async () => {
-    const [shared, approval, recordPurchases] = await Promise.all([
-      src('legal-read-tail-r36-sources.ts'),
+    const [approval, recordPurchases] = await Promise.all([
       src('legal/approval.ts'),
       src('record-purchases.ts'),
     ]);
-    expect(shared.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
     expect(approval).toContain('legalApprovalFacts');
-    expect(recordPurchases).toContain('LEGAL_RD_ITEM_KIND');
+    expect(recordPurchases).toContain('legal_rd_item_kind');
     expect(recordPurchases).not.toContain('legalPointByKeySql');
     expect(approval).not.toContain('"SELECT 1 FROM legal_executed_copies WHERE document_id=?"');
     expect(recordPurchases).not.toContain("'SELECT kind FROM legal_items WHERE id=?'");
@@ -54,19 +53,12 @@ describe('legal read-tail r36 arbitrary-key point-read family', () => {
   });
 
   it('leaves r32 legalPointByIdSql and the r9/r15/r16/r18-r35 families untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',
-      'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',
-      'legal-read-tail-r25-sources.ts',
+    const names = [      'legal-read-tail-r29-sources.ts',
       'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r32-sources.ts',];
+];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-      'legalItemSelectSql',
-      'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [      'legalPurchaseClockCteSql',
       'legalPurchaseClockExistsSql',
-      'legalPointByIdSql',
 ];
     for (const symbol of symbols) {
       expect(texts.join('\n')).toContain(`export const ${symbol}`);

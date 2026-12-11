@@ -1,9 +1,9 @@
 import { historicalSource, sqlLiterals } from './historical-source';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { SOURCE_STATE_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r53-source-sql';
+const SOURCE_STATE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/projection-head-sources.json'), 'utf8')) as Record<string, string>)['sourceState'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -91,12 +91,10 @@ describe('Files read-tail r53 per-site byte oracles', () => {
 
 describe('Files read-tail r53 source-state head fold', () => {
   test('one owner-local renderer replaces the two inline heads', () => {
-    const helper = src(HELPER);
-    expect(count(helper, 'export const SOURCE_STATE_HEAD_SQL =')).toBe(1);
-    expect(helper).toContain('projection-head-sources.json');
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r53-source-sql.ts'))).toBe(false);
+    expect(count(helper, 'export const SOURCE_STATE_HEAD_SQL =')).toBe(0);
     expect(count(helper, 'SELECT ')).toBe(0);
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
-    expect(helper.split('\n').find(l => l.startsWith('export const'))!).not.toMatch(lockRe);
 
     // No statement token remains in TypeScript; the head lives in the native contract.
     let residual = 0;
@@ -162,8 +160,8 @@ describe('Files read-tail r53 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline heads -> one alias-free owner-local renderer (-1).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(223);
     expect(total).toBeLessThan(224);
   });

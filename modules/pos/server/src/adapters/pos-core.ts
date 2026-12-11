@@ -1,19 +1,19 @@
 import { nativePosOne, nativePosRun } from './native-owner-write';
 import { nativePosAuditChargeToRoomStatement } from './native-pos-audit-reads';
-import { nativePosKeyedPendingReversalStatement, nativePosKeyedPreparedDayCloseStatement, nativePosKeyedReceiptByIdStatement, nativePosKeyedReversalBySaleStatement, nativePosKeyedSettingsStatement, nativePosOpenShiftByIdStatement, nativePosOpenShiftByRegisterStatement, nativePosPaymentByIdPlainStatement, nativePosPaymentByIdStatement, nativePosPostingJournalStatement, nativePosRegisterByIdStatement, nativePosRegisterByNameStatement, nativePosRegisterCatalogStatement, nativePosRegistersByKindStatement, nativePosRestaurantRegisterPropertyStatement, nativePosSaleByIdStatement } from './native-pos-core-statement';
+import { nativePosCatalogByProductCompanyLockStatement, nativePosCatalogByProductLockStatement, nativePosCheckoutJobLockStatement, nativePosExceptionJobLockStatement, nativePosFulfillmentByIdLockStatement, nativePosKeyedPendingReversalStatement, nativePosKeyedPreparedDayCloseStatement, nativePosKeyedReceiptByIdStatement, nativePosKeyedReversalBySaleStatement, nativePosKeyedSettingsStatement, nativePosOpenShiftByIdStatement, nativePosOpenShiftByRegisterStatement, nativePosPaidPayoutSettlementLockStatement, nativePosPaymentByIdPlainStatement, nativePosPaymentByIdStatement, nativePosPostingJournalStatement, nativePosReadyConnectionLockStatement, nativePosRefundByIdLockStatement, nativePosRefundPaymentByIdLockStatement, nativePosRefundPaymentJoinLockStatement, nativePosRegisterByIdLockStatement, nativePosRegisterByIdStatement, nativePosRegisterByNameStatement, nativePosRegisterCatalogStatement, nativePosRegistersByCompanyModeLockStatement, nativePosRegistersByKindStatement, nativePosRestaurantRegisterPropertyStatement, nativePosReversalRequestLockStatement, nativePosSaleByIdLockStatement, nativePosSaleByIdStatement, nativePosSettingsByCompanyLockStatement, nativePosSettingsCompanyLockStatement, nativePosUnmappedSettlementLockStatement } from './native-pos-core-statement';
 import { nativePosFulfilledLinesStatement, nativePosFirstPaymentIdStatement, nativePosLinesBySaleStatement, nativePosLinesTotalStatement, nativePosOpenPaymentIdStatement, nativePosPaymentIdBySaleStatement, nativePosPendingPaymentIdStatement, nativePosRefundablePaymentsStatement, nativePosSucceededPaymentTotalStatement } from './native-pos-sale-child';
 import { nativePosSettlementByJournalStatement } from './native-pos-stripe-reads';
 import { nativePosChildTailLinesSumStatement, nativePosChildTailRefundPaymentStatement } from './native-pos-child-tail';
 import { nativePosRegisterPropertyStatement } from './native-pos-hotel-reads';
 import { posGuestAccountInterface } from "@erpx/pms-server/public/pos-guest-account-interface";
-import { hospitalityOwnerProjectionSources as pmsProjectionSources } from "@erpx/pms-server/public/hospitality-owner-projection-sources";
+import { nativePosPmsPropertyStatement, nativePosPmsSourcePropertyStatement } from './native-pos-workspace-reads';
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { type PosAccounts } from "@erpx/pos-server/public/rules/pos";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
-import { requirePosImageSource } from "@erpx/pos-server/public/pos-image-source";
+import { requirePosImageSource } from "@erpx/pos-server/adapters/pos-image-source";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
@@ -26,7 +26,6 @@ import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/
 import { createPosApplication, type PosUnit, type PosRepository, type PosRow } from "@erpx/pos-server/application/pos-core";
 import { withPosPurchasedCommand, posPackageEnforcementMode } from "@erpx/pos-server/adapters/purchase-boundary";
 export type { PosRow } from "@erpx/pos-server/application/pos-core";
-import {one,all,run}from '@erpx/platform-runtime-server/public/runtime/sql';
 import { posCoreFinanceFacts } from "@erpx/finance-server/public/pos-core-facts";
 import { posCoreCommerceFacts } from "@erpx/commerce-server/public/pos-core-facts";
 import { posCoreInventoryFacts } from "@erpx/inventory-server/public/pos-core-facts";
@@ -34,15 +33,14 @@ import { posCoreIdentityAccessFacts } from "@erpx/identity-access-server/public/
 import { posCoreWorkflowFacts } from "@erpx/workflow-server/public/pos-core-facts";
 import { posCoreOrganizationFacts } from "@erpx/organization-server/public/pos-core-facts";
 
-// r37: owner-local renderers for byte-identical serializable-unit keyed row-lock reads.
-// Each returns the exact literal previously authored inline at its call sites; the
-// trailing row lock, single bind and bind order are unchanged. The companion
-// `pos_sales` by-id lock pair is folded by r38 below.
-const posFulfillmentByIdLockSql = (): string => 'SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE';
-const posRegisterByIdLockSql = (): string => 'SELECT * FROM pos_registers WHERE id=? FOR UPDATE';
-// r38: the two byte-identical `pos_sales` by-id row-lock heads share one owner-local
-// renderer; both call sites delegate with their original binds and lock semantics.
-const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';
+// Lane822/lane876: every closed row-lock read formerly authored
+// inline in this unit is retired to the Rust owner registry (`owner_writes.rs`
+// kinds `core_readpossaleslock_542` and `core_*lock_543`..`558`) and resolves
+// through its `nativePos*LockStatement` bridge below, byte-identically and on
+// the caller's serializable unit. The two cross-owner PMS projection reads
+// below retired in lane895 to `workspace_reads`; the advisory
+// `pg_advisory_xact_lock` context write retired in lane939 to
+// `core_writecontext1_559` in the same registry.
 
 function unit(db: SqlDatabase): PosUnit<SqlStatement> {
     return {
@@ -50,7 +48,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
             const register=await nativePosRegisterPropertyStatement(db,company,registerId);
             if(register) await posGuestAccountInterface(db).assertDay(company,register.property_id,register.branch_id,date);
         },
-        reversalRequest: id => one(db, 'SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE', id),
+        reversalRequest: id => nativePosReversalRequestLockStatement(db, id),
         pendingReversal: saleId => nativePosKeyedPendingReversalStatement(db, saleId),
         saveReversalRequest: async row => { await nativePosRun(db, String(row.company_id ?? ''), 'core_savereversalrequest_41', [row.id, row.sale_id, row.company_id, row.branch_id, row.property_id, row.sale_version, row.property_version, row.amount_minor, row.reason, row.restock_line_ids_json, row.requested_by, row.created_at, row.created_at]); },
         reviewReversalRequest: async (id,state,user,reason,now) => { await nativePosRun(db, '', 'core_reviewreversalrequest_42', [state, state, user, state, user, state, user, reason, now, id]); },
@@ -58,7 +56,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         linkRegister: async (id,propertyId) => { await nativePosRun(db, '', 'core_linkregister_44', [propertyId, id]); },
         readPosSales1: (facts: {
             saleId: string;
-        }) => one(db, posSaleByIdLockSql(), facts.saleId),
+        }) => nativePosSaleByIdLockStatement(db, facts.saleId),
         readPosSettings1: (facts: {
             companyId: string;
         }) => nativePosKeyedSettingsStatement(db, facts.companyId),
@@ -130,7 +128,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         }) => nativePosRun(db, '', 'core_writeposfulfillments2_116', [facts.cost, facts.id]),
         readPosSales2: (facts: {
             sale_id: string | number | boolean | null;
-        }) => one(db, posSaleByIdLockSql(), facts.sale_id),
+        }) => nativePosSaleByIdLockStatement(db, facts.sale_id),
         writeFinancePayments1: facts => posCoreFinanceFacts(db).writeFinancePayments1(facts),
         writePosPayments1: (facts: {
             financeId: `${string}-${string}-${string}-${string}-${string}`;
@@ -152,7 +150,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         }) => nativePosPendingPaymentIdStatement(db, facts.id),
         readPosFulfillments1: (facts: {
             itemId: string;
-        }) => one(db, posFulfillmentByIdLockSql(), facts.itemId),
+        }) => nativePosFulfillmentByIdLockStatement(db, facts.itemId),
         writePosFulfillments3: (facts: {
             id: string | number | boolean | null;
         }) => nativePosRun(db, '', 'core_writeposfulfillments3_144', [facts.id]),
@@ -172,7 +170,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readAssignments1: facts => posCoreIdentityAccessFacts(db).readAssignments1(facts),
         writeContext1: (facts: {
             companyId: string;
-        }) => run(db, "SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))", facts.companyId),
+        }) => nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId]),
         readPosReceipts1: (facts: {
             key: string;
         }) => nativePosKeyedReceiptByIdStatement(db, facts.key),
@@ -187,11 +185,11 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readOrganizationNodes1: async facts => (await posCoreOrganizationFacts(db).readOrganizationNodes1(facts)) as PosRow | null,
         readPosSettings2: async (facts: {
             company: string;
-        }) => (await one(db, 'SELECT company_id FROM pos_settings WHERE company_id=? FOR UPDATE', facts.company)) as PosRow | null,
+        }) => nativePosSettingsCompanyLockStatement<PosRow>(db, facts.company),
         readPosRegisters1: (facts: {
             company: string;
             mode: "retail" | "restaurant";
-        }) => all(db, "SELECT * FROM pos_registers WHERE company_id=? AND mode=? ORDER BY name,id FOR UPDATE", facts.company, facts.mode),
+        }) => nativePosRegistersByCompanyModeLockStatement(db, facts.company, facts.mode),
         readCommerceSettings1: facts => posCoreCommerceFacts(db).readCommerceSettings1(facts),
         readFinanceCharts2: facts => posCoreFinanceFacts(db).readFinanceCharts2(facts),
         readFinanceAccounts2: facts => posCoreFinanceFacts(db).readFinanceAccounts2(facts),
@@ -227,7 +225,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         }) => nativePosRun(db, facts.company, 'core_writeposoauthstates1_213', [facts.state, facts.company, facts.user, facts.fact3, facts.livemode]),
         readPosSettings3: (facts: {
             company: string;
-        }) => one(db, 'SELECT * FROM pos_settings WHERE company_id=? FOR UPDATE', facts.company),
+        }) => nativePosSettingsByCompanyLockStatement(db, facts.company),
         readFinanceAccounts5: facts => posCoreFinanceFacts(db).readFinanceAccounts5(facts),
         readFinanceCharts3: facts => posCoreFinanceFacts(db).readFinanceCharts3(facts),
         readCommerceSettings2: facts => posCoreCommerceFacts(db).readCommerceSettings2(facts),
@@ -242,7 +240,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readCommerceWarehouses3: facts => posCoreCommerceFacts(db).readCommerceWarehouses3(facts),
         readPosRegisters3: (facts: {
             id: string;
-        }) => one(db, posRegisterByIdLockSql(), facts.id),
+        }) => nativePosRegisterByIdLockStatement(db, facts.id),
         readPosShifts1: (facts: {
             id: string;
         }) => nativePosOpenShiftByRegisterStatement(db, facts.id),
@@ -266,7 +264,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readPosCatalog1: (facts: {
             productId: string;
             company: string;
-        }) => one(db, 'SELECT * FROM pos_catalog WHERE product_id=? AND company_id=? FOR UPDATE', facts.productId, facts.company),
+        }) => nativePosCatalogByProductCompanyLockStatement(db, facts.productId, facts.company),
         readPosRegisterCatalog1: (facts: {
             productId: string;
             branchId: string;
@@ -280,7 +278,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readCommerceProducts2: facts => posCoreCommerceFacts(db).readCommerceProducts2(facts),
         readPosCatalog2: (facts: {
             productId: string;
-        }) => one(db, 'SELECT * FROM pos_catalog WHERE product_id=? FOR UPDATE', facts.productId),
+        }) => nativePosCatalogByProductLockStatement(db, facts.productId),
         readPosRegisters5: (facts: {
             company: string;
             branchId: string | null;
@@ -333,7 +331,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
             fact0: string;
             company: string;
             branch_id: string | number | boolean | null;
-        }) => one(db, `SELECT ps.property_id,ps.record_id FROM (${pmsProjectionSources.pms_sources}) ps JOIN (${pmsProjectionSources.pms_properties}) p ON p.id=ps.property_id WHERE ps.source_key=? AND p.company_id=? AND p.branch_id=?`, facts.fact0, facts.company, facts.branch_id),
+        }) => nativePosPmsSourcePropertyStatement(db, facts),
         readPosLines2: (facts: {
             id: string | number | boolean | null;
         }) => nativePosFulfilledLinesStatement(db, facts.id),
@@ -389,7 +387,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readPmsProperties2: (facts: {
             propertyId: string;
             company: string;
-        }) => one(db, `SELECT branch_id,business_date,version,state FROM (${pmsProjectionSources.pms_properties}) pms_properties WHERE id=? AND company_id=?`, facts.propertyId, facts.company),
+        }) => nativePosPmsPropertyStatement(db, facts),
         writePosSales7: (facts: {
             fact0: number;
             id: string | number | boolean | null;
@@ -400,7 +398,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         }) => nativePosPaymentByIdStatement<PosRow>(db, facts.id),
         readPosJobs1: (facts: {
             id: string | number | boolean | null;
-        }) => one(db, "SELECT state FROM pos_jobs WHERE record_id=? AND kind='checkout' FOR UPDATE", facts.id),
+        }) => nativePosCheckoutJobLockStatement(db, facts.id),
         writePosPayments5: (facts: {
             payerEmail: string;
             fact1: number;
@@ -411,11 +409,11 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         }) => nativePosRun(db, '', 'core_writeposjobs2_424', [facts.id]),
         readPosConnections2: (facts: {
             company: string;
-        }) => one(db, "SELECT * FROM pos_connections WHERE company_id=? AND state='ready' FOR UPDATE", facts.company),
+        }) => nativePosReadyConnectionLockStatement(db, facts.company),
         readPosSettlements1: (facts: {
             id: string;
             company: string;
-        }) => one(db, "SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND state='unmapped' FOR UPDATE", facts.id, facts.company),
+        }) => nativePosUnmappedSettlementLockStatement(db, facts.id, facts.company),
         readFinanceJournals1: facts => posCoreFinanceFacts(db).readFinanceJournals1(facts),
         readPosSettlements2: (facts: {
             journalId: string;
@@ -429,7 +427,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readPosSettlements3: (facts: {
             id: string;
             company: string;
-        }) => one(db, "SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND kind='payout' AND state='paid' FOR UPDATE", facts.id, facts.company),
+        }) => nativePosPaidPayoutSettlementLockStatement(db, facts.id, facts.company),
         readFinanceBankMatchTargets1: facts => posCoreFinanceFacts(db).readFinanceBankMatchTargets1(facts),
         readFinanceJournalLines2: facts => posCoreFinanceFacts(db).readFinanceJournalLines2(facts),
         writeFinanceBankTransactions2: facts => posCoreFinanceFacts(db).writeFinanceBankTransactions2(facts),
@@ -440,7 +438,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readPosJobs2: (facts: {
             id: string;
             company: string;
-        }) => one(db, "SELECT * FROM pos_jobs WHERE id=? AND company_id=? AND state='exception' AND last_error IS DISTINCT FROM 'POS_LEGACY_REFRESH_MOVED_TO_NATIVE' FOR UPDATE", facts.id, facts.company),
+        }) => nativePosExceptionJobLockStatement(db, facts.id, facts.company),
         readPosRefundPayments2: (facts: {
             providerId: string;
             record_id: string | number | boolean | null;
@@ -457,7 +455,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
             record_id: string | number | boolean | null;
             company: string;
             company2: string;
-        }) => one(db, "SELECT r.id,r.version,r.state refund_state,rp.state payout_state,rp.provider_id,p.method,p.payer_email FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id JOIN pos_payments p ON p.id=rp.payment_id WHERE rp.id=? AND r.company_id=? AND p.company_id=? FOR UPDATE OF rp,r", facts.record_id, facts.company, facts.company2),
+        }) => nativePosRefundPaymentJoinLockStatement(db, facts.record_id, facts.company, facts.company2),
         writePosRefunds1: (facts: {
             id: string | number | boolean | null;
         }) => nativePosRun(db, '', 'core_writeposrefunds1_476', [facts.id]),
@@ -470,10 +468,10 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         }) => nativePosRun(db, '', 'core_writeposjobs4_483', [facts.fact0, facts.id]),
         readPosRefundPayments5: (facts: {
             refundPaymentId: string;
-        }) => one(db, 'SELECT * FROM pos_refund_payments WHERE id=? FOR UPDATE', facts.refundPaymentId),
+        }) => nativePosRefundPaymentByIdLockStatement(db, facts.refundPaymentId),
         readPosRefunds2: (facts: {
             refund_id: string | number | boolean | null;
-        }) => one(db, 'SELECT * FROM pos_refunds WHERE id=? FOR UPDATE', facts.refund_id),
+        }) => nativePosRefundByIdLockStatement(db, facts.refund_id),
         readPosPayments16: (facts: {
             payment_id: string | number | boolean | null;
         }) => nativePosPaymentByIdPlainStatement(db, facts.payment_id),
@@ -582,8 +580,6 @@ export const id = application.id;
 export const num = application.num;
 export const str = application.str;
 export const pair = application.pair;
-export const posPermissions = application.posPermissions;
-export function json<T>(value: unknown): T { return application.json<T>(value); }
 export function fail(code: string, message: string, status = 409): never { return application.fail(code, message, status); }
 export function scopeRow(actor: WorkContext, row: PosRow | null) { return application.scopeRow(actor, row); }
 export function saleRow(db: SqlDatabase, actor: WorkContext, saleId: string) { return application.saleRow(unit(db), actor, saleId); }

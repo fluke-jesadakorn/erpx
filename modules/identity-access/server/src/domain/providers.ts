@@ -23,7 +23,7 @@ export type ProviderConnection = {
     provider: DirectoryProvider;
     config: DirectoryConfig;
 };
-export const secretSchema = z.object({
+const secretSchema = z.object({
     allowedHosts: z.array(z.string()).min(1),
     connectionIds: z.array(z.string()).min(1),
     bindDn: z.string().optional(),

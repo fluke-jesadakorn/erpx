@@ -60,9 +60,9 @@ describe('Learning read-tail r20 learning_courses single-row head fold', () => {
     expect(shared).not.toContain('export const learningCourseProjection =');
     expect(shared).not.toContain('export const identitySourceRead =');
     for (const [file, kind] of [
-      ['attachment-purchases.ts', 'LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE'],
-      ['attachments-sensitive-facts.ts', 'LEARNING_RD_SENSITIVE_LEARNING_COURSE'],
-      ['learning.ts', 'LEARNING_RD_LEARNER_REFERENCE_COURSE'],
+      ['attachment-purchases.ts', 'learning_rd_attachment_purchase_course_source'],
+      ['attachments-sensitive-facts.ts', 'learning_rd_sensitive_learning_course'],
+      ['learning.ts', 'learning_rd_learner_reference_course'],
     ] as const) {
       expect(src(file)).toContain(kind);
       expect(src(file)).not.toContain('FROM learning_courses c WHERE c.id=? AND c.company_id=?');
@@ -82,7 +82,14 @@ describe('Learning read-tail r20 invariants', () => {
       'imageChildFrame', 'jsonbAggImageHead', 'scopeRow',
       'existsRowProbe', 'keyedRowRead', 
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();
@@ -113,10 +120,10 @@ describe('Learning read-tail r20 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
     expect(selectCount(src('learning.ts'))).toBe(0);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });

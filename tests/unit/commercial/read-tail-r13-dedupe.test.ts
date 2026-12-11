@@ -11,12 +11,12 @@ describe('Commercial read-tail r13 month-scoped read retirement', () => {
     const projection = src('projection.ts');
     expect(projection).not.toContain('monthScopedRead');
     expect(projection).not.toContain('snapshotByMonthSql');
-    expect(projection).toContain('COMMERCIAL_RD_HISTORY_MONTHS');
+    expect(projection).toContain('projection.history-months');
   });
 
   test('the projection read now comes from the native owner registry', () => {
     const projection = src('projection.ts');
-    expect(projection).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_HISTORY_MONTHS)');
+    expect(projection).toContain("nativeCommercialOwnerRead('projection.history-months')");
     expect(projection).not.toContain('SELECT month FROM billing_usage_snapshots');
   });
 });

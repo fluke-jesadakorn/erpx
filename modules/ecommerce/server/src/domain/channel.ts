@@ -4,5 +4,5 @@ export const channelSchema = z.object({
   channelType: z.enum(["web", "marketplace", "social"]),
   configuration: z.record(z.string(), z.unknown()),
 });
-export type ChannelInput = z.infer<typeof channelSchema>;
+type ChannelInput = z.infer<typeof channelSchema>;
 export type ChannelCommand = { key: string; id: string; operation: "ecommerce.channel.create"; input: ChannelInput };

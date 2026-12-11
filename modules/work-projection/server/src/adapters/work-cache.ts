@@ -20,4 +20,3 @@ export function workCacheUnit(db:SqlDatabase):WorkCacheUnit{return {readFence:()
 export function workCacheKey(actor: WorkContext,fence: CacheFence){return service.workCacheKey(actor,fence);}
 export function workCacheFence(db: SqlDatabase){return service.workCacheFence(workCacheUnit(db));}
 export function cachedWorkSnapshot(actor: WorkContext,db: SqlDatabase,load: () => Promise<WorkSnapshot>){return service.cachedWorkSnapshot(actor,workCacheUnit(db),load);}
-export type {CacheFence} from "@erpx/work-projection-server/domain/work-cache";

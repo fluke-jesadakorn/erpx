@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -7,7 +7,7 @@ import { nativeC360TimelineMetricStatement } from "../../../../customer-360/serv
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
-import { nativeCommerceReadPlan, NativeCommerceReadError, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH } from './native-commerce-read';
+import { nativeCommerceReadPlan, NativeCommerceReadError } from './native-commerce-read';
 /** Census dispatch (commerce-ten-census-r2 + comfix-census): breakdown
  * collapses exactly as the branches below. sales-fulfillment-rate,
  * sales/purchase-orders, cancellations, cancellation-value and open-po are
@@ -23,11 +23,11 @@ import { nativeCommerceReadPlan, NativeCommerceReadError, RD_EXEC_METRIC_SALES_F
  * of the federation. Any other id has no plan and fails closed with the
  * bridge unavailable error. */
 function execMetricKind(id: MetricId, breakdown: Breakdown) {
-    if (id === "sales-fulfillment-rate") return breakdown === "month" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH : breakdown === "status" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH : RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT;
-    if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH : RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT;
-    if (id === "sales-cancellations") return breakdown === "branch" ? RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH : breakdown === "month" ? RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH : RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT;
-    if (id === "sales-cancellation-value") return breakdown === "branch" ? RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH : breakdown === "month" ? RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH : RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT;
-    if (id === "open-po-receipts") return breakdown === "status" ? RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH : breakdown === "month" ? RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH : RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT;
+    if (id === "sales-fulfillment-rate") return breakdown === "month" ? "commerce_rd_exec_metric_sales_fulfillment_rate_month" : breakdown === "status" ? "commerce_rd_exec_metric_sales_fulfillment_rate_status" : breakdown === "branch" ? "commerce_rd_exec_metric_sales_fulfillment_rate_branch" : "commerce_rd_exec_metric_sales_fulfillment_rate_default";
+    if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? "commerce_rd_exec_metric_sales_purchase_orders_status" : breakdown === "branch" ? "commerce_rd_exec_metric_sales_purchase_orders_branch" : "commerce_rd_exec_metric_sales_purchase_orders_default";
+    if (id === "sales-cancellations") return breakdown === "branch" ? "commerce_rd_exec_metric_sales_cancellations_branch" : breakdown === "month" ? "commerce_rd_exec_metric_sales_cancellations_month" : "commerce_rd_exec_metric_sales_cancellations_default";
+    if (id === "sales-cancellation-value") return breakdown === "branch" ? "commerce_rd_exec_metric_sales_cancellation_value_branch" : breakdown === "month" ? "commerce_rd_exec_metric_sales_cancellation_value_month" : "commerce_rd_exec_metric_sales_cancellation_value_default";
+    if (id === "open-po-receipts") return breakdown === "status" ? "commerce_rd_exec_metric_open_po_receipts_status" : breakdown === "branch" ? "commerce_rd_exec_metric_open_po_receipts_branch" : breakdown === "month" ? "commerce_rd_exec_metric_open_po_receipts_month" : "commerce_rd_exec_metric_open_po_receipts_default";
     return null;
 }
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {

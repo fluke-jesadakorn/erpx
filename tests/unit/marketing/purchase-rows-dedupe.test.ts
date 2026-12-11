@@ -24,10 +24,10 @@ describe('marketing purchase witness-row family', () => {
     for (const sql of Object.values(expected)) expect(purchases).not.toContain(sql);
     expect(purchases).toContain("marketingPurchaseRowsSql('asset')");
     expect(purchases).toContain("marketingPurchaseRowsSql('candidate')");
-    expect(purchases).toContain('MARKETING_RD_PURCHASE_SOURCE_ASSET');
-    expect(purchases).toContain('MARKETING_RD_PURCHASE_SOURCE_CANDIDATE');
-    expect(purchases).toContain('MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN');
-    expect(purchases).toContain('MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST');
+    expect(purchases).toContain("'marketing-purchase-source-asset'");
+    expect(purchases).toContain("'marketing-purchase-source-candidate'");
+    expect(purchases).toContain("'marketing-purchase-source-campaign'");
+    expect(purchases).toContain("'marketing-purchase-source-campaign-cost'");
     expect(purchases).not.toContain('crmMarketingCandidateSources,');
   });
 
@@ -44,8 +44,8 @@ describe('marketing purchase witness-row family', () => {
     const record = await readFile(adapter('record-purchases.ts'), 'utf8');
     expect(record).toContain('${marketingPurchaseAssetRows}');
     expect(record).toContain('${marketingPurchaseCandidateRows}');
-    expect(record).toContain('MARKETING_RD_RECORD_POINT');
+    expect(record).toContain("'marketing-record-point'");
     const purchases = await readFile(adapter('purchases.ts'), 'utf8');
-    expect(purchases).toContain("marketingSourceRowGuardSql('('+marketingPurchaseCandidateRows+') native_candidate','native_candidate.id='+alias+'.id AND native_candidate.company_id='+alias+'.company_id')");
+    expect(purchases).not.toContain('marketingCandidateReadFilter');
   });
 });

@@ -26,4 +26,4 @@ export async function legalPortalPresentationSnapshot(holdingSlug:string,selecte
  const preferences=await readNativeQuickAccessPreferenceForRequest('legal_portal',holdingId),snapshot=await portalSnapshot(database,actor,selectedShareId,assertCurrent);
  return {...snapshot,preferences,commandScope:createHash('sha256').update(JSON.stringify([holdingId,actor.userId,actor.sessionId])).digest('hex')};
 });}
-export async function legalPortalListRequest(holdingSlug:string){return withPortalSession(holdingSlug,async({database,actor,assertCurrent})=>(await portalSnapshot(database,actor,undefined,assertCurrent)).initial);}
+

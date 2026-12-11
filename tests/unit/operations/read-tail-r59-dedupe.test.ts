@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { operationsAliasSelectAll } from '../../../modules/operations/server/src/adapters/operations-alias-select-all';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -28,31 +27,26 @@ const oracle = {
 };
 
 describe('operations read-tail r59 alias-qualified select-all head retirement', () => {
-  it('renders the shared head byte-identically and stays read-only', () => {
-    expect(operationsAliasSelectAll('t', 'routine_templates', retired.listTail)).toBe(retired.list);
-    expect(operationsAliasSelectAll('t', 'routine_templates', retired.getTail)).toBe(retired.get);
-    expect(operationsAliasSelectAll('t', 'routine_templates', '')).toBe(retired.head + ' ');
+  it('pins the retired head oracles and the Rust-owned routine statements', async () => {
     expect(sha(retired.head)).toBe(oracle.head);
-    expect(operationsAliasSelectAll('x', 'y', 'z').match(/SELECT /g)).toHaveLength(1);
-    expect(binds(operationsAliasSelectAll('x', 'y', 'z'))).toBe(0);
-    expect(operationsAliasSelectAll('x', 'y', 'z')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM/i);
-  });
-
-  it('renders both retired routine reads byte-identically through the oracles', () => {
-    const list = operationsAliasSelectAll('t', 'routine_templates', retired.listTail);
-    const get = operationsAliasSelectAll('t', 'routine_templates', retired.getTail);
-    expect(list).toBe(retired.list);
-    expect(get).toBe(retired.get);
-    expect(sha(list)).toBe(oracle.list);
-    expect(sha(get)).toBe(oracle.get);
-    expect(list.startsWith(retired.head + ' ')).toBe(true);
-    expect(get.startsWith(retired.head + ' ')).toBe(true);
-    for (const sql of [list, get]) {
+    expect(sha(retired.list)).toBe(oracle.list);
+    expect(sha(retired.get)).toBe(oracle.get);
+    expect(retired.list.startsWith(retired.head + ' ')).toBe(true);
+    expect(retired.get.startsWith(retired.head + ' ')).toBe(true);
+    for (const sql of [retired.list, retired.get]) {
       expect(sql.match(/SELECT /g)).toHaveLength(1);
       expect(sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(binds(list)).toBe(3);
-    expect(binds(get)).toBe(2);
+    expect(binds(retired.list)).toBe(3);
+    expect(binds(retired.get)).toBe(2);
+    const [listRs, detailRs] = await Promise.all([
+      readFile(new URL('../../../modules/operations/server/src/domain/routine_template_read.rs', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/operations/server/src/domain/routine_template_detail_read.rs', import.meta.url), 'utf8'),
+    ]);
+    expect(listRs).toContain('SELECT t.* FROM routine_templates t WHERE t.company_id=$1');
+    expect(detailRs).toContain('SELECT t.* FROM routine_templates t WHERE t.id=$1 AND t.company_id=$2');
+    // TS splicer file is deleted outright; Rust kinds own the statements.
+    await expect(src('operations-alias-select-all.ts')).rejects.toThrow();
   });
 
   it('retires the getTemplate detail statement and its public export', async () => {
@@ -65,17 +59,13 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
     expect(routines).not.toContain('operationsAliasSelectAll(');
     expect(routines).not.toContain('SELECT t.* FROM routine_templates t WHERE');
     expect(publicEntry).not.toContain('getTemplate');
-    expect(publicEntry).toContain('canEditTemplate');
-    expect(publicEntry).toContain('templateSchema');
+    expect(publicEntry).not.toContain('templateSchema');
   });
 
-  it('keeps one head definition for the retained owner read sites', async () => {
-    const [helper, routines] = await Promise.all([
-      src('operations-alias-select-all.ts'), src('routines.ts'),
-    ]);
-    expect(helper.match(/export const operationsAliasSelectAll/g)).toHaveLength(1);
-    expect(helper).toContain('OPERATIONS_PROJECTION_FROM_SOURCE(');
-    expect(helper).not.toContain('SELECT ');
+  it('retires the alias select-all helper; the Rust owner holds the head', async () => {
+    const routines = await src('routines.ts');
+    // TS splicer file is deleted outright; Rust kinds own the statements.
+    await expect(src('operations-alias-select-all.ts')).rejects.toThrow();
     expect(routines).not.toContain('operationsAliasSelectAll(');
     expect(routines).not.toContain('SELECT t.* FROM routine_templates t WHERE');
     expect(routines).not.toContain('templateSelect');
@@ -93,7 +83,7 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
     await expect(src('read-tail-r56-sources.ts')).rejects.toThrow();
     expect(scope).toContain('operationsPurchasedActorScopeClockExists');
     expect(scope).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
     expect(r58).toContain('OPERATIONS_PROJECTION_FROM_SOURCE');

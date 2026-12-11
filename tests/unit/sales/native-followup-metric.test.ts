@@ -11,11 +11,6 @@ import { crmCommerceOrderSources } from '@erpx/commerce-server/public/crm-purcha
 import { crmFinanceCustomerSources } from '@erpx/finance-server/public/crm-purchase-sources';
 const clockNowMs='SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms';
 const followupMetricPrefix='SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind';
-import {
-  SALES_RD_FOLLOWUP_METRIC_PROJECTION,
-  SALES_RD_FOLLOWUP_METRIC_SOURCE,
-} from '../../../modules/sales/server/src/adapters/native-sales-read';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const registry = read('native_sales_read_sql.rs');
@@ -34,8 +29,8 @@ const rows = `${followupSourceSelect} JOIN (${crmFinanceCustomerSources}) custom
 const enforced = `WITH sales_metric_clock AS MATERIALIZED (${clockNowMs}) SELECT sales_metric_owned.* FROM (${rows}) sales_metric_owned CROSS JOIN sales_metric_clock WHERE ${assignmentReadSql('sales_metric_owned', 'commerce.read')} AND ((sales_metric_owned.order_kind='quote' AND ${purchasedCapabilityPredicate('sales_metric_owned.company_id', 'sales.quotes', 'history', 'sales_metric_clock.now_ms')}) OR (sales_metric_owned.order_kind='sales' AND ${purchasedCapabilityPredicate('sales_metric_owned.company_id', 'sales.orders', 'history', 'sales_metric_clock.now_ms')})) AND ${crmAssignmentExists('selected')}`;
 
 const families = [
-  ['projection', SALES_RD_FOLLOWUP_METRIC_PROJECTION, followupSourceSelect, 0, 'fd7bd6767880d22747f199c82464234a100f0d520a9ddfcaea35aa1b7389953b'],
-  ['enforced', SALES_RD_FOLLOWUP_METRIC_SOURCE, enforced, 4, 'af6611326cd0f6fccc522166762fc4cb012fdf6e1820495bdfd84174029165e0'],
+  ['projection', 'sales_rd_followup_metric_projection', followupSourceSelect, 0, 'fd7bd6767880d22747f199c82464234a100f0d520a9ddfcaea35aa1b7389953b'],
+  ['enforced', 'sales_rd_followup_metric_source', enforced, 4, 'af6611326cd0f6fccc522166762fc4cb012fdf6e1820495bdfd84174029165e0'],
 ] as const;
 
 describe('native Sales followup metric reads', () => {
@@ -51,29 +46,29 @@ describe('native Sales followup metric reads', () => {
 
   test('TS adapter plans in Rust and keeps no SQL mirror', () => {
     expect(transport).toContain('export async function nativeSalesPlan(');
-    expect(transport).toContain(`export const SALES_RD_FOLLOWUP_METRIC_PROJECTION = '${SALES_RD_FOLLOWUP_METRIC_PROJECTION}';`);
-    expect(transport).toContain(`export const SALES_RD_FOLLOWUP_METRIC_SOURCE = '${SALES_RD_FOLLOWUP_METRIC_SOURCE}';`);
-    expect(metric).toContain('const kind=enforced?SALES_RD_FOLLOWUP_METRIC_SOURCE:SALES_RD_FOLLOWUP_METRIC_PROJECTION;');
+    expect(transport).not.toContain('SALES_RD_FOLLOWUP_METRIC_PROJECTION');
+    expect(transport).not.toContain('SALES_RD_FOLLOWUP_METRIC_SOURCE');
+    expect(metric).toContain("const kind=enforced?'sales_rd_followup_metric_source':'sales_rd_followup_metric_projection';");
     expect(metric).toContain('const values=enforced?[actor.assignmentId,actor.userId,actor.role,actor.assignmentId]:[];');
     expect(metric).toContain('const planned=await nativeSalesPlan(kind,values);');
     expect(metric).toContain('return {sql:planned.sql,args:planned.values};');
     expect(metric).not.toContain('WITH sales_metric_clock');
     expect(metric).not.toContain('purchasedCapabilityPredicate');
     expect(metric).not.toContain('followupMetricPrefix');
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(metric).toContain("'sales_rd_metric_authority'");
   });
 
   test('r7-r17 generators and source locks stay untouched', () => {
     for (const literal of [
       'const orderDeliveryExistsSql=',
       'const commandAuditPrefixSql=',
-      'const allRows=',
       'const factKind=',
       'const scopedSource=',
       'const ecommerceOrderScope=',
-    ]) expect(obligations).toContain(literal);
-    expect(read('followup-purchases.ts')).toContain('const followupExists=');
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows=');
+    expect(read('followup-purchases.ts')).not.toContain('const followupExists=');
     expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });

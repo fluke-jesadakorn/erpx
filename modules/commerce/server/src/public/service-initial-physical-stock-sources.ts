@@ -1,1 +1,1 @@
-export {serviceInitialPhysicalStockCommerceSource,serviceInitialPhysicalStockCommerceLocks,initialPhysicalStockMasterChoices,initialPhysicalStockMasterSource} from '@erpx/commerce-server/adapters/service-initial-physical-stock-sources';
+export {serviceInitialPhysicalStockCommerceLocks} from '@erpx/commerce-server/adapters/service-initial-physical-stock-sources';

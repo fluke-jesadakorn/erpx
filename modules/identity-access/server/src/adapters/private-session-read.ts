@@ -4,7 +4,7 @@ import {transactionDatabase,type PostgresDatabase} from "@erpx/platform-runtime-
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertAccountPreferenceSession} from "@erpx/identity-access-server/adapters/account-preference-session";
 import {executeNativeFirst,executeNativeQuery} from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_BEGIN_READ_COMMITTED, PC_COMMIT, PC_LOCK_SESSION_EXCLUSIVE, PC_LOCK_SSO_BINDINGS_SHARE, PC_PRIVATE_START_SESSION_EMAIL, PC_ROLLBACK, PC_SET_LOCK_TIMEOUT, planIdentityControlRead } from "./native-control-read-plan";
+import { planIdentityControlRead } from "./native-control-read-plan";
 
 type PrivateSessionActor={userId:string;sessionId:string;email:string;audience:string|null};
 /** Normal authentication must precede this lease. Control is read-only and is
@@ -17,7 +17,7 @@ async function currentSessionLease<Result>(actor:PrivateSessionActor,run:(assert
  if(!owner.pool)throw new ApiError(503,"SESSION_READ_TRANSACTION_REQUIRED","Private reads require the native current-session owner.");
  const client=await owner.pool.connect();let active=false;let rollback:Awaited<ReturnType<typeof planIdentityControlRead>>|undefined;
  try{
-  const [begin,timeout,sessionLock,bindingLock,commit,rb]=await Promise.all([planIdentityControlRead(PC_BEGIN_READ_COMMITTED,[]),planIdentityControlRead(PC_SET_LOCK_TIMEOUT,[]),planIdentityControlRead(PC_LOCK_SESSION_EXCLUSIVE,[]),planIdentityControlRead(PC_LOCK_SSO_BINDINGS_SHARE,[]),planIdentityControlRead(PC_COMMIT,[]),planIdentityControlRead(PC_ROLLBACK,[])]);
+  const [begin,timeout,sessionLock,bindingLock,commit,rb]=await Promise.all([planIdentityControlRead('pc_begin_read_committed',[]),planIdentityControlRead('pc_set_lock_timeout',[]),planIdentityControlRead('pc_lock_session_exclusive',[]),planIdentityControlRead('pc_lock_sso_bindings_share',[]),planIdentityControlRead("pc_commit",[]),planIdentityControlRead("pc_rollback",[])]);
   rollback=rb;
   await executeNativeQuery(client,begin);await executeNativeQuery(client,timeout);
   // EXCLUSIVE precedes every snapshot and row lock. A family writer takes a
@@ -28,7 +28,7 @@ async function currentSessionLease<Result>(actor:PrivateSessionActor,run:(assert
   const assertCurrent=async()=>{
    if(!active)throw new Error("PRIVATE_SESSION_READ_CLOSED");
    try{await assertAccountPreferenceSession(database,actor);}catch(error){if(error instanceof ApiError&&error.code==="SESSION_REVOKED")throw new ApiError(401,"SESSION_REVOKED","Sign in again to open this private document.");throw error;}
-   const user=await executeNativeFirst<{email:string;verified:number}>(database, await planIdentityControlRead(PC_PRIVATE_START_SESSION_EMAIL,[actor.userId]));
+   const user=await executeNativeFirst<{email:string;verified:number}>(database, await planIdentityControlRead('pc_private_start_session_email',[actor.userId]));
    if(!user||verified&&!Number(user.verified)||user.email.toLowerCase()!==actor.email.toLowerCase())throw new ApiError(401,"SESSION_REVOKED","Sign in again to open this private document.");
   };
   await assertCurrent();const result=await run(assertCurrent);await executeNativeQuery(client,commit);return result;
@@ -36,6 +36,4 @@ async function currentSessionLease<Result>(actor:PrivateSessionActor,run:(assert
  }finally{active=false;client.release();}
 }
 export const withCurrentPrivateSessionRead=<Result>(actor:PrivateSessionActor,run:(assertCurrent:()=>Promise<void>)=>Promise<Result>)=>currentSessionLease(actor,run,true);
-/** Role selection retains its original account policy. Owner role eligibility
- * is checked inside this session-first lease without imposing document email policy. */
-export const withCurrentWorkSelectionSession=<Result>(actor:PrivateSessionActor,run:(assertCurrent:()=>Promise<void>)=>Promise<Result>)=>currentSessionLease(actor,run,false);
+

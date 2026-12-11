@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningJsonbAggOrdered } from '../../../modules/planning/server/src/adapters/planning-jsonb-agg-sql';
-import { planningJsonbRowByKey } from '../../../modules/planning/server/src/adapters/planning-jsonb-row-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -31,54 +29,44 @@ const ORIG_RESOURCES = `(SELECT jsonb_agg(jsonb_build_object('allocation',to_jso
 // The enclosing jsonb_build_object from the scenario header adds one more close.
 const ORIG_FULL = `${ORIG_RESOURCES})`;
 
-const generatedCalendar = planningJsonbAggOrdered('to_jsonb(calendar)', 'calendar.work_date', ' FROM production_resource_calendar calendar', 'calendar.resource_id=resource.id');
-const generatedResources = planningJsonbAggOrdered(
-  `jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\n 'calendar',${generatedCalendar})`,
-  'allocation.id',
-  '\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id',
-  'allocation.scenario_id=scenario.id',
-);
-
-const OUTER_CALL = `\${planningJsonbAggOrdered(\`jsonb_build_object('allocation',to_jsonb(allocation),'resource',to_jsonb(resource),\\n 'calendar',\${planningJsonbAggOrdered('to_jsonb(calendar)','calendar.work_date',' FROM production_resource_calendar calendar','calendar.resource_id=resource.id')})\`,'allocation.id','\\n FROM planning_resource_allocations allocation LEFT JOIN production_resources resource ON resource.id=allocation.resource_id AND resource.company_id=scenario.company_id','allocation.scenario_id=scenario.id')})`;
+const COMPARISON_ROW = "(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id)";
+const RECOMMENDATION_ROW = '(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id)';
 
 const EXPECTED_SCENARIO_SQL = `SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,
  jsonb_build_object('scenario',to_jsonb(scenario),
- 'comparison',${planningJsonbRowByKey('planning_scenarios','comparison',"comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id")},
- 'recommendation',${planningJsonbRowByKey('planning_recommendations','recommendation','recommendation.scenario_id=scenario.id')},
+ 'comparison',${COMPARISON_ROW},
+ 'recommendation',${RECOMMENDATION_ROW},
  'resources',${ORIG_FULL} image
  FROM planning_scenarios scenario`;
 
 describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => {
-  test('builder reproduces both originals byte-identically', () => {
-    expect(generatedCalendar).toBe(ORIG_CALENDAR);
-    expect(generatedResources).toBe(ORIG_RESOURCES);
+  test('retired TS builders are deleted; native registry owns both aggregates', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
+    expect(EXPECTED_SCENARIO_SQL).toContain(ORIG_CALENDAR);
+    expect(EXPECTED_SCENARIO_SQL).toContain(ORIG_RESOURCES);
   });
 
   test('live scenario source is the native bindless kind over the verbatim registry statement', () => {
     expect(rustConst('SQL_ATTACHMENT_SCENARIO_SOURCE')).toBe(EXPECTED_SCENARIO_SQL);
     const bridge = src('native-planning-read.ts');
-    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
-    expect(bridge).toContain('export async function nativePlanningSourceSql');
+    expect(bridge).not.toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE'); expect(bridge).toContain("'attachments.planning-scenario-source-rows'");
+    expect(bridge).not.toContain('nativePlanningSourceSql');
   });
 
-  test('the retired nested-builder block is gone from the stub; the oracle keeps the verbatim aggregate', () => {
-    const stub = src('attachment-read-sources.ts');
-    expect(stub.trim()).toBe("import 'server-only';");
-    expect(stub).not.toContain(OUTER_CALL);
-    expect(stub).not.toContain(ORIG_FULL);
+  test('the retired nested-builder block is gone with the stub; the oracle keeps the verbatim aggregate', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/attachment-read-sources.ts'))).toBe(false);
     expect(EXPECTED_SCENARIO_SQL).toContain(` 'resources',${ORIG_FULL} image`);
     expect(EXPECTED_SCENARIO_SQL).toContain(ORIG_CALENDAR);
   });
 
   test('native read-tail contract owns the retired literal and stays read-only', () => {
-    const shared = src('planning-jsonb-agg-sql.ts');
-    expect(selectCount(shared)).toBe(0);
-    expect(shared).toContain("from './planning-read-tail-contract'");
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
     expect(src('planning-read-tail-contract.ts')).toContain("planning-read-tail-sources.json");
-    expect(shared).toContain('planningReadTailSources.jsonbAggOrdered');
+    expect(src('planning-read-tail-contract.ts')).toContain('planningReadTailSources');
     expect(contract.jsonbAggOrdered).toBe('(SELECT jsonb_agg({projection} ORDER BY {order}){from} WHERE {predicate})');
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    for (const sql of [generatedCalendar, generatedResources]) {
+    for (const sql of [ORIG_CALENDAR, ORIG_RESOURCES]) {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
@@ -93,7 +81,7 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
-    expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');

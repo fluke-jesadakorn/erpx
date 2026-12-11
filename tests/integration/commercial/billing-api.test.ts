@@ -2,7 +2,7 @@ import { afterAll, beforeAll, it, expect, vi } from "vitest";
 import { readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expandNativeApiPaths, loadNativeApiPaths } from "../../../scripts/local/native-api-paths";
 import { nativeApiPath } from "../../../scripts/local/native-api-proxy";
 import { env, applyMigrations } from "../../support/runtime-env";
@@ -67,13 +67,73 @@ import {
   billingEvidenceStore,
   drainBillingEvidenceScans,
   reconcileBillingEvidenceStorage,
-  recordBillingEvidenceReconciliation,
 } from "@erpx/billing-server/public/billing-attachments";
+import { createBillingEvidence, type BillingEvidencePorts, type BillingEvidenceRepository, type ReconciliationInput } from "@erpx/billing-server/application/evidence";
+import { nativeBillingOwnerBind, nativeBillingOwnerQuery } from "@erpx/billing-server/adapters/native-billing-owner-write";
+import type { BillingEvidenceSource } from "@erpx/billing-server/domain/evidence";
+import { attachmentUploadsFrozen } from "@erpx/files-server/public/attachments/feature";
+import { detectedAttachmentMediaType } from "@erpx/files-server/public/attachments/preview";
+import { scanAttachmentBytes } from "@erpx/files-server/public/attachments/scanner";
+import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 const customer = billingHandler(false),
   platform = billingHandler(true);
 const ctx = (path: string[] = []) => ({
   params: Promise.resolve({ holdingSlug: "billing-api", path }),
 });
+
+// The retired adapter wrapper built these ports from the runtime env;
+// keep the same owner kinds and store/scanner wiring for the application call.
+async function recordBillingEvidenceReconciliation(
+  runtimeEnv: Parameters<typeof billingEvidenceStore>[0],
+  input: ReconciliationInput,
+) {
+  const db = runtimeEnv.CONTROL_DB as PostgresDatabase,
+    store = billingEvidenceStore(runtimeEnv),
+    scannerEnvironment = { ...process.env, ERPX_ATTACHMENTS_V2: "true" };
+  const repository: BillingEvidenceRepository = {
+    readinessCounts: async () => (await nativeBillingOwnerQuery(db.pool, "billing_rd_evidence_readiness_counts", [])).rows[0],
+    latestFinalReconciliation: async () => (await nativeBillingOwnerQuery(db.pool, "billing_rd_evidence_latest_final_reconciliation", [])).rows[0],
+    sources: async () => (await nativeBillingOwnerQuery(db.pool, "billing_rd_evidence_sources", [])).rows as BillingEvidenceSource[],
+    sourceLedger: async (row) => (await nativeBillingOwnerQuery(db.pool, "billing_rd_evidence_source_ledger", [row.id, row.holding_id, row.object_key])).rows[0],
+    storedTotals: async () => (await nativeBillingOwnerQuery(db.pool, "billing_rd_evidence_stored_totals", [])).rows[0],
+    pendingScans: async () => (await nativeBillingOwnerQuery(db.pool, "billing_rd_evidence_pending_scans", [])).rows[0],
+    recordReconciliation: ({ id, input: facts, uploadFrozen, ready, report, pending, now }) => nativeBillingOwnerQuery(db.pool, "reconciliation_run", [id, facts.mode, uploadFrozen, facts.verifyChecksums, facts.scanner.engine, facts.scanner.definitionUpdatedAt, ready, JSON.stringify({ scanPending: pending, ...report }), now]),
+    claimScan: async (now, lease) => (await nativeBillingOwnerQuery(db.pool, "scan_claim", [now, now + 60_000, lease])).rows[0],
+    scanSource: async (id) => (await nativeBillingOwnerQuery(db.pool, "scan_source", [id])).rows[0] as BillingEvidenceSource | undefined,
+    markScanning: (id) => nativeBillingOwnerQuery(db.pool, "scan_mark_scanning", [id]),
+    completeScan: ({ job, source, lease, result, detected, completed, eventId }) => db.transaction(async (tx) => tx.batch(await Promise.all(result.clean ? [
+      nativeBillingOwnerBind(tx, "scan_clean_attempt", [result.engine, result.definitionUpdatedAt, completed, job.id, lease]),
+      nativeBillingOwnerBind(tx, "scan_clean_evidence", [detected, completed, result.definitionUpdatedAt, source.id]),
+      nativeBillingOwnerBind(tx, "scan_clean_event", [eventId, source.id, source.holding_id, JSON.stringify({ engine: result.engine, definitionUpdatedAt: result.definitionUpdatedAt }), completed]),
+    ] : [
+      nativeBillingOwnerBind(tx, "scan_infected_attempt", [result.engine, result.signature, result.definitionUpdatedAt, completed, job.id, lease]),
+      nativeBillingOwnerBind(tx, "scan_infected_evidence", [detected, completed, result.definitionUpdatedAt, source.id]),
+      nativeBillingOwnerBind(tx, "scan_infected_event", [eventId, source.id, source.holding_id, JSON.stringify({ signature: result.signature, engine: result.engine }), completed]),
+    ]))),
+    retryScan: ({ job, source, lease, code, completed, eventId, retryId, retryAt }) => db.transaction(async (tx) => {
+      const statements = await Promise.all([
+        nativeBillingOwnerBind(tx, "scan_error_attempt", [code, completed, job.id, lease]),
+        nativeBillingOwnerBind(tx, "scan_error_evidence", [source.id]),
+        nativeBillingOwnerBind(tx, "scan_error_event", [eventId, source.id, source.holding_id, JSON.stringify({ attempt: Number(job.attempt), code }), completed]),
+      ]);
+      if (retryId) statements.push(await nativeBillingOwnerBind(tx, "scan_retry_attempt", [retryId, source.id, Number(job.attempt) + 1, retryAt]));
+      return tx.batch(statements);
+    }),
+  };
+  const ports: BillingEvidencePorts = {
+    repository,
+    uploadsFrozen: attachmentUploadsFrozen,
+    now: Date.now,
+    id: randomUUID,
+    objectHead: (key) => store.head(key),
+    objectBytes: async (key) => { const object = await store.get(key); return object ? new Uint8Array(await object.arrayBuffer()) : null; },
+    listObjects: (cursor) => store.list({ cursor, limit: 1000 }),
+    hash: (bytes) => createHash("sha256").update(bytes).digest("hex"),
+    detect: detectedAttachmentMediaType,
+    scan: (bytes) => scanAttachmentBytes(bytes, scannerEnvironment),
+  };
+  return createBillingEvidence(ports).recordBillingEvidenceReconciliation(input);
+}
 beforeAll(async () => {
   delete process.env.ERPX_MINIO_ENDPOINT;
   delete process.env.ERPX_MINIO_BUCKET;

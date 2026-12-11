@@ -128,7 +128,7 @@ it.each(['disabled','enforced'] as const)('keeps specialized POS image bytes and
   expect(consumed).toBe(5);const response=await posProductImage(f.owner,imageId,true);expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);expect(consumed).toBe(6);expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(await db.prepare("SELECT count(*)::int n FROM attachment_events WHERE attachment_id=? AND action='content.read'").bind(sourceId).first('n')).toBe(1);
   expect(await db.prepare('SELECT version FROM pos_catalog WHERE product_id=?').bind(product).first('version')).toBe(2);expect(await db.prepare('SELECT revoked_at,version FROM assignments WHERE id=?').bind(f.owner.assignmentId).first()).toEqual({revoked_at:null,version:1});
-  const {withPosProductImageRead}=await import('@erpx/pos-server/public/product-image-read');await expect(db.transaction(tx=>withPosProductImageRead(tx,f.owner,imageId,async()=>{throw Error('ARBITRARY_SNAPSHOT_MUST_NOT_RUN');}))).rejects.toMatchObject({code:'POS_IMAGE_READ_TRANSACTION_REQUIRED'});
+  const {withPosProductImageRead}=await import('@erpx/pos-server/adapters/product-image-read');await expect(db.transaction(tx=>withPosProductImageRead(tx,f.owner,imageId,async()=>{throw Error('ARBITRARY_SNAPSHOT_MUST_NOT_RUN');}))).rejects.toMatchObject({code:'POS_IMAGE_READ_TRANSACTION_REQUIRED'});
  }finally{spy.mockRestore();}
 });
 

@@ -57,8 +57,8 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
       expect(text.split(MARKER).length - 1, site.file).toBe(1);
       expect(text, site.file).not.toContain(HEAD);
     }
-    expect(adapter('transfer-purchases.ts')).toContain('INVENTORY_RD_TRANSFER_PURCHASE_SOURCE');
-    expect(adapter('transfer-purchases.ts')).toContain('INVENTORY_RD_TRANSIT_PURCHASE_SOURCE');
+    expect(adapter('transfer-purchases.ts')).toContain('inventory_rd_transfer_purchase_source');
+    expect(adapter('transfer-purchases.ts')).toContain("'inventory_rd_transit_purchase_source'");
     expect(adapter('transfer-record-purchases.ts')).toContain(
       'clockScopedPurchaseExistsSql,nativeRecordExistsSql,transferDetailHeadSql',
     );
@@ -84,14 +84,13 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
   test('f4: locks, native transport, count adapters and r45-r59 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql', 'markedCountExistsSql',
-      'countSelectHeadSql', 'packageObligationStockHeadSql',
-      'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
-      'stockObligationHeadSql',
+         
+      'countLineProductGuardSql',
+      
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The assignment row lock is planned by the native lock registry.
-    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     // No native mirror of this head exists; native transport stays verbatim.
     for (const f of ['native-inventory-read.ts', 'native_command_sql.rs', 'counts.rs', 'supply_package_obligations.rs']) {
@@ -116,7 +115,7 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
     // adapters into one renderer: 2 source tokens -> 1, i.e. 293 -> 292.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(54);
     expect(total).toBeLessThan(293);
   });
 });

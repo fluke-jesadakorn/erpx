@@ -10,7 +10,6 @@ import {
   nativePosCommerceAttachmentImageStatement,
   nativePosRegisterByNameStatement,
   nativePosOpenShiftByRegisterStatement,
-  nativePosTableByNameStatement,
   nativePosRegistersByKindStatement,
   nativePosRestaurantRegisterPropertyStatement,
   nativePosOpenShiftByIdStatement,
@@ -24,6 +23,7 @@ import {
   nativePosKeyedReversalBySaleStatement,
   nativePosSalesEvidenceStatement,
   nativePosSaleByIdStatement,
+  nativePosSaleByIdLockStatement,
   nativePosSettingsCurrencyStatement,
   nativePosPostingJournalStatement,
   nativePosRegisterCatalogStatement,
@@ -53,21 +53,29 @@ import {
   nativePosRecordSourceSaleGuard,
   nativePosMetricHistoryScopeStatement,
   nativePosStartupEntryAutoStatement,
+  nativePosFulfillmentByIdLockStatement,
+  nativePosRegisterByIdLockStatement,
+  nativePosReversalRequestLockStatement,
+  nativePosSettingsCompanyLockStatement,
+  nativePosRegistersByCompanyModeLockStatement,
+  nativePosSettingsByCompanyLockStatement,
+  nativePosCatalogByProductCompanyLockStatement,
+  nativePosCatalogByProductLockStatement,
+  nativePosCheckoutJobLockStatement,
+  nativePosReadyConnectionLockStatement,
+  nativePosUnmappedSettlementLockStatement,
+  nativePosPaidPayoutSettlementLockStatement,
+  nativePosExceptionJobLockStatement,
+  nativePosRefundPaymentJoinLockStatement,
+  nativePosRefundPaymentByIdLockStatement,
+  nativePosRefundByIdLockStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-core-statement';
 import { pmsHospitalitySetupPosFacts } from '../../../modules/pos/server/src/adapters/pms-hospitality-setup-facts';
 import { pmsPosFacts } from '../../../modules/pos/server/src/adapters/pms-command-facts';
 import { pmsBookingChangeFacts } from '../../../modules/pos/server/src/adapters/pms-booking-change-facts';
-import { pmsBookingPosFacts } from '../../../modules/pos/server/src/adapters/pms-booking-facts';
 import { pmsCounterPaymentFacts } from '../../../modules/pos/server/src/adapters/pms-counter-payment-facts';
 import { stripeEntrypointFacts } from '../../../modules/pos/server/src/adapters/stripe-entrypoint-facts';
-import {
-  POS_LOCK_ATTACHMENT_READ_SOURCES,
-  POS_LOCK_COMMERCE_ATTACHMENT_SOURCES,
-  POS_LOCK_FINANCE_RECORD_SOURCES,
-  POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING,
-  POS_LOCK_STARTUP_SOURCES,
-  nativePosLock,
-} from '../../../modules/pos/server/src/adapters/native-pos-lock';
+import { nativePosLock } from '../../../modules/pos/server/src/adapters/native-pos-lock';
 import { posAttachmentReadSourceLocks } from '../../../modules/pos/server/src/adapters/attachment-read-sources';
 import { commerceAttachmentPosSourceLocks } from '../../../modules/pos/server/src/adapters/commerce-attachment-sources';
 import { posFinanceRecordSourceReadLocks } from '../../../modules/pos/server/src/adapters/finance-record-sources';
@@ -166,7 +174,7 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const source = readFileSync(new URL('../../../modules/pos/server/src/adapters/commerce-attachment-sources.ts', import.meta.url), 'utf8');
     expect(source).not.toContain("jsonb_build_object('catalog'");
     expect(source).toContain('nativePosCommerceAttachmentImageStatement<{image:string}>');
-    expect(source).toContain('nativePosLock(POS_LOCK_COMMERCE_ATTACHMENT_SOURCES,database)');
+    expect(source).toContain("nativePosLock('pos_lock_commerce_attachment_sources',database)");
     expect(source).not.toContain('LOCK TABLE');
   });
 
@@ -539,7 +547,6 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it.each([
     ['booking-change', () => pmsBookingChangeFacts, 'readPosSettings'],
-    ['booking', () => pmsBookingPosFacts, 'readPosSettings1'],
     ['counter-payment', () => pmsCounterPaymentFacts, 'readPosSettings'],
   ] as const)('serves the PMS %s accounts read from the native registry, not local SQL', async (_name, factory, method) => {
     process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
@@ -616,6 +623,110 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const source = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-stripe.ts', import.meta.url), 'utf8');
     expect(source.match(/nativePosPaymentByIdStatement<PosRow>\(db, facts\.id\)/g)).toHaveLength(1);
     expect(source).not.toContain('SELECT * FROM pos_payments WHERE id=? FOR UPDATE');
+  });
+
+  it('requests the by-id sale row from the native registry with the FOR UPDATE lock (lane822)', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const sql = 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';
+    const values = ['sale-1'];
+    server.enqueueJson({ data: { sql, values } });
+    const seen: { sql?: string; values?: unknown[] } = {};
+    const row = { id: 'sale-1', state: 'open' };
+    const db = {
+      prepare: (text: string) => ({
+        bind: (...bound: unknown[]) => {
+          seen.sql = text;
+          seen.values = bound;
+          return { first: async () => row };
+        },
+      }),
+    };
+    const prepare = vi.spyOn(db, 'prepare');
+    const result = await nativePosSaleByIdLockStatement(db as never, 'sale-1');
+    expect(result).toEqual(row);
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
+      company: 'system',
+      kind: 'core_readpossaleslock_542',
+      values,
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(seen.sql).toBe(sql);
+    expect(seen.sql).toContain('FOR UPDATE');
+    expect(seen.values).toEqual(values);
+  });
+
+  it('requests the by-id fulfillment row from the native registry with the FOR UPDATE lock (lane876)', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const sql = 'SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE';
+    const values = ['fulfillment-1'];
+    server.enqueueJson({ data: { sql, values } });
+    const seen: { sql?: string; values?: unknown[] } = {};
+    const row = { id: 'fulfillment-1', state: 'draft' };
+    const db = {
+      prepare: (text: string) => ({
+        bind: (...bound: unknown[]) => {
+          seen.sql = text;
+          seen.values = bound;
+          return { first: async () => row };
+        },
+      }),
+    };
+    const prepare = vi.spyOn(db, 'prepare');
+    const result = await nativePosFulfillmentByIdLockStatement(db as never, 'fulfillment-1');
+    expect(result).toEqual(row);
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
+      company: 'system',
+      kind: 'core_readposfulfillmentslock_543',
+      values,
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(seen.sql).toBe(sql);
+    expect(seen.sql).toContain('FOR UPDATE');
+    expect(seen.values).toEqual(values);
+  });
+
+  it('keeps all sixteen pos-core row-lock reads on the native registry with no local SQL (lane876)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
+    const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ['SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE', 'nativePosFulfillmentByIdLockStatement(db, facts.itemId)'],
+      ['SELECT * FROM pos_registers WHERE id=? FOR UPDATE', 'nativePosRegisterByIdLockStatement(db, facts.id)'],
+      ['SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE', 'nativePosReversalRequestLockStatement(db, id)'],
+      ['SELECT company_id FROM pos_settings WHERE company_id=? FOR UPDATE', 'nativePosSettingsCompanyLockStatement<PosRow>(db, facts.company)'],
+      ['SELECT * FROM pos_registers WHERE company_id=? AND mode=? ORDER BY name,id FOR UPDATE', 'nativePosRegistersByCompanyModeLockStatement(db, facts.company, facts.mode)'],
+      ['SELECT * FROM pos_settings WHERE company_id=? FOR UPDATE', 'nativePosSettingsByCompanyLockStatement(db, facts.company)'],
+      ['SELECT * FROM pos_catalog WHERE product_id=? AND company_id=? FOR UPDATE', 'nativePosCatalogByProductCompanyLockStatement(db, facts.productId, facts.company)'],
+      ['SELECT * FROM pos_catalog WHERE product_id=? FOR UPDATE', 'nativePosCatalogByProductLockStatement(db, facts.productId)'],
+      ["SELECT state FROM pos_jobs WHERE record_id=? AND kind='checkout' FOR UPDATE", 'nativePosCheckoutJobLockStatement(db, facts.id)'],
+      ["SELECT * FROM pos_connections WHERE company_id=? AND state='ready' FOR UPDATE", 'nativePosReadyConnectionLockStatement(db, facts.company)'],
+      ["SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND state='unmapped' FOR UPDATE", 'nativePosUnmappedSettlementLockStatement(db, facts.id, facts.company)'],
+      ["SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND kind='payout' AND state='paid' FOR UPDATE", 'nativePosPaidPayoutSettlementLockStatement(db, facts.id, facts.company)'],
+      ["SELECT * FROM pos_jobs WHERE id=? AND company_id=? AND state='exception' AND last_error IS DISTINCT FROM 'POS_LEGACY_REFRESH_MOVED_TO_NATIVE' FOR UPDATE", 'nativePosExceptionJobLockStatement(db, facts.id, facts.company)'],
+      ['SELECT r.id,r.version,r.state refund_state,rp.state payout_state,rp.provider_id,p.method,p.payer_email FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id JOIN pos_payments p ON p.id=rp.payment_id WHERE rp.id=? AND r.company_id=? AND p.company_id=? FOR UPDATE OF rp,r', 'nativePosRefundPaymentJoinLockStatement(db, facts.record_id, facts.company, facts.company2)'],
+      ['SELECT * FROM pos_refund_payments WHERE id=? FOR UPDATE', 'nativePosRefundPaymentByIdLockStatement(db, facts.refundPaymentId)'],
+      ['SELECT * FROM pos_refunds WHERE id=? FOR UPDATE', 'nativePosRefundByIdLockStatement(db, facts.refund_id)'],
+    ];
+    expect(cases).toHaveLength(16);
+    for (const [sql, call] of cases) {
+      expect(source).not.toContain(sql);
+      expect(source).toContain(call);
+      expect(owner).toContain(sql);
+    }
+    expect(source.match(/FOR UPDATE/g)).toBeNull();
+    expect(source).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
+  });
+
+  it('keeps the by-id sale lock read on the native registry with no local SQL (lane822)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
+    expect(source.match(/nativePosSaleByIdLockStatement\(db, facts\.saleId\)/g)).toHaveLength(1);
+    expect(source.match(/nativePosSaleByIdLockStatement\(db, facts\.sale_id\)/g)).toHaveLength(1);
+    expect(source).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
+    expect(owner).toContain('CORE_READPOSSALESLOCK_542 => r#"SELECT * FROM pos_sales WHERE id=? FOR UPDATE"#');
   });
 
   it('requests the plain by-id payment row from the native owner registry only', async () => {
@@ -703,10 +814,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     expect(server.requests).toHaveLength(0);
   });
 
-  it('serves both PMS booking connection reads from the native registry with no local SQL', async () => {
+  it('serves the PMS booking connection read from the native registry with no local SQL', async () => {
     process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT * FROM pos_connections WHERE company_id=? AND state='ready' AND charges_enabled=true AND payouts_enabled=true";
-    server.enqueueJson({ data: { sql, values: ['company'] } });
     server.enqueueJson({ data: { sql, values: ['company'] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { account_id: 'acct_1', livemode: false, card_enabled: true, promptpay_enabled: false };
@@ -721,23 +831,23 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const prepare = vi.spyOn(db, 'prepare');
     await expect(pmsBookingChangeFacts(db as never).readPosConnections({ companyId: 'company' })).resolves.toEqual(row);
-    await expect(pmsBookingPosFacts(db as never).readPosConnections1({ companyId: 'company' })).resolves.toEqual(row);
-    expect(server.requests).toHaveLength(2);
+    expect(server.requests).toHaveLength(1);
     for (const call of wireRequests(server))
       expect(JSON.parse(call[1].body)).toEqual({
         company: 'company',
         kind: 'stripe_readposbookingconnection_528',
         values: ['company'],
       });
-    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(prepare).toHaveBeenCalledTimes(1);
     expect(seen.sql).toBe(sql);
     expect(seen.values).toEqual(['company']);
   });
 
   it('keeps no byte-identical PMS booking connection SQL literal in the TS adapters', async () => {
-    const { readFileSync } = await import('node:fs');
+    const { existsSync, readFileSync } = await import('node:fs');
+    expect(existsSync(new URL('../../../modules/pos/server/src/adapters/pms-booking-facts.ts', import.meta.url))).toBe(false);
     const literal = "SELECT * FROM pos_connections WHERE company_id=? AND state='ready' AND charges_enabled=true AND payouts_enabled=true";
-    for (const file of ['pms-booking-change-facts.ts', 'pms-booking-facts.ts']) {
+    for (const file of ['pms-booking-change-facts.ts']) {
       const source = readFileSync(new URL(`../../../modules/pos/server/src/adapters/${file}`, import.meta.url), 'utf8');
       expect(source).not.toContain(literal);
       expect(source).toContain('nativePosBookingConnectionStatement');
@@ -1152,17 +1262,6 @@ describe('native POS keyed register/shift/table reads (core read family)', () =>
       all: false,
     },
     {
-      name: 'table by register/name',
-      kind: 'pos_core_table_by_name',
-      sql: 'SELECT id FROM pos_tables WHERE register_id=? AND name=?',
-      values: ['register', 'T1'],
-      company: '',
-      bridge: nativePosTableByNameStatement,
-      args: [{ registerId: 'register', name: 'T1' }],
-      rows: [{ id: 'table-1' }],
-      all: false,
-    },
-    {
       name: 'register ids by Company/branch/kind',
       kind: 'pos_core_registers_by_kind',
       sql: "SELECT id FROM pos_registers WHERE company_id=? AND (?::text IS NULL OR branch_id=?) AND (?<>'recipe' OR mode='restaurant')",
@@ -1248,18 +1347,25 @@ describe('native POS keyed register/shift/table reads (core read family)', () =>
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     for (const item of cases) {
       expect(core).not.toContain(item.sql);
-      // pos-core readPosTables1 retired as a dead port; table reads remain in pos.ts.
-      if (item.bridge.name !== 'nativePosTableByNameStatement') expect(core).toContain(item.bridge.name);
+      expect(core).toContain(item.bridge.name);
     }
-    // Row locks and PMS fragments this task did not touch stay inline.
-    expect(core).toContain('SELECT * FROM pos_registers WHERE id=? FOR UPDATE');
-    expect(core).toContain('pmsProjectionSources.pms_sources');
+    // Lane876 row locks moved to the owner registry; PMS fragments moved in lane895.
+    expect(core).not.toContain('SELECT * FROM pos_registers WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosRegisterByIdLockStatement');
+    expect(core).not.toContain('pmsProjectionSources.pms_sources');
+    expect(core).toContain('nativePosPmsSourcePropertyStatement(db, facts)');
+    expect(core).toContain('nativePosPmsPropertyStatement(db, facts)');
     // Day-report and Stripe registries stay mounted in the owner registry.
     const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
     expect(owner).toContain('crate::adapters::day_report_reads::SETTLEMENTS');
     expect(owner).toContain('crate::adapters::stripe_reads::REFUND_ID_BY_PROVIDER');
     expect(owner).toContain('crate::adapters::core_reads::REGISTER_BY_NAME');
     expect(owner).toContain('crate::adapters::core_reads::OPEN_SHIFT_BY_ID');
+    const coreReads = readFileSync(new URL('../../../modules/pos/server/src/adapters/core_reads.rs', import.meta.url), 'utf8');
+    expect(coreReads).toContain('"pos_core_table_by_name"');
+    expect(coreReads).toContain('SELECT id FROM pos_tables WHERE register_id=? AND name=?');
+    const statement = readFileSync(new URL('../../../modules/pos/server/src/adapters/native-pos-core-statement.ts', import.meta.url), 'utf8');
+    expect(statement).not.toContain('nativePosTableByNameStatement');
   });
 });
 
@@ -1409,7 +1515,8 @@ describe('native POS keyed core settings/receipt/day-close/reversal reads (core_
       expect(source).toContain(item.bridge.name);
     }
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
-    expect(core).toContain('SELECT * FROM pos_settings WHERE company_id=? FOR UPDATE');
+    expect(core).not.toContain('SELECT * FROM pos_settings WHERE company_id=? FOR UPDATE');
+    expect(core).toContain('nativePosSettingsByCompanyLockStatement');
     const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
     expect(owner).toContain('crate::adapters::core_keyed_reads::SETTINGS');
     expect(owner).toContain('crate::adapters::core_keyed_reads::RECEIPT_BY_ID');
@@ -1721,7 +1828,7 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     const startup = adapter('startup-sources.ts');
     expect(startup).not.toMatch(/\bSELECT\b/);
     expect(startup).toContain('nativePosStartupSourceStateStatement');
-    expect(startup).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
+    expect(startup).toContain("nativePosLockContract('pos_lock_startup_sources',database)");
     expect(startup).not.toContain('LOCK TABLE');
     const pkg = adapter('package-obligations.ts');
     expect(pkg).not.toContain('LOCK TABLE');
@@ -1741,7 +1848,7 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     for (const item of [...ownerCases, ...guardCases, ...stepCases])
       expect(registry).toContain(`"${item.sql}"`);
     expect(registry).toContain('pub const KINDS: &[&str] = &[');
-    expect(owner).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 276)');
     expect(owner).toContain('assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 39)');
     expect(owner).toContain('crate::adapters::read_tail_r34_reads::supported(kind)');
     expect(registry).toContain('LOCK TABLE pos_sales,pos_registers');
@@ -1764,11 +1871,11 @@ describe('native POS synchronous lock plans (r34 fixed leases)', () => {
     }),
   });
   const cases = [
-    { kind: POS_LOCK_ATTACHMENT_READ_SOURCES, sql: 'LOCK TABLE pos_sales,pos_refunds,pos_shifts IN SHARE ROW EXCLUSIVE MODE' },
-    { kind: POS_LOCK_COMMERCE_ATTACHMENT_SOURCES, sql: 'LOCK TABLE pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE' },
-    { kind: POS_LOCK_FINANCE_RECORD_SOURCES, sql: 'LOCK TABLE pos_sales,pos_postings,pos_settlements,pos_payments IN SHARE ROW EXCLUSIVE MODE' },
-    { kind: POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING, sql: 'LOCK TABLE pos_settings,pos_registers,pos_receipts,pos_audit IN SHARE MODE' },
-    { kind: POS_LOCK_STARTUP_SOURCES, sql: 'LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE' },
+    { kind: 'pos_lock_attachment_read_sources', sql: 'LOCK TABLE pos_sales,pos_refunds,pos_shifts IN SHARE ROW EXCLUSIVE MODE' },
+    { kind: 'pos_lock_commerce_attachment_sources', sql: 'LOCK TABLE pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE' },
+    { kind: 'pos_lock_finance_record_sources', sql: 'LOCK TABLE pos_sales,pos_postings,pos_settlements,pos_payments IN SHARE ROW EXCLUSIVE MODE' },
+    { kind: 'pos_lock_initial_physical_stock_accounting', sql: 'LOCK TABLE pos_settings,pos_registers,pos_receipts,pos_audit IN SHARE MODE' },
+    { kind: 'pos_lock_startup_sources', sql: 'LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE' },
   ] as const;
 
   it.each(cases)('prepares $kind synchronously on the caller unit', ({ kind, sql }) => {
@@ -1782,11 +1889,11 @@ describe('native POS synchronous lock plans (r34 fixed leases)', () => {
 
   it('keeps the five rewired helper shapes and exact lease bytes', () => {
     const helpers = [
-      { run: (db: never) => posAttachmentReadSourceLocks(db), kind: POS_LOCK_ATTACHMENT_READ_SOURCES, array: false },
-      { run: (db: never) => commerceAttachmentPosSourceLocks(db), kind: POS_LOCK_COMMERCE_ATTACHMENT_SOURCES, array: false },
-      { run: (db: never) => posFinanceRecordSourceReadLocks(db), kind: POS_LOCK_FINANCE_RECORD_SOURCES, array: false },
-      { run: (db: never) => posInitialPhysicalStockAccountingLocks(db), kind: POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING, array: true },
-      { run: (db: never) => posStartupSourceReadLocks(db), kind: POS_LOCK_STARTUP_SOURCES, array: true },
+      { run: (db: never) => posAttachmentReadSourceLocks(db), kind: 'pos_lock_attachment_read_sources', array: false },
+      { run: (db: never) => commerceAttachmentPosSourceLocks(db), kind: 'pos_lock_commerce_attachment_sources', array: false },
+      { run: (db: never) => posFinanceRecordSourceReadLocks(db), kind: 'pos_lock_finance_record_sources', array: false },
+      { run: (db: never) => posInitialPhysicalStockAccountingLocks(db), kind: 'pos_lock_initial_physical_stock_accounting', array: true },
+      { run: (db: never) => posStartupSourceReadLocks(db), kind: 'pos_lock_startup_sources', array: true },
     ] as const;
     for (const helper of helpers) {
       const seen: Seen = {};
@@ -1809,7 +1916,7 @@ describe('native POS synchronous lock plans (r34 fixed leases)', () => {
     };
     rejects(() => nativePosLock('SELECT 1', db));
     rejects(() => nativePosLock('pos_lock_unknown', db));
-    rejects(() => nativePosLock(POS_LOCK_ATTACHMENT_READ_SOURCES, db, ['extra']));
+    rejects(() => nativePosLock('pos_lock_attachment_read_sources', db, ['extra']));
   });
 
   it('keeps all five retired LOCK TABLE literals out of the TypeScript adapters', async () => {

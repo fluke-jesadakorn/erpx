@@ -12,15 +12,8 @@ import {
   nativeLearningFailure,
   NativeLearningError,
 } from '../../../modules/learning/server/src/public/native-learning';
-import {
-  learningExecutiveMetricAccessQuery,
-  learningExecutiveMetricQuery,
-  learningExecutiveMetricSourceQuery,
-  learningMetricHistoryAccessFromNative,
-  readNativeLearningExecutiveMetric,
-  readNativeLearningMetricAccess,
-} from '../../../modules/learning/server/src/adapters/executive-metric-http';
-import {ApiError} from '@erpx/platform-runtime-server/public/http';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {nativeLearningCommandRoute} from '../../../products/learn/ui/src/lib/native-learning-command';
 import {nativeLearningDetailPage,nativeLearningProjectDetail,nativeLearningProjectWorkspace,nativeLearningWorkspacePage} from '../../../platform/workplace/src/lib/native-learning';
 import type {NativeLearningPageContext} from '../../../modules/learning/server/src/public/native-learning';
@@ -421,86 +414,13 @@ describe('native Learning transport',()=>{
   expect(()=>nativeLearningConfiguration('{not-json')).toThrow();
  });
 
- it('builds exact executive queries for both Learning metrics and rejects unsupported breakdowns',()=>{
-  const filters={from:'2026-01-01',to:'2026-01-31',currency:'THB'};
-  const range={from:Date.UTC(2026,0,1),toExclusive:Date.UTC(2026,1,1)};
-  for(const breakdown of ['default','month','branch','department'] as const)
-   expect(learningExecutiveMetricQuery('learning-completions',breakdown,filters))
-    .toEqual({metric:'learning-completions',breakdown,...range});
-  for(const breakdown of ['default','status','branch','department'] as const)
-   expect(learningExecutiveMetricQuery('overdue-required-learning',breakdown,filters))
-    .toEqual({metric:'overdue-required-learning',breakdown});
-  for(const build of [
-   ()=>learningExecutiveMetricQuery('learning-completions','status' as never,filters),
-   ()=>learningExecutiveMetricQuery('overdue-required-learning','month' as never,filters),
-   ()=>learningExecutiveMetricQuery('unknown-metric' as never,'default',filters),
-   ()=>learningExecutiveMetricQuery('learning-completions','default',{...filters,from:'2026-02-01',to:'2026-01-01'}),
-   ()=>learningExecutiveMetricQuery('learning-completions','default',{...filters,from:'not-a-date'}),
-  ]) expect(build).toThrowError(NativeLearningError);
-  expect(learningExecutiveMetricAccessQuery('learning-completions'))
-   .toEqual({metric:'learning-completions',breakdown:'default',from:0,toExclusive:1,accessOnly:true});
-  expect(learningExecutiveMetricAccessQuery('overdue-required-learning'))
-   .toEqual({metric:'overdue-required-learning',breakdown:'default',accessOnly:true});
-  expect(()=>learningExecutiveMetricAccessQuery('unknown-metric' as never)).toThrowError(NativeLearningError);
- });
-
- it('builds bounded source queries and omits the empty Learning unit',()=>{
-  const filters={from:'2026-01-01',to:'2026-01-31',currency:'THB'};
-  expect(learningExecutiveMetricSourceQuery('overdue-required-learning','status',filters,{label:'assigned',unit:'',page:2,recordId:'assignment-1'}))
-   .toEqual({metric:'overdue-required-learning',breakdown:'status',source:{label:'assigned',page:2,recordId:'assignment-1'}});
-  expect(learningExecutiveMetricSourceQuery('learning-completions','branch',filters,{label:'North',page:1}))
-   .toEqual({metric:'learning-completions',breakdown:'branch',from:Date.UTC(2026,0,1),toExclusive:Date.UTC(2026,1,1),source:{label:'North',page:1}});
-  for(const selection of [
-   {label:'',page:1},
-   {label:'x'.repeat(1025),page:1},
-   {label:'assigned',page:0},
-   {label:'assigned',page:1,unit:'u'.repeat(129)},
-   {label:'assigned',page:1,recordId:'bad id'},
-   {label:'assigned',page:1,recordId:''},
-  ]) expect(()=>learningExecutiveMetricSourceQuery('overdue-required-learning','status',filters,selection as never))
-    .toThrowError(NativeLearningError);
- });
-
- it('maps the native aggregate and source replies to the executive snapshot contract',async()=>{
-  const filters={from:'2026-01-01',to:'2026-01-31',currency:'THB'};
-  const row={id:'assignment-1',facts:{id:'assignment-1',due_date:'2026-12-01',status:'assigned',
-    version:1,created_at:0,updated_at:1},owner_id:'assignment-1',
-    owner_kind:'learning_assignment',owner_args:null};
-  const caller={executiveMetric:vi.fn()
-    .mockResolvedValueOnce([{label:'2026-01',value:'2'}])
-    .mockResolvedValueOnce({rows:[row],page:2,hasNext:false})};
-  const snapshot=await readNativeLearningExecutiveMetric(caller as never,incoming(),actor,input,'learning-completions',filters,'month');
-  expect(snapshot.raw).toEqual([{label:'2026-01',value:'2'}]);
-  expect(snapshot.referenceAtOverride).toBeNull();
-  await expect(snapshot.watermarks()).resolves.toEqual([]);
-  expect(caller.executiveMetric.mock.calls[0]![3]).toEqual({metric:'learning-completions',breakdown:'month',from:Date.UTC(2026,0,1),toExclusive:Date.UTC(2026,1,1)});
-  await expect(snapshot.source({label:'2026-01',page:2},'2')).resolves.toEqual({
-    row:{name:'2026-01',reported_total:'2',description:'Completion event time (UTC) · 2026-01-01 to 2026-01-31 · THB'},
-    rows:[row],page:2,hasNext:false,
-  });
-  expect(caller.executiveMetric.mock.calls[1]![3]).toEqual({metric:'learning-completions',breakdown:'month',from:Date.UTC(2026,0,1),toExclusive:Date.UTC(2026,1,1),source:{label:'2026-01',page:2}});
-  const overdue=readNativeLearningExecutiveMetric({executiveMetric:vi.fn().mockResolvedValue({available:true})} as never,incoming(),actor,input,'overdue-required-learning',filters,'default');
-  await expect(overdue).rejects.toMatchObject({status:503,code:'NATIVE_LEARNING_RESPONSE_INVALID'});
- });
-
- it('reads native metric access as booleans and keeps gate denials fail-closed',async()=>{
-  const denied=new NativeLearningError('METRIC_SOURCE_UNAVAILABLE',403,'This Learning metric requires a verified feature release.');
-  const allowed={executiveMetric:vi.fn().mockResolvedValue({available:true})};
-  await expect(readNativeLearningMetricAccess(allowed as never,incoming(),actor,input,'learning-completions')).resolves.toBe(true);
-  expect(allowed.executiveMetric.mock.calls[0]![3]).toEqual({metric:'learning-completions',breakdown:'default',from:0,toExclusive:1,accessOnly:true});
-  const refused={executiveMetric:vi.fn()
-    .mockResolvedValueOnce({available:true})
-    .mockRejectedValueOnce(denied)};
-  await expect(learningMetricHistoryAccessFromNative(refused as never,incoming(),actor,input))
-    .resolves.toEqual({'learning-completions':true,'overdue-required-learning':false});
-  const unavailable={executiveMetric:vi.fn().mockRejectedValue(new NativeLearningError('NATIVE_LEARNING_UNAVAILABLE',503,'Down.'))};
-  await expect(readNativeLearningMetricAccess(unavailable as never,incoming(),actor,input,'overdue-required-learning'))
-    .rejects.toMatchObject({status:503,code:'NATIVE_LEARNING_UNAVAILABLE'});
-  const unscoped={executiveMetric:vi.fn()};
-  await expect(readNativeLearningExecutiveMetric(unscoped as never,incoming(),actor,{holdingSlug:'acme'} as never,'overdue-required-learning',{from:'2026-01-01',to:'2026-01-31',currency:'THB'},'default'))
-    .rejects.toMatchObject({status:409,code:'WORK_CONTEXT_CHANGED'});
-  expect(unscoped.executiveMetric).not.toHaveBeenCalled();
-  expect(ApiError).toBeDefined();
+ it('retires the TypeScript executive-metric builders in favour of the native owner',()=>{
+  expect(()=>readFileSync(resolve(__dirname,'../../../modules/learning/server/src/adapters/executive-metric-http.ts'),'utf8')).toThrow();
+  const barrel=readFileSync(resolve(__dirname,'../../../modules/learning/server/src/public/executive-metric-projections.ts'),'utf8');
+  for(const name of ['learningExecutiveMetricQuery','learningExecutiveMetricAccessQuery','learningExecutiveMetricSourceQuery','readNativeLearningExecutiveMetric','readNativeLearningMetricAccess','learningMetricHistoryAccessFromNative','LearningExecutiveMetricId','LearningExecutiveMetricCaller']) expect(barrel).not.toContain(name);
+  const rust=readFileSync(resolve(__dirname,'../../../modules/learning/server/src/adapters/native_lane_31/domain.rs'),'utf8');
+  expect(rust).toContain('"learning-completions" | "completion" => Some(Self::Completion)');
+  expect(rust).toContain('"overdue-required-learning" | "overdue" => Some(Self::Overdue)');
  });
 
  it('maps transport failures to the retained page/route status policy',()=>{

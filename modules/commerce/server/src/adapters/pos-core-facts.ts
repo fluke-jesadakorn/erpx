@@ -3,12 +3,11 @@ import {commercePosCoreFactsStockEffects} from '@erpx/inventory-server/public/co
 import "server-only";
 import { one, type SqlValueRow } from '@erpx/platform-runtime-server/public/runtime/sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeCommerceReadFirst,RD_CURRENCY_BY_COMPANY,RD_PRODUCT_POINT} from './native-commerce-read';
+import {nativeCommerceReadFirst} from './native-commerce-read';
 import {COMMERCE_LOCK_SETTINGS_ROW_UPDATE,COMMERCE_LOCK_STOCK_PRODUCT_UPDATE,COMMERCE_LOCK_STOCK_ROW_UPDATE,COMMERCE_LOCK_WAREHOUSES_ACTIVE_SHARE,COMMERCE_LOCK_WAREHOUSE_ACTIVE_SHARE,nativeCommerceLock} from './native-commerce-lock';
 
 /** r19: the product point read below delegates to the mounted native Commerce
  * command-plan port; its tabbed literal is the normalized authority text. */
-const COMMERCE_PRODUCT_POINT_SQL = "SELECT	id FROM commerce_products WHERE id=? AND company_id=? AND status='active'";
 
 export function posCoreCommerceFacts(db: SqlDatabase) {
     return {
@@ -39,18 +38,18 @@ export function posCoreCommerceFacts(db: SqlDatabase) {
         }) => nativeCommerceLock(COMMERCE_LOCK_WAREHOUSES_ACTIVE_SHARE,db,[facts.company]).all<SqlValueRow>().then(result=>result.results),
         readCommerceSettings2: (facts: {
             company: string;
-        }) => nativeCommerceReadFirst<SqlValueRow>(RD_CURRENCY_BY_COMPANY, [facts.company], db),
+        }) => nativeCommerceReadFirst<SqlValueRow>('commerce_rd_currency_by_company', [facts.company], db),
         readCommerceWarehouses3: (facts: {
             warehouseId: string;
-        }) => one(db, "SELECT * FROM commerce_warehouses WHERE id=? AND status='active'", facts.warehouseId),
+        }) => nativeCommerceReadFirst<SqlValueRow>('commerce_rd_pos_warehouse_by_id_active', [facts.warehouseId], db),
         readCommerceProducts1: (facts: {
             productId: string;
             company: string;
-        }) => nativeCommerceReadFirst<SqlValueRow>(RD_PRODUCT_POINT, [facts.productId, facts.company], db),
+        }) => nativeCommerceReadFirst<SqlValueRow>('commerce_rd_product_point', [facts.productId, facts.company], db),
         readCommerceProducts2: (facts: {
             productId: string;
             company: string;
-        }) => nativeCommerceReadFirst<SqlValueRow>(RD_PRODUCT_POINT, [facts.productId, facts.company], db),
+        }) => nativeCommerceReadFirst<SqlValueRow>('commerce_rd_product_point', [facts.productId, facts.company], db),
         readCommerceStock3: (facts: {
             warehouse_id: string | number | boolean | null;
             product_id: string | number | boolean | null;

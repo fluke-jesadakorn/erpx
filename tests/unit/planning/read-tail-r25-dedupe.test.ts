@@ -57,10 +57,10 @@ describe('Planning read-tail r25 scoped branch-list head fold', () => {
 
   test('all three callers are native-owned with unchanged scope arguments', () => {
     const sources = src('production-command-sources-read.ts');
-    expect(sources).toContain('nativePlanningReadAll<Row>(PLANNING_RD_SCENARIOS,[companyId,branchId,branchId2],db)');
-    expect(sources).toContain('nativePlanningReadAll<Row>(PLANNING_RD_RECOMMENDATIONS,[companyId,branchId,branchId2],db)');
-    expect(sources).toContain('nativePlanningReadAll<Row>(PLANNING_RD_RESOURCES,[companyId,branchId,branchId2],db)');
-    expect(sources).toContain('nativePlanningReadAll<Row>(PLANNING_RD_CALENDAR,[companyId,branchId,branchId2],db)');
+    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.scenarios',[companyId,branchId,branchId2],db)");
+    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.recommendations',[companyId,branchId,branchId2],db)");
+    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.resources',[companyId,branchId,branchId2],db)");
+    expect(sources).toContain("nativePlanningReadAll<Row>('command-sources.calendar',[companyId,branchId,branchId2],db)");
     expect(sources).not.toContain('nativeResources(');
     expect(sources).not.toContain('nativeCalendar(');
     expect(sources).not.toContain(SCENARIOS);
@@ -79,9 +79,9 @@ describe('Planning read-tail r25 scoped branch-list head fold', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
-    expect(src('planning-image-source-sql.ts')).toContain('export const planningSourceRows =');
-    expect(src('planning-jsonb-agg-sql.ts')).toContain('export const planningJsonbAggOrdered =');
-    expect(src('planning-jsonb-row-sql.ts')).toContain('export const planningJsonbRowByKey =');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');

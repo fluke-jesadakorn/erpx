@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  ppRd28ApprovalChainSql,
-  ppRd28LifecycleCasesProjectionSql,
-  PP_RD28_ADVANCE_REPAYMENTS_SQL,
-  PP_RD28_CONTRACTOR_COUNT_SQL,
-  PP_RD28_PENDING_TIME_COUNT_SQL,
-  ppRd28PersonLegalNamesSql,
   ppRd28SourceExistsByIdSql,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r28-sources';
+
+// Retired fragments now owned by the Rust registries. Byte-identity oracles only.
+const ADVANCE_REPAYMENTS = `SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason
+      FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id
+      WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved')
+        AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?)
+      ORDER BY r.sequence`;
+const CONTRACTOR_COUNT = `SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)`;
+const PENDING_TIME_COUNT = `SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')`;
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -19,16 +22,10 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbo
 
 describe('People Payroll read-tail r28 parameterized family dedupe', () => {
   test('canonical builders own the exact read-only fragments', () => {
-    const chain = ppRd28ApprovalChainSql('LEFT JOIN hr_levels l');
-    expect(chain).toContain('EXISTS(WITH RECURSIVE chain AS (');
-    expect(chain).toContain('LEFT JOIN hr_levels l ON l.id=e.level_id');
-    expect(chain.match(/SELECT /g) ?? []).toHaveLength(3);
-
-    const lifecycle = ppRd28LifecycleCasesProjectionSql('MARKED_ROWS', 'SOURCE_ROWS');
-    expect(lifecycle).toBe('SELECT c.id,c.version,c.status,to_jsonb(c)::text image,source.proof FROM people_lifecycle_cases c JOIN (MARKED_ROWS) marked ON marked.id=c.id AND marked.company_id=c.company_id LEFT JOIN (SOURCE_ROWS) source ON source.id=c.id AND source.company_id=c.company_id WHERE c.company_id=? ORDER BY c.id');
-
-    const names = ppRd28PersonLegalNamesSql('?,?');
-    expect(names).toBe('SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id IS NULL AND user_id IN (?,?)');
+    const reads = src('native_read_sql.rs');
+    expect(src('native_guard_sql.rs')).toContain('EXISTS(WITH RECURSIVE chain AS (');
+    expect(reads).toContain('SELECT c.id,c.version,c.status,to_jsonb(c)::text image,source.proof FROM people_lifecycle_cases c JOIN (');
+    expect(reads).toContain('SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id IS NULL');
 
     const exists = ppRd28SourceExistsByIdSql('hr_people', 'workspace_records.id', '');
     expect(exists).toBe('EXISTS(SELECT 1 FROM hr_people s WHERE s.id=workspace_records.id)');
@@ -36,14 +33,14 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     expect(existsExtra).toBe('EXISTS(SELECT 1 FROM hr_people s WHERE s.id=payroll_input.id AND s.clearance_type IS NOT NULL)');
 
     const constants: string[] = [
-      PP_RD28_ADVANCE_REPAYMENTS_SQL,
-      PP_RD28_CONTRACTOR_COUNT_SQL,
-      PP_RD28_PENDING_TIME_COUNT_SQL,
+      ADVANCE_REPAYMENTS,
+      CONTRACTOR_COUNT,
+      PENDING_TIME_COUNT,
     ];
     expect(constants[0]).toContain('FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id');
     expect(constants[1]).toContain("e.worker_type='contractor' AND e.status IN ('active','ended')");
     expect(constants[2]).toContain("t.status IN ('draft','submitted')");
-    for (const literal of [chain, lifecycle, names, exists, existsExtra, ...constants]) readOnly(literal);
+    for (const literal of [exists, existsExtra, ...constants]) readOnly(literal);
   });
 
   test('each caller keeps no local copy and uses the shared symbol', () => {
@@ -60,24 +57,24 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     // native read plan (native_read_sql.rs); callers keep only the kind names.
     const read = src('native_read_sql.rs');
     expect(read).toContain('SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id');
-    expect(read).toContain(PP_RD28_CONTRACTOR_COUNT_SQL.split(' WHERE ')[0]);
-    expect(read).toContain(PP_RD28_PENDING_TIME_COUNT_SQL.split(' WHERE ')[0]);
+    expect(read).toContain(CONTRACTOR_COUNT.split(' WHERE ')[0]);
+    expect(read).toContain(PENDING_TIME_COUNT.split(' WHERE ')[0]);
     for (const name of ['people-payroll.ts', 'payroll-readiness.ts']) {
       expect(src(name), name).not.toContain('SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments');
       expect(src(name), name).not.toContain('PP_RD28_ADVANCE_REPAYMENTS_SQL');
       expect(src(name), name).not.toContain('PP_RD28_CONTRACTOR_COUNT_SQL');
       expect(src(name), name).not.toContain('PP_RD28_PENDING_TIME_COUNT_SQL');
     }
-    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS');
+    expect(src('people-payroll.ts')).toContain('people_payroll_rd_payroll_calc_advance_repayments');
     const readiness = src('payroll-readiness.ts');
-    expect(readiness).toContain('PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS');
-    expect(readiness).toContain('PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME');
-    expect(readiness).toContain('PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES');
+    expect(readiness).toContain('people_payroll_rd_payroll_readiness_contractors');
+    expect(readiness).toContain('people_payroll_rd_payroll_readiness_pending_time');
+    expect(readiness).toContain('people_payroll_rd_payroll_source_advances');
 
     for (const name of ['finance-group-person-facts.ts', 'records-request-preview-facts.ts']) {
       expect(src(name), name).not.toContain('user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id');
       expect(uses(name, 'ppRd28PersonLegalNamesSql\\('), name).toBe(0);
-      expect(src(name), name).toContain('PEOPLE_PAYROLL_RD_RECORDS_REQUEST_LEGAL_NAMES_ANY');
+      expect(src(name), name).toContain('people_payroll_rd_records_request_legal_names_any');
     }
 
     expect(src('record-purchases.ts')).not.toContain('EXISTS(SELECT 1 FROM ${tables[kind]} s WHERE s.id=${id}');
@@ -85,19 +82,12 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     expect(uses('record-purchases.ts', 'ppRd28SourceExistsByIdSql\\(')).toBe(2);
   });
 
-  test('the shared module declares each fragment exactly once', () => {
+  test('the shared module declares each retained fragment exactly once', () => {
     const s = src('pp-read-tail-r28-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(7);
-    for (const fragment of [
-      'EXISTS(WITH RECURSIVE chain AS (',
-      'SELECT c.id,c.version,c.status,to_jsonb(c)::text image,source.proof FROM people_lifecycle_cases c JOIN (${markedRows})',
-      'FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id',
-      "e.worker_type='contractor' AND e.status IN ('active','ended')",
-      "t.status IN ('draft','submitted')",
-      'SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id IS NULL AND user_id IN (${inList})',
-      'EXISTS(SELECT 1 FROM ${table} s WHERE s.id=${idSql}${extra})',
-    ]) {
-      expect(s.includes(fragment), fragment).toBe(true);
+    expect((s.match(/export const /g) ?? []).length).toBe(1);
+    expect(s.includes('EXISTS(SELECT 1 FROM ${table} s WHERE s.id=${idSql}${extra})')).toBe(true);
+    for (const symbol of ['ppRd28ApprovalChainSql', 'ppRd28LifecycleCasesProjectionSql', 'PP_RD28_ADVANCE_REPAYMENTS_SQL', 'PP_RD28_CONTRACTOR_COUNT_SQL', 'PP_RD28_PENDING_TIME_COUNT_SQL', 'ppRd28PersonLegalNamesSql']) {
+      expect(s).not.toContain(symbol);
     }
   });
 
@@ -122,6 +112,6 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1432);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

@@ -25,7 +25,7 @@ import {manufacturingPostingDocumentState} from '@erpx/commerce-server/adapters/
 import {expensePostingSetupSchema,type ExpensePostingSetupInput,type ExpensePostingSetupView,type ExpensePostingSetupResult} from '@erpx/commerce-server/domain/expense-posting-setup';
 import type {CommercePostingSetupConfiguration} from '@erpx/commerce-server/domain/posting-setup';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import { nativeCommerceReadFirst, RD_EXPENSE_SETTINGS_IMAGE, RD_EXPENSE_RECEIPT_IMAGE, RD_EXPENSE_RECEIPT_SOURCE_IMAGE } from './native-commerce-read';
+import { nativeCommerceReadFirst } from './native-commerce-read';
 import { COMMERCE_LOCK_RECEIPTS_SETTINGS_WRITER, nativeCommerceLock } from './native-commerce-lock';
 const operation='commerce.expense-posting-setup.initialize',capabilities=['people.directory','people.expenses'] as const;
 const columns={chartId:'chart_id',currency:'currency',receivableAccountId:'receivable_account_id',payableAccountId:'payable_account_id',revenueAccountId:'revenue_account_id',inventoryAccountId:'inventory_account_id',clearingAccountId:'clearing_account_id',cogsAccountId:'cogs_account_id',inputTaxAccountId:'input_tax_account_id',outputTaxAccountId:'output_tax_account_id',cashAccountId:'cash_account_id'} as const;
@@ -41,7 +41,7 @@ async function leases(database:SqlDatabase,companyId:string,write=false){
 }
 async function state(database:SqlDatabase,companyId:string){
  const [mapping,documents,stock,production,expense]=await Promise.all([
-  nativeCommerceReadFirst<string>(RD_EXPENSE_SETTINGS_IMAGE, [companyId], database),
+  nativeCommerceReadFirst<string>('commerce_rd_expense_settings_image', [companyId], database),
   manufacturingPostingDocumentState(database,companyId),manufacturingPostingInventoryState(database,companyId),manufacturingPostingSourceState(database,companyId),expensePostingSetupSources(database,companyId),
  ]);
  return {mapping:mapping?JSON.parse(mapping) as Record<string,unknown>:null,documents,history:documents.goods||stock.economics||production.economics||expense.economics,image:JSON.stringify([documents.image,stock.image,production.image,expense.image])};
@@ -68,7 +68,7 @@ export async function expensePostingSetup(actor:WorkContext):Promise<ExpensePost
 export async function initializeExpensePostingSetup(actor:WorkContext,raw:unknown,key:string):Promise<ExpensePostingSetupResult>{
  const input=expensePostingSetupSchema.parse(raw);
  try{return await (await owner(actor)).transaction(async database=>{
-  await leases(database,actor.companyId,true);const current=await requireExpensePostingFinanceAuthority(database,actor),receipt=await nativeCommerceReadFirst<string>(RD_EXPENSE_RECEIPT_IMAGE,[key,operation,actor.userId,actor.companyId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
+  await leases(database,actor.companyId,true);const current=await requireExpensePostingFinanceAuthority(database,actor),receipt=await nativeCommerceReadFirst<string>('commerce_rd_expense_receipt_image',[key,operation,actor.userId,actor.companyId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const before=await state(database,actor.companyId),finance=await expensePostingFinanceState(database,actor),guard=`expense-posting-setup:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   let result:ExpensePostingSetupResult;
@@ -82,9 +82,9 @@ export async function initializeExpensePostingSetup(actor:WorkContext,raw:unknow
   }
   const created=await state(database,actor.companyId),createdFinance=await expensePostingFinanceState(database,actor);
   if(before.image!==created.image||finance.image!==createdFinance.image||(receipt?!isDeepStrictEqual(before.mapping,created.mapping):!matches(created.mapping,input,actor.companyId))||(!!receipt||!!finance.defaults)&&!isDeepStrictEqual(finance.service,createdFinance.service))throw changed();
-  const expectedReceipt=await nativeCommerceReadFirst<string>(RD_EXPENSE_RECEIPT_SOURCE_IMAGE,[key],database);if(!expectedReceipt||receipt&&receipt!==expectedReceipt)throw changed();
+  const expectedReceipt=await nativeCommerceReadFirst<string>('commerce_rd_expense_receipt_source_image',[key],database);if(!expectedReceipt||receipt&&receipt!==expectedReceipt)throw changed();
   await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));await flushFinanceDeferredEffects(database);
-  const finalSource=await state(database,actor.companyId),finalFinance=await expensePostingFinanceState(database,actor);if(!isDeepStrictEqual(created,finalSource)||createdFinance.image!==finalFinance.image||!isDeepStrictEqual(createdFinance.service,await expensePostingEffectiveService(database,actor))||expectedReceipt!==await nativeCommerceReadFirst<string>(RD_EXPENSE_RECEIPT_SOURCE_IMAGE,[key],database))throw changed();
+  const finalSource=await state(database,actor.companyId),finalFinance=await expensePostingFinanceState(database,actor);if(!isDeepStrictEqual(created,finalSource)||createdFinance.image!==finalFinance.image||!isDeepStrictEqual(createdFinance.service,await expensePostingEffectiveService(database,actor))||expectedReceipt!==await nativeCommerceReadFirst<string>('commerce_rd_expense_receipt_source_image',[key],database))throw changed();
   if(identity(current)!==identity(await requireExpensePostingFinanceAuthority(database,actor)))throw new ApiError(409,'EXPENSE_POSTING_CONTEXT_CHANGED','The original Company Finance authority changed.');
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}

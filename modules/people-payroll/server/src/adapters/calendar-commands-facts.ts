@@ -1,6 +1,6 @@
 import {nativeCalendarRetirementNotification} from "./native-calendar-retirement-notification";
 import { nativePeopleBatchB } from '@erpx/collaboration-server/public/native/native-people-batch-b';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_CALENDAR_TASK_ROW,PEOPLE_PAYROLL_RD_CALENDAR_PERSON_ID,PEOPLE_PAYROLL_RD_CALENDAR_TASK_ASSIGNEE,PEOPLE_PAYROLL_RD_CALENDAR_UNLINKED_USER} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -18,13 +18,13 @@ export function calendarCommandsPeoplePayrollFacts(db: SqlDatabase, actor?: Work
             assignee_id: string | null;
             branch_id: string | null;
             department_id: string | null;
-        }>(PEOPLE_PAYROLL_RD_CALENDAR_TASK_ROW,[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
+        }>('people_payroll_rd_calendar_task_row',[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
         read7: (facts: {
             value1: string;
             value2: string;
         }) => nativePeoplePayrollReadAll<{
             id: string;
-        }>(PEOPLE_PAYROLL_RD_CALENDAR_PERSON_ID,[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
+        }>('people_payroll_rd_calendar_person_id',[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
         write8: (facts: {
             value1: string | null;
             value2: string | null;
@@ -60,11 +60,11 @@ export function calendarCommandsPeoplePayrollFacts(db: SqlDatabase, actor?: Work
         }) => nativePeoplePayrollReadAll<{
             assignee_id: string | null;
             responsibility: string;
-        }>(PEOPLE_PAYROLL_RD_CALENDAR_TASK_ASSIGNEE,[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
+        }>('people_payroll_rd_calendar_task_assignee',[facts.value1,facts.value2],db).then(result=>result.results[0]??null),
         read27: (facts: {
             value1: string;
             value2: string;
         }) => nativePeoplePayrollReadAll<{
             id: string;
-        }>(PEOPLE_PAYROLL_RD_CALENDAR_UNLINKED_USER,[facts.value1,facts.value2],db).then(result=>result.results[0]??null) };
+        }>('people_payroll_rd_calendar_unlinked_user',[facts.value1,facts.value2],db).then(result=>result.results[0]??null) };
 }

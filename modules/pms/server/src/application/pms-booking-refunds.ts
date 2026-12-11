@@ -1,10 +1,8 @@
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import type { Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms } from "@erpx/pms-ui/lib/pms-engine";
-import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { BookingPaymentRow } from "@erpx/pms-server/public/pms-booking";
-import type { PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
 export type PmsProviderRows<Row> = {
     results: Row[];
 };
@@ -45,31 +43,12 @@ export type PmsBookingRefundUnit = {
         now2: number;
         paymentId: string;
     }): Promise<PmsProviderRows<Record<string, unknown>>>;
-    readPmsRecords(facts: {
-        companyId: string;
-    }): Promise<PmsProviderRows<{
-        id: string;
-        payment_id: string;
-        property_id: string;
-        amount_minor: number;
-        status: string;
-        refund_state: string;
-        last_error: string | null;
-        reason: string;
-        created_at: number;
-        needs_receipt_recovery: boolean;
-    }>>;
     persist(arg0: Snapshot, arg1: Map<string, string>): Promise<void>;
 };
-export type PmsBookingRefundRepository = PmsBookingRefundUnit & {
-    transaction<Result>(work: (unit: PmsBookingRefundUnit) => Promise<Result>, purchase?: PmsPropertyPurchaseRequest): Promise<Result>;
-};
-export type PmsBookingRefundPorts = {
+type PmsBookingRefundPorts = {
     clock: Clock;
     uuid(): `${string}-${string}-${string}-${string}-${string}`;
-    require(actor: WorkContext, permission: string): void;
     error(status: number, code: string, message: string): Error;
-    forActor(actor: WorkContext): Promise<PmsBookingRefundUnit>;
 };
 export type Part = {
     stayId: string;
@@ -131,12 +110,5 @@ export function createPmsBookingRefund(ports: PmsBookingRefundPorts) {
         await tx.updatePmsBookingPayments({ now: now, now2: now, paymentId: paymentId });
         return { id: requestId, state: 'requested' as const, amount_minor: amount };
     }
-    async function bookingRefundsForFinance(actor: WorkContext) {
-        ports.require(actor, 'finance.read');
-        if (actor.branchId || actor.departmentId)
-            return [];
-        const write = await ports.forActor(actor);
-        return (await write.readPmsRecords({ companyId: actor.companyId })).results;
-    }
-    return { requestBookingRefund, bookingRefundsForFinance };
+    return { requestBookingRefund };
 }

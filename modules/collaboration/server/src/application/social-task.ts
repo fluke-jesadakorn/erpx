@@ -3,7 +3,7 @@ import type { StaffActor } from '@erpx/operations-server/public/staff-policy';
 import type { AiProviderSnapshot } from '@erpx/agent-server/public/ai-providers';
 import type { TaskSource } from '@erpx/collaboration-server/domain/social-task';
 import type { PostRow } from '@erpx/collaboration-server/domain/social-source';
-export interface SocialTaskPorts<Effect> {
+interface SocialTaskPorts<Effect> {
     clock: Clock;
     repository: {
         taskOrigin(taskId: string): Promise<{

@@ -6,7 +6,7 @@ import type { ActiveWorkSelection } from '@erpx/work-projection-server/public/wo
 import type { AccountAccessContext, WorkAssignment, ResolvedWorkspaceScope, PlatformContext } from '@erpx/identity-access-server/domain/authorization';
 import { assignmentApplies } from '@erpx/identity-access-server/domain/workspace-access';
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
-export interface AccountContextPorts {
+interface AccountContextPorts {
     session(): Promise<{
         session: {
             user: {

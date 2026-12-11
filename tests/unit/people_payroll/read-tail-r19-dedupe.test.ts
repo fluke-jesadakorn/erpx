@@ -1,27 +1,30 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL,
   PP_RD19_HR_PEOPLE_P_FROM_SQL,
-  PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL,
   PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL,
-  ppRd19InList,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r19-sources';
+
+// Retired test-only/dead-import guard literals now owned by the Rust guard
+// registry. Byte-identity oracles only.
+const ENGAGEMENT_VERSION_GUARD = 'EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=?)';
+const EVAL_DEF_OPEN_GUARD = "EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND version=? AND payload_json::jsonb->>'status'='open')";
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const quoted = (literal: string) => JSON.stringify(literal);
 const literals = [
-  PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL,
+  ENGAGEMENT_VERSION_GUARD,
   PP_RD19_HR_PEOPLE_P_FROM_SQL,
-  PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL,
+  EVAL_DEF_OPEN_GUARD,
   PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL,
 ];
 
 describe('People Payroll read-tail r19 byte-identical dedupe', () => {
   test('canonical constants own the exact read-only guard/projection literals', () => {
-    expect(PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL).toBe('EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=?)');
     expect(PP_RD19_HR_PEOPLE_P_FROM_SQL).toBe('FROM (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p');
-    expect(PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL).toBe("EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND version=? AND payload_json::jsonb->>'status'='open')");
+    const guards = src('native_guard_sql.rs');
+    expect(guards).toContain(`condition: ${quoted(ENGAGEMENT_VERSION_GUARD)},`);
+    expect(guards).toContain(`condition: ${quoted(EVAL_DEF_OPEN_GUARD)},`);
     expect(PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL).toBe("EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=? AND status='active')");
     for (const sql of literals) {
       expect(sql).toContain('SELECT ');
@@ -31,9 +34,7 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
 
   test('each duplicate family has one shared literal and composed callers with wrappers/binds kept', () => {
     const families = [
-      { constant: 'PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL', literal: PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, callers: [['leave.ts', 0], ['people-directory.ts', 0]] as [string, number][] },
       { constant: 'PP_RD19_HR_PEOPLE_P_FROM_SQL', literal: PP_RD19_HR_PEOPLE_P_FROM_SQL, callers: [['identity-snapshot-sources.ts', 3], ['learning-talent-snapshot-sources.ts', 1]] as [string, number][] },
-      { constant: 'PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL', literal: PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, callers: [] as [string, number][] },
       { constant: 'PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL', literal: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, callers: [['expense-routing.ts', 1]] as [string, number][] },
     ];
     for (const f of families) {
@@ -43,8 +44,9 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
         expect(s.match(new RegExp(f.constant, 'g')) ?? [], name).toHaveLength(count + 1);
       }
     }
-    expect(src('leave.ts')).not.toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement_id, engagement_version]');
-    expect(src('people-directory.ts')).not.toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement, value2]');
+    expect(src('leave.ts')).not.toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL');
+    expect(src('people-directory.ts')).not.toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL');
+    expect(src('people-evaluation.ts')).not.toContain('PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL');
     expect(src('expense-routing.ts')).toContain('query: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, args: [staff.engagement_id, staff.engagement_version]');
     expect(src('identity-snapshot-sources.ts')).toContain('"account_access_hr_people_p_from": PP_RD19_HR_PEOPLE_P_FROM_SQL');
   });
@@ -52,8 +54,8 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
   test('retired guard literals are owned by the native guard plan, not by TS callers', () => {
     const guards = src('native_guard_sql.rs');
     for (const literal of [
-      PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL,
-      PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL,
+      ENGAGEMENT_VERSION_GUARD,
+      EVAL_DEF_OPEN_GUARD,
       PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL,
     ]) {
       expect(guards).toContain(`condition: ${quoted(literal)},`);
@@ -67,8 +69,8 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     expect(evaluation.match(/nativePpGuard\("pp_guard_eval_active_engagement"/g) ?? []).toHaveLength(2);
     const payroll = src('people-payroll.ts');
     expect(payroll).toContain('nativePpGuard("pp_guard_active_engagement"');
-    // The retired constants survive only as unused imports in these two callers;
-    // every guard now resolves through the native plan kind.
+    // The retired constants are gone from these two callers; every guard now
+    // resolves through the native plan kind.
     for (const name of ['people-evaluation.ts', 'people-payroll.ts']) {
       const s = src(name);
       for (const constant of literals) {
@@ -92,7 +94,7 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     }
     // calendar-appointments-facts.ts now plans the native calendar absence witness.
     const appointments = src('calendar-appointments-facts.ts');
-    expect(appointments).toContain('PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS');
+    expect(appointments).toContain('people_payroll_rd_calendar_absence_witness');
     expect(appointments).not.toContain('ppRd19InList');
     expect(appointments).not.toContain('ppRd27CalendarAbsenceSql');
     // calendar-access-facts.ts now runs its people list in the native lane-6
@@ -104,22 +106,23 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     // calendar-index-facts.ts read1 now executes in the native lane-6 owner;
     // its read3 projection now plans the native calendar absence witness.
     const index = src('calendar-index-facts.ts');
-    expect(index).toContain('PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS');
+    expect(index).toContain('people_payroll_rd_calendar_absence_witness');
     expect(index).not.toContain('ppRd19InList');
     expect(index).not.toContain('ppRd27CalendarAbsenceSql');
     expect(index).toContain('nativeCalendarPersonScope');
     expect(index).not.toContain('const inList = (expression: string) =>');
-    expect(ppRd19InList('e.company_id')).toBe('e.company_id IN (SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(src('native_read_sql.rs')).toContain('IN (SELECT jsonb_array_elements_text(?::jsonb))');
     expect(access).not.toContain('const idList = (ids: string[]) => JSON.stringify(ids);');
   });
 
   test('the shared module declares each literal once, or delegates to round-5', () => {
     const s = src('pp-read-tail-r19-sources.ts');
-    for (const literal of literals) {
-      if (literal === PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL) continue;
-      expect(s.split(quoted(literal))).toHaveLength(2);
+    expect(s.split(quoted(PP_RD19_HR_PEOPLE_P_FROM_SQL))).toHaveLength(2);
+    for (const literal of [ENGAGEMENT_VERSION_GUARD, EVAL_DEF_OPEN_GUARD]) {
+      expect(s).not.toContain(quoted(literal));
     }
-    expect(s.split('IN (SELECT jsonb_array_elements_text(?::jsonb))')).toHaveLength(2);
+    expect(s).not.toContain('ppRd19InList');
+    expect(s).not.toContain('IN (SELECT jsonb_array_elements_text(?::jsonb))');
     expect(s).toContain("from './pp-read-tail-round5-sources'");
     expect(s).toContain("ppRdRound5ExistsByIdAndStatus('hr_engagements', 'version', 'active')");
   });

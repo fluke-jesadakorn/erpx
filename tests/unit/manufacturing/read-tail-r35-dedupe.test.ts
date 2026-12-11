@@ -52,7 +52,7 @@ const FAMILY: readonly {
 
 /** Post-fold whole-file pin proving the caller's binds, prepared statements and
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
-const FINANCE_AFTER_SHA256 = 'd4cc5df2ac4b77f15712a1209e1129108b75b284e39a780d342436d813ae1acc'; // round 21: manufacturingJournalLineSum wrapper inlined into its debit/credit sites (SHA recomputed)
+const FINANCE_AFTER_SHA256 = '663c436ba459b2d3fafe7862183e59b8b20d8307a0148908d7e8635e666dddf3'; // lane170: prod-dead posting member deleted (SHA recomputed); round 21: manufacturingJournalLineSum wrapper inlined; lane540: planning lock literalized (SHA recomputed); lane732: manufacturing_lock_sources literalized (SHA recomputed)
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
 const NATIVE_COMMAND_SHA256 = '0a3bcfed70df2dc8db900eb4927a7aaf45c06083166280ffb3131cf4f9a9c2cb'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
 const COMMAND_CALLER_SHA256 = '90886072aa1c57a02fc2c43b0a5ac11b0454736ad4cc7c37cd94cae5952ac153';
@@ -75,14 +75,15 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     }
   });
 
-  it('keeps both exported posting statements byte-identical with all three oracles', () => {
+  it('keeps the sole exported journal statement byte-identical with all three oracles', () => {
+    expect(Object.keys(manufacturingFinanceRecordSources)).toEqual(['journal']); // lane170: prod-dead posting member deleted
     for (const [name, sql] of Object.entries(manufacturingFinanceRecordSources)) {
       for (const { name: family, oracle } of FAMILY) expect(sql, `${name}/${family}`).toContain(oracle);
       expect(sql, name).toContain('JOIN finance_journals journal ON journal.id=posting.journal_id');
     }
   });
 
-  it('defines one text-only emitter and routes both callers through it', async () => {
+  it('defines one text-only emitter and routes its sole caller through it', async () => {
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
     await expect(readFile(adapter('manufacturing-read-tail-r35-sql.ts'), 'utf8')).rejects.toThrow(); // r35 emitter retired round 17: local definition in finance-record-sources.ts
     expect(finance).toContain('const manufacturingSumSelect=(column:string,tail:string)=>`(SELECT sum(${column})${tail})`;');
@@ -92,7 +93,8 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     expect(finance).toContain('${manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")}');
     expect(finance).toContain('${manufacturingSumSelect("credit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")}');
     expect(finance.split('const manufacturingJournalSelect=')).toHaveLength(2);
-    expect(finance.split('manufacturingJournalSelect(').length - 1).toBe(2);
+    expect(finance.split('manufacturingJournalSelect(').length - 1).toBe(1);
+    expect(finance).not.toContain('posting:manufacturingJournalSelect');
     expect(finance.match(/prepare\(/g) ?? []).toHaveLength(0); // locks now plan through the owner contract
   });
 
@@ -108,10 +110,11 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     expect(sha256(await readFile(publicSrc('native_command.rs'), 'utf8'))).toBe(NATIVE_COMMAND_SHA256);
     const caller = await readFile(adapter('production-command-sources.ts'), 'utf8');
     expect(sha256(caller)).toBe(COMMAND_CALLER_SHA256);
-    expect(caller).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(caller).toContain('manufacturing_lock_order');
     const finance = await readFile(adapter('finance-record-sources.ts'), 'utf8');
-    expect(finance).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
-    expect(finance).toContain('MANUFACTURING_LOCK_SOURCES');
+    expect(finance).toContain('"manufacturing_lock_planning_sources"');
+    expect(finance).toContain('"manufacturing_lock_sources"');
+    expect(finance).not.toContain('MANUFACTURING_LOCK_SOURCES');
     const helper = await readFile(adapter('finance-record-sources.ts'), 'utf8');
     expect(helper).not.toMatch(/LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   });
@@ -121,7 +124,7 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(20); // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(12); // lane170: posting member deleted, SELECT-neutral (shared emitter retained) // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(50);
   });
 });

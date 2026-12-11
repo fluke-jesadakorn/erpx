@@ -80,9 +80,10 @@ describe('Ecommerce read-tail r22 select-one probe dedupe', () => {
   });
 
   test('native, locks and r1-r21 frame sites stay intact', () => {
-    for (const token of ['ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence']) {
+    for (const token of ['ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceListingEvidence']) {
       expect(shared).toContain(`export const ${token} =`);
     }
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     expect(po).toContain('const receiptAuditGuard=');
     expect(po).toContain('const cartHasCheckout=');
     expect(po).toContain('const factBranch = ');

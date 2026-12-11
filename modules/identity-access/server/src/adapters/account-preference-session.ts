@@ -4,7 +4,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { bindingIsCurrent, type SsoSessionBinding } from "@erpx/identity-access-server/domain/product-sso";
 import {deviceSessionSelected} from '@erpx/identity-access-server/adapters/device-account-store';
 import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_PREF_BINDING_PROBE,PC_PREF_SESSION_SHARE,PC_PREF_SESSION_IMAGE,PC_PREF_BINDING_SHARE,PC_PREF_PARENT_BINDING_SHARE} from './native-control-read-plan';
+import {planIdentityControlRead} from './native-control-read-plan';
 /** The native owner plans the exact (possibly FOR SHARE) statement; the caller
  * binds and executes it on its own transaction so parent-first lock order and
  * the session authority check remain unchanged. */
@@ -22,15 +22,15 @@ const binding = (row: Binding): SsoSessionBinding => ({ sessionId: row.session_i
 export async function assertAccountPreferenceSession(transaction: SqlDatabase,
   actor: { userId: string; sessionId: string; audience: string | null }, clock = Date.now) {
   const invalid = () => new ApiError(401, "SESSION_REVOKED", "Sign in again to edit your account.");
-  const first = await (await planned(transaction,PC_PREF_BINDING_PROBE,actor.sessionId)).first<Binding>();
+  const first = await (await planned(transaction,'pc_pref_binding_probe',actor.sessionId)).first<Binding>();
   if (!actor.audience && first || actor.audience && !first) throw invalid();
   const parentId = first?.parent_session_id;
   for (const id of [parentId, actor.sessionId].filter((id): id is string => !!id))
-    await (await planned(transaction,PC_PREF_SESSION_SHARE,id)).first();
-  const session = await (await planned(transaction,PC_PREF_SESSION_IMAGE,actor.sessionId)).first<{ user_id: string; expires_at: string }>();
+    await (await planned(transaction,'pc_pref_session_share',id)).first();
+  const session = await (await planned(transaction,'pc_pref_session_image',actor.sessionId)).first<{ user_id: string; expires_at: string }>();
   if (!session || session.user_id !== actor.userId) throw invalid();
   if (!actor.audience) { if (new Date(session.expires_at).getTime() <= clock()) throw invalid(); return; }
-  const current = await (await planned(transaction,PC_PREF_BINDING_SHARE,actor.sessionId)).first<Binding>();
+  const current = await (await planned(transaction,'pc_pref_binding_share',actor.sessionId)).first<Binding>();
   if (!current || current.parent_session_id !== (parentId ?? null)) throw invalid();
   if (actor.audience === "account") {
     const now = clock();
@@ -38,7 +38,7 @@ export async function assertAccountPreferenceSession(transaction: SqlDatabase,
     return;
   }
   if (!parentId) throw invalid();
-  const parent = await (await planned(transaction,PC_PREF_PARENT_BINDING_SHARE,parentId)).first<Binding & { user_id: string; expires_at: string }>();
+  const parent = await (await planned(transaction,'pc_pref_parent_binding_share',parentId)).first<Binding & { user_id: string; expires_at: string }>();
   const now = clock();
   if (new Date(session.expires_at).getTime() <= now || !bindingIsCurrent(binding(current), actor.audience, "development", now) ||
     !parent || parent.parent_session_id || parent.user_id !== actor.userId || new Date(parent.expires_at).getTime() <= now ||

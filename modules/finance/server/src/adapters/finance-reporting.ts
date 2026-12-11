@@ -1,10 +1,8 @@
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { EARLIER_PERIODS_GUARD_SQL, PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native/native-finance-reporting';
-import { FINANCE_GUARD_REPORTING_PROFILE, FINANCE_GUARD_REPORTING_REVISION, FINANCE_GUARD_STATEMENT_EDITION_NEW, FINANCE_GUARD_YEAR_DRAFT_JOURNALS, FINANCE_RD_REPORTING_SOURCE_LINES, FINANCE_RD_REPORT_ACCOUNT_LIST, FINANCE_RD_REPORT_CHART, FINANCE_RD_REPORT_CHART_EXISTS, FINANCE_RD_REPORT_CLOSING_LIST, FINANCE_RD_REPORT_EQUITY_ACCOUNT, FINANCE_RD_REPORT_EXISTING_CLOSING, FINANCE_RD_REPORT_NEXT_EDITION, FINANCE_RD_REPORT_PACKAGE, FINANCE_RD_REPORT_PACKAGE_LIST, FINANCE_RD_REPORT_PERIOD, FINANCE_RD_REPORT_PREVIOUS_PACKAGE, FINANCE_RD_REPORT_PROFILE, FINANCE_RD_REPORT_REVISION, FINANCE_RD_REPORT_STATEMENT_HISTORY, FINANCE_RD_REPORT_YEAR_CLOSING, nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION, FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION, FINANCE_GUARD_PERIOD_OPEN_END_DATE, FINANCE_GUARD_EARLIER_PERIODS_CLOSED, FINANCE_RD_REPORT_TOTALS } from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import "server-only";
-import {nativeFinanceLockEffect,FINANCE_LOCK_REPORTING_REVISIONS_ROWU} from './native-finance-lock';
+import {nativeFinanceLockEffect} from './native-finance-lock';
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -20,18 +18,18 @@ import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { createFinanceReporting } from "@erpx/finance-server/application/reporting";
 import { statementPackageSchema, reportingDecisionSchema, yearClosingSchema, type Chart, type Profile, type Account, type Package, type ReportingRow } from "@erpx/finance-server/domain/reporting";
 export { statementPackageSchema, reportingDecisionSchema, yearClosingSchema, type StatementSnapshot, type StatementSet } from "@erpx/finance-server/domain/reporting";
-async function revision(db: SqlDatabase, chartId: string) { return Number(await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REPORT_REVISION, [chartId], db, 'revision') ?? 0); }
+async function revision(db: SqlDatabase, chartId: string) { return Number(await nativeFinanceReadScalarFirst<number>('finance_rd_report_revision', [chartId], db, 'revision') ?? 0); }
 function sourceGuards(db: SqlDatabase, actor: WorkContext, key: string, chartId: string, profileId: string, profileVersion: number, sourceRevision: number): SqlStatement[] {
     return [
-        nativeFinanceLockEffect(FINANCE_LOCK_REPORTING_REVISIONS_ROWU, [chartId], db),
-        nativeFinanceGuard(FINANCE_GUARD_REPORTING_REVISION, key, "reporting-revision", [chartId, sourceRevision]),
-        nativeFinanceGuard(FINANCE_GUARD_REPORTING_PROFILE, key, "reporting-profile", [profileId, actor.companyId, chartId, profileVersion]),
+        nativeFinanceLockEffect('finance_lock_reporting_revisions_rowu', [chartId], db),
+        nativeFinanceGuard('finance_guard_reporting_revision', key, "reporting-revision", [chartId, sourceRevision]),
+        nativeFinanceGuard('finance_guard_reporting_profile', key, "reporting-profile", [profileId, actor.companyId, chartId, profileVersion]),
     ];
 }
 async function totals(db: SqlDatabase, actor: WorkContext, chartId: string, startDate: string, endDate: string) {
-    return (await nativeFinanceReadAll<Account>(FINANCE_RD_REPORT_TOTALS,[startDate,endDate,actor.companyId,chartId],db)).results;
+    return (await nativeFinanceReadAll<Account>('finance_rd_report_totals',[startDate,endDate,actor.companyId,chartId],db)).results;
 }
-async function sourceEvidence(db: SqlDatabase, actor: WorkContext, chartId: string, endDate: string) { return (await nativeFinanceReadAll<ReportingRow>(FINANCE_RD_REPORTING_SOURCE_LINES,[actor.companyId,chartId,endDate],db)).results; }
+async function sourceEvidence(db: SqlDatabase, actor: WorkContext, chartId: string, endDate: string) { return (await nativeFinanceReadAll<ReportingRow>('finance_rd_reporting_source_lines',[actor.companyId,chartId,endDate],db)).results; }
 export async function reportingWorkspace(actor: WorkContext, chartId: string) { return withFinancePurchasedRead(actor,db=>nativeReporting(db).reportingWorkspace(actor,chartId)); }
 export async function statementPackageDetail(actor: WorkContext, id: string) { return withFinancePurchasedRead(actor,db=>nativeReporting(db).statementPackageDetail(actor,id)); }
 export async function prepareStatementPackage(actor: WorkContext, input: z.input<typeof statementPackageSchema>, key: string) { return withFinancePurchasedCommand(actor,{key,operation:"finance.statement.prepare",purpose:"settle-existing"},tx=>nativeReporting(tx).prepareStatementPackage(actor,input,key)); }
@@ -43,12 +41,12 @@ export async function statementSourceAccounts(actor: WorkContext, id: string, ar
 function nativeReporting(provided?:SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined = provided?Promise.resolve(provided):undefined;
     const journals = new Map<string, Awaited<ReturnType<typeof prepareJournal>>>(), database = () => pending!;
-    return createFinanceReporting({ error: (...args) => new ApiError(...args), permission: requirePermission, ready: async (actor) => { await (pending ??= holdingResources(actor.holdingId).then(r => r.write)); }, now: Date.now, hash: bytes => createHash("sha256").update(bytes, "utf8").digest("hex"), replay: async <Result>(actor:WorkContext,key:string,op:string,id:string,input:unknown) => replayCommand<Result>(await database(), actor, key, op, id, input), chart: async (actor, chartId) => nativeFinanceReadFirst<Chart>(FINANCE_RD_REPORT_CHART, [chartId, actor.companyId], await database()), profile: async (actor, chartId, startDate) => nativeFinanceReadFirst<Profile>(FINANCE_RD_REPORT_PROFILE, [actor.companyId, chartId, startDate], await database()), revision: async (chart) => revision(await database(), chart), totals: async (actor, chart, start, end) => totals(await database(), actor, chart, start, end), evidence: async (actor, chart, end) => sourceEvidence(await database(), actor, chart, end), chartExists: async (actor, chart) => !!await nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_REPORT_CHART_EXISTS, [chart, actor.companyId], await database()), packages: async (actor, chart) => (await nativeFinanceReadAll<Package>(FINANCE_RD_REPORT_PACKAGE_LIST, [actor.companyId, chart], await database())).results, closings: async (actor, chart) => (await nativeFinanceReadAll<Package>(FINANCE_RD_REPORT_CLOSING_LIST, [actor.companyId, chart], await database())).results, accounts: async (actor, chart) => (await nativeFinanceReadAll<Package>(FINANCE_RD_REPORT_ACCOUNT_LIST, [actor.companyId, chart], await database())).results, package: async (actor, id) => nativeFinanceReadFirst<Package>(FINANCE_RD_REPORT_PACKAGE, [id, actor.companyId], await database()), statementHistory: async (id) => (await nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_REPORT_STATEMENT_HISTORY, [id], await database())).results, previousPackage: async (actor, input) => nativeFinanceReadFirst(FINANCE_RD_REPORT_PREVIOUS_PACKAGE, [input.previousPackageId, actor.companyId, input.chartId, input.startDate, input.endDate], await database()), nextEdition: async (input) => Number(await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REPORT_NEXT_EDITION, [input.chartId, input.startDate, input.endDate], await database(), 'edition')), existingClosing: async (actor, input) => !!await nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_REPORT_EXISTING_CLOSING, [actor.companyId, input.chartId, input.startDate, input.endDate], await database()), period: async (actor, input) => nativeFinanceReadFirst<{
+    return createFinanceReporting({ error: (...args) => new ApiError(...args), permission: requirePermission, ready: async (actor) => { await (pending ??= holdingResources(actor.holdingId).then(r => r.write)); }, now: Date.now, hash: bytes => createHash("sha256").update(bytes, "utf8").digest("hex"), replay: async <Result>(actor:WorkContext,key:string,op:string,id:string,input:unknown) => replayCommand<Result>(await database(), actor, key, op, id, input), chart: async (actor, chartId) => nativeFinanceReadFirst<Chart>('finance_rd_report_chart', [chartId, actor.companyId], await database()), profile: async (actor, chartId, startDate) => nativeFinanceReadFirst<Profile>('finance_rd_report_profile', [actor.companyId, chartId, startDate], await database()), revision: async (chart) => revision(await database(), chart), totals: async (actor, chart, start, end) => totals(await database(), actor, chart, start, end), evidence: async (actor, chart, end) => sourceEvidence(await database(), actor, chart, end), chartExists: async (actor, chart) => !!await nativeFinanceReadFirst<{ id: string }>('finance_rd_report_chart_exists', [chart, actor.companyId], await database()), packages: async (actor, chart) => (await nativeFinanceReadAll<Package>('finance_rd_report_package_list', [actor.companyId, chart], await database())).results, closings: async (actor, chart) => (await nativeFinanceReadAll<Package>('finance_rd_report_closing_list', [actor.companyId, chart], await database())).results, accounts: async (actor, chart) => (await nativeFinanceReadAll<Package>('finance_rd_report_account_list', [actor.companyId, chart], await database())).results, package: async (actor, id) => nativeFinanceReadFirst<Package>('finance_rd_report_package', [id, actor.companyId], await database()), statementHistory: async (id) => (await nativeFinanceReadAll<Record<string, unknown>>('finance_rd_report_statement_history', [id], await database())).results, previousPackage: async (actor, input) => nativeFinanceReadFirst('finance_rd_report_previous_package', [input.previousPackageId, actor.companyId, input.chartId, input.startDate, input.endDate], await database()), nextEdition: async (input) => Number(await nativeFinanceReadScalarFirst<number>('finance_rd_report_next_edition', [input.chartId, input.startDate, input.endDate], await database(), 'edition')), existingClosing: async (actor, input) => !!await nativeFinanceReadFirst<{ id: string }>('finance_rd_report_existing_closing', [actor.companyId, input.chartId, input.startDate, input.endDate], await database()), period: async (actor, input) => nativeFinanceReadFirst<{
             id: string;
             start_date: string;
             end_date: string;
             state: string;
-        }>(FINANCE_RD_REPORT_PERIOD, [input.periodId, actor.companyId], await database()), equityAccount: async (actor, input, currency) => !!await nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_REPORT_EQUITY_ACCOUNT, [input.retainedEarningsAccountId, actor.companyId, input.chartId, currency], await database()), closing: async (actor, id) => nativeFinanceReadFirst<Package>(FINANCE_RD_REPORT_YEAR_CLOSING, [id, actor.companyId], await database()), prepareJournal: async (actor, input, key) => { const p = await prepareJournal(await database(), actor, input, key, "posted"); journals.set(p.result.id, p); return { result: { id: p.result.id } }; }, prepareMoney: async (actor, input) => { await snapshotMoney(await database(), actor, input); },
+        }>('finance_rd_report_period', [input.periodId, actor.companyId], await database()), equityAccount: async (actor, input, currency) => !!await nativeFinanceReadFirst<{ id: string }>('finance_rd_report_equity_account', [input.retainedEarningsAccountId, actor.companyId, input.chartId, currency], await database()), closing: async (actor, id) => nativeFinanceReadFirst<Package>('finance_rd_report_year_closing', [id, actor.companyId], await database()), prepareJournal: async (actor, input, key) => { const p = await prepareJournal(await database(), actor, input, key, "posted"); journals.set(p.result.id, p); return { result: { id: p.result.id } }; }, prepareMoney: async (actor, input) => { await snapshotMoney(await database(), actor, input); },
         commitStatement: async ({ actor, input, key, id, op, profile, sourceRevision, sourceFingerprint, snapshot, edition, now }) => {
             const write = await database();
             return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, edition, sourceFingerprint }, 'collab_statement_package', [
@@ -56,7 +54,7 @@ function nativeReporting(provided?:SqlDatabase) {
                 `statement-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now,
             ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
-                nativeFinanceGuard(FINANCE_GUARD_STATEMENT_EDITION_NEW, key, "statement-edition", [input.chartId, input.startDate, input.endDate, edition]),
+                nativeFinanceGuard('finance_guard_statement_edition_new', key, "statement-edition", [input.chartId, input.startDate, input.endDate, edition]),
             ]);
         }, commitStatementDecision: async ({ actor, id, action, input, key, op, row, html, sha256, now, status, next }) => {
             const write = await database();
@@ -65,7 +63,7 @@ function nativeReporting(provided?:SqlDatabase) {
                 `statement-event-${key}`, id, actor.companyId, status, actor.userId, next, input.reason, key, now,
             ], [
                 ...(action === "issue" ? sourceGuards(write, actor, key, String(row.chart_id), String(row.profile_id), Number(row.profile_version), Number(row.source_revision)) : []),
-                nativeFinanceGuard(FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION,key,"statement-version",[id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard('finance_guard_statement_package_draft_version',key,"statement-version",[id, actor.companyId, input.expectedVersion]),
             ]);
         }, commitYearClosing: async ({ actor, input, key, id, op, profile, sourceRevision, sourceFingerprint, snapshot, profit, now }) => {
             const write = await database();
@@ -74,16 +72,16 @@ function nativeReporting(provided?:SqlDatabase) {
                 `year-closing-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now,
             ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
-                nativeFinanceGuard(FINANCE_GUARD_EARLIER_PERIODS_CLOSED,key,"earlier-periods",[actor.companyId, input.periodId, input.endDate, input.startDate]),
-                nativeFinanceGuard(FINANCE_GUARD_YEAR_DRAFT_JOURNALS, key, "year-drafts", [actor.companyId, input.chartId, input.startDate, input.endDate]),
+                nativeFinanceGuard('finance_guard_earlier_periods_closed',key,"earlier-periods",[actor.companyId, input.periodId, input.endDate, input.startDate]),
+                nativeFinanceGuard('finance_guard_year_draft_journals', key, "year-drafts", [actor.companyId, input.chartId, input.startDate, input.endDate]),
             ]);
         }, commitClosingDecision: async ({ actor, id, action, input, key, op, row, now, status, next, journalId }) => {
             const write = await database();
             const journal = journalId ? journals.get(journalId)! : null;
             return nativeFinanceCommit(write, actor, key, op, input, id, next, { id, status, version: next, profitMinor: Number(row.profit_minor), journalId: journal?.result.id ?? null }, 'collab_year_closing_decision', [status, journal?.result.id ?? null, actor.userId, input.reason, now, now, id, `year-closing-event-${key}`, id, actor.companyId, status, actor.userId, next, input.reason, key, now], [
                 ...(action === "post" ? sourceGuards(write, actor, key, String(row.chart_id), String(row.profile_id), Number(row.profile_version), Number(row.source_revision)) : []),
-                nativeFinanceGuard(FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION,key,"closing-version",[id, actor.companyId, input.expectedVersion]),
-                ...(action === "post" ? [nativeFinanceGuard(FINANCE_GUARD_PERIOD_OPEN_END_DATE,key,"closing-period",[row.period_id, actor.companyId, row.end_date]), nativeFinanceGuard(FINANCE_GUARD_EARLIER_PERIODS_CLOSED,key,"earlier-periods",[actor.companyId, row.period_id, row.end_date, row.start_date])] : []),
+                nativeFinanceGuard('finance_guard_year_closing_draft_version',key,"closing-version",[id, actor.companyId, input.expectedVersion]),
+                ...(action === "post" ? [nativeFinanceGuard('finance_guard_period_open_end_date',key,"closing-period",[row.period_id, actor.companyId, row.end_date]), nativeFinanceGuard('finance_guard_earlier_periods_closed',key,"earlier-periods",[actor.companyId, row.period_id, row.end_date, row.start_date])] : []),
                 ...(journal?.steps ?? []),
             ]);
         }

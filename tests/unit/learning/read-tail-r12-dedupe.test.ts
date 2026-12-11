@@ -27,7 +27,7 @@ describe('Learning read-tail r12 package-obligation scope CTE head', () => {
   test('the package caller selects the native kind and emits no CTE text', () => {
     expect(src('learning-read-sql.ts')).not.toContain('export const packageScopeCte =');
     const obligations = src('package-obligations.ts');
-    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain('learning_rd_package_obligations');
     expect(obligations).not.toContain(preAssignmentsHead);
     expect(obligations).not.toContain(preHandoffs);
     expect(obligations).not.toContain(preCertificates);
@@ -38,7 +38,14 @@ describe('Learning read-tail r12 invariants', () => {
   test('r1-r11 helpers, completion columns and every native lock kind stay defined', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead']) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(Object.keys(plan).filter(kind => kind.startsWith('learning_lock_'))).toHaveLength(7);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
@@ -66,7 +73,7 @@ describe('Learning read-tail r12 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(65);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
   });
 });

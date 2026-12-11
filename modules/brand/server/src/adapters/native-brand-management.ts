@@ -187,8 +187,8 @@ async function boundedJson(reply: Response, signal: AbortSignal): Promise<unknow
 
 const direct: NativeLane39Transport = (url, init) => fetch(url, init);
 
-/** Build the lane 40 Brand management client. `transport` is injectable. */
-export function createNativeBrandManagementClient(
+/** Build the lane 40 Brand management client for the retained wrappers. */
+function createNativeBrandManagementClient(
   raw: string | undefined,
   transport: NativeLane39Transport = direct,
 ) {

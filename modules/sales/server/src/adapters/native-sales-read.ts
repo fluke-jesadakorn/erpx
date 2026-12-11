@@ -20,72 +20,9 @@ import lockPlanSources from './sales-lock-plans.json' with { type: 'json' };
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-/** Read-kind ids shared with the Rust read registry in `native_sales_read_sql.rs`. */
-export const SALES_RD_PRICE_LIST_ACTIVE = 'sales_rd_price_list_active';
-export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE = 'sales_rd_price_list_items_active';
-export const SALES_RD_NOTIFICATION_ATTEMPT = 'sales_rd_notification_attempt';
-export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED = 'sales_rd_notification_reconciliation_installed';
-export const SALES_RD_FOLLOWUP_RECIPIENTS = 'sales_rd_followup_recipients';
-export const SALES_RD_PRICING_LIST_BY_ID = 'sales_rd_pricing_list_by_id';
-export const SALES_RD_PRICING_LIST_ACTIVE_BY_ID = 'sales_rd_pricing_list_active_by_id';
-export const SALES_RD_PRICING_LIST_ACTIVE = 'sales_rd_pricing_list_active';
-export const SALES_RD_PRICING_ITEMS_BY_LIST = 'sales_rd_pricing_items_by_list';
-export const SALES_RD_FOLLOWUP_SOURCE_FOLLOWUP = 'sales_rd_followup_source_followup';
-export const SALES_RD_FOLLOWUP_SOURCE_ORDER = 'sales_rd_followup_source_order';
-export const SALES_RD_FOLLOWUP_METRIC_PROJECTION = 'sales_rd_followup_metric_projection';
-export const SALES_RD_FOLLOWUP_METRIC_SOURCE = 'sales_rd_followup_metric_source';
-export const SALES_RD_NOTIFICATION_SOURCE_DEV = 'sales_rd_notification_source_dev';
-export const SALES_RD_NOTIFICATION_SOURCE_PROD = 'sales_rd_notification_source_prod';
-export const SALES_RD_CALENDAR_JSONB_MEMBER = 'sales_rd_calendar_jsonb_member';
-export const SALES_RD_CALENDAR_OWNER_MEMBER = 'sales_rd_calendar_owner_member';
-export const SALES_RD_FOLLOWUP_ORDERS = 'sales_rd_followup_orders';
-export const SALES_RD_PURCHASE_PROJECTION_C_READ = 'sales_rd_purchase_projection_c_read';
-export const SALES_RD_PURCHASE_PROJECTION_C_DENY = 'sales_rd_purchase_projection_c_deny';
-export const SALES_RD_PURCHASE_PROJECTION_FP_READ = 'sales_rd_purchase_projection_fp_read';
-export const SALES_RD_PURCHASE_PROJECTION_FP_DENY = 'sales_rd_purchase_projection_fp_deny';
-export const SALES_RD_CRM_ASSIGNMENT_PLAIN = 'sales_rd_crm_assignment_plain';
-export const SALES_RD_CRM_ASSIGNMENT_ALIASED = 'sales_rd_crm_assignment_aliased';
-export const SALES_RD_PACKAGE_SETTLEMENT_SALES = 'sales_rd_package_settlement_sales';
-export const SALES_RD_PACKAGE_SETTLEMENT_ECOMMERCE = 'sales_rd_package_settlement_ecommerce';
-export const SALES_RD_OWNER_NAME_PROJECTION = 'sales_rd_owner_name_projection';
-export const SALES_RD_CLOCK_NOW_MS = 'sales_rd_clock_now_ms';
-export const SALES_RD_FOLLOWUP_EVIDENCE_PREFIX = 'sales_rd_followup_evidence_prefix';
-export const SALES_RD_FOLLOWUP_METRIC_PREFIX = 'sales_rd_followup_metric_prefix';
-export const SALES_RD_NOTIFICATION_SETTINGS = 'sales_rd_notification_settings';
-export const SALES_RD_NOTIFICATION_BY_FULFILLMENT = 'sales_rd_notification_by_fulfillment';
-export const SALES_RD_FOLLOWUP_EVENTS = 'sales_rd_followup_events';
-export const SALES_RD_FOLLOWUP_GUARD = 'sales_rd_followup_guard';
-export const SALES_RD_PRICING_SCOPE_READ = 'sales_rd_pricing_scope_read';
-export const SALES_RD_PRICING_SCOPE_SALES = 'sales_rd_pricing_scope_sales';
-export const SALES_RD_FOLLOWUP_AUTHORITY = 'sales_rd_followup_authority';
-export const SALES_RD_METRIC_AUTHORITY = 'sales_rd_metric_authority';
-export const SALES_RD_FOLLOWUP_LIST_TRUE = 'sales_rd_followup_list_true';
-export const SALES_RD_FOLLOWUP_LIST_PURCHASE_READ = 'sales_rd_followup_list_purchase_read';
-export const SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY = 'sales_rd_followup_list_purchase_deny';
-export const SALES_RD_CUSTOMER_FOLLOWUPS_TRUE = 'sales_rd_customer_followups_true';
-export const SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ = 'sales_rd_customer_followups_purchase_read';
-export const SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY = 'sales_rd_customer_followups_purchase_deny';
-export const SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE = 'sales_rd_customer_followup_heads_true';
-export const SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ = 'sales_rd_customer_followup_heads_purchase_read';
-export const SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY = 'sales_rd_customer_followup_heads_purchase_deny';
-export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_SALES = 'sales_rd_followup_filter_purchase_read_sales';
-export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_NOSALES = 'sales_rd_followup_filter_purchase_read_nosales';
-export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_DENY_SALES = 'sales_rd_followup_filter_purchase_deny_sales';
-export const SALES_RD_FOLLOWUP_FILTER_PURCHASE_DENY_NOSALES = 'sales_rd_followup_filter_purchase_deny_nosales';
-export const SALES_RD_CALENDAR_FOLLOWUPS_TRUE = 'sales_rd_calendar_followups_true';
-export const SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ = 'sales_rd_calendar_followups_purchase_read';
-export const SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY = 'sales_rd_calendar_followups_purchase_deny';
-
-/** Guard-kind ids shared with the Rust guard registry in `native_sales_guard_sql.rs`. */
-export const SALES_GUARD_PRICE_LIST_ACTIVE = 'sales_guard_price_list_active';
-
-/** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
-export const SALES_LOCK_PACKAGE_OBLIGATIONS = 'sales_lock_package_obligations';
-export const SALES_LOCK_PRICE_LIST_SOURCES = 'sales_lock_price_list_sources';
-
 /** Owner-planned statement. The caller may run it on its own open unit or
  * compose it into a larger read; no SQL is accepted from the caller. */
-export type NativeSalesPlan = { sql: string; values: unknown[] };
+type NativeSalesPlan = { sql: string; values: unknown[] };
 
 const unavailable = (): never => {
   throw new ApiError(503, 'SALES_NATIVE_READ_UNAVAILABLE', 'The native Sales read service is unavailable.');

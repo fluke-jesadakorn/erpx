@@ -20,9 +20,9 @@ describe('legal read-tail r45 parameterized item-by-id-and-company head family',
       expect(text, 'caller').not.toContain('SELECT to_jsonb(i) image FROM legal_items i WHERE id=? AND company_id=?');
       expect(text, 'caller').not.toContain('::text image FROM legal_items i WHERE i.id=? AND i.company_id=?');
     }
-    expect(attachmentPurchases).toContain('LEGAL_RD_ATTACHMENT_PURCHASE_SOURCE');
-    expect(canonical).toContain('LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE');
-    expect(purchases).toContain('LEGAL_RD_ITEM_IMAGE');
+    expect(attachmentPurchases).toContain('legal_rd_attachment_purchase_source'); expect(attachmentPurchases).not.toContain('LEGAL_RD_ATTACHMENT_PURCHASE_SOURCE');
+    expect(canonical).toContain('legal_rd_canonical_attachment_image'); expect(canonical).not.toContain('LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE');
+    expect(purchases).toContain('legal_rd_item_image');
   });
 
   it('leaves corpus/citation/advisory/FOR UPDATE reads intact', async () => {
@@ -37,24 +37,16 @@ describe('legal read-tail r45 parameterized item-by-id-and-company head family',
   });
 
   it('leaves r9-r44 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
        'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-       'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts',
-       ];
+              ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',  'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql',  
+    const symbols = [        'legalPurchaseClockCteSql',
+       'legalPurchaseClockExistsSql',
+       
       ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=206', async () => {

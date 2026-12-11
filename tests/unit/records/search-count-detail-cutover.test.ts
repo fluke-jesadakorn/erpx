@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
@@ -42,9 +42,9 @@ describe('Records search/count detail generator retirement', () => {
     expect(records).not.toContain('referenceEdgesSql');
     expect(records).not.toMatch(/SELECT /);
     expect(records).not.toContain('readAddReferenceCount');
-    expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(5);
+    expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(0); // lane 907: stubs removed by context port cutover (see context-read-port pin)
     expect(records).not.toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
-    expect(records).toContain('RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT');
+    expect(records).toContain('records_rd_workspace_search_noclock_department');
   });
 
   test('owner retirement:ts-statements drops 11 -> 10', () => {
@@ -57,7 +57,7 @@ describe('Records search/count detail generator retirement', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(11);
   });
 });

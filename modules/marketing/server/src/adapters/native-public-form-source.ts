@@ -40,12 +40,6 @@ const validSlug = (v: unknown): v is string =>
 const boundedText = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.length >= 1 && v.length <= max;
 
-/** Selector presence only; an absent configuration never probes the service. */
-export function nativePublicFormSourceConfigured(): boolean {
-  return process.env.ERPX_NATIVE_MARKETING_READ_CONFIG !== undefined
-    || process.env.ERPX_NATIVE_MARKETING_CONFIG !== undefined;
-}
-
 function configuration(): Settings {
   const raw = process.env.ERPX_NATIVE_MARKETING_READ_CONFIG ?? process.env.ERPX_NATIVE_MARKETING_CONFIG;
   if (raw === undefined) return unavailable();

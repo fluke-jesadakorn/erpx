@@ -48,9 +48,3 @@ export type IssuePlan = IssueSummary & {
 export type InvoiceIssueInput = z.infer<typeof thaiInvoiceIssueSchema>;
 export type DocumentChangeInput = z.infer<typeof thaiDocumentChangeSchema>;
 export type DocumentDecision = z.infer<typeof thaiDocumentDecisionSchema>;
-export type DocumentChangeSource = {
-    originalSha256: string;
-    payerVersion: number;
-    payeeVersion: number;
-    snapshot: ThaiDocumentSnapshot;
-};

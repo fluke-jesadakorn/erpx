@@ -12,7 +12,7 @@ type GuardContext = Readonly<{
   now?: number;
 }>;
 
-export type NativeMarketingGuard = SqlStatement & {
+type NativeMarketingGuard = SqlStatement & {
   readonly __nativeWrite: true;
   withContext(context: GuardContext): NativeMarketingGuard;
 };

@@ -1,4 +1,3 @@
-import {rosterCoverageGapSql} from '@erpx/organization-server/adapters/roster-source-scope';
 import {nativeOrgAll} from './native-organization-owner-write';
 import "server-only";
 import { type RosterDepartment } from "@erpx/people-payroll-ui/lib/people-roster";
@@ -10,7 +9,7 @@ export function rosterOrganizationFacts(database: SqlDatabase) {
             return nativeOrgAll<RosterDepartment>(database, fact1, 'roster_read_departments', [fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8]);
         },
         async readRosterGaps(fact0: string, fact1: string, fact2: string, fact3: string, fact4: string, fact5: string, fact6: string, fact7: string) {
-            return (await database.prepare(rosterCoverageGapSql('parameters')).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7).all<RosterGap>()).results;
+            return nativeOrgAll<RosterGap>(database, fact1, 'roster_read_gaps', [fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7]);
         },
         async readEscalateRosterCoverage() {
             return (await organizationRosterEscalationDepartments(database)).results;

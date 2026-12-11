@@ -4,7 +4,7 @@ import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/applicat
 import type {LegalWrite,LegalRows} from "@erpx/legal-server/application/service";
 import {featureSpecs,featureKinds,parseFeature,privacyDecisionError,type FeatureRow,type FeatureSpec} from "@erpx/legal-ui/lib/legal/features-domain";
 import type {LegalItem} from "@erpx/legal-server/domain/model";
-export type LegalFeaturesRepository={
+type LegalFeaturesRepository={
 featureCount(facts:{id:string;search:string;search2:string;capability:(typeof featureKinds)[number];}):Promise<Record<string, unknown> | null>;
 features(facts:{id:string;search:string;search2:string;fact3:number;capability:(typeof featureKinds)[number];}):Promise<LegalRows<FeatureRow>>;
 feature(facts:{featureId:string;itemId:string;capability:(typeof featureKinds)[number];}):Promise<FeatureRow | null>;

@@ -2,7 +2,8 @@ import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destinatio
 import {requireWorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-origin";
 import {ApiError,errorResponse} from "@erpx/platform-runtime-server/public/http";
-import {getLandedCost,landedCostActionSchema,landedCostCreateSchema,landedCostDetail} from "@erpx/inventory-server/public/inventory-landed-costs";
+import {getLandedCost,landedCostDetail} from "@erpx/inventory-server/public/inventory-landed-costs";
+import {landedCostActionSchema,landedCostCreateSchema} from "@erpx/inventory-server/domain/landed-costs";
 import {nativeLandedCostCommand} from "@erpx/product-supply-ui/lib/native-inventory-command";
 type Context={params:Promise<{holdingSlug:string;path?:string[]}>};
 export async function GET(_request:Request,context:Context){try{const {holdingSlug,path=[]}=await context.params,actor=await requireWorkContext(holdingSlug);if(path.length!==1)throw new ApiError(404,'NOT_FOUND','Landed cost route not found.');return Response.json(canonicalDestinationLinks({data:await landedCostDetail(actor,path[0])}),{headers:{'Cache-Control':'private, no-store'}});}catch(error){return errorResponse(error);}}

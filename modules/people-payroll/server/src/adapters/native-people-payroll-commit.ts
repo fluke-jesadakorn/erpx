@@ -110,7 +110,7 @@ export async function nativePpCommit<Result>(
 }
 
 /** Effects appended or withheld around the fixed guard/effect envelope. */
-export type NativePpLedgerBoundary = Readonly<{
+type NativePpLedgerBoundary = Readonly<{
   before?: SqlStatement[];
   after?: SqlStatement[];
   observe?: (results: SqlResult[]) => void;

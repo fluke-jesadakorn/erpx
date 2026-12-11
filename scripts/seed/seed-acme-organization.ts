@@ -9,7 +9,8 @@ import { businessRoles } from "@erpx/identity-access-ui/lib/business-roles";
 import { reportingIssues } from "@erpx/organization-ui/lib/organization";
 import {organizationRoster} from '@erpx/organization-server/public/organization-roster-read';
 import { expenseRoute, spendingUsers } from "@erpx/people-payroll-server/public/expense-routing";
-import { ensureOrganizationChannels, organizationMemberSql } from "@erpx/organization-server/public/organization-channels";
+import { organizationMemberSql } from "@erpx/organization-server/public/organization-channels";
+import { stageOrganizationChannels } from "@erpx/collaboration-server/public/organization-channels";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/adapters/runtime/types";
 import { demoBranches, demoCompany, demoDepartments, demoExpiry, demoInitialPassword, demoPrefix, demoStaffPlan, type DemoStaff } from "../../fixtures/organization/builders/acme-organization";
 
@@ -134,7 +135,7 @@ try {
         if (person.level === 3) statements.push(db.prepare("INSERT INTO department_heads(department_id,company_id,person_id,updated_by,updated_at) VALUES(?,?,?,'local-demo-seed',?) ON CONFLICT DO NOTHING").bind(person.departmentId, demoCompany, person.personId, now));
       }
       await db.batch(statements);
-      await ensureOrganizationChannels(db, demoCompany);
+      await db.batch(await stageOrganizationChannels(db, demoCompany, Date.now(), Date.now()));
       // Compare old rows by primary key, allowing only newly inserted records.
       const after = await snapshot(db, demoCompany);
       for (const [table, rows] of Object.entries(before)) for (const row of rows as Record<string, unknown>[]) {

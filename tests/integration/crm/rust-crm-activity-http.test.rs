@@ -470,3 +470,68 @@ fn workspace_router_rejects_invalid_configuration() {
     bad_slug.holding_slug = "Acme".into();
     assert!(crm_activity_workspace_http_router(vec![bad_slug]).is_err());
 }
+
+/// Backend denial must reach the caller unchanged: the router maps the
+/// owner error and never substitutes an empty success or a fallback read.
+struct DenyingWorkspaceProbe;
+
+impl CrmActivityWorkspaceHttpBackend for DenyingWorkspaceProbe {
+    fn read<'a>(
+        &'a self,
+        request: CrmActivityWorkspaceReadRequest<'a>,
+    ) -> CrmActivityWorkspaceHttpFuture<'a, CrmActivityWorkspaceHttpResponse> {
+        Box::pin(async move {
+            Err(match request.kind {
+                CrmActivityWorkspaceReadKind::Workspace { .. } => BusinessError::new(
+                    FailureKind::Forbidden,
+                    "CRM_ACTIVITY_READ_REQUIRED",
+                    "commerce.read is required to read the CRM activity workspace.",
+                ),
+                CrmActivityWorkspaceReadKind::Work => BusinessError::new(
+                    FailureKind::Unavailable,
+                    "CRM_ACTIVITY_WORKSPACE_UNAVAILABLE",
+                    "The native CRM activity workspace is unavailable.",
+                ),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn workspace_get_router_never_swallows_backend_denial() {
+    let router = crm_activity_workspace_http_router(vec![CrmActivityWorkspaceHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(DenyingWorkspaceProbe),
+    }])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+
+    let (status, body, _) = http(
+        addr,
+        get(
+            "/api/v1/holdings/acme/crm/activities?leadId=lead-1",
+            "acme.example.test",
+        ),
+    )
+    .await;
+    assert_eq!(status, 403);
+    assert_eq!(body["error"]["code"], "CRM_ACTIVITY_READ_REQUIRED");
+    assert!(body["data"].is_null());
+
+    let (status, body, _) = http(
+        addr,
+        get("/api/v1/holdings/acme/crm/activities/work", "acme.example.test"),
+    )
+    .await;
+    assert_eq!(status, 503);
+    assert_eq!(body["error"]["code"], "CRM_ACTIVITY_WORKSPACE_UNAVAILABLE");
+    assert!(body["data"].is_null());
+
+    server.abort();
+}

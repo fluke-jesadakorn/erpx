@@ -150,10 +150,10 @@ describe('operations read-tail r55 EXISTS-head consolidation', () => {
     expect(scope).toContain('operationsPurchasedActorScopeClockExists');
     expect(scope).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(purchases).not.toContain('operationsViewerClockHead(');
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD)');
-    expect(purchases).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_projection_viewer_clock_head')");
+    expect(purchases).toContain("nativeOperationsReadSql('operations_rd_work_projection_task_record_policy')");
     expect(purchases).not.toContain('OPERATIONS_STAFF_TASK_HEAD');
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
     for (const text of [OPERATIONS_EXISTS_HEAD(), scope]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE/i);
   });

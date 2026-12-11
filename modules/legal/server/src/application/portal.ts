@@ -7,7 +7,7 @@ import type {PortalAttachment,PortalScope} from "@erpx/legal-server/domain/porta
 import {legalPortalUploadFingerprintInput,type LegalPortalUploadNotApplied} from '@erpx/platform-contracts/legal-portal-upload';
 import type {PortalAttachmentStageScope,PortalAttachmentRecoverySource} from '@erpx/legal-server/application/portal-attachments';
 export type LegalPortalWrite={owner:"legal"};
-export type LegalPortalRows<Row>={results:Row[]};
+type LegalPortalRows<Row>={results:Row[]};
 export type LegalPortalShare={id:string;item_id:string;document_id:string;company_id:string;branch_id:string|null;department_id:string|null;item_version:number;kind:string;version:number};
 export type LegalPortalShareFacts={id:string;email:string;actorId:string;now:number};
 export type LegalPortalUnit={

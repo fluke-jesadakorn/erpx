@@ -2,10 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import {
-  nativeCommercialOwnerRead,
-  COMMERCIAL_RD_PURCHASE_FACTS,
-} from '../../../modules/commercial/server/src/adapters/native-owner-read';
+import { nativeCommercialOwnerRead } from '../../../modules/commercial/server/src/adapters/native-owner-read';
 
 const src = (name: string) => readFileSync(
   resolve(__dirname, '../../../modules/commercial/server/src', name), 'utf8',
@@ -47,26 +44,26 @@ describe('native purchase-command facts read', () => {
         headers: { 'content-type': 'application/json' },
       });
     }));
-    expect(await nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS)).toBe(factsSql);
+    expect(await nativeCommercialOwnerRead('purchase.facts')).toBe(factsSql);
     expect(kinds).toEqual(['purchase.facts']);
   });
 
   it('fails closed without native configuration and never falls back to TS SQL', async () => {
     for (const key of envKeys) delete process.env[key];
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
-    await expect(nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS))
+    await expect(nativeCommercialOwnerRead('purchase.facts'))
       .rejects.toMatchObject({ code: 'COMMERCIAL_OWNER_READ_UNAVAILABLE', status: 503 });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { sql: 'DELETE FROM company_package_grants' } }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
     })));
-    await expect(nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS))
+    await expect(nativeCommercialOwnerRead('purchase.facts'))
       .rejects.toMatchObject({ code: 'COMMERCIAL_OWNER_READ_UNAVAILABLE', status: 503 });
   });
 
   it('moves the purchase-facts SQL authority out of the TS adapter', () => {
     const adapter = src('adapters/package-grants.ts');
-    expect(adapter).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS)');
+    expect(adapter).toContain("nativeCommercialOwnerRead('purchase.facts')");
     expect(adapter).not.toContain('purchaseFactAgg');
     expect(adapter).not.toContain('jsonb_agg(to_jsonb(g)');
     expect(adapter).not.toContain('company_package_history_rights h');

@@ -26,13 +26,15 @@ describe('Ecommerce read-tail r11 source-row read family', () => {
   });
 
   test('family is defined once and composed at the one retained call site; literals are gone', () => {
-    expect(src.match(/const readSource = /g) ?? []).toHaveLength(1);
-    // Lane 39 cut the channel list over and native detail links cut fulfillment
-    // links over to owner reads: 3 -> 1 call site (cart lines).
-    expect(src.match(/readSource\(/g) ?? []).toHaveLength(1);
+    // Lane 918 cut the last readSource caller (cart lines) over to the native
+    // r3 plan kind; the shared frame itself stays for its other callers.
+    expect(src.match(/const readSource = /g) ?? []).toHaveLength(0);
+    expect(src.match(/readSource\(/g) ?? []).toHaveLength(0);
     expect(src.match(/readSource\("ecommerce_channels", "company_id=\?", "updated_at DESC"\)/g) ?? []).toHaveLength(0);
-    expect(src.match(/readSource\("ecommerce_cart_lines", "cart_id=\?", "ordinal"\)/g) ?? []).toHaveLength(1);
+    expect(src.match(/readSource\("ecommerce_cart_lines", "cart_id=\?", "ordinal"\)/g) ?? []).toHaveLength(0);
     expect(src.match(/readSource\("ecommerce_fulfillment_links", "checkout_id=\?"\)/g) ?? []).toHaveLength(0);
+    expect(src).toContain('RD_CART_LINES');
+    expect(src).toContain('ecommerceNativeRead(write, RD_CART_LINES, [id])');
     expect(src).toContain('fulfillmentLinks: async id => (await nativeDetailLinks(id, a)).fulfillmentLinks');
     expect(src.includes('"SELECT * FROM ecommerce_channels WHERE company_id=? ORDER BY updated_at DESC"')).toBe(false);
     expect(src.includes('"SELECT * FROM ecommerce_cart_lines WHERE cart_id=? ORDER BY ordinal"')).toBe(false);

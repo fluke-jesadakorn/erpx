@@ -26,10 +26,10 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r26 byte-identical id-source dedupe', () => {
-  it('declares the surviving SQL texts once and no retired guest-id source', async () => {
-    const shared = await src(SHARED);
-    for (const sql of [IDS_MEMBER, CHOSEN]) expect(shared.split(sql).length - 1).toBe(1);
-    for (const sql of [GUEST_ACCOUNTS, GUEST_STAYS]) expect(shared.split(sql).length - 1).toBe(0);
+  it('retires the shared r26 file into the Rust registry', async () => {
+    expect(exists(SHARED)).toBe(false);
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT id,kind,data_json::jsonb data FROM pms_records WHERE property_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))');
   });
 
   it('routes every call site through the shared fragments with no inline literal', async () => {
@@ -41,10 +41,10 @@ describe('pms read-tail r26 byte-identical id-source dedupe', () => {
     expect(pms.split('PMS_GUEST_ID_FROM_ACCOUNTS_SQL').length - 1).toBe(0); // r28 native port removed all uses and the import
     expect(pms.split('PMS_GUEST_ID_FROM_STAYS_SQL').length - 1).toBe(0); // r28 native port removed all uses and the import
     expect(repo.split('PMS_CHOSEN_RECORDS_SQL').length - 1).toBe(0)
-    expect(repo).toContain('PMS_RD_OPERATION_RELATED_RECORDS'); // import + 1 use after r48
-    expect(social.split('PMS_IDS_JSONB_MEMBER_SQL').length - 1).toBe(0); // r48 native port replaced the id-source with PMS_RD_SOCIAL_PURCHASE_SOURCES
+    expect(repo).toContain("'pms_rd_operation_related_records'");
+    expect(social.split('PMS_IDS_JSONB_MEMBER_SQL').length - 1).toBe(0); // r48 native port replaced the id-source with 'pms_rd_social_purchase_sources'
     expect(social).toContain('nativePmsReadAll');
-    expect(social).toContain('PMS_RD_SOCIAL_PURCHASE_SOURCES');
+    expect(social).toContain("'pms_rd_social_purchase_sources'");
     for (const [text, literals] of [
       [pms, [IDS_MEMBER, CHOSEN, GUEST_ACCOUNTS, GUEST_STAYS]],
       [repo, [IDS_MEMBER, CHOSEN, GUEST_ACCOUNTS, GUEST_STAYS]],
@@ -61,26 +61,24 @@ describe('pms read-tail r26 byte-identical id-source dedupe', () => {
     // The inline locks left the TypeScript call sites: every lock now runs in
     // the native PMS owner through an allow-listed lock kind.
     expect(await src(PMS)).not.toContain('FOR UPDATE OF p');
-    expect(await src(PMS)).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(await src(PMS)).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(await src('adapters/pms-stripe.ts')).not.toContain('FOR UPDATE');
-    expect(await src('adapters/pms-stripe.ts')).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(await src('adapters/pms-stripe.ts')).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(await src('adapters/feature-availability.ts')).not.toContain('FOR SHARE');
-    expect(await src('adapters/feature-availability.ts')).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(await src('adapters/feature-availability.ts')).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     // The r17 write-context fragment itself was retired into the native owner.
     expect(await exists('adapters/pms-read-tail-r17-sql.ts')).toBe(false);
     const prior = [
-      ['adapters/pms-read-tail-r18-sql.ts', 'PMS_BOOKING_PAYMENT_BY_ID_SQL'],
-      ['adapters/pms-read-tail-r19-sql.ts', 'PMS_IMPORT_BATCHES_FROM_SQL'],
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
       ['adapters/pms-read-tail-r21-sql.ts', 'PMS_RECIPIENT_CROSS_JOIN_SQL'],
-      ['adapters/pms-read-tail-r22-sql.ts', 'PMS_STRIPE_REFUND_COLUMNS_SQL'],
-      ['adapters/pms-read-tail-r24-sql.ts', 'PMS_RECORDS_PROJECTION_PREFIX_SQL'],
-      ['adapters/pms-read-tail-r25-sql.ts', 'PMS_GUEST_STAYS_CHOSEN_MEMBER_SQL'],
     ];
     for (const [file, constant] of prior) {
       expect((await src(file)).split(constant).length - 1).toBe(1);
     }
-    expect(await src('adapters/native-pms-read.ts')).toContain('export const PMS_RD_WRITE_CONTEXT');
+    expect((await src('adapters/pms-read-tail-r22-sql.ts')).split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(0);
+    expect(await src('adapters/native-pms-read.ts')).not.toContain('PMS_RD_WRITE_CONTEXT');
+    expect(await src('adapters/native-pms-read.ts')).not.toContain('PMS_GUARD_ROLLOUT_VERSION');
+    expect(await src('adapters/native-pms-read.ts')).not.toContain('PMS_GUARD_COLLABORATION_SOURCE');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r25 after=414 baseline', async () => {

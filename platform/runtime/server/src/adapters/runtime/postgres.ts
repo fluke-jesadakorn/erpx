@@ -2,7 +2,7 @@ import { Pool, types, type PoolClient, type PoolConfig, type QueryResult } from 
 import { errorMonitor, type EventEmitter } from 'node:events';
 import type { SqlDatabase, SqlResult, SqlStatement } from "@erpx/platform-runtime-server/adapters/runtime/types";
 import { currentReadMetrics, recordReadPoolWait, recordReadQuery, recordReadLockQuery, recordReadTransactionRetry, runWithReadMetrics } from "@erpx/platform-runtime-server/adapters/runtime/read-metrics";
-import { planRuntimeControlPlane, RD_LOCK_TIMEOUT_RESTORE, RD_LOCK_TIMEOUT_SET, RD_OBJECT_LOCK, RD_OBJECT_UNLOCK, RD_OBJECT_XACT_LOCK, RD_PAIR_LOCK, RD_PAIR_UNLOCK, RD_RUNTIME_HEALTH } from "../native-runtime-control-plane";
+import { planRuntimeControlPlane } from "../native-runtime-control-plane";
 
 const instrumented = Symbol.for('erpx.postgres.readMetrics');
 const transactionOwnership = Symbol.for('erpx.postgres.transactionOwnership');
@@ -280,14 +280,14 @@ export class PostgresDatabase implements SqlDatabase {
     if(!company || company.length>200 || !ordered.length || ordered.length>100 || ordered.some(key=>!key || key.length>4096)) throw new Error('INVALID_OBJECT_LOCK_SET');
     const client=await this.pool.connect();const held:string[]=[];let discard=false;let inTransaction=false;let priorTimeout:string|undefined;
     try {
-      const healthPlan=await planRuntimeControlPlane(RD_RUNTIME_HEALTH);
+      const healthPlan=await planRuntimeControlPlane('runtime_rd_runtime_health');
       priorTimeout=(await client.query<{value:string}>(healthPlan.sql,[...healthPlan.values])).rows[0]?.value;
       if(!priorTimeout)throw new Error('OBJECT_LOCK_TIMEOUT_UNAVAILABLE');
-      const timeoutPlan=await planRuntimeControlPlane(RD_LOCK_TIMEOUT_SET);
+      const timeoutPlan=await planRuntimeControlPlane('runtime_rd_lock_timeout_set');
       await client.query(timeoutPlan.sql,[...timeoutPlan.values]);
       for(const key of ordered) {
         const lock=`attachment-object:${company}:${key}`;
-        const lockPlan=await planRuntimeControlPlane(RD_OBJECT_LOCK,[lock]);
+        const lockPlan=await planRuntimeControlPlane('runtime_rd_object_lock',[lock]);
         try {await client.query(lockPlan.sql,[...lockPlan.values]);held.push(lock);} catch(error) {discard=true;throw error;}
       }
       await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');inTransaction=true;await this.startNativeEngineeringFence(client);
@@ -300,12 +300,12 @@ export class PostgresDatabase implements SqlDatabase {
       throw error;
     } finally {
       for(const lock of discard ? [] : held.reverse())try {
-        const unlockPlan=await planRuntimeControlPlane(RD_OBJECT_UNLOCK,[lock]);
+        const unlockPlan=await planRuntimeControlPlane('runtime_rd_object_unlock',[lock]);
         const unlocked=await client.query<{released:boolean}>(unlockPlan.sql,[...unlockPlan.values]);
         if(unlocked.rows[0]?.released!==true)discard=true;
       } catch {discard=true;}
       if(!discard && priorTimeout)try {
-        const restorePlan=await planRuntimeControlPlane(RD_LOCK_TIMEOUT_RESTORE,[priorTimeout]);
+        const restorePlan=await planRuntimeControlPlane('runtime_rd_lock_timeout_restore',[priorTimeout]);
         await client.query(restorePlan.sql,[...restorePlan.values]);
       }catch{discard=true;}
       client.release(discard);
@@ -323,7 +323,7 @@ export class PostgresDatabase implements SqlDatabase {
         try {
           // Coordinate a busy aggregate before establishing the serializable
           // snapshot. Its owner still takes the authoritative row lock inside.
-          if(lock){const plan=await planRuntimeControlPlane(RD_PAIR_LOCK,[lock.namespace,lock.key]);await client.query(plan.sql,[...plan.values]);locked=true;}
+          if(lock){const plan=await planRuntimeControlPlane('runtime_rd_pair_lock',[lock.namespace,lock.key]);await client.query(plan.sql,[...plan.values]);locked=true;}
           // Prefer fine-grained indexed predicate locks for an owner's selected
           // transaction. PostgreSQL can still scan when no indexed path exists;
           // SET LOCAL cannot leak this preference through the pooled connection.
@@ -344,7 +344,7 @@ export class PostgresDatabase implements SqlDatabase {
           if (attempt >= 3 || !['40001', '40P01'].includes((error as { code?: string }).code ?? '')) throw error;
         } finally {
           if(locked)try{
-            const plan=await planRuntimeControlPlane(RD_PAIR_UNLOCK,[lock!.namespace,lock!.key]);
+            const plan=await planRuntimeControlPlane('runtime_rd_pair_unlock',[lock!.namespace,lock!.key]);
             const released=await client.query(plan.sql,[...plan.values]);
             discard=released.rows[0]?.released!==true;
           }catch{discard=true;}
@@ -437,7 +437,7 @@ class TransactionDatabase implements SqlDatabase {
     const ordered=[...new Set(keys)].sort();
     if(!company || company.length>200 || !ordered.length || ordered.length>100 || ordered.some(key=>!key || key.length>4096)) throw new Error('INVALID_OBJECT_LOCK_SET');
     for(const key of ordered) {
-      const plan=await planRuntimeControlPlane(RD_OBJECT_XACT_LOCK,[`attachment-object:${company}:${key}`]);
+      const plan=await planRuntimeControlPlane('runtime_rd_object_xact_lock',[`attachment-object:${company}:${key}`]);
       await this.pool.query(plan.sql,[...plan.values]);
     }
     return action(this);

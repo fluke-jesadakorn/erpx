@@ -2,7 +2,7 @@ import type {InvoiceLine} from "@erpx/billing-ui/lib/billing";
 import {stripeUrl,stripeList,testObject,type BillingStripe,type StripeObject} from '@erpx/billing-server/domain/stripe';
 import type {BillingAccount,BillingInvoiceRow,BillingJobRow} from '@erpx/billing-server/domain/billing';
 import type {LegacyStripeEvent} from '@erpx/billing-server/domain/beta-billing';
-export type BillingInboxRow={id:string;payload_json:string};
+type BillingInboxRow={id:string;payload_json:string};
 export interface BillingJobRepository{invoice(v0:string):Promise<{rows:BillingInvoiceRow[];rowCount:number|null}>;
 mirrorInvoiceState(v0:string,v1:unknown,v2:string|null,v3:string|null,v4:number|null,v5:unknown,v6:number):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 releaseVoidedCosts(v0:string):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
@@ -33,7 +33,7 @@ staleInvoices(v0:string,v1:number):Promise<{rows:{id:string}[];rowCount:number|n
 paidTargetInvoices(v0:string,v1:number):Promise<{rows:{id:string}[];rowCount:number|null}>;
 rollback():Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 unlockHolding(v0:string):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;release():void;advance(holdingId:string,now:number):Promise<void>;}
-export interface BillingJobsPorts{accountHoldings():Promise<{rows:{holding_id:string}[];rowCount:number|null}>;
+interface BillingJobsPorts{accountHoldings():Promise<{rows:{holding_id:string}[];rowCount:number|null}>;
 legacyEvents(v0:number):Promise<{rows:BillingInboxRow[];rowCount:number|null}>;now():number;stripe:BillingStripe;promptpay:boolean;session():Promise<BillingJobRepository>;errorCode(error:unknown):string;financeReady():Promise<{ready:boolean}|null>;syncFinance(local:BillingInvoiceRow & {stripe_id:string},stripeInvoice:StripeObject,notes:StripeObject[],now:number):Promise<{companyId:string;invoiceSatang:number;receivableSatang:number;receivedSatang:number;reversedSatang:number;creditedSatang:number;stripeStatus:string}>;applyLegacyEvent(event:LegacyStripeEvent):Promise<unknown>;retryLegacy(id:string,nextAt:number,code:string):Promise<unknown>;}
 export function createBillingJobs(ports:BillingJobsPorts){
 function invoicePaymentMethods(mode: "manual" | "auto", promptpay: boolean) {

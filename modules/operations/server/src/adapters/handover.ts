@@ -12,7 +12,7 @@ import { holdingResources as nativeHoldingResources } from '../../../../../platf
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
 import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
-import {nativeOperationsReadFirst,OPERATIONS_RD_HANDOVER_RECOVERY_RECEIPT,OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE} from './native-operations-read';
+import {nativeOperationsReadFirst} from './native-operations-read';
 import {handoverPublishSchema, type HandoverView, type HandoverAcknowledgement } from '@erpx/operations-server/domain/handover';
 import {withOperationsHandoverPurchaseUnit} from '@erpx/collaboration-server/public/work-social-purchases';
 import { createHandoverApplication, type HandoverRepository } from '@erpx/operations-server/application/handover';
@@ -29,7 +29,7 @@ function application(provided?: SqlDatabase) {
         readPublishHandoverExisting(...args) { return HandoverCollaborationFacts(database).readPublishHandoverExisting(...args); },
         readPublishHandoverAccessible(...args) { return HandoverPmsFacts(database).readPublishHandoverAccessible(...args) as Promise<Record<string, unknown> | null>; },
         readPublishHandoverAccessible2(recipientId: string, id: string, companyId: string) {
-            return nativeOperationsReadFirst<Record<string, unknown>>(OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE,[recipientId,id,companyId],database);
+            return nativeOperationsReadFirst<Record<string, unknown>>('operations_rd_publish_handover_accessible',[recipientId,id,companyId],database);
         },
         readHandoverAcknowledgementRecipients(...args) { return HandoverCollaborationFacts(database).readHandoverAcknowledgementRecipients(...args); },
         readHandoverAcknowledgementAcknowledgements(...args) { return HandoverCollaborationFacts(database).readHandoverAcknowledgementAcknowledgements(...args); } };
@@ -63,4 +63,4 @@ export async function publishHandover(db: SqlDatabase, actor: WorkContext, snaps
 export async function handoverAcknowledgement(db: SqlDatabase, actor: WorkContext, postId: string): Promise<HandoverAcknowledgement> { return invoke(() => application(db).handoverAcknowledgement(actor, postId)); }
 /** Explicit receipt-aware publication. Legacy publication keeps its original
  * active-day validation; recovery never promotes an unproven legacy draft. */
-export async function publishRecoverableHandover(db:SqlDatabase,actor:WorkContext,snapshot:WorkSnapshot,raw:unknown,key:string){const input=handoverPublishSchema.parse(raw);return withOperationsHandoverPurchaseUnit(db,actor,input,key,async tx=>{const id=`post-post-draft-${key}`,prior=await nativeReplayCommand<{id:string;version:number}>(tx,actor,`${key}-operations`,'work.handover.publish',id,input);if(prior){await readablePost(tx,actor,id);return {id:prior.id,version:prior.version};}if(await nativeOperationsReadFirst(OPERATIONS_RD_HANDOVER_RECOVERY_RECEIPT,[key,`${key}-publish`,`post-draft-${key}`],tx))throw new NativeApiError(409,'HANDOVER_RECOVERY_UNPROVEN','This legacy submission has no complete original handover receipt. Open its original history before submitting another.');return invoke(()=>application(tx).publishHandover(actor,snapshot,input,key));},true);}
+export async function publishRecoverableHandover(db:SqlDatabase,actor:WorkContext,snapshot:WorkSnapshot,raw:unknown,key:string){const input=handoverPublishSchema.parse(raw);return withOperationsHandoverPurchaseUnit(db,actor,input,key,async tx=>{const id=`post-post-draft-${key}`,prior=await nativeReplayCommand<{id:string;version:number}>(tx,actor,`${key}-operations`,'work.handover.publish',id,input);if(prior){await readablePost(tx,actor,id);return {id:prior.id,version:prior.version};}if(await nativeOperationsReadFirst('operations_rd_handover_recovery_receipt',[key,`${key}-publish`,`post-draft-${key}`],tx))throw new NativeApiError(409,'HANDOVER_RECOVERY_UNPROVEN','This legacy submission has no complete original handover receipt. Open its original history before submitting another.');return invoke(()=>application(tx).publishHandover(actor,snapshot,input,key));},true);}

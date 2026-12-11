@@ -21,7 +21,6 @@
     "./public/portal-source-locks": "./src/public/portal-source-locks.ts",
     "./application/portal-session": "./src/application/portal-session.ts",
     "./application/portal-attachments": "./src/application/portal-attachments.ts",
-    "./domain/portal": "./src/domain/portal.ts",
     "./domain/timeline": "./src/domain/timeline.ts",
     "./public/customer-notes": "./src/public/customer-notes.ts"
   },

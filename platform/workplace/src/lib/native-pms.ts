@@ -105,9 +105,9 @@ export async function nativePmsRoomBoard(
   holdingSlug: string,
   section: NativePmsBoardSection,
   search: NativePmsBoardSearch = {},
-): Promise<PmsWorkspace | undefined> {
+): Promise<PmsWorkspace> {
   const native = client();
-  if (!native) return undefined;
+  if (!native) throw new NativePmsError('NATIVE_PMS_UNAVAILABLE');
   if (actor.holdingSlug !== holdingSlug)
     throw new NativePmsError('NATIVE_PMS_CONTEXT_CHANGED');
   const page = pageContext(actor);
@@ -138,7 +138,7 @@ export async function nativePmsRoomBoardFromSearch(
   holdingSlug: string,
   section: NativePmsBoardSection,
   search: Readonly<Record<string, string | string[] | undefined>>,
-): Promise<PmsWorkspace | undefined> {
+): Promise<PmsWorkspace> {
   const value = (key: string) => (typeof search[key] === 'string' ? search[key] : undefined);
   return nativePmsRoomBoard(actor, holdingSlug, section, {
     property: value('property'),
@@ -194,9 +194,9 @@ export async function nativePmsFrontDesk(
   actor: WorkContext,
   holdingSlug: string,
   search: NativePmsFrontDeskSearch = {},
-): Promise<PmsWorkspace | undefined> {
+): Promise<PmsWorkspace> {
   const native = client();
-  if (!native) return undefined;
+  if (!native) throw new NativePmsError('NATIVE_PMS_UNAVAILABLE');
   if (actor.holdingSlug !== holdingSlug)
     throw new NativePmsError('NATIVE_PMS_CONTEXT_CHANGED');
   const page = pageContext(actor);
@@ -226,7 +226,7 @@ export async function nativePmsFrontDeskFromSearch(
   actor: WorkContext,
   holdingSlug: string,
   search: Readonly<Record<string, string | string[] | undefined>>,
-): Promise<PmsWorkspace | undefined> {
+): Promise<PmsWorkspace> {
   const value = (key: string) => (typeof search[key] === 'string' ? search[key] : undefined);
   return nativePmsFrontDesk(actor, holdingSlug, {
     property: value('property'),

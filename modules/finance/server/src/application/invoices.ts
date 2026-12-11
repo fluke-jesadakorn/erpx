@@ -8,7 +8,7 @@ import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import type { FinanceError, InvoicePostingLine } from '@erpx/finance-server/domain/invoice-line-revision';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 export type InvoiceInput = z.infer<typeof invoiceSchema>;
-export type InvoicePostInput = z.infer<typeof invoicePostingSchema>;
+type InvoicePostInput = z.infer<typeof invoicePostingSchema>;
 export type LineRevisionFact = {
     mode: 'native_lines' | 'whole_document';
     revision: number;
@@ -183,4 +183,4 @@ export function createInvoiceService(ports: InvoicePorts) {
 
 export type CommitDraftResult = { id: string; total: string; outstanding: string; status: string; version: number; };
 export type CommitPostResult = { id: string; status: string; journalId: string; };
-export type CommitVoidResult = { id: string; status: string; version: number; };
+type CommitVoidResult = { id: string; status: string; version: number; };

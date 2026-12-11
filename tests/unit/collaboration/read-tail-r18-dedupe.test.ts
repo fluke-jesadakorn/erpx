@@ -1,10 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  socialPostTopicExists,
-  socialCommentTopicExists,
-} from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -12,31 +9,28 @@ const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
 const socialText = readFileSync(resolve(adapters, 'social-text.ts'), 'utf8');
 const socialHome = readFileSync(resolve(adapters, 'social-home.ts'), 'utf8');
 
+// socialPostTopicExists and socialCommentTopicExists retired (lane 149):
+// both EXISTS arms are planned inside the native social_text_tag_suggestions
+// kind (and the feed head); the literals below pin the Rust plan bytes.
+const POST_TOPIC_TAG = 'EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=t.tag)';
+const POST_TOPIC_BIND = 'EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=?)';
+const COMMENT_TOPIC_TAG = "EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=t.tag)";
+const COMMENT_TOPIC_BIND = "EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=?)";
+
 describe('Collaboration read-tail r18 parameterized family', () => {
-  test('socialPostTopicExists stays byte-identical to the pre-dedupe literals', () => {
-    expect(socialPostTopicExists('t.tag')).toBe(
-      'EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=t.tag)',
-    );
-    expect(socialPostTopicExists('?')).toBe(
-      'EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=?)',
-    );
+  test('the native tag-suggestions plan stays byte-identical to the pre-dedupe literals', () => {
+    expect(planSql('social_text_tag_suggestions')).toContain(POST_TOPIC_TAG);
+    expect(planSql('social_text_tag_suggestions')).toContain(COMMENT_TOPIC_TAG);
+    expect(POST_TOPIC_BIND.split('SELECT ').length - 1).toBe(1);
+    expect(COMMENT_TOPIC_BIND.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('socialCommentTopicExists stays byte-identical to the pre-dedupe literals', () => {
-    expect(socialCommentTopicExists('t.tag')).toBe(
-      "EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=t.tag)",
-    );
-    expect(socialCommentTopicExists('?')).toBe(
-      "EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=?)",
-    );
+  test('the TS fragments are absent from the shared file', () => {
+    expect(shared.match(/socialPostTopicExists/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialCommentTopicExists/g) ?? []).toHaveLength(0);
   });
 
-  test('family is defined once in the shared file', () => {
-    expect(shared.match(/export const socialPostTopicExists=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialCommentTopicExists=/g) ?? []).toHaveLength(1);
-  });
-
-  test('inline topic EXISTS literals are gone and callers use the helpers', () => {
+  test('inline topic EXISTS literals are gone and callers dispatch native kinds', () => {
     expect(socialText).toContain("'social_text_tag_suggestions'");
     expect(socialText).not.toContain('socialPostTopicExists(');
     expect(socialText).not.toContain('socialCommentTopicExists(');

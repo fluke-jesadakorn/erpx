@@ -49,17 +49,17 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-calendar-source-sql.ts');
-    expect(src('capacity.ts')).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
+    expect(src('capacity.ts')).toContain('"capacity.operations"');
     expect(src('capacity.ts')).not.toContain('planningSelectColumnsFrom');
   });
 
   test('transaction-bound guards keep their exact predicates on the caller connection', () => {
     const resources = src('resources-read.ts');
-    expect(resources).toContain('PLANNING_GUARD_CALENDAR_VERSION');
+    expect(resources).toContain('resources.guard-calendar-version');
     expect(resources).toContain('export function planningContextGuards(');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
-    expect(src('native-planning-read.ts')).toContain("export const PLANNING_GUARD_CALENDAR_VERSION = 'resources.guard-calendar-version';");
+    expect(src('native-planning-read.ts')).not.toContain('PLANNING_GUARD_CALENDAR_VERSION'); expect(src('native-planning-read.ts')).toContain("'resources.guard-calendar-version'");
   });
 
   test('retirement:ts-statements drops 12 -> 11', () => {

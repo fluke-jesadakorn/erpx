@@ -9,11 +9,11 @@ import type { CalendarLayerRequest } from "@erpx/work-projection-server/applicat
 export { calendarHierarchy } from "@erpx/work-projection-server/adapters/calendar/access";
 export { calendarCommand } from "@erpx/work-projection-server/adapters/calendar/commands";
 import { calendarIndexPeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-index-facts";
-import { calendarIndexWorkProjectionFacts } from "@erpx/work-projection-server/public/calendar-index-facts";
+import { calendarIndexWorkProjectionFacts } from "@erpx/work-projection-server/adapters/calendar-index-facts";
 import { calendarIndexWorkflowFacts } from "@erpx/workflow-server/public/calendar-index-facts";
 import { createCalendarIndex, type CalendarIndexUnit } from "@erpx/work-projection-server/application/calendar/index";
 const service = createCalendarIndex({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message), fail, log: (...values) => console.error(...values) });
-export function calendarIndexUnit(db: SqlDatabase): CalendarIndexUnit {
+function calendarIndexUnit(db: SqlDatabase): CalendarIndexUnit {
     return { access: actor => calendarAccess(db, actor), warnings: (...args) => appointmentWarningMessages(db, ...args), layer: (layer, input) => calendarLayer(db, layer, input), read1: facts => calendarIndexPeoplePayrollFacts(db).read1(facts),
         read2: facts => calendarIndexWorkProjectionFacts(db).read2(facts),
         read3: facts => calendarIndexPeoplePayrollFacts(db).read3(facts),

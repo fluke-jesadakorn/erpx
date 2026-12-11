@@ -16,9 +16,22 @@ export const REFUND_CONTEXT_CONFIG_KEY = 'ERPX_NATIVE_PMS_REFUND_CONTEXT_CONFIG'
  * Composition posts the declarative Finance effects before commit; this
  * client returns only `{id,state}` per outcome.
  */
-export type NativeRefundCommandAction = 'approve' | 'retry' | 'recover-receipt';
-export type NativeRefundCommandResult = Readonly<{ id: string; state: string }>;
-export type NativeRefundCommandTransport = (
+type NativeRefundCommandAction = 'approve' | 'retry' | 'recover-receipt';
+type NativeRefundCommandResult = Readonly<{ id: string; state: string }>;
+/** One Company Finance review row (TS `PMS_RD_REFUND_RECEIPTS` shape). */
+type NativeRefundFinanceRow = Readonly<{
+  id: string;
+  payment_id: string;
+  property_id: string;
+  amount_minor: number;
+  status: string;
+  refund_state: string;
+  last_error: string | null;
+  reason: string;
+  created_at: number;
+  needs_receipt_recovery: boolean;
+}>;
+type NativeRefundCommandTransport = (
   url: URL,
   init: Readonly<{ method: string; headers: Record<string, string>; body: string }>,
   timeoutMs: number,
@@ -88,8 +101,8 @@ function parseSettings(value: unknown): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Create a client with an injectable transport for contract tests. */
-export function createNativeRefundCommandClient(
+/** Client factory bound by the env entries below; injectable transport is test-only wiring. */
+function createNativeRefundCommandClient(
   config: unknown,
   transport: NativeRefundCommandTransport = (url, init, timeoutMs) => nativeRequest(url, init, timeoutMs),
 ) {
@@ -147,6 +160,39 @@ export function createNativeRefundCommandClient(
       return unavailable('NATIVE_PMS_REFUND_COMMAND_RESPONSE_INVALID');
     return { id: data.id, state: data.state };
   };
+  const financeRow = (data: unknown): NativeRefundFinanceRow => {
+    if (
+      !record(data) ||
+      !identifier(data.id) ||
+      !identifier(data.paymentId) ||
+      !identifier(data.propertyId) ||
+      typeof data.amountMinor !== 'number' ||
+      !Number.isSafeInteger(data.amountMinor) ||
+      data.amountMinor < 0 ||
+      data.amountMinor > 99_999_999_999 ||
+      !text(data.status, 100) ||
+      !text(data.refundState, 100) ||
+      !(data.lastError === null || text(data.lastError, 500)) ||
+      !text(data.reason, 500) ||
+      typeof data.createdAt !== 'number' ||
+      !Number.isSafeInteger(data.createdAt) ||
+      data.createdAt < 0 ||
+      typeof data.needsReceiptRecovery !== 'boolean'
+    )
+      return unavailable('NATIVE_PMS_REFUND_COMMAND_RESPONSE_INVALID');
+    return {
+      id: data.id,
+      payment_id: data.paymentId,
+      property_id: data.propertyId,
+      amount_minor: data.amountMinor,
+      status: data.status,
+      refund_state: data.refundState,
+      last_error: data.lastError,
+      reason: data.reason,
+      created_at: data.createdAt,
+      needs_receipt_recovery: data.needsReceiptRecovery,
+    };
+  };
   return {
     async command(
       incoming: Pick<Headers, 'get'>,
@@ -185,6 +231,25 @@ export function createNativeRefundCommandClient(
       if (!Array.isArray(data))
         return unavailable('NATIVE_PMS_REFUND_COMMAND_RESPONSE_INVALID');
       return data.map(single);
+    },
+    /** Native Company Finance review list (`action: 'finance'`): Rust
+     * returns camelCase `PmsRefundFinanceRow`s (bounded at 100); map each
+     * validated row to the retained snake_case screen shape. */
+    async finance(
+      incoming: Pick<Headers, 'get'>,
+      holdingId: string,
+      now?: number,
+    ): Promise<readonly NativeRefundFinanceRow[]> {
+      if (!identifier(holdingId))
+        throw new ApiError(422, 'PMS_REFUND_COMMAND_INVALID', 'Use one bounded booking refund command.');
+      if (now !== undefined && (!Number.isSafeInteger(now) || now < 0))
+        throw new ApiError(422, 'PMS_REFUND_COMMAND_INVALID', 'Use one bounded booking refund command.');
+      const body: Record<string, unknown> = { action: 'finance' };
+      if (now !== undefined) body.now = now;
+      const data = await post(incoming, holdingId, body);
+      if (!Array.isArray(data) || data.length > 100)
+        return unavailable('NATIVE_PMS_REFUND_COMMAND_RESPONSE_INVALID');
+      return data.map(financeRow);
     },
     /** Native counter-Stripe `approve` (`POST …/pms/stripe-refunds`):
      * composition `stripe_refund_approve` owns the approval and effects
@@ -238,6 +303,24 @@ export async function nativeRefundSettleCommand(
     return unavailable('NATIVE_PMS_REFUND_COMMAND_CONFIGURATION_INVALID');
   }
   return createNativeRefundCommandClient(parsed).settle(incoming, holdingId, id, now);
+}
+
+/** Env-bound Company Finance list entry: same fail-closed configuration
+ * gate as settle; no TypeScript read fallback. */
+export async function nativeRefundFinanceCommand(
+  incoming: Pick<Headers, 'get'>,
+  holdingId: string,
+  now?: number,
+): Promise<readonly NativeRefundFinanceRow[]> {
+  const raw = process.env[REFUND_CONTEXT_CONFIG_KEY];
+  if (raw === undefined) return unavailable('NATIVE_PMS_REFUND_COMMAND_CONFIGURATION_REQUIRED');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return unavailable('NATIVE_PMS_REFUND_COMMAND_CONFIGURATION_INVALID');
+  }
+  return createNativeRefundCommandClient(parsed).finance(incoming, holdingId, now);
 }
 
 /** Env-bound counter-Stripe approve entry: same fail-closed configuration

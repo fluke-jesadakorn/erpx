@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   socialPurchaseActorFeature,
-  socialPostByIdPredicate,
 } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -30,13 +30,18 @@ describe('Collaboration read-tail r16 parameterized families', () => {
     );
   });
 
-  test('socialPostByIdPredicate stays byte-identical to both pre-dedupe literals', () => {
-    expect(socialPostByIdPredicate("operationalHandoverReceiptPredicate('p')")).toBe(
-      "SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND operationalHandoverReceiptPredicate('p')",
+  // socialPostByIdPredicate retired (lane 149): its scoped head is planned
+  // by the native social_source_published_guard and
+  // work_social_published_audience_guard kinds; literals below pin both.
+  test('the native guard plans stay byte-identical to both pre-dedupe literals', () => {
+    expect(planSql('social_source_published_guard')).toContain(
+      "EXISTS(SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.version=? AND p.state='published'",
     );
-    expect(socialPostByIdPredicate("sourceAccessSql('p','?::text')")).toBe(
-      "SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND sourceAccessSql('p','?::text')",
+    expect(planSql('work_social_published_audience_guard')).toContain(
+      'SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=?',
     );
+    expect(shared.match(/socialPostByIdPredicate/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialPostScopedRead/g) ?? []).toHaveLength(0);
   });
 
   test('the messaging member-id reads moved to two native owner kinds', () => {
@@ -46,7 +51,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
 
   test('each family is defined once in the shared file', () => {
     expect(shared.match(/export const socialPurchaseActorFeature=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialPostByIdPredicate=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const socialPostByIdPredicate=/g) ?? []).toHaveLength(0);
   });
 
   test('inline family literals are gone and callers use the helpers', () => {

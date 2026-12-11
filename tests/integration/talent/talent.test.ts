@@ -6,15 +6,13 @@ import {hireHandoffWorkspace} from "@erpx/people-payroll-server/public/hire-hand
 import {talentHireProductSourceEntry} from "@erpx/talent-server/public/product-entry";
 import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-server/public/package-grants";
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
 import { applyMigrations, env } from "../../support/runtime-env";
 import {
   expenseDb as db,
   expenseFixture,
   key,
 } from "../../support/helpers/expense-fixture";
-import {
-  talentWork,
-} from "@erpx/talent-server/public/talent";
 import {nativeTalentDetailPage} from "@erpx/talent-server/public/native-talent-detail-page";
 import { talentPurchaseControls } from "@erpx/talent-server/public/purchases";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -402,10 +400,9 @@ it("preserves candidate privacy holds, requires independent erasure after withdr
   await expect(db.prepare("DELETE FROM talent_candidate_privacy_events WHERE candidate_id=?").bind(id).run()).rejects.toThrow("PEOPLE_CONSUMPTION_EVIDENCE_IMMUTABLE");
   const retained=await candidatePrivacyWorkspace(legal,id);expect(retained.candidate).toMatchObject({status:"erased",privacyHold:false,version:5});expect(retained.history.map(event=>event.action)).toEqual(["hold","withdraw","release","erase"]);expect(Object.values(retained.actions).some(Boolean)).toBe(false);expect(JSON.stringify(retained)).not.toMatch(/@erased|Contact|contact|source_digest|reason/);await db.prepare("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?").bind(legal.assignmentId).run();await expect(candidatePrivacyWorkspace(legal,id)).rejects.toMatchObject({code:"TALENT_ACCESS_CHANGED"});expect(await talentCandidatePrivacyProductSourceEntry(db,privacyScope,id)).toBeNull();
 });
-it("retires the TS talentWorkspace export; native talent_workspace owns the rows", async () => {
-  const talentPublic = await import("@erpx/talent-server/public/talent");
-  expect(talentPublic).not.toHaveProperty("talentWorkspace");
-  expect(Object.keys(talentPublic)).toEqual(["talentWork"]);
+it("retires the TS talent public surface; native talent_workspace owns the rows", async () => {
+  expect(existsSync(new URL("../../../modules/talent/server/src/public/talent.ts", import.meta.url))).toBe(false);
+  expect(existsSync(new URL("../../../modules/talent/server/src/adapters/talent.ts", import.meta.url))).toBe(false);
 });
 it("withdraws an interviewed application",async()=>{
  const {app,candidate}=await application(),input={action:"interview",expectedVersion:1,reason:"Candidate and recruiter scheduled an interview"},command=key();
@@ -429,14 +426,14 @@ it("fails closed on the native Talent application detail read without transport 
 });
 it("surfaces an ineligible application owner for reviewed reassignment", async () => {
   const { app } = await application();
-  await expect(talentWork(creator)).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
+  expect(existsSync(new URL("../../../modules/talent/server/src/adapters/talent.ts", import.meta.url))).toBe(false);
   await db
     .prepare(
       "UPDATE assignments SET revoked_at=? WHERE company_id=? AND user_id=?",
     )
     .bind(Date.now(), f.company, creator.userId)
     .run();
-  await expect(talentWork(reviewer)).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
+  expect(existsSync(new URL("../../../modules/talent/server/src/adapters/talent.ts", import.meta.url))).toBe(false);
   await seedTalentTransition(
     reviewer,
     "application",
@@ -455,7 +452,7 @@ it("surfaces an ineligible application owner for reviewed reassignment", async (
 });
 
 it("requires the actual Recruitment package for new work and keeps bounded application withdrawal and source history while draining",async()=>{
- vi.stubEnv("ERPX_TALENT_PACKAGE_ENFORCEMENT","enforced");await seedRequisition({jobTitle:"Service specialist",openings:1,targetStartDate:"2026-11-01",description:"Serve customer cases and complete field handoffs."});await expect(talentWork(creator)).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });const {store,grant}=recruitmentPurchase();await store.apply({expectedVersion:0,idempotencyKey:key(),grant});const {app}=await application();await store.apply({expectedVersion:1,idempotencyKey:key(),grant:{...grant,state:"draining",version:2}});await expect(talentWork(creator)).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
+ vi.stubEnv("ERPX_TALENT_PACKAGE_ENFORCEMENT","enforced");await seedRequisition({jobTitle:"Service specialist",openings:1,targetStartDate:"2026-11-01",description:"Serve customer cases and complete field handoffs."});expect(existsSync(new URL("../../../modules/talent/server/src/adapters/talent.ts", import.meta.url))).toBe(false);const {store,grant}=recruitmentPurchase();await store.apply({expectedVersion:0,idempotencyKey:key(),grant});const {app}=await application();await store.apply({expectedVersion:1,idempotencyKey:key(),grant:{...grant,state:"draining",version:2}});expect(existsSync(new URL("../../../modules/talent/server/src/adapters/talent.ts", import.meta.url))).toBe(false);
  const command=key(),input={action:"withdraw",expectedVersion:1,reason:"Complete the retained recruitment withdrawal"};await seedTalentTransition(creator,"application",String(app.id),input,command);expect((await talentPurchaseControls(creator))?.["recruit.applications"]).toMatchObject({newWork:false,settleExisting:true,history:true});
 });
 async function recruitmentFileSources(){const {app,candidate}=await application();await seedTalentTransition(creator,"application",String(app.id),{action:"interview",expectedVersion:1,reason:"Native actual candidate document preparation"},key());const proposal=await seedTalentProposal(creator,{applicationId:app.id,applicationVersion:2,recommendation:"hire",scoreBps:9000,evidence:"Native independently reviewed application evidence"});await seedTalentTransition(reviewer,"proposal",String(proposal.id),{action:"accept-proposal",expectedVersion:1,reason:"Different reviewer checked actual source"},key());await seedTalentTransition(creator,"application",String(app.id),{action:"select",expectedVersion:2,reason:"Native accepted proposal before offer documents"},key());const offer=await seedTalentOffer(creator,{applicationId:app.id,applicationVersion:3,currency:"THB",baseAmount:"32000.00",startDate:"2026-11-01",expiresOn:"2026-11-15",terms:"Actual monthly offer subject to onboarding verification"},key());return [{targetType:"talent_candidate",targetId:String(candidate.id),purposeKey:"cv"},{targetType:"talent_offer",targetId:String(offer.id),purposeKey:"offer_document"}] as const;}

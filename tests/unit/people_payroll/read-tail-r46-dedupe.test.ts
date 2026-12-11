@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  ppRd46ByIdCompanyStatusIn,
   ppRd46NamedJoinSource,
-  ppRd46OwnerFileProbe,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r46-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -14,8 +12,6 @@ const readOnly = (literal: string) => {
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
 
 const render = {
-  ppRd46OwnerFileProbe: (a: string[]) => ppRd46OwnerFileProbe(a[0], a[1]),
-  ppRd46ByIdCompanyStatusIn: (a: string[]) => ppRd46ByIdCompanyStatusIn(a[0], a[1], a[2]),
   ppRd46NamedJoinSource: (a: string[]) => ppRd46NamedJoinSource(a[0], a[1], a[2]),
 };
 type Sym = keyof typeof render;
@@ -27,29 +23,15 @@ const revisionCols = '"company_id", "package_id", "revision", "definition", "cre
 
 // Each literal is copied verbatim from the pre-r46 inline head. Byte-identity
 // oracles only; they are never live query sources. Bind arrays stay unchanged.
+// Retired owner-file-probe literals (builder deleted, zero prod consumers).
+// Byte-identity oracles only; TS-adapter absence is pinned in the first test.
+const probeLiterals = [
+  'EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=a.owner_id AND e.company_id=?)',
+  'EXISTS(SELECT 1 FROM expense_payment_drafts e WHERE e.id=a.owner_id AND e.company_id=?)',
+  'EXISTS(SELECT 1 FROM leave_requests l WHERE l.id=a.owner_id AND l.company_id=?)',
+];
+
 const oracles: Row[] = [
-  // Family 1 — owner file probe (3 -> 1, -2; one bind at each call site unchanged)
-  {
-    file: 'beta-management-sources.ts',
-    sym: 'ppRd46OwnerFileProbe',
-    args: ['finance_expenses', 'e'],
-    literal: 'EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=a.owner_id AND e.company_id=?)',
-    call: `ppRd46OwnerFileProbe('finance_expenses','e')`,
-  },
-  {
-    file: 'beta-management-sources.ts',
-    sym: 'ppRd46OwnerFileProbe',
-    args: ['expense_payment_drafts', 'e'],
-    literal: 'EXISTS(SELECT 1 FROM expense_payment_drafts e WHERE e.id=a.owner_id AND e.company_id=?)',
-    call: `ppRd46OwnerFileProbe('expense_payment_drafts','e')`,
-  },
-  {
-    file: 'beta-management-sources.ts',
-    sym: 'ppRd46OwnerFileProbe',
-    args: ['leave_requests', 'l'],
-    literal: 'EXISTS(SELECT 1 FROM leave_requests l WHERE l.id=a.owner_id AND l.company_id=?)',
-    call: `ppRd46OwnerFileProbe('leave_requests','l')`,
-  },
   // Family 3 — named JOIN source fragment (2 -> 1, -1)
   {
     file: 'finance-owned-snapshot-sources.ts',
@@ -70,28 +52,28 @@ const oracles: Row[] = [
 // Callers that moved onto native read-plan kinds; the delegate column is '' when the
 // caller names the kind directly, otherwise the module that reaches it on its behalf.
 const migrated: Array<[string, string, string, string, string, string]> = [
-  ['payroll-adjustments.ts', `ppRd46ByIdCompanyStatusIn('${engagementCols}','hr_engagements',"'active','ended'")`, `SELECT ${engagementCols} FROM hr_engagements`, 'PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT', '', '[engagement_id, company_id]'],
+  ['payroll-adjustments.ts', `ppRd46ByIdCompanyStatusIn('${engagementCols}','hr_engagements',"'active','ended'")`, `SELECT ${engagementCols} FROM hr_engagements`, 'people_payroll_rd_adj_inputs_engagement', '', '[engagement_id, company_id]'],
 ];
 
 describe('People Payroll read-tail r46 three-family dedupe', () => {
-  test('the three shared builders own byte-identical, read-only literals', () => {
-    expect(ppRd46OwnerFileProbe('finance_expenses', 'e')).toBe('EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=a.owner_id AND e.company_id=?)');
-    expect((ppRd46OwnerFileProbe('finance_expenses', 'e').match(/\?/g) ?? []).length).toBe(1);
-    expect(ppRd46ByIdCompanyStatusIn('a', 'hr_engagements', "'active','ended'")).toBe(
-      `SELECT a FROM hr_engagements WHERE id=? AND company_id=? AND status IN ('active','ended')`,
-    );
+  test('the surviving shared builder owns byte-identical, read-only literals', () => {
+    expect(src('pp-read-tail-r46-sources.ts')).not.toContain('ppRd46OwnerFileProbe');
+    for (const literal of probeLiterals) {
+      readOnly(literal);
+      expect((literal.match(/\?/g) ?? []).length).toBe(1);
+    }
     expect(ppRd46NamedJoinSource('"a"', 'hr_payroll_runs', 'r')).toBe('JOIN (SELECT "a" FROM hr_payroll_runs) r');
     for (const o of oracles) {
       expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(5);
+    expect(oracles.length).toBe(2);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds', () => {
-    expect((src('pp-read-tail-r46-sources.ts').match(/export const ppRd46/g) ?? []).length).toBe(3);
+    expect((src('pp-read-tail-r46-sources.ts').match(/export const ppRd46/g) ?? []).length).toBe(1);
+    expect(src('pp-read-tail-r46-sources.ts')).not.toContain('ppRd46ByIdCompanyStatusIn');
     const expectedCounts: Record<string, [Sym, number][]> = {
-      'beta-management-sources.ts': [['ppRd46OwnerFileProbe', 3]],
       'finance-owned-snapshot-sources.ts': [['ppRd46NamedJoinSource', 1]],
       'identity-snapshot-sources.ts': [['ppRd46NamedJoinSource', 1]],
     };
@@ -99,9 +81,6 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
     for (const name of Object.keys(expectedCounts)) {
       expect(src(name), name + ' imports r46 builders').toContain("from './pp-read-tail-r46-sources'");
     }
-    expect(src('beta-management-sources.ts')).not.toContain('EXISTS(SELECT 1 FROM finance_expenses');
-    expect(src('beta-management-sources.ts')).not.toContain('EXISTS(SELECT 1 FROM expense_payment_drafts');
-    expect(src('beta-management-sources.ts')).not.toContain('EXISTS(SELECT 1 FROM leave_requests');
     expect(src('payroll-adjustments.ts')).not.toContain(`SELECT ${engagementCols} FROM hr_engagements`);
     expect(src('payroll-payslips.ts')).not.toContain(`SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=? AND status IN ('approved','posted')`);
     expect(src('finance-owned-snapshot-sources.ts')).not.toContain('JOIN (SELECT \\"id\\",\\"company_id\\",\\"pay_group_id\\"');
@@ -121,8 +100,11 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
     const exported = src('native-people-payroll-read.ts');
     for (const [file, call, absent, kind, delegate, shape] of migrated) {
       const text = src(file);
-      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
       expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, kind).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(text, file + ' builder call removed').not.toContain(call);
       expect(text, file + ' inline copy removed').not.toContain(absent);
       expect(reads).toContain(`sql: "${absent} WHERE id=? AND company_id=? AND status IN ('active','ended')"`);
@@ -130,7 +112,7 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
       expect(reached, file + ' native read kind').toContain(kind);
       expect(text, file + ' binds unchanged').toContain(shape);
     }
-    expect(src('payroll-adjustments.ts')).toContain('nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT, [engagement_id, company_id], database)');
+    expect(src('payroll-adjustments.ts')).toContain("nativePeoplePayrollReadAll<Row>('people_payroll_rd_adj_inputs_engagement', [engagement_id, company_id], database)");
     expect(uses('payroll-adjustments.ts', 'ppRd46ByIdCompanyStatusIn')).toBe(0);
   });
 
@@ -140,16 +122,14 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('payroll-adjustments.ts')).toContain("nativePpStatement('pp_payroll_adjustments_stmt_7')");
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('beta-management-sources.ts')).toContain('ppRd42FourColOwnerProjection');
     expect(src('finance-owned-snapshot-sources.ts')).toContain('ppRd44NamedSourceProjection');
     expect(src('identity-snapshot-sources.ts')).toContain('ppRd44NamedSourceProjection');
-    expect(src('pp-read-tail-r45-sources.ts')).toContain('export const ppRd45RunByIdProjection');
+    expect(src('pp-read-tail-r45-sources.ts')).not.toContain('ppRd45RunByIdProjection');
     expect(src('pp-read-tail-r44-sources.ts')).toContain('export const ppRd44NamedSourceProjection');
-    expect(src('pp-read-tail-r37-sources.ts')).toContain('export const ppRd37IdVersionInGuard');
-    expect(src('pp-read-tail-r27-sources.ts')).toContain('export const ppRd27IdVersionStatusInGuard');
+    expect(src('pp-read-tail-r37-sources.ts')).not.toContain('ppRd37IdVersionInGuard');
     for (const name of ['beta-management-sources.ts', 'payroll-adjustments.ts', 'payroll-payslips.ts', 'finance-owned-snapshot-sources.ts', 'identity-snapshot-sources.ts']) {
-      expect(src(name), name + ' has no foreign r46 symbol').not.toMatch(/ppRd46(?!OwnerFileProbe|ByIdCompanyStatusIn|NamedJoinSource)/);
+      expect(src(name), name + ' has no foreign r46 symbol').not.toMatch(/ppRd46(?!NamedJoinSource)/);
     }
   });
 
@@ -166,6 +146,6 @@ describe('People Payroll read-tail r46 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1265);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

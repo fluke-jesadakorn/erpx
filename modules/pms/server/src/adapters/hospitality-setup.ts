@@ -1,7 +1,7 @@
 import 'server-only';
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { nativePmsReadAll, PMS_RD_HOSPITALITY_SETUP_PROPERTIES } from "./native-pms-read";
+import { nativePmsReadAll } from "./native-pms-read";
 import { loadPms } from "../public/pms";
 import { pmsAccountCategory, pmsAccountCode } from "@erpx/finance-server/public/hospitality-accounting";
 import { createHospitalitySetup, type PmsSetupRepository, type PmsSetupRow } from "@erpx/pms-server/application/hospitality-setup";
@@ -22,7 +22,7 @@ function repository(db: SqlDatabase): PmsSetupRepository {
         properties: (facts: {
             company: string;
             branch: string;
-        }) => nativePmsReadAll<PmsSetupRow>(PMS_RD_HOSPITALITY_SETUP_PROPERTIES, [facts.company, facts.branch], db).then(r => r.results),
+        }) => nativePmsReadAll<PmsSetupRow>("pms_rd_hospitality_setup_properties", [facts.company, facts.branch], db).then(r => r.results),
         commerce: facts => commerce.commerce(facts),
         settings: facts => pos.settings(facts),
         warehouses: facts => commerce.warehouses(facts),

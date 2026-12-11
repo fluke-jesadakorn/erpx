@@ -20,20 +20,20 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeInventoryReadFirst,INVENTORY_RD_COUNT_SCOPE_ALLOWED,INVENTORY_RD_COUNT_SOURCE_ROW} from './native-inventory-read';
+import {nativeInventoryReadFirst} from './native-inventory-read';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
 type Actor=Pick<WorkContext,"userId"|"assignmentId"|"role"|"companyId"|"branchId"|"departmentId"|"authority"|"iam">;
 type Source={id:string;company_id:string;branch_id:string|null;warehouse_id:string};
 async function source(database:SqlDatabase,actor:Actor,id:string){
- const row=await nativeInventoryReadFirst<Source>(INVENTORY_RD_COUNT_SOURCE_ROW,[id,actor.companyId,actor.branchId,actor.branchId],database);
+ const row=await nativeInventoryReadFirst<Source>('inventory_rd_count_source_row',[id,actor.companyId,actor.branchId,actor.branchId],database);
  if(!row)throw new ApiError(404,"COUNT_NOT_FOUND","Stock count not found in this workspace.");
  return row;
 }
 async function current(database:SqlDatabase,actor:Actor,key:string,permission:string){
  if(actor.departmentId||!hasPermission(actor,permission))throw new ApiError(403,"COUNT_ACCESS_CHANGED","Choose a current inventory assignment.");
- const assignment=await nativeInventoryReadFirst<{allowed:boolean}>(INVENTORY_RD_COUNT_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId],database);
+ const assignment=await nativeInventoryReadFirst<{allowed:boolean}>('inventory_rd_count_scope_allowed',[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId],database);
  if(!assignment?.allowed)throw new ApiError(403,"COUNT_ACCESS_CHANGED","Choose a current inventory assignment.");
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }

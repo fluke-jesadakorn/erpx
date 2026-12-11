@@ -7,7 +7,7 @@ export interface FinalPayCancellationPorts{clock:Clock;authorize(actor:WorkConte
 const unposted=new Set(['draft','calculating','failed','preview']);
 function scope(actor:WorkContext){if(actor.scope.kind!=='holding'||actor.branchId||actor.departmentId)throw new BusinessRuleError(403,'COMPANY_PAYROLL_SCOPE_REQUIRED','Use a current Company Payroll preparation assignment.');}
 function owner(actor:WorkContext,s:FinalPayCancellationSource){return samePerson(actor,s.preparedBy)||s.assigneeId===actor.userId;}
-export function finalPayCancellationBlocker(s:FinalPayCancellationSource):FinalPayCancellationView['unavailableReason']{
+function finalPayCancellationBlocker(s:FinalPayCancellationSource):FinalPayCancellationView['unavailableReason']{
  if(s.status==='cancelled')return 'already-cancelled';
  if(s.caseStatus!=='cancelled'||s.taskStatus!=='cancelled')return 'parent-active';
  if(!unposted.has(s.runStatus)||s.reviewed||!s.noMoneyEffects)return 'run-reviewed';

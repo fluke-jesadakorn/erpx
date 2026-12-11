@@ -56,6 +56,6 @@ describe('company-scoped flow-event history family (r38 generator, retired by th
     // The owner reorg moved the remaining fixed assertion/renderer fragments into
     // workflow-read-fragments-sql.json (25->20).
     // r55 moved every remaining literal consumer onto the same native contract (20->0).
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

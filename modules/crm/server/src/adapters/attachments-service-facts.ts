@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {nativeCrmGuard,nativeCrmWriteStatement,CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION,CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION,CRM_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP,CRM_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP} from './native-crm-read';
+import {nativeCrmGuard,nativeCrmWriteStatement} from './native-crm-read';
 const allowedTargets = new Set<string>(["crm_account", "crm_opportunity"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -13,12 +13,12 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
         return null;
     const companyId = actor.companyId;
     if (targetType === "crm_opportunity")
-        return nativeCrmGuard(CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version, actor.userId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId], db, companyId);
+        return nativeCrmGuard('crm_guard_attachment_opportunity_version', commandId, `attachment-owner-${index}`, [targetId, companyId, version, actor.userId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId], db, companyId);
     if (targetType === "crm_account")
-        return nativeCrmGuard(CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version, actor.branchId, actor.userId, actor.branchId, actor.departmentId, actor.departmentId], db, companyId);
+        return nativeCrmGuard('crm_guard_attachment_account_version', commandId, `attachment-owner-${index}`, [targetId, companyId, version, actor.branchId, actor.userId, actor.branchId, actor.departmentId, actor.departmentId], db, companyId);
     throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
 }
-const attachmentWriteKinds:Record<string,string>={"crm_accounts":CRM_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP,"crm_opportunities":CRM_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP};
+const attachmentWriteKinds:Record<string,string>={"crm_accounts":'crm_write_attachment_account_version_step',"crm_opportunities":'crm_write_attachment_opportunity_version_step'};
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
         return null;

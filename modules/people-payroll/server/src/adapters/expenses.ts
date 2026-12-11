@@ -1,16 +1,10 @@
-import {ppRd44AuthorityProbe} from './pp-read-tail-r44-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { expenseDecisions, expensePeopleOptions } from './pp-read-tail-r66-native';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
-import { ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
-import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1, ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-r49-sources';
-import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
-import { ppRd51AttachmentListV2, ppRd51AttachmentListV1 } from './pp-read-tail-r51-sources';
 import { PP_GUARD_EXPENSE_APPROVED_VERSION, PP_GUARD_EXPENSE_CANCEL_VERSION, PP_GUARD_EXPENSE_DRAFT_REJECTED, PP_GUARD_EXPENSE_POSTED_VERSION, PP_GUARD_EXPENSE_REVIEW_VERSION } from './pp-read-tail-r67-native';
-import{canAccountExpenses,canPostExpenses,visibility,currentExpenseReader,approvalFields,expenseSelect,originalNativeExpenseReads,listExpenses,getExpense,expenseFromDatabase,canEditExpense,canReviewExpense,nativeExpenseReads,expensePresentationRows,expenseVisibleRecordIds,type ExpenseRow}from '@erpx/people-payroll-server/adapters/expense-read';
-export{canAccountExpenses,canPostExpenses,visibility,currentExpenseReader,approvalFields,expenseSelect,originalNativeExpenseReads,listExpenses,getExpense,expenseFromDatabase,canEditExpense,canReviewExpense,nativeExpenseReads,expensePresentationRows,expenseVisibleRecordIds};
+import{canAccountExpenses,canPostExpenses,listExpenses,getExpense,expenseFromDatabase,canEditExpense,canReviewExpense,type ExpenseRow}from '@erpx/people-payroll-server/adapters/expense-read';
+export{canAccountExpenses,canPostExpenses,listExpenses,getExpense,canEditExpense,canReviewExpense};
 export type{ExpenseRow};
-import {expensePaymentCancellations,expensePreparedPaymentSources,expensePaymentTreasurySql} from '@erpx/people-payroll-server/adapters/expense-payment-cancellation-sources';
 import {requireExpensePortUnit} from "@erpx/people-payroll-server/adapters/expense-purchases";
 
 import {withExpensePurchasedCommand, withExpensePurchasedRead} from "@erpx/people-payroll-server/adapters/expense-purchases";
@@ -18,7 +12,7 @@ import { workflowDecisionEffects } from "@erpx/workflow-server/public/decision-e
 import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS,PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL,PEOPLE_PAYROLL_RD_EXPENSE_BY_ID,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK,PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK_DRAFT,PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT,PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY,PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_DRAFT,PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_BOUND,PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_LEGACY,PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,PEOPLE_PAYROLL_RD_EXPENSE_TREASURY_AUTHORITY} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 import { expenseNativeEffects as financeExpenseEffects } from "@erpx/finance-server/public/expense-native-effects";
@@ -80,12 +74,12 @@ export const expenseVersionSchema = z.object({
 function originalNativeExpenseDetail(write: SqlDatabase) {
   return createExpenseDetail({
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
-    async attachments(_actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>(attachmentsV2Readable()?PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT:PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY,[id],write)).results; },
-    async history(actor, id, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_HISTORY,[actor.companyId,id,expense.invoice_id],write)).results; },
-    async payments(_actor, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENTS,[expense.invoice_id],write)).results; },
+    async attachments(_actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>(attachmentsV2Readable()?'people_payroll_rd_expense_attachments_claim_v2':'people_payroll_rd_expense_attachments_claim_v1',[id],write)).results; },
+    async history(actor, id, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_history',[actor.companyId,id,expense.invoice_id],write)).results; },
+    async payments(_actor, expense) { return (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_payments',[expense.invoice_id],write)).results; },
     async decisions(actor, id) { return (await expenseDecisions<ExpenseRow>(write, actor.companyId, id)).results; },
-    async paymentDrafts(actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFTS,[id,actor.companyId],write)).results; },
-    async paymentAttachments(actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>(attachmentsV2Readable()?(attachmentsV2ReadOnly()?PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_BOUND:PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_DRAFT):PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_PAYMENT_LEGACY,[id,actor.companyId],write)).results; },
+    async paymentDrafts(actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_payment_drafts',[id,actor.companyId],write)).results; },
+    async paymentAttachments(actor, id) { return (await nativePeoplePayrollReadAll<ExpenseRow>(attachmentsV2Readable()?(attachmentsV2ReadOnly()?'people_payroll_rd_expense_attachments_payment_bound':'people_payroll_rd_expense_attachments_payment_draft'):'people_payroll_rd_expense_attachments_payment_v1',[id,actor.companyId],write)).results; },
     approval: (actor, id) => approvalView(write, "expense", id, actor),
   });
 }
@@ -96,9 +90,9 @@ export async function expenseDetail(actor: WorkContext, id: string, provided?: S
 function originalNativeExpenseOptions(write: SqlDatabase) {
   return createExpenseOptions({
     async people(actor) { return (await expensePeopleOptions<ExpenseRow>(write, actor.companyId, actor.userId, actor.branchId, actor.departmentId, canManagePeople(actor) ? 1 : 0)).results; },
-    async accounts(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_ACCOUNTS,[actor.companyId],write)).results; },
-    async periods(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_OPEN_PERIODS,[actor.companyId,actor.companyId,actor.assignmentId,Date.now(),Date.now()],write)).results; },
-    async payees(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYEES,[actor.companyId],write)).results; },
+    async accounts(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_accounts',[actor.companyId],write)).results; },
+    async periods(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_open_periods',[actor.companyId,actor.companyId,actor.assignmentId,Date.now(),Date.now()],write)).results; },
+    async payees(actor) { return (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_payees',[actor.companyId],write)).results; },
   });
 }
 export async function expenseOptions(actor: WorkContext) {
@@ -129,7 +123,7 @@ function versionGuard(
 function originalNativeExpenseLifecycle(write: SqlDatabase) {
   return createTransitionExpense({
     ...expenseCommandPort(write),
-    expense: async (actor, id, override) => override ? (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_BY_ID,[id,actor.companyId],write)).results[0] : expenseFromDatabase(write, actor, id),
+    expense: async (actor, id, override) => override ? (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_by_id',[id,actor.companyId],write)).results[0] : expenseFromDatabase(write, actor, id),
     current: (actor, row, action, input, key) => nativeExpenseTransitions(write)(actor, row, action, input, key),
     async canOverride(actor, id) { return (await approvalView(write, "expense", id, actor)).canOverride; },
     async decision(actor, id, action, input, key) {
@@ -242,10 +236,10 @@ function originalNativeExpenseReceiptRemoval(write: SqlDatabase) {
     readOnly: attachmentsV2ReadOnly,
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
     link: (actor, id, attachmentId) => attachmentsV2Readable()
-      ? nativePeoplePayrollReadAll<{ id: string; state: string; set_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK,[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
+      ? nativePeoplePayrollReadAll<{ id: string; state: string; set_id: string }>('people_payroll_rd_expense_claim_link',[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
       : Promise.resolve(undefined),
     draftLink: (actor, id, attachmentId) => attachmentsV2Readable()
-      ? nativePeoplePayrollReadAll<{ id: string; set_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_LINK_DRAFT,[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
+      ? nativePeoplePayrollReadAll<{ id: string; set_id: string }>('people_payroll_rd_expense_claim_link_draft',[attachmentId,actor.companyId,id],write).then(result=>result.results[0])
       : Promise.resolve(null),
     async prepareRemoval(actor, key, id, attachmentId, expectedVersion, expense, canonical) {
       const now = Date.now();
@@ -285,10 +279,10 @@ export async function postExpense(actor: WorkContext, id: string, input: z.infer
   const { write } = await holdingResources(actor.holdingId);
   return withExpensePurchasedCommand(write, actor, {key,purpose:"settle-existing"}, tx => nativeExpensePosting(tx)(actor, id, input, key));
 }
-export function nativeExpensePostingPreparation(write: SqlDatabase) {
+function nativeExpensePostingPreparation(write: SqlDatabase) {
   return createPrepareExpensePosting({
     error: violation => new ApiError(violation.status, violation.code, violation.message),
-    mapping: async (actor, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_POSTING_MAPPING,[actor.companyId,claim.category_account_id,claim.currency],write)).results[0],
+    mapping: async (actor, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_posting_mapping',[actor.companyId,claim.category_account_id,claim.currency],write)).results[0],
     async journal(actor, input, key) { const native = await prepareJournal(write, actor, input, key, "posted"); return { id: native.result.id, native }; },
     async preparePosting(actor, claim, input, key, config, total, invoice, payee, preparedJournal) {
       const journal = preparedJournal.native as Awaited<ReturnType<typeof prepareJournal>>;
@@ -335,8 +329,8 @@ function originalNativeExpenseReversal(write: SqlDatabase) {
     ...expenseCommandPort(write),
     authorize: actor => requirePermission(actor, "expense.approve"),
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
-    invoice: async (actor, id, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CLAIM_INVOICE,[claim.invoice_id,actor.companyId,id],write)).results[0],
-    journal: async (actor, id, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_CLAIM_JOURNAL,[claim.journal_id,actor.companyId,id],write)).results[0],
+    invoice: async (actor, id, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_payment_claim_invoice',[claim.invoice_id,actor.companyId,id],write)).results[0],
+    journal: async (actor, id, claim) => (await nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_claim_journal',[claim.journal_id,actor.companyId,id],write)).results[0],
     async prepareReversal(actor, id, input, key, claim, invoice, journal) {
       const reversal = `expense-reversal-${key}`, now = Date.now();
       const reversalMoney = await financeExpenseEffects(write).prepareReversalMoney(actor, {
@@ -388,17 +382,17 @@ export async function reverseExpense(actor: WorkContext, id: string, input: z.in
   return withExpensePurchasedCommand(write, actor, {key,purpose:"settle-existing"}, tx => nativeExpenseReversal(tx)(actor, id, input, key));
 }
 
-export function nativeExpenseLifecycle(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseLifecycle>>)=>withExpensePurchasedCommand(database,args[0],{key:args[4],purpose:args[2] === "submit" ? "new-work" : "settle-existing"},transaction=>originalNativeExpenseLifecycle(transaction)(...args));}
+function nativeExpenseLifecycle(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseLifecycle>>)=>withExpensePurchasedCommand(database,args[0],{key:args[4],purpose:args[2] === "submit" ? "new-work" : "settle-existing"},transaction=>originalNativeExpenseLifecycle(transaction)(...args));}
 
-export function nativeExpenseReceiptRemoval(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseReceiptRemoval>>)=>withExpensePurchasedCommand(database,args[0],{key:args[4],purpose:"settle-existing"},transaction=>originalNativeExpenseReceiptRemoval(transaction)(...args));}
+function nativeExpenseReceiptRemoval(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseReceiptRemoval>>)=>withExpensePurchasedCommand(database,args[0],{key:args[4],purpose:"settle-existing"},transaction=>originalNativeExpenseReceiptRemoval(transaction)(...args));}
 
-export function nativeExpensePosting(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpensePosting>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpensePosting(transaction)(...args));}
+function nativeExpensePosting(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpensePosting>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpensePosting(transaction)(...args));}
 
-export function nativeExpenseReversal(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseReversal>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpenseReversal(transaction)(...args));}
+function nativeExpenseReversal(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseReversal>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpenseReversal(transaction)(...args));}
 
-export function nativeExpenseDetail(database:SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseDetail>>)=>withExpensePurchasedRead(database,args[0],async transaction=>{
+function nativeExpenseDetail(database:SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseDetail>>)=>withExpensePurchasedRead(database,args[0],async transaction=>{
  const detail=await originalNativeExpenseDetail(transaction)(...args),actor=args[0],expense=detail.expense;
- const canCancel=expense.workflow_version===2&&['posted','reimbursed','cancelled'].includes(String(expense.status))&&!!expense.invoice_id&&!!expense.journal_id&&hasPermission(actor,'expense.pay')&&expense.expense_purchase_settle_existing!==0&&(await expensePayers(transaction,expense)).includes(actor.userId)&&Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXPENSE_TREASURY_AUTHORITY,[expense.id,actor.companyId,actor.assignmentId,actor.userId],transaction)).results[0]);
+ const canCancel=expense.workflow_version===2&&['posted','reimbursed','cancelled'].includes(String(expense.status))&&!!expense.invoice_id&&!!expense.journal_id&&hasPermission(actor,'expense.pay')&&expense.expense_purchase_settle_existing!==0&&(await expensePayers(transaction,expense)).includes(actor.userId)&&Boolean((await nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_expense_treasury_authority',[expense.id,actor.companyId,actor.assignmentId,actor.userId],transaction)).results[0]);
  return {...detail,paymentDrafts:detail.paymentDrafts.map((draft):ExpenseRow & {can_cancel_payment:number}=>({...draft,can_cancel_payment:canCancel&&draft.native_preparation===1&&draft.status==='draft'&&draft.payment_id===null?1:0})),permittedActions:detail.permittedActions.filter(action=>['save','submit'].includes(action)?expense.expense_purchase_new_work!==0:expense.expense_purchase_settle_existing!==0)};
 });}
 export function nativeExpenseOptions(database:SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseOptions>>)=>withExpensePurchasedRead(database,args[0],transaction=>originalNativeExpenseOptions(transaction)(...args));}

@@ -99,7 +99,7 @@ export type LeaveCalendarMonth = {
   holidays: { holiday_date: string; name: string }[];
 };
 export const leaveEditSchema=leaveCreateSchema.extend({expectedVersion:z.number().int().positive()});
-export const leavePolicyRuleSchema = z.object({
+const leavePolicyRuleSchema = z.object({
   leaveTypeId: z.string().min(1),
   grantKind: z.enum(["annual","period","accrual","untracked"]),
   grantUnits: z.number().min(0).default(0),

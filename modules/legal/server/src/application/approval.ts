@@ -4,7 +4,7 @@ import type {LegalItem} from "@erpx/legal-server/domain/model";
 import type {LegalRows} from "@erpx/legal-server/application/service";
 
 /** Native Legal owns every approval write. The retained TS application is read-only. */
-export type LegalApprovalReadRepository={
+type LegalApprovalReadRepository={
 routeSteps(facts:{instanceId:string;}):Promise<LegalRows<Record<string, unknown>>>;
 decisionHistory(facts:{id:string;companyId:string;}):Promise<LegalRows<Record<string, unknown>>>;
 currentApproval(id:string,companyId:string):Promise<ApprovalInstance|null>;

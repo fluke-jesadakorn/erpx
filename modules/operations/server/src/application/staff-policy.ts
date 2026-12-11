@@ -27,7 +27,7 @@ export interface StaffPolicyRepository<Effect> {
     } | null>;
     stageNotificationEffect(value: string, company_id: string, userId: string, type: string, id: string, version: number, message: string, now: number): Promise<Effect>;
 }
-export interface StaffPolicyPorts<Effect> {
+interface StaffPolicyPorts<Effect> {
     repository: StaffPolicyRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

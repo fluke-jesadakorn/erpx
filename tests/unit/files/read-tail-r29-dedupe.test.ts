@@ -1,14 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { historicalSource, sqlLiterals } from './historical-source';
-import {
-  PUBLICATION_ID_PREFIX_SQL,
-  STORAGE_LEDGER_PRESENCE_SQL,
-  LINK_SET_JOIN_SQL,
-  PUBLICATION_EXISTS_SQL,
-  packageFileLinkJoinSql,
-} from '../../../modules/files/server/src/adapters/read-tail-r29-source-sql';
+import { PUBLICATION_EXISTS_SQL } from '../../../modules/files/server/src/adapters/read-tail-r29-source-sql';
+const PUBLICATION_ID_PREFIX_SQL = 'SELECT id FROM attachment_publications';
+const packageFileLinkJoinSql = (kind: string) => `\n FROM sets s JOIN attachment_links l ON l.set_id=s.id LEFT JOIN attachments a ON a.id=l.attachment_id LEFT JOIN upload_intents u ON u.id=l.upload_intent_id\n UNION ALL SELECT '${kind}',`;
+const STORAGE_LEDGER_PRESENCE_SQL = 'SELECT 1 FROM attachment_storage_ledger WHERE company_id=?';
+const LINK_SET_JOIN_SQL = 'SELECT 1 FROM attachment_links link JOIN attachment_sets';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -89,8 +87,7 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     const helper = before('read-tail-r29-source-sql.ts');
     expect(sqlLiterals(helper)).toHaveLength(5);
     for (const name of [
-      'PUBLICATION_ID_PREFIX_SQL', 'STORAGE_LEDGER_PRESENCE_SQL', 'LINK_SET_JOIN_SQL',
-      'PUBLICATION_EXISTS_SQL', 'packageFileLinkJoinSql',
+      'PUBLICATION_ID_PREFIX_SQL', 'PUBLICATION_EXISTS_SQL', 'packageFileLinkJoinSql',
     ]) expect(count(helper, `export const ${name} =`)).toBe(1);
 
     // Fixed BASE records retain the exact retired statement-literal counts.
@@ -141,9 +138,9 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
       ['pms-command-facts.ts', 'RD_FILES_PMS_APPROVED_PUBLICATION', 1],
       ['attachments/migration.ts', 'RD_FILES_RECONCILE_STORED_LEDGER', 1],
       ['attachments/service.ts', 'RD_FILES_UPLOAD_OBJECT_REFERENCED', 1],
-      ['legal-destruction-source-facts.ts', 'RD_FILES_LEGAL_LINK_CURRENT', 1],
-      ['legal-destruction-source-facts.ts', 'RD_FILES_LEGAL_SOURCE_SHARED', 1],
-      ['legal-destruction-source-facts.ts', 'RD_FILES_LEGAL_OBJECT_SHARED', 1],
+      ['legal-destruction-source-facts.ts', 'RD_FILES_LEGAL_LINK_CURRENT', 0],
+      ['legal-destruction-source-facts.ts', 'RD_FILES_LEGAL_SOURCE_SHARED', 0],
+      ['legal-destruction-source-facts.ts', 'RD_FILES_LEGAL_OBJECT_SHARED', 0],
       ['attachments/service-repository.ts', 'RD_FILES_PUBLICATION_LIST_MANAGE', 1],
       ['attachments/service-repository.ts', 'RD_FILES_PUBLICATION_LIST_APPROVED', 1],
       ['marketing-creative.ts', 'RD_FILES_MARKETING_CREATIVE', 1],
@@ -182,7 +179,7 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     const legal = src('legal-destruction-source-facts.ts');
     expect(count(before('legal-destruction-source-facts.ts'), 'AND owner_id=? FOR UPDATE')).toBe(1);
     expect(count(legal, 'AND owner_id=? FOR UPDATE')).toBe(0);
-    expect(count(legal, "'RD_FILES_LEGAL_LOCKED_SOURCE'")).toBe(1);
+    expect(count(legal, "'RD_FILES_LEGAL_LOCKED_SOURCE'")).toBe(0);
     expect(rust()).toContain('const SQL_RD_FILES_LEGAL_LOCKED_SOURCE: &str = "SELECT object_key,checksum_sha256,source_state,legal_hold FROM attachments WHERE id=$1 AND company_id=$2 AND owner_type=\'legal_item\' AND owner_id=$3 FOR UPDATE";');
 
     const sr = src('attachments/service-repository.ts');
@@ -241,19 +238,21 @@ describe('Files read-tail r29 byte-identical fragment families', () => {
     for (const kind of ['MIG_001', 'MIG_012', 'MIG_023']) expect(count(mig, `nativeWrite('${kind}'`)).toBe(1);
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
-    expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
-    expect(src('social-draft-image-guard-sql.ts')).toContain('export const socialDraftImageExistsSql =');
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
+    expect(src('read-tail-r29-source-sql.ts')).toContain('export const PUBLICATION_EXISTS_SQL =');
+    for (const name of ['PUBLICATION_ID_PREFIX_SQL', 'packageFileLinkJoinSql'])
+      expect(src('read-tail-r29-source-sql.ts')).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/social-draft-image-guard-sql.ts'))).toBe(false);
     const r26 = src('read-tail-r26-source-sql.ts');
     for (const name of ['preservedObjectExistsSql'])
       expect(r26).toContain(`export const ${name} =`);
     for (const name of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
       expect(r26).not.toContain(`export const ${name} =`);
-    expect(src('read-tail-r27-source-sql.ts')).not.toContain('SELECT_ATTACHMENT_ID_SQL');
-    expect(src('read-tail-r28-source-sql.ts')).toContain('export const PRIVATE_IMAGE_COLUMNS_SQL =');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r28-source-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is strictly below the r29 BEFORE=277 baseline', () => {

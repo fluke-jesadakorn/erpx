@@ -3,7 +3,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/application/ports";
 import type {LegalWrite,LegalRows} from "@erpx/legal-server/application/service";
 import {dateSchema,type LegalItem} from "@erpx/legal-server/domain/model";
-export type LegalGovernanceRepository={
+type LegalGovernanceRepository={
 forms(facts:{companyId:string;}):Promise<LegalRows<Record<string, unknown>>>;
 authorities(facts:{id:string;}):Promise<LegalRows<Record<string, unknown>>>;
 settings(facts:{companyId:string;}):Promise<Record<string, unknown> | null>;

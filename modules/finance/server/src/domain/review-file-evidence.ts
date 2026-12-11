@@ -4,7 +4,7 @@ export type FinanceReviewActor = {
     companyId: string;
     userId: string;
 };
-export type FinanceReviewManifest = Array<{
+type FinanceReviewManifest = Array<{
     linkId: string;
     sourceId: string | null;
     purposeKey: string;

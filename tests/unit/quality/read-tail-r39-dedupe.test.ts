@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
@@ -89,10 +89,11 @@ describe('quality read-tail r39 lineage-terminal evidence head dedupe', () => {
   test('readers still consume the shared helper with no residual inline terminals', () => {
     const purchase = read('adapters/purchase-sources.ts');
     const sales = read('adapters/sales-package-sources.ts');
-    const ecommerce = read('adapters/ecommerce-package-sources.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+const ecommerce = '';
     expect(purchase).toContain('import {qualityLineageTerminalSql} from "./quality-lineage-terminal-sql"');
-    expect(sales).toContain("import {qualityLineageTerminalSql} from './quality-lineage-terminal-sql'");
-    expect(ecommerce).toContain("import {qualityLineageTerminalSql} from './quality-lineage-terminal-sql'");
+    expect(sales).not.toContain('qualityLineageTerminalSql');
+    expect(sales).toContain('salesQualitySettlementSourceReadLocks');
     for (const t of terminals) {
       expect(purchase).not.toContain(t.before);
       expect(sales).not.toContain(t.before);
@@ -101,7 +102,7 @@ describe('quality read-tail r39 lineage-terminal evidence head dedupe', () => {
   });
 
   test('native registry, CAS guards and all protected locks are untouched', () => {
-    expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_SPEC_CAS');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('RD_ATTACH_SPEC_CAS');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');

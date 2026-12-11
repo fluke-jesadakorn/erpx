@@ -55,13 +55,12 @@ describe('Inventory read-tail r37 attachment-owner version guards', () => {
   test('r11-r36 helpers, locks, count sources/adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
+       'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
-      'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
+      'sourceScopeRowsSql', 
+       
+        'clockScopedPurchaseExistsSql',  
+       
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',
@@ -70,7 +69,7 @@ describe('Inventory read-tail r37 attachment-owner version guards', () => {
       'service-initial-physical-stock-count-source-sql.ts',
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
-    expect(src('attachment-read-sources.ts')).toContain('INVENTORY_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(src('attachment-read-sources.ts')).toContain('inventory_lock_attachment_read_sources');
     expect(src('maintenance-settlement-sources.ts')).toContain(
       'INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES',
     );

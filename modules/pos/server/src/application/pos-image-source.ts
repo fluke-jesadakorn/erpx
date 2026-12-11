@@ -17,13 +17,13 @@ export type ImageSource = {
     expected_target_version: number;
     component_ref: string | null;
 };
-export type PosRows<Row> = {
+type PosRows<Row> = {
     results: Row[];
 };
-export type PosReadEffect = {
+type PosReadEffect = {
     run(): Promise<PosRows<Record<string, unknown>>>;
 };
-export type PosReadAttachmentBinding<Effect> = {
+type PosReadAttachmentBinding<Effect> = {
     guards: Effect[];
     steps: Effect[];
 };

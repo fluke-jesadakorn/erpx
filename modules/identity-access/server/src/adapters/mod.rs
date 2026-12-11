@@ -176,6 +176,7 @@ pub(crate) mod person_identity_ids;
 pub(crate) mod people_account_link;
 pub(crate) mod people_grants_http;
 pub(crate) mod people_grants_postgres;
+pub(crate) mod people_snapshot_postgres;
 
 pub(crate) mod directory_operation_http;
 pub(crate) mod directory_operation_postgres;

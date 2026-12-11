@@ -3,14 +3,14 @@ import type { RecordScope } from '@erpx/operations-server/public/staff-policy';
 import type { ServiceTeam } from '@erpx/support-server/domain/service-teams';
 import { serviceMember } from '@erpx/support-server/adapters/service-access';
 import { createServiceTeamHandlers, createResolveServiceTeam } from '@erpx/support-server/application/service-teams';
-import { nativeSupportReadAll, SUPPORT_RD_SERVICE_TEAM_COVERAGE, SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED } from './native-support-read';
-export function nativeServiceTeamHandlers(db: SqlDatabase) {
+import { nativeSupportReadAll } from './native-support-read';
+function nativeServiceTeamHandlers(db: SqlDatabase) {
     return createServiceTeamHandlers({ members: async (scope, teamId) => (await nativeSupportReadAll<{
             user_id: string;
             responsibility: "lead" | "member";
             name: string;
         }>(
-            SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED,
+            'support_rd_service_team_members_named',
             [teamId, scope.company_id],
             db,
         )).results,
@@ -20,7 +20,7 @@ export async function teamHandlers(db: SqlDatabase, scope: RecordScope, teamId: 
 export async function resolveServiceTeam(db: SqlDatabase, scope: RecordScope, category: string) {
     return createResolveServiceTeam({ teams: async (scope, category) =>
         (await nativeSupportReadAll<ServiceTeam & { scope_kind: string; scope_node_id: string }>(
-            SUPPORT_RD_SERVICE_TEAM_COVERAGE,
+            'support_rd_service_team_coverage',
             [scope.company_id, category, scope.company_id, scope.branch_id, scope.department_id],
             db,
         )).results, handlers: (scope, id) => teamHandlers(db, scope, id) })(scope, category);

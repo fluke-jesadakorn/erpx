@@ -1,5 +1,5 @@
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -7,13 +7,13 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import {nativeProcurementReadPlan,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH} from './native-procurement-read';
+import {nativeProcurementReadPlan} from './native-procurement-read';
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id];
     let values: unknown[] = [], kind = '';
     const referenceAtOverride: number | null = null;
     if (id === "invoice-match-exceptions") {
-        kind = breakdown === "status" ? PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS : breakdown === "branch" ? PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH : breakdown === "month" ? PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH : PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT;
+        kind = breakdown === "status" ? 'procurement_rd_exec_metric_invoice_match_exceptions_status' : breakdown === "branch" ? 'procurement_rd_exec_metric_invoice_match_exceptions_branch' : breakdown === "month" ? 'procurement_rd_exec_metric_invoice_match_exceptions_month' : 'procurement_rd_exec_metric_invoice_match_exceptions_default';
         values = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId, f.from, f.to, f.currency];
     }
     let plannedValues = values, raw: RawMetricRow[];

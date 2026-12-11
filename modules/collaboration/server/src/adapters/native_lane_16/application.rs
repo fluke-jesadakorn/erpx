@@ -22,6 +22,11 @@ pub trait SentNoticeRead: Send + Sync {
         company: &'a str,
         task: &'a str,
     ) -> LaneReadFuture<'a, Option<TaskOrigin>>;
+    fn notice_delivery_count<'a>(
+        &'a self,
+        company: &'a str,
+        event_key: &'a str,
+    ) -> LaneReadFuture<'a, Option<i64>>;
 }
 
 impl SentNoticeRead for std::sync::Arc<dyn SentNoticeRead> {
@@ -32,19 +37,49 @@ impl SentNoticeRead for std::sync::Arc<dyn SentNoticeRead> {
     ) -> LaneReadFuture<'a, Option<TaskOrigin>> {
         self.as_ref().task_origin(company, task)
     }
+    fn notice_delivery_count<'a>(
+        &'a self,
+        company: &'a str,
+        event_key: &'a str,
+    ) -> LaneReadFuture<'a, Option<i64>> {
+        self.as_ref().notice_delivery_count(company, event_key)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReadRequest {
     pub company: String,
     pub kind: ReadKind,
-    pub task_id: String,
+    pub task_id: Option<String>,
+    pub event_key: Option<String>,
 }
 
 impl ReadRequest {
     pub fn validate(&self) -> Result<(), BusinessError> {
-        if !valid_identifier(&self.company) || !valid_identifier(&self.task_id) {
+        if !valid_identifier(&self.company) {
             return Err(invalid());
+        }
+        match self.kind {
+            ReadKind::TaskOrigin => {
+                if self
+                    .task_id
+                    .as_deref()
+                    .is_none_or(|v| !valid_identifier(v))
+                    || self.event_key.is_some()
+                {
+                    return Err(invalid());
+                }
+            }
+            ReadKind::NoticeDeliveryCount => {
+                if self
+                    .event_key
+                    .as_deref()
+                    .is_none_or(|v| !valid_identifier(v))
+                    || self.task_id.is_some()
+                {
+                    return Err(invalid());
+                }
+            }
         }
         Ok(())
     }
@@ -64,8 +99,24 @@ impl<R: SentNoticeRead> SentNoticeService<R> {
     pub async fn read(&self, request: ReadRequest) -> Result<serde_json::Value, BusinessError> {
         request.validate()?;
         let company = request.company.as_str();
-        let row = self.read.task_origin(company, &request.task_id).await?;
-        Ok(json!({"kind": request.kind.as_str(), "row": row}))
+        let value = match request.kind {
+            ReadKind::TaskOrigin => json!({
+                "kind": request.kind.as_str(),
+                "row": self
+                    .read
+                    .task_origin(company, request.task_id.as_deref().unwrap())
+                    .await?,
+            }),
+            ReadKind::NoticeDeliveryCount => json!({
+                "kind": request.kind.as_str(),
+                "n": self
+                    .read
+                    .notice_delivery_count(company, request.event_key.as_deref().unwrap())
+                    .await?
+                    .unwrap_or(0),
+            }),
+        };
+        Ok(value)
     }
 }
 
@@ -298,7 +349,8 @@ mod tests {
         ReadRequest {
             company: "company-1".into(),
             kind: ReadKind::TaskOrigin,
-            task_id: "task-1".into(),
+            task_id: Some("task-1".into()),
+            event_key: None,
         }
     }
 
@@ -332,7 +384,7 @@ mod tests {
     #[test]
     fn unsafe_task_and_company_values_are_rejected() {
         let mut bad = request();
-        bad.task_id = "bad/task".into();
+        bad.task_id = Some("bad/task".into());
         assert!(bad.validate().is_err());
         let mut bad = request();
         bad.company.clear();

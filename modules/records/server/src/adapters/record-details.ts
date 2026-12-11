@@ -37,7 +37,6 @@ import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@e
 
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { createNativeRecordDetailsClient, nativeRecordDetailsConfiguration, nativeRecordDetailsFailure } from '../public/native-record-context';
-import { drilldownPage as puredrilldownPage } from '@erpx/records-server/domain/record-details';
 import { createRecordDetailsApplication, type RecordDetailsRepository } from '@erpx/records-server/application/record-details';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { RecordDetailsOrganizationFacts } from '@erpx/organization-server/public/records-record-details-facts';
@@ -87,18 +86,6 @@ async function invoke<Result>(run: () => Promise<Result>) {
         throw error;
     }
 }
-function invokeSync<Result>(run: () => Result) {
-    try {
-        return run();
-    }
-    catch (error) {
-        if (error instanceof BusinessRuleError)
-            throw new NativeApiError(error.status, error.code, error.message);
-        throw error;
-    }
-}
-export async function commerceMasterDetail(actor: WorkContext, kind: "product" | "party" | "warehouse", id: string) { return invoke(() => application(undefined, { holdingId: actor.holdingId, holdingSlug: actor.holdingSlug, companyId: actor.companyId }).commerceMasterDetail(actor, kind, id)); }
-export function drilldownPage(value?: string) { return invokeSync(() => puredrilldownPage(value)); }
 export async function recordSupplementData(actor: WorkContext, target: RecordTarget, args: Record<string, string>) {
     if (target.kind === 'workspace_record')
         return supplementWorkspaceRecord(actor, target, args);

@@ -7,7 +7,7 @@ import { calendarRosterPeoplePayrollFacts } from "@erpx/people-payroll-server/pu
 import { createCalendarRoster, type CalendarRosterUnit } from "@erpx/work-projection-server/application/calendar/roster";
 import { rosterSourceAccess } from "@erpx/people-payroll-server/public/roster-purchases";
 const service = createCalendarRoster({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
-export function calendarRosterUnit(db: SqlDatabase): CalendarRosterUnit {
+function calendarRosterUnit(db: SqlDatabase): CalendarRosterUnit {
     return { read1: facts => calendarRosterPeoplePayrollFacts(db).read1(facts),
         read2: facts => calendarRosterPeoplePayrollFacts(db).read2(facts) };
 }

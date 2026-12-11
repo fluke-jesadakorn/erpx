@@ -17,68 +17,11 @@ import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtim
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId?: string }>;
 type Settings = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export const ASSETS_RD_FS_ASSET_SOURCE_ROWS = 'field-service-asset-source-rows';
-export const ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE = 'field-service-asset-attachment-image';
-export const ASSETS_RD_PKG_ASSET_SOURCES = 'package-asset-sources';
-export const ASSETS_RD_PKG_LINKS = 'package-finance-links';
-export const ASSETS_RD_OBLIGATIONS_BASE = 'package-obligations-base';
-export const ASSETS_RD_OBLIGATIONS_PREVENTIVE = 'package-obligations-preventive';
-export const ASSETS_RD_OBLIGATIONS_PARTS = 'package-obligations-parts';
-export const ASSETS_RD_PACKAGE_CLOCK = 'package-clock-now-ms';
-export const ASSETS_RD_ATTACHMENT_DESCRIPTOR = 'asset-attachment-descriptor';
-export const ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE = 'asset-financial-physical-source';
-export const ASSETS_RD_FINANCIAL_PHYSICAL_LINKS = 'asset-financial-physical-links';
-export const ASSETS_RD_METRIC_PERMISSION = 'asset-metric-permission';
-export const ASSETS_RD_PURCHASE_PERMISSION_READ = 'asset-purchase-permission-read';
-export const ASSETS_RD_PURCHASE_PERMISSION_WRITE = 'asset-purchase-permission-write';
-export const ASSETS_RD_ASSET_EXISTS = 'asset-source-exists';
-export const ASSETS_RD_WORK_EXISTS = 'maintenance-work-source-exists';
-export const ASSETS_RD_PLAN_EXISTS = 'maintenance-plan-source-exists';
-export const ASSETS_RD_RECORD_ASSET_SOURCE = 'asset-record-source-read';
-export const ASSETS_RD_RECORD_WORK_SOURCE = 'maintenance-work-record-source-read';
-export const ASSETS_RD_RECORD_PLAN_SOURCE = 'maintenance-plan-record-source-read';
-export const ASSETS_RD_OWNER_SOURCE = 'asset-owner-source';
-export const ASSETS_RD_OWNER_FILE_SOURCE = 'asset-owner-file-source';
-export const ASSETS_RD_WORK_OWNER_SOURCE = 'maintenance-work-owner-source';
-export const ASSETS_RD_WORK_OWNER_FILE_SOURCE = 'maintenance-work-owner-file-source';
-export const ASSETS_RD_PLAN_OWNER_SOURCE = 'maintenance-plan-owner-source';
-export const ASSETS_RD_PLAN_OWNER_FILE_SOURCE = 'maintenance-plan-owner-file-source';
-/** Executive metric breakdown kinds shared with the Rust registry in
- * `native_read.rs` (mode x collapsed label). Active-assets and
- * asset-condition-location share the in-service branch; the retirements
- * RETIRED label serves the department breakdown and every other unhandled
- * breakdown. Retirements range bounds ride fromMs/toMs epoch milliseconds. */
-export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT = 'asset-exec-metric-in-service-open-default';
-export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH = 'asset-exec-metric-in-service-open-branch';
-export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT = 'asset-exec-metric-in-service-open-department';
-export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT = 'asset-exec-metric-in-service-enforced-default';
-export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH = 'asset-exec-metric-in-service-enforced-branch';
-export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT = 'asset-exec-metric-in-service-enforced-department';
-export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT = 'asset-exec-metric-retirements-open-default';
-export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH = 'asset-exec-metric-retirements-open-branch';
-export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED = 'asset-exec-metric-retirements-open-retired';
-export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT = 'asset-exec-metric-retirements-enforced-default';
-export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH = 'asset-exec-metric-retirements-enforced-branch';
-export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED = 'asset-exec-metric-retirements-enforced-retired';
-/** Private attachment actor-current probe kinds (authority x HR appointment).
- * Nullable version/revision/epoch channels bind SQL NULL when absent behind
- * their guards; revision is required on the authority variants. */
-export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE = 'asset-attachment-actor-current-base';
-export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY = 'asset-attachment-actor-current-authority';
-export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR = 'asset-attachment-actor-current-hr';
-export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR = 'asset-attachment-actor-current-authority-hr';
-export const ASSETS_GD_FILE_AUTHORITY = 'asset-file-authority-guard';
-export const ASSETS_GD_OWNER_SOURCE = 'asset-owner-source-guard';
-export const ASSETS_GD_OWNER_FILE_SOURCE = 'asset-owner-file-source-guard';
-export const ASSETS_GD_WORK_OWNER_SOURCE = 'maintenance-work-owner-source-guard';
-export const ASSETS_GD_WORK_OWNER_FILE_SOURCE = 'maintenance-work-owner-file-source-guard';
-export const ASSETS_GD_PLAN_OWNER_SOURCE = 'maintenance-plan-owner-source-guard';
-export const ASSETS_GD_PLAN_OWNER_FILE_SOURCE = 'maintenance-plan-owner-file-source-guard';
-export const ASSETS_LK_ASSIGNMENT = 'asset-lock-assignment';
-export const ASSETS_LK_ATTACHMENT_READ = 'asset-lock-attachment-read';
-export const ASSETS_LK_PACKAGE_OBLIGATION = 'asset-lock-package-obligation';
-export const ASSETS_LK_PURCHASE = 'asset-lock-purchase';
-export const ASSETS_LK_FINANCE_ASSET = 'asset-lock-finance-asset';
+const ASSETS_RD_FS_ASSET_SOURCE_ROWS = 'field-service-asset-source-rows';
+const ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE = 'field-service-asset-attachment-image';
+const ASSETS_RD_PKG_ASSET_SOURCES = 'package-asset-sources';
+const ASSETS_RD_PKG_LINKS = 'package-finance-links';
+const ASSETS_RD_PACKAGE_CLOCK = 'package-clock-now-ms';
 
 /** Wire order mirrors the owner `BindField` registry. */
 export type NativeAssetsReadScope = Readonly<{
@@ -114,7 +57,7 @@ export type NativeAssetsReadScope = Readonly<{
   hrAppointmentVersion?: number;
 }>;
 
-export type NativeAssetsPlan = Readonly<{
+type NativeAssetsPlan = Readonly<{
   kind: string;
   caller: string;
   sql: string;
@@ -126,60 +69,64 @@ const KINDS = new Set<string>([
   ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE,
   ASSETS_RD_PKG_ASSET_SOURCES,
   ASSETS_RD_PKG_LINKS,
-  ASSETS_RD_OBLIGATIONS_BASE,
-  ASSETS_RD_OBLIGATIONS_PREVENTIVE,
-  ASSETS_RD_OBLIGATIONS_PARTS,
+  'package-obligations-base',
+  'package-obligations-preventive',
+  'package-obligations-parts',
   ASSETS_RD_PACKAGE_CLOCK,
-  ASSETS_RD_ATTACHMENT_DESCRIPTOR,
-  ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE,
-  ASSETS_RD_FINANCIAL_PHYSICAL_LINKS,
-  ASSETS_RD_METRIC_PERMISSION,
-  ASSETS_RD_PURCHASE_PERMISSION_READ,
-  ASSETS_RD_PURCHASE_PERMISSION_WRITE,
-  ASSETS_RD_ASSET_EXISTS,
-  ASSETS_RD_WORK_EXISTS,
-  ASSETS_RD_PLAN_EXISTS,
-  ASSETS_RD_RECORD_ASSET_SOURCE,
-  ASSETS_RD_RECORD_WORK_SOURCE,
-  ASSETS_RD_RECORD_PLAN_SOURCE,
-  ASSETS_RD_OWNER_SOURCE,
-  ASSETS_RD_OWNER_FILE_SOURCE,
-  ASSETS_RD_WORK_OWNER_SOURCE,
-  ASSETS_RD_WORK_OWNER_FILE_SOURCE,
-  ASSETS_RD_PLAN_OWNER_SOURCE,
-  ASSETS_RD_PLAN_OWNER_FILE_SOURCE,
-  ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT,
-  ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH,
-  ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT,
-  ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT,
-  ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH,
-  ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT,
-  ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT,
-  ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH,
-  ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED,
-  ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT,
-  ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH,
-  ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED,
-  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE,
-  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
-  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR,
-  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
+  'asset-attachment-descriptor',
+  'asset-financial-physical-source',
+  'asset-financial-physical-links',
+  'asset-metric-permission',
+  'asset-metric-source-open-operational-assets',
+  'asset-metric-source-open-maintenance-work',
+  'asset-metric-source-enforced-operational-assets',
+  'asset-metric-source-enforced-maintenance-work',
+  'asset-purchase-permission-read',
+  'asset-purchase-permission-write',
+  'asset-source-exists',
+  'maintenance-work-source-exists',
+  'maintenance-plan-source-exists',
+  'asset-record-source-read',
+  'maintenance-work-record-source-read',
+  'maintenance-plan-record-source-read',
+  'asset-owner-source',
+  'asset-owner-file-source',
+  'maintenance-work-owner-source',
+  'maintenance-work-owner-file-source',
+  'maintenance-plan-owner-source',
+  'maintenance-plan-owner-file-source',
+  'asset-exec-metric-in-service-open-default',
+  'asset-exec-metric-in-service-open-branch',
+  'asset-exec-metric-in-service-open-department',
+  'asset-exec-metric-in-service-enforced-default',
+  'asset-exec-metric-in-service-enforced-branch',
+  'asset-exec-metric-in-service-enforced-department',
+  'asset-exec-metric-retirements-open-default',
+  'asset-exec-metric-retirements-open-branch',
+  'asset-exec-metric-retirements-open-retired',
+  'asset-exec-metric-retirements-enforced-default',
+  'asset-exec-metric-retirements-enforced-branch',
+  'asset-exec-metric-retirements-enforced-retired',
+  'asset-attachment-actor-current-base',
+  'asset-attachment-actor-current-authority',
+  'asset-attachment-actor-current-hr',
+  'asset-attachment-actor-current-authority-hr',
 ]);
 const GUARDS = new Set<string>([
-  ASSETS_GD_FILE_AUTHORITY,
-  ASSETS_GD_OWNER_SOURCE,
-  ASSETS_GD_OWNER_FILE_SOURCE,
-  ASSETS_GD_WORK_OWNER_SOURCE,
-  ASSETS_GD_WORK_OWNER_FILE_SOURCE,
-  ASSETS_GD_PLAN_OWNER_SOURCE,
-  ASSETS_GD_PLAN_OWNER_FILE_SOURCE,
+  'asset-file-authority-guard',
+  'asset-owner-source-guard',
+  'asset-owner-file-source-guard',
+  'maintenance-work-owner-source-guard',
+  'maintenance-work-owner-file-source-guard',
+  'maintenance-plan-owner-source-guard',
+  'maintenance-plan-owner-file-source-guard',
 ]);
 const LOCKS = new Set<string>([
-  ASSETS_LK_ASSIGNMENT,
-  ASSETS_LK_ATTACHMENT_READ,
-  ASSETS_LK_PACKAGE_OBLIGATION,
-  ASSETS_LK_PURCHASE,
-  ASSETS_LK_FINANCE_ASSET,
+  'asset-lock-assignment',
+  'asset-lock-attachment-read',
+  'asset-lock-package-obligation',
+  'asset-lock-purchase',
+  'asset-lock-finance-asset',
 ]);
 const SCOPE_FIELDS = [
   'assetId', 'companyId', 'targetId', 'assignmentId', 'userId', 'role',
@@ -194,12 +141,6 @@ const invalid = (): never => {
 };
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const reservedPorts = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
-
-/** Selector presence only; an absent configuration never probes the service. */
-export function nativeAssetsReadConfigured(): boolean {
-  return process.env.ERPX_NATIVE_ASSETS_READ_CONFIG !== undefined
-    || process.env.ERPX_NATIVE_ASSETS_CONFIG !== undefined;
-}
 
 function configuration(): Settings {
   const raw = process.env.ERPX_NATIVE_ASSETS_READ_CONFIG ?? process.env.ERPX_NATIVE_ASSETS_CONFIG;

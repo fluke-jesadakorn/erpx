@@ -1,7 +1,7 @@
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type {RecordScope} from '@erpx/operations-server/public/staff-policy';
 import type {RequestKind} from '@erpx/people-payroll-ui/lib/employee-services';
-export type EmployeeRequest = RecordScope & {
+type EmployeeRequest = RecordScope & {
     engagement_id?: string | null;
     id: string;
     kind: RequestKind;
@@ -30,16 +30,16 @@ export type EmployeeRequest = RecordScope & {
     created_at: number;
     updated_at: number;
 };
-import { planIdentityStatement, PC_EMPLOYEE_REQUEST_ACT_ON, PC_EMPLOYEE_REQUEST_LIST } from './native-control-read-plan';
+import { planIdentityStatement } from './native-control-read-plan';
 export function EmployeeRequestsIdentityAccessFacts(database: SqlDatabase) {
     return { readActOnEmployeeRequestEffect(company_id: string) {
-            return planIdentityStatement(database, PC_EMPLOYEE_REQUEST_ACT_ON, [company_id])
+            return planIdentityStatement(database, 'pc_employee_request_act_on', [company_id])
                 .all<{
                 user_id: string;
             }>();
         },
         readListEmployeeRequestsRows(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, value: 0 | 1, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string) {
-            return planIdentityStatement(database, PC_EMPLOYEE_REQUEST_LIST, [companyId, branchId, branchId2, departmentId, departmentId2, value, userId, userId2, userId3, userId4, userId5, userId6])
+            return planIdentityStatement(database, 'pc_employee_request_list', [companyId, branchId, branchId2, departmentId, departmentId2, value, userId, userId2, userId3, userId4, userId5, userId6])
                 .all<EmployeeRequest>();
         } };
 }

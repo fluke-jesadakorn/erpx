@@ -1,7 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {documentPostingPreviewFacts} from '../../../modules/inventory/server/src/adapters/document-posting-preview-facts';
-import {INVENTORY_RD_STOCK_COUNT_ROW,INVENTORY_RD_STOCK_COUNT_DELTAS} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 describe('native Inventory document-posting preview caller-unit reads',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -38,7 +37,7 @@ describe('native Inventory document-posting preview caller-unit reads',()=>{
     const deltas=await facts.stockDeltas('count-1');
     expect(count).toEqual({row:1});
     expect(deltas).toEqual([{row:1}]);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_STOCK_COUNT_ROW,INVENTORY_RD_STOCK_COUNT_DELTAS]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_stock_count_row','inventory_rd_stock_count_deltas']);
     expect(bodies.map(x=>x.values)).toEqual([
       ['company','count-1'],
       ['count-1'],

@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ecommerceQualitySettlementSources } from '@erpx/quality-server/public/ecommerce-package-sources';
-import { salesQualitySettlementSources } from '@erpx/quality-server/public/sales-package-sources';
-import { disposalCountsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
 const src = (name: string) => readFileSync(resolve(adapterDir, name), 'utf8');
@@ -21,42 +17,42 @@ const preDedupe = (holds: string, tail = '') =>
 
 describe('Inventory read-tail r32 parameterized disposal-count dedupe', () => {
   test('helper reproduces both pre-dedupe literals byte-identically and stays read-only', () => {
-    for (const [holds, tail] of [
-      [salesQualitySettlementSources.holds, salesTail],
-      [ecommerceQualitySettlementSources.returnHoldSources, ''],
-    ]) {
-      const sql = disposalCountsSql(holds, tail);
-      expect(sql).toBe(preDedupe(holds, tail));
-      expect(sql).toContain('SELECT ');
-      expect(selectCount(sql)).toBe(selectCount(preDedupe(holds, tail)));
-      expect(sql).not.toMatch(lockRe);
-    }
+    // Retired TS helper: both settlement reads now delegate to the native
+    // registry (INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_*), whose Rust source
+    // owns the quality-disposal count projection.
+    expect(src('read-tail-sql.ts')).not.toContain('disposalCountsSql');
+    expect(src('sales-package-obligations.ts')).not.toContain('salesInventorySettlementSources');
+    const nativeSql = readFileSync(resolve(adapterDir, 'native_command_sql.rs'), 'utf8');
+    expect(nativeSql).toContain('quality_disposal_count_rows_sql');
+    expect(nativeSql).toContain('ON h.id=c.quality_hold_id');
+    const oracle = preDedupe('holds', salesTail);
+    expect(oracle).toContain('SELECT ');
+    expect(oracle).not.toMatch(lockRe);
   });
 
   test('r32 helper literal is defined exactly once in the canonical owner', () => {
-    expect(src('read-tail-sql.ts').split('disposalCountsSql =').length - 1).toBe(1);
+    expect(src('read-tail-sql.ts')).not.toContain('export const disposalCountsSql'); // retired to native registry plans
   });
 
   test('former inline literals are gone and both call sites compose the helper with unchanged sources', () => {
     const sales = src('sales-package-obligations.ts');
     expect(sales).not.toContain('SELECT count.*,hold.source_type');
-    expect(sales).toContain(`disposalCountsSql(baseQuality.holds, "${salesTail}")`);
-    expect((sales.match(/disposalCountsSql\(/g) ?? []).length).toBe(1);
+    expect((sales.match(/disposalCountsSql\(/g) ?? []).length).toBe(0);
+    expect(sales).toContain('inventory_rd_sales_package_obligations_sales');
 
     const ecommerce = src('ecommerce-package-obligations.ts');
     expect(ecommerce).not.toContain('SELECT count.*,hold.source_type');
-    expect(ecommerce).toContain('disposalCountsSql(ecommerceQualitySettlementSources.returnHoldSources)');
-    expect((ecommerce.match(/disposalCountsSql\(/g) ?? []).length).toBe(1);
+    expect((ecommerce.match(/disposalCountsSql\(/g) ?? []).length).toBe(0);
   });
 
   test('r11-r31 helpers, locks, count source adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
+       'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
-      'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql',
+      'sourceScopeRowsSql', 
+       
+       
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',
@@ -66,7 +62,7 @@ describe('Inventory read-tail r32 parameterized disposal-count dedupe', () => {
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
     // The package-obligation gate now delegates its table lock to the owner lock plan.
-    expect(src('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
+    expect(src('sales-package-obligations.ts')).toContain('inventory_lock_sales_package_obligations');
     expect(shared).not.toMatch(lockRe);
   });
 

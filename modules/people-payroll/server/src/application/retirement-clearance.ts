@@ -8,7 +8,7 @@ source(companyId:string,id:string,kind:ClearanceReference['kind']):Promise<{stat
 accessEnded(companyId:string,id:string,now:number):Promise<Record<string,unknown>|null>;
 directoryEvidence(id:string,id2:string,companyId:string):Promise<{total:number;verified:number}|null>;
 countryPacks():Promise<{results:{id:string;version:string;effective_from:string;effective_to:string|null}[]}>;
-owners(companyId:string,now:number):Promise<{results:{id:string;name:string;kind:ClearanceKind}[]}>;}export interface RetirementClearancePorts{repository:RetirementClearanceRepository;clock:Clock;requireSourceAccess(actor:WorkContext,kind:ClearanceReference['kind'],id:string):Promise<unknown>;}export function createRetirementClearanceApplication(ports:RetirementClearancePorts){const repository=ports.repository;const denied = (message:string):never => {throw new BusinessRuleError(403,"CLEARANCE_AUTHORITY",message);};async function eligibleClearanceOwner(companyId:string,userId:string,kind:ClearanceKind) {
+owners(companyId:string,now:number):Promise<{results:{id:string;name:string;kind:ClearanceKind}[]}>;}interface RetirementClearancePorts{repository:RetirementClearanceRepository;clock:Clock;requireSourceAccess(actor:WorkContext,kind:ClearanceReference['kind'],id:string):Promise<unknown>;}export function createRetirementClearanceApplication(ports:RetirementClearancePorts){const repository=ports.repository;const denied = (message:string):never => {throw new BusinessRuleError(403,"CLEARANCE_AUTHORITY",message);};async function eligibleClearanceOwner(companyId:string,userId:string,kind:ClearanceKind) {
  const permission=clearancePermissions[kind];
  return !!await repository.eligibleOwner(companyId,userId,ports.clock.now(),permission,permission,kind);
 }

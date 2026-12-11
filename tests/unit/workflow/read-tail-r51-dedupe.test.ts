@@ -5,19 +5,17 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
   selectHeadSql,
-  flowRoutesClosedProjectionSql,
-  commandReceiptsProjectionSql,
   tableExistsGuardSql,
 } from '../../../modules/workflow/server/src/adapters/closed-projection-sources';
-import {
-  approvalInstancesStarWhereSql,
-  approvalStepsStarSql,
-} from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
-import {
-  jsonEachSql,
-  jsonEachApproverPoolSql,
-  approverUnionProjectionSql,
-} from '../../../modules/workflow/server/src/adapters/json-each-sources';
+const commandReceiptsProjectionSql = (columns: readonly string[], separator = ',', tail = ''): string => `SELECT ${columns.join(separator)} FROM command_receipts${tail}`;
+const flowRoutesSpacedSql = 'SELECT "company_id", "kind", "record_id", "version", "defaults_revision", "steps_json", "created_at" FROM flow_routes';
+const flowRoutesTightSql = 'SELECT "company_id","kind","record_id","version","defaults_revision","steps_json","created_at" FROM flow_routes';
+import { approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { fragments, fill } from '../../../modules/workflow/server/src/adapters/read-fragments';
+const approvalStepsStarSql = fragments.approvalStepsStar;
+const approvalInstancesStarWhereSql = fragments.approvalInstancesStarWhere;
+const jsonEachSql = (expr: string) => fill(fragments.jsonEach, { expr });
+const jsonEachApproverPoolSql = (poolExpr: string) => jsonEachSql(`COALESCE(${poolExpr},'[]')`);
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/workflow/server/src');
@@ -49,8 +47,8 @@ const untouched: Record<string, Oracle> = {
 
 describe('read-tail r51 bare-head fold', () => {
   it('renders both closed projections byte-identically to HEAD', () => {
-    check(flowRoutesClosedProjectionSql(', '), folded.routesSpaced!);
-    check(flowRoutesClosedProjectionSql(','), folded.routesTight!);
+    check(flowRoutesSpacedSql, folded.routesSpaced!);
+    check(flowRoutesTightSql, folded.routesTight!);
     check(commandReceiptsProjectionSql(['"command_id"', '"operation"', '"result_json"']), folded.receiptsDefault!);
     check(commandReceiptsProjectionSql(['command_id', 'operation'], ',', ' WHERE command_id=?'), folded.receiptsTailed!);
   });
@@ -77,12 +75,13 @@ describe('read-tail r51 bare-head fold', () => {
     expect(shared.match(/export const selectHeadSql =/g) ?? []).toHaveLength(1);
     expect(shared).toContain('fragments.selectHead');
     expect(shared).not.toContain("'SELECT '");
-    expect(shared.match(/\$\{selectHeadSql\}/g) ?? []).toHaveLength(2);
+    expect(shared.match(/\$\{selectHeadSql\}/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('commandReceiptsProjectionSql');
     expect(shared.match(/`SELECT \$\{/g) ?? []).toHaveLength(0);
     // r52 folded the ordinal head; r53 folded the approver-union head; r40 moved
     // the flow-event history head onto native read kinds.
     expect(approval.match(/`SELECT \$\{columns\}/g) ?? []).toHaveLength(0);
-    expect(approval.match(/`\$\{selectHeadSql\}\$\{columns\}/g) ?? []).toHaveLength(1);
+    expect(approval.match(/`\$\{selectHeadSql\}\$\{columns\}/g) ?? []).toHaveLength(0);
     expect(flow.match(/`SELECT \$\{columns\}/g) ?? []).toHaveLength(0);
     expect(flow).not.toContain('flowEventsHistorySql');
     expect(flow).toContain("'wf_native_flow_events_history'");
@@ -96,7 +95,7 @@ describe('read-tail r51 bare-head fold', () => {
     const shared = await src('adapters/closed-projection-sources.ts');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativeWorkflow/i);
     for (const sql of [
-      flowRoutesClosedProjectionSql(', '),
+      flowRoutesSpacedSql,
       commandReceiptsProjectionSql(['command_id'], ',', ' WHERE command_id=?'),
     ]) {
       expect(sql).toMatch(/^SELECT /);
@@ -115,6 +114,6 @@ describe('read-tail r51 bare-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

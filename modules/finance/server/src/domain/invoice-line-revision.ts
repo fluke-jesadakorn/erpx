@@ -40,7 +40,7 @@ export type PersistedInvoiceLine = {
     currency: string;
     origin_kind: string;
 };
-export type PlannedInvoiceLine = {
+type PlannedInvoiceLine = {
     description: string;
     quantityMillis: number | null;
     unitPriceMinor: number | null;

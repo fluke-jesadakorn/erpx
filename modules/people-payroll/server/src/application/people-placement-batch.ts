@@ -4,7 +4,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { PayrollStatutoryCommands } from '@erpx/people-payroll-server/application/payroll-statutory';
 import type { previewLifecycle, saveLifecycle } from '@erpx/people-payroll-server/public/people-lifecycle';
 import { type PlacementBatchInput, type Prepared, type BatchItemPreview } from '@erpx/people-payroll-server/domain/people-placement-batch';
-export interface PeoplePlacementBatchRepository {
+interface PeoplePlacementBatchRepository {
     currentEmployees(companyId: string): Promise<{
         results: ({
             engagement_id: string;

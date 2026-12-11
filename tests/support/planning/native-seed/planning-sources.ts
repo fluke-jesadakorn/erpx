@@ -12,8 +12,18 @@ const productionmanufacturingProjection={
   "materialSpecification": "JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id",
   "routingOperations": "FROM manufacturing_specification_operations o"
 } as const;
-import {productionReadProjection as productioncommerceProjection} from '@erpx/commerce-server/public/production-read-projections';
-import {productionReadProjection as productionorganizationProjection} from '@erpx/organization-server/public/production-read-projections';
+const productioncommerceProjection = {
+    "outputProduct": "JOIN commerce_products p ON p.id=s.output_product_id",
+    "materialProduct": "JOIN commerce_products p ON p.id=l.product_id",
+    "reservationProduct": "JOIN commerce_products p ON p.id=r.product_id",
+    "executiveOutput": "LEFT JOIN commerce_products output ON output.id=spec.output_product_id AND output.company_id=s.company_id",
+    "executiveWarehouse": "LEFT JOIN commerce_warehouses w ON w.id=s.warehouse_id AND w.company_id=s.company_id",
+    "executiveShortageProduct": "LEFT JOIN commerce_products p ON p.id=entry.value->>'productId' AND p.company_id=s.company_id",
+    "chartSettings": "JOIN commerce_settings s ON s.chart_id=a.chart_id"
+} as const;
+const productionorganizationProjection = {
+    "executiveBranch": "LEFT JOIN organization_nodes branch ON branch.id=s.branch_id AND branch.company_id=s.company_id"
+} as const;
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';import type {Row} from '@erpx/commerce-server/public/commerce';import {assertion} from "@erpx/workflow-server/public/command-assertions";export function productionCommandSources(db:SqlDatabase){return {async scenarios(companyId:string,branchId:string | null,branchId2:string | null){return db
           .prepare(
             `SELECT p.*,s.name specification_name FROM planning_scenarios p ${productionmanufacturingProjection.scenarioSpecification} WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) ORDER BY p.updated_at DESC`,

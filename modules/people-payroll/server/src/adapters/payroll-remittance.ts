@@ -12,7 +12,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativePpLedgerCommit} from './native-people-payroll-commit';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_STATUTORY_REMITTED} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { assertStatutoryRunReady } from "@erpx/people-payroll-server/adapters/payroll-statutory";
@@ -29,7 +29,7 @@ function application(provided?: SqlDatabase) {
         remitted(id: string, kind: "withholding_tax" | "social_security") {
             return nativePeoplePayrollReadAll<{
                 amount_minor: number;
-            }>(PEOPLE_PAYROLL_RD_STATUTORY_REMITTED, [id, kind], database).then(result => result.results[0] ?? null);
+            }>('people_payroll_rd_statutory_remitted', [id, kind], database).then(result => result.results[0] ?? null);
         },
         bankTransaction(...args) { return payrollRemittanceSources(database).bankTransaction(...args); },
         bankAccount(...args) { return payrollRemittanceSources(database).bankAccount(...args); },

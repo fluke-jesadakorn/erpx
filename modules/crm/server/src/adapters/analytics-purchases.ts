@@ -6,11 +6,11 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commercePackageEnforcementMode,readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {nativeCrmReadFirst,CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ,CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING,CRM_RD_ANALYTICS_CURRENT_PMS_READ,CRM_RD_ANALYTICS_CURRENT_FINANCE_READ} from './native-crm-read';
+import {nativeCrmReadFirst} from './native-crm-read';
 export async function crmAnalyticsAccess(database:SqlDatabase,actor:WorkContext):Promise<CRMAnalyticsAccess|undefined>{
  const mode=await commercePackageEnforcementMode();if(mode==='disabled')return undefined;const capabilities=['sales.crm','sales.marketing','sales.orders','pms.reservations','pms.guest-accounts','finance.sales-posting','finance.hotel-posting','finance.accounting'],access=await readPurchasedAccesses(database,mode,actor.companyId,capabilities),current=async(permission:string,module?:string)=>{
   if(!hasPermission(actor,permission)||(module&&!actor.modules.includes(module)))return false;
-  const kind=module==='marketing'&&permission==='records.read'?CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING:permission==='commerce.read'?CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ:permission==='pms.read'?CRM_RD_ANALYTICS_CURRENT_PMS_READ:permission==='finance.read'?CRM_RD_ANALYTICS_CURRENT_FINANCE_READ:undefined;
+  const kind=module==='marketing'&&permission==='records.read'?'crm_rd_analytics_current_records_marketing':permission==='commerce.read'?'crm_rd_analytics_current_commerce_read':permission==='pms.read'?'crm_rd_analytics_current_pms_read':permission==='finance.read'?'crm_rd_analytics_current_finance_read':undefined;
   if(!kind)throw new ApiError(503,'CRM_NATIVE_READ_UNAVAILABLE','The native CRM read service is unavailable.');
   const values=module?[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,module,actor.companyId,actor.branchId,actor.departmentId]:[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId];
   return !!(await nativeCrmReadFirst<{allowed:boolean}>(kind,values,database))?.allowed;

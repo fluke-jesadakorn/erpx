@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_ATTACHMENT_OWNER_VERSION,LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS} from "./native-legal-read";
+import {nativeLegalGuard,nativeLegalReadFirst} from "./native-legal-read";
 const allowedTargets = new Set<string>(["legal_item"]);
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
@@ -15,7 +15,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return nativeLegalGuard(LEGAL_GUARD_ATTACHMENT_OWNER_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version], db);
+    return nativeLegalGuard('legal_guard_attachment_owner_version', commandId, `attachment-owner-${index}`, [targetId, companyId, version], db);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
@@ -31,6 +31,6 @@ export function attachmentServiceLegalFacts(db: SqlDatabase) {
         readLegalFilePreservations125: (facts: {
             attachmentId: string;
         }) => {
-            return nativeLegalReadFirst<Record<string, unknown>>(LEGAL_RD_ATTACHMENT_FILE_PRESERVATIONS, [facts.attachmentId, facts.attachmentId], db);
+            return nativeLegalReadFirst<Record<string, unknown>>('legal_rd_attachment_file_preservations', [facts.attachmentId, facts.attachmentId], db);
         } };
 }

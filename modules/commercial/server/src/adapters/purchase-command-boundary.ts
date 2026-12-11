@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { nativeOwnerStatement } from "@erpx/commercial-server/adapters/native-owner-write";
-import { COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL, COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL, nativeCommercialOwnerDynamic } from "@erpx/commercial-server/adapters/native-owner-read";
+import { nativeCommercialOwnerDynamic } from "@erpx/commercial-server/adapters/native-owner-read";
 import { createHash } from "node:crypto";
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -88,7 +88,7 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
     const statement: SqlStatement = {
       bind() { return statement; },
       async run<T>(): Promise<SqlResult<T>> {
-        const planned = await nativeCommercialOwnerDynamic(COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL, [input.companyId, input.capability, input.purpose]);
+        const planned = await nativeCommercialOwnerDynamic('purchase.assertion-eval', [input.companyId, input.capability, input.purpose]);
         const row = await executeNativeFirst<{ ok: number }>(database, planned);
         // Before/after are distinct native writes sharing one boundary key: the
         // idempotency key carries the phase so the after-guard never replays or
@@ -106,7 +106,7 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
   const before = [...companyPurchaseReadLocks(database, input.companyId),
     ...(mode === "enforced" ? [guard("before")] : [])];
   const observation = (): SqlStatement => {
-    const plan = () => nativeCommercialOwnerDynamic(COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL, [input.companyId, input.capability, input.purpose]);
+    const plan = () => nativeCommercialOwnerDynamic('purchase.observation-eval', [input.companyId, input.capability, input.purpose]);
     const statement: SqlStatement = {
       bind() { return statement; },
       async run<T>(): Promise<SqlResult<T>> { return executeNativeAll<T>(database, await plan()); },

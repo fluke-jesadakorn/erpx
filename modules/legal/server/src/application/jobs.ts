@@ -4,9 +4,9 @@ import type {Clock} from "@erpx/platform-shared-server/application/ports";
 import type {LegalItem} from "@erpx/legal-server/domain/model";
 import type {LegalAiEvidence} from "@erpx/legal-server/domain/knowledge";
 import type {LegalWrite,LegalRows} from "@erpx/legal-server/application/service";
-export type LegalAiProposal={summary:string;draft:string;risks:string[];sources:string[];claims:{text:string;sources:string[];quotes:{sourceId:string;quote:string}[]}[]};
-export type LegalAiProvider={model:string;generate(messages:{role:"system"|"user";content:string}[],maxTokens:number):Promise<{result:unknown;inputTokens:number;outputTokens:number}>;usage(outcome:"succeeded"|"failed",inputTokens:number,outputTokens:number,branchId:string|null):Promise<void>};
-export type LegalAiRepository={
+type LegalAiProposal={summary:string;draft:string;risks:string[];sources:string[];claims:{text:string;sources:string[];quotes:{sourceId:string;quote:string}[]}[]};
+type LegalAiProvider={model:string;generate(messages:{role:"system"|"user";content:string}[],maxTokens:number):Promise<{result:unknown;inputTokens:number;outputTokens:number}>;usage(outcome:"succeeded"|"failed",inputTokens:number,outputTokens:number,branchId:string|null):Promise<void>};
+type LegalAiRepository={
 actorAssignment(facts:{assignmentId:string;actorId:string;companyId:string;role:string;fact4:number | null;fact5:number | null;branchId:string | null;departmentId:string | null;now:number;now2:number;}):Promise<Record<string, unknown> | null>;
 actorContext(facts:{sessionId:string;companyId:string;actorId:string;assignmentId:string;revision:number;assignmentVersion:number;now:number;sessionId2:string;companyId2:string;actorId2:string;}):Promise<Record<string, unknown> | null>;
 aiEnabled(facts:{companyId:string;}):Promise<Record<string, unknown> | null>;

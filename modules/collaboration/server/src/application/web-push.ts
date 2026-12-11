@@ -1,7 +1,7 @@
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { defaultPreferences, preferenceInput, categoryEnabled, quietDelayMs, type PushConfig, Subscription, Preference, StoredSubscription, DeliveryJob, Send } from '@erpx/collaboration-server/domain/web-push';
-export interface CurrentPushSessionCleanupPorts {
+interface CurrentPushSessionCleanupPorts {
     session(): Promise<{ userId: string; sessionId: string } | null>;
     holdingId(slug: string): Promise<string>;
     remove(holdingId: string, userId: string, sessionId: string): Promise<{ removed: boolean }>;
@@ -145,7 +145,7 @@ export interface WebPushRepository {
         };
     }>;
 }
-export interface WebPushPorts {
+interface WebPushPorts {
     repository: WebPushRepository;
     clock: Clock;
     identifiers: IdentifierSource;

@@ -56,6 +56,7 @@ pub const PC_INBOX_ACTIVE_FANOUT: &str = "pc_inbox_active_fanout";
 pub const PC_COLLAB_TEXT_MENTION_ACCOUNTS: &str = "pc_collab_text_mention_accounts";
 pub const PC_MEMBER_DIRECTORY_MEMBER_IDS: &str = "pc_member_directory_member_ids";
 pub const PC_CAPTURE_JOB_ASSIGNMENT_VERSION: &str = "pc_capture_job_assignment_version";
+pub const PC_POS_HOLDING_ASSIGNMENT_ROLE: &str = "pc_pos_holding_assignment_role";
 pub const PC_PRINCIPAL_SEARCH_PEOPLE: &str = "pc_principal_search_people";
 pub const PC_RETIREMENT_DIRECTORY_EVIDENCE: &str = "pc_retirement_directory_evidence";
 pub const PC_RETIREMENT_CLEARANCE_OWNERS: &str = "pc_retirement_clearance_owners";
@@ -454,6 +455,7 @@ pub const SQL_INBOX_ACTIVE_FANOUT: &str = r#"SELECT 1 FROM assignments WHERE com
 pub const SQL_COLLAB_TEXT_MENTION_ACCOUNTS: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?";
 pub const SQL_MEMBER_DIRECTORY_MEMBER_IDS: &str = r#"SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IS NOT NULL AND ((revoked_at IS NULL AND valid_from<=? AND valid_until>?) OR ?=1) AND (?::text IS NULL OR scope_kind='holding' OR COALESCE(branch_id,(SELECT branch_id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=scope_node_id))=?) ORDER BY user_id"#;
 pub const SQL_CAPTURE_JOB_ASSIGNMENT_VERSION: &str = "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND iam_assignment_active(id,?)";
+pub const SQL_POS_HOLDING_ASSIGNMENT_ROLE: &str = "SELECT role FROM assignments WHERE id=? AND user_id=? AND company_id=? AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=? AND valid_until>?";
 pub const SQL_PRINCIPAL_SEARCH_PEOPLE: &str = "SELECT user_id,display_name FROM principals WHERE status='active' AND lower(display_name) LIKE ? ORDER BY display_name LIMIT 8";
 pub const SQL_RETIREMENT_DIRECTORY_EVIDENCE: &str = r#"SELECT count(*) total,count(*) FILTER(WHERE EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=m.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'caseId'=? AND o.definition->'action'->>'objectId'=i.external_id AND o.definition->'action'->>'kind'='account.disable')) verified FROM iam_members m JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id JOIN (SELECT "id", "company_id", "person_id", "engagement_id", "kind", "status", "version", "effective_at", "package_id", "package_revision", "attempts", "next_attempt_at", "last_error", "definition", "review_snapshot", "authorizing_assignment_id", "created_by", "updated_at", "departure_reason", "workflow" FROM people_lifecycle_cases) c ON c.company_id=m.company_id AND c.person_id=m.person_id WHERE c.id=? AND c.company_id=? AND m.status='active'"#;
 pub const SQL_RETIREMENT_CLEARANCE_OWNERS: &str = r#"SELECT DISTINCT a.user_id id,coalesce(p.legal_name,a.user_id) name,k.kind FROM assignments a LEFT JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL CROSS JOIN (VALUES ('hr','people.manage'),('handover',NULL),('equipment',NULL),('directory','iam.directory.manage'),('payroll','payroll.prepare'),('finance','finance.write')) k(kind,permission) WHERE a.company_id=? AND iam_assignment_active(a.id,?) AND (k.permission IS NULL OR iam_role_allows(a.role,a.company_id,k.permission)) AND (k.kind NOT IN ('payroll','finance','directory') OR a.scope_kind='holding') ORDER BY name"#;
@@ -2067,6 +2069,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_CAPTURE_JOB_ASSIGNMENT_VERSION,
             &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
         ),
+        PC_POS_HOLDING_ASSIGNMENT_ROLE => (
+            SQL_POS_HOLDING_ASSIGNMENT_ROLE,
+            &[Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Int, Bind::Int],
+        ),
         PC_PRINCIPAL_SEARCH_PEOPLE => (SQL_PRINCIPAL_SEARCH_PEOPLE, &[Bind::Text]),
         PC_RETIREMENT_DIRECTORY_EVIDENCE => (
             SQL_RETIREMENT_DIRECTORY_EVIDENCE,
@@ -3382,6 +3388,62 @@ mod tests {
             assert!(!planned.sql.contains("UPDATE "), "{kind}");
         }
         assert_eq!(plan("unknown", &[]).unwrap_err().code, "IDENTITY_CONTROL_READ_PLAN_INVALID");
+    }
+
+    #[test]
+    fn pos_holding_assignment_role_plan_pins_the_retired_r28_statement() {
+        let planned = plan(
+            PC_POS_HOLDING_ASSIGNMENT_ROLE,
+            &[
+                Value::from("a1"),
+                Value::from("u1"),
+                Value::from("c1"),
+                Value::from(1_700_000_000_000_i64),
+                Value::from(1_700_000_000_000_i64),
+            ],
+        )
+        .unwrap();
+        assert_eq!(planned.sql, SQL_POS_HOLDING_ASSIGNMENT_ROLE);
+        assert_eq!(planned.sql.len(), 154);
+        assert_eq!(
+            sha256(planned.sql),
+            "e7541bf53b7afcd79416a84096c9a3ac43c6824677dfd3bab9a247fc68f066eb"
+        );
+        assert_eq!(planned.values.len(), 5);
+        // Nullable identity binds keep the retired TS `one(db, sql, ...)`
+        // semantics: an absent id/company plans a statement that matches no
+        // row instead of minting a role.
+        let absent = plan(
+            PC_POS_HOLDING_ASSIGNMENT_ROLE,
+            &[
+                Value::Null,
+                Value::Null,
+                Value::Null,
+                Value::from(1_700_000_000_000_i64),
+                Value::from(1_700_000_000_000_i64),
+            ],
+        )
+        .unwrap();
+        assert_eq!(absent.sql, SQL_POS_HOLDING_ASSIGNMENT_ROLE);
+        assert_eq!(
+            plan(PC_POS_HOLDING_ASSIGNMENT_ROLE, &[Value::from("a1")]).unwrap_err().code,
+            "IDENTITY_CONTROL_READ_PLAN_INVALID"
+        );
+        assert_eq!(
+            plan(
+                PC_POS_HOLDING_ASSIGNMENT_ROLE,
+                &[
+                    Value::from("a1"),
+                    Value::from("u1"),
+                    Value::from("c1"),
+                    Value::from("now"),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            )
+            .unwrap_err()
+            .code,
+            "IDENTITY_CONTROL_READ_PLAN_INVALID"
+        );
     }
 
     fn sha256(value: &str) -> String {

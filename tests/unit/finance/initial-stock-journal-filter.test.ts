@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {describe,expect,it,vi} from 'vitest';
 vi.mock('server-only',()=>({}));
+vi.mock('next/headers',()=>({headers:async()=>new Headers({host:'acme.example.com'})}));
 import {initialPhysicalStockFinanceJournalFilter} from '../../../modules/finance/server/src/adapters/document-purchases';
 import {rootOwnerExistsSql} from '../../../modules/finance/server/src/adapters/finance-read-tail-r19-sql';
 import {inventoryFinanceRecordSources} from '@erpx/inventory-server/public/finance-record-sources';
@@ -70,22 +71,51 @@ describe('finance notification scope per-kind alternatives',()=>{
  it('splits the finance predicate into bounded, bind-exact alternatives',async()=>{
   vi.stubEnv('ERPX_FINANCE_PACKAGE_ENFORCEMENT','enforced');
   vi.stubEnv('ERPX_ENVIRONMENT','local');
-  const { financeNotificationReadScope } = await import('../../../modules/finance/server/src/adapters/document-purchases');
-  const actor = { userId:'u1', assignmentId:'a1', role:'holding_owner', companyId:'company-1', branchId:null, departmentId:null, holdingId:'h001', holdingSlug:'test' } as never;
-  const scope = await financeNotificationReadScope(null as never, actor, 'staff');
-  const alternatives = (scope as { alternatives?: Array<{where:string,args:unknown[]}> }).alternatives;
-  expect(Array.isArray(alternatives)).toBe(true);
-  const alts = alternatives!;
-  expect(alts.length).toBeGreaterThan(10);
-  for (const alt of alts) {
-    expect(alt.where.length).toBeLessThan(32_000);
-    expect(alt.where.match(/\?/g)?.length ?? 0).toBe(alt.args.length);
+  // The assets.parts-costs owner predicate now awaits the native Maintenance
+  // journal-source plan (zero binds); answer it locally with the retired
+  // byte-identical statement so no TS SQL is composed here.
+  const maintenanceJournalSql=`SELECT consumption.company_id,consumption.journal_id id
+ FROM operational_inventory_consumptions consumption
+ JOIN maintenance_work_orders work ON work.id=consumption.source_id AND work.company_id=consumption.company_id AND work.branch_id=consumption.branch_id AND work.department_id IS NOT DISTINCT FROM consumption.department_id
+ JOIN operational_assets asset ON asset.id=work.asset_id AND asset.company_id=work.company_id AND asset.branch_id=work.branch_id AND asset.department_id IS NOT DISTINCT FROM work.department_id
+ JOIN finance_journals journal ON journal.id=consumption.journal_id AND journal.company_id=consumption.company_id AND journal.source_type='maintenance_parts' AND journal.source_id=consumption.id AND journal.currency=consumption.currency
+ WHERE consumption.source_kind='maintenance' AND consumption.source_version<=work.version AND consumption.quantity_milli>0 AND consumption.value_minor>0
+ AND (SELECT sum(debit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=consumption.value_minor AND (SELECT sum(credit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=consumption.value_minor`;
+  vi.stubEnv('ERPX_NATIVE_MAINTENANCE_CONFIG',JSON.stringify({
+   privateBaseUrl:'http://127.0.0.1:44992',
+   timeoutMs:1000,
+   holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'}],
+  }));
+  const fetchSpy=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({
+   data:{statements:[{sql:maintenanceJournalSql,values:[],class:'read'}]},
+  }),{status:200,headers:{'content-type':'application/json'}}));
+  try{
+   const { financeNotificationReadScope } = await import('../../../modules/finance/server/src/adapters/document-purchases');
+   const actor = { userId:'u1', assignmentId:'a1', role:'holding_owner', companyId:'company-1', branchId:null, departmentId:null, holdingId:'h001', holdingSlug:'test' } as never;
+   const scope = await financeNotificationReadScope(null as never, actor, 'staff');
+   const alternatives = (scope as { alternatives?: Array<{where:string,args:unknown[]}> }).alternatives;
+   expect(Array.isArray(alternatives)).toBe(true);
+   const alts = alternatives!;
+   expect(alts.length).toBeGreaterThan(10);
+   for (const alt of alts) {
+     expect(alt.where.length).toBeLessThan(32_000);
+     expect(alt.where.match(/\?/g)?.length ?? 0).toBe(alt.args.length);
+   }
+   expect(alts[0].where).toContain("record_type NOT IN ('invoice','journal','refund','supplier_batch')");
+   expect(alts[0].args).toEqual([]);
+   expect(alts.some(alt=>alt.where.includes("record_type='journal'") && alt.args.length===6)).toBe(true);
+   expect(alts.some(alt=>alt.where.includes("record_type='supplier_batch' AND EXISTS"))).toBe(true);
+   // Union covers every kind branch of the unsplit predicate.
+   const joined = alts.map(alt=>alt.where).join(' ');
+   for (const kind of ['invoice','journal','refund','supplier_batch']) expect(joined).toContain(`'${kind}'`);
+   expect(joined).toContain(maintenanceJournalSql);
+   expect(fetchSpy.mock.calls.length).toBeGreaterThan(0);
+   for (const [,init] of fetchSpy.mock.calls) {
+     expect(JSON.parse(String((init as RequestInit).body))).toEqual({kind:'maintenance_rd_finance_journal_sources',values:[]});
+   }
+  } finally {
+   fetchSpy.mockRestore();
+   vi.unstubAllEnvs();
   }
-  expect(alts[0].where).toContain("record_type NOT IN ('invoice','journal','refund','supplier_batch')");
-  expect(alts[0].args).toEqual([]);
-  expect(alts.some(alt=>alt.where.includes("record_type='journal'") && alt.args.length===6)).toBe(true);
-  // Union covers every kind branch of the unsplit predicate.
-  const joined = alts.map(alt=>alt.where).join(' ');
-  for (const kind of ['invoice','journal','refund','supplier_batch']) expect(joined).toContain(`'${kind}'`);
  });
 });

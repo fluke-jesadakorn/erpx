@@ -83,8 +83,8 @@ describe('Runtime read-tail r15 report guards/share jsonb and holding bindings r
     expect(tails().reportVersionGuard).toBe('EXISTS(SELECT 1 FROM executive_reports WHERE id=? AND owner_id=? AND version=?)');
     const migrations = src('runtime/migrations.ts');
     const postgres = src('runtime/postgres.ts');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_LOCK)');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_UNLOCK)');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     expect(migrations).not.toContain('executiveReportsSql');
     expect(migrations).not.toContain('holdingBindingsSql');
     expect(postgres).not.toContain('executiveReportsSql');

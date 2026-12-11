@@ -49,14 +49,13 @@ describe('crm read-tail r25 purchase row projection family', () => {
   test('leaves r8-r24 helpers, locks and the policy-facts newline variant untouched', () => {
     const purchases = src('purchases.ts');
     for (const token of [
-      'crmCreatorLeadScopeSql', 'crmAssignmentScopeExistsSql', 'crmAccountCreatedByScopeSql',
-      'scopeReadKind', 'CRM_RD_PURCHASE_OPPORTUNITY_WITNESS', 'crmClockCteSql', 'crmOpportunityLeadSql',
-      'crmHotelReservationProbeSql', 'crmCaseEventReceiptWitnessSql', 'crmBranchOptionsSql',
-      'CRM_RD_MARKETING_CANDIDATE_EXISTS', 'CRM_RD_MARKETING_CANDIDATE', 'crmLeadActivityExists',
+      'crmAssignmentScopeExistsSql',
+      'scopeReadKind', 'crm_rd_purchase_opportunity_witness', 'crmClockCteSql', 'crmOpportunityLeadSql',
+      'crm_rd_marketing_candidate_exists', 'crm_rd_marketing_candidate',
     ]) expect(purchases).toContain(token);
-    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    const policy = src('attachments-policy-facts.ts');
-    expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
+    expect(purchases).toContain('crm_lock_purchase_sources');
+    const policy = src('native-crm-attachment-policy.ts');
+    expect(policy).toContain('/crm/attachment-policy/account');
     expect(policy).not.toMatch(/EXISTS\(\s*SELECT 1 FROM crm_leads lead/);
   });
 
@@ -74,8 +73,29 @@ describe('crm read-tail r25 purchase row projection family', () => {
     );
   });
 
+  test('rust successor owns the r25 renderer and the account purchase-source handler', () => {
+    // Lane832: the TS renderer stays while record/metric/hotel consumers
+    // still compose TS strings (record chain out of scope); the Rust
+    // owner crate now owns the byte-identical renderer over the mounted
+    // registry statements, plus the account purchase-source handler.
+    const rust = src('purchase_row_projection.rs');
+    expect(rust).toContain('pub fn crm_purchase_row_projection');
+    expect(rust).toContain('pub fn select_body_sql');
+    expect(rust).toContain('pub async fn read_purchase_source_account');
+    expect(rust).toContain('CRM_RD_PURCHASE_SOURCE_ACCOUNT');
+    for (const [, args, expected] of retired) {
+      expect(rust).toContain(`"${expected.slice(0, 40)}`);
+      void args;
+    }
+    expect(src('../public/purchase_row_projection.rs')).toContain('crm_purchase_row_projection');
+    const registry = src('native_read_workspace_sql.rs');
+    for (const kind of ['crm_rd_purchase_source_account', 'crm_rd_purchase_source_contact', 'crm_rd_purchase_source_lead', 'crm_rd_purchase_source_activity', 'crm_rd_purchase_source_guest_link']) {
+      expect(registry).toContain(kind);
+    }
+  });
+
   test('retirement:ts-statements folds the purchase-row prefix (29 -> 28)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThanOrEqual(99);
     expect(totalSelects()).toBeLessThan(141);
   });

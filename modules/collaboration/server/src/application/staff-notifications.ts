@@ -14,7 +14,7 @@ export interface StaffNotificationPorts {
         notificationRows(companyId: string, userId: string): Promise<{
             results: StaffNotificationCandidate[];
         }>;
-        activityLead(record_id: string, companyId: string): Promise<{
+        activityLead(actor: WorkContext, record_id: string): Promise<{
             lead_id: string;
         } | null>;
     };
@@ -47,7 +47,7 @@ export interface StaffNotificationPorts {
     getOrder(...args: Parameters<typeof import("@erpx/commerce-server/public/commerce").getOrder>): ReturnType<typeof import("@erpx/commerce-server/public/commerce").getOrder>;
     collaborationActionDetail(...args: Parameters<typeof import("@erpx/collaboration-server/public/collaboration-work").collaborationActionDetail>): ReturnType<typeof import("@erpx/collaboration-server/public/collaboration-work").collaborationActionDetail>;
     learningAssignmentDetail(...args: Parameters<typeof import("@erpx/platform-workplace/lib/native-learning").nativeLearningDetailPage>): ReturnType<typeof import("@erpx/platform-workplace/lib/native-learning").nativeLearningDetailPage>;
-    benefitDetail(...args: Parameters<typeof import("@erpx/benefits-server/public/benefits-native-read").benefitDetail>): ReturnType<typeof import("@erpx/benefits-server/public/benefits-native-read").benefitDetail>;
+    benefitDetail(...args: Parameters<typeof import("@erpx/benefits-ui/public/native-benefits-workspace-page").nativeBenefitDetail>): ReturnType<typeof import("@erpx/benefits-ui/public/native-benefits-workspace-page").nativeBenefitDetail>;
     talentDetail(...args: Parameters<typeof import("@erpx/talent-server/public/native-talent-detail-page").nativeTalentDetailPage>): ReturnType<typeof import("@erpx/talent-server/public/native-talent-detail-page").nativeTalentDetailPage>;
     marketingDetail(...args: Parameters<typeof import("@erpx/marketing-server/public/marketing").marketingDetail>): ReturnType<typeof import("@erpx/marketing-server/public/marketing").marketingDetail>;
     productionDetail(...args: Parameters<typeof import("@erpx/manufacturing-server/public/production").productionDetail>): ReturnType<typeof import("@erpx/manufacturing-server/public/production").productionDetail>;
@@ -239,7 +239,7 @@ export function createStaffNotificationApplication(ports: StaffNotificationPorts
                     continue;
                 }
                 if (row.record_type === "crm_activity") {
-                    const record = await r.activityLead(row.record_id, actor.companyId);
+                    const record = await r.activityLead(actor, row.record_id);
                     if (record) {
                         await ports.getCRMLead(actor, record.lead_id);
                         visible.push({ ...row, href: `/crm/${encodeURIComponent(record.lead_id)}#crm-activities` });

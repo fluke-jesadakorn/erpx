@@ -1,6 +1,6 @@
 import 'server-only';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_DIRECTORY_MAPPING_PREVIEW, PC_KNOWN_DIRECTORY_GROUP, planIdentityControlRead } from './native-control-read-plan';
+import { planIdentityControlRead } from './native-control-read-plan';
 import { z } from 'zod';
 import type { PoolClient, QueryResult } from 'pg';
 import type { PostgresDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
@@ -15,7 +15,7 @@ import { mappingInput } from '@erpx/identity-access-server/domain/directories';
 export { mappingInput } from '@erpx/identity-access-server/domain/directories';
 
 async function knownGroup(c: PoolClient, actor: IamActor, input: z.infer<typeof mappingInput>) {
-  const plan = await planIdentityControlRead(PC_KNOWN_DIRECTORY_GROUP, [actor.companyId, input.connectionId, input.groupId]);
+  const plan = await planIdentityControlRead('pc_known_directory_group', [actor.companyId, input.connectionId, input.groupId]);
   return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
 }
 
@@ -24,7 +24,7 @@ async function knownGroup(c: PoolClient, actor: IamActor, input: z.infer<typeof 
 const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
 
 async function previewGroups(c: PoolClient, actor: IamActor, input: z.infer<typeof mappingInput>) {
-  const row = (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, await planIdentityControlRead(PC_DIRECTORY_MAPPING_PREVIEW, [input.connectionId, actor.companyId]))).rows[0];
+  const row = (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, await planIdentityControlRead('pc_directory_mapping_preview', [input.connectionId, actor.companyId]))).rows[0];
   return row ? iamJsonField(row, 'snapshot_json') : null;
 }
 

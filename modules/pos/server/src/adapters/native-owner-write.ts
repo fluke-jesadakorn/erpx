@@ -218,7 +218,7 @@ export function nativePosGuard(
  * The shared native-effects resolver recognizes `__nativeWrite` and executes
  * `run()` through this axum owner command in the batch's Company context.
  */
-export type PosNativeWrite = {
+type PosNativeWrite = {
   readonly __nativeWrite: true;
   readonly kind: string;
   readonly values: unknown[];

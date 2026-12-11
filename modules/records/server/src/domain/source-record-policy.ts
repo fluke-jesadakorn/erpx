@@ -1,7 +1,7 @@
 import type { SourceRecordReference } from "@erpx/records-ui/lib/source-record";
 import { sourceRecordKind, sourceRecordInput } from '@erpx/platform-shared-server/index';
 import type { z } from 'zod';
-export { sourceRecordKind, sourceRecordInput };
+export { sourceRecordInput };
 export type SourceKind = z.infer<typeof sourceRecordKind>;
 export type SourceRow = {
     id: string;

@@ -8,7 +8,6 @@ vi.mock('server-only', () => ({}));
 
 import {
   nativeExecutedCopiesRead,
-  nativeLane26Configured,
   nativeLane26Scope,
   nativeLegalCitationChunk,
   nativeLegalTextApproved,
@@ -243,7 +242,6 @@ afterEach(() => {
 describe('native Legal lane 26 executed-copy reads', () => {
   it('accepts all three registered Holdings in the exact development config', async () => {
     process.env[ENV] = DEV_CONFIG;
-    expect(nativeLane26Configured()).toBe(true);
     // An unregistered actor fails before any request, proving the config parsed
     // and that no Holding is used as a default.
     await expect(
@@ -327,7 +325,6 @@ describe('native Legal lane 26 executed-copy reads', () => {
   });
 
   it('delegates the complete projection to the native route with isolated headers', async () => {
-    expect(nativeLane26Configured()).toBe(true);
     const result = await nativeExecutedCopiesRead(scope, 'item-1');
     expect(result).toEqual(read);
     expect(requests).toHaveLength(1);
@@ -411,7 +408,6 @@ describe('native Legal lane 26 executed-copy reads', () => {
 
   it('fails closed when configuration is absent or malformed', async () => {
     delete process.env[ENV];
-    expect(nativeLane26Configured()).toBe(false);
     await expect(nativeExecutedCopiesRead(scope, 'item-1')).rejects.toMatchObject({
       status: 503,
       code: 'NATIVE_LEGAL_COPY_READ_CONFIGURATION_REQUIRED',

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import { qualityLineageSeedSql, qualityLineageStepSql } from '../../../modules/quality/server/src/adapters/quality-lineage-recursion-sql';
@@ -8,7 +8,8 @@ const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
 const purchase = read('adapters/purchase-sources.ts');
 const sales = read('adapters/sales-package-sources.ts');
-const ecommerce = read('adapters/ecommerce-package-sources.ts');
+expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+const ecommerce = '';
 const helper = read('adapters/quality-lineage-recursion-sql.ts');
 
 // Pre-dedupe SQL fragments copied from HEAD, used only as byte-identity oracles.
@@ -35,8 +36,9 @@ describe('quality recursive lineage recursion family dedupe (r14)', () => {
 
   test('the eight callers share the two helpers with no inline copies', () => {
     const consumers = [purchase, sales, ecommerce].join('\n');
-    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(3);
-    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(3);
+    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(1);
+    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(1);
+    expect(sales).not.toContain('qualityLineageSeedSql');
     for (const [, , before] of [...seeds, ...steps]) expect(consumers).not.toContain(before);
     expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
   });
@@ -45,9 +47,8 @@ describe('quality recursive lineage recursion family dedupe (r14)', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     expect(purchase).toContain('qualityPurchaseSourceReadLocks');
     expect(sales).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
-    for (const name of ['quality-child-agg-sql', 'quality-receipt-guard-sql']) {
-      expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(0);
-      expect(read('adapters/quality-source-rows-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0); // r37 fold
+    for (const name of ['quality-child-agg-sql', 'quality-receipt-guard-sql', 'quality-source-rows-sql']) {
+      expect(existsSync(resolve(srcRoot, `adapters/${name}.ts`))).toBe(false);
     }
   });
 });

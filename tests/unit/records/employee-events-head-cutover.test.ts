@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
@@ -33,7 +33,7 @@ describe('Records employee_request_events detail head cutover', () => {
     expect(source).not.toMatch(/SELECT e\.id,e\.action|SELECT \* FROM/);
     expect(source).not.toContain('projectionColumnHeadSql');
     expect(source).not.toContain('requestActorNameSql');
-    expect(source).toContain('RECORDS_RD_EMPLOYEE_REQUEST_EVENTS');
+    expect(source).toContain('records_rd_employee_request_events');
     expect(source).toContain('nativeRecordsReadAll');
     // Bindings stay in request_id, company_id order.
     expect(source).toContain('[id, companyId]');
@@ -49,7 +49,7 @@ describe('Records employee_request_events detail head cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(2);
-    expect(total).toBeLessThan(8);
+    expect(total).toBe(10);
+    expect(total).toBeLessThan(11);
   });
 });

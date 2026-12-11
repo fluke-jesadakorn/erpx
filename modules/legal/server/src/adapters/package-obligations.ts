@@ -5,10 +5,10 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {packageSettlementSource,withPackageSettlementSources,type PackageSettlementSourceLock} from '@erpx/commercial-server/public/package-settlement-sources';
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
 import {nativeLegalPackageObligationPlan} from './native-legal-package-obligations';
-import {nativeLegalLock,LEGAL_LOCK_PACKAGE_OBLIGATIONS} from './native-legal-lock';
+import {nativeLegalLock} from './native-legal-lock';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
-export async function lockLegalPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await nativeLegalLock(database, LEGAL_LOCK_PACKAGE_OBLIGATIONS).run();sources.set(database,companyId);}
+export async function lockLegalPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await nativeLegalLock(database, 'legal_lock_package_obligations').run();sources.set(database,companyId);}
 export function withLegalPackageObligations<Result>(owner:PostgresDatabase,companyId:string,run:(database:SqlDatabase)=>Promise<Result>){return withPackageSettlementSources(owner,companyId,[lock=>lockLegalPackageObligationSources(owner,lock)],run);}
 /** Company-wide raw retained obligations; never derive a zero from a viewer's
  * purchase, membership, release or Work projection. Content stays owner-private.

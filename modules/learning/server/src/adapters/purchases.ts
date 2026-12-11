@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {lockQueuedCommandAuthority} from "@erpx/identity-access-server/public/queued-command-authority";
-import {learningWorkerReferenceSourceReadLocks,learningWorkerReferenceWitness} from "@erpx/people-payroll-server/public/learning-worker-references";
+import {learningWorkerReferenceSourceReadLocks} from "@erpx/people-payroll-server/public/learning-worker-references";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {isTransactionalSqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
@@ -15,7 +15,7 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 
 import type {LearningCapability,LearningPurchaseControls} from "@erpx/learning-server/domain/purchase-controls";
 export type {LearningCapability,LearningPurchaseControls} from "@erpx/learning-server/domain/purchase-controls";
-import {LEARNING_LOCK_PURCHASE_SOURCES,LEARNING_RD_COMMAND_RECEIPT_OPERATION,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW,LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE,LEARNING_RD_PURCHASE_READ_WITNESS,LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT,LEARNING_RD_PURCHASE_TARGET_CERTIFICATE,LEARNING_RD_PURCHASE_TARGET_COURSE,nativeLearningLock,nativeLearningReadFirst} from "./native-learning-plan";
+import {nativeLearningLock,nativeLearningReadFirst} from "./native-learning-plan";
 type Target={kind:"course"|"assignment"|"certificate";id:string};
 const commands=new WeakMap<SqlDatabase,{actorId:string;assignmentId:string;target:Target;operation:string}>();
 /** Private owner marker, never a public transaction registration port. */
@@ -28,8 +28,8 @@ async function current(database:SqlDatabase,actor:WorkContext,key:string,permiss
  // at index 3 (the iam_role_allows slot), which is byte-identical to the
  // former literal render for every quote-free string and compares hostile
  // strings as values instead of interpolating them.
- const kind=permission==='records.read'?LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ:permission==='records.write'?LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE:permission==='records.review'?LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW:null;
- const row=kind?await nativeLearningReadFirst<{allowed:boolean}>(kind,binds,database):await nativeLearningReadFirst<{allowed:boolean}>(LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION,[binds[0],binds[1],binds[2],permission,...binds.slice(3)],database);
+ const kind=permission==='records.read'?'learning_rd_current_assignment_records_read':permission==='records.write'?'learning_rd_current_assignment_records_write':permission==='records.review'?'learning_rd_current_assignment_records_review':null;
+ const row=kind?await nativeLearningReadFirst<{allowed:boolean}>(kind,binds,database):await nativeLearningReadFirst<{allowed:boolean}>('learning_rd_current_assignment_records_any_permission',[binds[0],binds[1],binds[2],permission,...binds.slice(3)],database);
  if(!row?.allowed)throw new ApiError(403,"LEARNING_ACCESS_CHANGED","Choose a current Learning assignment.");
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);
 }
@@ -45,7 +45,7 @@ export async function requireLearningPurchasedRead(database:SqlDatabase,actor:Wo
  return access;
 }
 async function image(database:SqlDatabase,actor:WorkContext,target:Target){
- const kind=target.kind==="course"?LEARNING_RD_PURCHASE_TARGET_COURSE:target.kind==="assignment"?LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT:LEARNING_RD_PURCHASE_TARGET_CERTIFICATE;
+ const kind=target.kind==="course"?'learning_rd_purchase_target_course':target.kind==="assignment"?'learning_rd_purchase_target_assignment':'learning_rd_purchase_target_certificate';
  const row=await nativeLearningReadFirst<{image:Record<string,unknown>}>(kind,[target.id,actor.companyId],database);
  return row?.image??null;
 }
@@ -58,24 +58,8 @@ function identity(row:Record<string,unknown>|null,kind:Target["kind"]){
 }
 async function sourceLeases(database:SqlDatabase,actor:WorkContext){
  const purchase=companyPurchaseReadLocks(database,actor.companyId);
- await database.batch([purchase[0],nativeLearningLock(LEARNING_LOCK_PURCHASE_SOURCES,[],database),...learningWorkerReferenceSourceReadLocks(database)]);
+ await database.batch([purchase[0],nativeLearningLock('learning_lock_purchase_sources',[],database),...learningWorkerReferenceSourceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await database.batch(purchase.slice(1));
-}
-/** The actual workspace owns its read snapshot. Reference choices and original
- * Learning rows remain stable through final effects; no private witness is
- * returned in the workspace or browser props. */
-export async function withLearningPurchasedRead<Result>(owner:SqlDatabase,actor:WorkContext,run:(database:SqlDatabase)=>Promise<Result>){
- if(await learningPackageEnforcementMode()==='disabled')return run(owner);
- if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'LEARNING_READ_TRANSACTION_REQUIRED','Learning references require their complete owned read transaction.');
- const context=JSON.stringify(actor);
- return owner.transaction(async database=>{
-  await sourceLeases(database,actor);const key=`learning-reference-read:${randomUUID()}`;
-  await current(database,actor,key,'records.read');
-  const witness=async()=>JSON.stringify({people:await learningWorkerReferenceWitness(database,actor.companyId),learning:await nativeLearningReadFirst<string>(LEARNING_RD_PURCHASE_READ_WITNESS,[actor.companyId,actor.companyId],database)});
-  const before=await witness(),result=await run(database);await flushFinanceDeferredEffects(database);
-  if(JSON.stringify(actor)!==context||await witness()!==before)throw new ApiError(409,'LEARNING_SOURCE_CHANGED','The original learner references changed during the read.');
-  await current(database,actor,key,'records.read');return result;
- });
 }
 /** Owns the complete Learning unit. A supplied/foreign transaction cannot be
  * attached after taking its first snapshot or flushing only an inner receipt. */
@@ -84,7 +68,7 @@ export async function withLearningPurchasedCommand<Result>(owner:SqlDatabase,act
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,"LEARNING_TRANSACTION_REQUIRED","Learning requires its complete owned Holding transaction.");
  try{return await owner.transaction(async database=>{
   await sourceLeases(database,actor);
-  const prior=await nativeLearningReadFirst<{operation:string}>(LEARNING_RD_COMMAND_RECEIPT_OPERATION,[command.key,actor.userId,actor.companyId],database);
+  const prior=await nativeLearningReadFirst<{operation:string}>('learning_rd_command_receipt_operation',[command.key,actor.userId,actor.companyId],database);
   const replay=prior?.operation===command.operation,purpose=replay?"history" as const:command.purpose;
   const before=await image(database,actor,command.target);
   if((command.existing||replay)&&!before)throw new ApiError(404,"LEARNING_SOURCE_NOT_FOUND","Learning source not found in this Company.");

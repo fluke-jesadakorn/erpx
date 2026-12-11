@@ -12,7 +12,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
-import {nativeManufacturingLock,nativeManufacturingPlan,nativeManufacturingReadFirst,MANUFACTURING_LOCK_ATTACHMENT_SOURCES,MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE,MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE,MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR} from './native-manufacturing-read';
+import {nativeManufacturingLock,nativeManufacturingPlan,nativeManufacturingReadFirst} from './native-manufacturing-read';
 
 export function isManufacturingAttachmentReadTarget(target:string){return target==='manufacturing_spec'||target==='production_run'||target==='planning_scenario';}
 /** Each target plans one exact registered native image statement on the owner
@@ -20,7 +20,7 @@ export function isManufacturingAttachmentReadTarget(target:string){return target
  * `.first<string>('image')` column semantics. */
 async function manufacturingAttachmentReadSourceImage(database:SqlDatabase,companyId:string,target:string,id:string){
  if(!isManufacturingAttachmentReadTarget(target))throw new Error('MANUFACTURING_FILE_SOURCE_TARGET_REQUIRED');
- const kind=target==='manufacturing_spec'?MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE:target==='planning_scenario'?MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE:MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE;
+ const kind=target==='manufacturing_spec'?'attachment-specification-image':target==='planning_scenario'?'attachment-scenario-image':'attachment-order-image';
  return executeNativeFirst<string>(database,await nativeManufacturingPlan(kind,{id,companyId}),'image');
 }
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
@@ -34,11 +34,11 @@ export async function withManufacturingAttachmentContentRead<Result extends {obj
  const outcome:Outcome=await owner.transaction(async database=>{
   const purchase=companyPurchaseReadLocks(database,actor.companyId);
   await lockPackageSettlementSources(database);
-  await database.batch([...manufacturingPurchaseSourceReadLocks(database,true),...await nativeManufacturingLock(MANUFACTURING_LOCK_ATTACHMENT_SOURCES,[],database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await database.batch([...manufacturingPurchaseSourceReadLocks(database,true),...await nativeManufacturingLock('manufacturing_lock_attachment_sources',[],database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
    const before=await manufacturingAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),iam=actor.iam,authority=actor.authority,hasHr=iam?.hrAppointmentVersion!==undefined;
-   const actorKind=authority?(hasHr?MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR:MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY):(hasHr?MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR:MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE);
+   const actorKind=authority?(hasHr?'attachment-actor-current-authority-hr':'attachment-actor-current-authority'):(hasHr?'attachment-actor-current-hr':'attachment-actor-current-base');
    const initiallyCurrent=!!await nativeManufacturingReadFirst(actorKind,{companyId:actor.companyId,branchId:actor.branchId??undefined,departmentId:actor.departmentId??undefined,assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,assignmentVersion:authority?.assignmentVersion??iam?.queuedAssignmentVersion??undefined,roleRevision:iam?.roleRevision??undefined,sessionId:authority?.sessionId??undefined,identityVersion:iam?.identityVersion??undefined,emergencyUntil:iam?.emergencyUntil??undefined,...(authority?{revision:authority.revision}:{}),...(hasHr?{hrAppointmentVersion:iam?.hrAppointmentVersion}:{})},database);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{

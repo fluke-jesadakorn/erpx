@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { quotedProjection } from '../../../modules/procurement/server/src/adapters/read-tail-r33';
 
 const src = (name: string) => readFileSync(
@@ -37,26 +37,15 @@ describe('Procurement read-tail r33 parameterized family dedupe', () => {
   });
 
   test('no write, lock, command_receipts or r17-r32 helper was touched', () => {
-    expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('read-tail-sql.ts')).toContain('export const pointRead =');
-    expect(src('read-tail-sql.ts')).toContain('export const orderedRead =');
-    expect(src('read-tail-r19.ts')).toContain('export const tableRead =');
-    expect(src('read-tail-r20.ts')).toContain('export const receiptCount =');
-    expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
-    expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-sql.ts', import.meta.url))).toBe(false); // lane 168 retired
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r19.ts', import.meta.url))).toBe(false); // lane 186 retired tableRead
     expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
-    expect(src('read-tail-r24.ts')).toContain('export const eligiblePurchaseCount =');
     expect(src('read-tail-r25.ts')).toContain('export const foreignBillReceiptWitness =');
-    expect(src('read-tail-r26.ts')).toContain('export const fulfillmentLinesBy =');
-    expect(src('read-tail-r27.ts')).toContain('export const settingsRead =');
-    expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
-    expect(src('read-tail-r29.ts')).toContain('export const policyVersionGuard =');
-    expect(src('read-tail-r30.ts')).toContain('export const orderScopedAggregate =');
-    expect(src('read-tail-r31.ts')).toContain('export const sourceImage =');
-    expect(src('read-tail-r32.ts')).toContain('export const progressOrderAggregate =');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+    for (const f of ['read-tail-r24.ts', 'read-tail-r26.ts', 'read-tail-r27.ts', 'read-tail-r28.ts', 'read-tail-r29.ts', 'read-tail-r32.ts'])
+      expect(existsSync(new URL(`../../../modules/procurement/server/src/adapters/${f}`, import.meta.url))).toBe(false); // lane 147 retired
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r30.ts', import.meta.url))).toBe(false); // lane 138 retired
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=122', () => {

@@ -59,7 +59,7 @@ it('clamps ordinary Work metric rows and evidence to current purchase history an
 });
 
 it('rechecks a captured Work task item and removes unavailable draft actions while retaining existing cancellation policy',async()=>{
- const {getStaffWork}=await import('@erpx/work-projection-server/public/domain-work'),{enrichFlowWork}=await import('@erpx/workflow-server/public/flow-work');
+ const {getStaffWork}=await import('@erpx/work-projection-server/adapters/domain-work'),{enrichFlowWork}=await import('@erpx/workflow-server/public/flow-work');
  const created=await saveTask(db,f.claimant,null,taskSchema.parse({title:'Original reviewed Work draft',assigneeUserId:f.head.userId,completionApprovers:[f.manager.userId],dueAt:new Date(Date.now()+86400000).toISOString()}),key()),id=String(created.id),stale=(await getStaffWork(f.claimant)).filter(row=>row.id===id);expect(stale).toHaveLength(1);expect(stale[0].canAct).toBe(true);
  vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');expect((await enrichFlowWork(f.claimant,stale)).filter(row=>row.id===id)).toEqual([]);await purchase();expect((await enrichFlowWork(f.claimant,stale)).find(row=>row.id===id)?.canAct).toBe(true);await purchase('work','draining');expect((await enrichFlowWork(f.claimant,stale)).find(row=>row.id===id)).toMatchObject({canAct:false,queue:'waiting'});
  await db.prepare('UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?').bind(f.claimant.assignmentId).run();expect((await enrichFlowWork(f.claimant,stale)).filter(row=>row.id===id)).toEqual([]);

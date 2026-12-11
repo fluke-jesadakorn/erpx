@@ -71,8 +71,8 @@ describe('Runtime read-tail r14 executive_generation_jobs generation.ts five rea
   test('control-plane lock and migration SQL is untouched', () => {
     const migrations = src('runtime/migrations.ts');
     const postgres = src('runtime/postgres.ts');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_LOCK)');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_UNLOCK)');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     expect(migrations).not.toContain('executiveGenerationJobsSql');
     expect(postgres).not.toContain('executiveGenerationJobsSql');
   });

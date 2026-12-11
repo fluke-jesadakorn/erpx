@@ -14,18 +14,19 @@ describe('manufacturing read-tail r21 attachment-image select family', () => {
     expect(caller.split('manufacturingAttachmentImageSelect(').length - 1).toBe(0);
     expect(caller).not.toContain("from './manufacturing-read-tail-r21-sql'");
     expect(caller).toContain('nativeManufacturingPlan');
-    for (const kind of ['MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE', 'MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE', 'MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE']) expect(caller).toContain(kind);
+    for (const kind of ['attachment-specification-image', 'attachment-scenario-image', 'attachment-order-image']) expect(caller).toContain(kind);
+    expect(caller).not.toContain('MANUFACTURING_RD_ATTACHMENT_');
   });
 
   it('leaves locks untouched', () => {
     const fragments = src('purchases.ts');
     expect(fragments).not.toContain('export const manufacturingRowsSelect');
     expect(fragments).not.toContain('export const manufacturingIdSelect'); // cutover: emitter deleted to native RD plans
-    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('finance-record-sources.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES');
-    expect(src('attachment-read.ts')).toContain('MANUFACTURING_LOCK_ATTACHMENT_SOURCES');
-    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
-    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
+    expect(src('package-obligations.ts')).toContain('manufacturing_lock_package_obligations');
+    expect(src('finance-record-sources.ts')).toContain('"manufacturing_lock_planning_sources"');
+    expect(src('attachment-read.ts')).toContain('manufacturing_lock_attachment_sources');
+    expect(src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
+    expect(src('production-command-sources.ts')).toContain('manufacturing_lock_order');
   });
 
   it('keeps the manufacturing owner SELECT KPI at 22 after the orphan-helper retirement (33->29)', () => {
@@ -38,7 +39,7 @@ describe('manufacturing read-tail r21 attachment-image select family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(79);
   });
 });

@@ -77,12 +77,12 @@ describe('runtime r20 bare-head family retired into the native port', () => {
     const migrations = src('runtime/migrations.ts');
     for (const oracle of Object.values(folded)) expect(migrations, oracle[0]).not.toContain(oracle[0]);
     for (const kind of [
-      'RD_RECEIPT_TABLE_PRESENT',
-      'RD_COVERAGE_PROCEDURE_PRESENT',
-      'RD_MIGRATION_RECEIPTS',
-      'RD_MIGRATION_CHECKSUM',
-      'RD_COVERAGE_REFRESH',
-    ]) expect(migrations).toContain(`planRuntimeControlPlane(${kind}`);
+      'runtime_rd_receipt_table_present',
+      'runtime_rd_coverage_procedure_present',
+      'runtime_rd_migration_receipts',
+      'runtime_rd_migration_checksum',
+      'runtime_rd_coverage_refresh',
+    ]) expect(migrations).toContain(`planRuntimeControlPlane('${kind}'`);
     expect(migrations).toContain('.first<boolean>(\'present\')');
     expect(migrations).toContain('.rows[0].present');
     expect(migrations).toContain('checksumPlan.sql, [...checksumPlan.values]');
@@ -104,10 +104,10 @@ describe('runtime r20 bare-head family retired into the native port', () => {
 
   test('locks, jobs, native kinds and cross-owner reads are untouched', () => {
     const migrations = src('runtime/migrations.ts');
-    expect(migrations).toContain("planRuntimeControlPlane(RD_MIGRATION_LOCK)");
-    expect(migrations).toContain("planRuntimeControlPlane(RD_MIGRATION_UNLOCK)");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     const postgres = src('runtime/postgres.ts');
-    expect(postgres).toContain("planRuntimeControlPlane(RD_OBJECT_LOCK,[lock])");
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_object_lock',[lock])");
     expect(postgres).not.toMatch(/selectHeadSql|catalogObjectExistsSql|migrationControlReadSql/);
     const reports = src('executive/reports.ts');
     expect(reports).toContain('reportLockSql');

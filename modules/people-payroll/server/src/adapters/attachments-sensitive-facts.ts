@@ -1,7 +1,7 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN,PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 import { attachAdvanceScope, attachCaseScope, attachFinalPayScope, attachPersonBranch, attachTaskScope } from './pp-read-tail-r69-native';
 const sensitiveGuardKinds: Record<string, string> = {
   hr_evaluation_assessment: 'pp_attach_guard_sensitive_evaluation',
@@ -88,7 +88,7 @@ readPeoplePreparationTasks1:(facts:{targetId:string;companyId:string;})=>attachT
       branch_id: string | null;
       department_id: string | null;
     }>(db,facts.targetId,facts.companyId),
-readHrPayrollRuns1:(facts:{targetId:string;companyId:string;})=>nativePeoplePayrollReadAll<{ company_id: string; branch_id: null; department_id: null; version: number }>(PEOPLE_PAYROLL_RD_ATTACHMENT_PAYROLL_RUN,[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),
+readHrPayrollRuns1:(facts:{targetId:string;companyId:string;})=>nativePeoplePayrollReadAll<{ company_id: string; branch_id: null; department_id: null; version: number }>('people_payroll_rd_attachment_payroll_run',[facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),
 readHrPayrollAdvances1:(facts:{userId:string;targetId:string;companyId:string;})=>attachAdvanceScope<{
       company_id: string;
       version: number;
@@ -115,5 +115,5 @@ readHrPeople2:(facts:{userId:string;targetId:string;companyId:string;})=>nativeP
       department_id: null;
       status: string;
       is_employee: number;
-    }>(PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON,[facts.userId,facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>sensitiveAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>sensitiveAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+    }>('people_payroll_rd_attachment_person',[facts.userId,facts.targetId,facts.companyId],db).then(result=>result.results[0]??null),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>sensitiveAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>sensitiveAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}

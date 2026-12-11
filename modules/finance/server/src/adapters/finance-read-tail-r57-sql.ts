@@ -11,14 +11,3 @@
 export const finPartyIdNameByCompanySql = (tail: string) =>
   `SELECT id,name FROM finance_parties WHERE company_id=?${tail}`;
 
-/** Period id read. `tail` is raw SQL after `company_id=?`. */
-export const finPeriodIdByCompanySql = (tail: string) =>
-  `SELECT id FROM finance_periods WHERE company_id=?${tail}`;
-
-/** All-party list. `tail` is raw SQL after `company_id=?`. */
-export const finPartiesAllByCompanySql = (tail: string) =>
-  `SELECT * FROM finance_parties WHERE company_id=?${tail}`;
-
-/** Period existence probe. `tail` is raw SQL after `company_id=?`. */
-export const finPeriodProbeByCompanySql = (tail: string) =>
-  `SELECT 1 FROM finance_periods WHERE company_id=?${tail}`;

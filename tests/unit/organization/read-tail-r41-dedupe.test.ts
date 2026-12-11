@@ -1,12 +1,11 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { relocationVersionSnapshot } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r41';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-read-tail-sources-r41.ts');
 
 // Replaced literals, recorded verbatim from the pre-r41 (BEFORE=251) source.
 const SUFFIX = ' WHERE company_id=? AND ';
@@ -23,22 +22,54 @@ const SNAPSHOT_ARGS: [string, string][] = [
 const norm = (s: string) => s.replace(/\$\{([^}]+)\}/g, '\u00AB$1\u00BB');
 
 describe('Organization read-tail r41 byte-identical families', () => {
-  test('r41 helper renders byte-identical SQL to every replaced literal', () => {
-    SNAPSHOT_ARGS.forEach(([relation, predicate], i) => expect(norm(relocationVersionSnapshot(relation, predicate))).toBe(SNAPSHOTS[i]));
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
+    }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_read_relocation_positions', 'org_read_relocation_assignment_versions', 'org_read_relocation_gpo_versions', 'org_lock_pms_branch_active', 'org_lock_lifecycle_position_row', 'org_lock_']) expect(nativeRs).toContain(kind);
   });
 
-  test('r41 defines one new helper and every r17-r40 helper is untouched', () => {
-    expect(helper.match(/export const relocationVersionSnapshot =/g) ?? []).toHaveLength(1);
-    for (const [file, names] of [
-      ['organization-column-alias-families.ts', ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']],
-      ['organization-read-tail-sources.ts', ['departmentSnapshotMissing', 'ownerVersionGuardSource', 'NODE_BRANCH_ACTIVE', 'NODE_BRANCH_ACTIVE_EXISTS']],
-      ['organization-read-tail-sources-r39.ts', ['companyNodeScopeSource', 'activeStaffLevelSource', 'changeVersionGuardSource', 'scopeNodeBranchExists']],
-      ['organization-read-tail-sources-r40.ts', ['activePositionList', 'recommendedPayDefault', 'nodeChangeByIdCompany', 'activeStaffLevels', 'memberProfileByUser']],
-    ] as [string, string[]][]) {
-      const source = read(file);
-      for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-  });
 
   test('inline family literals are gone, call sites delegate, locks and spaced JOIN constants are retained', () => {
     const org = read('organization.ts');
@@ -69,7 +100,7 @@ describe('Organization read-tail r41 byte-identical families', () => {
     };
     walk(srcRoot);
     // r41 collapses three relocation-snapshot reads into one shared source (-2).
-    expect(space).toBe(97);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(251);
   });
 });

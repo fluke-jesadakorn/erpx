@@ -9,11 +9,11 @@ import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-ser
 import {salesFollowupMetricHistoryAccess,salesFollowupMetricSource} from "@erpx/sales-server/public/metric-purchases";
 import {crmPurchaseOpportunityRows,crmAssignmentModuleExists} from "@erpx/crm-server/adapters/purchases";
 import {crmLeadRowSourceSql} from './read-tail-r40-sql';
-import {nativeCrmReadFirst,CRM_RD_METRIC_SCOPE_ALLOWED} from './native-crm-read';
+import {nativeCrmReadFirst} from './native-crm-read';
 const rows=crmLeadRowSourceSql(`FROM crm_leads lead JOIN (${crmPurchaseOpportunityRows}) actual ON actual.id=lead.id AND actual.company_id=lead.company_id`);
 export async function crmMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){
  const mode=await commercePackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,["sales.crm"]),followups=await salesFollowupMetricHistoryAccess(database,actor);if(mode!=="enforced")return {"opportunity-pipeline":true,...followups};
- const current=actor.modules.includes("crm")&&hasPermission(actor,"commerce.read")&&!!(await nativeCrmReadFirst<{allowed:boolean}>(CRM_RD_METRIC_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database))?.allowed;
+ const current=actor.modules.includes("crm")&&hasPermission(actor,"commerce.read")&&!!(await nativeCrmReadFirst<{allowed:boolean}>('crm_rd_metric_scope_allowed',[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database))?.allowed;
  return {"opportunity-pipeline":current&&access["sales.crm"].history,...followups};
 }
 export async function crmMetricSource(database:SqlDatabase,actor:WorkContext,id:string){

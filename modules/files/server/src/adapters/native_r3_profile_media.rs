@@ -74,6 +74,27 @@ fn not_found() -> BusinessError {
     )
 }
 
+/// TS `assertProfileMedia` (organization domain `member-profiles.ts:15`):
+/// a missing row, key or media type is the retained 404, while a missing
+/// stored object stays the route's 503 (`route.ts:15`).
+fn media_row_missing() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "PROFILE_MEDIA_NOT_FOUND",
+        "Profile image unavailable.",
+    )
+}
+
+/// TS `assertActiveProfile` (organization domain `member-profiles.ts:11`):
+/// the target user must be an active Holding member before any media read.
+fn profile_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "PROFILE_NOT_FOUND",
+        "This profile is unavailable.",
+    )
+}
+
 fn unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
@@ -130,7 +151,8 @@ pub trait ProfileMediaFileStore: Send + Sync {
 }
 
 /// Validate before any I/O, then execute the row read and object read. A
-/// missing row, missing key or missing object maps to the retained 503.
+/// missing row, missing key or missing media type maps to the retained 404
+/// `PROFILE_MEDIA_NOT_FOUND`; a missing object maps to the retained 503.
 pub async fn handle(
     rows: &dyn ProfileMediaRowStore,
     files: &dyn ProfileMediaFileStore,
@@ -144,12 +166,12 @@ pub async fn handle(
     let row = rows
         .row(context, user_id, kind)
         .await?
-        .ok_or_else(unavailable)?;
-    let key = row.key.filter(|key| !key.is_empty()).ok_or_else(unavailable)?;
+        .ok_or_else(media_row_missing)?;
+    let key = row.key.filter(|key| !key.is_empty()).ok_or_else(media_row_missing)?;
     let media_type = row
         .media_type
         .filter(|value| valid_media_type(value))
-        .ok_or_else(unavailable)?;
+        .ok_or_else(media_row_missing)?;
     let bytes = files.get(&key).await?.ok_or_else(unavailable)?;
     Ok(MediaBytes { bytes, media_type })
 }
@@ -162,6 +184,11 @@ pub const AVATAR_SQL: &str =
     "SELECT avatar_key AS key, avatar_media_type AS media_type FROM member_profiles WHERE user_id=$1";
 pub const COVER_SQL: &str =
     "SELECT cover_key AS key, cover_media_type AS media_type FROM member_profiles WHERE user_id=$1";
+
+/// TS `pc_active_holding_profile_member` (`profile-membership.ts:5`, binds
+/// `[userId, now, now, now, now]`) with `?` replaced by `$1..$5` in order;
+/// the organization-nodes projection is expanded verbatim as pinned there.
+pub const ACTIVE_MEMBER_SQL: &str = "SELECT 1 FROM assignments a JOIN (SELECT \"id\", \"kind\", \"slug\", \"display_name\", \"parent_id\", \"company_id\", \"branch_id\", \"status\", \"hierarchy_revision\" FROM organization_nodes) c ON c.id=a.company_id AND c.kind='company' AND c.status='active' WHERE a.user_id=$1 AND a.revoked_at IS NULL AND a.valid_from<=$2 AND a.valid_until>$3 AND iam_assignment_active(a.id,$4) AND iam_principal_active(a.user_id,a.company_id,$5) LIMIT 1";
 
 pub struct PgProfileMediaRowStore {
     pool: DatabasePool,
@@ -190,6 +217,25 @@ impl ProfileMediaRowStore for PgProfileMediaRowStore {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let user = user.clone();
                 Box::pin(async move {
+                    let now = i64::try_from(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis(),
+                    )
+                    .unwrap_or(0);
+                    let active = sqlx::query(ACTIVE_MEMBER_SQL)
+                        .bind(user.as_str())
+                        .bind(now)
+                        .bind(now)
+                        .bind(now)
+                        .bind(now)
+                        .fetch_optional(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable())?;
+                    if active.is_none() {
+                        return Err(PgTransactionError::Business(profile_not_found()));
+                    }
                     let found = sqlx::query(sql)
                         .bind(user)
                         .fetch_optional(&mut *connection)

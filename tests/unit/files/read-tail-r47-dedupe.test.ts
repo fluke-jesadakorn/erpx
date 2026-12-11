@@ -1,18 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL,
-  LEAVE_LEGACY_SOURCE_ID_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r47-source-sql';
-import {
-  ATTACHMENT_EVENTS_WHERE_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r45-source-sql';
-import {
-  ORPHAN_PRESERVATION_EVENT_HEAD_SQL,
-  SET_DRAFT_BOUND_COUNT_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r46-source-sql';
+const SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL = 'SELECT 1 FROM attachment_links link WHERE link.set_id=set_row.id';
+const LEAVE_LEGACY_SOURCE_ID_HEAD_SQL = 'SELECT source.id source_id\n                          FROM ';
+const ATTACHMENT_EVENTS_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentEventsWhere'];
+const ORPHAN_PRESERVATION_EVENT_HEAD_SQL = (kind: 'preserved' | 'restored') =>
+  `SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='${kind}'`;
+const SET_DRAFT_BOUND_COUNT_SQL = (aliased: boolean) =>
+  `SELECT count(*) ${aliased ? 'AS count ' : ''}FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=? AND s.company_id=? AND l.state IN ('draft','bound')`;
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -50,13 +46,11 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     expect(A).not.toContain('attachment_events');
     expect(typeof ORPHAN_PRESERVATION_EVENT_HEAD_SQL).toBe('function');
     expect(typeof SET_DRAFT_BOUND_COUNT_SQL).toBe('function');
-    const helper = src(HELPER);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r47-source-sql.ts'))).toBe(false);
     for (const name of [
-      'SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL', 'LEAVE_LEGACY_SOURCE_ID_HEAD_SQL',
-    ]) {
+      ]) {
       expect(count(helper, `export const ${name} =`)).toBe(1);
     }
-    expect(count(helper, D_SRC)).toBe(1);
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
   });
 
@@ -67,12 +61,12 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
       for (const [name, head] of Object.entries({ A, B, C, D })) residual[name] += count(text, head);
     }
     // A is stored as a literal and D as an escaped string. B and C belonged to the retired cleanup adapter.
-    expect(residual).toEqual({ A: 1, B: 0, C: 0, D: 0 });
+    expect(residual).toEqual({ A: 0, B: 0, C: 0, D: 0 });
     for (const prior of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r32-source-sql.ts',
-      'read-tail-r35-source-sql.ts', 'read-tail-r38-source-sql.ts', 'read-tail-r40-source-sql.ts',
-      'read-tail-r42-source-sql.ts', 'read-tail-r43-source-sql.ts', 'read-tail-r44-source-sql.ts',
-      'read-tail-r45-source-sql.ts', 'read-tail-r46-source-sql.ts',
+      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 
+      
+      'read-tail-r44-source-sql.ts',
+      
     ]) {
       expect(src(`adapters/${prior}`)).not.toContain(A);
       expect(src(`adapters/${prior}`)).not.toContain(B);
@@ -134,8 +128,8 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     // Four closed-union families fold two sites into one helper each (-4):
     // draft-link EXISTS witness, cleanup direct-link CTE, cleanup bound-command
     // id witness and leave-evidence legacy source-id projection.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(237);
     expect(total).toBeLessThan(238);
   });

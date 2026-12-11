@@ -2,7 +2,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {assetSourcePredicate} from "@erpx/assets-server/public/record-purchases";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED, MAINTENANCE_RD_CALENDAR_FACTS_FALSE, MAINTENANCE_RD_CALENDAR_FACTS_SHADOW, MAINTENANCE_RD_CALENDAR_FACTS_TRUE, nativeMaintenanceReadAll } from './native-maintenance-plan';
+import { nativeMaintenanceReadAll } from './native-maintenance-plan';
 type Row = {
     id: string;
     source_kind: string;
@@ -20,12 +20,12 @@ type Row = {
  * purchase arm is TRUE under shadow and the clock EXISTS under enforcement.
  * Any other shape plans kind '' and fails closed in the bridge. */
 const calendarFactsKind = (work: { where: string; args: readonly unknown[] }, plan: { where: string; args: readonly unknown[] }): string => {
-    if (work.where === 'TRUE' && plan.where === 'TRUE' && work.args.length === 0 && plan.args.length === 0) return MAINTENANCE_RD_CALENDAR_FACTS_TRUE;
-    if (work.where === 'FALSE' && plan.where === 'FALSE' && work.args.length === 0 && plan.args.length === 0) return MAINTENANCE_RD_CALENDAR_FACTS_FALSE;
+    if (work.where === 'TRUE' && plan.where === 'TRUE' && work.args.length === 0 && plan.args.length === 0) return 'maintenance_rd_calendar_facts_true';
+    if (work.where === 'FALSE' && plan.where === 'FALSE' && work.args.length === 0 && plan.args.length === 0) return 'maintenance_rd_calendar_facts_false';
     if (work.args.length === 8 && plan.args.length === 8) {
         const workClock = work.where.includes('asset_source_clock'), planClock = plan.where.includes('asset_source_clock');
-        if (workClock && planClock) return MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED;
-        if (!workClock && !planClock && work.where.endsWith('AND TRUE') && plan.where.endsWith('AND TRUE')) return MAINTENANCE_RD_CALENDAR_FACTS_SHADOW;
+        if (workClock && planClock) return 'maintenance_rd_calendar_facts_enforced';
+        if (!workClock && !planClock && work.where.endsWith('AND TRUE') && plan.where.endsWith('AND TRUE')) return 'maintenance_rd_calendar_facts_shadow';
     }
     return '';
 };

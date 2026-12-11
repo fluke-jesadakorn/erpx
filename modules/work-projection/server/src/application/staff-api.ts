@@ -12,7 +12,7 @@ import type {rerouteApproval} from '@erpx/workflow-server/public/approvals';
 import type {getProject,listProjects,projectSchema} from "@erpx/projects-server/public/staff-projects";
 import type {StaffResource,StaffRequestContext} from "@erpx/work-projection-server/domain/staff-api";
 type WithoutDatabase<F> = F extends (...args:infer A)=>infer R ? A extends [unknown,...infer Tail] ? (...args:Tail)=>R:never:never;
-export type ProjectCommandPort = {request:Request;holdingSlug:string;operation:"work-log.save" | "work-log.review" | "milestone.save" | "milestone.transition" | "project.save";projectId?:string;recordId?:string;input:unknown;key:string;branchSlug?:string;departmentSlug?:string};
+type ProjectCommandPort = {request:Request;holdingSlug:string;operation:"work-log.save" | "work-log.review" | "milestone.save" | "milestone.transition" | "project.save";projectId?:string;recordId?:string;input:unknown;key:string;branchSlug?:string;departmentSlug?:string};
 export type StaffApiPorts={requireWorkContext:typeof requireWorkContext;prepare(actor:WorkContext):Promise<void>;now():number;error(status:number,code:string,message:string):Error;requestPublicOrigin:typeof requestPublicOrigin;markNotificationRead(actor:WorkContext,id:string,key:string,now:number):Promise<unknown>;
 listStaffNotifications:WithoutDatabase<typeof listStaffNotifications>;
 staffPeople:WithoutDatabase<typeof staffPeople>;

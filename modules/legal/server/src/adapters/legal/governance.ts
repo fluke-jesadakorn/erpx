@@ -13,7 +13,7 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalGovernanceApplication} from "@erpx/legal-server/application/governance";
 import { legalGovernance } from '@erpx/collaboration-server/public/native/native-legal-governance';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_AUTHORITY_VERSION,LEGAL_GUARD_FORM_DRAFT,LEGAL_RD_AUTHORITY,LEGAL_RD_DOCUMENT_ITEM_PAIR,LEGAL_RD_INTAKE_FORM,LEGAL_RD_INTAKE_FORM_APPROVED,LEGAL_RD_MEMBER_PRESENT,LEGAL_RD_OPS_SIGNER_ACCESS} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst} from '../native-legal-read';
 /** Exact projection of the native `governance` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
 type LegalGovernanceRead={forms:Record<string,unknown>[];authorities:Record<string,unknown>[];settings:(Record<string,unknown>&{enabled:boolean;ai_enabled:boolean;reminder_days:number})|null;};
@@ -23,19 +23,19 @@ forms:async()=>({results:view?.forms??[]}),
 authorities:async()=>({results:view?.authorities??[]}),
 settings:async()=>view?.settings??null,
 async createForm(facts){return stage(await nativeGov.createForm(facts));},
-form:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>(LEGAL_RD_INTAKE_FORM,[facts.formId,facts.companyId],db),
+form:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>('legal_rd_intake_form',[facts.formId,facts.companyId],db),
 async approveForm(facts){return stage(await nativeGov.approveForm(facts));},
-approvedForm:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ fields: string; sla_days: number }>(LEGAL_RD_INTAKE_FORM_APPROVED,[facts.formId,facts.companyId],db),
-escalationMember:(facts:{itemId:string;escalationOwner:string;})=>nativeLegalReadFirst(LEGAL_RD_MEMBER_PRESENT,[facts.itemId,facts.escalationOwner],db),
+approvedForm:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ fields: string; sla_days: number }>('legal_rd_intake_form_approved',[facts.formId,facts.companyId],db),
+escalationMember:(facts:{itemId:string;escalationOwner:string;})=>nativeLegalReadFirst('legal_rd_member_present',[facts.itemId,facts.escalationOwner],db),
 async applyIntake(facts){return stage(await nativeGov.applyIntake(facts));},
-authorityDocument:(facts:{documentId:string;itemId:string;})=>nativeLegalReadFirst(LEGAL_RD_DOCUMENT_ITEM_PAIR,[facts.documentId,facts.itemId],db),
-signerAccess:(facts:{itemId:string;userId:string;itemId2:string;userId2:string;now:number;})=>nativeLegalReadFirst(LEGAL_RD_OPS_SIGNER_ACCESS,[facts.itemId,facts.userId,facts.itemId2,facts.userId2,facts.now],db),
+authorityDocument:(facts:{documentId:string;itemId:string;})=>nativeLegalReadFirst('legal_rd_document_item_pair',[facts.documentId,facts.itemId],db),
+signerAccess:(facts:{itemId:string;userId:string;itemId2:string;userId2:string;now:number;})=>nativeLegalReadFirst('legal_rd_ops_signer_access',[facts.itemId,facts.userId,facts.itemId2,facts.userId2,facts.now],db),
 async createAuthority(facts){return stage(await nativeGov.createAuthority(facts));},
-authority:(facts:{authorityId:string;itemId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>(LEGAL_RD_AUTHORITY,[facts.authorityId,facts.itemId],db),
+authority:(facts:{authorityId:string;itemId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>('legal_rd_authority',[facts.authorityId,facts.itemId],db),
 async decideAuthority(facts){return stage(await nativeGov.decideAuthority(facts));},
 async advanceRecord(facts){return stage(await nativeGov.advanceRecord(facts));},
-requireFormCurrent:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_FORM_DRAFT,key,"form-current",values,db)),
-requireAuthorityCurrent:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_AUTHORITY_VERSION,key,"authority-current",values,db)),
+requireFormCurrent:(key,values)=>stage(nativeLegalGuard('legal_guard_form_draft',key,"form-current",values,db)),
+requireAuthorityCurrent:(key,values)=>stage(nativeLegalGuard('legal_guard_authority_version',key,"authority-current",values,db)),
 guardChanges:(id,version,key,edit)=>guards(db,a,id,version,key,edit).map(stage),companyLock:()=>stage(lock(db,a.companyId)),personGuard:(key,id,item,permission)=>stage(personGuard(db,a,key,id,item,permission)),
 async event(id,action,note,version,identifier,now){return stage(await nativeGov.event({id,action,note,version,identifier,now}));},
 replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),

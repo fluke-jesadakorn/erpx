@@ -21,15 +21,11 @@ export type PosReceiptSnapshot = {
     roomCharge: PosRow | null;
 };
 /** Called in the completion transaction. Reprints never consult mutable masters. */
-export type PosRows<Row> = {
+type PosRows<Row> = {
     results: Row[];
 };
-export type PosReadEffect = {
+type PosReadEffect = {
     run(): Promise<PosRows<Record<string, unknown>>>;
-};
-export type PosReadAttachmentBinding<Effect> = {
-    guards: Effect[];
-    steps: Effect[];
 };
 export type PosDayUnit<Effect extends PosReadEffect> = {
     readPosSales1(facts: {

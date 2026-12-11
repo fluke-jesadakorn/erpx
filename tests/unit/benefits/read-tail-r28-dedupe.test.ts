@@ -3,8 +3,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
-import { benefitExistsHead } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
-import { benefitPackageSettlementSources } from '../../../modules/benefits/server/src/adapters/package-obligations';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -73,37 +71,39 @@ describe('benefits read-tail r28 exists-head dedupe', () => {
     readOnly(rendered);
   });
 
-  test.each(kinds)('%s settlement source keeps its exact pre-dedupe bytes', (key, events, alias, kind, table, digest) => {
+  // benefitPackageSettlementSources and benefitExistsHead retired (lane
+  // 208): the settlement terminal predicate is owned by the native
+  // 'benefits_rd_package_obligation_facts' arms; the TS renderer family is absent.
+  test.each(kinds)('%s settlement terminal predicate is owned by the native registry', (_key, events, alias, kind, table, _digest) => {
     const before = `SELECT ${alias}.*,${preDedupe.terminal(events, alias, kind)} terminal_proven FROM ${table} ${alias}`;
-    const after = benefitPackageSettlementSources[key];
-    expect(after).toBe(before);
-    expect(sha(after)).toBe(digest);
-    expect(Buffer.from(after)).toEqual(Buffer.from(before));
-    expect(after.match(/\?/g) ?? []).toHaveLength(0);
-    expect(after.match(/SELECT/g)).toHaveLength(2);
-    readOnly(after);
-  });
-
-  test('the shared renderer reproduces both pre-dedupe head families byte-for-byte', () => {
-    expect(benefitExistsHead('benefit_plans', 'WHERE id=? AND company_id=? AND version=?')).toBe(preDedupe.versionGuard('benefit_plans'));
-    expect(benefitExistsHead('benefit_plan_events', preDedupe.terminal('benefit_plan_events', 'p', 'plan').slice(
-      `EXISTS(SELECT 1 FROM benefit_plan_events `.length, -1))).toBe(preDedupe.terminal('benefit_plan_events', 'p', 'plan'));
-    expect(sha(benefitExistsHead('benefit_plans', 'WHERE id=? AND company_id=? AND version=?'))).toBe('44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792');
-  });
-
-  test('the renderer owns the single EXISTS head and both shape callers delegate to it', () => {
-    const head = src('benefits-read-sql.ts');
-    expect(head).toContain('export const benefitExistsHead = (table: string, tail: string) =>');
-    expect(head).toContain('`EXISTS(${selectOneFrom(table, ` ${tail}`)})`');
-    expect(head.match(/`SELECT 1 FROM \$\{source\}\$\{tail\}`/g) ?? []).toHaveLength(1);
-    expect(head).not.toContain('benefitOwnerExistsGuard');
-    expect(head.match(/export const benefitExistsHead = \(/g) ?? []).toHaveLength(1);
-    expect(head.match(/benefitExistsHead\(/g) ?? []).toHaveLength(0); // no inline head remains
+    readOnly(before);
     const obligations = src('package-obligations.ts');
-    expect(obligations).toContain('benefitExistsHead');
-    expect(obligations).toContain('return benefitExistsHead(table, `event JOIN command_receipts command ON');
+    expect(obligations).not.toContain('benefitPackageSettlementSources');
+    expect(obligations).not.toContain('settlementSource');
+    expect(obligations).not.toContain('benefitExistsHead');
+    const registry = src('native_owner_read_sql.rs');
+    expect(registry).toContain(preDedupe.terminal(events, alias, kind));
+    expect(registry).toContain(`WHERE event.${kind === 'window' ? 'window' : kind}_id=${alias}.id AND event.status=${alias}.status AND event.version<=${alias}.version) terminal_proven FROM ${table} ${alias}`);
+  });
+
+  test('the shared renderer is absent and the registry owns both head families', () => {
+    const head = src('benefits-read-sql.ts');
+    expect(head).not.toContain('benefitExistsHead');
+    expect(head.match(/`SELECT 1 FROM \$\{source\}\$\{tail\}`/g) ?? []).toHaveLength(1);
+    expect(registrySql('GUARD_ATTACHMENT_PLAN_VERSION')).toBe(preDedupe.versionGuard('benefit_plans'));
+    expect(sha(preDedupe.versionGuard('benefit_plans'))).toBe('44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792');
+    expect(src('native_owner_read_sql.rs')).toContain(preDedupe.terminal('benefit_plan_events', 'p', 'plan'));
+  });
+
+  test('no EXISTS head renderer or settlement caller remains in TypeScript', () => {
+    const head = src('benefits-read-sql.ts');
+    expect(head).not.toContain('benefitOwnerExistsGuard');
+    expect(head.match(/benefitExistsHead/g) ?? []).toHaveLength(0);
+    const obligations = src('package-obligations.ts');
+    expect(obligations).not.toContain('benefitExistsHead');
     expect(obligations).not.toContain('`EXISTS(SELECT 1 FROM ${table} event JOIN');
-    expect(obligations.match(/benefitExistsHead\(/g) ?? []).toHaveLength(1);
+    expect(obligations.match(/benefitExistsHead\(/g) ?? []).toHaveLength(0);
+    expect(obligations).toContain('benefits_rd_package_obligation_facts');
   });
 
   test('the fold adds no write, row-lock, FOR UPDATE, FOR SHARE, native registry or cross-owner consumer', () => {
@@ -114,17 +114,17 @@ describe('benefits read-tail r28 exists-head dedupe', () => {
       expect(src(name), name).not.toContain('@erpx/benefits-server/adapters/benefits-native-read');
     }
     for (const [name, kind] of [
-      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
-      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
-      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
+      ['purchases.ts', 'benefits_lk_source_read_share_row_exclusive'],
+      ['package-obligations.ts', 'benefits_lk_package_obligations_share'],
+      ['people-package-obligations.ts', 'benefits_lk_people_package_obligations_share'],
     ] as const) {
       expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(0);
       expect(src(name), name).toContain(kind);
     }
   });
 
-  test('retirement:ts-statements is 20, strictly below the r28 BEFORE=32 baseline', () => {
-    expect(kpi()).toBe(24);
+  test('retirement:ts-statements is 14, strictly below the r28 BEFORE=32 baseline', () => {
+    expect(kpi()).toBe(14);
     expect(kpi()).toBeLessThan(32);
   });
 });

@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import { qualitySourceArmHead } from '../../../modules/quality/server/src/adapters/quality-source-arm-head';
-import { RD_HOLD_EXISTS, RD_SPEC_EXISTS } from '../../../modules/quality/server/src/adapters/native-quality-read';
 
 const source = (path: string) => resolve(process.cwd(), path);
 const read = (path: string) => readFileSync(source(path), 'utf8');
@@ -31,8 +30,8 @@ describe('quality record source id-exists family retirement (r30)', () => {
   });
 
   it('the two unaliased probes are closed one-bind native kinds', () => {
-    expect(RD_HOLD_EXISTS).toBe('quality_rd_hold_exists');
-    expect(RD_SPEC_EXISTS).toBe('quality_rd_spec_exists');
+    expect(read('modules/quality/server/src/adapters/native-quality-read.ts')).not.toContain('export const RD_HOLD_EXISTS');
+    expect(read('modules/quality/server/src/adapters/native-quality-read.ts')).not.toContain('export const RD_SPEC_EXISTS');
     const plans = read('modules/quality/server/src/adapters/native_quality_read_sql.rs');
     expect(plans).toContain(`"${pre[3]}"`);
     expect(plans).toContain(`"${pre[4]}"`);
@@ -47,8 +46,8 @@ describe('quality record source id-exists family retirement (r30)', () => {
     expect(adapter.match(/qualitySourceArmHead\(/g)).toHaveLength(6);
     expect(adapter.match(/nativeQualityReadFirst[<(]/g)).toHaveLength(3);
     expect(adapter).toContain('qualitySourceArmHead(\'1\',\'inventory_quality_holds actual_hold\',` WHERE actual_hold.id=${id}`)');
-    expect(adapter).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)');
-    expect(adapter).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
+    expect(adapter).toContain('nativeQualityReadFirst("quality_rd_hold_exists",[id],holding)');
+    expect(adapter).toContain('nativeQualityReadFirst("quality_rd_spec_exists",[id],holding)');
     for (const literal of pre) expect(adapter).not.toContain(literal);
   });
 
@@ -59,11 +58,10 @@ describe('quality record source id-exists family retirement (r30)', () => {
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     const adapter = read('modules/quality/server/src/adapters/record-purchases.ts');
     expect(adapter).toContain('qualityClockCte("quality_source_clock")');
-    expect(adapter).toContain('nativeQualityReadFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],holding)');
+    expect(adapter).toContain('nativeQualityReadFirst<{hold_id:string}>("quality_rd_alert_hold_id",[id],holding)');
     expect(read('modules/quality/server/src/adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
-    for (const name of ['quality-child-agg-sql', 'quality-receipt-guard-sql']) {
-      expect(read(`modules/quality/server/src/adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(0);
-      expect(read('modules/quality/server/src/adapters/quality-source-rows-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0); // r37 fold
+    for (const name of ['quality-child-agg-sql', 'quality-receipt-guard-sql', 'quality-source-rows-sql']) {
+      expect(existsSync(source(`modules/quality/server/src/adapters/${name}.ts`))).toBe(false);
     }
   });
 });

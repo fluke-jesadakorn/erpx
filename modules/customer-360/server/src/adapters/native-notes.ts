@@ -2,10 +2,7 @@ import 'server-only';
 import { Agent, request } from 'node:http';
 import { Readable } from 'node:stream';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type {
-  CustomerNoteCommandResult,
-  CustomerNotesView,
-} from '../public/customer-notes';
+import type { CustomerNotesView } from '../public/customer-notes';
 import {
   boundedNativeJson,
   incomingHost,
@@ -50,19 +47,6 @@ function targetOf(config: Configuration, incoming: Incoming, actor: WorkContext)
   if (!found || found.holdingSlug !== actor.holdingSlug || found.holdingId !== actor.holdingId)
     return fail('NATIVE_CUSTOMER_NOTES_AUTHORITY_INVALID');
   return found;
-}
-
-function context(actor: WorkContext) {
-  if (!actor.authority || !actor.iam)
-    return fail('NATIVE_CUSTOMER_NOTES_CONTEXT_CHANGED');
-  return {
-    companyId: actor.companyId,
-    assignmentId: actor.assignmentId,
-    revision: actor.authority.revision,
-    assignmentVersion: actor.authority.assignmentVersion,
-    branchSlug: actor.scope.kind === 'holding' ? undefined : actor.scope.branchSlug,
-    departmentSlug: actor.scope.kind === 'department' ? actor.scope.departmentSlug : undefined,
-  };
 }
 
 function directHttp(
@@ -233,64 +217,6 @@ export function createNativeCustomerNotesClient(
     if (!object(value) || !('data' in value))
       return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID');
     return page(value.data);
-  };
-}
-
-export function createNativeCustomerNotesCommandClient(
-  raw: string,
-  send: typeof directHttp = directHttp,
-) {
-  const config = configuration(raw);
-  return async (
-    incoming: Incoming,
-    actor: WorkContext,
-    input: Record<string, unknown>,
-    key: string,
-  ): Promise<CustomerNoteCommandResult> => {
-    const target = targetOf(config, incoming, actor);
-    const ctx = context(actor);
-    const url = new URL(
-      `/api/v1/holdings/${encodeURIComponent(target.holdingSlug)}/customer-notes`,
-      config.privateBaseUrl,
-    );
-    const headers = new Headers({
-      host: new URL(target.origin).host,
-      accept: 'application/json',
-      'content-type': 'application/json',
-      origin: target.origin,
-      'idempotency-key': key,
-      'x-erpx-context-company': ctx.companyId,
-      'x-erpx-context-assignment': ctx.assignmentId,
-      'x-erpx-context-revision': String(ctx.revision),
-      'x-erpx-context-assignment-version': String(ctx.assignmentVersion),
-    });
-    if (ctx.branchSlug) headers.set('x-erpx-branch-slug', ctx.branchSlug);
-    if (ctx.departmentSlug) headers.set('x-erpx-department-slug', ctx.departmentSlug);
-    const cookie = incoming.get('cookie');
-    if (cookie) {
-      if (new TextEncoder().encode(cookie).length > 8192)
-        return fail('NATIVE_CUSTOMER_NOTES_COOKIE_LIMIT');
-      headers.set('cookie', cookie);
-    }
-    const response = await send(
-      'POST',
-      url,
-      headers,
-      JSON.stringify(input),
-      AbortSignal.timeout(config.timeoutMs),
-    ).catch(() => fail('NATIVE_CUSTOMER_NOTES_UNAVAILABLE'));
-    const value = await boundedJson(response);
-    if (response.status !== 200) {
-      if (object(value) && object(value.error) && text(value.error.code))
-        return fail(value.error.code, response.status);
-      return fail('NATIVE_CUSTOMER_NOTES_UNAVAILABLE', response.status);
-    }
-    if (!object(value) || !object(value.data))
-      return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID');
-    const result = value.data;
-    if (!text(result.id) || !integer(result.version, 1) || !text(result.status))
-      return fail('NATIVE_CUSTOMER_NOTES_RESPONSE_INVALID');
-    return result as unknown as CustomerNoteCommandResult;
   };
 }
 

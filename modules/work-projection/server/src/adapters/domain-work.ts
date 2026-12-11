@@ -11,7 +11,7 @@ import {transferSourceAccess} from "@erpx/inventory-server/public/transfer-purch
 import { listTransfers, canEditTransfer, canReviewTransfer } from "@erpx/inventory-server/public/inventory-transfer-read";
 import { createDomainWork, type DomainWorkPorts } from "@erpx/work-projection-server/application/domain-work";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-export function domainWorkPorts(db: SqlDatabase): DomainWorkPorts {
+function domainWorkPorts(db: SqlDatabase): DomainWorkPorts {
     const countAccess=new WeakMap<WorkContext,Map<string,Awaited<ReturnType<typeof countSourceAccess>>>>();
     const transferAccess=new WeakMap<WorkContext,Awaited<ReturnType<typeof transferSourceAccess>>>();
     return { listTasks: (...args) => listTasks(db, ...args),
@@ -29,5 +29,4 @@ export function domainWorkPorts(db: SqlDatabase): DomainWorkPorts {
         canReviewTransfer:(actor,row)=>canReviewTransfer(actor,row)&&(transferAccess.get(actor)?.settleExisting??true) };
 }
 export async function getDomainWork(actor: WorkContext, source?: "expense" | "stock_count" | "transfer" | "staff_task") { const { write } = await holdingResources(actor.holdingId); return createDomainWork(domainWorkPorts(write)).getDomainWork(actor, source); }
-export type { DomainWork } from "@erpx/work-projection-server/application/domain-work";
 export async function getStaffWork(actor: WorkContext) { const { write } = await holdingResources(actor.holdingId); return createDomainWork(domainWorkPorts(write)).getStaffWork(actor); }

@@ -4,12 +4,73 @@ import {
   nativeAgentEvidenceConfiguration,
   nativeAgentEvidenceFailure,
   NativeAgentEvidenceError,
-  type NativeAgentEvidenceConfiguration,
-  type NativeAgentInvocation,
-  type NativeAgentPageContext,
-  type NativeAgentSession,
-  type NativeAgentEvidenceTransport,
 } from '@erpx/agent-server/public/native-agent-evidence';
+
+/** Structural mirrors of the owner-local evidence transport types (no longer exported). */
+type NativeAgentPageContext = {
+  userId: string;
+  holdingId: string;
+  holdingSlug: string;
+  companyId: string;
+  branchId: string | null;
+  departmentId: string | null;
+  branchSlug: string | null;
+  departmentSlug: string | null;
+  assignmentId: string;
+  role: string;
+  assignmentScope: 'holding' | 'branch' | 'department';
+  authority: { revision: number; assignmentVersion: number };
+  modules: readonly string[];
+  iam: { permissions: readonly string[] };
+};
+
+type NativeAgentEvidenceConfiguration = Readonly<{
+  privateBaseUrl: string;
+  timeoutMs: number;
+  holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
+}>;
+
+type NativeAgentEvidenceTransport = (
+  method: 'GET',
+  url: URL,
+  headers: Headers,
+  body: undefined,
+  signal: AbortSignal,
+) => Promise<Response>;
+
+type NativeAgentInvocation = {
+  id: string;
+  session_id: string;
+  turn_id: string;
+  company_id: string;
+  user_id: string;
+  agent_version_id: string | null;
+  question_digest: string;
+  sources_digest: string;
+  outcome: 'succeeded' | 'failed';
+  input_tokens: number | null;
+  output_tokens: number | null;
+  error: string | null;
+  created_at: number;
+} & Record<string, unknown>;
+
+type NativeAgentSession = {
+  id: string;
+  company_id: string;
+  user_id: string;
+  assignment_id: string;
+  conversation_key: string;
+  generation: number;
+  created_at: number;
+  status: 'active' | 'expired';
+  expires_at: number;
+  legal_hold: boolean;
+  hold_reason: string | null;
+  version: number;
+  last_used_at: number;
+  updated_at: number;
+  effective_status: 'active' | 'expired';
+} & Record<string, unknown>;
 
 const digest = 'a'.repeat(64);
 const actor: NativeAgentPageContext = {
@@ -328,5 +389,26 @@ describe('native Agent evidence configuration', () => {
       }),
     ])
       expect(() => nativeAgentEvidenceConfiguration(value)).toThrow(NativeAgentEvidenceError);
+  });
+});
+
+describe('native Agent evidence transport exports', () => {
+  it('keeps the transport types owner-local (no longer exported)', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const read = (name: string) =>
+      readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
+    const pub = await read('public/native-agent-evidence.ts');
+    const adapter = await read('adapters/native-agent-evidence.ts');
+    for (const name of [
+      'NativeAgentEvidenceConfiguration',
+      'NativeAgentEvidenceTransport',
+      'NativeAgentInvocation',
+      'NativeAgentPageContext',
+      'NativeAgentSession',
+    ]) {
+      expect(pub).not.toContain(name);
+      expect(adapter).not.toContain(`export type ${name}`);
+    }
+    expect(adapter).toContain('export type NativeAgentEvidence = {');
   });
 });

@@ -1,8 +1,8 @@
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
-import { systemEvidenceInput, systemEvidenceOwners, type SystemEvidenceTarget, type SystemEvidenceInput } from "@erpx/platform-administration-server/domain/system-evidence";
-export type SystemEvidenceCommand = { id: string; input: SystemEvidenceInput; key: string; targetType: SystemEvidenceTarget };
-export type SystemEvidenceTransaction = {
+import { systemEvidenceInput, systemEvidenceOwners, type SystemEvidenceTarget, type SystemEvidenceInput } from "../domain/system-evidence";
+type SystemEvidenceCommand = { id: string; input: SystemEvidenceInput; key: string; targetType: SystemEvidenceTarget };
+type SystemEvidenceTransaction = {
   lock(command: SystemEvidenceCommand): Promise<{ version: number; status: string } | null>;
   prepare(command: SystemEvidenceCommand, binding: { version: number; purpose: string; bindingId: string }): Promise<{ manifest: AttachmentManifestItem[]; commit(): Promise<void> }>;
   advance(command: SystemEvidenceCommand, now?: number): Promise<void>;

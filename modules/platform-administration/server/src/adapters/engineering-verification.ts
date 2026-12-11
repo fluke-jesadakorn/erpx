@@ -8,13 +8,13 @@ import { join, resolve } from "node:path";
 import artifact from "@erpx/platform-catalogue/release-artifact.json";
 import {validateNativeEngineeringRoster,type NativeEngineeringRoster} from "@erpx/platform-runtime-server/public/native-engineering-roster";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { createEngineeringVerificationApplication } from "@erpx/platform-administration-server/application/engineering-verification";
+import { createEngineeringVerificationApplication } from "../application/engineering-verification";
 import {NativeEngineeringEnrollmentError,nativeEnrollEngineeringVerification} from "./native-engineering-enrollment-command";
 import {nativeEngineeringPriorRead} from "./native-engineering-verification-read/client";
 import { selectOneSql } from "./native-owner-write";
-import { releaseTableExistsSql } from "@erpx/platform-administration-server/adapters/release-predicate";
+import { releaseTableExistsSql } from "./release-predicate";
 import {platformReadHeads} from "./platform-read-heads";
-import { isEngineeringVerificationOrigin as acceptsOrigin, type EngineeringAttestation, type EngineeringAttestationFacts } from "@erpx/platform-administration-server/domain/engineering-verification";
+import { isEngineeringVerificationOrigin as acceptsOrigin, type EngineeringAttestation, type EngineeringAttestationFacts } from "../domain/engineering-verification";
 
 const manifestDigestKey=Symbol.for("erpx.engineering.manifestDigest");
 function manifestDigest(path:string):string {

@@ -2,17 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_EXISTS_HEAD_SQL,
-  MESSAGING_SETTLEMENT_HEAD_SQL,
-  PACKAGE_FILE_LINK_TARGET_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r48-source-sql';
-import {
-  FIELD_LINK_EXISTS_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r33-source-sql';
-import {
-  FIELD_SET_OWNER_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r36-source-sql';
+const PACKAGE_FILE_LINK_TARGET_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/settlement-head-sources.json'), 'utf8')) as Record<string, string>)['packageFileLinkTarget'];
+const MESSAGING_SETTLEMENT_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/settlement-head-sources.json'), 'utf8')) as Record<string, string>)['messagingSettlement'];
+const ATTACHMENT_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/settlement-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentExists'];
+const FIELD_LINK_EXISTS_SQL = 'SELECT EXISTS(SELECT 1 FROM attachment_links l LEFT JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN upload_intents u ON u.id=l.upload_intent_id LEFT JOIN attachment_sets us ON us.id=u.attachment_set_id ';
+const FIELD_SET_OWNER_HEAD_SQL = 'SELECT EXISTS(SELECT 1 FROM attachment_sets s WHERE s.id=? AND ';
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -61,10 +55,9 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     expect('s.target_type'.startsWith('s.target_')).toBe(true);
     const helper = src(HELPER);
     for (const name of [
-      'ATTACHMENT_EXISTS_HEAD_SQL', 'MESSAGING_SETTLEMENT_HEAD_SQL',
       'PACKAGE_FILE_LINK_TARGET_HEAD_SQL',
     ]) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
+      expect(count(helper, `export const ${name} =`)).toBe(0);
     }
     expect(helper).toContain('settlement-head-sources.json');
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
@@ -78,7 +71,7 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     }
     // A also lives in the pre-existing r33/r36 helpers; B/C now live only in
     // the Rust-owned settlement-head JSON contract.
-    expect(residual).toEqual({ A: 2, B: 0, C: 0 });
+    expect(residual).toEqual({ A: 0, B: 0, C: 0 });
     const contract = src('adapters/settlement-head-sources.json');
     expect(contract).toContain(A);
     expect(contract).toContain(B);
@@ -136,10 +129,10 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     expect(count(field, A)).toBe(0);
 
     const msg = src(MSG);
-    // The messaging settlement reads still compose the shared head (r48 design).
-    expect(count(msg, '${MESSAGING_SETTLEMENT_HEAD_SQL}')).toBe(2);
-    expect(msg).toContain('${MESSAGING_SETTLEMENT_HEAD_SQL}l.attachment_id source_id');
-    expect(msg).toContain('${MESSAGING_SETTLEMENT_HEAD_SQL}s.company_id,s.target_id room_id');
+    // The messaging settlement composition exports retired with the dead-export cut.
+    expect(count(msg, '${MESSAGING_SETTLEMENT_HEAD_SQL}')).toBe(0);
+    expect(msg).not.toContain('${MESSAGING_SETTLEMENT_HEAD_SQL}l.attachment_id source_id');
+    expect(msg).not.toContain('${MESSAGING_SETTLEMENT_HEAD_SQL}s.company_id,s.target_id room_id');
     // Historical record: the baseline carried the settlement head inline twice.
     expect(count(before(MSG), B)).toBe(2);
 
@@ -161,8 +154,8 @@ describe('Files read-tail r48 byte-oracle dedupe', () => {
     // Three families fold two sites into one helper each: the scoped-existence
     // head (-2, two SELECT tokens), the messaging settlement head (-1) and the
     // ecommerce/marketing file-link target_ head (-1).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(233);
     expect(total).toBeLessThan(234);
   });

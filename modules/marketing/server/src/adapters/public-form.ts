@@ -8,7 +8,7 @@ import {prepareMarketingCreativeGuards,approvedMarketingCreative} from "@erpx/fi
 import {commercePackageEnforcementMode,checkPurchasedCapability} from "@erpx/commercial-server/public/purchase-command-boundary";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {withPublicMarketingFormRead} from '@erpx/marketing-server/adapters/public-form-read';
-import {MARKETING_GUARD_FORM_CONTENT_EXISTS,MARKETING_LK_FORM_CONTENT,MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
+import {nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 import {nativeMarketingGuard} from './native-marketing-guard';
 import {readNativePublicFormSource} from './native-public-form-source';
 import { LANE40_FORM_CONTENT_ROW, readMarketingLane40ForCompany } from './native-lane-40/client';
@@ -16,7 +16,7 @@ function translate(error:unknown):never{if(error instanceof BusinessRuleError)th
 export function marketingPresentationReferences(configuration:unknown){try{return references(configuration);}catch(error){return translate(error);}}
 export async function marketingPresentationAssertions(db:SqlDatabase,key:string,companyId:string,configuration:unknown):Promise<SqlStatement[]>{
  const refs=marketingPresentationReferences(configuration),steps:SqlStatement[]=[];
- if(refs.contentAssetId){steps.push(await nativeMarketingLock(MARKETING_LK_FORM_CONTENT,{assetId:refs.contentAssetId,companyId},db),nativeMarketingGuard(db,key,'form-content',MARKETING_GUARD_FORM_CONTENT_EXISTS,[refs.contentAssetId,companyId,refs.contentVersion!]));}
+ if(refs.contentAssetId){steps.push(await nativeMarketingLock('marketing-lock-form-content',{assetId:refs.contentAssetId,companyId},db),nativeMarketingGuard(db,key,'form-content','marketing_guard_form_content_exists',[refs.contentAssetId,companyId,refs.contentVersion!]));}
  if(refs.mediaPublicationId)steps.push(...prepareMarketingCreativeGuards(db,key,companyId,refs.mediaPublicationId,refs.contentAssetId!));return steps;
 }
 function application(db:SqlDatabase,holdingSlug:string){return createMarketingPresentationApplication({
@@ -33,7 +33,7 @@ export async function marketingFormReadiness(db:SqlDatabase,holdingSlug:string,c
 async function load(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){
  const database=db;
  const mode=await commercePackageEnforcementMode(),form=await application(database,holdingSlug).load(id);
- const retained=mode!=='disabled'&&submissionKey?await nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS,{submissionKey,companyId:form.company_id,assetId:form.id,version:form.version},database):null;
+ const retained=mode!=='disabled'&&submissionKey?await nativeMarketingReadFirst<unknown>('marketing-public-submission-receipt-witness',{submissionKey,companyId:form.company_id,assetId:form.id,version:form.version},database):null;
  await checkPurchasedCapability(database,mode,{companyId:form.company_id,capability:'sales.marketing',purpose:retained?'history':'new-work'});await assertProductionModuleEnabled(database,form.company_id,'marketing');return form;
 }
 export async function loadPublicMarketingForm(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){try{return await withPublicMarketingFormRead(db,id,submissionKey,database=>load(database,holdingSlug,id,submissionKey));}catch(error){return translate(error);}}

@@ -4,9 +4,7 @@ import {legalCorePermission,type LegalPurchaseCapability} from '@erpx/legal-serv
 import {legalReadScope,withLegalPurchasedCommand,inLegalOwnerUnit} from '@erpx/legal-server/adapters/purchases';
 import {parseItem} from '@erpx/legal-server/domain/model';
 import { finalRootOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/final-root-owner-projection-sources";
-import { legalManagerAvailableSql } from "../legal-read-tail-r9-sources";
-import { legalItemSelectSql } from "../legal-read-tail-r16-sources";
-import { nativeLegalGuard, nativeLegalReadAll, nativeLegalReadFirst, LEGAL_GUARD_HOLD_PRESERVABLE, LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE, LEGAL_GUARD_SETTINGS_ENABLED, LEGAL_GUARD_MANAGER_AVAILABLE, LEGAL_RD_MANAGER_AVAILABLE, LEGAL_RD_SERVICE_COMMENTS, LEGAL_RD_SERVICE_DOCUMENTS, LEGAL_RD_SERVICE_ENVELOPES, LEGAL_RD_SERVICE_EVENTS, LEGAL_RD_SERVICE_MEMBERS, LEGAL_RD_SERVICE_SHARES, LEGAL_RD_SERVICE_SIGNERS, LEGAL_RD_SERVICE_SUBMISSIONS, LEGAL_RD_SERVICE_ITEMS_N_OPEN, LEGAL_RD_SERVICE_ITEMS_N_ENF, LEGAL_RD_SERVICE_TOTAL_N_OPEN, LEGAL_RD_SERVICE_TOTAL_N_ENF, LEGAL_RD_SERVICE_COUNTS_N_OPEN, LEGAL_RD_SERVICE_COUNTS_N_ENF, LEGAL_RD_SERVICE_HOLDS_N, LEGAL_RD_SERVICE_LINKS_N, LEGAL_RD_SERVICE_ITEMS_R_OPEN, LEGAL_RD_SERVICE_ITEMS_R_ENF, LEGAL_RD_SERVICE_TOTAL_R_OPEN, LEGAL_RD_SERVICE_TOTAL_R_ENF, LEGAL_RD_SERVICE_COUNTS_R_OPEN, LEGAL_RD_SERVICE_COUNTS_R_ENF, LEGAL_RD_SERVICE_HOLDS_R, LEGAL_RD_SERVICE_LINKS_R } from "../native-legal-read";
+import { nativeLegalGuard, nativeLegalReadAll, nativeLegalReadFirst } from "../native-legal-read";
 import contract from '../legal-service-sources.json' with {type:'json'};
 import {nativeLegalHoldNotice} from "../native-legal-hold-notice";
 import "server-only";
@@ -57,22 +55,22 @@ function listScope(q:LegalListQuery){
   ];
 return {clause,args};}
 return createLegalRegisterApplication({actor:a,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},require:permission=>requirePermission(a,permission),can:permission=>hasPermission(a,permission),samePerson:userId=>samePerson(a,userId),permissionCatalog,error:(status,code,message)=>new ApiError(status,code,message),hash,utf8Length:value=>Buffer.byteLength(value),access:(id,permission)=>access(db,a,id,permission),eligible:(id,scope,permission)=>eligible(db,a,id,scope,permission),people:()=>legalPeople(db,a),repository:{
-items:async(query:LegalListQuery)=>{const {args}=listScope(query),purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll<LegalItem>(a.role==='legal_requester'?(enforced?LEGAL_RD_SERVICE_ITEMS_R_ENF:LEGAL_RD_SERVICE_ITEMS_R_OPEN):(enforced?LEGAL_RD_SERVICE_ITEMS_N_ENF:LEGAL_RD_SERVICE_ITEMS_N_OPEN),[...args,(query.page-1)*30],db);},
-total:async(query:LegalListQuery)=>{const {args}=listScope(query),purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadFirst<{ n: number }>(a.role==='legal_requester'?(enforced?LEGAL_RD_SERVICE_TOTAL_R_ENF:LEGAL_RD_SERVICE_TOTAL_R_OPEN):(enforced?LEGAL_RD_SERVICE_TOTAL_N_ENF:LEGAL_RD_SERVICE_TOTAL_N_OPEN),args,db);},
-counts:async()=>{const purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll<{ state: string; count: number }>(a.role==='legal_requester'?(enforced?LEGAL_RD_SERVICE_COUNTS_R_ENF:LEGAL_RD_SERVICE_COUNTS_R_OPEN):(enforced?LEGAL_RD_SERVICE_COUNTS_N_ENF:LEGAL_RD_SERVICE_COUNTS_N_OPEN),v.values,db);},
-documents:(id:string)=>nativeLegalReadAll<DocumentVersion>(LEGAL_RD_SERVICE_DOCUMENTS,[id],db),
-events:(id:string)=>nativeLegalReadAll<LegalDetail["events"][number]>(LEGAL_RD_SERVICE_EVENTS,[id],db),
-members:(id:string)=>nativeLegalReadAll<LegalDetail["members"][number]>(LEGAL_RD_SERVICE_MEMBERS,[id],db),
-holds:(id:string)=>nativeLegalReadAll<LegalDetail["holds"][number]>(a.role==='legal_requester'?LEGAL_RD_SERVICE_HOLDS_R:LEGAL_RD_SERVICE_HOLDS_N,[...holdScope.values,id,a.userId,id],db),
-links:(id:string)=>nativeLegalReadAll<LegalDetail["links"][number]>(a.role==='legal_requester'?LEGAL_RD_SERVICE_LINKS_R:LEGAL_RD_SERVICE_LINKS_N,[id,...linkScope.values],db),
-comments:(id:string)=>nativeLegalReadAll<LegalDetail["comments"][number]>(LEGAL_RD_SERVICE_COMMENTS,[id],db),
-envelopes:(id:string)=>nativeLegalReadAll<Omit<LegalDetail["envelopes"][number], "signers">>(LEGAL_RD_SERVICE_ENVELOPES,[id],db),
-signers:(envelopeId:string)=>nativeLegalReadAll<LegalDetail["envelopes"][number]["signers"][number]>(LEGAL_RD_SERVICE_SIGNERS,[envelopeId],db),
+items:async(query:LegalListQuery)=>{const {args}=listScope(query),purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll<LegalItem>(a.role==='legal_requester'?(enforced?'legal_rd_service_items_r_enf':'legal_rd_service_items_r_open'):(enforced?'legal_rd_service_items_n_enf':'legal_rd_service_items_n_open'),[...args,(query.page-1)*30],db);},
+total:async(query:LegalListQuery)=>{const {args}=listScope(query),purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadFirst<{ n: number }>(a.role==='legal_requester'?(enforced?'legal_rd_service_total_r_enf':'legal_rd_service_total_r_open'):(enforced?'legal_rd_service_total_n_enf':'legal_rd_service_total_n_open'),args,db);},
+counts:async()=>{const purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll<{ state: string; count: number }>(a.role==='legal_requester'?(enforced?'legal_rd_service_counts_r_enf':'legal_rd_service_counts_r_open'):(enforced?'legal_rd_service_counts_n_enf':'legal_rd_service_counts_n_open'),v.values,db);},
+documents:(id:string)=>nativeLegalReadAll<DocumentVersion>('legal_rd_service_documents',[id],db),
+events:(id:string)=>nativeLegalReadAll<LegalDetail["events"][number]>('legal_rd_service_events',[id],db),
+members:(id:string)=>nativeLegalReadAll<LegalDetail["members"][number]>('legal_rd_service_members',[id],db),
+holds:(id:string)=>nativeLegalReadAll<LegalDetail["holds"][number]>(a.role==='legal_requester'?'legal_rd_service_holds_r':'legal_rd_service_holds_n',[...holdScope.values,id,a.userId,id],db),
+links:(id:string)=>nativeLegalReadAll<LegalDetail["links"][number]>(a.role==='legal_requester'?'legal_rd_service_links_r':'legal_rd_service_links_n',[id,...linkScope.values],db),
+comments:(id:string)=>nativeLegalReadAll<LegalDetail["comments"][number]>('legal_rd_service_comments',[id],db),
+envelopes:(id:string)=>nativeLegalReadAll<Omit<LegalDetail["envelopes"][number], "signers">>('legal_rd_service_envelopes',[id],db),
+signers:(envelopeId:string)=>nativeLegalReadAll<LegalDetail["envelopes"][number]["signers"][number]>('legal_rd_service_signers',[envelopeId],db),
 recordRead:async(id,identifier,now)=>{await (await nativeSvc.accessEvent({identifier,id,now})).run();},
-shares:(id:string)=>nativeLegalReadAll<LegalDetail["shares"][number]>(LEGAL_RD_SERVICE_SHARES,[id],db),
-submissions:(id:string)=>nativeLegalReadAll<LegalDetail["submissions"][number]>(LEGAL_RD_SERVICE_SUBMISSIONS,[id],db),
+shares:(id:string)=>nativeLegalReadAll<LegalDetail["shares"][number]>('legal_rd_service_shares',[id],db),
+submissions:(id:string)=>nativeLegalReadAll<LegalDetail["submissions"][number]>('legal_rd_service_submissions',[id],db),
 configure:async facts=>stage(await nativeSvc.configure(facts)),
-managerAvailable:async(facts:{companyId:string;branchId:string | null;departmentId:string | null;})=>{return nativeLegalReadFirst(LEGAL_RD_MANAGER_AVAILABLE,[facts.companyId,facts.branchId,facts.departmentId],db);},
+managerAvailable:async(facts:{companyId:string;branchId:string | null;departmentId:string | null;})=>{return nativeLegalReadFirst('legal_rd_manager_available',[facts.companyId,facts.branchId,facts.departmentId],db);},
 createRecord:async facts=>stage(await nativeSvc.createRecord(facts)),
 createSubtype:async facts=>stage(await nativeSvc.createSubtype(facts)),
 addInitialMember:async facts=>stage(await nativeSvc.addInitialMember({id:facts.id,u:facts.u})),
@@ -83,10 +81,10 @@ retainOwnerMembership:async facts=>stage(await nativeSvc.retainOwnerMembership({
 advanceRecord:async facts=>stage(await nativeSvc.advanceRecord(facts)),
 expandHoldTargets:async ()=>stage(await nativeSvc.expandHoldTargets()),
 notifyHoldTargets:async(facts:{timestamp:number;companyId:string;})=>{return stage(await nativeLegalHoldNotice(db,a,facts.timestamp));},
-requireEnabled:(key:string)=>stage(nativeLegalGuard(LEGAL_GUARD_SETTINGS_ENABLED,key,"legal-enabled",[a.companyId],db)),
-requireRequesterRouting:(key:string)=>stage(nativeLegalGuard(LEGAL_GUARD_MANAGER_AVAILABLE,key,"legal-request-routing",[a.companyId,a.branchId,a.departmentId],db)),
-requireHoldPreservable:(key:string,id:string)=>stage(nativeLegalGuard(LEGAL_GUARD_HOLD_PRESERVABLE,key,"hold-preservable",[id, id],db)),
-requireHoldSourcesPreservable:(key:string,id:string)=>stage(nativeLegalGuard(LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE,key,"hold-sources-preservable",[id, id],db)),
+requireEnabled:(key:string)=>stage(nativeLegalGuard('legal_guard_settings_enabled',key,"legal-enabled",[a.companyId],db)),
+requireRequesterRouting:(key:string)=>stage(nativeLegalGuard('legal_guard_manager_available',key,"legal-request-routing",[a.companyId,a.branchId,a.departmentId],db)),
+requireHoldPreservable:(key:string,id:string)=>stage(nativeLegalGuard('legal_guard_hold_preservable',key,"hold-preservable",[id, id],db)),
+requireHoldSourcesPreservable:(key:string,id:string)=>stage(nativeLegalGuard('legal_guard_hold_sources_preservable',key,"hold-sources-preservable",[id, id],db)),
 enabled:()=>enabled(db,a),companyLock:()=>stage(lock(db,a.companyId)),guardChanges:(id,version,key,edit,allowFrozen,preparation)=>guards(db,a,id,version,key,edit,allowFrozen,preparation).map(stage),personGuard:(key,id,scope,permission)=>stage(personGuard(db,a,key,id,scope,permission)),featureGuard:key=>productionFeatureGuard(db,key,a.companyId,"legal").map(stage),
 event:async(id,action,note,version,identifier,now)=>stage(await nativeSvc.event({id,action,note,version,identifier,now})),
 replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),

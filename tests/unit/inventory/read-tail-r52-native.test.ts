@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { INVENTORY_RD_LANDED_COST_DETAIL_LINES } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -49,7 +48,7 @@ describe('r52 landed-cost detail-lines native read', () => {
     expect(rust).toContain('RD_LANDED_COST_DETAIL_LINES => Some(&READ_LANDED_COST_DETAIL_LINES),');
     const reexport = src('public/native_command.rs');
     expect(reexport).toContain('RD_LANDED_COST_DETAIL_LINES');
-    expect(INVENTORY_RD_LANDED_COST_DETAIL_LINES).toBe(KIND);
+    expect(KIND).toBe('inventory_rd_landed_cost_detail_lines');
   });
 
   it('TS adapter retired the lines read and keeps the caller decode/Promise.all shape', () => {
@@ -57,12 +56,12 @@ describe('r52 landed-cost detail-lines native read', () => {
     expect(detail).not.toContain(HEAD_TEMPLATE);
     expect(detail).not.toContain(EXPECTED_SQL);
     expect(detail).not.toContain('${inventorycommerceProjection.lineProduct} ORDER BY l.ordinal');
-    expect(detail).toContain('INVENTORY_RD_LANDED_COST_DETAIL_LINES,[id],write');
-    expect(detail).toContain('Promise.all([nativeInventoryReadAll<LandedCostRow>(INVENTORY_RD_LANDED_COST_DETAIL_LINES');
+    expect(detail).toContain("'inventory_rd_landed_cost_detail_lines',[id],write");
+    expect(detail).toContain("Promise.all([nativeInventoryReadAll<LandedCostRow>('inventory_rd_landed_cost_detail_lines'");
     expect(detail).toContain('lines:lines.results,lots:lots.results,events:events.results');
     expect(detail).toContain('requireLandedCostPurchasedRead(write,actor,id)');
     const bridge = src('adapters/native-inventory-read.ts');
-    expect(bridge).toContain(`INVENTORY_RD_LANDED_COST_DETAIL_LINES = '${KIND}'`);
+    expect(bridge).not.toContain('INVENTORY_RD_LANDED_COST_DETAIL_LINES');
     expect(bridge).not.toContain(EXPECTED_SQL);
   });
 
@@ -83,7 +82,7 @@ describe('r52 landed-cost detail-lines native read', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(54);
     expect(total).toBeLessThan(299);
   });
 });

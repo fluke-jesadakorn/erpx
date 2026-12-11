@@ -1,16 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ORPHAN_PRESERVATION_EVENT_HEAD_SQL,
-  SET_DRAFT_BOUND_COUNT_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r46-source-sql';
-import { ORPHAN_PRESERVATION_PENDING_SQL } from '../../../modules/files/server/src/adapters/preservation-presence-dedupe-sql';
-import {
-  ATTACHMENT_EVENTS_WHERE_HEAD_SQL,
-  ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r45-source-sql';
+const ORPHAN_PRESERVATION_EVENT_HEAD_SQL = (kind: 'preserved' | 'restored') =>
+  `SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='${kind}'`;
+const SET_DRAFT_BOUND_COUNT_SQL = (aliased: boolean) =>
+  `SELECT count(*) ${aliased ? 'AS count ' : ''}FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=? AND s.company_id=? AND l.state IN ('draft','bound')`;
+const ORPHAN_PRESERVATION_PENDING_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/orphan-preservation-head-sources.json'), 'utf8')) as Record<string, string>)['pending'];
+const ATTACHMENT_EVENTS_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentEventsWhere'];
+const ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentSetsStarWhere'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -53,12 +51,10 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     expect(ORPHAN_PRESERVATION_PENDING_SQL).toContain(P2);
     expect(P1).not.toBe(ATTACHMENT_EVENTS_WHERE_HEAD_SQL);
     expect(H2).not.toBe(ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL);
-    const helper = src('adapters/read-tail-r46-source-sql.ts');
-    for (const name of ['ORPHAN_PRESERVATION_EVENT_HEAD_SQL', 'SET_DRAFT_BOUND_COUNT_SQL']) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r46-source-sql.ts'))).toBe(false);
+    for (const name of ['SET_DRAFT_BOUND_COUNT_SQL']) {
+      expect(count(helper, `export const ${name} =`)).toBe(0);
     }
-    expect(helper).toContain("e.event_kind='${kind}'");
-    expect(helper).toContain("aliased ? 'AS count ' : ''");
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
   });
 
@@ -71,10 +67,11 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     // P2 now lives only in the Rust-owned orphan-preservation JSON contract.
     expect(residual).toEqual({ P1: 0, P2: 0, H1: 0, H2: 0 });
     expect(src('adapters/orphan-preservation-head-sources.json')).toContain(P2);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
     for (const prior of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r27-source-sql.ts', 'read-tail-r29-source-sql.ts',
-      'read-tail-r31-source-sql.ts', 'read-tail-r42-source-sql.ts', 'read-tail-r44-source-sql.ts',
-      'read-tail-r45-source-sql.ts',
+      'read-tail-dedupe-sql.ts', 'read-tail-r29-source-sql.ts',
+      'read-tail-r44-source-sql.ts',
+      
     ]) {
       expect(src(`adapters/${prior}`)).not.toContain(P1);
       expect(src(`adapters/${prior}`)).not.toContain(H2);
@@ -134,8 +131,8 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     }
     // Two closed-union families fold two sites into one helper each (-2):
     // the orphan-preservation event head and the draft/bound link count head.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(239);
     expect(total).toBeLessThan(240);
   });

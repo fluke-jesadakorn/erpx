@@ -5,7 +5,7 @@ import {initialPhysicalStockCountMarked,initialPhysicalStockCountSource,initialP
 import "server-only";
 import {serviceInitialCountExists} from './native-service-count-source';
 import {countAttachmentImage,countAttachmentQualityImage} from './native-scoped-field';
-import {INVENTORY_GUARD_COUNT_AUTHORITY,INVENTORY_GUARD_COUNT_FILE_OWNER,INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,INVENTORY_LOCK_ASSIGNMENT_ROW,INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,INVENTORY_LOCK_COUNT_ATTACHMENT_COUNT,countFileSourceGuardKind,nativeInventoryGuard,nativeInventoryLock} from './native-inventory-read';
+import {nativeInventoryGuard,nativeInventoryLock} from './native-inventory-read';
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
@@ -44,7 +44,7 @@ export async function authorizeCountAttachmentPurchase(database:SqlDatabase,acto
 }
 export async function countAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly CountAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==="disabled"&&!scopes.some(scope=>scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness))return [];
- const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(id=>companyPurchaseReadLocks(database,id)),packageGrants=scopes.some(scope=>scope.serviceWitness||scope.posWitness||scope.manufacturingWitness)?await nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],database):[];
+ const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(id=>companyPurchaseReadLocks(database,id)),packageGrants=scopes.some(scope=>scope.serviceWitness||scope.posWitness||scope.manufacturingWitness)?await nativeInventoryLock('inventory_lock_company_package_grants',[],database):[];
  const service=scopes.some(scope=>scope.serviceWitness)?await serviceInitialPhysicalStockSourceLeases(database):[];
  const pos=scopes.some(scope=>scope.posWitness)?await posInitialPhysicalStockSourceLeases(database):[];
  const manufacturing=scopes.some(scope=>scope.manufacturingWitness)?await manufacturingInitialPhysicalStockSourceLeases(database):[];
@@ -59,16 +59,16 @@ export async function countAttachmentCommandBoundary(database:SqlDatabase,scopes
   for(const scope of unique){
    const key=`count-file-${phase}:${randomUUID()}`,actor=scope.actor;
    statements.push(
-    ...(await nativeInventoryLock(INVENTORY_LOCK_COUNT_ATTACHMENT_COUNT,[scope.targetId,scope.companyId],database)),
-    ...(await nativeInventoryLock(INVENTORY_LOCK_ASSIGNMENT_ROW,[actor.assignmentId,actor.companyId],database)),
+    ...(await nativeInventoryLock('inventory_lock_count_attachment_count',[scope.targetId,scope.companyId],database)),
+    ...(await nativeInventoryLock('inventory_lock_assignment_row',[actor.assignmentId,actor.companyId],database)),
     ...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
-    ...(scope.initialWitness?[nativeInventoryGuard(countFileSourceGuardKind('initial'),key,'count-file-initial-source',[scope.targetId,scope.companyId,scope.initialWitness])]:[]),
-    ...(scope.serviceWitness?[nativeInventoryGuard(countFileSourceGuardKind('service'),key,'count-file-service-source',[scope.targetId,scope.companyId,scope.serviceWitness])]:[]),
-    ...(scope.posWitness?[nativeInventoryGuard(countFileSourceGuardKind('pos'),key,'count-file-pos-source',[scope.targetId,scope.companyId,scope.posWitness])]:[]),
-    ...(scope.manufacturingWitness?[nativeInventoryGuard(countFileSourceGuardKind('manufacturing'),key,'count-file-manufacturing-source',[scope.targetId,scope.companyId,scope.manufacturingWitness])]:[]),
-    ...(scope.qualityWitness?[nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,key,"count-file-quality-source",[scope.targetId,scope.companyId,scope.qualityWitness])]:[]),
-    nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,key,"count-file-owner",[scope.targetId,scope.companyId,scope.witness]),
-    nativeInventoryGuard(INVENTORY_GUARD_COUNT_AUTHORITY,key,"count-file-authority",[scope.targetId,scope.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]),
+    ...(scope.initialWitness?[nativeInventoryGuard(process.env.NODE_ENV === 'production' ? 'inventory_guard_count_file_initial_source_prod' : 'inventory_guard_count_file_initial_source_dev',key,'count-file-initial-source',[scope.targetId,scope.companyId,scope.initialWitness])]:[]),
+    ...(scope.serviceWitness?[nativeInventoryGuard(process.env.NODE_ENV === 'production' ? 'inventory_guard_count_file_service_source_prod' : 'inventory_guard_count_file_service_source_dev',key,'count-file-service-source',[scope.targetId,scope.companyId,scope.serviceWitness])]:[]),
+    ...(scope.posWitness?[nativeInventoryGuard(process.env.NODE_ENV === 'production' ? 'inventory_guard_count_file_pos_source_prod' : 'inventory_guard_count_file_pos_source_dev',key,'count-file-pos-source',[scope.targetId,scope.companyId,scope.posWitness])]:[]),
+    ...(scope.manufacturingWitness?[nativeInventoryGuard(process.env.NODE_ENV === 'production' ? 'inventory_guard_count_file_manufacturing_source_prod' : 'inventory_guard_count_file_manufacturing_source_dev',key,'count-file-manufacturing-source',[scope.targetId,scope.companyId,scope.manufacturingWitness])]:[]),
+    ...(scope.qualityWitness?[nativeInventoryGuard('inventory_guard_count_file_quality_source',key,"count-file-quality-source",[scope.targetId,scope.companyId,scope.qualityWitness])]:[]),
+    nativeInventoryGuard('inventory_guard_count_file_owner',key,"count-file-owner",[scope.targetId,scope.companyId,scope.witness]),
+    nativeInventoryGuard('inventory_guard_count_authority',key,"count-file-authority",[scope.targetId,scope.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]),
     clearWorkflowCommandAssertions(database, key),
    );
   }

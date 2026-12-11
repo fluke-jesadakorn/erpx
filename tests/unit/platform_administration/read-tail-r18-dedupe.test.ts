@@ -9,7 +9,6 @@ import {
   releaseAcceptanceRowSql,
   latestReleaseRowSql,
   releaseRevisionReadSql,
-  releaseRevisionShareLockSql,
   releaseRevisionTable,
 } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
 import { productionScope, legalProductionScope } from '@erpx/platform-catalogue/production-scope';
@@ -57,8 +56,8 @@ describe('Platform Administration read-tail r18 row-head fold', () => {
       latestId: latestReleaseRowSql('id', 'AND scope_version=?'),
       revisionProd: releaseRevisionReadSql(productionScope.version),
       revisionLegal: releaseRevisionReadSql(legalProductionScope.version),
-      revisionProdShare: releaseRevisionShareLockSql(productionScope.version),
-      revisionLegalShare: releaseRevisionShareLockSql(legalProductionScope.version),
+      revisionProdShare: releaseRevisionReadSql(productionScope.version, ' FOR SHARE'),
+      revisionLegalShare: releaseRevisionReadSql(legalProductionScope.version, ' FOR SHARE'),
       customSuffix: releaseRevisionReadSql(productionScope.version, ' /*probe*/'),
     };
     for (const key of Object.keys(pre) as Array<keyof typeof pre>) {
@@ -84,7 +83,9 @@ describe('Platform Administration read-tail r18 row-head fold', () => {
     expect(predicate.split('`SELECT revision FROM ${releaseRevisionTable(scope)} WHERE company_id=?${suffix}`').length - 1).toBe(0);
     expect(predicate).toContain("return releaseAcceptanceRowSql('revision', 'company_id=?', suffix, releaseRevisionTable(scope));");
     expect(predicate).toContain("export function releaseAcceptanceRowSql(columns: string, predicate: string, suffix = '', table = 'company_release_acceptances')");
-    expect(predicate).toContain('lockPlanSql(scope === legalProductionScope.version ? PL_LOCK_LEGAL_RELEASE_REVISION_SHARE : PL_LOCK_RELEASE_REVISION_SHARE)');
+    expect(predicate).not.toContain('releaseRevisionShareLockSql');
+    expect(predicate).not.toContain('lockPlanSql(');
+    expect(source('public/release-predicate.ts')).not.toContain('releaseRevisionShareLockSql');
     expect(predicate).not.toMatch(/SELECT revision FROM \$\{releaseRevisionTable\(scope\)\}/);
     expect(predicate.split('SELECT ').length - 1).toBe(4);
   });
@@ -92,23 +93,24 @@ describe('Platform Administration read-tail r18 row-head fold', () => {
   test('callers and their bind arrays are unchanged', () => {
     const acceptance = source('adapters/release-acceptance.ts');
     const finance = source('adapters/attachments-finance-facts.ts');
-    expect(acceptance).toContain("releaseAcceptanceRowSql('version,revoked_at','company_id=? AND id=?')");
-    expect(acceptance).toContain("latestReleaseRowSql('*', releaseId?'AND id=?':'AND scope_version=?')");
-    expect(acceptance).toContain('releaseRevisionReadSql(scope)');
-    expect(finance).toContain("releaseAcceptanceRowSql('company_id,NULL::text branch_id,NULL::text department_id,version','id=? AND company_id=?')");
+    expect(acceptance).toContain('nativeReleaseAcceptanceEvidenceRow(companyId,id)');
+    expect(acceptance).toContain('nativeReleaseAcceptanceRow(companyId,releaseId,scope)');
+    expect(acceptance).toContain('nativeReleaseAcceptanceInputFacts(companyId,scope)');
+    expect(finance).toContain('nativeFinanceReleaseOwnerRow(facts.companyId,facts.targetId)');
     expect(acceptance.match(/\[actor\.companyId,\s*id,\s*input\.expectedVersion\]/g)).toHaveLength(3);
     expect(acceptance).toContain('[actor.companyId,id,actor.companyId,scope]');
-    expect(finance).toContain('values:[facts.targetId,facts.companyId]');
+    expect(finance).not.toContain('values:[facts.targetId,facts.companyId]');
   });
 
   test('locks, authority, native reads, pg_catalog fence and cross-owner sources are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
-    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
+    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain("nativePlatformLock(database,'pl_lock_release_attachment_sources')");
     expect(source('adapters/engineering-verification.ts')).toContain('/*erpx-native-engineering-fence*/');
     expect(source('adapters/engineering-verification.ts')).toContain('pg_catalog.pg_database');
-    expect(source('adapters/native-owner-write.ts')).toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
+    expect(source('adapters/native-owner-write.ts')).toContain('const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();');
+    expect(source('adapters/native-owner-write.ts')).not.toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
     expect(source('adapters/release-predicate.ts')).toContain('iam_assignment_active(reviewer.id');
     expect(source('adapters/release-predicate.ts')).toContain('organizationPlatformSources.company_business_acceptance');
     expect(source('adapters/release-predicate.ts')).toContain('identity_accessPlatformSources.assignments');
@@ -126,7 +128,7 @@ describe('Platform Administration r18 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
     expect(total).toBeLessThan(28);
   });
 });

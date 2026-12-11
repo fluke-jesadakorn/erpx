@@ -2,7 +2,6 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {nativeFilesGuard} from "./native-files-command";
-import {LINK_SET_ATTACHMENT_EXISTS_SQL} from "./read-tail-dedupe-sql";
 import {
   readTaxSignatureMetadata,
   readTaxSignatureWorkspace,

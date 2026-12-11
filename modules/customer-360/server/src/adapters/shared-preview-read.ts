@@ -1,5 +1,5 @@
 import 'server-only';
-import type {CustomerPortalSessionActor} from '@erpx/customer-360-server/domain/portal';
+import type {CustomerPortalSessionActor} from '@erpx/customer-360-server/application/portal-session';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';

@@ -5,7 +5,6 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {
-  OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS,
   nativeOperationsReadAll,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
 
@@ -39,7 +38,6 @@ const oracle = '8a1d8b1eb7fcaa534a7eca634e13779d591e74b60d02ab45ce74e5abf3f48578
 
 describe('operations work-package-obligations native cutover', () => {
   it('pins the TS read-kind id, Rust registry entry and public facade re-export', async () => {
-    expect(OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS).toBe('operations_rd_work_operations_package_obligations');
     const [native, surface] = await Promise.all([registry(), facade()]);
     expect(native).toContain('pub const RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS: &str');
     expect(native).toContain('"operations_rd_work_operations_package_obligations"');
@@ -66,8 +64,9 @@ describe('operations work-package-obligations native cutover', () => {
     expect(adapter).not.toContain('operationsReceiptVersionExists');
     expect(adapter).not.toContain('obligationSourceHead');
     expect(adapter).toContain('nativeOperationsReadAll');
-    expect(adapter).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
-    expect(adapter).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(adapter).toContain('operations_rd_work_operations_package_obligations');
+    expect(adapter).toContain("nativeOperationsLock('operations_lock_command_receipts'");
+    expect(adapter).not.toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
   });
 
   it('sends exactly the pinned kind and values to the owner plan and runs on the caller unit', async () => {
@@ -90,7 +89,7 @@ describe('operations work-package-obligations native cutover', () => {
         new Response(JSON.stringify({ data: { statements: [{ sql: retired, values }] } }), { status: 200, headers: { 'content-type': 'application/json' } }),
       );
       try {
-        const result = await nativeOperationsReadAll(OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS, values, db);
+        const result = await nativeOperationsReadAll('operations_rd_work_operations_package_obligations', values, db);
         expect(result.results).toEqual(rows);
         const call = fetchMock.mock.calls[0]!;
         expect(String(call[0])).toContain('/api/v1/holdings/acme/operations/command-plan');
@@ -112,7 +111,7 @@ describe('operations work-package-obligations native cutover', () => {
     delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
     try {
       const db = { prepare: vi.fn(), batch: vi.fn() } as unknown as SqlDatabase;
-      await expect(nativeOperationsReadAll(OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS, [], db))
+      await expect(nativeOperationsReadAll('operations_rd_work_operations_package_obligations', [], db))
         .rejects.toMatchObject({ status: 503, code: 'OPERATIONS_NATIVE_READ_UNAVAILABLE' });
       expect(db.prepare).not.toHaveBeenCalled();
       expect(db.batch).not.toHaveBeenCalled();

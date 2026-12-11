@@ -66,7 +66,7 @@ export interface PeopleDirectoryRepository<Effect> {
         results: (Record<string, string | number | null>)[];
     }>;
 }
-export interface PeopleDirectoryPorts<Effect> {
+interface PeopleDirectoryPorts<Effect> {
     repository: PeopleDirectoryRepository<Effect>;
     clock: Clock;
     authorize(actor: WorkContext, permission: string): WorkContext;

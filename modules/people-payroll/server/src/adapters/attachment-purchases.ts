@@ -10,18 +10,18 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {requirePayrollCurrentAuthority} from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_RUN,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN,PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM,PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,PP_LOCK_ASSIGNMENT_SHARE} from './pp-lock-tail-r68-native';
 import {PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN,PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT} from './pp-read-tail-r69-native';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
 const attachmentSourceKinds:Record<string,{read:string;lock:string;guard:string}>={
- payroll_run:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_RUN,lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN},
- payroll_advance:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE},
- payroll_final_pay:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY},
- expense_claim:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_CLAIM,lock:PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM,guard:PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM},
- expense_payment:{read:PEOPLE_PAYROLL_RD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,lock:PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,guard:PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT},
+ payroll_run:{read:'people_payroll_rd_attachment_source_payroll_run',lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_RUN,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_RUN},
+ payroll_advance:{read:'people_payroll_rd_attachment_source_payroll_advance',lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_ADVANCE,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_ADVANCE},
+ payroll_final_pay:{read:'people_payroll_rd_attachment_source_payroll_final_pay',lock:PP_LOCK_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY,guard:PP_GUARD_ATTACHMENT_SOURCE_PAYROLL_FINAL_PAY},
+ expense_claim:{read:'people_payroll_rd_attachment_source_expense_claim',lock:PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_CLAIM,guard:PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_CLAIM},
+ expense_payment:{read:'people_payroll_rd_attachment_source_expense_payment',lock:PP_LOCK_ATTACHMENT_SOURCE_EXPENSE_PAYMENT,guard:PP_GUARD_ATTACHMENT_SOURCE_EXPENSE_PAYMENT},
 };
 type Target=keyof typeof attachmentSourceKinds;
 export type PayrollAttachmentPurchase={companyId:string;capability:"people.payroll"|"people.expenses";purpose:CapabilityPurpose;actor:WorkContext;targetType:Target;targetId:string;sourceImage:string;authorityImage?:string};

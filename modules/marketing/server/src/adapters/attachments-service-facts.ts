@@ -3,7 +3,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { nativeMarketingGuard } from "./native-marketing-guard";
-import { MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION, nativeMarketingStatement } from "./native-marketing-read";
+import { nativeMarketingStatement } from "./native-marketing-read";
 const allowedTargets = new Set<string>(["marketing_campaign"]);
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
@@ -16,13 +16,13 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return nativeMarketingGuard(db, commandId, `attachment-owner-${index}`, MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION, [targetId, companyId, version]);
+    return nativeMarketingGuard(db, commandId, `attachment-owner-${index}`, "marketing_guard_attachment_campaign_version", [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
         return null;
     void now;
-    return nativeMarketingStatement(db, MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, [targetId, expectedVersion]);
+    return nativeMarketingStatement(db, "marketing_attachment_campaign_version_step", [targetId, expectedVersion]);
 }
 export function attachmentServiceMarketingFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [

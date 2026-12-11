@@ -39,12 +39,15 @@ describe('People Payroll round-7 r33 id/company alias fold', () => {
     const reads = src('native_read_sql.rs');
     const exported = src('native-people-payroll-read.ts');
     for (const [name, kind, literal] of [
-      ['payroll-readiness.ts', 'PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?'],
-      ['people-payroll.ts', 'PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?'],
+      ['payroll-readiness.ts', 'people_payroll_rd_payroll_submit_review_run', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?'],
+      ['people-payroll.ts', 'people_payroll_rd_payment_batch_retry', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?'],
     ] as Array<[string, string, string]>) {
       const text = src(name);
-      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
       expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, name).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(text).not.toContain('ppRd33FourColByIdCompany');
       expect(text).toContain(kind);
       expect(reads).toContain(`sql: "${literal}"`);

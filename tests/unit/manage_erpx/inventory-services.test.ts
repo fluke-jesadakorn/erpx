@@ -1,15 +1,15 @@
-import {createQualityScrapCountPreparation} from "@erpx/inventory-server/application/quality-scrap-preparation";
+import {createQualityScrapCountPreparation} from "../../support/inventory-oracle/application-quality-scrap-preparation";
 import {describe,expect,test} from 'vitest';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import {createInventoryConsumptionApplication,type InventoryConsumptionPorts,type InventoryConsumptionRepository} from "@erpx/inventory-server/application/consumption";
-import {createInventoryReorderApplication,type InventoryReorderPorts,type InventoryReorderRepository} from "@erpx/inventory-server/application/reorder-policies";
-import {createInventoryTransitApplication,type InventoryTransitPorts,type InventoryTransitRepository} from "@erpx/inventory-server/application/transit";
-import {createInventoryReservationAlertsApplication} from "@erpx/inventory-server/application/reservation-alerts";
-import {dateAfterDispatch,quantityAndValue} from "@erpx/inventory-server/domain/transit";
+import {createInventoryConsumptionApplication,type InventoryConsumptionPorts,type InventoryConsumptionRepository} from "../../support/inventory-oracle/application-consumption";
+import {createInventoryReorderApplication,type InventoryReorderPorts,type InventoryReorderRepository} from "../../support/inventory-oracle/application-reorder-policies";
+import {createInventoryTransitApplication,type InventoryTransitPorts,type InventoryTransitRepository} from "../../support/inventory-oracle/application-transit";
+import {createInventoryReservationAlertsApplication} from "../../support/inventory-oracle/application-reservation-alerts";
+import {dateAfterDispatch,quantityAndValue} from "../../support/inventory-oracle/domain-transit";
 import {canEditCount,canReviewCount,type CountRow} from "@erpx/inventory-server/domain/counts";
 import {transferSchema,type TransferRow} from "@erpx/inventory-server/domain/transfers";
 import type {InventoryReorderPolicyRow} from "@erpx/inventory-server/domain/reorder-policies";
-import type {ConsumptionInput} from "@erpx/inventory-server/domain/consumption-input";
+import type {ConsumptionInput} from "../../support/inventory-oracle/domain-consumption-input";
 const actor:WorkContext={userId:'reviewer',name:'Reviewer',email:'reviewer@example.test',assignmentId:'assignment',role:'holding_owner',companyId:'company',branchId:null,departmentId:null,holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,modules:['inventory','finance'],assignments:[],workspaces:[]};
 function repository<Repository extends object>(facts:Partial<Repository>,calls:string[]):Repository{return new Proxy(facts,{get(target,name){if(name==='then')return undefined;if(name in target)return target[name as keyof Repository];if(typeof name==='string'&&/^(prepare|guard|clear|lock)/.test(name))return ()=>{calls.push(name);return name;};return ()=>{throw new Error('Unexpected operation: '+String(name));};}})as Repository;}
 function commands(calls:string[]){return {async replay<Result=Record<string,unknown>>():Promise<Result|null>{calls.push('replay');return null;},async commit<Result>(_actor:WorkContext,_key:string,operation:string,_input:unknown,_id:string,_version:number,result:Result,effects:string[]){calls.push(operation+':'+effects.join(','));return result;}};}

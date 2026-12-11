@@ -19,7 +19,7 @@ type Settings = Readonly<{
   holdings: ReadonlyArray<Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>>;
 }>;
 
-export type NativeResult = Readonly<{ rows: number; row?: unknown; rowsAffected?: number; batch?: unknown; all?: unknown[] }>;
+type NativeResult = Readonly<{ rows: number; row?: unknown; rowsAffected?: number; batch?: unknown; all?: unknown[] }>;
 export type NativeContext = Readonly<{
   companyId?: string;
   key?: string;
@@ -237,7 +237,7 @@ async function dispatch(kind: string, values: unknown[], context?: NativeContext
 }
 
 /** Workflow-compatible receipt envelope carried by one native Files write. */
-export type NativeFilesReceipt = Readonly<{
+type NativeFilesReceipt = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;
@@ -330,7 +330,7 @@ export async function filesNativeCommandReceipt(
   return data;
 }
 
-export type NativeFinanceAttachmentBindingInput = Readonly<{
+type NativeFinanceAttachmentBindingInput = Readonly<{
   targetType: string;
   targetId: string;
   expectedVersion: number;
@@ -338,7 +338,7 @@ export type NativeFinanceAttachmentBindingInput = Readonly<{
   now: number;
 }>;
 
-export type NativeFinanceAttachmentBindingResult = Readonly<{
+type NativeFinanceAttachmentBindingResult = Readonly<{
   setId: string;
   linkIds: string[];
   targetType: string;
@@ -450,7 +450,7 @@ function result<T>(rows: number, row?: unknown): SqlResult<T> {
  * The shared native-effects resolver recognizes `__nativeWrite` and executes
  * run() through the one axum Files command in the batch's Company context.
  */
-export type NativeWrite = SqlStatement & {
+type NativeWrite = SqlStatement & {
   readonly __nativeWrite: true;
   readonly kind: string;
   readonly values: unknown[];
@@ -500,7 +500,7 @@ export function nativeFilesGuard(kind: string, key: string, step: string, values
   return descriptor;
 }
 
-export function isNativeWrite(value: unknown): value is NativeWrite {
+function isNativeWrite(value: unknown): value is NativeWrite {
   return !!value && typeof value === 'object' && (value as NativeWrite).__nativeWrite === true;
 }
 

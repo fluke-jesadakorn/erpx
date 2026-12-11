@@ -1,1 +1,1 @@
-export {socialPostSourceEntry,type SocialPostSourceEntry,type SocialPostEntryScope} from '@erpx/platform-contracts/social-post-entry';
+export {socialPostSourceEntry,type SocialPostSourceEntry} from '@erpx/platform-contracts/social-post-entry';

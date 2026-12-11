@@ -5,7 +5,7 @@ import { runtimeResourcePath } from "@erpx/platform-runtime-server/adapters/runt
 
 const execDispatch = promisify(execFile);
 
-export class NativeLegalMutationError extends Error {
+class NativeLegalMutationError extends Error {
   readonly code: string;
   constructor(code: string) {
     super(code);

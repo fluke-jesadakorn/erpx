@@ -4,11 +4,6 @@ import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
 import {CommerceInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-facts';
 import {resolveNativeEffects} from '@erpx/workflow-server/public/native-workflow-evidence';
-import {
-  INVENTORY_RD_COMMERCE_STOCK_RESERVATIONS,INVENTORY_RD_COMMERCE_LEDGER_HEAD,INVENTORY_RD_COMMERCE_ORDER_LINE_STOCK,
-  INVENTORY_RD_COMMERCE_ORDER_RESERVATIONS,INVENTORY_RD_COMMERCE_LOT_AVAILABILITY,INVENTORY_RD_COMMERCE_QUALITY_HOLD_LINES,
-  INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT,INVENTORY_GUARD_NO_LOT_BALANCE,INVENTORY_GUARD_LOT_BALANCE_TUPLE,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
 
@@ -52,8 +47,8 @@ describe('native Inventory commerce-facts owner reads and guards',()=>{
     await facts.readInventoryQualityHolds1({id:'order-1',warehouse_id:'w1'});
     await facts.readInventoryQualityHolds2({id:'order-1'});
     expect(bodies.map(x=>x.kind)).toEqual([
-      INVENTORY_RD_COMMERCE_STOCK_RESERVATIONS,INVENTORY_RD_COMMERCE_LEDGER_HEAD,INVENTORY_RD_COMMERCE_ORDER_LINE_STOCK,
-      INVENTORY_RD_COMMERCE_ORDER_RESERVATIONS,INVENTORY_RD_COMMERCE_LOT_AVAILABILITY,INVENTORY_RD_COMMERCE_QUALITY_HOLD_LINES,
+      'inventory_rd_commerce_stock_reservations','inventory_rd_commerce_ledger_head','inventory_rd_commerce_order_line_stock',
+      'inventory_rd_commerce_order_reservations','inventory_rd_commerce_lot_availability','inventory_rd_commerce_quality_hold_lines',
     ]);
     expect(bodies.map(x=>x.values)).toEqual([
       ['company','b1','b2'],['company','b1','b2'],['order-1'],['order-1'],['order-1','w1'],['order-1'],
@@ -72,7 +67,7 @@ describe('native Inventory commerce-facts owner reads and guards',()=>{
     await facts.guardRule9({key:'command-key-1',guardId:'return-date-0',values:['w1','p1','2026-12-05']}).withContext({db:db as never}).run();
     await facts.guardRule11({key:'command-key-1',guardId:'return-lot-0-0',values:['lot1','w1']}).withContext({db:db as never}).run();
     await facts.guardRule12({key:'command-key-1',guardId:'return-lot-1-0',values:['lot1','w1',2,1000,500]}).withContext({db:db as never}).run();
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT,INVENTORY_GUARD_NO_LOT_BALANCE,INVENTORY_GUARD_LOT_BALANCE_TUPLE]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_guard_no_later_ledger_movement','inventory_guard_no_lot_balance','inventory_guard_lot_balance_tuple']);
     expect(bodies.map(x=>x.values)).toEqual([['w1','p1','2026-12-05'],['lot1','w1'],['lot1','w1',2,1000,500]]);
     expect(bodies.map(x=>x.operation)).toEqual(['return-date-0','return-lot-0-0','return-lot-1-0']);
   });
@@ -91,7 +86,7 @@ describe('native Inventory commerce-facts owner reads and guards',()=>{
     expect(source).not.toContain('qualityHeldExistsSql');
     expect(source).not.toContain('noLaterLedgerMovementSql');
     expect(source).not.toContain('database.prepare');
-    expect(source).toContain('INVENTORY_RD_COMMERCE_QUALITY_HOLD_LINES');
+    expect(source).toContain('inventory_rd_commerce_quality_hold_lines');
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
     for(const kind of [
       'inventory_rd_commerce_stock_reservations','inventory_rd_commerce_ledger_head','inventory_rd_commerce_order_line_stock',

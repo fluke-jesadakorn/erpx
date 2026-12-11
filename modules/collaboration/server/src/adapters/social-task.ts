@@ -10,7 +10,6 @@ import { createSocialTaskApplication } from '@erpx/collaboration-server/applicat
 import {nativeCollaborationGuard,nativeOwnerReadFirst} from './native-owner-read';
 import type { TaskSource } from '@erpx/collaboration-server/domain/social-task';
 export { taskSourceSchema } from '@erpx/collaboration-server/domain/social-task';
-export type { TaskSource } from '@erpx/collaboration-server/domain/social-task';
 export async function taskSourceStatements(db: SqlDatabase, actor: StaffActor, key: string, taskId: string, users: string[], source?: TaskSource, projectId?: string | null) {
     const app = createSocialTaskApplication<SqlStatement>({ clock: { now: () => Date.now() }, repository: {
             taskOrigin: taskId => nativeOwnerReadFirst<{

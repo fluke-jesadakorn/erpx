@@ -1,12 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {workflowDocument,workflowDocumentPage} from '../../../modules/inventory/server/src/adapters/workflow-document-sources';
-import {
-  INVENTORY_RD_WORKFLOW_DOCUMENT_STOCK_COUNT,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_TRANSFER,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_STOCK_COUNT,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_TRANSFER,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 describe('native Inventory workflow-document-sources caller-unit reads',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -45,7 +39,7 @@ describe('native Inventory workflow-document-sources caller-unit reads',()=>{
     const {db,bound}=fakeDb();
     expect(await workflowDocument(db as never,'stock_count','company','count-1')).toEqual({row:1});
     expect(await workflowDocument(db as never,'transfer','company','transfer-1')).toEqual({row:1});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_WORKFLOW_DOCUMENT_STOCK_COUNT,INVENTORY_RD_WORKFLOW_DOCUMENT_TRANSFER]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_workflow_document_stock_count','inventory_rd_workflow_document_transfer']);
     expect(bodies.map(x=>x.values)).toEqual([['company','count-1'],['company','transfer-1']]);
     expect(bound).toEqual([['company','count-1'],['company','transfer-1']]);
   });
@@ -55,7 +49,7 @@ describe('native Inventory workflow-document-sources caller-unit reads',()=>{
     const {db,bound}=fakeDb();
     expect(await workflowDocumentPage(db as never,'stock_count','company','after-1')).toMatchObject({results:[{row:1}],success:true});
     expect(await workflowDocumentPage(db as never,'transfer','company','after-2')).toMatchObject({results:[{row:1}],success:true});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_STOCK_COUNT,INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_TRANSFER]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_workflow_document_page_stock_count','inventory_rd_workflow_document_page_transfer']);
     expect(bodies.map(x=>x.values)).toEqual([['company','after-1'],['company','after-2']]);
     expect(bound).toEqual([['company','after-1'],['company','after-2']]);
   });

@@ -22,98 +22,57 @@ import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
  * absent configuration fails closed with no TypeScript fallback.
  */
 
-/** Read kinds shared with the Rust registry in `native_read_sql.rs`. */
-export const MAINTENANCE_RD_ATTACHMENT_IMAGE = 'maintenance_rd_attachment_image';
-export const MAINTENANCE_RD_WORK_ITEMS = 'maintenance_rd_work_items';
-export const MAINTENANCE_RD_WORK_ASSETS = 'maintenance_rd_work_assets';
-export const MAINTENANCE_RD_WORK_CONSUMPTIONS = 'maintenance_rd_work_consumptions';
-export const MAINTENANCE_RD_WORK_HISTORY = 'maintenance_rd_work_history';
-export const MAINTENANCE_RD_WORK_DOWNTIME = 'maintenance_rd_work_downtime';
-export const MAINTENANCE_RD_PACKAGE_FACTS = 'maintenance_rd_package_facts';
-
-/** Guard condition handed to the unchanged Workflow assertion writer. */
-export const MAINTENANCE_GD_ATTACHMENT_WORK = 'maintenance_gd_attachment_work';
-
-/** Fixed owner write executed on the caller's unit. */
-export const MAINTENANCE_WR_ATTACHMENT_WORK_VERSION = 'maintenance_wr_attachment_work_version';
-
-/** Caller-unit lock kind. */
-export const MAINTENANCE_LK_PACKAGE_SOURCES = 'maintenance_lk_package_sources';
-/** Cross-owner lock descriptors: the three getters are switched to these
- * registered LK_* kinds byte-identically (see native_read_sql.rs). A direct
- * `database.batch` consumer must route through an effects runner instead —
- * the platform batch path requires real Statement instances. The one
- * remaining direct-batch site is Finance `withFinanceSourceDocuments`
+/** Wire kind literals shared with the Rust registry in `native_read_sql.rs`:
+ * consumers pass the literal kind and `BIND_COUNTS` below keys each kind by
+ * its literal. Cross-owner lock descriptors: the three getters in
+ * `asset-settlement-refs.ts`, `finance-record-sources.ts` and
+ * `purchase-sources.ts` are switched to the registered lock kinds
+ * byte-identically (see native_read_sql.rs). A direct `database.batch`
+ * consumer must route through an effects runner instead — the platform
+ * batch path requires real Statement instances. The one remaining
+ * direct-batch site is Finance `withFinanceSourceDocuments`
  * (retire.maintenance.lock-getters); route it via executeWithNativeEffects
  * at the same position, then drop that blocker pin. */
-export const MAINTENANCE_LK_SETTLEMENT_REFS = 'maintenance_lk_settlement_refs';
-export const MAINTENANCE_LK_FINANCE_SOURCES = 'maintenance_lk_finance_sources';
-export const MAINTENANCE_LK_PURCHASE_SOURCES = 'maintenance_lk_purchase_sources';
-
-/** Calendar facts and executive metric read kinds shared with the Rust registry in `native_read_sql.rs`. */
-export const MAINTENANCE_RD_CALENDAR_FACTS_TRUE = 'maintenance_rd_calendar_facts_true';
-export const MAINTENANCE_RD_CALENDAR_FACTS_FALSE = 'maintenance_rd_calendar_facts_false';
-export const MAINTENANCE_RD_CALENDAR_FACTS_SHADOW = 'maintenance_rd_calendar_facts_shadow';
-export const MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED = 'maintenance_rd_calendar_facts_enforced';
-export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH = 'maintenance_rd_exec_metric_open_work_orders_open_branch';
-export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT = 'maintenance_rd_exec_metric_open_work_orders_open_department';
-export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT = 'maintenance_rd_exec_metric_open_work_orders_open_default';
-export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH = 'maintenance_rd_exec_metric_open_work_orders_enforced_branch';
-export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT = 'maintenance_rd_exec_metric_open_work_orders_enforced_department';
-export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT = 'maintenance_rd_exec_metric_open_work_orders_enforced_default';
-export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH = 'maintenance_rd_exec_metric_blocked_maintenance_open_branch';
-export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT = 'maintenance_rd_exec_metric_blocked_maintenance_open_department';
-export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT = 'maintenance_rd_exec_metric_blocked_maintenance_open_default';
-export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH = 'maintenance_rd_exec_metric_blocked_maintenance_enforced_branch';
-export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT = 'maintenance_rd_exec_metric_blocked_maintenance_enforced_department';
-export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT = 'maintenance_rd_exec_metric_blocked_maintenance_enforced_default';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET = 'maintenance_rd_exec_metric_asset_downtime_open_asset';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH = 'maintenance_rd_exec_metric_asset_downtime_open_branch';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT = 'maintenance_rd_exec_metric_asset_downtime_open_department';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT = 'maintenance_rd_exec_metric_asset_downtime_open_default';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET = 'maintenance_rd_exec_metric_asset_downtime_enforced_asset';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH = 'maintenance_rd_exec_metric_asset_downtime_enforced_branch';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT = 'maintenance_rd_exec_metric_asset_downtime_enforced_department';
-export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT = 'maintenance_rd_exec_metric_asset_downtime_enforced_default';
 
 const BIND_COUNTS: Readonly<Record<string, number>> = {
-  [MAINTENANCE_RD_ATTACHMENT_IMAGE]: 2,
-  [MAINTENANCE_RD_WORK_ITEMS]: 6,
-  [MAINTENANCE_RD_WORK_ASSETS]: 5,
-  [MAINTENANCE_RD_WORK_CONSUMPTIONS]: 1,
-  [MAINTENANCE_RD_WORK_HISTORY]: 1,
-  [MAINTENANCE_RD_WORK_DOWNTIME]: 12,
-  [MAINTENANCE_RD_PACKAGE_FACTS]: 2,
-  [MAINTENANCE_GD_ATTACHMENT_WORK]: 3,
-  [MAINTENANCE_WR_ATTACHMENT_WORK_VERSION]: 3,
-  [MAINTENANCE_LK_PACKAGE_SOURCES]: 0,
-  [MAINTENANCE_LK_SETTLEMENT_REFS]: 0,
-  [MAINTENANCE_LK_FINANCE_SOURCES]: 0,
-  [MAINTENANCE_LK_PURCHASE_SOURCES]: 0,
-  [MAINTENANCE_RD_CALENDAR_FACTS_TRUE]: 16,
-  [MAINTENANCE_RD_CALENDAR_FACTS_FALSE]: 16,
-  [MAINTENANCE_RD_CALENDAR_FACTS_SHADOW]: 32,
-  [MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED]: 32,
-  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH]: 5,
-  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT]: 5,
-  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT]: 5,
-  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH]: 8,
-  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT]: 8,
-  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT]: 8,
-  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH]: 5,
-  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT]: 5,
-  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT]: 5,
-  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH]: 8,
-  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT]: 8,
-  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT]: 8,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET]: 9,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH]: 9,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT]: 9,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT]: 9,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET]: 12,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH]: 12,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT]: 12,
-  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT]: 12,
+  'maintenance_rd_attachment_image': 2,
+  'maintenance_rd_work_items': 6,
+  'maintenance_rd_work_assets': 5,
+  'maintenance_rd_work_consumptions': 1,
+  'maintenance_rd_work_history': 1,
+  'maintenance_rd_work_downtime': 12,
+  'maintenance_rd_package_facts': 2,
+  'maintenance_gd_attachment_work': 3,
+  'maintenance_wr_attachment_work_version': 3,
+  'maintenance_lk_package_sources': 0,
+  'maintenance_lk_settlement_refs': 0,
+  'maintenance_lk_finance_sources': 0,
+  'maintenance_rd_finance_journal_sources': 0,
+  'maintenance_lk_purchase_sources': 0,
+  'maintenance_rd_calendar_facts_true': 16,
+  'maintenance_rd_calendar_facts_false': 16,
+  'maintenance_rd_calendar_facts_shadow': 32,
+  'maintenance_rd_calendar_facts_enforced': 32,
+  'maintenance_rd_exec_metric_open_work_orders_open_branch': 5,
+  'maintenance_rd_exec_metric_open_work_orders_open_department': 5,
+  'maintenance_rd_exec_metric_open_work_orders_open_default': 5,
+  'maintenance_rd_exec_metric_open_work_orders_enforced_branch': 8,
+  'maintenance_rd_exec_metric_open_work_orders_enforced_department': 8,
+  'maintenance_rd_exec_metric_open_work_orders_enforced_default': 8,
+  'maintenance_rd_exec_metric_blocked_maintenance_open_branch': 5,
+  'maintenance_rd_exec_metric_blocked_maintenance_open_department': 5,
+  'maintenance_rd_exec_metric_blocked_maintenance_open_default': 5,
+  'maintenance_rd_exec_metric_blocked_maintenance_enforced_branch': 8,
+  'maintenance_rd_exec_metric_blocked_maintenance_enforced_department': 8,
+  'maintenance_rd_exec_metric_blocked_maintenance_enforced_default': 8,
+  'maintenance_rd_exec_metric_asset_downtime_open_asset': 9,
+  'maintenance_rd_exec_metric_asset_downtime_open_branch': 9,
+  'maintenance_rd_exec_metric_asset_downtime_open_department': 9,
+  'maintenance_rd_exec_metric_asset_downtime_open_default': 9,
+  'maintenance_rd_exec_metric_asset_downtime_enforced_asset': 12,
+  'maintenance_rd_exec_metric_asset_downtime_enforced_branch': 12,
+  'maintenance_rd_exec_metric_asset_downtime_enforced_department': 12,
+  'maintenance_rd_exec_metric_asset_downtime_enforced_default': 12,
 };
 
 type Holding = Readonly<{
@@ -127,7 +86,7 @@ type Settings = Readonly<{
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-export type MaintenancePlanRoute = Readonly<{
+type MaintenancePlanRoute = Readonly<{
   holdingSlug?: string;
   holdingId?: string;
   companyId?: string;

@@ -30,7 +30,7 @@ export interface RoutingAttentionRepository {
         results: (Record<string, string | number | null>)[];
     }>;
 }
-export interface RoutingAttentionPorts<Effect> {
+interface RoutingAttentionPorts<Effect> {
     repository: RoutingAttentionRepository;
     clock: Clock;
     identifiers: IdentifierSource;

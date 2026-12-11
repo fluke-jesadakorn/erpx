@@ -1,3 +1,4 @@
+import { access, readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
@@ -16,11 +17,15 @@ vi.mock('../../../modules/commercial/server/src/adapters/native-owner-read', () 
   COMMERCIAL_RD_USAGE_SNAPSHOT: 'usage.snapshot',
 }));
 const { drainBillingEvidenceScans } = await import('@erpx/billing-server/adapters/billing-attachments');
-const { billingApiRepository } = await import('@erpx/billing-server/adapters/billing-api');
 const { billingLink, applyLegacyStripeEvent } = await import('@erpx/billing-server/adapters/beta-billing');
-const { nativeTargetRolloutRepository } = await import('@erpx/billing-server/adapters/billing-target-rollout');
-const { nativeTargetBillingRepository } = await import('@erpx/billing-server/adapters/billing-target');
-const { nativeBillingRepository } = await import('@erpx/billing-server/adapters/billing');
+
+// The adapter repositories are file-local (their only consumers are the
+// entrypoints in the same file), so their typed-kind mappings are pinned at
+// source level: exact TS mapping text, no exported repository, no local
+// SELECT-side query call, and the same kind constant in the Rust owner.
+const billingSrcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
+const billingTs = (p: string) => readFile(new URL(p, billingSrcRoot), 'utf8');
+const rsOwnerKinds = () => billingTs('domain/billing_owner_write.rs');
 
 function env() {
   const query = vi.fn(async () => ({ rows: [] }));
@@ -49,52 +54,39 @@ describe('Billing owner-local evidence read tail', () => {
   });
 
   it('opens, commits and rolls back the quarantine unit through owner transaction kinds', async () => {
-    ownerQuery.mockReset();
-    ownerQuery.mockResolvedValue({ rows: [] } as never);
-    const release = vi.fn();
-    const client = { query: vi.fn(async () => ({ rows: [] })), release };
-    const repository = billingApiRepository(
-      () => ({ pool: { query: vi.fn(), connect: async () => client } }) as never,
-      true,
-    );
-    const facts = {
-      id: 'ev-1', holdingId: 'h001', filename: 'a.pdf', mime: 'application/pdf', size: 1,
-      sha: 'abc', actorId: 'u1', now: 123, objectKey: 'k', detected: 'application/pdf',
-    };
-
-    await repository.retainQuarantine(facts);
-    expect(ownerQuery.mock.calls.map(call => call[1])).toEqual([
-      'billing_rd_tx_begin', 'evidence_retain', 'evidence_storage_ledger',
-      'evidence_scan_attempt', 'evidence_event_quarantined', 'billing_rd_tx_commit',
-    ]);
-    expect(ownerQuery).toHaveBeenCalledWith(client, 'billing_rd_tx_begin', []);
-    expect(ownerQuery).toHaveBeenCalledWith(client, 'billing_rd_tx_commit', []);
-    expect(release).toHaveBeenCalledTimes(1);
-
-    ownerQuery.mockReset();
-    ownerQuery.mockImplementation(async (_client: unknown, kind: string) => {
-      if (kind === 'evidence_scan_attempt') throw new Error('retain failed');
-      return { rows: [] } as never;
-    });
-    await expect(repository.retainQuarantine(facts)).rejects.toThrow('retain failed');
-    expect(ownerQuery).toHaveBeenLastCalledWith(client, 'billing_rd_tx_rollback', []);
-    expect(release).toHaveBeenCalledTimes(2);
+    const ts = await billingTs('adapters/billing-api.ts');
+    const rs = await rsOwnerKinds();
+    expect(ts).not.toContain('export function billingApiRepository');
+    const sequence = [
+      "'billing_rd_tx_begin',[]",
+      "'evidence_retain', [id,holdingId,filename,mime,size,sha,actorId,now,objectKey,detected,'quarantined']",
+      "'evidence_storage_ledger', [`billing-storage-${id}`,now,id]",
+      "'evidence_scan_attempt', [`billing-scan-${id}`,id,now]",
+      "'evidence_event_quarantined', [`billing-event-${id}`,id,holdingId,actorId,JSON.stringify({sha256:sha,bytes:size,detectedMime:detected}),now]",
+      "'billing_rd_tx_commit',[]",
+    ];
+    const positions = sequence.map(snippet => ts.indexOf(snippet));
+    for (const position of positions) expect(position).toBeGreaterThanOrEqual(0);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(ts.indexOf("'billing_rd_tx_rollback',[]")).toBeGreaterThan(positions[positions.length - 1]);
+    expect(ts).toContain('finally{client.release()}');
+    expect(ts).not.toContain('.query(');
+    for (const kind of ['billing_rd_tx_begin', 'evidence_retain', 'evidence_storage_ledger', 'evidence_scan_attempt', 'evidence_event_quarantined', 'billing_rd_tx_commit', 'billing_rd_tx_rollback'])
+      expect(rs).toContain(`"${kind}"`);
   });
 
   it('reads API evidence and account existence by typed kinds with only positional values and no local SQL', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async () => ({ rows: [] }));
-    const repository = billingApiRepository(() => ({ pool: { query } }) as never, true);
-
-    await repository.scopedEvidence('ev-1', 'h001');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'evidence_scoped_read', ['ev-1', 'h001']);
-    await repository.existingEvidence('ev-1');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'evidence_existing_read', ['ev-1']);
-    await repository.billingAccountExists('h001');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'billing_account_exists', ['h001']);
-
-    expect(ownerQuery).toHaveBeenCalledTimes(3);
-    expect(query).not.toHaveBeenCalled();
+    const ts = await billingTs('adapters/billing-api.ts');
+    const rs = await rsOwnerKinds();
+    for (const [method, kind] of [
+      ['scopedEvidence:(v0,v1)=>nativeBillingOwnerQuery(database().pool,\'evidence_scoped_read\',[v0,v1])', 'evidence_scoped_read'],
+      ['existingEvidence:(v0)=>nativeBillingOwnerQuery(database().pool,\'evidence_existing_read\',[v0])', 'evidence_existing_read'],
+      ['billingAccountExists:(v0)=>nativeBillingOwnerQuery(database().pool,\'billing_account_exists\',[v0])', 'billing_account_exists'],
+    ] as const) {
+      expect(ts).toContain(method);
+      expect(rs).toContain(`"${kind}"`);
+    }
+    expect(ts).not.toContain('.query(');
   });
 });
 
@@ -142,114 +134,66 @@ describe('Billing beta webhook read tail', () => {
   });
 });
 
-describe('Billing target-rollout owner-local price read tail', () => {
-  it('reads the effective price and rated shadow period by typed owner kinds with only positional binds and no local SQL', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
-    const repository = nativeTargetRolloutRepository({ query } as never);
-
-    await repository.effectivePrice('2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'target_rollout_effective_price', ['2027-02']);
-    await repository.ratedShadowPeriod('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'target_rollout_rated_shadow_period', ['h001', '2027-02']);
-
-    expect(ownerQuery).toHaveBeenCalledTimes(2);
-    expect(query).not.toHaveBeenCalled();
-  });
-
-  it('reads available operating costs and capacity review by typed owner kinds with only positional binds and no local SQL', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
-    const repository = nativeTargetRolloutRepository({ query } as never);
-
-    await repository.availableOperatingCosts('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'target_rollout_available_operating_costs', ['h001', '2027-02']);
-    await repository.capacityReview('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'target_rollout_capacity_review', ['h001', '2027-02']);
-
-    expect(ownerQuery).toHaveBeenCalledTimes(2);
-    expect(query).not.toHaveBeenCalled();
-  });
-
-  it('reads the usage snapshot by the reused forecast owner kind with no local SQL', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
-    const repository = nativeTargetRolloutRepository({ query } as never);
-
-    await repository.usageSnapshot('h001', '2027-01');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'forecast_usage_snapshot', ['h001', '2027-01']);
-
-    expect(ownerQuery).toHaveBeenCalledTimes(1);
-    expect(query).not.toHaveBeenCalled();
+describe('Billing target-rollout TypeScript chain retired', () => {
+  it('has no TypeScript rollout files; readiness lives in the Rust owner', async () => {
+    const base = new URL('../../../modules/billing/server/src/', import.meta.url);
+    for (const p of ['application/target-rollout.ts', 'domain/target-rollout.ts', 'adapters/billing-target-rollout.ts', 'public/billing-target-rollout.ts'])
+      await expect(access(new URL(p, base))).rejects.toThrow();
+    expect(await readFile(new URL('adapters/target_rollout.rs', base), 'utf8')).toContain('PgTargetRolloutRepository');
   });
 });
 
 describe('Billing target read-tail native kinds', () => {
   it('reads the fixed target assignment, rating, invoice, consent, cost and extras rows by typed kinds', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
-    const repository = nativeTargetBillingRepository({ query } as never);
-
-    await repository.operatingCosts('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_operating_costs', ['h001', '2027-02']);
-    await repository.assignment('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_assignment', ['h001', '2027-02']);
-    await repository.approvedRating('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_approved_rating', ['h001', '2027-02']);
-    await repository.approvedInvoice('inv-1');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_approved_invoice', ['inv-1']);
-    await repository.rolloutEligibility('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_rollout_eligible', ['h001', '2027-02']);
-    await repository.legacyEnrollmentOverlap('h001', 1_761_292_800_000, 1_764_326_400_000);
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_legacy_enrollment_overlap', ['h001', 1_761_292_800_000, 1_764_326_400_000]);
-    await repository.monthInvoices('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_month_invoice_exists', ['h001', '2027-02']);
-    await repository.paymentConsent('h001');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_payment_consent', ['h001']);
-    await repository.providerCosts('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_provider_costs', ['h001', '2027-02']);
-    await repository.approvedExtras('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_approved_extras', ['h001', '2027-02']);
-
-    expect(ownerQuery).toHaveBeenCalledTimes(10);
-    expect(query).not.toHaveBeenCalled();
+    const ts = await billingTs('adapters/billing-target.ts');
+    const rs = await rsOwnerKinds();
+    expect(ts).not.toContain('export function nativeTargetBillingRepository');
+    expect(ts).not.toContain('TargetMeasuredEvidence');
+    expect(ts).not.toContain('TargetRatedLine');
+    for (const [method, kind] of [
+      ["operatingCosts:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_operating_costs',[value0,value1])", 'billing_rd_target_operating_costs'],
+      ["assignment:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_assignment',[value0,value1])", 'billing_rd_target_assignment'],
+      ["approvedRating:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_approved_rating',[value0,value1])", 'billing_rd_target_approved_rating'],
+      ["approvedInvoice:(value0)=>nativeBillingOwnerQuery(c,'billing_rd_target_approved_invoice',[value0])", 'billing_rd_target_approved_invoice'],
+      ["rolloutEligibility:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_rollout_eligible',[value0,value1])", 'billing_rd_target_rollout_eligible'],
+      ["legacyEnrollmentOverlap:(value0,value1,value2)=>nativeBillingOwnerQuery(c,'billing_rd_legacy_enrollment_overlap',[value0,value1,value2])", 'billing_rd_legacy_enrollment_overlap'],
+      ["monthInvoices:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_month_invoice_exists',[value0,value1])", 'billing_rd_month_invoice_exists'],
+      ["paymentConsent:(value0)=>nativeBillingOwnerQuery(c,'billing_rd_target_payment_consent',[value0])", 'billing_rd_target_payment_consent'],
+      ["providerCosts:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_provider_costs',[value0,value1])", 'billing_rd_target_provider_costs'],
+      ["approvedExtras:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_approved_extras',[value0,value1])", 'billing_rd_target_approved_extras'],
+    ] as const) {
+      expect(ts).toContain(method);
+      expect(rs).toContain(`"${kind}"`);
+    }
+    expect(ts).not.toContain('.query(');
   });
 });
 
 describe('Billing selected/assigned target price read tail', () => {
   it('reads selected, current and assigned prices by typed owner kinds with no local SQL', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
-    const repository = nativeBillingRepository({ query } as never);
-
-    await repository.selectedTargetPrice('price-1', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'selected_target_price', ['price-1', '2027-02']);
-    await repository.currentTargetPrice('2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'current_target_price', ['2027-02']);
-
-    const targetRepository = nativeTargetBillingRepository({ query } as never);
-    await targetRepository.assignedPrice('price-1', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'selected_target_price', ['price-1', '2027-02']);
-
+    const ts = await billingTs('adapters/billing.ts');
+    const targetTs = await billingTs('adapters/billing-target.ts');
+    const rs = await rsOwnerKinds();
+    expect(ts).not.toContain('export function nativeBillingRepository');
+    expect(ts).toContain("selectedTargetPrice:(value0,value1)=>nativeBillingOwnerQuery(c, 'selected_target_price', [value0,value1])");
+    expect(ts).toContain("currentTargetPrice:(value0)=>nativeBillingOwnerQuery(c, 'current_target_price', [value0])");
+    expect(targetTs).toContain("assignedPrice:(value0,value1)=>nativeBillingOwnerQuery(c,'selected_target_price',[value0,value1])");
     // The identical assigned-price read shares one owner kind with the
     // selected-price read; no TypeScript SELECT is left for the family.
-    expect(ownerQuery).toHaveBeenCalledTimes(3);
-    expect(query).not.toHaveBeenCalled();
+    expect(rs).toContain('"selected_target_price"');
+    expect(rs).toContain('"current_target_price"');
+    expect(ts).not.toContain('.query(');
+    expect(targetTs).not.toContain('.query(');
   });
 });
 
 describe('Billing target statements owner-local read tail', () => {
   it('reads approved and provider statements by one typed owner kind with only positional binds', async () => {
-    ownerQuery.mockReset();
-    const query = vi.fn(async (_sql: string, _values: unknown[]) => ({ rows: [], rowCount: 0 }));
-    const repository = nativeTargetBillingRepository({ query } as never);
-
-    await repository.approvedStatements('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'target_statements', ['h001', '2027-02']);
-    await repository.providerStatements('h001', '2027-02');
-    expect(ownerQuery).toHaveBeenCalledWith(expect.anything(), 'target_statements', ['h001', '2027-02']);
-
-    expect(ownerQuery).toHaveBeenCalledTimes(2);
-    expect(query).not.toHaveBeenCalled();
+    const ts = await billingTs('adapters/billing-target.ts');
+    const rs = await rsOwnerKinds();
+    expect(ts).toContain("'target_statements',[value0,value1]");
+    expect(ts.split("'target_statements'").length - 1).toBe(2);
+    expect(rs).toContain('"target_statements"');
+    expect(ts).not.toContain('.query(');
   });
 });

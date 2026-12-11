@@ -253,7 +253,6 @@ export function createOvertimeApplication<Effect>(ports: OvertimePorts<Effect>) 
     }
     return { overtimeSetup, previewOvertime, getOvertime, listOvertime, createOvertime, commandOvertime, overtimeWork, setOvertimeEligibility, applyCreate, applyCommand, applyEligibility };
 }
-export type OvertimeDetail = Awaited<ReturnType<ReturnType<typeof createOvertimeApplication>['getOvertime']>>;
 
 export type OvertimeReadPorts<Effect>=Pick<OvertimePorts<Effect>,'prepare'|'approvalView'>&{repository:Pick<OvertimeRepository<Effect>,'readGetOvertimeRow'|'readGetOvertimeHandoff'>};
 export function createOvertimeRead<Effect>(ports:OvertimeReadPorts<Effect>){const repository=ports.repository;async function getOvertime(actor: WorkContext, id: string) {

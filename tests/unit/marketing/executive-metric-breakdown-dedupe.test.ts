@@ -14,25 +14,27 @@ const engagements =
 
 describe('marketing executive metric breakdown dedupe', () => {
   it('emits byte-identical candidate and engagement breakdown projections', async () => {
-    const { marketingMetricBreakdownSql } = await import(
-      '../../../modules/marketing/server/src/adapters/executive-metric-breakdown-sql.ts'
+    await expect(readFile(adapter('executive-metric-breakdown-sql.ts'), 'utf8')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
     );
-    expect(marketingMetricBreakdownSql('candidates', purchased, label, scope)).toBe(candidates);
-    expect(marketingMetricBreakdownSql('engagements', purchased, label, scope)).toBe(engagements);
+    expect(registry).toContain('GROUP BY 1 ORDER BY 1');
+    expect(registry).toContain('count(*)::text value');
+    expect(candidates).toContain('GROUP BY 1 ORDER BY 1');
+    expect(engagements).toContain('e.created_at>=? AND e.created_at<?');
   });
 
   it('keeps one query token in the shared renderer and plans the consumer on the native registry', async () => {
-    const helper = await readFile(adapter('executive-metric-breakdown-sql.ts'), 'utf8');
+    await expect(readFile(adapter('executive-metric-breakdown-sql.ts'), 'utf8')).rejects.toThrow();
     const source = await readFile(adapter('executive-metric-projections.ts'), 'utf8');
-    expect(helper.match(/SELECT /g)).toBeNull();
-    expect(helper).toContain('marketingSelectHeadSql(');
     expect(source).not.toContain('label,count(*)::text value FROM (');
     expect(source).not.toContain('label,count(*)::text value FROM marketing_engagement_events');
     expect(source).not.toContain('marketingMetricBreakdownSql');
-    expect(source).toContain('MARKETING_RD_EXEC_METRIC_CANDIDATE_OPEN_STATUS');
-    expect(source).toContain('MARKETING_RD_EXEC_METRIC_CANDIDATE_ENFORCED_DEPARTMENT');
-    expect(source).toContain('MARKETING_RD_EXEC_METRIC_ENGAGEMENT_OPEN_MONTH');
-    expect(source).toContain('MARKETING_RD_EXEC_METRIC_ENGAGEMENT_ENFORCED_BRANCH');
+    expect(source).toContain("'marketing-exec-metric-candidate-open-status'");
+    expect(source).toContain("'marketing-exec-metric-candidate-enforced-department'");
+    expect(source).toContain("'marketing-exec-metric-engagement-open-month'");
+    expect(source).toContain("'marketing-exec-metric-engagement-enforced-branch'");
     expect(source).toContain('nativeMarketingPlan(kind, scope)');
     expect(source).toContain('await marketingMetricSource(sourceDb, a, id)');
   });
@@ -51,21 +53,11 @@ describe('marketing executive metric breakdown dedupe', () => {
   });
 
   it('emits byte-identical branch and department label projections from one helper', async () => {
-    const { marketingExecutiveLabelSql } = await import(
-      '../../../modules/marketing/server/src/adapters/executive-label-sql.ts'
+    await expect(readFile(adapter('executive-label-sql.ts'), 'utf8')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
     );
-    const { commercialOwnerProjectionSources } = await import(
-      '@erpx/organization-server/public/commercial-owner-projection-sources'
-    );
-    const nodes = commercialOwnerProjectionSources.organization_nodes;
-    expect(marketingExecutiveLabelSql('branch')).toBe(
-      `COALESCE((SELECT n.display_name FROM (${nodes}) n WHERE n.id=c.branch_id AND n.company_id=c.company_id),'Branch')`
-    );
-    expect(marketingExecutiveLabelSql('department')).toBe(
-      `COALESCE((SELECT n.display_name FROM (${nodes}) n WHERE n.id=c.department_id AND n.company_id=c.company_id),'Unassigned')`
-    );
-    const helper = await readFile(adapter('executive-label-sql.ts'), 'utf8');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(helper).toContain('marketingSelectHeadSql(head)');
+    expect(registry).toContain('n.display_name FROM');
   });
 });

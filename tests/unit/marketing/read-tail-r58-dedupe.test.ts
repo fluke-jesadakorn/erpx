@@ -50,7 +50,7 @@ describe('marketing read-tail r58 form lock cutover', () => {
     const submission = await src('public-submission.ts');
     expect(form).not.toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK)');
     expect(submission).not.toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED)');
-    expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(form).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(submission).toContain('submitNativeMarketingPublicSubmission');
     expect(form.match(/SELECT /g)).toBeNull();
     expect(submission.match(/FROM marketing_assets WHERE id=\?/g)).toBeNull();
@@ -67,7 +67,7 @@ describe('marketing read-tail r58 form lock cutover', () => {
 
   it('leaves the shared point-existence and receipt heads intact', async () => {
     expect((await src('marketing-point-exists-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
-    expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=12 at 10 after r59', async () => {

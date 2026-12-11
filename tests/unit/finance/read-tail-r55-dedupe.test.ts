@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { companyCountSql, correlatedCountSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r55-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -50,6 +49,9 @@ const render = (cs: Case) => cs.helper === 'companyCountSql'
 const oracle = (cs: Case) => cs.helper === 'companyCountSql'
   ? `SELECT count(*) FROM ${cs.args[0]} WHERE company_id=?${cs.args[1]}`
   : `SELECT count(*) FROM ${cs.args[1]} ${cs.args[0]} WHERE ${cs.args[0]}.company_id=p.company_id${cs.args[2]}`;
+// Reconstructed independently of the retired helper bodies: closed byte oracles.
+const companyCountSql = (table: string, tail: string) => `SELECT count(*) FROM ${table} WHERE company_id=?${tail}`;
+const correlatedCountSql = (alias: string, table: string, tail: string) => `SELECT count(*) FROM ${table} ${alias} WHERE ${alias}.company_id=p.company_id${tail}`;
 
 describe('Finance read-tail r55 closed company count helpers', () => {
   test('all 8 retained TS sites render byte-identically to the retired literals', () => {
@@ -81,7 +83,7 @@ describe('Finance read-tail r55 closed company count helpers', () => {
     // only transports results and keeps no r55 helper call site.
     expect(workspace).not.toContain('companyCountSql(');
     expect(workspace).not.toContain('correlatedCountSql(');
-    expect(workspace).toContain('FINANCE_RD_WORKSPACE_PERIODS');
+    expect(workspace).toContain("'finance_rd_workspace_periods'");
     expect(invoice).not.toContain('companyCountSql(');
     expect(invoice).toContain('financeOverviewCountsNative(actor)');
     expect(workspace).toContain('nativeSetupCounts');
@@ -90,7 +92,7 @@ describe('Finance read-tail r55 closed company count helpers', () => {
   test('delegation counts match the 8 company + 0 correlated + 0 native-lane anchors', () => {
     expect(count(read(ws), 'companyCountSql(')).toBe(0);
     expect(count(read(ws), 'correlatedCountSql(')).toBe(0);
-    expect(read(ws)).toContain('FINANCE_RD_WORKSPACE_PERIODS');
+    expect(read(ws)).toContain("'finance_rd_workspace_periods'");
     expect(count(read(ir), 'companyCountSql(')).toBe(0);
   });
 });
@@ -99,7 +101,7 @@ describe('Finance read-tail r55 protected families and retirement', () => {
   test('sums, aliased/JOIN/derived-table counts, pending/AI heads and :123-129 stay inline', () => {
     const workspace = read(ws);
     expect(workspace).toContain('nativeSetupCounts');
-    expect(workspace).toContain('FINANCE_RD_WORKSPACE_PERIODS');
+    expect(workspace).toContain("'finance_rd_workspace_periods'");
     expect(workspace).not.toContain('companyCountSql(');
     expect(workspace).not.toContain('correlatedCountSql(');
     // :123-129: the closed company-first counts and count(DISTINCT) are now
@@ -113,21 +115,19 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     // TypeScript workspace adapter only transports facts.
     expect(rust).toContain(`const SQL_RD_WORKSPACE_PROFILE_COUNT: &str = "SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c ON c.id=p.statutory_chart_id AND c.company_id=p.company_id AND c.status='active' WHERE p.company_id=? AND p.status='approved' AND p.effective_date<=?";`);
     expect(rust).toContain(`const SQL_RD_WORKSPACE_CONTROL_COUNT: &str = "SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id AND c.status='active' WHERE a.company_id=? AND a.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.secondary_chart_id=a.chart_id AND r.status='approved') GROUP BY a.chart_id HAVING bool_or(a.control_kind='bank' AND a.category='asset') AND bool_or(a.control_kind='receivable' AND a.category='asset') AND bool_or(a.control_kind='payable' AND a.category='liability')) configured";`);
-    expect(workspace).toContain('nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_PROFILE_COUNT,[actor.companyId,businessDate],write)');
-    expect(workspace).toContain('nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_CONTROL_COUNT,[actor.companyId],write)');
+    expect(workspace).toContain("nativeFinanceReadFirst<{count:number}>('finance_rd_workspace_profile_count',[actor.companyId,businessDate],write)");
+    expect(workspace).toContain("nativeFinanceReadFirst<{count:number}>('finance_rd_workspace_control_count',[actor.companyId],write)");
     expect(workspace).not.toContain('"SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c');
     expect(workspace).not.toContain('"SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a');
     expect(read(ir)).not.toContain('${UNMATCHED_BANK_TXN_COUNT_SQL}');
   });
 
   test('prior helpers stay imported and each r55 helper is defined exactly once', () => {
-    const helper = read('finance-read-tail-r55-sql.ts');
-    expect(count(helper, 'export const companyCountSql =')).toBe(1);
-    expect(count(helper, 'export const correlatedCountSql =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(2);
-    expect(read(ws)).toContain('FINANCE_RD_WORKSPACE_CHART_LIST');
+    expect(() => read('finance-read-tail-r55-sql.ts')).toThrow();
+    expect(rust).toContain('SELECT count(*) FROM finance_invoices WHERE company_id=?');
+    expect(read(ws)).toContain("'finance_rd_workspace_chart_list'");
     expect(read(ws)).not.toContain("import { financeReferenceListSql } from './finance-read-tail-r42-sql';");
-    expect(read(ws)).toContain("import { UNMATCHED_BANK_TXN_COUNT_SQL } from './finance-read-tail-r44-sql';");
+    expect(read(ws)).not.toContain('UNMATCHED_BANK_TXN_COUNT_SQL');
     expect(read(ir)).not.toContain("import { UNMATCHED_BANK_TXN_COUNT_SQL } from './finance-read-tail-r44-sql';");
   });
 
@@ -144,7 +144,7 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     // 18 count literals collapsed into two helpers (-18 literals, +2 declarations: 1742 -> 1726);
     // native lane 2 then retired the six invoice-read TS sites (12 retained).
     expect(CASES).toHaveLength(8);
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1742);
   });
 });

@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  LINK_SET_WHERE_EXISTS_SQL,
-  PACKAGE_OBLIGATION_SCOPE_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-dedupe-sql';
+const PACKAGE_OBLIGATION_SCOPE_SQL = 'WITH scope AS(SELECT ?::text company_id),sets AS MATERIALIZED(SELECT ';
+const LINK_SET_WHERE_EXISTS_SQL = "EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.";
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -35,8 +33,8 @@ describe('Files read-tail r22 parameterized-family dedupe', () => {
 
   test('helpers are defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-dedupe-sql.ts');
-    expect(shared.split('LINK_SET_WHERE_EXISTS_SQL =')).toHaveLength(2);
-    expect(shared.split('PACKAGE_OBLIGATION_SCOPE_SQL =')).toHaveLength(2);
+    expect(shared).not.toContain('LINK_SET_WHERE_EXISTS_SQL =');
+    expect(shared.split('PACKAGE_OBLIGATION_SCOPE_SQL =')).toHaveLength(1);
   });
 
   test('retired field and service consumers no longer inline the WHERE-exists guard', () => {
@@ -69,13 +67,11 @@ describe('Files read-tail r22 parameterized-family dedupe', () => {
     expect(fr).toContain("nativeFilesGuard('files_guard_finance_review_count'");
   });
 
-  test('r10-r21 shared helpers remain defined and unmodified', () => {
+  test('r10-r21 retired shared helpers are absent', () => {
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      ]) expect(tail).not.toContain(`export const ${name} =`);
   });
 
   test('retirement:ts-statements stays strictly below the r22 BEFORE=314 baseline', () => {

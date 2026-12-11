@@ -28,11 +28,6 @@ describe('work_projection read-tail r9 dedupe', () => {
       expect(source).not.toContain(inListDefinition);
       expect(source).not.toContain('inList');
     }
-    const pub = await readFile(
-      new URL('../../../modules/work-projection/server/src/public/calendar/access.ts', import.meta.url),
-      'utf8',
-    );
-    expect(pub).not.toContain('inList');
   });
 
   it('keeps one canonical batch SQL builder and no inline copies', async () => {

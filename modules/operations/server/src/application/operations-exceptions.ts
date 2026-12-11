@@ -30,7 +30,7 @@ export interface OperationsExceptionsRepository<Effect> {
         results: (Row)[];
     }>;
 }
-export interface OperationsExceptionsPorts<Effect> {
+interface OperationsExceptionsPorts<Effect> {
     repository: OperationsExceptionsRepository<Effect>;
     clock: Clock;
     prepare(holdingId: string): Promise<void>;

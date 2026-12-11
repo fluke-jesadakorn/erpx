@@ -1,1 +1,1 @@
-export { pmsRolloutReleaseGuards } from "@erpx/platform-administration-server/adapters/pms-rollout-guards";
+export { pmsRolloutReleaseGuards } from "../adapters/pms-rollout-guards";

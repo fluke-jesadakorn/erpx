@@ -122,11 +122,6 @@ function nativeRepository(): AccountInvitationListRepository {
   };
 }
 
-/** Retained for callers that inject a database; the read itself is native-only. */
-export function accountInvitationListRepository(): AccountInvitationListRepository {
-  return nativeRepository();
-}
-
 export async function accountInvitationList(actor: WorkContext) {
   return createAccountInvitationListApplication(nativeRepository()).read(actor);
 }

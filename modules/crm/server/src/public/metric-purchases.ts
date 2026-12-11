@@ -1,1 +1,1 @@
-export {crmMetricHistoryAccess,crmMetricSource} from "@erpx/crm-server/adapters/metric-purchases";
+export {crmMetricHistoryAccess} from "@erpx/crm-server/adapters/metric-purchases";

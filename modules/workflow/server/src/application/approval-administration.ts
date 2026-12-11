@@ -2,14 +2,14 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { staffSettings } from "@erpx/operations-server/public/staff-settings";
 import type { ApprovalKind, ApprovalView } from "@erpx/workflow-server/domain/approvals";
 
-export type ApprovalAdministrationOptions = Awaited<ReturnType<typeof staffSettings>>;
+type ApprovalAdministrationOptions = Awaited<ReturnType<typeof staffSettings>>;
 export type ApprovalAdministrationRecord = { record_type: ApprovalKind; record_id: string };
-export type ApprovalAdministrationRow = ApprovalAdministrationRecord & {
+type ApprovalAdministrationRow = ApprovalAdministrationRecord & {
   approval: ApprovalView;
   version: number;
   destination: string;
 };
-export interface ApprovalAdministrationPorts {
+interface ApprovalAdministrationPorts {
   settings(actor: WorkContext): Promise<ApprovalAdministrationOptions>;
   queue(companyId: string, kind: string | null, record: string | null): Promise<ApprovalAdministrationRecord[]>;
   record(actor: WorkContext, kind: ApprovalKind, id: string): Promise<{ version: unknown }>;

@@ -1,5 +1,5 @@
 import "server-only";
-import { planIdentityControlRead, planIdentityStatement, PC_BEGIN_REPEATABLE_READ_ONLY, PC_COMMIT, PC_PEOPLE_ACCESS_ASSIGNMENTS, PC_PEOPLE_ACCESS_EXTERNAL_ORGS, PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, PC_PEOPLE_ACCESS_EXTERNAL_TEAMS, PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS, PC_PEOPLE_ACCESS_MEMBERS, PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT, PC_PEOPLE_ACCESS_ROLES, PC_ROLLBACK, PC_USER_IDS_NAME_EMAIL_JSON } from "./native-control-read-plan";
+import {planIdentityControlRead, planIdentityStatement} from "./native-control-read-plan";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { PeopleAccessSnapshot, AccessSubject, PeopleRelationshipsSnapshot } from "@erpx/identity-access-ui/lib/people-access";
@@ -37,14 +37,14 @@ async function snapshot(client: PoolClient, actor: IamActor): Promise<PeopleAcce
   const db = transactionDatabase(client), company = actor.companyId;
   const [internal, units, organizations, teams, external, roles, assignments, parent, members, internalSubjects] = await Promise.all([
     internalAccessPeople(db, company), accessUnitFacts(db, company),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_EXTERNAL_ORGS,[company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_EXTERNAL_TEAMS,[company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS,[company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_ROLES,[company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_ASSIGNMENTS,[Date.now(), company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT,[actor.assignmentId, company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_MEMBERS,[company]).all<any>().then(r=>({rows:r.results})),
-    planIdentityStatement(db,PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS,[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_external_orgs',[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_external_teams',[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_external_subjects',[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_roles',[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_assignments',[Date.now(), company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_parent_assignment',[actor.assignmentId, company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_members',[company]).all<any>().then(r=>({rows:r.results})),
+    planIdentityStatement(db,'pc_people_access_internal_subjects',[company]).all<any>().then(r=>({rows:r.results})),
   ]);
   const ceiling = actor.iam?.grantablePermissions ?? [];
   const availableRoles = roles.rows.map(r => ({ ...r, permissions:json<string[]>(r.permissions),grantable:json<string[]>(r.grantable),scopes:json<string[]>(r.scopes) }));
@@ -61,7 +61,7 @@ async function snapshot(client: PoolClient, actor: IamActor): Promise<PeopleAcce
   const missingUsers = [...new Set([...assignments.rows.map(a => a.userId), ...members.rows.map(m => m.user_id)])].filter(userId => !subjects.some(s => s.linkedUserIds?.includes(userId)));
   if (missingUsers.length) {
     const env = await runtimeEnv();
-    const accounts = (await planIdentityStatement(env.CONTROL_DB, PC_USER_IDS_NAME_EMAIL_JSON, [JSON.stringify(missingUsers)]).all<{id:string;name:string;email:string}>()).results;
+    const accounts = (await planIdentityStatement(env.CONTROL_DB, 'pc_user_ids_name_email_json', [JSON.stringify(missingUsers)]).all<{id:string;name:string;email:string}>()).results;
     for (const account of accounts) {
       const personId = members.rows.find(m => m.user_id === account.id)?.person_id ?? null, employee = employees.find(p => p.personId === personId);
       subjects.push({ id: `account:${hash([company, account.id]).slice(0, 40)}`, name: account.name, email: account.email, userId: account.id, personId, kind: employee ? "internal" : "unclassified", classification: employee ? "employee" : "unclassified", linkedUserIds: [account.id], accountSource: members.rows.find(m => m.user_id === account.id)?.login_policy === "directory" ? "directory" : "local", departmentId: employee?.departmentId ?? null, organizationId: null, teamId: null, sponsorPersonId: null, expiresAt: null, status: "active", version: 0 });
@@ -90,6 +90,6 @@ export async function peopleAccessSnapshot(db: PostgresDatabase, actor: IamActor
 async function readSnapshot(db: PostgresDatabase, actor: IamActor) {
   const client = await db.pool.connect();
   const control = async (kind: string) => executeNativeQuery(client, await planIdentityControlRead(kind, []));
-  try { await control(PC_BEGIN_REPEATABLE_READ_ONLY); const result = await snapshot(client, actor); await control(PC_COMMIT); return result; }
-  catch (error) { await control(PC_ROLLBACK).catch(() => {}); throw error; } finally { client.release(); }
+  try { await control("pc_begin_repeatable_read_only"); const result = await snapshot(client, actor); await control("pc_commit"); return result; }
+  catch (error) { await control("pc_rollback").catch(() => {}); throw error; } finally { client.release(); }
 }

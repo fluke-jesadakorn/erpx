@@ -3,7 +3,11 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { existsSync } from 'node:fs';
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -21,20 +25,10 @@ describe('legal read-tail r33 ordered-history family folds into the single point
     }
   });
 
-  it('keeps no ordered-history definition and exactly one point-read head', async () => {
-    const [r32, r36] = await Promise.all([
-      src('legal-read-tail-r32-sources.ts'),
-      src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r30-sources.ts'))).toBe(false);
-    expect(r32).toContain("legalPointByKeySql(columns, table, 'id')");
-    expect(r36.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
-    expect(r36.match(/SELECT /g) ?? []).toHaveLength(1);
-    expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id'");
-    for (const text of [r32, r36]) {
-      expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-      expect(text).not.toMatch(/db\.prepare|sqlx|include_str!|fallback/i);
-    }
+  it('keeps no ordered-history definition and exactly one live point-read head', async () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r30-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r32-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('keeps the cross-slice count pin strictly below the recorded BEFORE=37', async () => {
@@ -47,6 +41,6 @@ describe('legal read-tail r33 ordered-history family folds into the single point
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

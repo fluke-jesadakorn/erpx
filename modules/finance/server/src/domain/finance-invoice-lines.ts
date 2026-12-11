@@ -10,7 +10,7 @@ export const invoiceLineSchema = z.object({
 });
 export type InvoiceLineInput = z.infer<typeof invoiceLineSchema>;
 /** Decimal inputs are multiplied as integers; every line rounds once, half up. */
-export function calculateInvoiceLine(input: InvoiceLineInput) {
+function calculateInvoiceLine(input: InvoiceLineInput) {
     const quantityMillis = decimalToMinor(input.quantity, 3);
     const unitPriceMinor = decimalToMinor(input.unitPrice);
     if (quantityMillis <= 0 || unitPriceMinor <= 0)

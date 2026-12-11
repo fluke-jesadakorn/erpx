@@ -31,7 +31,7 @@ export interface PayrollPayslipRepository<Effect> {
     guard12(commandId: string, value: "payslip-source", runId: string, companyId: string, expectedVersion: number): Effect;
     guard13(commandId: string, value: "payslips-not-issued", runId: string): Effect;
 }
-export interface PayrollPayslipPorts<Effect> {
+interface PayrollPayslipPorts<Effect> {
     repository: PayrollPayslipRepository<Effect>;
     clock: Clock;
     hash(value: string): Promise<string>;

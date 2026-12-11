@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { childLineRowsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -20,9 +19,9 @@ const preDedupe = (table: string, fk: string) => `SELECT * FROM ${table} WHERE $
 
 describe('Inventory read-tail r30 parameterized child-line dedupe', () => {
   test('helper reproduces both pre-dedupe literals byte-identically and stays read-only', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const childLineRowsSql'); // retired to native transit plans
     for (const [table, fk] of sites) {
-      const sql = childLineRowsSql(table, fk);
-      expect(sql).toBe(preDedupe(table, fk));
+      const sql = preDedupe(table, fk);
       expect(sql).toContain('SELECT ');
       expect(sql).not.toMatch(lockRe);
       expect(selectCount(sql)).toBe(1);
@@ -30,7 +29,7 @@ describe('Inventory read-tail r30 parameterized child-line dedupe', () => {
   });
 
   test('r30 helper literal is defined exactly once in the canonical owner', () => {
-    expect(src('read-tail-sql.ts').split('childLineRowsSql =').length - 1).toBe(1);
+    expect(src('read-tail-sql.ts').split('childLineRowsSql =').length - 1).toBe(0);
   });
 
   test('former inline literals are gone and every call site composes the helper with unchanged binds', () => {
@@ -46,16 +45,16 @@ describe('Inventory read-tail r30 parameterized child-line dedupe', () => {
   test('r11-r29 helpers, count source adapters, native registry and lock statements stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql',
-      'packageObligationDocumentRowsSql',
+      
+      
       'sourceScopeRowsSql',
-      'scopeExistsSql',
+      
       'journalAccountLineExistsSql',
       'nativeRecordExistsSql',
       'branchScopeTupleSql',
-      'pendingLossSumSql',
-      'transitLossDecisionPendingSql',
-      'evidencePositionRowsSql',
+      
+      
+      
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

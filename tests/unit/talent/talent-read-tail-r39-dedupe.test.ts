@@ -24,8 +24,9 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
       expect(text, name).toContain('selectProjection(');
       expect(text, name).toMatch(/from ['"]\.\/talent-read-tail-r37-sources['"]/);
     }
-    expect(src('metric-purchases.ts')).not.toContain('purchasedCapabilityPredicate');
-    expect(src('metric-purchases.ts')).not.toContain('selectProjection(');
+    expect(existsSync(resolve(adapters, 'metric-purchases.ts'))).toBe(false);
+    expect(src('native-metric-gate.ts')).not.toContain('purchasedCapabilityPredicate');
+    expect(src('native-metric-gate.ts')).not.toContain('selectProjection(');
     expect(src('native_talent_read_sql.rs')).toContain("SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id");
     expect(src('attachment-read-sources.ts')).not.toContain('existsSourceWitness(');
     expect(src('attachment-read-sources.ts')).not.toContain('jsonbAgg');
@@ -43,13 +44,14 @@ describe('Talent read-tail r39 straggler projection-head family', () => {
   });
 
   test('talent workspace reads now plan fixed projections natively', () => {
-    const text = src('talent.ts');
-    expect(text).toContain('"talent_rd_workspace_applications"');
-    expect(text).toContain('"talent_rd_work_applications"');
-    expect(text).toContain('"talent_rd_recruiter_references"');
-    expect(text).not.toContain('applicationProjection');
-    expect(text).not.toContain('ownedApps');
-    expect(text).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
+    // adapters/talent.ts retired with the talentWork stub: the
+    // workspace/work kinds live only in the native registry (r35 pins
+    // the same absence).
+    expect(existsSync(resolve(adapters, 'talent.ts'))).toBe(false);
+    const rust = src('native_talent_read_sql.rs');
+    expect(rust).toContain('pub const RD_WORKSPACE_APPLICATIONS: &str = "talent_rd_workspace_applications"');
+    expect(rust).toContain('pub const RD_WORK_APPLICATIONS: &str = "talent_rd_work_applications"');
+    expect(rust).toContain('pub const RD_RECRUITER_REFERENCES: &str = "talent_rd_recruiter_references"');
   });
 
   test('no universal head remains, native locks and owner boundary stay in place', () => {

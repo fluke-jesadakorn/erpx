@@ -1,15 +1,16 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
-import { commercialOwnerProjectionSources as identityAccessProjectionSources } from '@erpx/identity-access-server/public/commercial-owner-projection-sources';
-import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
-import { qualityAlertRecipientSql } from '../../../modules/quality/server/src/adapters/quality-alert-recipient-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
+const rustSql = (name: string) => {
+  const sql = read('adapters/native_quality_read_sql.rs').match(new RegExp('const ' + name + ': &str = r#"([\\s\\S]*?)"#;'))?.[1];
+  if (sql === undefined) throw new Error(`missing ${name}`);
+  return sql;
+};
 
 // Pre-dedupe assignment-recipient predicate copied byte-for-byte from HEAD.
 const recipient = `m.company_id=h.company_id
@@ -20,18 +21,16 @@ const recipient = `m.company_id=h.company_id
  AND (h.status<>'cancel_pending' OR NOT iam_same_person(m.user_id,h.cancel_requested_by,h.company_id))
  AND (h.status<>'awaiting_release' OR NOT iam_same_person(m.user_id,h.last_inspector,h.company_id))`;
 
-const assignments = identityAccessProjectionSources.assignments;
+const assignments = '(SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) m';
 
-// Byte oracles captured at HEAD before the r34 fold, rendered by the retired
-// inline SELECT. The r34 helper passes the identical FROM/WHERE and tail to
-// evidenceHead, so both call sites stay byte-identical and keep their binds.
+// The retired helper rendered both recipient SELECTs through evidenceHead.
+// The native quality_rd_alerts successor inlines the identical FROM/WHERE and tail,
+// so both fragments stay byte-identical and keep their binds.
 const renderings = [
   ['1', '\n             AND m.user_id=?',
-    `SELECT 1 FROM (${assignments}) m WHERE ${recipient}\n             AND m.user_id=?`,
-    'd22588168ff8289db5de55a20c6c7b0e40c5d52d30408eca475d3b800b5579d9'],
+    `SELECT 1 FROM ${assignments} WHERE ${recipient}\n             AND m.user_id=?`],
   ['COUNT(DISTINCT m.user_id)', '',
-    `SELECT COUNT(DISTINCT m.user_id) FROM (${assignments}) m WHERE ${recipient}`,
-    '50c5460bab1971f2db5a4c122e76e418927d28aa39d70a2ba20c0d38348a804e'],
+    `SELECT COUNT(DISTINCT m.user_id) FROM ${assignments} WHERE ${recipient}`],
 ] as const;
 
 const kpi = (pattern: RegExp) => {
@@ -50,20 +49,17 @@ const kpi = (pattern: RegExp) => {
 };
 
 describe('quality read-tail r34 alert recipient head dedupe', () => {
-  test.each(renderings)('projection %s is byte-identical to the pre-dedupe rendering', (projection, extra, before, digest) => {
-    const sql = qualityAlertRecipientSql(projection, extra);
-    expect(sql).toBe(before);
-    expect(sha(sql)).toBe(digest);
-    expect(sql).toBe(evidenceHead(projection, ` FROM (${assignments}) m WHERE ${recipient}`, extra));
-    expect(sql.match(/SELECT /g)).toHaveLength(2);
-    expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test.each(renderings)('projection %s is byte-identical in the native quality_rd_alerts successor', (projection, extra, before) => {
+    const sql = rustSql('SQL_ALERTS');
+    expect(sql).toContain(before);
+    expect(sha(sql)).toBe('a4a995ef8f76d4d41ed4f43d47c1eb1bae7b62499d0d8a66b306e0ecd4b26303');
+    expect(sql.match(/\?/g)).toHaveLength(4);
+    expect(before).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('the helper delegates to evidenceHead and owns no inline SELECT', () => {
-    const helper = read('adapters/quality-alert-recipient-sql.ts');
-    expect(helper).toContain('import { evidenceHead } from "./inspection-evidence-source-sql";');
-    expect(helper).toContain('evidenceHead(projection, ` FROM (${identityAccessProjectionSources.assignments}) m WHERE ${recipient}`, extra)');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
+  test('the retired helper owns no inline SELECT and the native kind is registered', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-alert-recipient-sql.ts'))).toBe(false);
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('pub const RD_ALERTS: &str = "quality_rd_alerts";');
     const head = read('adapters/inspection-evidence-source-sql.ts');
     expect(head).toContain('export const evidenceHead = (projection: string, from: string, tail: string) => `SELECT ${projection}${from}${tail}`;');
     expect(head.match(/SELECT /g)).toHaveLength(1);
@@ -72,9 +68,9 @@ describe('quality read-tail r34 alert recipient head dedupe', () => {
   test('alerts.ts routes through the native plan and keeps the [userId, companyId, branchId, branchId] bind order', () => {
     const alerts = read('adapters/alerts.ts');
     expect(alerts).not.toContain('qualityAlertRecipientSql');
-    expect(alerts).toContain('nativeQualityPlanAll<Alert>(RD_ALERTS');
+    expect(alerts).toContain('nativeQualityPlanAll<Alert>("quality_rd_alerts"');
     expect(alerts).toContain('[actor.userId,actor.companyId,actor.branchId,actor.branchId]');
-    expect(read('adapters/native-quality-read.ts')).toContain('export const RD_ALERTS = "quality_rd_alerts"');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('export const RD_ALERTS'); // retired export; Rust owns the kind
   });
 
   test('retirement:ts-statements is strictly lower than the BEFORE=28 baseline', () => {

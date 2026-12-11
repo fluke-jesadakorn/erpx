@@ -9,8 +9,9 @@ describe('Commercial read-tail r7 seat snapshot retirement', () => {
   test('the seat snapshot and summary reads are native owner kinds', () => {
     expect(() => src('commercial-read-tail-r7-sources.ts')).toThrow();
     const seats = src('seats.ts');
-    expect(seats).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_SEAT_SNAPSHOT)');
-    expect(seats).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_SEAT_SUMMARY_ROWS)');
+    expect(seats).toContain("nativeCommercialOwnerRead('projection.seat-snapshot')");
+    expect(seats).toContain("nativeCommercialOwnerRead('projection.seat-summary-rows')");
+    expect(seats).not.toContain('COMMERCIAL_RD_SEAT_');
     expect(seats).not.toContain('holdingMonthReadSql');
     expect(seats).not.toContain('SELECT snapshot_id,seat_coverage');
     expect(seats).not.toContain('SELECT intervals_json');

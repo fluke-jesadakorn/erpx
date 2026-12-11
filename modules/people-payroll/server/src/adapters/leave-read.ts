@@ -17,11 +17,11 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { type LeaveRequest } from '@erpx/people-payroll-server/domain/leave';
 
 import{createLeaveRead,type LeaveReadPorts}from '@erpx/people-payroll-server/application/leave';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEAVE_REQUEST_LEGACY,PEOPLE_PAYROLL_RD_LEAVE_REQUEST_ROW} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 export function nativeLeaveReadRepository(database:SqlDatabase):LeaveReadPorts<SqlStatement>['repository']{return{readGetLeaveLegacy(id: string, companyId: string) {
-            return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LEAVE_REQUEST_LEGACY, [id, companyId], database).then(result => result.results[0] ?? null);
+            return nativePeoplePayrollReadAll<Record<string, unknown>>('people_payroll_rd_leave_request_legacy', [id, companyId], database).then(result => result.results[0] ?? null);
         },readGetLeaveRow(id: string, companyId: string, userId: string, userId2: string, userId3: string, assignmentId: string, userId4: string, assignmentId2: string, evidenceReader: boolean) {
-            return nativePeoplePayrollReadAll<Omit<LeaveRequest, "approval" | "permittedActions">>(PEOPLE_PAYROLL_RD_LEAVE_REQUEST_ROW, [id, companyId, userId, userId2, userId3, assignmentId, userId4, assignmentId2, evidenceReader], database).then(result => result.results[0] ?? null);
+            return nativePeoplePayrollReadAll<Omit<LeaveRequest, "approval" | "permittedActions">>('people_payroll_rd_leave_request_row', [id, companyId, userId, userId2, userId3, assignmentId, userId4, assignmentId2, evidenceReader], database).then(result => result.results[0] ?? null);
         }};}
 function application(provided?:SqlDatabase){let database=provided!;return createLeaveRead({prepare:async holding=>{if(!provided)database=(await holdingResources(holding)).write;},repository:{readGetLeaveLegacy:(...args)=>nativeLeaveReadRepository(database).readGetLeaveLegacy(...args),readGetLeaveRow:(...args)=>nativeLeaveReadRepository(database).readGetLeaveRow(...args)},approvalView:(...args)=>fromNative(()=>approvalView(database,...args)),peopleRequestRoute:(...args)=>fromNative(()=>peopleRequestRoute(database,...args))});}
 async function fromNative<Result>(run: () => Promise<Result>) { try {

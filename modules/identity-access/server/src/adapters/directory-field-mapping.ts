@@ -12,7 +12,7 @@ import {directoryMappingPerson} from '@erpx/people-payroll-server/public/directo
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {executeNativeQuery} from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_BEGIN_REPEATABLE_READ_ONLY,PC_ROLLBACK,PC_DIRECTORY_FIELD_STATE,PC_DIRECTORY_FIELD_IDENTITIES} from './native-control-read-plan';
+import {planIdentityControlRead} from './native-control-read-plan';
 import {createDirectoryFieldMappingApplication,type DirectoryFieldFacts} from '@erpx/identity-access-server/application/directory-field-mapping';
 import type {FieldSyncInput,DirectoryFieldState,DirectoryFieldIdentity,DirectoryFieldValues,DirectoryFieldAttribute} from '@erpx/identity-access-server/domain/directory-field-mapping';
 export {fieldSyncInput} from '@erpx/identity-access-server/domain/directory-field-mapping';
@@ -43,22 +43,12 @@ async function nativeFacts(actor:IamActor,headers?:Headers):Promise<NativeFacts>
 }
 const iamJsonField=(row:Record<string,unknown>,key:string):Record<string,unknown>=>typeof row[key]==="string"?{...row,[key]:JSON.parse(row[key] as string)}:row;
 const iamJsonFields=(row:Record<string,unknown>,...keys:string[])=>keys.reduce<Record<string,unknown>>((acc,key)=>iamJsonField(acc,key),row);
-function facts(client:PoolClient,native:NativeFacts):DirectoryFieldFacts{return {state:async(actor,connectionId)=>{const row=(await executeNativeQuery<{rows:DirectoryFieldState[]}>(client, await planIdentityControlRead(PC_DIRECTORY_FIELD_STATE,[connectionId,actor.companyId]))).rows[0];return row?iamJsonFields(row as unknown as Record<string,unknown>,'inventory','definition') as DirectoryFieldState:null;},identities:async(actor,connectionId,personId)=>(await executeNativeQuery<{rows:DirectoryFieldIdentity[]}>(client, await planIdentityControlRead(PC_DIRECTORY_FIELD_IDENTITIES,[connectionId,actor.companyId,personId]))).rows,person:(actor,personId)=>directoryMappingPerson(client,actor.companyId,personId),values:native.values,attribute:native.attribute};}
-type MappingValuesTransport={
-  preview(actor:IamActor,change:unknown,key:string):Promise<{previewToken:string}>;
-  save(actor:IamActor,change:unknown,key:string,token:string):Promise<unknown>;
-};
-let testValuesTransport:MappingValuesTransport|undefined;
-/** Test seam for the directory mapping oracle; production always uses the native transport. */
-export function setManagementValuesTransportForTest(value?:MappingValuesTransport){testValuesTransport=value;}
-
-export async function mappedFields(db:PostgresDatabase,actor:IamActor,input:FieldSyncInput,key:string,previewOnly:boolean,headers?:Headers){const database=db,native=await nativeFacts(actor,headers),app=createDirectoryFieldMappingApplication<Awaited<ReturnType<typeof nativeUserManagementPreviewForHolding>>|Awaited<ReturnType<typeof nativeDirectoryOperationsSubmitForHolding>>>({companyScope:assertCompanyScope,authorize:requirePermission,hash:value=>createHash('sha256').update(JSON.stringify(value)).digest('hex'),readSnapshot:async run=>{const client=await database.pool.connect();try{await executeNativeQuery(client, await planIdentityControlRead(PC_BEGIN_REPEATABLE_READ_ONLY, []));return await run(facts(client,native));}finally{await executeNativeQuery(client, await planIdentityControlRead(PC_ROLLBACK, []));client.release();}},authorizeCommand:(actor,key,input,run)=>iamCommand(database,actor,key,'directory.mapping.authorize',input,'iam.directory.manage',client=>run(facts(client,native))),previewValues:(actor,change,key)=>{
-      if(testValuesTransport)return testValuesTransport.preview(actor,change,key);
+function facts(client:PoolClient,native:NativeFacts):DirectoryFieldFacts{return {state:async(actor,connectionId)=>{const row=(await executeNativeQuery<{rows:DirectoryFieldState[]}>(client, await planIdentityControlRead('pc_directory_field_state',[connectionId,actor.companyId]))).rows[0];return row?iamJsonFields(row as unknown as Record<string,unknown>,'inventory','definition') as DirectoryFieldState:null;},identities:async(actor,connectionId,personId)=>(await executeNativeQuery<{rows:DirectoryFieldIdentity[]}>(client, await planIdentityControlRead('pc_directory_field_identities',[connectionId,actor.companyId,personId]))).rows,person:(actor,personId)=>directoryMappingPerson(client,actor.companyId,personId),values:native.values,attribute:native.attribute};}
+export async function mappedFields(db:PostgresDatabase,actor:IamActor,input:FieldSyncInput,key:string,previewOnly:boolean,headers?:Headers){const database=db,native=await nativeFacts(actor,headers),app=createDirectoryFieldMappingApplication<Awaited<ReturnType<typeof nativeUserManagementPreviewForHolding>>|Awaited<ReturnType<typeof nativeDirectoryOperationsSubmitForHolding>>>({companyScope:assertCompanyScope,authorize:requirePermission,hash:value=>createHash('sha256').update(JSON.stringify(value)).digest('hex'),readSnapshot:async run=>{const client=await database.pool.connect();try{await executeNativeQuery(client, await planIdentityControlRead('pc_begin_repeatable_read_only', []));return await run(facts(client,native));}finally{await executeNativeQuery(client, await planIdentityControlRead('pc_rollback', []));client.release();}},authorizeCommand:(actor,key,input,run)=>iamCommand(database,actor,key,'directory.mapping.authorize',input,'iam.directory.manage',client=>run(facts(client,native))),previewValues:(actor,change,key)=>{
       if(!headers||!nativeUserManagementAvailable())throw new ApiError(503,'NATIVE_USER_MANAGEMENT_REQUIRED','Directory field mapping requires the native user-management service.');
       if(!actor.holdingId)throw new ApiError(503,'NATIVE_USER_MANAGEMENT_REQUIRED','Directory field mapping requires a Holding context.');
       return nativeUserManagementPreviewForHolding(headers,actor.holdingId,change) as Promise<{previewToken:string}>;
     },applyValues:(actor,change,key,token)=>{
-      if(testValuesTransport)return testValuesTransport.save(actor,change,key,token);
       if(!headers||!nativeUserManagementAvailable())throw new ApiError(503,'NATIVE_USER_MANAGEMENT_REQUIRED','Directory field mapping requires the native user-management service.');
       if(!actor.holdingId)throw new ApiError(503,'NATIVE_USER_MANAGEMENT_REQUIRED','Directory field mapping requires a Holding context.');
       return nativeUserManagementSaveForHolding(headers,actor.holdingId,change,token,key);

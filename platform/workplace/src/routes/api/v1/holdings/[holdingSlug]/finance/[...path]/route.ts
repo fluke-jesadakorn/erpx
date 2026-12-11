@@ -3,6 +3,7 @@ import {nativeJournalList} from '@erpx/finance-ui/lib/native-journal-list';
 import {nativeServicePaymentReadback,nativeServiceInvoiceReadback} from '@erpx/finance-ui/public/server';
 import {nativeFinanceBankCommand} from '@erpx/finance-ui/lib/native-finance-bank';
 import {nativeFinanceBankHttpGet} from '@erpx/finance-ui/lib/native-finance-bank-read';
+import {nativeFinanceReport,NativeFinanceReadError} from '@erpx/finance-ui/public/server';
 import {isNativeServicePaymentRequest,nativeServicePaymentCommand} from '@erpx/finance-ui/public/server';
 import { nativeServiceNoCharge,nativeServiceInvoicePost, nativeJournalBatch, nativeJournalEdit, nativeJournalEditReadback, nativeJournalCreate, nativeJournalCreateReadback, nativeJournalPost, nativeJournalPostReadback, nativeJournalReverse, nativeJournalReverseReadback, nativeSalesInvoiceEdit, nativeSalesInvoiceVoid, nativeSupplierBillCreate, nativeSupplierBillEdit, nativeSupplierBillPost, nativeSupplierBillDetail, nativeSupplierBillVoid, nativePeriodClose, nativePeriodCloseWorkspace, nativeFinanceSetupCommand, nativeOpeningBalance, nativeRevenueRecognition } from "@erpx/finance-ui/public/server";
 import {expensePostingPrerequisites,createExpensePostingChart,createExpensePostingAccount,createExpensePostingPeriod,confirmExpensePostingRate,expensePostingPrerequisiteConfirmation,expensePostingChartSchema,expensePostingAccountSchema,expensePostingPeriodSchema,expensePostingRateSchema,expensePostingPrerequisiteConfirmationSchema} from '@erpx/finance-server/public/expense-posting-prerequisites';
@@ -30,7 +31,7 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {createFinanceStarter,financeStarterSchema} from "@erpx/finance-server/public/finance-starter";
-import {createInvoice,voidDraftInvoice,createParty,createPayment,approvePayment,releasePayment,confirmPayment,confirmPaymentSchema,reversePayment,reversePaymentSchema,allocatePayment,exportPaymentFile,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,listAccounts,financeChartListNative,listInvoices,listPayments,getPayment,postInvoice,invoicePostingSchema,journalBatchSchema,statements,trialBalance,reportDateSchema,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
+import {createInvoice,voidDraftInvoice,createParty,createPayment,approvePayment,releasePayment,confirmPayment,confirmPaymentSchema,reversePayment,reversePaymentSchema,allocatePayment,exportPaymentFile,createTaxCode,taxCodeSchema,createAsset,assetSchema,depreciateAsset,createBudget,budgetSchema,createLease,leaseSchema,createLoan,loanSchema,createRevenueContract,revenueContractSchema,createRevenueObligation,revenueObligationSchema,listAccounts,financeChartListNative,listInvoices,listPayments,getPayment,postInvoice,invoicePostingSchema,journalBatchSchema,reportDateSchema,partySchema,invoiceSchema,prepareFxRevaluation,prepareFxRevaluationSchema,decideFxRevaluation,decideFxRevaluationSchema} from '@erpx/finance-server/public/finance';
 import {getInvoice,nativeFinanceAging} from '@erpx/finance-server/public/finance-invoice-read';
 import { z } from "zod";
 import {financeDueWorkspace,financeDueDraftSchema,financeDueDecisionSchema,nativeFinanceDueDraftSchedule,nativeFinanceDueDraftDecide} from "@erpx/finance-server/public/finance-due-drafts";
@@ -75,6 +76,42 @@ function segments(path: string[]) {
   return path.filter(Boolean).map((part) => decodeURIComponent(part));
 }
 
+function nativeReadError(error: unknown) {
+  if (!(error instanceof NativeFinanceReadError)) return undefined;
+  if (error.code === "NATIVE_FINANCE_CONTEXT_CHANGED") return new ApiError(409, "WORK_CONTEXT_CHANGED", "Your work role changed. Reload and review before submitting.");
+  const status = error.status && error.status >= 400 && error.status <= 599 ? error.status : 503;
+  return new ApiError(status, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance service is unavailable.");
+}
+
+function nativeActor(actor: Awaited<ReturnType<typeof requireWorkContext>>, holdingSlug: string) {
+  return actor.authority && actor.iam
+    ? {
+        userId: actor.userId,
+        holdingId: actor.holdingId,
+        holdingSlug,
+        companyId: actor.companyId,
+        branchId: actor.branchId,
+        departmentId: actor.departmentId,
+        assignmentId: actor.assignmentId,
+        role: actor.role,
+        assignmentScope: actor.assignmentScope,
+        scope:
+          actor.scope.kind === "holding"
+            ? ({ kind: "holding" } as const)
+            : actor.scope.kind === "branch"
+              ? ({ kind: "branch" as const, branchSlug: actor.scope.branchSlug ?? "" })
+              : {
+                  kind: "department" as const,
+                  branchSlug: actor.scope.branchSlug ?? undefined,
+                  departmentSlug: actor.scope.departmentSlug ?? "",
+                },
+        authority: { revision: actor.authority.revision, assignmentVersion: actor.authority.assignmentVersion },
+        modules: actor.modules,
+        iam: { permissions: actor.iam.permissions },
+      }
+    : undefined;
+}
+
 function csvRows(csv: string) {
   const rows = csv.trim().split(/\r?\n/).filter(Boolean).map((row) => row.split(",").map((cell) => cell.trim()));
   if (rows.length < 2) throw new ApiError(422, "EMPTY_IMPORT", "CSV must include a header and at least one row.");
@@ -110,11 +147,13 @@ export async function GET(request: Request, context: FinanceRouteContext) {
       const field=await nativeFieldJournalWorkspaceReadback(request,actor,holdingSlug,parts[1]);if(field)return field;
       const response = await nativeJournalPostReadback(request, holdingSlug, parts[1]);
       if (response) return response;
+      throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-workspace service is unavailable.");
     }
     const actor = requirePermission(await requireWorkContext(holdingSlug),"finance.read");
     if(parts.length===1&&parts[0]==="bank"){
       const native=await nativeFinanceBankHttpGet(request,actor,holdingSlug);
       if(native)return native;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance bank service is unavailable.");
     }
     const search = new URL(request.url).searchParams;
     if(parts[0]?.startsWith('expense-setup')){
@@ -176,6 +215,11 @@ export async function GET(request: Request, context: FinanceRouteContext) {
     if(parts[0]==="supplier-batches")return Response.json(canonicalDestinationLinks({data:parts[1]?await supplierBatchWorkspace(actor,parts[1]):await listSupplierBatches(actor)}));
     if(parts[0]==="refund-instructions"&&parts.length===3&&parts[2]==="export")return Response.json(canonicalDestinationLinks({data:await recoverRefundExport(actor,parts[1])}));
     if(parts[0]==="refunds")return Response.json(canonicalDestinationLinks({data:parts[1]?await refundWorkspace(actor,parts[1]):await listRefunds(actor)}));
+    if(parts[0]==="periods"&&parts.length===3&&parts[2]==="workspace"){
+      const native=await nativePeriodCloseWorkspace(request,actor,holdingSlug,parts[1]);
+      if(native)return native;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance period-close workspace service is unavailable.");
+    }
     if (parts[0] === "periods") return Response.json(canonicalDestinationLinks({ data: await listPeriods(actor) }));
     if (parts[0] === "journals") {
       const native = await nativeJournalList(actor, holdingSlug, {
@@ -200,16 +244,16 @@ export async function GET(request: Request, context: FinanceRouteContext) {
       if(native)return native;
       return Response.json(canonicalDestinationLinks({data:await getInvoice(actor,parts[1])}));
     }
-    if(parts[0]==="periods"&&parts.length===3&&parts[2]==="workspace"){
-      const native=await nativePeriodCloseWorkspace(request,actor,holdingSlug,parts[1]);
-      if(native)return native;
-    }
     if (parts[0] === "payments") {
       if(parts[1]){const native=await nativeServicePaymentReadback(request,actor,holdingSlug,parts[1]);if(native)return native;return Response.json(canonicalDestinationLinks({data:await getPayment(actor,parts[1])}));}
       return Response.json(canonicalDestinationLinks({data:await listPayments(actor)}));
     }
-    if (parts[0] === "trial-balance") return Response.json(canonicalDestinationLinks({ data: await trialBalance(actor, search.get("periodId") ?? undefined,search.get("chartId")??undefined,reportDateSchema.parse({startDate:search.get("startDate")??undefined,endDate:search.get("endDate")??undefined})) }));
-    if (parts[0] === "statements") return Response.json(canonicalDestinationLinks({ data: await statements(actor, search.get("periodId") ?? undefined,search.get("chartId")??undefined,reportDateSchema.parse({startDate:search.get("startDate")??undefined,endDate:search.get("endDate")??undefined})) }));
+    if (parts[0] === "trial-balance" || parts[0] === "statements") {
+      const dates = reportDateSchema.parse({startDate:search.get("startDate")??undefined,endDate:search.get("endDate")??undefined});
+      const report = await nativeFinanceReport(nativeActor(actor, holdingSlug), holdingSlug, {periodId: search.get("periodId") ?? undefined, chartId: search.get("chartId") ?? undefined, startDate: dates.startDate, endDate: dates.endDate});
+      if (!report) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance report service is unavailable.");
+      return Response.json(canonicalDestinationLinks({ data: parts[0] === "trial-balance" ? report.trialBalance : report }));
+    }
     if (parts[0] === "aging") { const kind = search.get("kind"); if (kind !== "payable" && kind !== "receivable") throw new ApiError(422, "INVALID_AGING_KIND", "kind must be payable or receivable."); const rows = await nativeFinanceAging(actor, kind, search.get("asOf") ?? new Date().toISOString().slice(0, 10), search.get("chartId") ?? undefined); if (!rows) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance aging service is unavailable."); return Response.json(canonicalDestinationLinks({ data: rows })); }
     if(parts[0]==="engines")return Response.json(canonicalDestinationLinks({data:await financeEngineWorkspace(actor)}));
     if(parts[0]==="intercompany")return Response.json(canonicalDestinationLinks({data:await intercompanyWorkspace(actor)}));
@@ -218,7 +262,7 @@ export async function GET(request: Request, context: FinanceRouteContext) {
     if(parts[0]==="accrual-schedules")return Response.json(canonicalDestinationLinks({data:await accrualSchedulePage(actor)}));
     if(parts[0]==="calculation-runs"&&parts[1])return Response.json(canonicalDestinationLinks({data:await calculationRunDetail(actor,parts[1])}));
     throw new ApiError(404, "NOT_FOUND", "Finance resource not found.");
-  } catch (error) { return errorResponse(error); }
+  } catch (error) { return errorResponse(nativeReadError(error) ?? error); }
 }
 
 export async function POST(request: Request, context: FinanceRouteContext) {
@@ -254,26 +298,32 @@ export async function POST(request: Request, context: FinanceRouteContext) {
     if(parts.length===2&&parts[0]==="invoices"){
       const response=await nativeSalesInvoiceEdit(request.clone(),holdingSlug,parts[1]);
       if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance sales-invoice edit service is unavailable.");
     }
     if(parts.length===3&&parts[0]==="invoices"&&parts[2]==="void"){
       const response=await nativeSalesInvoiceVoid(request.clone(),holdingSlug,parts[1]);
       if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance sales-invoice void service is unavailable.");
     }
     if(parts.length===1&&parts[0]==="payables"){
       const response=await nativeSupplierBillCreate(request.clone(),holdingSlug);
       if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance supplier-bill create service is unavailable.");
     }
     if(parts.length===2&&parts[0]==="payables"){
       const response=await nativeSupplierBillEdit(request.clone(),holdingSlug,parts[1]);
       if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance supplier-bill edit service is unavailable.");
     }
     if(parts.length===3&&parts[0]==="payables"&&parts[2]==="post"){
       const response=await nativeSupplierBillPost(request.clone(),holdingSlug,parts[1]);
       if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance supplier-bill post service is unavailable.");
     }
     if(parts.length===3&&parts[0]==="payables"&&parts[2]==="void"){
       const response=await nativeSupplierBillVoid(request.clone(),holdingSlug,parts[1]);
       if(response)return response;
+      throw new ApiError(503,"NATIVE_FINANCE_UNAVAILABLE","The native Finance supplier-bill void service is unavailable.");
     }
     if(parts.length===3&&parts[0]==="periods"&&["begin-close","cancel-close","close","reopen"].includes(parts[2])){
       const response=await nativePeriodClose(request.clone(),holdingSlug,parts[1],parts[2] as "begin-close"|"cancel-close"|"close"|"reopen");

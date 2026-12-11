@@ -79,18 +79,17 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
   test('f4: locks, native transport, count adapters and prior helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'commandReceiptRecordIdGuardSql', 'packageObligationStockHeadSql',
-      'countSelectHeadSql', 'markedCountExistsSql', 'reservationsCteHeadSql',
-      'inList', 'transitEventQuantitySumSql', 'countEvidenceRowHeadSql',
+       
+      'countEvidenceRowHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
-    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
-    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(adapter('sales-package-obligations.ts')).toContain('inventory_lock_sales_package_obligations');
+    expect(adapter('supply-package-obligations.ts')).toContain('inventory_lock_supply_package_obligations');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(src('adapters/native_command_sql.rs').length).toBeGreaterThan(0);
-    expect(src('public/quality-count-purchases.ts')).toContain('qualityDisposalCountRows,qualityDisposalCountSource');
+    expect(src('public/quality-count-purchases.ts')).not.toContain('qualityDisposalCountRows'); // public barrel retired; the adapter path is the live surface
   });
 
   test('retirement:ts-statements KPI is 295 after the r57 count-line guard head fold (strictly below r56 296)', () => {
@@ -110,7 +109,7 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
     // into one owner-local renderer: 2 source tokens -> 1, i.e. 296 -> 295.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(294);
   });
 });

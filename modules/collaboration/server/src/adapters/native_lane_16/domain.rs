@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const KIND_TASK_ORIGIN: &str = "task-origin";
+pub const KIND_NOTICE_DELIVERY_COUNT: &str = "notice-delivery-count";
 pub const KIND_PUSH_PREFERENCES: &str = "push-preferences";
 pub const KIND_PUSH_SESSION_COUNT: &str = "push-session-count";
 pub const KIND_PUSH_ENDPOINT_OWNER: &str = "push-endpoint-owner";
@@ -53,15 +54,23 @@ pub fn default_preferences() -> serde_json::Value {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadKind {
     TaskOrigin,
+    NoticeDeliveryCount,
 }
 
 impl ReadKind {
     pub fn parse(raw: &str) -> Option<Self> {
-        (raw == KIND_TASK_ORIGIN).then_some(Self::TaskOrigin)
+        match raw {
+            KIND_TASK_ORIGIN => Some(Self::TaskOrigin),
+            KIND_NOTICE_DELIVERY_COUNT => Some(Self::NoticeDeliveryCount),
+            _ => None,
+        }
     }
 
     pub fn as_str(self) -> &'static str {
-        KIND_TASK_ORIGIN
+        match self {
+            Self::TaskOrigin => KIND_TASK_ORIGIN,
+            Self::NoticeDeliveryCount => KIND_NOTICE_DELIVERY_COUNT,
+        }
     }
 }
 
@@ -123,6 +132,10 @@ mod tests {
     #[test]
     fn retired_notice_kinds_are_rejected() {
         assert_eq!(ReadKind::parse("task-origin"), Some(ReadKind::TaskOrigin));
+        assert_eq!(
+            ReadKind::parse("notice-delivery-count"),
+            Some(ReadKind::NoticeDeliveryCount)
+        );
         for retired in ["notices", "notice", "delivery-count"] {
             assert_eq!(ReadKind::parse(retired), None);
         }

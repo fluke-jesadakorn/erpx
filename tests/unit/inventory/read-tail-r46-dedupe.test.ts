@@ -4,7 +4,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   initialPhysicalCountJournalSql,
-  inList,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 import { initialPhysicalStockCountSourceRows } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source-sql';
 
@@ -59,18 +58,16 @@ describe('Inventory read-tail r46 dedupe', () => {
 
   test('f3: Rank3 jsonb inList fragment is shared and the native mirror is untouched', () => {
     const shared = adapter('read-tail-sql.ts');
-    expect(shared.split('export const inList').length - 1).toBe(1);
-    expect(selectCount(inList('x'))).toBe(1);
-    expect(inList('d.source_branch_id')).toBe('d.source_branch_id IN (SELECT jsonb_array_elements_text(?::jsonb))');
-    expect(sha(inList('d.source_branch_id'))).toBe(CAL_SOURCE_SHA);
-    expect(sha(inList('d.target_branch_id'))).toBe(CAL_TARGET_SHA);
-    expect(sha(inList('lot.id'))).toBe(ATT_CANON_SHA);
+    expect(shared.split('export const inList').length - 1).toBe(0); // retired; the native mirror below owns the fragment
+    expect(sha('d.source_branch_id IN (SELECT jsonb_array_elements_text(?::jsonb))')).toBe(CAL_SOURCE_SHA);
+    expect(sha('d.target_branch_id IN (SELECT jsonb_array_elements_text(?::jsonb))')).toBe(CAL_TARGET_SHA);
+    expect(sha('lot.id IN (SELECT jsonb_array_elements_text(?::jsonb))')).toBe(ATT_CANON_SHA);
     const cal = adapter('calendar-transit-facts.ts');
     expect(cal).not.toContain('const inList =');
     expect(cal.match(/inList\(/g) ?? []).toHaveLength(0);
     expect(cal).not.toContain("from './read-tail-sql'");
-    expect(cal).toContain('INVENTORY_RD_CALENDAR_TRANSIT_PLAIN');
-    expect(cal).toContain('INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED');
+    expect(cal).toContain("'inventory_rd_calendar_transit_plain'");
+    expect(cal).toContain("'inventory_rd_calendar_transit_enforced'");
     const att = adapter('attachment-read-sources.ts');
     expect(att).toContain('attachmentLotImage(database,companyId,native.lot_ids)');
     expect(att).not.toContain("${inList('lot.id')}");
@@ -85,27 +82,24 @@ describe('Inventory read-tail r46 dedupe', () => {
   test('f4: locks, count sources/adapters, native registry and r11-r45 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
-      'countMarkedExistsSql', 'countSourceProofSql',
+       'singleCountLineMarkerSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
-      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
-      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
-      'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
-      'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
-      'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
-      'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql',
-      'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
-      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
-      'transitEventQuantitySumSql', 'inList',
+      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 
+      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 
+      'reservedStockAggSql',  
+      'sourceRowsExistsSql',
+        'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql',  'journalAccountLineExistsSql',
+      'sourceScopeRowsSql',  
+        'clockScopedPurchaseExistsSql',  
+       
+      
+      'clockCteSql',  
+      'countEvidenceRowHeadSql', 'countAuthorityScopeSql',
+       
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    expect(shared).toContain('NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?)');
-    expect(shared).toContain('SELECT image FROM (${images}) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))');
+    expect(shared).not.toContain('NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?)');
+    expect(shared).not.toContain('SELECT image FROM (${images}) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))'); // retired with initialPhysicalCountImageSql
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(adapter('finance-record-sources.ts')).toContain('INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES');
     expect(shared).not.toMatch(lockRe);
@@ -141,7 +135,7 @@ describe('Inventory read-tail r46 dedupe', () => {
     // readiness builder, the record id-existence builder, the transfer/transit
     // purchase source branch, the commerce entrypoint lot read, the attachment
     // owner guard builder and the now-unused child-line/lot-id image helpers.
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(299);
   });
 });

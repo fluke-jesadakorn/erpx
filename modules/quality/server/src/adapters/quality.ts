@@ -1,7 +1,7 @@
 import {nativeCustomerReturnHoldStatements} from './native-customer-return-hold';
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import 'server-only';
-import {nativeQualityHoldDetail,nativeQualityWork} from '../../../ui/src/public/server';
+import {nativeQualityHoldDetail} from '../../../ui/src/public/server';
 import type {NativeQualityWorkContextHold} from '../../../ui/src/public/server';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -13,11 +13,11 @@ import type {SqlStatement} from '@erpx/platform-runtime-server/public/runtime/ty
 import {createQualityApplication,type QualityRepository} from '@erpx/quality-server/application/quality';
 import type {QualityRow as Row,ReceiptQualityHold} from '@erpx/quality-server/domain/quality';
 
-/** Native owner read of the retained Quality workspace/detail facts. The
+/** Native owner read of the retained Quality detail facts. The
  * projection, source gate, eligibility and purchase history decision live in
- * the Rust owner port (`quality_work.rs`, `quality_read.rs`); this adapter only
+ * the Rust owner port (`quality_read.rs`); this adapter only
  * binds the current request context. No TypeScript SQL or policy remains in the
- * retained `getQualityHold` / `qualityWork` read family. */
+ * retained `getQualityHold` read family. */
 function holdRow(h:NativeQualityWorkContextHold):Row{return {
   id:h.id,company_id:h.companyId,branch_id:h.branchId,warehouse_id:h.warehouseId,
   product_id:h.productId,lot_id:h.lotId,reason:h.reason,due_date:h.dueDate,status:h.status,
@@ -52,12 +52,6 @@ async function translated<Result>(action:()=>Promise<Result>){try{return await a
 export async function getQualityHold(actor:WorkContext,id:string,_provided?:SqlDatabase){
   const detail=await nativeQualityHoldDetail(actor,id);
   return holdRow(detail.hold);
-}
-/** Native Work projection. The owner returns the complete WorkItem payload with
- * permission, Company/branch scope, same-person visibility, department gate and
- * purchase source gate already applied; no TypeScript branch is retained. */
-export async function qualityWork(actor:WorkContext){
-  return (await nativeQualityWork(actor)).items;
 }
 /** Original protective receiving/return effects compose under the full named
  * Commerce owner. Shared quarantine facts never acquire a management gate. */

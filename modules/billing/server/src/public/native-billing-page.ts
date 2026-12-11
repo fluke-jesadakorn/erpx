@@ -10,13 +10,11 @@ import {
   nativeBillingCommandRequest,
   nativeBillingConfiguration,
   nativeBillingFailure,
-  NativeBillingError,
   type NativeBillingPageContext,
-} from './native-billing';
+} from '../adapters/native-billing';
 import { createNextNativeBillingReader } from '../adapters/server/next-native-billing';
 
 export { nativeBillingAvailable };
-export type { NativeBillingPageContext } from './native-billing';
 
 function client() {
   const raw = process.env.ERPX_NATIVE_BILLING_CONFIG;
@@ -28,13 +26,6 @@ function ownedFailure(error: unknown): never {
   const failure = nativeBillingFailure(error);
   if (failure) throw new ApiError(failure.status, failure.code, failure.message);
   throw error;
-}
-
-/** Resolve the configured registered Holding by its immutable id. */
-export function nativeBillingHoldingId(holdingId: string) {
-  const instance = client();
-  if (!instance) return undefined;
-  return instance.holding(holdingId);
 }
 
 /**
@@ -207,10 +198,4 @@ export async function nativeEvidenceAccessEvent(input: {
   } catch (error) {
     ownedFailure(error);
   }
-}
-
-/** Convert an owner/transport failure for a retained caller. */
-export function nativeBillingOwnedFailure(error: unknown): never {
-  if (error instanceof NativeBillingError) ownedFailure(error);
-  throw error;
 }

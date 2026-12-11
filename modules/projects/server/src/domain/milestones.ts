@@ -38,5 +38,4 @@ export type ProjectMilestoneRow = {
     blocked_by_titles: string[];
     blocked_by_count: number;
 };
-export type MilestoneInput = z.infer<typeof projectMilestoneSchema>;
-export type MilestoneEventAction = "created" | "revised" | "started" | "completed" | "reopened" | "cancelled";
+

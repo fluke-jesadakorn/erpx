@@ -20,7 +20,7 @@ export type NativeSessionRow = {
   userAgent: string | null;
 };
 
-export type NativeSessionListActor = Readonly<{
+type NativeSessionListActor = Readonly<{
   userId: string;
   holdingId: string | null;
   /** Account-level reads (for example the IAM catch-all probe) are unbound by
@@ -29,7 +29,7 @@ export type NativeSessionListActor = Readonly<{
   platform?: boolean;
 }>;
 
-export type NativeSessionListConfiguration = Readonly<{
+type NativeSessionListConfiguration = Readonly<{
   base: string;
   timeoutMs: number;
   holdings: readonly Readonly<{
@@ -72,12 +72,6 @@ const slug = (value: unknown): value is string =>
   id(value, 128) && /^[a-z0-9_-]+$/.test(value);
 const timestamp = (value: unknown): value is string =>
   text(value, 64) && (value as string).length >= 10 && (value as string).includes('T');
-
-export function nativeSessionListConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[NATIVE_SESSION_LIST_ENV] !== undefined;
-}
 
 export function nativeSessionListConfiguration(raw: string): NativeSessionListConfiguration {
   let value: unknown;

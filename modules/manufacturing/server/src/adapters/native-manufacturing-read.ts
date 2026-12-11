@@ -19,117 +19,8 @@ import lockContract from './manufacturing-lock-plan-sources.json' with { type: '
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId?: string }>;
 type Settings = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export const MANUFACTURING_RD_SPECIFICATION = 'specification';
-export const MANUFACTURING_RD_SPECIFICATION_VERSION = 'specification-version';
-export const MANUFACTURING_RD_SPECIFICATION_LINES = 'specification-lines';
-export const MANUFACTURING_RD_ORDER_SPECIFICATION_LINES = 'order-specification-lines';
-export const MANUFACTURING_RD_ORDERS = 'orders';
-export const MANUFACTURING_RD_ORDER_DETAIL = 'order-detail';
-export const MANUFACTURING_RD_MATERIAL_RESERVATIONS = 'material-reservations';
-export const MANUFACTURING_RD_ORDER_EVENTS = 'order-events';
-export const MANUFACTURING_RD_ORDER_POSTINGS = 'order-postings';
-export const MANUFACTURING_RD_ORDER_OPERATIONS = 'order-operations';
-export const MANUFACTURING_RD_LOT_GENEALOGY = 'lot-genealogy';
-export const MANUFACTURING_RD_PRODUCT_GENEALOGY = 'product-genealogy';
-export const MANUFACTURING_RD_ACCOUNTING_PROFILES = 'accounting-profiles';
-export const MANUFACTURING_RD_SPECIFICATIONS = 'specifications';
-export const MANUFACTURING_RD_OPEN_ORDERS = 'open-orders';
-export const MANUFACTURING_RD_MATERIAL_RESERVATION = 'material-reservation';
-export const MANUFACTURING_RD_SPECIFICATION_OPERATION = 'specification-operation';
-export const MANUFACTURING_RD_COST_SNAPSHOT = 'cost-snapshot';
-export const MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED = 'accounting-profile-approved';
-export const MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE = 'accounting-profiles-source';
-export const MANUFACTURING_RD_REPORT_ACTOR_LATEST = 'report-actor-latest';
-export const MANUFACTURING_RD_REPORT_ACTOR_VERSION = 'report-actor-version';
-export const MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR = 'attachment-order-descriptor';
-export const MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR = 'attachment-specification-descriptor';
-export const MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED = 'attachment-order-descriptor-aliased';
-export const MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT = 'production-module-current';
-export const MANUFACTURING_RD_COMMAND_RECEIPT = 'command-receipt';
-export const MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE = 'native-production-probe';
-export const MANUFACTURING_RD_SCOPED_ORDER = 'scoped-order';
-export const MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE = 'attachment-specification-image';
-export const MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE = 'attachment-scenario-image';
-export const MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE = 'attachment-order-image';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH = 'executive-cost-search';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY = 'executive-cost-search-query';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR = 'executive-cost-search-cursor';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR = 'executive-cost-search-query-cursor';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_ENFORCED = 'executive-cost-search-enforced';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_ENFORCED = 'executive-cost-search-query-enforced';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR_ENFORCED = 'executive-cost-search-cursor-enforced';
-export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED = 'executive-cost-search-query-cursor-enforced';
-export const MANUFACTURING_RD_EXECUTIVE_COST_READ = 'executive-cost-read';
-export const MANUFACTURING_RD_EXECUTIVE_COST_READ_ENFORCED = 'executive-cost-read-enforced';
-export const MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ = 'purchase-assignment-read';
-export const MANUFACTURING_RD_PURCHASE_ASSIGNMENT_WRITE = 'purchase-assignment-write';
-export const MANUFACTURING_RD_PURCHASE_ASSIGNMENT_REVIEW = 'purchase-assignment-review';
-export const MANUFACTURING_RD_PURCHASE_SOURCE_SPECIFICATION = 'purchase-source-specification';
-export const MANUFACTURING_RD_PURCHASE_SOURCE_SCENARIO = 'purchase-source-scenario';
-export const MANUFACTURING_RD_PURCHASE_SOURCE_RECOMMENDATION = 'purchase-source-recommendation';
-export const MANUFACTURING_RD_PURCHASE_SOURCE_ORDER = 'purchase-source-order';
-export const MANUFACTURING_RD_PURCHASE_SOURCE_RESOURCE = 'purchase-source-resource';
-export const MANUFACTURING_RD_PURCHASE_SOURCE_ACCOUNTING = 'purchase-source-accounting';
-export const MANUFACTURING_RD_PURCHASE_APPROVED_SCENARIO = 'purchase-approved-scenario';
-export const MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION = 'purchase-approved-recommendation';
-export const MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS = 'purchase-workspace-records';
-export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD = 'attachment-purchase-record';
-export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ = 'attachment-purchase-allowed-read';
-export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_WRITE = 'attachment-purchase-allowed-write';
-export const MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD = 'purchase-workspace-record';
-export const MANUFACTURING_RD_POSTING_SETUP_ENTRY = 'posting-setup-entry';
-export const MANUFACTURING_RD_POSTING_SETUP_ENTRY_SCHEDULED = 'posting-setup-entry-scheduled';
-export const MANUFACTURING_RD_POSTING_SETUP_ENTRY_ENG = 'posting-setup-entry-eng';
-export const MANUFACTURING_RD_METRIC_ORDERS_MONTH = 'metric-orders-month';
-export const MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED = 'metric-orders-month-enforced';
-export const MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP = 'metric-orders-month-scrap';
-export const MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED = 'metric-orders-month-scrap-enforced';
-export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH = 'metric-orders-branch';
-export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED = 'metric-orders-branch-enforced';
-export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP = 'metric-orders-branch-scrap';
-export const MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED = 'metric-orders-branch-scrap-enforced';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH = 'metric-production-cost-month';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED = 'metric-production-cost-month-enforced';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH = 'metric-production-cost-branch';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED = 'metric-production-cost-branch-enforced';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT = 'metric-production-cost-product';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED = 'metric-production-cost-product-enforced';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE = 'metric-production-cost-warehouse';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED = 'metric-production-cost-warehouse-enforced';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL = 'metric-production-cost-total';
-export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED = 'metric-production-cost-total-enforced';
-export const MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS = 'package-obligations-facts';
-export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE = 'attachment-actor-current-base';
-export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY = 'attachment-actor-current-authority';
-export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR = 'attachment-actor-current-hr';
-export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR = 'attachment-actor-current-authority-hr';
-
-/** Caller-unit guard kinds. Each plans one exact read-only assertion condition
- * through the owner registry and hands it to the Workflow assertion writer. */
-export const MANUFACTURING_GUARD_APPROVED_SPECIFICATION = 'guard-approved-specification';
-export const MANUFACTURING_GUARD_INDEPENDENT_QC = 'guard-independent-qc';
-export const MANUFACTURING_GUARD_ORDER_VERSION = 'guard-order-version';
-export const MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION = 'guard-current-material-reservation';
-export const MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE = 'guard-approved-accounting-profile';
-export const MANUFACTURING_GUARD_COMPLETED_ROUTING = 'guard-completed-routing';
-export const MANUFACTURING_GUARD_ROUTING_SEQUENCE = 'guard-routing-sequence';
-export const MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION = 'guard-attachment-order-version';
-export const MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION = 'guard-attachment-specification-version';
-export const MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE = 'guard-attachment-purchase-source';
-
-/** Closed caller-unit lock kinds planned by the owner lock route. */
-export const MANUFACTURING_LOCK_SOURCES = 'manufacturing_lock_sources';
-export const MANUFACTURING_LOCK_SOURCES_ROW_SHARE = 'manufacturing_lock_sources_row_share';
-export const MANUFACTURING_LOCK_PLANNING_SOURCES = 'manufacturing_lock_planning_sources';
-export const MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE = 'manufacturing_lock_planning_sources_row_share';
-export const MANUFACTURING_LOCK_ATTACHMENT_SOURCES = 'manufacturing_lock_attachment_sources';
-export const MANUFACTURING_LOCK_INITIAL_PHYSICAL_STOCK = 'manufacturing_lock_initial_physical_stock';
-export const MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS = 'manufacturing_lock_package_obligations';
-export const MANUFACTURING_LOCK_ORDER = 'manufacturing_lock_order';
-
 const LOCK_SQL: Readonly<Record<string, string>> = lockContract;
 const LOCK_KINDS = new Set(Object.keys(LOCK_SQL));
-export const MANUFACTURING_RD_POSTING_SOURCE_STATE = 'posting-source-state';
 
 /** Wire order mirrors the Rust `BindField` registry. */
 export type NativeManufacturingReadScope = Readonly<{
@@ -191,104 +82,104 @@ type NativeManufacturingPlan = Readonly<{
 }>;
 
 const KINDS = new Set<string>([
-  MANUFACTURING_RD_SPECIFICATION,
-  MANUFACTURING_RD_SPECIFICATION_VERSION,
-  MANUFACTURING_RD_SPECIFICATION_LINES,
-  MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,
-  MANUFACTURING_RD_ORDERS,
-  MANUFACTURING_RD_ORDER_DETAIL,
-  MANUFACTURING_RD_MATERIAL_RESERVATIONS,
-  MANUFACTURING_RD_ORDER_EVENTS,
-  MANUFACTURING_RD_ORDER_POSTINGS,
-  MANUFACTURING_RD_ORDER_OPERATIONS,
-  MANUFACTURING_RD_LOT_GENEALOGY,
-  MANUFACTURING_RD_PRODUCT_GENEALOGY,
-  MANUFACTURING_RD_ACCOUNTING_PROFILES,
-  MANUFACTURING_RD_SPECIFICATIONS,
-  MANUFACTURING_RD_OPEN_ORDERS,
-  MANUFACTURING_RD_MATERIAL_RESERVATION,
-  MANUFACTURING_RD_SPECIFICATION_OPERATION,
-  MANUFACTURING_RD_COST_SNAPSHOT,
-  MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED,
-  MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE,
-  MANUFACTURING_RD_REPORT_ACTOR_LATEST,
-  MANUFACTURING_RD_REPORT_ACTOR_VERSION,
-  MANUFACTURING_RD_POSTING_SOURCE_STATE,
-  MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR,
-  MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR,
-  MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED,
-  MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT,
-  MANUFACTURING_RD_COMMAND_RECEIPT,
-  MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE,
-  MANUFACTURING_RD_SCOPED_ORDER,
-  MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE,
-  MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE,
-  MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_ENFORCED,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_ENFORCED,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR_ENFORCED,
-  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED,
-  MANUFACTURING_RD_EXECUTIVE_COST_READ,
-  MANUFACTURING_RD_EXECUTIVE_COST_READ_ENFORCED,
-  MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ,
-  MANUFACTURING_RD_PURCHASE_ASSIGNMENT_WRITE,
-  MANUFACTURING_RD_PURCHASE_ASSIGNMENT_REVIEW,
-  MANUFACTURING_RD_PURCHASE_SOURCE_SPECIFICATION,
-  MANUFACTURING_RD_PURCHASE_SOURCE_SCENARIO,
-  MANUFACTURING_RD_PURCHASE_SOURCE_RECOMMENDATION,
-  MANUFACTURING_RD_PURCHASE_SOURCE_ORDER,
-  MANUFACTURING_RD_PURCHASE_SOURCE_RESOURCE,
-  MANUFACTURING_RD_PURCHASE_SOURCE_ACCOUNTING,
-  MANUFACTURING_RD_PURCHASE_APPROVED_SCENARIO,
-  MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION,
-  MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS,
-  MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD,
-  MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ,
-  MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_WRITE,
-  MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORD,
-  MANUFACTURING_RD_POSTING_SETUP_ENTRY,
-  MANUFACTURING_RD_POSTING_SETUP_ENTRY_SCHEDULED,
-  MANUFACTURING_RD_POSTING_SETUP_ENTRY_ENG,
-  MANUFACTURING_RD_METRIC_ORDERS_MONTH,
-  MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED,
-  MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP,
-  MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED,
-  MANUFACTURING_RD_METRIC_ORDERS_BRANCH,
-  MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED,
-  MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP,
-  MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL,
-  MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED,
-  MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS,
-  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE,
-  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
-  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR,
-  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
+  'specification',
+  'specification-version',
+  'specification-lines',
+  'order-specification-lines',
+  'orders',
+  'order-detail',
+  'material-reservations',
+  'order-events',
+  'order-postings',
+  'order-operations',
+  'lot-genealogy',
+  'product-genealogy',
+  'accounting-profiles',
+  'specifications',
+  'open-orders',
+  'material-reservation',
+  'specification-operation',
+  'cost-snapshot',
+  'accounting-profile-approved',
+  'accounting-profiles-source',
+  'report-actor-latest',
+  'report-actor-version',
+  'posting-source-state',
+  'attachment-order-descriptor',
+  'attachment-specification-descriptor',
+  'attachment-order-descriptor-aliased',
+  'production-module-current',
+  'command-receipt',
+  'native-production-probe',
+  'scoped-order',
+  'attachment-specification-image',
+  'attachment-scenario-image',
+  'attachment-order-image',
+  'executive-cost-search',
+  'executive-cost-search-query',
+  'executive-cost-search-cursor',
+  'executive-cost-search-query-cursor',
+  'executive-cost-search-enforced',
+  'executive-cost-search-query-enforced',
+  'executive-cost-search-cursor-enforced',
+  'executive-cost-search-query-cursor-enforced',
+  'executive-cost-read',
+  'executive-cost-read-enforced',
+  'purchase-assignment-read',
+  'purchase-assignment-write',
+  'purchase-assignment-review',
+  'purchase-source-specification',
+  'purchase-source-scenario',
+  'purchase-source-recommendation',
+  'purchase-source-order',
+  'purchase-source-resource',
+  'purchase-source-accounting',
+  'purchase-approved-scenario',
+  'purchase-approved-recommendation',
+  'purchase-workspace-records',
+  'attachment-purchase-record',
+  'attachment-purchase-allowed-read',
+  'attachment-purchase-allowed-write',
+  'purchase-workspace-record',
+  'posting-setup-entry',
+  'posting-setup-entry-scheduled',
+  'posting-setup-entry-eng',
+  'metric-orders-month',
+  'metric-orders-month-enforced',
+  'metric-orders-month-scrap',
+  'metric-orders-month-scrap-enforced',
+  'metric-orders-branch',
+  'metric-orders-branch-enforced',
+  'metric-orders-branch-scrap',
+  'metric-orders-branch-scrap-enforced',
+  'metric-production-cost-month',
+  'metric-production-cost-month-enforced',
+  'metric-production-cost-branch',
+  'metric-production-cost-branch-enforced',
+  'metric-production-cost-product',
+  'metric-production-cost-product-enforced',
+  'metric-production-cost-warehouse',
+  'metric-production-cost-warehouse-enforced',
+  'metric-production-cost-total',
+  'metric-production-cost-total-enforced',
+  'package-obligations-facts',
+  'attachment-actor-current-base',
+  'attachment-actor-current-authority',
+  'attachment-actor-current-hr',
+  'attachment-actor-current-authority-hr',
 ]);
 
 const GUARDS = new Set<string>([
-  MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
-  MANUFACTURING_GUARD_INDEPENDENT_QC,
-  MANUFACTURING_GUARD_ORDER_VERSION,
-  MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION,
-  MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE,
-  MANUFACTURING_GUARD_COMPLETED_ROUTING,
-  MANUFACTURING_GUARD_ROUTING_SEQUENCE,
-  MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
-  MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
-  MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE,
+  'guard-approved-specification',
+  'guard-independent-qc',
+  'guard-order-version',
+  'guard-current-material-reservation',
+  'guard-approved-accounting-profile',
+  'guard-completed-routing',
+  'guard-routing-sequence',
+  'guard-attachment-order-version',
+  'guard-attachment-specification-version',
+  'guard-attachment-purchase-source',
 ]);
 
 const unavailable = (): never => {
@@ -533,7 +424,7 @@ export async function nativeManufacturingPlan(
 }
 
 /** Ask the owner to plan one exact caller-unit guard condition. */
-export async function nativeManufacturingGuardPlan(
+async function nativeManufacturingGuardPlan(
   kind: string,
   scope: NativeManufacturingReadScope = {},
 ): Promise<NativeManufacturingPlan> {

@@ -65,16 +65,23 @@ describe('Talent read-tail r44 candidate privacy workspace native read', () => {
   });
 
   test('the TypeScript workspace read carries no SQL and sends only kind and values', () => {
-    const callsite = src('candidate-privacy-workspace.ts');
+    const callsite = src('native-privacy-workspace.ts');
     expect(callsite.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(callsite).not.toContain('privacy_viewer AS');
     expect(callsite).not.toContain('assignmentReadSql');
     expect(callsite).not.toContain('talentCompanyScopeCte');
-    expect(callsite.match(/nativeTalentReadFirst</g) ?? []).toHaveLength(1);
+    // The retired commercial purchase reads are gone: the owner verdict
+    // kind carries the gate, the product source entry stays the
+    // strict-product witness.
+    expect(callsite).not.toContain('withTalentPurchasedRead');
+    expect(callsite).not.toContain('readPurchasedAccesses');
+    expect(callsite).not.toContain('checkPurchasedCapability');
+    expect(callsite).not.toContain('beginTalentProductSourceRead');
+    expect(callsite).toContain('"talent_rd_privacy_purchase"');
+    expect(callsite).toContain('PACKAGE_REQUIRED');
     // Company scope, four fixed assignment triplets, then the candidate id.
-    expect(callsite).toContain(
-      `'${KIND}',[actor.companyId,...permissions.flatMap(()=>[actor.assignmentId,actor.userId,actor.role]),id],database`,
-    );
+    const binds = `'${KIND}', [actor.companyId, ...permissions.flatMap(() => [actor.assignmentId, actor.userId, actor.role]), id], database`;
+    expect(callsite.split(binds).length - 1).toBe(1);
     expect(callsite).toContain('nativeTalentReadAll<');
   });
 

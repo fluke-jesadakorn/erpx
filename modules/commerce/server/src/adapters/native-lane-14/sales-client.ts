@@ -26,7 +26,7 @@ type Config = Readonly<{
   holdings: readonly Holding[];
 }>;
 
-export const NATIVE_LANE14_SALES_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_SALES_CONFIG';
+const NATIVE_LANE14_SALES_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_SALES_CONFIG';
 
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const UNAVAILABLE = 'COMMERCE_LANE14_SALES_UNAVAILABLE';
@@ -41,12 +41,6 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const validId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 200 &&
   /^[A-Za-z0-9._:-]+$/.test(value);
-
-export function nativeLane14SalesConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[NATIVE_LANE14_SALES_CONFIG_ENV] !== undefined;
-}
 
 function config(): Config {
   const raw = process.env[NATIVE_LANE14_SALES_CONFIG_ENV];
@@ -195,15 +189,15 @@ function send(
   });
 }
 
-export const SALES_PRODUCT_KEYS = ['id', 'sku', 'name', 'tax_bps'] as const;
-export const SALES_PRODUCT_POINT_KEYS = ['id', 'version'] as const;
-export const SALES_COUNT_KEYS = ['party_id', 'count'] as const;
-export const SALES_OPEN_ORDER_KEYS = [
+const SALES_PRODUCT_KEYS = ['id', 'sku', 'name', 'tax_bps'] as const;
+const SALES_PRODUCT_POINT_KEYS = ['id', 'version'] as const;
+const SALES_COUNT_KEYS = ['party_id', 'count'] as const;
+const SALES_OPEN_ORDER_KEYS = [
   'id', 'number', 'kind', 'state', 'due_date', 'currency', 'total_minor', 'version',
 ] as const;
-export const SALES_SUPPORT_KEYS = ['id'] as const;
+const SALES_SUPPORT_KEYS = ['id'] as const;
 
-export type SalesRow = Record<string, string | number | null>;
+type SalesRow = Record<string, string | number | null>;
 
 function isCell(cell: unknown): boolean {
   return cell === null || typeof cell === 'string' ||

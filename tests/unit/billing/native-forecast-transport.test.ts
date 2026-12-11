@@ -1,93 +1,30 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import {
-  createNativeBillingClient,
-  nativeBillingConfiguration,
-  type NativeBillingConfiguration,
-  type NativeBillingPageContext,
-  type NativeBillingTransport,
-  type SeatForecastBaseline,
-} from '@erpx/billing-server/public/native-billing';
 
-const actor: NativeBillingPageContext = {
-  userId: 'admin',
-  holdingId: 'h001',
-  holdingSlug: 'acme',
-  platform: false,
-  role: 'holding_owner',
-  assignmentId: 'assignment',
-  expiresAt: null,
-};
+// Pass-3 census cut: the TypeScript forecast method on the native billing
+// client had zero production consumers (only this transport test called it),
+// so it is deleted. The Rust owner route and domain payload are the authority.
+const ts = (path: string) =>
+  readFile(new URL(`../../../modules/billing/server/src/${path}`, import.meta.url), 'utf8');
 
-const configuration: NativeBillingConfiguration = {
-  privateBaseUrl: 'http://127.0.0.1:3110',
-  holdings: [
-    { origin: 'https://acme.example.test', holdingSlug: 'acme', holdingId: 'h001' },
-  ],
-  timeoutMs: 1000,
-};
-
-const baseline: SeatForecastBaseline = {
-  generatedAt: 1_700_000_000_000,
-  forecastMonth: '2027-02',
-  sourceMonth: '2027-01',
-  model: 'seat_what_if',
-  price: null,
-  priceEffectiveForMonth: false,
-  seats: { count: null, observedAt: null },
-  storage: { originalBytes: null, observedAt: null, coverage: 'unavailable' },
-};
-
-const context = {
-  userId: actor.userId,
-  holdingId: actor.holdingId,
-  platform: actor.platform,
-  role: actor.role,
-  assignmentId: actor.assignmentId,
-  expiresAt: Date.now() + 60_000,
-};
-
-function headers(overrides: Record<string, string> = {}) {
-  return new Headers({ host: 'acme.example.test', ...overrides });
-}
-
-function response(value: unknown, status = 200) {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}
-
-describe('native Billing seat-forecast transport', () => {
-  it('reads the exact owner forecast route and returns every field', async () => {
-    const calls: Parameters<NativeBillingTransport>[] = [];
-    const transport: NativeBillingTransport = async (...args) => {
-      calls.push(args);
-      return response({ data: baseline, context });
-    };
-    const client = createNativeBillingClient(nativeBillingConfiguration(JSON.stringify(configuration)), transport);
-    const result = await client.forecast(headers(), actor, {
-      holdingId: 'h001',
-      holdingSlug: 'acme',
-    });
-    expect(result).toEqual(baseline);
-    const [method, url] = calls[0]!;
-    expect(method).toBe('GET');
-    expect(String(url)).toBe('http://127.0.0.1:3110/api/v1/holdings/acme/billing/forecast');
+describe('native billing forecast surface', () => {
+  it('carries no forecast reader in the TypeScript client or page', async () => {
+    const adapter = await ts('adapters/native-billing.ts');
+    expect(adapter).not.toContain('forecastData');
+    expect(adapter).not.toContain('FORECAST_KEYS');
+    expect(adapter).not.toContain('const forecast = async');
+    expect(adapter).not.toContain('SeatForecastBaseline');
+    const page = await ts('public/native-billing-page.ts');
+    expect(page).not.toContain('.forecast(');
   });
 
-  it('fails closed on an incomplete owner payload or a foreign host', async () => {
-    const partial = { ...baseline, seats: undefined };
-    const client = createNativeBillingClient(nativeBillingConfiguration(JSON.stringify(configuration)), async () =>
-      response({ data: partial, context }),
-    );
-    await expect(
-      client.forecast(headers(), actor, { holdingId: 'h001', holdingSlug: 'acme' }),
-    ).rejects.toMatchObject({ code: 'NATIVE_BILLING_RESPONSE_INVALID' });
-    await expect(
-      client.forecast(headers({ host: 'evil.example.test' }), actor, {
-        holdingId: 'h001',
-        holdingSlug: 'acme',
-      }),
-    ).rejects.toMatchObject({ code: 'NATIVE_BILLING_AUTHORITY_INVALID' });
+  it('registers the forecast route and baseline payload in Rust', async () => {
+    const http = await ts('adapters/forecast_http.rs');
+    expect(http).toContain('/api/v1/holdings/{holding_slug}/billing/forecast');
+    expect(http).toContain('billing_forecast_router');
+    const domain = await ts('domain/forecast_read.rs');
+    expect(domain).toContain('pub struct SeatForecastBaseline');
+    expect(domain).toContain('deny_unknown_fields');
+    expect(await ts('public/native-billing.ts')).toContain('SeatForecastBaseline');
   });
 });

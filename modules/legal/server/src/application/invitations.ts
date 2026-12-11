@@ -1,6 +1,6 @@
 import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/application/ports";
 export type LegalInvitationJob = { id: string; share_id: string; holding_slug: string; attempts: number };
-export type LegalInvitationRepository = {
+type LegalInvitationRepository = {
   recover(now: number): Promise<void>; claim(token: string, now: number): Promise<LegalInvitationJob | null>;
   share(id: string, now: number): Promise<{ email: string; expires_at: number } | null>;
   cancel(id: string, token: string): Promise<void>; sent(id: string, token: string, now: number): Promise<void>;

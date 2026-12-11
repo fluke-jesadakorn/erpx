@@ -5,9 +5,6 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentOperation, AttachmentPolicy, AttachmentTargetScope } from "@erpx/files-server/domain/attachments/types";
-export type AttachmentRows<Row> = {
-    results: Row[];
-};
 export type SensitiveAttachmentUnit<Effect> = {
     evaluationAuthority(actor: WorkContext, permission: string): Promise<WorkContext>;
     evaluationAssessment(actor: WorkContext, id: string): Promise<{

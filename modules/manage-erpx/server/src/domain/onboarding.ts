@@ -22,13 +22,4 @@ export function requireVerified(
       "Verify your email before joining or creating a company.",
     );
 }
-export type SlotRow = {
-  holding_id: string;
-  slug: string;
-  company_name: string;
-  branch_name: string;
-  state: string;
-};
 
-export type BetaResourceSlot={id:string;write:string;read:string;files:string;beta?:boolean};
-export type BetaCapacity={members:number;branches:number;ai:number;storage:number};

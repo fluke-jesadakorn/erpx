@@ -8,9 +8,3 @@
 /** Scalar clock probe: one predicate evaluated against one materialized clock. */
 export const clockProbeSql = (predicate: string, clock: string) => `(SELECT ${predicate} FROM ${clock})`;
 
-/** Payment-slip checksum reuse guard; callers supply both attachment joins. */
-export const paymentSlipChecksumGuardSql = (usedJoin: string, proposedJoin: string) =>
-  `NOT EXISTS(SELECT 1 FROM finance_payments p ${usedJoin} ON used.id=p.payment_slip_id ${proposedJoin} ON proposed.id=? WHERE p.company_id=? AND used.checksum_sha256=proposed.checksum_sha256)`;
-
-/** A Thai document is still active: never cancelled or superseded. */
-export const THAI_DOC_ACTIVE_GUARD_SQL = "NOT EXISTS(SELECT 1 FROM finance_thai_document_events WHERE document_id=? AND action IN ('cancelled','superseded'))";

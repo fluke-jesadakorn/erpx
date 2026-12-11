@@ -1,1 +1,1 @@
-export{evaluationAuthority,evaluationEmployees,evaluationEmployee,evaluationDefinition,evaluationAssessment}from '@erpx/people-payroll-server/adapters/people-evaluation-read';
+export {evaluationAuthority, evaluationDefinition, evaluationAssessment} from "@erpx/people-payroll-server/adapters/people-evaluation-read";

@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostPublishReceipt } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -17,16 +16,16 @@ const EXPECTED = (postId: string, actorId: string) =>
 const INLINE = `SELECT 1 FROM command_receipts receipt WHERE receipt.operation='social.post.publish' AND receipt.record_id=`;
 
 describe('Collaboration read-tail r22 parameterized publish-receipt witness family', () => {
-  test('socialPostPublishReceipt stays byte-identical to both pre-dedupe literals', () => {
-    expect(socialPostPublishReceipt('p.id', 'p.author_id')).toBe(EXPECTED('p.id', 'p.author_id'));
-    expect(socialPostPublishReceipt('post.id', 'draft.author_id')).toBe(EXPECTED('post.id', 'draft.author_id'));
-    // The witness contributes exactly one SELECT; the operation literal is fixed.
-    expect(socialPostPublishReceipt('p.id', 'p.author_id').split('SELECT ').length - 1).toBe(1);
-    expect(socialPostPublishReceipt('p.id', 'p.author_id').split("'social.post.publish'").length - 1).toBe(1);
+  // socialPostPublishReceipt retired: both former call sites route through
+  // the native work_package_obligation_facts and work_social_published_
+  // replay_read kinds; no TS generator remains.
+  test('socialPostPublishReceipt is absent from the shared fragment file', () => {
+    expect(shared.match(/socialPostPublishReceipt/g) ?? []).toHaveLength(0);
+    expect(EXPECTED('p.id', 'p.author_id')).toContain("operation='social.post.publish'");
   });
 
   test('the shared fragment is declared once, inline literals are gone and the obligation call remains', () => {
-    expect(shared.match(/export const socialPostPublishReceipt=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const socialPostPublishReceipt=/g) ?? []).toHaveLength(0);
     expect(obligations.split('socialPostPublishReceipt').length - 1).toBe(0);
     expect(obligations).toContain("'work_package_obligation_facts'");
     expect(purchases.split('socialPostPublishReceipt').length - 1).toBe(0);
@@ -37,7 +36,8 @@ describe('Collaboration read-tail r22 parameterized publish-receipt witness fami
 
   test('keeps the fragment read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
-    expect(socialPostPublishReceipt('p.id', 'p.author_id')).not.toMatch(lockRe);
+    expect(shared).not.toContain('socialPostPublishReceipt');
+    expect(EXPECTED('p.id', 'p.author_id')).not.toMatch(lockRe);
     for (const file of [obligations, purchases]) {
       for (const line of file.split('\n').filter(l => l.includes('socialPostPublishReceipt(') && !l.includes('import'))) {
         expect(line).not.toMatch(lockRe);

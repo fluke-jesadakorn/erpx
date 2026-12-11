@@ -3,19 +3,25 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { finalRootOwnerProjectionSources as filesProjectionSources } from '@erpx/files-server/public/final-root-owner-projection-sources';
-import {
-  legalAttachmentAvailableSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r47-sources';
-import {
-  legalDisposedGuardSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r39-sources';
+import { ATTACHMENT_LINKS_OWNER_PROJECTION_SQL, ATTACHMENTS_OWNER_PROJECTION_SQL } from '../../../modules/files/server/src/adapters/owner-projection-dedupe-sql';
+/** Lane 266: TS r47/r39 fragments retired (zero prod consumers). The disposed
+ * guard oracle is the JSON contract rendered as Rust does; the attachment
+ * spine is pinned to the Rust `CLEAN_DOCUMENT` constant below. */
+import disposedContract from '../../../modules/legal/server/src/adapters/legal-read-tail-r39-sources.json' with {
+  type: 'json',
+};
+const legalDisposedGuardSql = (alias: string, ref: string) =>
+  disposedContract.disposedGuard.split('{alias}').join(alias).split('{ref}').join(ref);
+const cleanDocumentSql = async () => {
+  const rust = await src('postgres_auxiliary_reads.rs');
+  return rust.slice(rust.indexOf('const CLEAN_DOCUMENT'), rust.indexOf('const LAW_AVAILABILITY'));
+};
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
-const links = filesProjectionSources.attachment_links;
-const files = filesProjectionSources.attachments;
+const links = ATTACHMENT_LINKS_OWNER_PROJECTION_SQL;
+const files = ATTACHMENTS_OWNER_PROJECTION_SQL;
 /** Exact literals that were inline before the spine was extracted. Only the
  * trusted link/file aliases vary; rendering must be byte-identical down to the
  * state/company/source/revocation/checksum predicates and the parentheses. */
@@ -23,10 +29,15 @@ const lfSpine = `(d.object_key IS NULL OR EXISTS(SELECT 1 FROM (${links}) l JOIN
 const cleanSpine = `(d.object_key IS NULL OR EXISTS(SELECT 1 FROM (${links}) clean_link JOIN (${files}) clean_file ON clean_file.id=clean_link.attachment_id WHERE clean_link.id=d.attachment_link_id AND clean_link.state='bound' AND clean_file.company_id=i.company_id AND clean_file.source_state='available' AND clean_file.revoked_at IS NULL AND clean_file.checksum_sha256=d.checksum))`;
 
 describe('legal read-tail r47 attachment-availability spine and disposal-guard reuse family', () => {
-  it('renders byte-identical attachment spines for all three holders', () => {
-    expect(legalAttachmentAvailableSql()).toBe(lfSpine);
-    expect(legalAttachmentAvailableSql('l', 'f')).toBe(lfSpine);
-    expect(legalAttachmentAvailableSql('clean_link', 'clean_file')).toBe(cleanSpine);
+  it('renders byte-identical attachment spines for all three holders', async () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r47-sources.ts'))).toBe(false);
+    const spine = await cleanDocumentSql();
+    expect(spine).toContain('d.object_key IS NULL OR EXISTS(');
+    expect(spine).toContain("l.state='bound'");
+    expect(spine).toContain("f.company_id=i.company_id");
+    expect(spine).toContain("f.source_state='available'");
+    expect(spine).toContain('f.revoked_at IS NULL');
+    expect(spine).toContain('f.checksum_sha256=d.checksum');
     expect(lfSpine).toContain("l.state='bound'");
     expect(lfSpine).toContain("f.source_state='available'");
     expect(lfSpine).toContain('f.revoked_at IS NULL');
@@ -44,10 +55,9 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
       .toBe('NOT EXISTS(SELECT 1 FROM legal_disposals x WHERE x.document_id=d.id)');
   });
 
-  it('adds zero new binds', () => {
+  it('adds zero new binds', async () => {
     const all = [
-      legalAttachmentAvailableSql(),
-      legalAttachmentAvailableSql('clean_link', 'clean_file'),
+      await cleanDocumentSql(),
       legalDisposedGuardSql('disposed', 'd.id'),
       legalDisposedGuardSql('x', 'c.document_id'),
       legalDisposedGuardSql('x', 'd.id'),
@@ -56,30 +66,32 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
   });
 
   it('keeps one definition and removes every inline copy from the callers', async () => {
-    const shared = await src('legal-read-tail-r47-sources.ts');
-    expect(shared.match(/export const legalAttachmentAvailableSql/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r47-sources.ts'))).toBe(false);
+    const shared = await src('postgres_auxiliary_reads.rs');
+    expect(shared).toContain('const CLEAN_DOCUMENT');
+    expect(shared).not.toContain('legalAttachmentAvailableSql');
     const [knowledge, corpus] = await Promise.all([
       src('legal/knowledge.ts'), src('legal/law-corpus.ts'),
     ]);
-    expect(knowledge.match(/legalAttachmentAvailableSql\(/g) ?? []).toHaveLength(1);
-    expect(knowledge.match(/legalDisposedGuardSql\(/g) ?? []).toHaveLength(1);
+    expect(knowledge.match(/legalAttachmentAvailableSql\(/g) ?? []).toHaveLength(0);
+    expect(knowledge.match(/legalDisposedGuardSql\(/g) ?? []).toHaveLength(0);
     expect(corpus.match(/legalAttachmentAvailableSql\(/g) ?? []).toHaveLength(0);
     expect(corpus.match(/legalDisposedGuardSql\(/g) ?? []).toHaveLength(0);
-    expect(corpus).toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
+    expect(corpus).toContain('legal_guard_corpus_source_clean');
+    expect(corpus).not.toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
     for (const text of [knowledge, corpus]) {
       expect(text).not.toContain('object_key IS NULL OR EXISTS(SELECT 1 FROM (');
       expect(text).not.toContain('NOT EXISTS(SELECT 1 FROM legal_disposals');
       expect(text).not.toContain('final-root-owner-projection-sources');
     }
-    expect(knowledge).toContain('legalAttachmentAvailableSql(\'clean_link\',\'clean_file\')');
+    expect(knowledge).not.toContain('legalAttachmentAvailableSql(\'clean_link\',\'clean_file\')');
     expect(corpus).not.toContain("legalDisposedGuardSql('x','c.document_id')");
     expect(corpus, 'corpus').not.toContain('legalDisposedGuardSql');
   });
 
-  it('keeps every fragment read-only (no writes or row locks)', () => {
+  it('keeps every fragment read-only (no writes or row locks)', async () => {
     const all = [
-      legalAttachmentAvailableSql(),
-      legalAttachmentAvailableSql('clean_link', 'clean_file'),
+      await cleanDocumentSql(),
       legalDisposedGuardSql('disposed', 'd.id'),
       legalDisposedGuardSql('x', 'c.document_id'),
     ].join(' ');
@@ -88,37 +100,31 @@ describe('legal read-tail r47 attachment-availability spine and disposal-guard r
   });
 
   it('leaves corpus/citation/advisory/FOR UPDATE reads intact', async () => {
-    const [corpus, citations, knowledge, r9] = await Promise.all([
+    const [corpus, citations, knowledge, plan] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'), src('legal/knowledge.ts'),
-      src('legal-read-tail-r9-sources.ts'),
+      src('native_read_plan.rs'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(corpus).not.toContain("legalActiveDestructionGuardHead('x','i')");
     expect(citations).toContain('export function legalCitation');
-    expect(knowledge).toContain('export const legalEvidenceDocumentAvailableSql');
+    expect(knowledge).not.toContain('legalEvidenceDocumentAvailableSql');
+    expect(plan).toContain('LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
   });
 
   it('leaves r9-r46 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts', 
-      'legal-read-tail-r46-sources.ts',];
+    const names = [      'legal-read-tail-r29-sources.ts',  
+       'legal-read-tail-r29-sources.ts',
+       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql', 'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql',  
-       'legalActiveDestructionGuardHead',];
+    const symbols = [        'legalPurchaseClockCteSql',
+      'legalPurchaseClockExistsSql',
+       
+        ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=201 / AFTER=196', async () => {

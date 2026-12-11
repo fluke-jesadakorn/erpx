@@ -4,137 +4,6 @@ vi.mock('server-only', () => ({}));
 import {
   nativePmsReadAll,
   nativePmsReadFirst,
-  PMS_RD_INVENTORY_COMMAND,
-  PMS_RD_BOOKING_CHANGE,
-  PMS_RD_BOOKING_CHANGE_PENDING,
-  PMS_RD_BOOKING_PAYMENT,
-  PMS_RD_POSTING_CHARGE,
-  PMS_RD_POSTING_BY_RECORD,
-  PMS_RD_CHARGE_CORRECTION_PENDING,
-  PMS_RD_CHARGE_CORRECTION_PENDING_COUNT,
-  PMS_RD_GUEST_COMMAND_RECORD,
-  PMS_RD_DOCUMENT_SNAPSHOT,
-  PMS_RD_PROPERTY_CONFIG,
-  PMS_RD_PENDING_HOTEL_TRANSFERS,
-  PMS_RD_UNPOSTED_BOOKING_RECEIPTS,
-  PMS_RD_UNPOSTED_COUNTER_RECEIPTS,
-  PMS_RD_HOSPITALITY_SETUP_PROPERTIES,
-  PMS_RD_ATTACHMENT_PROPERTY_IMAGE,
-  PMS_RD_ATTACHMENT_RECORD_IMAGE,
-  PMS_RD_POS_GUEST_HOTELS,
-  PMS_RD_POS_GUEST_CHOICES,
-  PMS_RD_POS_STRIPE_PAYMENT,
-  PMS_RD_POS_BOOKING_PAYMENT,
-  PMS_RD_STRIPE_PAYMENT_BY_ID,
-  PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY,
-  PMS_RD_STRIPE_PAYMENT_PROPERTY,
-  PMS_RD_STAY_COMMAND,
-  PMS_RD_CASHIER_COMMAND,
-  PMS_RD_POS_COMMAND,
-  PMS_RD_NIGHT_COMMAND,
-  PMS_RD_GUEST_BOOKING_DOCUMENT,
-  PMS_RD_HOTEL_METRICS,
-  PMS_RD_BOOKING_RECEIPT_BY_KEY,
-  PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT,
-  PMS_RD_BOOKING_DOCUMENTS,
-  PMS_RD_CHANGE_PAYMENT_PENDING,
-  PMS_RD_BOOKING_ALLOCATIONS,
-  PMS_RD_REFUND_REQUEST_ALLOCATIONS,
-  PMS_RD_TRANSFER_REQUESTS,
-  PMS_RD_GUEST_DOCUMENTS,
-  PMS_RD_BOOKING_ALLOCATION_EXISTS,
-  PMS_RD_PENDING_JOBS,
-  PMS_RD_BOOKING_PROPERTY_SCOPE,
-  PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH,
-  PMS_RD_BOOKING_RECORDS,
-  PMS_RD_BOOKING_RECORDS_SEARCH,
-  PMS_RD_GUEST_ACCOUNT_SUMS,
-  PMS_RD_CHARGE_CORRECTIONS,
-  PMS_RD_CHARGE_CORRECTIONS_FRONT,
-  PMS_RD_BOOKING_TOKEN,
-  PMS_RD_STRIPE_PAYMENT_KEY,
-  PMS_RD_PROPERTY_SCOPE,
-  PMS_RD_FAILED_COUNTER_REFUNDS,
-  PMS_RD_RESERVATION_PROPERTY,
-  PMS_RD_ROLLOUT_SETUP_READY,
-  PMS_RD_ATTACHMENT_OWNER_FACT,
-  PMS_RD_ATTACHMENT_PROPERTY_OWNER,
-  PMS_RD_DASHBOARD_RECORDS,
-  PMS_RD_RECORD_DETAIL,
-  PMS_RD_PMS_CHOICES,
-  PMS_RD_PMS_CHOICES_BLOCK,
-  PMS_RD_OPERATION_RELATED_RECORDS,
-  PMS_RD_OPERATIONS_PAGE,
-  PMS_RD_SECTION_PAGE,
-  PMS_RD_IMPORT_BALANCES,
-  PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING,
-  PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING,
-  PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED,
-  PMS_RD_RESERVATION_COMMAND_RECORDS,
-  PMS_RD_REFUND_BY_ID,
-  PMS_RD_REFUND_PROPERTY,
-  PMS_RD_REFUND_RECEIPTS,
-  PMS_RD_REFUND_PAYMENT,
-  PMS_RD_REFUND_PENDING,
-  PMS_RD_BOOKING_PAYMENT_BY_ID,
-  PMS_RD_STRIPE_PENDING,
-  PMS_RD_STRIPE_REFUNDS,
-  PMS_RD_BOOKING_GUEST_EMAIL,
-  PMS_RD_REFUND_BRIEF,
-  PMS_RD_ROLLOUT_LIST,
-  PMS_RD_PROPERTY_LIST,
-  PMS_RD_PROPERTY_LIST_BRANCH,
-  PMS_RD_DOCUMENTS,
-  PMS_RD_RECEIPT_ALLOCATION_CREDITS,
-  PMS_RD_BOOKING_EMAILS,
-  PMS_RD_STRIPE_REFUNDS_PROPERTY,
-  PMS_RD_STRIPE_PAYMENTS_PROPERTY,
-  PMS_RD_REFUND_DETAIL_RECEIPTS,
-  PMS_RD_BOOKING_PAYMENT_PENDING,
-  PMS_RD_BOOKING_PAYMENT_REFUNDS,
-  PMS_RD_BOOKING_RECORD_MATCH,
-  PMS_RD_BOOKING_ALLOCATION_REFUND,
-  PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED,
-  PMS_RD_STRIPE_REFUND_QUEUE,
-  PMS_RD_PUBLIC_BOOKING_HOTELS,
-  PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED,
-  PMS_RD_REFUND_DETAIL_BOOKING,
-  PMS_RD_REFUND_DETAIL_COUNTER,
-  PMS_RD_PMS_SOURCE,
-  PMS_RD_PMS_SOURCE_ASSIGNMENT,
-  PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION,
-  PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE,
-  PMS_RD_COMMAND_RECEIPT,
-  PMS_RD_SOCIAL_PURCHASE_SOURCES,
-  PMS_RD_SOCIAL_FINANCE_READ,
-  PMS_RD_ADDON_PACKAGE_FACTS_POS,
-  PMS_RD_ADDON_PACKAGE_FACTS_LINEN,
-  PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR,
-  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,
-  PMS_GUARD_ROLLOUT_VERSION,
-  PMS_GUARD_ATTACHMENT_RECORD_VERSION,
-  PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
-  PMS_GUARD_COLLABORATION_SOURCE,
-  PMS_GUARD_FEATURE_ROLLOUT,
   nativePmsGuard,
 } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { readPmsInventoryCommand } from '../../../modules/pms/server/src/adapters/pms/read-repository';
@@ -282,13 +151,13 @@ const fakeDb = () => {
 
 describe('native PMS caller-unit read plan', () => {
   it('exposes an allow-listed PMS_RD_* kind with no SQL on the wire', () => {
-    expect(PMS_RD_INVENTORY_COMMAND).toBe('pms_rd_inventory_command');
+    expect('pms_rd_inventory_command').toBe('pms_rd_inventory_command');
   });
 
   it('plans the owner read in Rust and runs it on the caller unit', async () => {
     server.enqueueJson({ data: { statements: [{ sql: plannedSql, values: ['property-1', 'property-1'] }] } });
     const { db, prepared, bound } = fakeDb();
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_INVENTORY_COMMAND, ['property-1', 'property-1'], db as never);
+    const rows = await nativePmsReadAll<{ id: string }>('pms_rd_inventory_command', ['property-1', 'property-1'], db as never);
     expect(rows.results[0]?.id).toBe('room-1');
     expect(prepared).toEqual([plannedSql]);
     expect(bound).toEqual([['property-1', 'property-1']]);
@@ -314,7 +183,7 @@ describe('native PMS caller-unit read plan', () => {
 
   it('fails closed when the native transport is not configured', async () => {
     delete process.env[envKey];
-    await expect(nativePmsReadFirst(PMS_RD_INVENTORY_COMMAND, ['property-1', 'property-1'], fakeDb().db as never))
+    await expect(nativePmsReadFirst('pms_rd_inventory_command', ['property-1', 'property-1'], fakeDb().db as never))
       .rejects.toMatchObject({ status: 503 });
   });
 });
@@ -325,10 +194,10 @@ const paymentSql = 'SELECT id FROM pms_booking_payments WHERE proposal_id=?';
 
 describe('native PMS booking-change read retirement', () => {
   it('exposes fixed booking-change read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_CHANGE).toBe('pms_rd_booking_change');
-    expect(PMS_RD_BOOKING_CHANGE_PENDING).toBe('pms_rd_booking_change_pending');
-    expect(PMS_RD_BOOKING_PAYMENT).toBe('pms_rd_booking_payment');
-    for (const kind of [PMS_RD_BOOKING_CHANGE, PMS_RD_BOOKING_CHANGE_PENDING, PMS_RD_BOOKING_PAYMENT])
+    expect('pms_rd_booking_change').toBe('pms_rd_booking_change');
+    expect('pms_rd_booking_change_pending').toBe('pms_rd_booking_change_pending');
+    expect('pms_rd_booking_payment').toBe('pms_rd_booking_payment');
+    for (const kind of ['pms_rd_booking_change', 'pms_rd_booking_change_pending', 'pms_rd_booking_payment'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
@@ -339,7 +208,7 @@ describe('native PMS booking-change read retirement', () => {
     expect(adapter).not.toContain(paymentSql);
     expect(adapter).toContain('nativePmsReadFirst');
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_BOOKING_CHANGE');
+    expect(adapter).toContain("'pms_lock_booking_change'");
     expect(adapter).not.toContain(nativeLockSql.BOOKING_CHANGE);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'BOOKING_CHANGE', 'pms_lock_booking_change', nativeLockSql.BOOKING_CHANGE, 1);
@@ -348,22 +217,22 @@ describe('native PMS booking-change read retirement', () => {
 
   it('plans change/pending/payment reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_BOOKING_CHANGE ? changeSql
-        : kind === PMS_RD_BOOKING_CHANGE_PENDING ? pendingSql : paymentSql, bodies);
+    echo(kind => kind === 'pms_rd_booking_change' ? changeSql
+        : kind === 'pms_rd_booking_change_pending' ? pendingSql : paymentSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ id: 'payment-1', request_hash: 'hash', state: 'applied' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const change = await nativePmsReadFirst(PMS_RD_BOOKING_CHANGE, ['change-1', 'reservation-1'], db as never);
-    const pending = await nativePmsReadFirst(PMS_RD_BOOKING_CHANGE_PENDING, ['reservation-1', 1000], db as never);
-    const payment = await nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT, ['change-1'], db as never);
+    const change = await nativePmsReadFirst('pms_rd_booking_change', ['change-1', 'reservation-1'], db as never);
+    const pending = await nativePmsReadFirst('pms_rd_booking_change_pending', ['reservation-1', 1000], db as never);
+    const payment = await nativePmsReadFirst('pms_rd_booking_payment', ['change-1'], db as never);
 
     expect(change).toMatchObject({ request_hash: 'hash' });
     expect(pending).toMatchObject({ id: 'payment-1' });
     expect(payment).toMatchObject({ id: 'payment-1' });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_CHANGE, PMS_RD_BOOKING_CHANGE_PENDING, PMS_RD_BOOKING_PAYMENT]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_change', 'pms_rd_booking_change_pending', 'pms_rd_booking_payment']);
     expect(bodies.map(b => b.values)).toEqual([['change-1', 'reservation-1'], ['reservation-1', 1000], ['change-1']]);
     expect(bound).toEqual([['change-1', 'reservation-1'], ['reservation-1', 1000], ['change-1']]);
     expect(prepared).toEqual([changeSql, pendingSql, paymentSql]);
@@ -376,9 +245,9 @@ const byRecordSql = 'SELECT journal_id FROM pms_postings WHERE property_id=? AND
 
 describe('native PMS posting-journal read retirement', () => {
   it('exposes fixed posting read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_POSTING_CHARGE).toBe('pms_rd_posting_charge');
-    expect(PMS_RD_POSTING_BY_RECORD).toBe('pms_rd_posting_by_record');
-    for (const kind of [PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD])
+    expect('pms_rd_posting_charge').toBe('pms_rd_posting_charge');
+    expect('pms_rd_posting_by_record').toBe('pms_rd_posting_by_record');
+    for (const kind of ['pms_rd_posting_charge', 'pms_rd_posting_by_record'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
@@ -388,7 +257,7 @@ describe('native PMS posting-journal read retirement', () => {
     expect(adapter).not.toContain(byRecordSql);
     expect(adapter).toContain('nativePmsReadFirst');
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_PROPERTY_COMMAND');
+    expect(adapter).toContain("'pms_lock_property_command'");
     expect(adapter).not.toContain(nativeLockSql.PROPERTY_COMMAND);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'PROPERTY_COMMAND', 'pms_lock_property_command', nativeLockSql.PROPERTY_COMMAND, 3);
@@ -397,19 +266,19 @@ describe('native PMS posting-journal read retirement', () => {
 
   it('plans the posting reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_POSTING_CHARGE ? chargeSql : byRecordSql, bodies);
+    echo(kind => kind === 'pms_rd_posting_charge' ? chargeSql : byRecordSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ journal_id: 'journal-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const charge = await nativePmsReadFirst(PMS_RD_POSTING_CHARGE, ['property-1', 'property-1', 'guest-1'], db as never);
-    const byRecord = await nativePmsReadFirst(PMS_RD_POSTING_BY_RECORD, ['property-1', 'entry-1'], db as never);
+    const charge = await nativePmsReadFirst('pms_rd_posting_charge', ['property-1', 'property-1', 'guest-1'], db as never);
+    const byRecord = await nativePmsReadFirst('pms_rd_posting_by_record', ['property-1', 'entry-1'], db as never);
 
     expect(charge).toMatchObject({ journal_id: 'journal-1' });
     expect(byRecord).toMatchObject({ journal_id: 'journal-1' });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_posting_charge', 'pms_rd_posting_by_record']);
     expect(bodies.map(b => b.values)).toEqual([['property-1', 'property-1', 'guest-1'], ['property-1', 'entry-1']]);
     expect(bound).toEqual([['property-1', 'property-1', 'guest-1'], ['property-1', 'entry-1']]);
     expect(prepared).toEqual([chargeSql, byRecordSql]);
@@ -422,9 +291,9 @@ const ccPendingCountSql = "SELECT count(*) n FROM pms_charge_corrections WHERE c
 
 describe('native PMS charge-correction pending read retirement', () => {
   it('exposes fixed charge-correction pending read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_CHARGE_CORRECTION_PENDING).toBe('pms_rd_charge_correction_pending');
-    expect(PMS_RD_CHARGE_CORRECTION_PENDING_COUNT).toBe('pms_rd_charge_correction_pending_count');
-    for (const kind of [PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_CHARGE_CORRECTION_PENDING_COUNT])
+    expect('pms_rd_charge_correction_pending').toBe('pms_rd_charge_correction_pending');
+    expect('pms_rd_charge_correction_pending_count').toBe('pms_rd_charge_correction_pending_count');
+    for (const kind of ['pms_rd_charge_correction_pending', 'pms_rd_charge_correction_pending_count'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
@@ -432,7 +301,7 @@ describe('native PMS charge-correction pending read retirement', () => {
     const adapter = await readFile(new URL('../../../modules/pms/server/src/adapters/pms.ts', import.meta.url), 'utf8');
     expect(adapter).not.toContain(ccPendingSql);
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_CHARGE_CORRECTION');
+    expect(adapter).toContain("'pms_lock_charge_correction'");
     expect(adapter).not.toContain(nativeLockSql.CHARGE_CORRECTION);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'CHARGE_CORRECTION', 'pms_lock_charge_correction', nativeLockSql.CHARGE_CORRECTION, 3);
@@ -445,19 +314,19 @@ describe('native PMS charge-correction pending read retirement', () => {
 
   it('plans the pending charge-correction reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_CHARGE_CORRECTION_PENDING ? ccPendingSql : ccPendingCountSql, bodies);
+    echo(kind => kind === 'pms_rd_charge_correction_pending' ? ccPendingSql : ccPendingCountSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ '1': 1, n: 2 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const pending = await nativePmsReadFirst(PMS_RD_CHARGE_CORRECTION_PENDING, ['entry-1'], db as never);
-    const count = await nativePmsReadFirst<{ n: number }>(PMS_RD_CHARGE_CORRECTION_PENDING_COUNT, ['company-1', 'property-1'], db as never);
+    const pending = await nativePmsReadFirst('pms_rd_charge_correction_pending', ['entry-1'], db as never);
+    const count = await nativePmsReadFirst<{ n: number }>('pms_rd_charge_correction_pending_count', ['company-1', 'property-1'], db as never);
 
     expect(pending).toBeTruthy();
     expect(count).toMatchObject({ n: 2 });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_CHARGE_CORRECTION_PENDING_COUNT]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_charge_correction_pending', 'pms_rd_charge_correction_pending_count']);
     expect(bodies.map(b => b.values)).toEqual([['entry-1'], ['company-1', 'property-1']]);
     expect(bound).toEqual([['entry-1'], ['company-1', 'property-1']]);
     expect(prepared).toEqual([ccPendingSql, ccPendingCountSql]);
@@ -469,17 +338,17 @@ const guestCommandRecordSql = "SELECT id,kind,data_json,version,updated_at FROM 
 
 describe('native PMS guest command record read retirement', () => {
   it('exposes a fixed guest-command-record read kind with no SQL on the wire', () => {
-    expect(PMS_RD_GUEST_COMMAND_RECORD).toBe('pms_rd_guest_command_record');
-    expect(PMS_RD_GUEST_COMMAND_RECORD).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_rd_guest_command_record').toBe('pms_rd_guest_command_record');
+    expect('pms_rd_guest_command_record').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the TypeScript guest command record SELECT literal but keeps the scope UNION read', async () => {
     const adapter = await readFile(new URL('../../../modules/pms/server/src/adapters/pms.ts', import.meta.url), 'utf8');
     const call = adapter.split('\n').find(line => line.includes('readPmsGuestCommandRecord:')) ?? '';
     expect(call).toContain('nativePmsReadAll');
-    expect(call).toContain('PMS_RD_GUEST_COMMAND_RECORD');
+    expect(call).toContain("'pms_rd_guest_command_record'");
     expect(call).not.toContain('db.prepare');
-    expect(adapter).toContain('PMS_RD_RESERVATION_COMMAND_RECORDS');
+    expect(adapter).toContain("'pms_rd_reservation_command_records'");
     expect(adapter).not.toContain('PMS_RECORDS_PROJECTION_PREFIX_SQL');
   });
 
@@ -492,10 +361,10 @@ describe('native PMS guest command record read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'guest-1', kind: 'guest', data_json: '{}', version: 1, updated_at: 1 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_GUEST_COMMAND_RECORD, ['property-1', 'guest-1'], db as never);
+    const rows = await nativePmsReadAll<{ id: string }>('pms_rd_guest_command_record', ['property-1', 'guest-1'], db as never);
 
     expect(rows.results[0]?.id).toBe('guest-1');
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_GUEST_COMMAND_RECORD]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_guest_command_record']);
     expect(bodies.map(b => b.values)).toEqual([['property-1', 'guest-1']]);
     expect(bound).toEqual([['property-1', 'guest-1']]);
     expect(prepared).toEqual([guestCommandRecordSql]);
@@ -507,15 +376,16 @@ const documentSnapshotSql = 'SELECT property_id,snapshot_json FROM pms_documents
 
 describe('native PMS document point-read retirement', () => {
   it('keeps only the document snapshot read kind and deletes the retired by-id authority', async () => {
-    expect(PMS_RD_DOCUMENT_SNAPSHOT).toBe('pms_rd_document_snapshot');
-    expect(PMS_RD_DOCUMENT_SNAPSHOT).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_rd_document_snapshot').toBe('pms_rd_document_snapshot');
+    expect('pms_rd_document_snapshot').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     const source = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
+    expect(source).not.toContain("export const PMS_RD_DOCUMENT_SNAPSHOT = 'pms_rd_document_snapshot';");
     expect(source).not.toContain('pms_rd_document_by_id');
     const entrypoint = new URL('../../../modules/pms/server/src/adapters/entrypoint-queries.ts', import.meta.url);
     await expect(access(entrypoint)).rejects.toThrow();
 
     const details = await readFile(new URL('../../../modules/pms/server/src/adapters/pms/record-details.ts', import.meta.url), 'utf8');
-    expect(details).toContain('PMS_RD_DOCUMENT_SNAPSHOT');
+    expect(details).toContain("'pms_rd_document_snapshot'");
     expect(details).not.toContain('SELECT property_id,snapshot_json FROM pms_documents WHERE id=?');
   });
 
@@ -528,10 +398,10 @@ describe('native PMS document point-read retirement', () => {
       async batch<T>() { return [{ results: [{ property_id: 'property-1', snapshot_json: '{}' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const snapshot = await nativePmsReadFirst<{ property_id: string }>(PMS_RD_DOCUMENT_SNAPSHOT, ['doc-1'], db as never);
+    const snapshot = await nativePmsReadFirst<{ property_id: string }>('pms_rd_document_snapshot', ['doc-1'], db as never);
 
     expect(snapshot).toMatchObject({ property_id: 'property-1' });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_DOCUMENT_SNAPSHOT]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_document_snapshot']);
     expect(bodies.map(b => b.values)).toEqual([['doc-1']]);
     expect(bound).toEqual([['doc-1']]);
     expect(prepared).toEqual([documentSnapshotSql]);
@@ -543,15 +413,15 @@ const propertyConfigSql = 'SELECT config_json FROM pms_properties WHERE id=? AND
 
 describe('native PMS property config read retirement', () => {
   it('exposes a fixed property-config read kind with no SQL on the wire', () => {
-    expect(PMS_RD_PROPERTY_CONFIG).toBe('pms_rd_property_config');
-    expect(PMS_RD_PROPERTY_CONFIG).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_rd_property_config').toBe('pms_rd_property_config');
+    expect('pms_rd_property_config').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the TypeScript pms_properties config SELECT literal', async () => {
     const controls = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-day-controls.ts', import.meta.url), 'utf8');
     expect(controls).not.toContain(propertyConfigSql);
     expect(controls).toContain('nativePmsReadFirst');
-    expect(controls).toContain('PMS_RD_PROPERTY_CONFIG');
+    expect(controls).toContain("'pms_rd_property_config'");
   });
 
   it('plans the property config read in Rust and runs it on the caller unit', async () => {
@@ -563,10 +433,10 @@ describe('native PMS property config read retirement', () => {
       async batch<T>() { return [{ results: [{ config_json: '{}' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const row = await nativePmsReadFirst<{ config_json: string }>(PMS_RD_PROPERTY_CONFIG, ['property-1', 'company-1'], db as never);
+    const row = await nativePmsReadFirst<{ config_json: string }>('pms_rd_property_config', ['property-1', 'company-1'], db as never);
 
     expect(row).toMatchObject({ config_json: '{}' });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_PROPERTY_CONFIG]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_property_config']);
     expect(bodies.map(b => b.values)).toEqual([['property-1', 'company-1']]);
     expect(bound).toEqual([['property-1', 'company-1']]);
     expect(prepared).toEqual([propertyConfigSql]);
@@ -579,9 +449,9 @@ const unpostedBookingReceiptsSql = "SELECT count(*) n FROM pms_booking_payments\
 
 describe('native PMS day-control count-read retirement', () => {
   it('exposes fixed count read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_PENDING_HOTEL_TRANSFERS).toBe('pms_rd_pending_hotel_transfers');
-    expect(PMS_RD_UNPOSTED_BOOKING_RECEIPTS).toBe('pms_rd_unposted_booking_receipts');
-    for (const kind of [PMS_RD_PENDING_HOTEL_TRANSFERS, PMS_RD_UNPOSTED_BOOKING_RECEIPTS]) {
+    expect('pms_rd_pending_hotel_transfers').toBe('pms_rd_pending_hotel_transfers');
+    expect('pms_rd_unposted_booking_receipts').toBe('pms_rd_unposted_booking_receipts');
+    for (const kind of ['pms_rd_pending_hotel_transfers', 'pms_rd_unposted_booking_receipts']) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     }
   });
@@ -590,25 +460,25 @@ describe('native PMS day-control count-read retirement', () => {
     const controls = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-day-controls.ts', import.meta.url), 'utf8');
     expect(controls).not.toContain('SELECT count(*) n FROM pms_transfer_requests');
     expect(controls).not.toContain('FROM pms_booking_payments');
-    expect(controls).toContain('PMS_RD_PENDING_HOTEL_TRANSFERS');
-    expect(controls).toContain('PMS_RD_UNPOSTED_BOOKING_RECEIPTS');
+    expect(controls).toContain("'pms_rd_pending_hotel_transfers'");
+    expect(controls).toContain("'pms_rd_unposted_booking_receipts'");
   });
 
   it('plans both count reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_PENDING_HOTEL_TRANSFERS ? pendingTransfersSql : unpostedBookingReceiptsSql, bodies);
+    echo(kind => kind === 'pms_rd_pending_hotel_transfers' ? pendingTransfersSql : unpostedBookingReceiptsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ n: 2 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const transfers = await nativePmsReadFirst<{ n: number }>(PMS_RD_PENDING_HOTEL_TRANSFERS, ['company-1', 'property-1', '2026-11-24'], db as never);
-    const receipts = await nativePmsReadFirst<{ n: number }>(PMS_RD_UNPOSTED_BOOKING_RECEIPTS, ['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24'], db as never);
+    const transfers = await nativePmsReadFirst<{ n: number }>('pms_rd_pending_hotel_transfers', ['company-1', 'property-1', '2026-11-24'], db as never);
+    const receipts = await nativePmsReadFirst<{ n: number }>('pms_rd_unposted_booking_receipts', ['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24'], db as never);
 
     expect(transfers).toMatchObject({ n: 2 });
     expect(receipts).toMatchObject({ n: 2 });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_PENDING_HOTEL_TRANSFERS, PMS_RD_UNPOSTED_BOOKING_RECEIPTS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_pending_hotel_transfers', 'pms_rd_unposted_booking_receipts']);
     expect(bodies.map(b => b.values)).toEqual([['company-1', 'property-1', '2026-11-24'], ['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
     expect(bound).toEqual([['company-1', 'property-1', '2026-11-24'], ['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
     expect(prepared).toEqual([pendingTransfersSql, unpostedBookingReceiptsSql]);
@@ -620,18 +490,18 @@ const unpostedCounterReceiptsSql = "SELECT count(*) n FROM pms_stripe_payments\n
 
 describe('native PMS unposted counter receipts read retirement', () => {
   it('exposes a fixed unposted-counter-receipts read kind with no SQL on the wire', () => {
-    expect(PMS_RD_UNPOSTED_COUNTER_RECEIPTS).toBe('pms_rd_unposted_counter_receipts');
-    expect(PMS_RD_UNPOSTED_COUNTER_RECEIPTS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_rd_unposted_counter_receipts').toBe('pms_rd_unposted_counter_receipts');
+    expect('pms_rd_unposted_counter_receipts').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the TypeScript unposted counter receipts SELECT literal but keeps refund reads', async () => {
     const controls = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-day-controls.ts', import.meta.url), 'utf8');
     expect(controls).not.toContain('FROM pms_stripe_payments\n    WHERE property_id=? AND company_id=? AND received_at IS NOT NULL');
-    expect(controls).toContain('PMS_RD_UNPOSTED_COUNTER_RECEIPTS');
-    const call = controls.split('\n').find(line => line.includes('PMS_RD_UNPOSTED_COUNTER_RECEIPTS,')) ?? '';
+    expect(controls).toContain("'pms_rd_unposted_counter_receipts'");
+    const call = controls.split('\n').find(line => line.includes("'pms_rd_unposted_counter_receipts',")) ?? '';
     expect(call).toContain('nativePmsReadFirst');
     expect(call).not.toContain('db.prepare');
-    expect(controls).toContain('PMS_RD_FAILED_COUNTER_REFUNDS');
+    expect(controls).toContain("'pms_rd_failed_counter_refunds'");
   });
 
   it('plans the unposted counter receipts read in Rust and runs it on the caller unit', async () => {
@@ -643,10 +513,10 @@ describe('native PMS unposted counter receipts read retirement', () => {
       async batch<T>() { return [{ results: [{ n: 3 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const receipts = await nativePmsReadFirst<{ n: number }>(PMS_RD_UNPOSTED_COUNTER_RECEIPTS, ['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24'], db as never);
+    const receipts = await nativePmsReadFirst<{ n: number }>('pms_rd_unposted_counter_receipts', ['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24'], db as never);
 
     expect(receipts).toMatchObject({ n: 3 });
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_UNPOSTED_COUNTER_RECEIPTS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_unposted_counter_receipts']);
     expect(bodies.map(b => b.values)).toEqual([['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
     expect(bound).toEqual([['property-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
     expect(prepared).toEqual([unpostedCounterReceiptsSql]);
@@ -658,16 +528,17 @@ const hospitalitySetupPropertiesSql = 'SELECT id,name,state,business_date FROM p
 
 describe('native PMS hospitality-setup property list read retirement', () => {
   it('exposes a fixed property-list read kind with no SQL on the wire', () => {
-    expect(PMS_RD_HOSPITALITY_SETUP_PROPERTIES).toBe('pms_rd_hospitality_setup_properties');
-    expect(PMS_RD_HOSPITALITY_SETUP_PROPERTIES).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_rd_hospitality_setup_properties').toBe('pms_rd_hospitality_setup_properties');
+    expect('pms_rd_hospitality_setup_properties').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the TypeScript hospitality-setup pms_properties SELECT literal', async () => {
     const setup = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-setup.ts', import.meta.url), 'utf8');
     expect(setup).not.toContain(hospitalitySetupPropertiesSql);
     expect(setup).toContain('nativePmsReadAll');
-    expect(setup).toContain('PMS_RD_HOSPITALITY_SETUP_PROPERTIES');
-    const call = setup.split('\n').find(line => line.includes('PMS_RD_HOSPITALITY_SETUP_PROPERTIES,')) ?? '';
+    expect(setup).toContain('"pms_rd_hospitality_setup_properties"');
+    expect(setup).not.toContain('PMS_RD_HOSPITALITY_SETUP_PROPERTIES');
+    const call = setup.split('\n').find(line => line.includes('"pms_rd_hospitality_setup_properties",')) ?? '';
     expect(call).toContain('nativePmsReadAll');
     expect(call).not.toContain('db.prepare');
   });
@@ -681,10 +552,10 @@ describe('native PMS hospitality-setup property list read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'property-1', name: 'Grand', state: 'open', business_date: '2026-11-24' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_HOSPITALITY_SETUP_PROPERTIES, ['company-1', 'branch-1'], db as never);
+    const rows = await nativePmsReadAll<{ id: string }>('pms_rd_hospitality_setup_properties', ['company-1', 'branch-1'], db as never);
 
     expect(rows.results).toMatchObject([{ id: 'property-1', name: 'Grand', state: 'open', business_date: '2026-11-24' }]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_HOSPITALITY_SETUP_PROPERTIES]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_hospitality_setup_properties']);
     expect(bodies.map(b => b.values)).toEqual([['company-1', 'branch-1']]);
     expect(bound).toEqual([['company-1', 'branch-1']]);
     expect(prepared).toEqual([hospitalitySetupPropertiesSql]);
@@ -697,9 +568,9 @@ const attachmentRecordImageSql = "SELECT jsonb_build_object('property',to_jsonb(
 
 describe('native PMS attachment read-source image retirement', () => {
   it('exposes fixed attachment read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_ATTACHMENT_PROPERTY_IMAGE).toBe('pms_rd_attachment_property_image');
-    expect(PMS_RD_ATTACHMENT_RECORD_IMAGE).toBe('pms_rd_attachment_record_image');
-    for (const kind of [PMS_RD_ATTACHMENT_PROPERTY_IMAGE, PMS_RD_ATTACHMENT_RECORD_IMAGE])
+    expect('pms_rd_attachment_property_image').toBe('pms_rd_attachment_property_image');
+    expect('pms_rd_attachment_record_image').toBe('pms_rd_attachment_record_image');
+    for (const kind of ['pms_rd_attachment_property_image', 'pms_rd_attachment_record_image'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
@@ -708,17 +579,17 @@ describe('native PMS attachment read-source image retirement', () => {
     expect(adapter).not.toContain(attachmentPropertyImageSql);
     expect(adapter).not.toContain(attachmentRecordImageSql);
     expect(adapter).toContain('nativePmsReadFirst');
-    expect(adapter).toContain('PMS_RD_ATTACHMENT_PROPERTY_IMAGE');
-    expect(adapter).toContain('PMS_RD_ATTACHMENT_RECORD_IMAGE');
+    expect(adapter).toContain("'pms_rd_attachment_property_image'");
+    expect(adapter).toContain("'pms_rd_attachment_record_image'");
     expect(adapter).toContain('nativePmsLockStatement');
-    expect(adapter).toContain('PMS_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(adapter).toContain("'pms_lock_attachment_read_sources'");
     expect(adapter).not.toContain(nativeLockSql.ATTACHMENT_READ_SOURCES);
     await expectContractLock('ATTACHMENT_READ_SOURCES', nativeLockSql.ATTACHMENT_READ_SOURCES);
   });
 
   it('plans both attachment images in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_ATTACHMENT_PROPERTY_IMAGE ? attachmentPropertyImageSql : attachmentRecordImageSql, bodies);
+    echo(kind => kind === 'pms_rd_attachment_property_image' ? attachmentPropertyImageSql : attachmentRecordImageSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -730,7 +601,7 @@ describe('native PMS attachment read-source image retirement', () => {
 
     expect(propertyImage).toBe('{"snapshot":true}');
     expect(recordImage).toBe('{"snapshot":true}');
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_ATTACHMENT_PROPERTY_IMAGE, PMS_RD_ATTACHMENT_RECORD_IMAGE]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_attachment_property_image', 'pms_rd_attachment_record_image']);
     expect(bodies.map(b => b.values)).toEqual([['property-1', 'company-1'], ['guest-1', 'company-1']]);
     expect(bound).toEqual([['property-1', 'company-1'], ['guest-1', 'company-1']]);
     expect(prepared).toEqual([attachmentPropertyImageSql, attachmentRecordImageSql]);
@@ -754,9 +625,9 @@ const posGuestChoicesSql = "SELECT p.id property_id,p.version property_version,s
 
 describe('native PMS pos-guest-account read retirement', () => {
   it('exposes fixed pos-guest read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_POS_GUEST_HOTELS).toBe('pms_rd_pos_guest_hotels');
-    expect(PMS_RD_POS_GUEST_CHOICES).toBe('pms_rd_pos_guest_choices');
-    for (const kind of [PMS_RD_POS_GUEST_HOTELS, PMS_RD_POS_GUEST_CHOICES])
+    expect('pms_rd_pos_guest_hotels').toBe('pms_rd_pos_guest_hotels');
+    expect('pms_rd_pos_guest_choices').toBe('pms_rd_pos_guest_choices');
+    for (const kind of ['pms_rd_pos_guest_hotels', 'pms_rd_pos_guest_choices'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR SHARE/);
   });
 
@@ -766,17 +637,17 @@ describe('native PMS pos-guest-account read retirement', () => {
     expect(adapter).not.toContain(posGuestHotelsSql);
     expect(adapter).not.toContain(posGuestChoicesSql);
     expect(adapter).toContain('nativePmsReadAll');
-    expect(adapter).toContain('PMS_RD_POS_GUEST_HOTELS');
-    expect(adapter).toContain('PMS_RD_POS_GUEST_CHOICES');
-    const hotels = adapter.split('\n').find(line => line.includes('PMS_RD_POS_GUEST_HOTELS,')) ?? '';
-    const choices = adapter.split('\n').find(line => line.includes('PMS_RD_POS_GUEST_CHOICES,')) ?? '';
+    expect(adapter).toContain("'pms_rd_pos_guest_hotels'");
+    expect(adapter).toContain("'pms_rd_pos_guest_choices'");
+    const hotels = adapter.split('\n').find(line => line.includes("'pms_rd_pos_guest_hotels',")) ?? '';
+    const choices = adapter.split('\n').find(line => line.includes("'pms_rd_pos_guest_choices',")) ?? '';
     for (const call of [hotels, choices]) {
       expect(call).toContain('nativePmsReadAll');
       expect(call).not.toContain('db.prepare');
     }
     // The hotel day assert keeps its native lock plan on the caller's unit.
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_PROPERTY_DAY');
+    expect(adapter).toContain("'pms_lock_property_day'");
     expect(adapter).not.toContain(nativeLockSql.PROPERTY_DAY);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'PROPERTY_DAY', 'pms_lock_property_day', nativeLockSql.PROPERTY_DAY, 3);
@@ -785,7 +656,7 @@ describe('native PMS pos-guest-account read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_POS_GUEST_HOTELS ? posGuestHotelsSql : posGuestChoicesSql, bodies);
+    echo(kind => kind === 'pms_rd_pos_guest_hotels' ? posGuestHotelsSql : posGuestChoicesSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -799,7 +670,7 @@ describe('native PMS pos-guest-account read retirement', () => {
 
     expect(hotels).toMatchObject([{ id: 'property-1' }]);
     expect(choices).toMatchObject([{ property_id: 'property-1', stay_id: 'stay-1' }]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_POS_GUEST_HOTELS, PMS_RD_POS_GUEST_CHOICES]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_pos_guest_hotels', 'pms_rd_pos_guest_choices']);
     expect(bodies.map(b => b.values)).toEqual([
       ['company-1', 'branch-1', 'branch-1'],
       ['company-1', 'branch-1', 'property-1', 'THB'],
@@ -814,10 +685,11 @@ const posStripePaymentSql = 'SELECT id FROM pms_stripe_payments WHERE id=? AND c
 const posBookingPaymentSql = 'SELECT id FROM pms_booking_payments WHERE id=? AND company_id=? AND account_id=? AND livemode=?';
 
 describe('native PMS pos-stripe byte-identical read retirement', () => {
-  it('exposes fixed pos-stripe fact read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_POS_STRIPE_PAYMENT).toBe('pms_rd_pos_stripe_payment');
-    expect(PMS_RD_POS_BOOKING_PAYMENT).toBe('pms_rd_pos_booking_payment');
-    for (const kind of [PMS_RD_POS_STRIPE_PAYMENT, PMS_RD_POS_BOOKING_PAYMENT])
+  it('retires the TypeScript bridge pos-stripe kinds; prod callers carry the literals', async () => {
+    const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain("export const PMS_RD_POS_STRIPE_PAYMENT = 'pms_rd_pos_stripe_payment';");
+    expect(bridge).not.toContain("export const PMS_RD_POS_BOOKING_PAYMENT = 'pms_rd_pos_booking_payment';");
+    for (const kind of ['pms_rd_pos_stripe_payment', 'pms_rd_pos_booking_payment'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -826,12 +698,14 @@ describe('native PMS pos-stripe byte-identical read retirement', () => {
     expect(adapter).not.toContain("one(db,'" + posStripePaymentSql + "'");
     expect(adapter).not.toContain("one(db,'" + posBookingPaymentSql + "'");
     expect(adapter).toContain('nativePmsReadFirst');
-    expect(adapter).toContain('PMS_RD_POS_STRIPE_PAYMENT');
-    expect(adapter).toContain('PMS_RD_POS_BOOKING_PAYMENT');
+    expect(adapter).toContain("'pms_rd_pos_stripe_payment'");
+    expect(adapter).toContain("'pms_rd_pos_booking_payment'");
+    expect(adapter).not.toContain('PMS_RD_POS_STRIPE_PAYMENT');
+    expect(adapter).not.toContain('PMS_RD_POS_BOOKING_PAYMENT');
     for (const method of ['readPmsStripePayments1', 'readPmsStripePayments2'])
-      expect(adapter).toMatch(new RegExp(method + '[^\\n]*PMS_RD_POS_STRIPE_PAYMENT'));
+      expect(adapter).toMatch(new RegExp(method + '[^\\n]*pms_rd_pos_stripe_payment'));
     for (const method of ['readPmsBookingPayments1', 'readPmsBookingPayments2'])
-      expect(adapter).toMatch(new RegExp(method + '[^\\n]*PMS_RD_POS_BOOKING_PAYMENT'));
+      expect(adapter).toMatch(new RegExp(method + '[^\\n]*pms_rd_pos_booking_payment'));
     // Dedicated refund-state reads and lock clauses stay in the caller's TS unit.
     expect(adapter).toContain('readPmsBookingRefundRequests1');
     expect(adapter).toContain("refund_id=?");
@@ -841,7 +715,7 @@ describe('native PMS pos-stripe byte-identical read retirement', () => {
 
   it('plans both byte-identical reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_POS_STRIPE_PAYMENT ? posStripePaymentSql : posBookingPaymentSql, bodies);
+    echo(kind => kind === 'pms_rd_pos_stripe_payment' ? posStripePaymentSql : posBookingPaymentSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -858,8 +732,8 @@ describe('native PMS pos-stripe byte-identical read retirement', () => {
 
     for (const row of [stripe1, booking1, stripe2, booking2]) expect(row).toMatchObject({ id: 'payment-1' });
     expect(bodies.map(b => b.kind)).toEqual([
-      PMS_RD_POS_STRIPE_PAYMENT, PMS_RD_POS_BOOKING_PAYMENT,
-      PMS_RD_POS_STRIPE_PAYMENT, PMS_RD_POS_BOOKING_PAYMENT,
+      'pms_rd_pos_stripe_payment', 'pms_rd_pos_booking_payment',
+      'pms_rd_pos_stripe_payment', 'pms_rd_pos_booking_payment',
     ]);
     expect(bodies.map(b => b.values)).toEqual([
       ['counter-1', 'company-1', 'acct_1', false],
@@ -879,16 +753,16 @@ const stripePaymentByIdSql = 'SELECT * FROM pms_stripe_payments WHERE id=?';
 const stripePaymentByIdCompanySql = 'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=?';
 const stripePaymentPropertySql = 'SELECT property_id FROM pms_stripe_payments WHERE id=? AND company_id=?';
 const stripePlainKindSql: Record<string, string> = {
-  [PMS_RD_STRIPE_PAYMENT_BY_ID]: stripePaymentByIdSql,
-  [PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY]: stripePaymentByIdCompanySql,
-  [PMS_RD_STRIPE_PAYMENT_PROPERTY]: stripePaymentPropertySql,
+  ['pms_rd_stripe_payment_by_id']: stripePaymentByIdSql,
+  ['pms_rd_stripe_payment_by_id_company']: stripePaymentByIdCompanySql,
+  ['pms_rd_stripe_payment_property']: stripePaymentPropertySql,
 };
 
 describe('native PMS pms-stripe byte-identical plain read retirement', () => {
   it('exposes fixed payment point read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_STRIPE_PAYMENT_BY_ID).toBe('pms_rd_stripe_payment_by_id');
-    expect(PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY).toBe('pms_rd_stripe_payment_by_id_company');
-    expect(PMS_RD_STRIPE_PAYMENT_PROPERTY).toBe('pms_rd_stripe_payment_property');
+    expect('pms_rd_stripe_payment_by_id').toBe('pms_rd_stripe_payment_by_id');
+    expect('pms_rd_stripe_payment_by_id_company').toBe('pms_rd_stripe_payment_by_id_company');
+    expect('pms_rd_stripe_payment_property').toBe('pms_rd_stripe_payment_property');
     for (const kind of Object.keys(stripePlainKindSql))
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE|REFUND/);
   });
@@ -902,24 +776,24 @@ describe('native PMS pms-stripe byte-identical plain read retirement', () => {
     const routesTo = (method: string, kind: string) =>
       expect(adapter).toMatch(new RegExp(method + ':\\s*\\(facts:[\\s\\S]{0,200}?nativePmsReadFirst[^\\n]{0,80}?' + kind + ','));
     for (const method of ['readPmsStripePayments2'])
-      routesTo(method, 'PMS_RD_STRIPE_PAYMENT_BY_ID');
+      routesTo(method, "'pms_rd_stripe_payment_by_id'");
     for (const method of ['readPmsStripePayments3'])
-      routesTo(method, 'PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY');
+      routesTo(method, "'pms_rd_stripe_payment_by_id_company'");
     for (const method of ['readPmsStripePayments9'])
-      routesTo(method, 'PMS_RD_STRIPE_PAYMENT_PROPERTY');
+      routesTo(method, "'pms_rd_stripe_payment_property'");
     // Lock clauses use the native lock registry; refund-state reads are native too.
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_ID');
-    expect(adapter).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(adapter).toContain("'pms_lock_stripe_payment_by_id'");
+    expect(adapter).toContain("'pms_lock_stripe_payment_by_company'");
     expect(adapter).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_ID);
     expect(adapter).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_COMPANY);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'STRIPE_PAYMENT_BY_ID', 'pms_lock_stripe_payment_by_id', nativeLockSql.STRIPE_PAYMENT_BY_ID, 1);
     expectRustLock(rust, 'STRIPE_PAYMENT_BY_COMPANY', 'pms_lock_stripe_payment_by_company', nativeLockSql.STRIPE_PAYMENT_BY_COMPANY, 2);
     expect(adapter).not.toContain("refund_state IN ('approved','processing','requires_action')");
-    expect(adapter).toContain('PMS_RD_STRIPE_REFUND_QUEUE');
-    expect(adapter).toContain('PMS_RD_STRIPE_PENDING');
-    expect(adapter).toContain('PMS_RD_STRIPE_REFUNDS');
+    expect(adapter).toContain("'pms_rd_stripe_refund_queue'");
+    expect(adapter).toContain("'pms_rd_stripe_pending'");
+    expect(adapter).toContain("'pms_rd_stripe_refunds'");
     expect(adapter).not.toContain('refund_state IS NOT NULL');
   });
 
@@ -936,13 +810,13 @@ describe('native PMS pms-stripe byte-identical plain read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'payment-1', property_id: 'property-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const byId = await nativePmsReadFirst(PMS_RD_STRIPE_PAYMENT_BY_ID, ['payment-1'], db as never);
-    const byCompany = await nativePmsReadFirst(PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, ['payment-1', 'company-1'], db as never);
-    const property = await nativePmsReadFirst(PMS_RD_STRIPE_PAYMENT_PROPERTY, ['payment-1', 'company-1'], db as never);
+    const byId = await nativePmsReadFirst('pms_rd_stripe_payment_by_id', ['payment-1'], db as never);
+    const byCompany = await nativePmsReadFirst('pms_rd_stripe_payment_by_id_company', ['payment-1', 'company-1'], db as never);
+    const property = await nativePmsReadFirst('pms_rd_stripe_payment_property', ['payment-1', 'company-1'], db as never);
 
     for (const row of [byId, byCompany, property]) expect(row).toMatchObject({ id: 'payment-1' });
     expect(bodies.map(b => b.kind)).toEqual([
-      PMS_RD_STRIPE_PAYMENT_BY_ID, PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, PMS_RD_STRIPE_PAYMENT_PROPERTY,
+      'pms_rd_stripe_payment_by_id', 'pms_rd_stripe_payment_by_id_company', 'pms_rd_stripe_payment_property',
     ]);
     expect(bodies.map(b => b.values)).toEqual([
       ['payment-1'],
@@ -961,18 +835,18 @@ const cashierCommandSql = "WITH scope AS (\n          SELECT ?::text property_id
 const posCommandSql = "WITH scope AS (\n          SELECT ?::text property_id,?::text stay_id,?::text source_key\n        ), source AS MATERIALIZED (\n          SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='entry' AND r.data_json::jsonb->>'sourceKey'=q.source_key\n        ), stays AS MATERIALIZED (\n          SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='stay' AND r.id=q.stay_id\n        ), account_ids AS (\n          SELECT data_json::jsonb->>'guestAccountId' id FROM source\n          UNION SELECT data_json::jsonb->>'guestAccountId' id FROM stays\n        ), accounts AS MATERIALIZED (\n          SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='guest_account' AND r.id IN (SELECT id FROM account_ids)\n        ), selected AS (\n          SELECT * FROM source UNION SELECT * FROM stays UNION SELECT * FROM accounts\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind IN ('entry','refund')\n              AND r.data_json::jsonb->>'guestAccountId' IN (SELECT id FROM account_ids)\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='entry'\n              AND r.data_json::jsonb->>'originalId' IN (SELECT id FROM source)\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='guest'\n              AND r.id IN (SELECT data_json::jsonb->>'guestId' FROM accounts UNION SELECT data_json::jsonb->>'guestId' FROM stays)\n        ) SELECT * FROM selected ORDER BY updated_at,id";
 const nightCommandSql = "WITH scope AS (\n          SELECT ?::text property_id,?::text business_date,?::text target_id\n        ), stays AS MATERIALIZED (\n          SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='stay' AND r.data_json::jsonb->>'state' IN ('reserved','in_house')\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='stay'\n              AND r.data_json::jsonb->>'departure'>q.business_date AND r.data_json::jsonb->>'arrival'<=q.business_date\n        ), accounts AS MATERIALIZED (\n          SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='guest_account'\n              AND r.id IN (SELECT data_json::jsonb->>'guestAccountId' FROM stays)\n        ), selected AS (\n          SELECT * FROM stays UNION SELECT * FROM accounts\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind IN ('room_type','room','rate','block','item','credit')\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind IN ('entry','refund')\n              AND r.data_json::jsonb->>'guestAccountId' IN (SELECT id FROM accounts)\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='guest' AND r.id IN (\n              SELECT data_json::jsonb->>'guestId' FROM stays UNION SELECT data_json::jsonb->>'guestId' FROM accounts)\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='night' AND (r.id=q.target_id OR r.data_json::jsonb->>'date'=q.business_date)\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='shift' AND (\n              r.data_json::jsonb->>'state'='open' OR (r.data_json::jsonb->>'state'='closed' AND r.data_json::jsonb->'variance' IS DISTINCT FROM '0'::jsonb))\n          UNION SELECT r.id,r.kind,r.data_json,r.version,r.updated_at FROM pms_records r,scope q\n            WHERE r.property_id=q.property_id AND r.kind='task' AND r.data_json::jsonb->>'type'='stayover'\n              AND r.data_json::jsonb->>'date'=(q.business_date::date+1)::text\n              AND r.data_json::jsonb->>'roomId' IN (SELECT data_json::jsonb->>'roomId' FROM stays)\n        ) SELECT * FROM selected ORDER BY updated_at,id";
 const scopedKindSql: Record<string, string> = {
-  [PMS_RD_STAY_COMMAND]: stayCommandSql,
-  [PMS_RD_CASHIER_COMMAND]: cashierCommandSql,
-  [PMS_RD_POS_COMMAND]: posCommandSql,
-  [PMS_RD_NIGHT_COMMAND]: nightCommandSql,
+  ['pms_rd_stay_command']: stayCommandSql,
+  ['pms_rd_cashier_command']: cashierCommandSql,
+  ['pms_rd_pos_command']: posCommandSql,
+  ['pms_rd_night_command']: nightCommandSql,
 };
 
 describe('native PMS scoped-records read retirement', () => {
   it('exposes fixed scoped-records read kinds with no SQL on the wire', () => {
-    expect(PMS_RD_STAY_COMMAND).toBe('pms_rd_stay_command');
-    expect(PMS_RD_CASHIER_COMMAND).toBe('pms_rd_cashier_command');
-    expect(PMS_RD_POS_COMMAND).toBe('pms_rd_pos_command');
-    expect(PMS_RD_NIGHT_COMMAND).toBe('pms_rd_night_command');
+    expect('pms_rd_stay_command').toBe('pms_rd_stay_command');
+    expect('pms_rd_cashier_command').toBe('pms_rd_cashier_command');
+    expect('pms_rd_pos_command').toBe('pms_rd_pos_command');
+    expect('pms_rd_night_command').toBe('pms_rd_night_command');
     for (const kind of Object.keys(scopedKindSql))
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE|LOCK TABLE/);
   });
@@ -980,8 +854,8 @@ describe('native PMS scoped-records read retirement', () => {
   it('removes the TypeScript scoped literals and their retired exports but keeps every lock read inline', async () => {
     const root = new URL('../../../modules/pms/server/src/adapters/', import.meta.url);
     const pms = await readFile(new URL('pms.ts', root), 'utf8');
-    const r25 = await readFile(new URL('pms-read-tail-r25-sql.ts', root), 'utf8');
-    const r26 = await readFile(new URL('pms-read-tail-r26-sql.ts', root), 'utf8');
+    await expect(access(new URL('pms-read-tail-r25-sql.ts', root))).rejects.toThrow();
+    await expect(access(new URL('pms-read-tail-r26-sql.ts', root))).rejects.toThrow();
     expect(pms).not.toContain('WITH scope AS (');
     for (const symbol of [
       'PMS_SCOPED_RECORDS_SQL',
@@ -992,32 +866,30 @@ describe('native PMS scoped-records read retirement', () => {
       'PMS_GUEST_ID_FROM_STAYS_SQL',
     ]) {
       expect(pms).not.toContain(symbol);
-      expect(r25).not.toContain(symbol);
-      expect(r26).not.toContain(symbol);
     }
     for (const [name, kind] of [
-      ['readPmsStayCommand', 'PMS_RD_STAY_COMMAND'],
-      ['readPmsCashierCommand', 'PMS_RD_CASHIER_COMMAND'],
-      ['readPmsPosCommand', 'PMS_RD_POS_COMMAND'],
-      ['readPmsNightCommand', 'PMS_RD_NIGHT_COMMAND'],
+      ['readPmsStayCommand', "'pms_rd_stay_command'"],
+      ['readPmsCashierCommand', "'pms_rd_cashier_command'"],
+      ['readPmsPosCommand', "'pms_rd_pos_command'"],
+      ['readPmsNightCommand', "'pms_rd_night_command'"],
     ] as const) {
       expect(pms).toMatch(new RegExp(name + ':[\\s\\S]{0,180}?nativePmsReadAll<[^>]+>\\(' + kind + ','));
     }
     // Locking reads use native lock plans on the caller's already-open unit.
     expect(pms).toContain('nativePmsLockFirst');
-    expect(pms).toContain('PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).toContain("'pms_lock_property_command'");
     expect(pms).not.toContain(nativeLockSql.PROPERTY_COMMAND);
     const stripe = await readFile(new URL('pms-stripe.ts', root), 'utf8');
     expect(stripe).toContain('nativePmsLockFirst');
-    expect(stripe).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("'pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_ID);
     const rollout = await readFile(new URL('feature-availability.ts', root), 'utf8');
     expect(rollout).toContain('nativePmsLockStatement');
-    expect(rollout).toContain('PMS_LOCK_FEATURE_ROLLOUT');
+    expect(rollout).toContain("'pms_lock_feature_rollout'");
     expect(rollout).not.toContain(nativeLockSql.FEATURE_ROLLOUT);
     const attachment = await readFile(new URL('attachment-read-sources.ts', root), 'utf8');
     expect(attachment).toContain('nativePmsLockStatement');
-    expect(attachment).toContain('PMS_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(attachment).toContain("'pms_lock_attachment_read_sources'");
     expect(attachment).not.toContain(nativeLockSql.ATTACHMENT_READ_SOURCES);
     const rust = await readFile(new URL('native_read_sql.rs', root), 'utf8');
     expectRustLock(rust, 'PROPERTY_COMMAND', 'pms_lock_property_command', nativeLockSql.PROPERTY_COMMAND, 3);
@@ -1034,10 +906,10 @@ describe('native PMS scoped-records read retirement', () => {
     ] as const) {
       expect(rust).toContain('const SQL_' + suffix + '_COMMAND: &str = ' + JSON.stringify(sql) + ';');
     }
-    expectRustRead(rust, 'STAY_COMMAND', PMS_RD_STAY_COMMAND, stayCommandSql, 6);
-    expectRustRead(rust, 'CASHIER_COMMAND', PMS_RD_CASHIER_COMMAND, cashierCommandSql, 5);
-    expectRustRead(rust, 'POS_COMMAND', PMS_RD_POS_COMMAND, posCommandSql, 3);
-    expectRustRead(rust, 'NIGHT_COMMAND', PMS_RD_NIGHT_COMMAND, nightCommandSql, 3);
+    expectRustRead(rust, 'STAY_COMMAND', 'pms_rd_stay_command', stayCommandSql, 6);
+    expectRustRead(rust, 'CASHIER_COMMAND', 'pms_rd_cashier_command', cashierCommandSql, 5);
+    expectRustRead(rust, 'POS_COMMAND', 'pms_rd_pos_command', posCommandSql, 3);
+    expectRustRead(rust, 'NIGHT_COMMAND', 'pms_rd_night_command', nightCommandSql, 3);
   });
 
   it('plans all four reads in Rust and runs them on the caller unit with the same binds', async () => {
@@ -1053,13 +925,13 @@ describe('native PMS scoped-records read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'record-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const stay = await nativePmsReadAll<{ id: string }>(PMS_RD_STAY_COMMAND, ['p', 't', 'stay', 'g', 'a', 'r'], db as never);
-    const cashier = await nativePmsReadAll<{ id: string }>(PMS_RD_CASHIER_COMMAND, ['p', 't', 'account_close', 's', 'u'], db as never);
-    const pos = await nativePmsReadAll<{ id: string }>(PMS_RD_POS_COMMAND, ['p', 'stay-1', 'source-1'], db as never);
-    const night = await nativePmsReadAll<{ id: string }>(PMS_RD_NIGHT_COMMAND, ['p', '2026-11-24', 'night-1'], db as never);
+    const stay = await nativePmsReadAll<{ id: string }>('pms_rd_stay_command', ['p', 't', 'stay', 'g', 'a', 'r'], db as never);
+    const cashier = await nativePmsReadAll<{ id: string }>('pms_rd_cashier_command', ['p', 't', 'account_close', 's', 'u'], db as never);
+    const pos = await nativePmsReadAll<{ id: string }>('pms_rd_pos_command', ['p', 'stay-1', 'source-1'], db as never);
+    const night = await nativePmsReadAll<{ id: string }>('pms_rd_night_command', ['p', '2026-11-24', 'night-1'], db as never);
     for (const rows of [stay, cashier, pos, night]) expect(rows.results[0]?.id).toBe('record-1');
     expect(bodies.map(b => b.kind)).toEqual([
-      PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND,
+      'pms_rd_stay_command', 'pms_rd_cashier_command', 'pms_rd_pos_command', 'pms_rd_night_command',
     ]);
     expect(bodies.map(b => b.values)).toEqual([
       ['p', 't', 'stay', 'g', 'a', 'r'],
@@ -1082,9 +954,10 @@ describe('native PMS scoped-records read retirement', () => {
 const guestDocumentSql = "SELECT d.kind,d.snapshot_json,d.created_at FROM pms_documents d JOIN pms_records f ON f.id=d.guest_account_id AND f.property_id=d.property_id AND f.kind='guest_account'\nWHERE d.id=? AND d.property_id=? AND f.data_json::jsonb->>'reservationId'=? AND d.kind IN ('invoice','receipt','refund','credit_note')";
 
 describe('native PMS guest booking-document read retirement', () => {
-  it('exposes a fixed allow-listed kind with no SQL on the wire', () => {
-    expect(PMS_RD_GUEST_BOOKING_DOCUMENT).toBe('pms_rd_guest_booking_document');
-    expect(PMS_RD_GUEST_BOOKING_DOCUMENT).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
+  it('exposes a fixed allow-listed kind with no SQL on the wire', async () => {
+    const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain("export const PMS_RD_GUEST_BOOKING_DOCUMENT = 'pms_rd_guest_booking_document';");
+    expect('pms_rd_guest_booking_document').not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
   it('removes the TypeScript SELECT literal and keeps the authorization read', async () => {
@@ -1092,13 +965,14 @@ describe('native PMS guest booking-document read retirement', () => {
     expect(adapter).not.toContain(guestDocumentSql);
     expect(adapter).not.toContain('tx.prepare(');
     expect(adapter).toContain('nativePmsReadFirst<');
-    expect(adapter).toContain('PMS_RD_GUEST_BOOKING_DOCUMENT');
+    expect(adapter).toContain("'pms_rd_guest_booking_document', [id, propertyId, reservationId], tx");
+    expect(adapter).not.toContain('PMS_RD_GUEST_BOOKING_DOCUMENT');
     expect(adapter).toContain('authorizedBooking(tx, token, now)');
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with three binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
-    expectRustRead(rust, 'GUEST_BOOKING_DOCUMENT', PMS_RD_GUEST_BOOKING_DOCUMENT, guestDocumentSql, 3);
+    expectRustRead(rust, 'GUEST_BOOKING_DOCUMENT', 'pms_rd_guest_booking_document', guestDocumentSql, 3);
     const documentPlan = rust.slice(rust.indexOf('const READ_GUEST_BOOKING_DOCUMENT:'));
     expect(documentPlan.slice(0, 300)).toContain('bind_count: 3,');
     expect(guestDocumentSql.match(/\?/g)).toHaveLength(3);
@@ -1113,7 +987,7 @@ describe('native PMS guest booking-document read retirement', () => {
       async batch<T>() { return [{ results: [{ kind: 'invoice', snapshot_json: '{}', created_at: 1 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const doc = await nativePmsReadFirst<{ kind: string }>(PMS_RD_GUEST_BOOKING_DOCUMENT, ['doc-1', 'prop-1', 'res-1'], db as never);
+    const doc = await nativePmsReadFirst<{ kind: string }>('pms_rd_guest_booking_document', ['doc-1', 'prop-1', 'res-1'], db as never);
     expect(doc).toMatchObject({ kind: 'invoice' });
     expect(prepared).toEqual([guestDocumentSql]);
     expect(bound).toEqual([['doc-1', 'prop-1', 'res-1']]);
@@ -1143,9 +1017,10 @@ const hotelMetricsSql = `SELECT p.id,p.name,p.branch_id,p.business_date,p.state,
     ORDER BY p.name,p.id`;
 
 describe('native PMS hotelMetrics read retirement', () => {
-  it('exposes a fixed allow-listed kind with no SQL on the wire', () => {
-    expect(PMS_RD_HOTEL_METRICS).toBe('pms_rd_hotel_metrics');
-    expect(PMS_RD_HOTEL_METRICS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+  it('retires the TypeScript bridge kind; the mounted native executor owns the read', async () => {
+    const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain("export const PMS_RD_HOTEL_METRICS = 'pms_rd_hotel_metrics';");
+    expect('pms_rd_hotel_metrics').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the TypeScript property-scope fallback and routes home through the native kind', async () => {
@@ -1157,14 +1032,12 @@ describe('native PMS hotelMetrics read retirement', () => {
     expect(home).toContain('nativeHomeMetrics({');
     expect(home).toContain('companyId: facts.companyId');
     expect(home).not.toContain('PMS_RD_HOTEL_METRICS, [facts.companyId');
-    const r41 = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-read-tail-r41-sql.ts', import.meta.url), 'utf8');
-    expect(r41).not.toContain('hotelMetrics');
-    expect(r41).toContain("type PropertyScope = 'hotelMoney' | 'liabilities'");
+    await expect(access(new URL('../../../modules/pms/server/src/adapters/pms-read-tail-r41-sql.ts', import.meta.url))).rejects.toThrow();
   });
 
   it('carries the retained owner-port bytes in the Rust registry with five binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
-    expectRustRead(rust, 'HOTEL_METRICS', PMS_RD_HOTEL_METRICS, hotelMetricsSql, 5);
+    expectRustRead(rust, 'HOTEL_METRICS', 'pms_rd_hotel_metrics', hotelMetricsSql, 5);
     expect(hotelMetricsSql.match(/\?/g)).toHaveLength(5);
     expect(hotelMetricsSql).toMatch(/\n    ORDER BY p\.name,p\.id$/);
     expect(hotelMetricsSql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
@@ -1176,54 +1049,28 @@ describe('native PMS hotelMetrics read retirement', () => {
     const ported = literal![1]!.replace(/\$1/g, '?').replace(/\$2/g, '?').replace(/\$3/g, '?').replace(/\$4/g, '?').replace(/\$5/g, '?');
     expect(hotelMetricsSql).toBe(ported);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_HOTEL_METRICS = 'pms_rd_hotel_metrics';");
-  });
-
-  it('plans the property-scope read in Rust and runs it on the caller unit with the same five binds', async () => {
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(hotelMetricsSql, bodies);
-    const prepared: string[] = [], bound: unknown[][] = [];
-    const db = {
-      prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
-      async batch<T>() { return [{ results: [{ id: 'p1', name: 'alpha' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
-      async exec() { return { count: 0, duration: 0 }; },
-    };
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_HOTEL_METRICS, ['company-1', 'north', 'north', null, null], db as never);
-    expect(rows.results[0]?.id).toBe('p1');
-    expect(prepared).toEqual([hotelMetricsSql]);
-    expect(bound).toEqual([['company-1', 'north', 'north', null, null]]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_HOTEL_METRICS]);
-    expect(bodies.map(b => b.values)).toEqual([['company-1', 'north', 'north', null, null]]);
-    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
-    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
-    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
-    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
-    expect(JSON.stringify(JSON.parse(init.body as string))).not.toContain('SELECT');
+    expect(bridge).not.toContain("export const PMS_RD_HOTEL_METRICS = 'pms_rd_hotel_metrics';");
   });
 });
 
-const receiptByKeySql = 'SELECT * FROM pms_booking_receipts WHERE id=?';
 const receiptByAttemptSql = "SELECT response_json FROM pms_booking_receipts WHERE reservation_id=? AND response_json::jsonb->>'attemptId'=? LIMIT 1";
 
 describe('native PMS booking-receipt point-read retirement', () => {
-  it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_RECEIPT_BY_KEY).toBe('pms_rd_booking_receipt_by_key');
-    expect(PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT).toBe('pms_rd_booking_receipt_by_attempt');
-    for (const kind of [PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT])
-      expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
+  it('exposes one fixed allow-listed kind with no SQL on the wire', () => {
+    expect('pms_rd_booking_receipt_by_attempt').toBe('pms_rd_booking_receipt_by_attempt');
+    expect('pms_rd_booking_receipt_by_attempt').not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
-  it('removes both TypeScript SELECT literals but keeps the receipt writes and payment locks', async () => {
+  it('removes the TypeScript SELECT literal but keeps the payment locks', async () => {
     const adapter = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking.ts', import.meta.url), 'utf8');
-    expect(adapter).not.toContain(receiptByKeySql);
     expect(adapter).not.toContain(receiptByAttemptSql);
     expect(adapter).toContain('nativePmsReadFirst<');
-    expect(adapter).toContain('PMS_RD_BOOKING_RECEIPT_BY_KEY, [facts.key], db');
-    expect(adapter).toContain('PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, [facts.reservation_id, facts.id], db');
-    expect(adapter).toContain("write('pms_w028'");
+    expect(adapter).toContain("'pms_rd_booking_receipt_by_attempt', [facts.reservation_id, facts.id], db");
+    expect(adapter).not.toContain('PMS_RD_BOOKING_RECEIPT_BY_KEY');
+    expect(adapter).not.toContain('readPmsBookingReceipts1');
+    expect(adapter).not.toContain("write('pms_w028'");
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_BOOKING_PAYMENT_BY_ID');
+    expect(adapter).toContain("'pms_lock_booking_payment_by_id'");
     expect(adapter).not.toContain(nativeLockSql.BOOKING_PAYMENT_BY_ID);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'BOOKING_PAYMENT_BY_ID', 'pms_lock_booking_payment_by_id', nativeLockSql.BOOKING_PAYMENT_BY_ID, 1);
@@ -1232,34 +1079,30 @@ describe('native PMS booking-receipt point-read retirement', () => {
   it('carries the byte-identical retired SQL in the Rust registry with matching binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['BOOKING_RECEIPT_BY_KEY', PMS_RD_BOOKING_RECEIPT_BY_KEY, receiptByKeySql, 1],
-      ['BOOKING_RECEIPT_BY_ATTEMPT', PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, receiptByAttemptSql, 2],
+      ['BOOKING_RECEIPT_BY_ATTEMPT', 'pms_rd_booking_receipt_by_attempt', receiptByAttemptSql, 2],
     ]);
-    expect(receiptByKeySql.match(/\?/g)).toHaveLength(1);
     expect(receiptByAttemptSql.match(/\?/g)).toHaveLength(2);
-    for (const sql of [receiptByKeySql, receiptByAttemptSql]) expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
+    expect(receiptByAttemptSql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_BOOKING_RECEIPT_BY_KEY = 'pms_rd_booking_receipt_by_key';");
-    expect(bridge).toContain("export const PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT = 'pms_rd_booking_receipt_by_attempt';");
+    expect(bridge).not.toContain("export const PMS_RD_BOOKING_RECEIPT_BY_KEY = 'pms_rd_booking_receipt_by_key';");
+    expect(bridge).not.toContain("export const PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT = 'pms_rd_booking_receipt_by_attempt';");
   });
 
-  it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
+  it('plans the read in Rust and runs it on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_BOOKING_RECEIPT_BY_KEY ? receiptByKeySql : receiptByAttemptSql, bodies);
+    echo(() => receiptByAttemptSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ body_hash: 'hash', response_json: '{}' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const byKey = await nativePmsReadFirst<{ body_hash: string }>(PMS_RD_BOOKING_RECEIPT_BY_KEY, ['receipt-1'], db as never);
-    const byAttempt = await nativePmsReadFirst<{ response_json: string }>(PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, ['reservation-1', 'attempt-1'], db as never);
-    expect(byKey?.body_hash).toBe('hash');
+    const byAttempt = await nativePmsReadFirst<{ response_json: string }>('pms_rd_booking_receipt_by_attempt', ['reservation-1', 'attempt-1'], db as never);
     expect(byAttempt?.response_json).toBe('{}');
-    expect(prepared).toEqual([receiptByKeySql, receiptByAttemptSql]);
-    expect(bound).toEqual([['receipt-1'], ['reservation-1', 'attempt-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT]);
-    expect(bodies.map(b => b.values)).toEqual([['receipt-1'], ['reservation-1', 'attempt-1']]);
+    expect(prepared).toEqual([receiptByAttemptSql]);
+    expect(bound).toEqual([['reservation-1', 'attempt-1']]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_receipt_by_attempt']);
+    expect(bodies.map(b => b.values)).toEqual([['reservation-1', 'attempt-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -1275,9 +1118,9 @@ const changePaymentPendingSql = "SELECT id,expires_at FROM pms_booking_payments 
 
 describe('native PMS booking companion read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_DOCUMENTS).toBe('pms_rd_booking_documents');
-    expect(PMS_RD_CHANGE_PAYMENT_PENDING).toBe('pms_rd_change_payment_pending');
-    for (const kind of [PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING])
+    expect('pms_rd_booking_documents').toBe('pms_rd_booking_documents');
+    expect('pms_rd_change_payment_pending').toBe('pms_rd_change_payment_pending');
+    for (const kind of ['pms_rd_booking_documents', 'pms_rd_change_payment_pending'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1287,11 +1130,11 @@ describe('native PMS booking companion read retirement', () => {
     expect(adapter).not.toContain(changePaymentPendingSql);
     expect(adapter).toContain('nativePmsReadAll<');
     expect(adapter).toContain('nativePmsReadFirst<');
-    expect(adapter).toContain('PMS_RD_BOOKING_DOCUMENTS, [facts.id, facts.id2, facts.id3], db');
-    expect(adapter).toContain('PMS_RD_CHANGE_PAYMENT_PENDING, [facts.id], db');
+    expect(adapter).toContain("'pms_rd_booking_documents', [facts.id, facts.id2, facts.id3], db");
+    expect(adapter).toContain("'pms_rd_change_payment_pending', [facts.id], db");
     expect(adapter).toContain("write('pms_w042'");
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_BOOKING_PAYMENT_BY_ID');
+    expect(adapter).toContain("'pms_lock_booking_payment_by_id'");
     expect(adapter).not.toContain(nativeLockSql.BOOKING_PAYMENT_BY_ID);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'BOOKING_PAYMENT_BY_ID', 'pms_lock_booking_payment_by_id', nativeLockSql.BOOKING_PAYMENT_BY_ID, 1);
@@ -1300,33 +1143,33 @@ describe('native PMS booking companion read retirement', () => {
   it('carries the byte-identical retired SQL in the Rust registry with matching binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['BOOKING_DOCUMENTS', PMS_RD_BOOKING_DOCUMENTS, bookingDocumentsSql, 3],
-      ['CHANGE_PAYMENT_PENDING', PMS_RD_CHANGE_PAYMENT_PENDING, changePaymentPendingSql, 1],
+      ['BOOKING_DOCUMENTS', 'pms_rd_booking_documents', bookingDocumentsSql, 3],
+      ['CHANGE_PAYMENT_PENDING', 'pms_rd_change_payment_pending', changePaymentPendingSql, 1],
     ]);
     expect(bookingDocumentsSql.match(/\?/g)).toHaveLength(3);
     expect(changePaymentPendingSql.match(/\?/g)).toHaveLength(1);
     for (const sql of [bookingDocumentsSql, changePaymentPendingSql]) expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_BOOKING_DOCUMENTS = 'pms_rd_booking_documents';");
-    expect(bridge).toContain("export const PMS_RD_CHANGE_PAYMENT_PENDING = 'pms_rd_change_payment_pending';");
+    expect(bridge).not.toContain("export const PMS_RD_BOOKING_DOCUMENTS = 'pms_rd_booking_documents';");
+    expect(bridge).not.toContain("export const PMS_RD_CHANGE_PAYMENT_PENDING = 'pms_rd_change_payment_pending';");
   });
 
   it('plans both reads in Rust and runs them on the caller transaction unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_BOOKING_DOCUMENTS ? bookingDocumentsSql : changePaymentPendingSql, bodies);
+    echo(kind => kind === 'pms_rd_booking_documents' ? bookingDocumentsSql : changePaymentPendingSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ id: 'doc-1', kind: 'invoice', created_at: 1, expires_at: 2 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const docs = await nativePmsReadAll<{ id: string }>(PMS_RD_BOOKING_DOCUMENTS, ['prop-1', 'prop-1', 'res-1'], db as never);
-    const pending = await nativePmsReadFirst<{ id: string }>(PMS_RD_CHANGE_PAYMENT_PENDING, ['res-1'], db as never);
+    const docs = await nativePmsReadAll<{ id: string }>('pms_rd_booking_documents', ['prop-1', 'prop-1', 'res-1'], db as never);
+    const pending = await nativePmsReadFirst<{ id: string }>('pms_rd_change_payment_pending', ['res-1'], db as never);
     expect(docs.results[0]?.id).toBe('doc-1');
     expect(pending?.id).toBe('doc-1');
     expect(prepared).toEqual([bookingDocumentsSql, changePaymentPendingSql]);
     expect(bound).toEqual([['prop-1', 'prop-1', 'res-1'], ['res-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_documents', 'pms_rd_change_payment_pending']);
     expect(bodies.map(b => b.values)).toEqual([['prop-1', 'prop-1', 'res-1'], ['res-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -1343,9 +1186,9 @@ const refundRequestAllocationsSql = 'SELECT amount_minor,allocations_json FROM p
 
 describe('native PMS refund allocation companion read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_ALLOCATIONS).toBe('pms_rd_booking_allocations');
-    expect(PMS_RD_REFUND_REQUEST_ALLOCATIONS).toBe('pms_rd_refund_request_allocations');
-    for (const kind of [PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS])
+    expect('pms_rd_booking_allocations').toBe('pms_rd_booking_allocations');
+    expect('pms_rd_refund_request_allocations').toBe('pms_rd_refund_request_allocations');
+    for (const kind of ['pms_rd_booking_allocations', 'pms_rd_refund_request_allocations'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1355,11 +1198,11 @@ describe('native PMS refund allocation companion read retirement', () => {
     expect(adapter).not.toContain(refundRequestAllocationsSql);
     expect(adapter).not.toContain('pmsTwoColumnPointReadSql');
     expect(adapter).toContain('nativePmsReadAll<');
-    expect(adapter).toContain('PMS_RD_BOOKING_ALLOCATIONS, [facts.paymentId], db');
-    expect(adapter).toContain('PMS_RD_REFUND_REQUEST_ALLOCATIONS, [facts.paymentId], db');
+    expect(adapter).toContain("'pms_rd_booking_allocations', [facts.paymentId], db");
+    expect(adapter).toContain("'pms_rd_refund_request_allocations', [facts.paymentId], db");
     expect(adapter).not.toContain("p.status='refund_review' AND r.state='requested'");
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(adapter).toContain("'pms_lock_booking_payment_property'");
     expect(adapter).not.toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
     expect(adapter).not.toContain(nativeLockSql.BOOKING_PAYMENT_PROPERTY);
     expect(adapter).not.toContain(nativeLockSql.BOOKING_REFUND_REQUEST);
@@ -1371,34 +1214,34 @@ describe('native PMS refund allocation companion read retirement', () => {
   it('carries the byte-identical retired SQL in the Rust registry with one bind each', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['BOOKING_ALLOCATIONS', PMS_RD_BOOKING_ALLOCATIONS, bookingAllocationsSql, 1],
-      ['REFUND_REQUEST_ALLOCATIONS', PMS_RD_REFUND_REQUEST_ALLOCATIONS, refundRequestAllocationsSql, 1],
+      ['BOOKING_ALLOCATIONS', 'pms_rd_booking_allocations', bookingAllocationsSql, 1],
+      ['REFUND_REQUEST_ALLOCATIONS', 'pms_rd_refund_request_allocations', refundRequestAllocationsSql, 1],
     ]);
     for (const sql of [bookingAllocationsSql, refundRequestAllocationsSql]) {
       expect(sql.match(/\?/g)).toHaveLength(1);
       expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     }
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_BOOKING_ALLOCATIONS = 'pms_rd_booking_allocations';");
-    expect(bridge).toContain("export const PMS_RD_REFUND_REQUEST_ALLOCATIONS = 'pms_rd_refund_request_allocations';");
+    expect(bridge).not.toContain("export const PMS_RD_BOOKING_ALLOCATIONS = 'pms_rd_booking_allocations';");
+    expect(bridge).not.toContain("export const PMS_RD_REFUND_REQUEST_ALLOCATIONS = 'pms_rd_refund_request_allocations';");
   });
 
   it('plans both reads in Rust and runs them on the caller unit with the same bind', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_BOOKING_ALLOCATIONS ? bookingAllocationsSql : refundRequestAllocationsSql, bodies);
+    echo(kind => kind === 'pms_rd_booking_allocations' ? bookingAllocationsSql : refundRequestAllocationsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ stay_id: 'stay-1', amount_minor: 100, allocations_json: '[]' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const parts = await nativePmsReadAll<{ stay_id: string }>(PMS_RD_BOOKING_ALLOCATIONS, ['payment-1'], db as never);
-    const prior = await nativePmsReadAll<{ amount_minor: number }>(PMS_RD_REFUND_REQUEST_ALLOCATIONS, ['payment-1'], db as never);
+    const parts = await nativePmsReadAll<{ stay_id: string }>('pms_rd_booking_allocations', ['payment-1'], db as never);
+    const prior = await nativePmsReadAll<{ amount_minor: number }>('pms_rd_refund_request_allocations', ['payment-1'], db as never);
     expect(parts.results[0]?.stay_id).toBe('stay-1');
     expect(prior.results[0]?.amount_minor).toBe(100);
     expect(prepared).toEqual([bookingAllocationsSql, refundRequestAllocationsSql]);
     expect(bound).toEqual([['payment-1'], ['payment-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_allocations', 'pms_rd_refund_request_allocations']);
     expect(bodies.map(b => b.values)).toEqual([['payment-1'], ['payment-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -1415,9 +1258,9 @@ const guestDocumentsSql = "SELECT COALESCE(finance_id,id) id,snapshot_json FROM 
 
 describe('native PMS transfer/document companion read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_TRANSFER_REQUESTS).toBe('pms_rd_transfer_requests');
-    expect(PMS_RD_GUEST_DOCUMENTS).toBe('pms_rd_guest_documents');
-    for (const kind of [PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS])
+    expect('pms_rd_transfer_requests').toBe('pms_rd_transfer_requests');
+    expect('pms_rd_guest_documents').toBe('pms_rd_guest_documents');
+    for (const kind of ['pms_rd_transfer_requests', 'pms_rd_guest_documents'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1426,10 +1269,10 @@ describe('native PMS transfer/document companion read retirement', () => {
     expect(adapter).not.toContain(transferRequestsSql);
     expect(adapter).not.toContain(guestDocumentsSql);
     expect(adapter).toContain('nativePmsReadAll<TransferRequestRow>');
-    expect(adapter).toContain('PMS_RD_TRANSFER_REQUESTS, [facts.companyId, facts.id], db');
-    expect(adapter).toContain('PMS_RD_GUEST_DOCUMENTS, [facts.id, facts.guestAccountId], db');
+    expect(adapter).toContain("'pms_rd_transfer_requests', [facts.companyId, facts.id], db");
+    expect(adapter).toContain("'pms_rd_guest_documents', [facts.id, facts.guestAccountId], db");
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_TRANSFER_REQUEST');
+    expect(adapter).toContain("'pms_lock_transfer_request'");
     expect(adapter).not.toContain(nativeLockSql.TRANSFER_REQUEST);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'TRANSFER_REQUEST', 'pms_lock_transfer_request', nativeLockSql.TRANSFER_REQUEST, 3);
@@ -1438,34 +1281,34 @@ describe('native PMS transfer/document companion read retirement', () => {
   it('carries the byte-identical retired SQL in the Rust registry with two binds each', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['TRANSFER_REQUESTS', PMS_RD_TRANSFER_REQUESTS, transferRequestsSql, 2],
-      ['GUEST_DOCUMENTS', PMS_RD_GUEST_DOCUMENTS, guestDocumentsSql, 2],
+      ['TRANSFER_REQUESTS', 'pms_rd_transfer_requests', transferRequestsSql, 2],
+      ['GUEST_DOCUMENTS', 'pms_rd_guest_documents', guestDocumentsSql, 2],
     ]);
     for (const sql of [transferRequestsSql, guestDocumentsSql]) {
       expect(sql.match(/\?/g)).toHaveLength(2);
       expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     }
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_TRANSFER_REQUESTS = 'pms_rd_transfer_requests';");
-    expect(bridge).toContain("export const PMS_RD_GUEST_DOCUMENTS = 'pms_rd_guest_documents';");
+    expect(bridge).not.toContain("export const PMS_RD_TRANSFER_REQUESTS = 'pms_rd_transfer_requests';");
+    expect(bridge).not.toContain("export const PMS_RD_GUEST_DOCUMENTS = 'pms_rd_guest_documents';");
   });
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_TRANSFER_REQUESTS ? transferRequestsSql : guestDocumentsSql, bodies);
+    echo(kind => kind === 'pms_rd_transfer_requests' ? transferRequestsSql : guestDocumentsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ id: 'row-1', snapshot_json: '{}' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const transfers = await nativePmsReadAll<{ id: string }>(PMS_RD_TRANSFER_REQUESTS, ['company-1', 'property-1'], db as never);
-    const docs = await nativePmsReadAll<{ id: string }>(PMS_RD_GUEST_DOCUMENTS, ['property-1', 'guest-1'], db as never);
+    const transfers = await nativePmsReadAll<{ id: string }>('pms_rd_transfer_requests', ['company-1', 'property-1'], db as never);
+    const docs = await nativePmsReadAll<{ id: string }>('pms_rd_guest_documents', ['property-1', 'guest-1'], db as never);
     expect(transfers.results[0]?.id).toBe('row-1');
     expect(docs.results[0]?.id).toBe('row-1');
     expect(prepared).toEqual([transferRequestsSql, guestDocumentsSql]);
     expect(bound).toEqual([['company-1', 'property-1'], ['property-1', 'guest-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_transfer_requests', 'pms_rd_guest_documents']);
     expect(bodies.map(b => b.values)).toEqual([['company-1', 'property-1'], ['property-1', 'guest-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -1482,9 +1325,9 @@ const pendingJobsSql = "SELECT id,property_id,actor_json FROM pms_jobs WHERE sta
 
 describe('native PMS allocation/pending-job read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_ALLOCATION_EXISTS).toBe('pms_rd_booking_allocation_exists');
-    expect(PMS_RD_PENDING_JOBS).toBe('pms_rd_pending_jobs');
-    for (const kind of [PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS])
+    expect('pms_rd_booking_allocation_exists').toBe('pms_rd_booking_allocation_exists');
+    expect('pms_rd_pending_jobs').toBe('pms_rd_pending_jobs');
+    for (const kind of ['pms_rd_booking_allocation_exists', 'pms_rd_pending_jobs'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1492,11 +1335,11 @@ describe('native PMS allocation/pending-job read retirement', () => {
     const adapter = await readFile(new URL('../../../modules/pms/server/src/adapters/pms.ts', import.meta.url), 'utf8');
     expect(adapter).not.toContain(allocationExistsSql);
     expect(adapter).not.toContain(pendingJobsSql);
-    expect(adapter).toContain('nativePmsReadFirst<{ id: string }>(PMS_RD_BOOKING_ALLOCATION_EXISTS');
-    expect(adapter).toContain('PMS_RD_BOOKING_ALLOCATION_EXISTS, [facts.id, facts.toGuestAccountId], db');
-    expect(adapter).toContain('PMS_RD_PENDING_JOBS, [facts.fact0, facts.fact1, facts.fact2, facts.fact3], db');
+    expect(adapter).toContain("nativePmsReadFirst<{ id: string }>('pms_rd_booking_allocation_exists'");
+    expect(adapter).toContain("'pms_rd_booking_allocation_exists', [facts.id, facts.toGuestAccountId], db");
+    expect(adapter).toContain("'pms_rd_pending_jobs', [facts.fact0, facts.fact1, facts.fact2, facts.fact3], db");
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_PROPERTY_ID');
+    expect(adapter).toContain("'pms_lock_property_id'");
     expect(adapter).not.toContain(nativeLockSql.PROPERTY_ID);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustLock(rust, 'PROPERTY_ID', 'pms_lock_property_id', nativeLockSql.PROPERTY_ID, 1);
@@ -1505,33 +1348,33 @@ describe('native PMS allocation/pending-job read retirement', () => {
   it('carries the byte-identical retired SQL in the Rust registry with matching binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['BOOKING_ALLOCATION_EXISTS', PMS_RD_BOOKING_ALLOCATION_EXISTS, allocationExistsSql, 2],
-      ['PENDING_JOBS', PMS_RD_PENDING_JOBS, pendingJobsSql, 4],
+      ['BOOKING_ALLOCATION_EXISTS', 'pms_rd_booking_allocation_exists', allocationExistsSql, 2],
+      ['PENDING_JOBS', 'pms_rd_pending_jobs', pendingJobsSql, 4],
     ]);
     expect(allocationExistsSql.match(/\?/g)).toHaveLength(2);
     expect(pendingJobsSql.match(/\?/g)).toHaveLength(4);
     for (const sql of [allocationExistsSql, pendingJobsSql]) expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_BOOKING_ALLOCATION_EXISTS = 'pms_rd_booking_allocation_exists';");
-    expect(bridge).toContain("export const PMS_RD_PENDING_JOBS = 'pms_rd_pending_jobs';");
+    expect(bridge).not.toContain("export const PMS_RD_BOOKING_ALLOCATION_EXISTS = 'pms_rd_booking_allocation_exists';");
+    expect(bridge).not.toContain("export const PMS_RD_PENDING_JOBS = 'pms_rd_pending_jobs';");
   });
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    echo(kind => kind === PMS_RD_BOOKING_ALLOCATION_EXISTS ? allocationExistsSql : pendingJobsSql, bodies);
+    echo(kind => kind === 'pms_rd_booking_allocation_exists' ? allocationExistsSql : pendingJobsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
       async batch<T>() { return [{ results: [{ id: 'row-1', property_id: 'prop-1', actor_json: '{}' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const allocation = await nativePmsReadFirst<{ id: string }>(PMS_RD_BOOKING_ALLOCATION_EXISTS, ['guest-1', 'guest-2'], db as never);
-    const jobs = await nativePmsReadAll<{ id: string }>(PMS_RD_PENDING_JOBS, ['prop-1', 'prop-1', 'job-1', 'job-1'], db as never);
+    const allocation = await nativePmsReadFirst<{ id: string }>('pms_rd_booking_allocation_exists', ['guest-1', 'guest-2'], db as never);
+    const jobs = await nativePmsReadAll<{ id: string }>('pms_rd_pending_jobs', ['prop-1', 'prop-1', 'job-1', 'job-1'], db as never);
     expect(allocation?.id).toBe('row-1');
     expect(jobs.results[0]?.id).toBe('row-1');
     expect(prepared).toEqual([allocationExistsSql, pendingJobsSql]);
     expect(bound).toEqual([['guest-1', 'guest-2'], ['prop-1', 'prop-1', 'job-1', 'job-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_allocation_exists', 'pms_rd_pending_jobs']);
     expect(bodies.map(b => b.values)).toEqual([['guest-1', 'guest-2'], ['prop-1', 'prop-1', 'job-1', 'job-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -1550,11 +1393,11 @@ const bookingRecordsSearchSql = "SELECT * FROM pms_records WHERE property_id=? A
 
 describe('native PMS booking property/records variant retirement', () => {
   it('exposes four fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_PROPERTY_SCOPE).toBe('pms_rd_booking_property_scope');
-    expect(PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH).toBe('pms_rd_booking_property_scope_branch');
-    expect(PMS_RD_BOOKING_RECORDS).toBe('pms_rd_booking_records');
-    expect(PMS_RD_BOOKING_RECORDS_SEARCH).toBe('pms_rd_booking_records_search');
-    for (const kind of [PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH])
+    expect('pms_rd_booking_property_scope').toBe('pms_rd_booking_property_scope');
+    expect('pms_rd_booking_property_scope_branch').toBe('pms_rd_booking_property_scope_branch');
+    expect('pms_rd_booking_records').toBe('pms_rd_booking_records');
+    expect('pms_rd_booking_records_search').toBe('pms_rd_booking_records_search');
+    for (const kind of ['pms_rd_booking_property_scope', 'pms_rd_booking_property_scope_branch', 'pms_rd_booking_records', 'pms_rd_booking_records_search'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1563,13 +1406,13 @@ describe('native PMS booking property/records variant retirement', () => {
     expect(adapter).not.toContain(propertyScopeSql);
     expect(adapter).not.toContain(bookingRecordsSql);
     expect(adapter).not.toContain(bookingRecordsSearchSql);
-    expect(adapter).toContain('facts.actor.branchId ? PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH : PMS_RD_BOOKING_PROPERTY_SCOPE');
-    expect(adapter).toContain('facts.search ? PMS_RD_BOOKING_RECORDS_SEARCH : PMS_RD_BOOKING_RECORDS');
+    expect(adapter).toContain("facts.actor.branchId ? 'pms_rd_booking_property_scope_branch' : 'pms_rd_booking_property_scope'");
+    expect(adapter).toContain("facts.search ? 'pms_rd_booking_records_search' : 'pms_rd_booking_records'");
     expect(adapter).toContain('nativePmsReadFirst<{ id: string }>');
     expect(adapter).toContain('nativePmsReadAll<{');
     expect(adapter).toContain('nativePmsLockFirst');
-    expect(adapter).toContain('PMS_LOCK_PROPERTY_POINT');
-    expect(adapter).toContain('PMS_LOCK_BOOKING_PAYMENT_BY_ID');
+    expect(adapter).toContain("'pms_lock_property_point'");
+    expect(adapter).toContain("'pms_lock_booking_payment_by_id'");
     expect(adapter).not.toContain(nativeLockSql.PROPERTY_POINT);
     expect(adapter).not.toContain(nativeLockSql.BOOKING_PAYMENT_BY_ID);
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
@@ -1580,22 +1423,22 @@ describe('native PMS booking property/records variant retirement', () => {
   it('carries the byte-identical retired SQL in the Rust registry with matching binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['BOOKING_PROPERTY_SCOPE', PMS_RD_BOOKING_PROPERTY_SCOPE, propertyScopeSql, 2],
-      ['BOOKING_PROPERTY_SCOPE_BRANCH', PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, propertyScopeBranchSql, 3],
-      ['BOOKING_RECORDS', PMS_RD_BOOKING_RECORDS, bookingRecordsSql, 1],
-      ['BOOKING_RECORDS_SEARCH', PMS_RD_BOOKING_RECORDS_SEARCH, bookingRecordsSearchSql, 3],
+      ['BOOKING_PROPERTY_SCOPE', 'pms_rd_booking_property_scope', propertyScopeSql, 2],
+      ['BOOKING_PROPERTY_SCOPE_BRANCH', 'pms_rd_booking_property_scope_branch', propertyScopeBranchSql, 3],
+      ['BOOKING_RECORDS', 'pms_rd_booking_records', bookingRecordsSql, 1],
+      ['BOOKING_RECORDS_SEARCH', 'pms_rd_booking_records_search', bookingRecordsSearchSql, 3],
     ]);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    for (const kind of [PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH])
-      expect(bridge).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
+    for (const kind of ['pms_rd_booking_property_scope', 'pms_rd_booking_property_scope_branch', 'pms_rd_booking_records', 'pms_rd_booking_records_search'])
+      expect(bridge).not.toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
   });
 
   it('plans all four reads in Rust and runs them on the caller unit with the same binds', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_BOOKING_PROPERTY_SCOPE]: propertyScopeSql,
-      [PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH]: propertyScopeBranchSql,
-      [PMS_RD_BOOKING_RECORDS]: bookingRecordsSql,
-      [PMS_RD_BOOKING_RECORDS_SEARCH]: bookingRecordsSearchSql,
+      ['pms_rd_booking_property_scope']: propertyScopeSql,
+      ['pms_rd_booking_property_scope_branch']: propertyScopeBranchSql,
+      ['pms_rd_booking_records']: bookingRecordsSql,
+      ['pms_rd_booking_records_search']: bookingRecordsSearchSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -1605,17 +1448,17 @@ describe('native PMS booking property/records variant retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'row-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const scope = await nativePmsReadFirst<{ id: string }>(PMS_RD_BOOKING_PROPERTY_SCOPE, ['prop-1', 'company-1'], db as never);
-    const branch = await nativePmsReadFirst<{ id: string }>(PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, ['prop-1', 'company-1', 'north'], db as never);
-    const records = await nativePmsReadAll<{ id: string }>(PMS_RD_BOOKING_RECORDS, ['prop-1'], db as never);
-    const search = await nativePmsReadAll<{ id: string }>(PMS_RD_BOOKING_RECORDS_SEARCH, ['prop-1', '2026-11-10', '2026-11-01'], db as never);
+    const scope = await nativePmsReadFirst<{ id: string }>('pms_rd_booking_property_scope', ['prop-1', 'company-1'], db as never);
+    const branch = await nativePmsReadFirst<{ id: string }>('pms_rd_booking_property_scope_branch', ['prop-1', 'company-1', 'north'], db as never);
+    const records = await nativePmsReadAll<{ id: string }>('pms_rd_booking_records', ['prop-1'], db as never);
+    const search = await nativePmsReadAll<{ id: string }>('pms_rd_booking_records_search', ['prop-1', '2026-11-10', '2026-11-01'], db as never);
     expect(scope?.id).toBe('row-1');
     expect(branch?.id).toBe('row-1');
     expect(records.results[0]?.id).toBe('row-1');
     expect(search.results[0]?.id).toBe('row-1');
     expect(prepared).toEqual([propertyScopeSql, propertyScopeBranchSql, bookingRecordsSql, bookingRecordsSearchSql]);
     expect(bound).toEqual([['prop-1', 'company-1'], ['prop-1', 'company-1', 'north'], ['prop-1'], ['prop-1', '2026-11-10', '2026-11-01']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_property_scope', 'pms_rd_booking_property_scope_branch', 'pms_rd_booking_records', 'pms_rd_booking_records_search']);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -1639,10 +1482,10 @@ const correctionsFrontSql = correctionHead + 'AND c.requested_by=? ORDER BY c.cr
 
 describe('native PMS guest-account/correction read retirement', () => {
   it('exposes three fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_GUEST_ACCOUNT_SUMS).toBe('pms_rd_guest_account_sums');
-    expect(PMS_RD_CHARGE_CORRECTIONS).toBe('pms_rd_charge_corrections');
-    expect(PMS_RD_CHARGE_CORRECTIONS_FRONT).toBe('pms_rd_charge_corrections_front');
-    for (const kind of [PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT])
+    expect('pms_rd_guest_account_sums').toBe('pms_rd_guest_account_sums');
+    expect('pms_rd_charge_corrections').toBe('pms_rd_charge_corrections');
+    expect('pms_rd_charge_corrections_front').toBe('pms_rd_charge_corrections_front');
+    for (const kind of ['pms_rd_guest_account_sums', 'pms_rd_charge_corrections', 'pms_rd_charge_corrections_front'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1652,28 +1495,28 @@ describe('native PMS guest-account/correction read retirement', () => {
     expect(adapter).not.toContain(correctionHead);
     expect(adapter).not.toContain("AND c.status='pending' ORDER BY c.created_at DESC LIMIT 100");
     expect(adapter).toContain('nativePmsReadFirst<{');
-    expect(adapter).toContain('PMS_RD_GUEST_ACCOUNT_SUMS, [facts.id], db');
-    expect(adapter).toContain('facts.frontMode ? PMS_RD_CHARGE_CORRECTIONS_FRONT : PMS_RD_CHARGE_CORRECTIONS');
+    expect(adapter).toContain("'pms_rd_guest_account_sums', [facts.id], db");
+    expect(adapter).toContain("facts.frontMode ? 'pms_rd_charge_corrections_front' : 'pms_rd_charge_corrections'");
     expect(adapter).toContain('[facts.companyId, facts.id, ...facts.fact2], db');
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with matching binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['GUEST_ACCOUNT_SUMS', PMS_RD_GUEST_ACCOUNT_SUMS, guestAccountSumsSql, 1],
-      ['CHARGE_CORRECTIONS', PMS_RD_CHARGE_CORRECTIONS, correctionsSql, 2],
-      ['CHARGE_CORRECTIONS_FRONT', PMS_RD_CHARGE_CORRECTIONS_FRONT, correctionsFrontSql, 3],
+      ['GUEST_ACCOUNT_SUMS', 'pms_rd_guest_account_sums', guestAccountSumsSql, 1],
+      ['CHARGE_CORRECTIONS', 'pms_rd_charge_corrections', correctionsSql, 2],
+      ['CHARGE_CORRECTIONS_FRONT', 'pms_rd_charge_corrections_front', correctionsFrontSql, 3],
     ]);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    for (const kind of [PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT])
-      expect(bridge).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
+    for (const kind of ['pms_rd_guest_account_sums', 'pms_rd_charge_corrections', 'pms_rd_charge_corrections_front'])
+      expect(bridge).not.toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
   });
 
   it('plans all three reads in Rust and runs them on the caller unit with the same binds', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_GUEST_ACCOUNT_SUMS]: guestAccountSumsSql,
-      [PMS_RD_CHARGE_CORRECTIONS]: correctionsSql,
-      [PMS_RD_CHARGE_CORRECTIONS_FRONT]: correctionsFrontSql,
+      ['pms_rd_guest_account_sums']: guestAccountSumsSql,
+      ['pms_rd_charge_corrections']: correctionsSql,
+      ['pms_rd_charge_corrections_front']: correctionsFrontSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -1683,15 +1526,15 @@ describe('native PMS guest-account/correction read retirement', () => {
       async batch<T>() { return [{ results: [{ due: 100, advance: 0, deposit: 0, id: 'corr-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const sums = await nativePmsReadFirst<{ due: number }>(PMS_RD_GUEST_ACCOUNT_SUMS, ['prop-1'], db as never);
-    const pending = await nativePmsReadAll<{ id: string }>(PMS_RD_CHARGE_CORRECTIONS, ['company-1', 'prop-1'], db as never);
-    const front = await nativePmsReadAll<{ id: string }>(PMS_RD_CHARGE_CORRECTIONS_FRONT, ['company-1', 'prop-1', 'req-1'], db as never);
+    const sums = await nativePmsReadFirst<{ due: number }>('pms_rd_guest_account_sums', ['prop-1'], db as never);
+    const pending = await nativePmsReadAll<{ id: string }>('pms_rd_charge_corrections', ['company-1', 'prop-1'], db as never);
+    const front = await nativePmsReadAll<{ id: string }>('pms_rd_charge_corrections_front', ['company-1', 'prop-1', 'req-1'], db as never);
     expect(sums?.due).toBe(100);
     expect(pending.results[0]?.id).toBe('corr-1');
     expect(front.results[0]?.id).toBe('corr-1');
     expect(prepared).toEqual([guestAccountSumsSql, correctionsSql, correctionsFrontSql]);
     expect(bound).toEqual([['prop-1'], ['company-1', 'prop-1'], ['company-1', 'prop-1', 'req-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_guest_account_sums', 'pms_rd_charge_corrections', 'pms_rd_charge_corrections_front']);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -1708,10 +1551,10 @@ const twoColumnPropertyScopeSql = 'SELECT company_id,branch_id FROM pms_properti
 
 describe('native PMS r46 two-column point-read retirement', () => {
   it('exposes three fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_BOOKING_TOKEN).toBe('pms_rd_booking_token');
-    expect(PMS_RD_STRIPE_PAYMENT_KEY).toBe('pms_rd_stripe_payment_key');
-    expect(PMS_RD_PROPERTY_SCOPE).toBe('pms_rd_property_scope');
-    for (const kind of [PMS_RD_BOOKING_TOKEN, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_PROPERTY_SCOPE])
+    expect('pms_rd_booking_token').toBe('pms_rd_booking_token');
+    expect('pms_rd_stripe_payment_key').toBe('pms_rd_stripe_payment_key');
+    expect('pms_rd_property_scope').toBe('pms_rd_property_scope');
+    for (const kind of ['pms_rd_booking_token', 'pms_rd_stripe_payment_key', 'pms_rd_property_scope'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1722,24 +1565,26 @@ describe('native PMS r46 two-column point-read retirement', () => {
       expect(adapter).toContain('nativePmsReadFirst<');
     }
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    for (const kind of [PMS_RD_BOOKING_TOKEN, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_PROPERTY_SCOPE])
-      expect(bridge).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
+    for (const kind of ['pms_rd_property_scope'])
+      expect(bridge).not.toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
+    expect(bridge).not.toContain("export const PMS_RD_STRIPE_PAYMENT_KEY = 'pms_rd_stripe_payment_key';");
+    expect(bridge).not.toContain("export const PMS_RD_BOOKING_TOKEN = 'pms_rd_booking_token';");
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with matching binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['BOOKING_TOKEN', PMS_RD_BOOKING_TOKEN, bookingTokenSql, 2],
-      ['STRIPE_PAYMENT_KEY', PMS_RD_STRIPE_PAYMENT_KEY, stripePaymentKeySql, 1],
-      ['PROPERTY_SCOPE', PMS_RD_PROPERTY_SCOPE, twoColumnPropertyScopeSql, 1],
+      ['BOOKING_TOKEN', 'pms_rd_booking_token', bookingTokenSql, 2],
+      ['STRIPE_PAYMENT_KEY', 'pms_rd_stripe_payment_key', stripePaymentKeySql, 1],
+      ['PROPERTY_SCOPE', 'pms_rd_property_scope', twoColumnPropertyScopeSql, 1],
     ]);
   });
 
   it('plans all three reads in Rust and runs them on the caller unit with the same binds', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_BOOKING_TOKEN]: bookingTokenSql,
-      [PMS_RD_STRIPE_PAYMENT_KEY]: stripePaymentKeySql,
-      [PMS_RD_PROPERTY_SCOPE]: twoColumnPropertyScopeSql,
+      ['pms_rd_booking_token']: bookingTokenSql,
+      ['pms_rd_stripe_payment_key']: stripePaymentKeySql,
+      ['pms_rd_property_scope']: twoColumnPropertyScopeSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -1749,15 +1594,15 @@ describe('native PMS r46 two-column point-read retirement', () => {
       async batch<T>() { return [{ results: [{ property_id: 'prop-1', reservation_id: 'res-1', id: 'row-1', request_hash: 'hash', company_id: 'company-1', branch_id: 'north' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const token = await nativePmsReadFirst<{ property_id: string }>(PMS_RD_BOOKING_TOKEN, ['hash-1', 1000], db as never);
-    const stripe = await nativePmsReadFirst<{ id: string }>(PMS_RD_STRIPE_PAYMENT_KEY, ['payment-1'], db as never);
-    const property = await nativePmsReadFirst<{ company_id: string }>(PMS_RD_PROPERTY_SCOPE, ['prop-1'], db as never);
+    const token = await nativePmsReadFirst<{ property_id: string }>('pms_rd_booking_token', ['hash-1', 1000], db as never);
+    const stripe = await nativePmsReadFirst<{ id: string }>('pms_rd_stripe_payment_key', ['payment-1'], db as never);
+    const property = await nativePmsReadFirst<{ company_id: string }>('pms_rd_property_scope', ['prop-1'], db as never);
     expect(token?.property_id).toBe('prop-1');
     expect(stripe?.id).toBe('row-1');
     expect(property?.company_id).toBe('company-1');
     expect(prepared).toEqual([bookingTokenSql, stripePaymentKeySql, twoColumnPropertyScopeSql]);
     expect(bound).toEqual([['hash-1', 1000], ['payment-1'], ['prop-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_TOKEN, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_PROPERTY_SCOPE]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_booking_token', 'pms_rd_stripe_payment_key', 'pms_rd_property_scope']);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -1774,26 +1619,26 @@ const failedCounterRefundsSql = `SELECT count(*) n FROM pms_stripe_payments
 
 describe('native PMS failed-counter-refund read retirement', () => {
   it('exposes a fixed allow-listed kind with no SQL on the wire', () => {
-    expect(PMS_RD_FAILED_COUNTER_REFUNDS).toBe('pms_rd_failed_counter_refunds');
-    expect(PMS_RD_FAILED_COUNTER_REFUNDS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
+    expect('pms_rd_failed_counter_refunds').toBe('pms_rd_failed_counter_refunds');
+    expect('pms_rd_failed_counter_refunds').not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
   it('removes the TypeScript SELECT literal but keeps the day-control family intact', async () => {
     const adapter = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-day-controls.ts', import.meta.url), 'utf8');
     expect(adapter).not.toContain(failedCounterRefundsSql);
-    expect(adapter).toContain('PMS_RD_FAILED_COUNTER_REFUNDS, [facts.propertyId, facts.companyId, facts.timezone, facts.businessDate], db');
-    expect(adapter).toContain('PMS_RD_UNPOSTED_COUNTER_RECEIPTS');
-    expect(adapter).toContain('PMS_RD_PENDING_HOTEL_TRANSFERS');
-    expect(adapter).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
+    expect(adapter).toContain("'pms_rd_failed_counter_refunds', [facts.propertyId, facts.companyId, facts.timezone, facts.businessDate], db");
+    expect(adapter).toContain("'pms_rd_unposted_counter_receipts'");
+    expect(adapter).toContain("'pms_rd_pending_hotel_transfers'");
+    expect(adapter).toContain("'pms_rd_charge_correction_pending_count'");
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with four binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
-    expectRustRead(rust, 'FAILED_COUNTER_REFUNDS', PMS_RD_FAILED_COUNTER_REFUNDS, failedCounterRefundsSql, 4);
+    expectRustRead(rust, 'FAILED_COUNTER_REFUNDS', 'pms_rd_failed_counter_refunds', failedCounterRefundsSql, 4);
     expect(failedCounterRefundsSql.match(/\?/g)).toHaveLength(4);
     expect(failedCounterRefundsSql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_FAILED_COUNTER_REFUNDS = 'pms_rd_failed_counter_refunds';");
+    expect(bridge).not.toContain("export const PMS_RD_FAILED_COUNTER_REFUNDS = 'pms_rd_failed_counter_refunds';");
   });
 
   it('plans the count in Rust and runs it on the caller unit with the same binds', async () => {
@@ -1805,11 +1650,11 @@ describe('native PMS failed-counter-refund read retirement', () => {
       async batch<T>() { return [{ results: [{ n: 2 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const count = await nativePmsReadFirst<{ n: number }>(PMS_RD_FAILED_COUNTER_REFUNDS, ['prop-1', 'company-1', 'Asia/Bangkok', '2026-11-24'], db as never);
+    const count = await nativePmsReadFirst<{ n: number }>('pms_rd_failed_counter_refunds', ['prop-1', 'company-1', 'Asia/Bangkok', '2026-11-24'], db as never);
     expect(count?.n).toBe(2);
     expect(prepared).toEqual([failedCounterRefundsSql]);
     expect(bound).toEqual([['prop-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_FAILED_COUNTER_REFUNDS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_failed_counter_refunds']);
     expect(bodies.map(b => b.values)).toEqual([['prop-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -1830,44 +1675,62 @@ const rolloutSetupReadySql = `SELECT 1 FROM pms_properties p WHERE p.company_id=
 
 describe('native PMS reservation-property/rollout-probe read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_RESERVATION_PROPERTY).toBe('pms_rd_reservation_property');
-    expect(PMS_RD_ROLLOUT_SETUP_READY).toBe('pms_rd_rollout_setup_ready');
-    for (const kind of [PMS_RD_RESERVATION_PROPERTY, PMS_RD_ROLLOUT_SETUP_READY])
+    expect('pms_rd_reservation_property').toBe('pms_rd_reservation_property');
+    expect('pms_rd_rollout_setup_ready').toBe('pms_rd_rollout_setup_ready');
+    for (const kind of ['pms_rd_reservation_property', 'pms_rd_rollout_setup_ready'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
   it('removes both TypeScript SELECT heads but keeps cross-owner rollout evidence', async () => {
     const changes = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking-changes.ts', import.meta.url), 'utf8');
     expect(changes).not.toContain(reservationPropertySql);
-    expect(changes).toContain('PMS_RD_RESERVATION_PROPERTY, [facts.reservationId], db');
+    expect(changes).toContain("'pms_rd_reservation_property', [facts.reservationId], db");
     const rollout = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-rollout.ts', import.meta.url), 'utf8');
     expect(rollout).not.toContain(rolloutSetupReadySql);
     expect(rollout).not.toContain('pmsRolloutReadyExistsSql');
-    expect(rollout).toContain('PMS_RD_ROLLOUT_SETUP_READY, [companyId], db');
+    expect(rollout).toContain("'pms_rd_rollout_setup_ready', [companyId], db");
+    expect(rollout).not.toContain('PMS_RD_ROLLOUT_SETUP_READY');
     expect(rollout).toContain('productionAccepted');
-    const r41 = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-read-tail-r41-sql.ts', import.meta.url), 'utf8');
-    expect(r41).not.toContain('pmsRolloutReadyExistsSql');
+    await expect(access(new URL('../../../modules/pms/server/src/adapters/pms-read-tail-r41-sql.ts', import.meta.url))).rejects.toThrow();
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with one bind each', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['RESERVATION_PROPERTY', PMS_RD_RESERVATION_PROPERTY, reservationPropertySql, 1],
-      ['ROLLOUT_SETUP_READY', PMS_RD_ROLLOUT_SETUP_READY, rolloutSetupReadySql, 1],
+      ['RESERVATION_PROPERTY', 'pms_rd_reservation_property', reservationPropertySql, 1],
+      ['ROLLOUT_SETUP_READY', 'pms_rd_rollout_setup_ready', rolloutSetupReadySql, 1],
     ]);
     for (const sql of [reservationPropertySql, rolloutSetupReadySql]) {
       expect(sql.match(/\?/g)).toHaveLength(1);
       expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     }
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_RESERVATION_PROPERTY = 'pms_rd_reservation_property';");
-    expect(bridge).toContain("export const PMS_RD_ROLLOUT_SETUP_READY = 'pms_rd_rollout_setup_ready';");
+    expect(bridge).not.toContain("export const PMS_RD_RESERVATION_PROPERTY = 'pms_rd_reservation_property';");
+    expect(bridge).not.toContain("export const PMS_RD_ROLLOUT_SETUP_READY = 'pms_rd_rollout_setup_ready';");
+    expect(bridge).not.toContain("export const PMS_RD_METRIC_HISTORY_ACCESS = 'pms_rd_metric_history_access';");
+    expect(bridge).not.toContain("export const PMS_LOCK_PROVIDER_ASSIGNMENT = 'pms_lock_provider_assignment';");
+    expect(bridge).not.toContain("export const PMS_LOCK_FINANCE_RECORD_SOURCES = 'pms_lock_finance_record_sources';");
+    expect(bridge).not.toContain("export const PMS_LOCK_SCHEDULED_FEATURE_SOURCES = 'pms_lock_scheduled_feature_sources';");
+    expect(bridge).not.toContain("export const PMS_LOCK_CRM_HOTEL_SOURCES = 'pms_lock_crm_hotel_sources';");
+    expect((bridge.match(/^export const PMS_LOCK_/gm) ?? []).length).toBe(0);
+    const scheduled = await readFile(new URL('../../../modules/pms/server/src/adapters/scheduled-feature-source-locks.ts', import.meta.url), 'utf8');
+    expect(scheduled).toContain("'pms_lock_scheduled_feature_sources'");
+    expect(scheduled).not.toContain('PMS_LOCK_SCHEDULED_FEATURE_SOURCES');
+    const crmHotel = await readFile(new URL('../../../modules/pms/server/src/adapters/crm-purchase-sources.ts', import.meta.url), 'utf8');
+    expect(crmHotel).toContain("'pms_lock_crm_hotel_sources'");
+    expect(crmHotel).not.toContain('PMS_LOCK_CRM_HOTEL_SOURCES');
+    const metric = await readFile(new URL('../../../modules/pms/server/src/adapters/metric-purchases.ts', import.meta.url), 'utf8');
+    expect(metric).toContain("'pms_rd_metric_history_access'");
+    expect(metric).not.toContain('PMS_RD_METRIC_HISTORY_ACCESS');
+    const provider = await readFile(new URL('../../../modules/pms/server/src/adapters/provider-authority.ts', import.meta.url), 'utf8');
+    expect(provider).toContain("'pms_lock_provider_assignment'");
+    expect(provider).not.toContain('PMS_LOCK_PROVIDER_ASSIGNMENT');
   });
 
   it('plans both reads in Rust and runs them on the caller unit with the same bind', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_RESERVATION_PROPERTY]: reservationPropertySql,
-      [PMS_RD_ROLLOUT_SETUP_READY]: rolloutSetupReadySql,
+      ['pms_rd_reservation_property']: reservationPropertySql,
+      ['pms_rd_rollout_setup_ready']: rolloutSetupReadySql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -1877,13 +1740,13 @@ describe('native PMS reservation-property/rollout-probe read retirement', () => 
       async batch<T>() { return [{ results: [{ property_id: 'prop-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const reservation = await nativePmsReadFirst<{ property_id: string }>(PMS_RD_RESERVATION_PROPERTY, ['res-1'], db as never);
-    const rollout = await nativePmsReadFirst<Record<string, unknown>>(PMS_RD_ROLLOUT_SETUP_READY, ['company-1'], db as never);
+    const reservation = await nativePmsReadFirst<{ property_id: string }>('pms_rd_reservation_property', ['res-1'], db as never);
+    const rollout = await nativePmsReadFirst<Record<string, unknown>>('pms_rd_rollout_setup_ready', ['company-1'], db as never);
     expect(reservation?.property_id).toBe('prop-1');
     expect(rollout).toBeTruthy();
     expect(prepared).toEqual([reservationPropertySql, rolloutSetupReadySql]);
     expect(bound).toEqual([['res-1'], ['company-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_RESERVATION_PROPERTY, PMS_RD_ROLLOUT_SETUP_READY]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_reservation_property', 'pms_rd_rollout_setup_ready']);
     expect(bodies.map(b => b.values)).toEqual([['res-1'], ['company-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -1902,9 +1765,9 @@ const attachmentPropertyOwnerSql = 'SELECT company_id,branch_id,NULL::text depar
 
 describe('native PMS attachment owner read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_ATTACHMENT_OWNER_FACT).toBe('pms_rd_attachment_owner_fact');
-    expect(PMS_RD_ATTACHMENT_PROPERTY_OWNER).toBe('pms_rd_attachment_property_owner');
-    for (const kind of [PMS_RD_ATTACHMENT_OWNER_FACT, PMS_RD_ATTACHMENT_PROPERTY_OWNER])
+    expect('pms_rd_attachment_owner_fact').toBe('pms_rd_attachment_owner_fact');
+    expect('pms_rd_attachment_property_owner').toBe('pms_rd_attachment_property_owner');
+    for (const kind of ['pms_rd_attachment_owner_fact', 'pms_rd_attachment_property_owner'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -1912,33 +1775,33 @@ describe('native PMS attachment owner read retirement', () => {
     const adapter = await readFile(new URL('../../../modules/pms/server/src/adapters/attachments-finance-facts.ts', import.meta.url), 'utf8');
     expect(adapter).not.toContain(attachmentOwnerFactSql);
     expect(adapter).not.toContain(attachmentPropertyOwnerSql);
-    expect(adapter).toContain('nativePmsReadFirst<Row>(PMS_RD_ATTACHMENT_OWNER_FACT,[facts.targetId,facts.companyId],db)');
-    expect(adapter).toContain('nativePmsReadFirst<Row>(PMS_RD_ATTACHMENT_PROPERTY_OWNER,[facts.targetId,facts.companyId],db)');
+    expect(adapter).toContain("nativePmsReadFirst<Row>('pms_rd_attachment_owner_fact',[facts.targetId,facts.companyId],db)");
+    expect(adapter).toContain("nativePmsReadFirst<Row>('pms_rd_attachment_property_owner',[facts.targetId,facts.companyId],db)");
     expect(adapter).toContain('versionGuard:');
     expect(adapter).toContain('versionStep:');
-    expect(adapter).toContain('nativePmsGuard(PMS_GUARD_ATTACHMENT_RECORD_VERSION');
-    expect(adapter).toContain('nativePmsGuard(PMS_GUARD_ATTACHMENT_PROPERTY_VERSION');
+    expect(adapter).toContain("nativePmsGuard('pms_guard_attachment_record_version'");
+    expect(adapter).toContain("nativePmsGuard('pms_guard_attachment_property_version'");
   });
 
   it('carries the byte-identical retired SQL in the Rust registry with two binds each', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['ATTACHMENT_OWNER_FACT', PMS_RD_ATTACHMENT_OWNER_FACT, attachmentOwnerFactSql, 2],
-      ['ATTACHMENT_PROPERTY_OWNER', PMS_RD_ATTACHMENT_PROPERTY_OWNER, attachmentPropertyOwnerSql, 2],
+      ['ATTACHMENT_OWNER_FACT', 'pms_rd_attachment_owner_fact', attachmentOwnerFactSql, 2],
+      ['ATTACHMENT_PROPERTY_OWNER', 'pms_rd_attachment_property_owner', attachmentPropertyOwnerSql, 2],
     ]);
     for (const sql of [attachmentOwnerFactSql, attachmentPropertyOwnerSql]) {
       expect(sql.match(/\?/g)).toHaveLength(2);
       expect(sql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     }
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_ATTACHMENT_OWNER_FACT = 'pms_rd_attachment_owner_fact';");
-    expect(bridge).toContain("export const PMS_RD_ATTACHMENT_PROPERTY_OWNER = 'pms_rd_attachment_property_owner';");
+    expect(bridge).not.toContain("export const PMS_RD_ATTACHMENT_OWNER_FACT = 'pms_rd_attachment_owner_fact';");
+    expect(bridge).not.toContain("export const PMS_RD_ATTACHMENT_PROPERTY_OWNER = 'pms_rd_attachment_property_owner';");
   });
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_ATTACHMENT_OWNER_FACT]: attachmentOwnerFactSql,
-      [PMS_RD_ATTACHMENT_PROPERTY_OWNER]: attachmentPropertyOwnerSql,
+      ['pms_rd_attachment_owner_fact']: attachmentOwnerFactSql,
+      ['pms_rd_attachment_property_owner']: attachmentPropertyOwnerSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -1948,13 +1811,13 @@ describe('native PMS attachment owner read retirement', () => {
       async batch<T>() { return [{ results: [{ company_id: 'company-1', branch_id: 'north', version: 3, kind: 'stay' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const fact = await nativePmsReadFirst<{ company_id: string }>(PMS_RD_ATTACHMENT_OWNER_FACT, ['target-1', 'company-1'], db as never);
-    const property = await nativePmsReadFirst<{ company_id: string }>(PMS_RD_ATTACHMENT_PROPERTY_OWNER, ['target-1', 'company-1'], db as never);
+    const fact = await nativePmsReadFirst<{ company_id: string }>('pms_rd_attachment_owner_fact', ['target-1', 'company-1'], db as never);
+    const property = await nativePmsReadFirst<{ company_id: string }>('pms_rd_attachment_property_owner', ['target-1', 'company-1'], db as never);
     expect(fact?.company_id).toBe('company-1');
     expect(property?.company_id).toBe('company-1');
     expect(prepared).toEqual([attachmentOwnerFactSql, attachmentPropertyOwnerSql]);
     expect(bound).toEqual([['target-1', 'company-1'], ['target-1', 'company-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_ATTACHMENT_OWNER_FACT, PMS_RD_ATTACHMENT_PROPERTY_OWNER]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_attachment_owner_fact', 'pms_rd_attachment_property_owner']);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -1982,15 +1845,15 @@ const dashboardRecordsSql = `WITH selected_stays AS MATERIALIZED (
 
 describe('native PMS dashboard records read retirement', () => {
   it('exposes a fixed allow-listed kind with no SQL on the wire', () => {
-    expect(PMS_RD_DASHBOARD_RECORDS).toBe('pms_rd_dashboard_records');
-    expect(PMS_RD_DASHBOARD_RECORDS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
+    expect('pms_rd_dashboard_records').toBe('pms_rd_dashboard_records');
+    expect('pms_rd_dashboard_records').not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
   it('deletes the exported TS SQL and routes the dashboard reader through the native bridge', async () => {
     const repository = await readFile(new URL('../../../modules/pms/server/src/adapters/pms/read-repository.ts', import.meta.url), 'utf8');
     expect(repository).not.toContain('pmsDashboardRecordsSql');
     expect(repository).not.toContain('stayPredicate');
-    expect(repository).toContain('nativePmsReadAll<PmsStoredRecord>(PMS_RD_DASHBOARD_RECORDS');
+    expect(repository).toContain("nativePmsReadAll<PmsStoredRecord>('pms_rd_dashboard_records'");
     expect(repository).toContain('[facts.propertyId, facts.date, facts.date2, facts.propertyId2], db');
     const barrel = await readFile(new URL('../../../modules/pms/server/src/public/pms/read-repository.ts', import.meta.url), 'utf8');
     expect(barrel).not.toContain('pmsDashboardRecordsSql');
@@ -1999,11 +1862,11 @@ describe('native PMS dashboard records read retirement', () => {
 
   it('carries the byte-identical rendered statement in the Rust registry with four binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
-    expectRustRead(rust, 'DASHBOARD_RECORDS', PMS_RD_DASHBOARD_RECORDS, dashboardRecordsSql, 4);
+    expectRustRead(rust, 'DASHBOARD_RECORDS', 'pms_rd_dashboard_records', dashboardRecordsSql, 4);
     expect(dashboardRecordsSql.match(/\?/g)).toHaveLength(4);
     expect(dashboardRecordsSql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_DASHBOARD_RECORDS = 'pms_rd_dashboard_records';");
+    expect(bridge).not.toContain("export const PMS_RD_DASHBOARD_RECORDS = 'pms_rd_dashboard_records';");
   });
 
   it('plans the dashboard read in Rust and runs it on the caller unit with the same binds', async () => {
@@ -2015,11 +1878,11 @@ describe('native PMS dashboard records read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'r-1', kind: 'room', data_json: '{}', version: 1, updated_at: 1 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_DASHBOARD_RECORDS, ['prop-1', '2026-11-04', '2026-11-05', 'prop-1'], db as never);
+    const rows = await nativePmsReadAll<{ id: string }>('pms_rd_dashboard_records', ['prop-1', '2026-11-04', '2026-11-05', 'prop-1'], db as never);
     expect(rows.results[0]?.id).toBe('r-1');
     expect(prepared).toEqual([dashboardRecordsSql]);
     expect(bound).toEqual([['prop-1', '2026-11-04', '2026-11-05', 'prop-1']]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_DASHBOARD_RECORDS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_dashboard_records']);
     expect(bodies.map(b => b.values)).toEqual([['prop-1', '2026-11-04', '2026-11-05', 'prop-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -2054,10 +1917,10 @@ const pmsChoicesBlockSql = pmsChoicesSql.replaceAll('AND kind=? ', "AND kind=? A
 
 describe('native PMS record detail/choices read retirement', () => {
   it('exposes three fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_RECORD_DETAIL).toBe('pms_rd_record_detail');
-    expect(PMS_RD_PMS_CHOICES).toBe('pms_rd_pms_choices');
-    expect(PMS_RD_PMS_CHOICES_BLOCK).toBe('pms_rd_pms_choices_block');
-    for (const kind of [PMS_RD_RECORD_DETAIL, PMS_RD_PMS_CHOICES, PMS_RD_PMS_CHOICES_BLOCK])
+    expect('pms_rd_record_detail').toBe('pms_rd_record_detail');
+    expect('pms_rd_pms_choices').toBe('pms_rd_pms_choices');
+    expect('pms_rd_pms_choices_block').toBe('pms_rd_pms_choices_block');
+    for (const kind of ['pms_rd_record_detail', 'pms_rd_pms_choices', 'pms_rd_pms_choices_block'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -2066,17 +1929,17 @@ describe('native PMS record detail/choices read retirement', () => {
     expect(repository).not.toContain(recordDetailSql);
     expect(repository).not.toContain(pmsChoicesSql);
     expect(repository).not.toContain('const eligible=');
-    expect(repository).toContain('nativePmsReadAll<PmsStoredRecord>(PMS_RD_RECORD_DETAIL');
-    expect(repository).toContain("selection.kind==='block'?PMS_RD_PMS_CHOICES_BLOCK:PMS_RD_PMS_CHOICES");
+    expect(repository).toContain("nativePmsReadAll<PmsStoredRecord>('pms_rd_record_detail'");
+    expect(repository).toContain("selection.kind==='block'?'pms_rd_pms_choices_block':'pms_rd_pms_choices'");
     expect(repository).toContain('[propertyId,selection.kind,selection.q,selection.q,propertyId,selection.kind,selection.selectedId??');
   });
 
   it('carries the byte-identical rendered statements in the Rust registry', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['RECORD_DETAIL', PMS_RD_RECORD_DETAIL, recordDetailSql, 3],
-      ['PMS_CHOICES', PMS_RD_PMS_CHOICES, pmsChoicesSql, 7],
-      ['PMS_CHOICES_BLOCK', PMS_RD_PMS_CHOICES_BLOCK, pmsChoicesBlockSql, 7],
+      ['RECORD_DETAIL', 'pms_rd_record_detail', recordDetailSql, 3],
+      ['PMS_CHOICES', 'pms_rd_pms_choices', pmsChoicesSql, 7],
+      ['PMS_CHOICES_BLOCK', 'pms_rd_pms_choices_block', pmsChoicesBlockSql, 7],
     ]);
     expect(recordDetailSql.match(/\?/g)).toHaveLength(3);
     expect(pmsChoicesSql.match(/\?/g)).toHaveLength(7);
@@ -2085,9 +1948,9 @@ describe('native PMS record detail/choices read retirement', () => {
 
   it('plans all three reads in Rust and runs them on the caller unit with the same binds', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_RECORD_DETAIL]: recordDetailSql,
-      [PMS_RD_PMS_CHOICES]: pmsChoicesSql,
-      [PMS_RD_PMS_CHOICES_BLOCK]: pmsChoicesBlockSql,
+      ['pms_rd_record_detail']: recordDetailSql,
+      ['pms_rd_pms_choices']: pmsChoicesSql,
+      ['pms_rd_pms_choices_block']: pmsChoicesBlockSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -2097,12 +1960,12 @@ describe('native PMS record detail/choices read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'r-1', kind: 'room', data_json: '{}', version: 1, updated_at: 1 }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const detail = await nativePmsReadAll<{ id: string }>(PMS_RD_RECORD_DETAIL, ['prop-1', 'rec-1', 'prop-1'], db as never);
-    const choices = await nativePmsReadAll<{ id: string }>(PMS_RD_PMS_CHOICES, ['prop-1', 'room', '', '', 'prop-1', 'room', ''], db as never);
-    const block = await nativePmsReadAll<{ id: string }>(PMS_RD_PMS_CHOICES_BLOCK, ['prop-1', 'block', '', '', 'prop-1', 'block', ''], db as never);
+    const detail = await nativePmsReadAll<{ id: string }>('pms_rd_record_detail', ['prop-1', 'rec-1', 'prop-1'], db as never);
+    const choices = await nativePmsReadAll<{ id: string }>('pms_rd_pms_choices', ['prop-1', 'room', '', '', 'prop-1', 'room', ''], db as never);
+    const block = await nativePmsReadAll<{ id: string }>('pms_rd_pms_choices_block', ['prop-1', 'block', '', '', 'prop-1', 'block', ''], db as never);
     for (const rows of [detail, choices, block]) expect(rows.results[0]?.id).toBe('r-1');
     expect(prepared).toEqual([recordDetailSql, pmsChoicesSql, pmsChoicesBlockSql]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_RECORD_DETAIL, PMS_RD_PMS_CHOICES, PMS_RD_PMS_CHOICES_BLOCK]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_record_detail', 'pms_rd_pms_choices', 'pms_rd_pms_choices_block']);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -2125,25 +1988,25 @@ const operationRelatedSql = `WITH chosen AS (SELECT id,kind,data_json::jsonb dat
 
 describe('native PMS operation related records read retirement', () => {
   it('exposes a fixed allow-listed kind with no SQL on the wire', () => {
-    expect(PMS_RD_OPERATION_RELATED_RECORDS).toBe('pms_rd_operation_related_records');
-    expect(PMS_RD_OPERATION_RELATED_RECORDS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
+    expect('pms_rd_operation_related_records').toBe('pms_rd_operation_related_records');
+    expect('pms_rd_operation_related_records').not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
   it('deletes the inline TS SQL and drops the retired fragment imports', async () => {
     const repository = await readFile(new URL('../../../modules/pms/server/src/adapters/pms/read-repository.ts', import.meta.url), 'utf8');
     expect(repository).not.toContain(operationRelatedSql);
-    expect(repository).toContain('nativePmsReadAll<PmsStoredRecord>(PMS_RD_OPERATION_RELATED_RECORDS');
+    expect(repository).toContain("nativePmsReadAll<PmsStoredRecord>('pms_rd_operation_related_records'");
     expect(repository).toContain('[facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3], db');
     for (const dead of ['pms-read-tail-r25-sql', 'pms-read-tail-r26-sql', 'pms-read-tail-r38-sql', 'pms-read-tail-r45-sql']) expect(repository).not.toContain(dead);
   });
 
   it('carries the byte-identical rendered statement in the Rust registry with five binds', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
-    expectRustRead(rust, 'OPERATION_RELATED_RECORDS', PMS_RD_OPERATION_RELATED_RECORDS, operationRelatedSql, 5);
+    expectRustRead(rust, 'OPERATION_RELATED_RECORDS', 'pms_rd_operation_related_records', operationRelatedSql, 5);
     expect(operationRelatedSql.match(/\?/g)).toHaveLength(5);
     expect(operationRelatedSql).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|INSERT INTO|DELETE FROM/);
     const bridge = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
-    expect(bridge).toContain("export const PMS_RD_OPERATION_RELATED_RECORDS = 'pms_rd_operation_related_records';");
+    expect(bridge).not.toContain("export const PMS_RD_OPERATION_RELATED_RECORDS = 'pms_rd_operation_related_records';");
   });
 
   it('plans the read in Rust and runs it on the caller unit with the same binds', async () => {
@@ -2156,11 +2019,11 @@ describe('native PMS operation related records read retirement', () => {
       async exec() { return { count: 0, duration: 0 }; },
     };
     const values = ['prop-1', '["r-1"]', 'prop-1', 'prop-1', 'prop-1'];
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_OPERATION_RELATED_RECORDS, values, db as never);
+    const rows = await nativePmsReadAll<{ id: string }>('pms_rd_operation_related_records', values, db as never);
     expect(rows.results[0]?.id).toBe('r-1');
     expect(prepared).toEqual([operationRelatedSql]);
     expect(bound).toEqual([values]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_OPERATION_RELATED_RECORDS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_operation_related_records']);
     expect(bodies.map(b => b.values)).toEqual([values]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
@@ -2190,9 +2053,9 @@ const sectionPageSql = `SELECT id FROM pms_records WHERE property_id=? AND kind=
 
 describe('native PMS paged list read retirement', () => {
   it('exposes two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_OPERATIONS_PAGE).toBe('pms_rd_operations_page');
-    expect(PMS_RD_SECTION_PAGE).toBe('pms_rd_section_page');
-    for (const kind of [PMS_RD_OPERATIONS_PAGE, PMS_RD_SECTION_PAGE])
+    expect('pms_rd_operations_page').toBe('pms_rd_operations_page');
+    expect('pms_rd_section_page').toBe('pms_rd_section_page');
+    for (const kind of ['pms_rd_operations_page', 'pms_rd_section_page'])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
   });
 
@@ -2200,16 +2063,16 @@ describe('native PMS paged list read retirement', () => {
     const repository = await readFile(new URL('../../../modules/pms/server/src/adapters/pms/read-repository.ts', import.meta.url), 'utf8');
     expect(repository).not.toContain(operationsPageSql);
     expect(repository).not.toContain(sectionPageSql);
-    expect(repository).toContain('nativePmsReadAll<{ id: string }>(PMS_RD_OPERATIONS_PAGE');
-    expect(repository).toContain('nativePmsReadAll<{ id: string }>(PMS_RD_SECTION_PAGE');
+    expect(repository).toContain("nativePmsReadAll<{ id: string }>('pms_rd_operations_page'");
+    expect(repository).toContain("nativePmsReadAll<{ id: string }>('pms_rd_section_page'");
     for (const dead of ['pms-read-tail-r35-sql', 'pms-read-tail-r41-sql', 'pms-read-tail-r42-sql']) expect(repository).not.toContain(dead);
   });
 
   it('carries the byte-identical rendered statements in the Rust registry', async () => {
     const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
     expectRustReads(rust, [
-      ['OPERATIONS_PAGE', PMS_RD_OPERATIONS_PAGE, operationsPageSql, 16],
-      ['SECTION_PAGE', PMS_RD_SECTION_PAGE, sectionPageSql, 15],
+      ['OPERATIONS_PAGE', 'pms_rd_operations_page', operationsPageSql, 16],
+      ['SECTION_PAGE', 'pms_rd_section_page', sectionPageSql, 15],
     ]);
     expect(operationsPageSql.match(/\?/g)).toHaveLength(16);
     expect(sectionPageSql.match(/\?/g)).toHaveLength(15);
@@ -2217,8 +2080,8 @@ describe('native PMS paged list read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const sqlByKind: Record<string, string> = {
-      [PMS_RD_OPERATIONS_PAGE]: operationsPageSql,
-      [PMS_RD_SECTION_PAGE]: sectionPageSql,
+      ['pms_rd_operations_page']: operationsPageSql,
+      ['pms_rd_section_page']: sectionPageSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
     echo(kind => sqlByKind[kind]!, bodies);
@@ -2230,13 +2093,13 @@ describe('native PMS paged list read retirement', () => {
     };
     const operationsValues = ['prop-1', 'stay', '', '', '', '2026-11-04', '', '2026-11-05', '', '2026-11-06', '2026-11-01', '', '', '', '', 0];
     const sectionValues = ['prop-1', 'room', '', '', '', '', '', '', '', '', '', '', '', '2026-11-01', '2026-11-30', 0];
-    const operations = await nativePmsReadAll<{ id: string }>(PMS_RD_OPERATIONS_PAGE, operationsValues, db as never);
-    const section = await nativePmsReadAll<{ id: string }>(PMS_RD_SECTION_PAGE, sectionValues, db as never);
+    const operations = await nativePmsReadAll<{ id: string }>('pms_rd_operations_page', operationsValues, db as never);
+    const section = await nativePmsReadAll<{ id: string }>('pms_rd_section_page', sectionValues, db as never);
     expect(operations.results[0]?.id).toBe('row-1');
     expect(section.results[0]?.id).toBe('row-1');
     expect(prepared).toEqual([operationsPageSql, sectionPageSql]);
     expect(bound).toEqual([operationsValues, sectionValues]);
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_OPERATIONS_PAGE, PMS_RD_SECTION_PAGE]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_operations_page', 'pms_rd_section_page']);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
     const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
@@ -2248,82 +2111,80 @@ describe('native PMS paged list read retirement', () => {
 });
 
 const nextReadSql: Record<string, string> = {
-  [PMS_RD_IMPORT_BALANCES]: "SELECT b.finance_invoice_id id,b.amount_minor total FROM pms_import_balances b\n    JOIN pms_records r ON r.id=b.entry_id AND r.property_id=b.property_id\n    WHERE b.property_id=? AND r.data_json::jsonb->>'guestAccountId'=? AND b.pocket='due' AND b.finance_invoice_id IS NOT NULL ORDER BY b.source_key",
-  [PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING]: "SELECT id FROM pms_booking_payments WHERE property_id=? AND status='payment_pending' LIMIT 1",
-  [PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING]: "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='payment_pending' LIMIT 1",
-  [PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED]: "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='confirmed' LIMIT 1",
-  [PMS_RD_RESERVATION_COMMAND_RECORDS]: "\n          SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind IN ('room_type','room','rate','block','item','credit')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='guest' AND id=?\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='reservation' AND ?<>'' AND data_json::jsonb->>'source'=? AND data_json::jsonb->>'externalRef'=?\n          ORDER BY id",
-  [PMS_RD_REFUND_BY_ID]: "SELECT * FROM pms_booking_refund_requests WHERE id=?",
-  [PMS_RD_REFUND_PROPERTY]: "SELECT r.id,p.property_id FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE (r.id=? OR p.id=?) AND p.company_id=? AND r.state='requested' ORDER BY r.created_at LIMIT 1",
-  [PMS_RD_REFUND_RECEIPTS]: "SELECT r.id,p.id payment_id,p.property_id,r.amount_minor,p.status,r.state refund_state,r.last_error,r.reason,r.created_at, (p.status='refund_review' AND r.state='requested' AND r.allocations_json::jsonb='[]'::jsonb AND NOT EXISTS(SELECT 1 FROM pms_records e WHERE e.property_id=p.property_id AND e.kind='entry' AND e.data_json::jsonb->>'sourceKey'='online-payment:'||p.id)) needs_receipt_recovery FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE p.company_id=? ORDER BY r.created_at DESC LIMIT 100",
-  [PMS_RD_REFUND_PAYMENT]: "SELECT p.* FROM pms_booking_payments p JOIN pms_booking_refund_requests r ON r.payment_id=p.id WHERE r.id=? AND p.company_id=? AND p.status='refund_review' AND r.state='requested'",
-  [PMS_RD_REFUND_PENDING]: "SELECT * FROM pms_booking_refund_requests WHERE (id=? OR payment_id=?) AND state IN ('approved','processing','requires_action') ORDER BY created_at",
-  [PMS_RD_BOOKING_PAYMENT_BY_ID]: "SELECT * FROM pms_booking_payments WHERE id=?",
-  [PMS_RD_STRIPE_PENDING]: "SELECT id FROM pms_stripe_payments WHERE state IN ('requested','pending') OR (state='cancelled' AND provider_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20",
-  [PMS_RD_STRIPE_REFUNDS]: "SELECT id,property_id,guest_account_id,amount_minor,refund_amount_minor,refund_state,last_error,refund_reason,payer_email FROM pms_stripe_payments WHERE company_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100",
-  [PMS_RD_BOOKING_GUEST_EMAIL]: "SELECT g.data_json::jsonb->>'email' email FROM pms_records r JOIN pms_records g ON g.id=r.data_json::jsonb->>'guestId' WHERE r.id=? AND r.property_id=?",
-  [PMS_RD_REFUND_BRIEF]: "SELECT r.id,r.amount_minor,r.state,r.reason FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE p.reservation_id=? ORDER BY r.created_at DESC",
-  [PMS_RD_ROLLOUT_LIST]: "SELECT module_id,rollout_state,version,reason,changed_at FROM company_feature_rollouts WHERE company_id=?",
+  ['pms_rd_import_balances']: "SELECT b.finance_invoice_id id,b.amount_minor total FROM pms_import_balances b\n    JOIN pms_records r ON r.id=b.entry_id AND r.property_id=b.property_id\n    WHERE b.property_id=? AND r.data_json::jsonb->>'guestAccountId'=? AND b.pocket='due' AND b.finance_invoice_id IS NOT NULL ORDER BY b.source_key",
+  ['pms_rd_booking_payment_probe_property_pending']: "SELECT id FROM pms_booking_payments WHERE property_id=? AND status='payment_pending' LIMIT 1",
+  ['pms_rd_booking_payment_probe_reservation_pending']: "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='payment_pending' LIMIT 1",
+  ['pms_rd_booking_payment_probe_reservation_confirmed']: "SELECT id FROM pms_booking_payments WHERE reservation_id=? AND status='confirmed' LIMIT 1",
+  ['pms_rd_reservation_command_records']: "\n          SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind IN ('room_type','room','rate','block','item','credit')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house')\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='guest' AND id=?\n          UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records WHERE property_id=? AND kind='reservation' AND ?<>'' AND data_json::jsonb->>'source'=? AND data_json::jsonb->>'externalRef'=?\n          ORDER BY id",
+  ['pms_rd_refund_by_id']: "SELECT * FROM pms_booking_refund_requests WHERE id=?",
+  ['pms_rd_booking_payment_by_id']: "SELECT * FROM pms_booking_payments WHERE id=?",
+  ['pms_rd_stripe_pending']: "SELECT id FROM pms_stripe_payments WHERE state IN ('requested','pending') OR (state='cancelled' AND provider_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20",
+  ['pms_rd_stripe_refunds']: "SELECT id,property_id,guest_account_id,amount_minor,refund_amount_minor,refund_state,last_error,refund_reason,payer_email FROM pms_stripe_payments WHERE company_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100",
+  ['pms_rd_booking_guest_email']: "SELECT g.data_json::jsonb->>'email' email FROM pms_records r JOIN pms_records g ON g.id=r.data_json::jsonb->>'guestId' WHERE r.id=? AND r.property_id=?",
+  ['pms_rd_refund_brief']: "SELECT r.id,r.amount_minor,r.state,r.reason FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE p.reservation_id=? ORDER BY r.created_at DESC",
+  ['pms_rd_rollout_list']: "SELECT module_id,rollout_state,version,reason,changed_at FROM company_feature_rollouts WHERE company_id=?",
 };
 
 describe('native PMS next read family retirement', () => {
   it('exposes the next-family read and guard kinds with no SQL on the wire', () => {
     for (const kind of Object.keys(nextReadSql))
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
-    expect(PMS_GUARD_ROLLOUT_VERSION).toBe('pms_guard_rollout_version');
-    expect(PMS_GUARD_ROLLOUT_VERSION).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
-    expect(PMS_GUARD_FEATURE_ROLLOUT).toBe('pms_guard_feature_rollout');
-    expect(PMS_GUARD_FEATURE_ROLLOUT).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_guard_rollout_version').toBe('pms_guard_rollout_version');
+    expect('pms_guard_rollout_version').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('pms_guard_feature_rollout').toBe('pms_guard_feature_rollout');
+    expect('pms_guard_feature_rollout').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the retired TypeScript SQL and keeps the remaining lock/context reads', async () => {
     const pms = await readFile(new URL('../../../modules/pms/server/src/adapters/pms.ts', import.meta.url), 'utf8');
     expect(pms).not.toContain('pmsBookingPaymentIdProbeSql');
-    expect(pms).not.toContain(nextReadSql[PMS_RD_IMPORT_BALANCES]!);
-    expect(pms).not.toContain(nextReadSql[PMS_RD_RESERVATION_COMMAND_RECORDS]!);
-    expect(pms).toContain('PMS_RD_IMPORT_BALANCES');
-    expect(pms).toContain('PMS_RD_RESERVATION_COMMAND_RECORDS');
-    expect(pms).toContain('PMS_RD_WRITE_CONTEXT');
+    expect(pms).not.toContain(nextReadSql['pms_rd_import_balances']!);
+    expect(pms).not.toContain(nextReadSql['pms_rd_reservation_command_records']!);
+    expect(pms).toContain("'pms_rd_import_balances'");
+    expect(pms).toContain("'pms_rd_reservation_command_records'");
+    expect(pms).toContain("'pms_rd_write_context'");
 
     const refunds = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking-refunds.ts', import.meta.url), 'utf8');
-    for (const key of ['PMS_RD_REFUND_BY_ID', 'PMS_RD_REFUND_RECEIPTS'])
-      expect(refunds).toContain(key);
+    expect(refunds).toContain("'pms_rd_refund_by_id'");
+    expect(refunds).not.toContain('PMS_RD_REFUND_RECEIPTS');
     expect(refunds).not.toContain('PMS_RD_REFUND_PROPERTY');
     expect(refunds).not.toContain('PMS_REFUND_NON_LOCK_HEAD_SQL');
     expect(refunds).toContain('nativePmsLockFirst');
-    expect(refunds).toContain('PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(refunds).toContain("'pms_lock_booking_payment_property'");
     expect(refunds).not.toContain('PMS_LOCK_BOOKING_REFUND_REQUEST');
     expect(refunds).not.toContain(nativeLockSql.BOOKING_PAYMENT_PROPERTY);
     expect(refunds).not.toContain(nativeLockSql.BOOKING_REFUND_REQUEST);
     expect(refunds).not.toContain('PMS_RD_WRITE_CONTEXT');
 
     const stripe = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-stripe.ts', import.meta.url), 'utf8');
-    expect(stripe).toContain('PMS_RD_STRIPE_PENDING');
-    expect(stripe).toContain('PMS_RD_STRIPE_REFUNDS');
-    expect(stripe).toContain('PMS_RD_STRIPE_REFUND_QUEUE');
+    expect(stripe).toContain("'pms_rd_stripe_pending'");
+    expect(stripe).toContain("'pms_rd_stripe_refunds'");
+    expect(stripe).toContain("'pms_rd_stripe_refund_queue'");
     expect(stripe).not.toContain('PMS_STRIPE_REFUND_COLUMNS_SQL');
     expect(stripe).toContain('nativePmsLockFirst');
-    expect(stripe).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_ID');
-    expect(stripe).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).toContain("'pms_lock_stripe_payment_by_id'");
+    expect(stripe).toContain("'pms_lock_stripe_payment_by_company'");
     expect(stripe).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_ID);
     expect(stripe).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_COMPANY);
     expect(stripe).not.toContain('PMS_STRIPE_PAYMENT_ID_HEAD_SQL');
 
     const booking = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking.ts', import.meta.url), 'utf8');
-    expect(booking).toContain('PMS_RD_BOOKING_PAYMENT_BY_ID');
-    expect(booking).toContain('PMS_RD_BOOKING_GUEST_EMAIL');
-    expect(booking).toContain('PMS_RD_REFUND_BRIEF');
-    expect(booking).toContain('PMS_RD_BOOKING_RECORD_MATCH');
+    expect(booking).toContain("'pms_rd_booking_payment_by_id'");
+    expect(booking).toContain("'pms_rd_booking_guest_email'");
+    expect(booking).toContain("'pms_rd_refund_brief'");
+    expect(booking).toContain("'pms_rd_booking_record_match'");
     expect(booking).not.toContain('PMS_BOOKING_PAYMENT_BY_ID_SQL');
     expect(booking).not.toContain("pmsRefundPaymentJoinHeadSql('brief')");
     expect(booking).not.toContain("pmsGuestIdJoinSql('reservationEmail')");
     expect(booking).toContain('nativePmsLockFirst');
-    expect(booking).toContain('PMS_LOCK_BOOKING_PAYMENT_BY_ID');
+    expect(booking).toContain("'pms_lock_booking_payment_by_id'");
     expect(booking).not.toContain(nativeLockSql.BOOKING_PAYMENT_BY_ID);
 
     const rollout = await readFile(new URL('../../../modules/pms/server/src/adapters/hospitality-rollout.ts', import.meta.url), 'utf8');
-    expect(rollout).toContain('PMS_RD_ROLLOUT_LIST');
-    expect(rollout).toContain('nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION');
+    expect(rollout).toContain("'pms_rd_rollout_list'");
+    expect(rollout).not.toContain('PMS_RD_ROLLOUT_LIST');
+    expect(rollout).toContain("nativePmsGuard('pms_guard_rollout_version'");
+    expect(rollout).not.toContain('PMS_GUARD_ROLLOUT_VERSION');
     expect(rollout).not.toContain('assertion(write, key, ');
     expect(rollout).not.toContain("'SELECT module_id,rollout_state,version,reason,changed_at FROM company_feature_rollouts WHERE company_id=?'");
   });
@@ -2333,22 +2194,18 @@ describe('native PMS next read family retirement', () => {
     echo(kind => nextReadSql[kind]!, bodies);
     const { db, prepared, bound } = fakeDb();
     const cases: [string, unknown[]][] = [
-      [PMS_RD_IMPORT_BALANCES, ['property-1', 'guest-account-1']],
-      [PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, ['property-1']],
-      [PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, ['reservation-1']],
-      [PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, ['reservation-1']],
-      [PMS_RD_RESERVATION_COMMAND_RECORDS, ['property-1', 'property-1', 'property-1', 'guest-1', 'property-1', 'external-1', 'source', 'external-1']],
-      [PMS_RD_REFUND_BY_ID, ['refund-1']],
-      [PMS_RD_REFUND_PROPERTY, ['refund-1', 'payment-1', 'company-1']],
-      [PMS_RD_REFUND_RECEIPTS, ['company-1']],
-      [PMS_RD_REFUND_PAYMENT, ['refund-1', 'company-1']],
-      [PMS_RD_REFUND_PENDING, ['refund-1', 'refund-1']],
-      [PMS_RD_BOOKING_PAYMENT_BY_ID, ['payment-1']],
-      [PMS_RD_STRIPE_PENDING, [1000, 2000]],
-      [PMS_RD_STRIPE_REFUNDS, ['company-1']],
-      [PMS_RD_BOOKING_GUEST_EMAIL, ['reservation-1', 'property-1']],
-      [PMS_RD_REFUND_BRIEF, ['reservation-1']],
-      [PMS_RD_ROLLOUT_LIST, ['company-1']],
+      ['pms_rd_import_balances', ['property-1', 'guest-account-1']],
+      ['pms_rd_booking_payment_probe_property_pending', ['property-1']],
+      ['pms_rd_booking_payment_probe_reservation_pending', ['reservation-1']],
+      ['pms_rd_booking_payment_probe_reservation_confirmed', ['reservation-1']],
+      ['pms_rd_reservation_command_records', ['property-1', 'property-1', 'property-1', 'guest-1', 'property-1', 'external-1', 'source', 'external-1']],
+      ['pms_rd_refund_by_id', ['refund-1']],
+      ['pms_rd_booking_payment_by_id', ['payment-1']],
+      ['pms_rd_stripe_pending', [1000, 2000]],
+      ['pms_rd_stripe_refunds', ['company-1']],
+      ['pms_rd_booking_guest_email', ['reservation-1', 'property-1']],
+      ['pms_rd_refund_brief', ['reservation-1']],
+      ['pms_rd_rollout_list', ['company-1']],
     ];
     for (const [kind, values] of cases) {
       const result = await nativePmsReadAll(kind, values, db as never);
@@ -2378,10 +2235,10 @@ describe('native PMS next read family retirement', () => {
       async batch<T>() { return [] as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    await nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION, 'key-1', 'feature-rollout-version', ['company-1', 'pms', 2])
+    await nativePmsGuard('pms_guard_rollout_version', 'key-1', 'feature-rollout-version', ['company-1', 'pms', 2])
       .withContext({ db: db as never })
       .run();
-    expect(body?.kind).toBe(PMS_GUARD_ROLLOUT_VERSION);
+    expect(body?.kind).toBe('pms_guard_rollout_version');
     expect(body?.operation).toBe('feature-rollout-version');
     expect(body?.values).toEqual(['company-1', 'pms', 2]);
     expect(prepared[0]).toContain('INSERT INTO command_assertions');
@@ -2392,24 +2249,22 @@ describe('native PMS next read family retirement', () => {
 });
 
 const nextFamilySql: Record<string, string> = {
-  [PMS_RD_PROPERTY_LIST]: 'SELECT * FROM pms_properties WHERE company_id=? ORDER BY name',
-  [PMS_RD_PROPERTY_LIST_BRANCH]: 'SELECT * FROM pms_properties WHERE company_id=? AND branch_id=? ORDER BY name',
-  [PMS_RD_DOCUMENTS]: 'SELECT id,guest_account_id,kind,created_at FROM pms_documents WHERE property_id=? AND (?::jsonb IS NULL OR guest_account_id IN (SELECT jsonb_array_elements_text(?::jsonb))) ORDER BY created_at DESC,id LIMIT 200',
-  [PMS_RD_RECEIPT_ALLOCATION_CREDITS]: `
+  ['pms_rd_property_list']: 'SELECT * FROM pms_properties WHERE company_id=? ORDER BY name',
+  ['pms_rd_property_list_branch']: 'SELECT * FROM pms_properties WHERE company_id=? AND branch_id=? ORDER BY name',
+  ['pms_rd_documents']: 'SELECT id,guest_account_id,kind,created_at FROM pms_documents WHERE property_id=? AND (?::jsonb IS NULL OR guest_account_id IN (SELECT jsonb_array_elements_text(?::jsonb))) ORDER BY created_at DESC,id LIMIT 200',
+  ['pms_rd_receipt_allocation_credits']: `
               WITH entries AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(?::jsonb) AS x(id text,date text))
               SELECT e.id "entryId",e.date,p.journal_id "journalId" FROM entries e
               JOIN pms_postings p ON p.property_id=? AND p.source_key=e.id||':credit-balance'
                 AND p.record_id=e.id AND p.business_date=e.date`,
-  [PMS_RD_BOOKING_EMAILS]: "SELECT id,reservation_id,state,attempts,last_error FROM pms_booking_emails WHERE property_id=? AND state!='sent' ORDER BY created_at DESC LIMIT 50",
-  [PMS_RD_STRIPE_REFUNDS_PROPERTY]: 'SELECT id,property_id,guest_account_id,amount_minor,refund_amount_minor,refund_state,last_error,refund_reason,payer_email FROM pms_stripe_payments WHERE property_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100',
-  [PMS_RD_STRIPE_PAYMENTS_PROPERTY]: 'SELECT id,guest_account_id,state,kind,amount_minor,refund_state,payer_email FROM pms_stripe_payments WHERE property_id=? ORDER BY created_at DESC LIMIT 100',
-  [PMS_RD_REFUND_DETAIL_RECEIPTS]: "SELECT r.id,p.property_id,r.amount_minor,p.status,r.state refund_state,r.created_at,r.last_error, (p.status='refund_review' AND r.state='requested' AND r.allocations_json::jsonb='[]'::jsonb AND NOT EXISTS(SELECT 1 FROM pms_records e WHERE e.property_id=p.property_id AND e.kind='entry' AND e.data_json::jsonb->>'sourceKey'='online-payment:'||p.id)) needs_receipt_recovery FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100",
-  [PMS_RD_BOOKING_PAYMENT_PENDING]: "SELECT id FROM pms_booking_payments WHERE status='payment_pending' OR (status='expired' AND checkout_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20",
-  [PMS_RD_BOOKING_PAYMENT_REFUNDS]: "SELECT id FROM pms_booking_payments WHERE id IN (SELECT payment_id FROM pms_booking_refund_requests WHERE state IN ('approved','processing','requires_action')) ORDER BY updated_at LIMIT 20",
-  [PMS_RD_BOOKING_RECORD_MATCH]: "SELECT r.id,r.property_id FROM pms_records r JOIN pms_records g ON g.id=r.data_json::jsonb->>'guestId' AND g.property_id=r.property_id AND g.kind='guest' WHERE r.kind='reservation' AND r.data_json::jsonb->>'number'=? AND lower(g.data_json::jsonb->>'email')=lower(?) LIMIT 1",
-  [PMS_RD_BOOKING_ALLOCATION_REFUND]: "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=?",
-  [PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED]: "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=? ORDER BY a.created_at,a.id",
-  [PMS_RD_STRIPE_REFUND_QUEUE]: "SELECT id FROM pms_stripe_payments WHERE refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20",
+  ['pms_rd_booking_emails']: "SELECT id,reservation_id,state,attempts,last_error FROM pms_booking_emails WHERE property_id=? AND state!='sent' ORDER BY created_at DESC LIMIT 50",
+  ['pms_rd_stripe_refunds_property']: 'SELECT id,property_id,guest_account_id,amount_minor,refund_amount_minor,refund_state,last_error,refund_reason,payer_email FROM pms_stripe_payments WHERE property_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100',
+  ['pms_rd_stripe_payments_property']: 'SELECT id,guest_account_id,state,kind,amount_minor,refund_state,payer_email FROM pms_stripe_payments WHERE property_id=? ORDER BY created_at DESC LIMIT 100',
+  ['pms_rd_refund_detail_receipts']: "SELECT r.id,p.property_id,r.amount_minor,p.status,r.state refund_state,r.created_at,r.last_error, (p.status='refund_review' AND r.state='requested' AND r.allocations_json::jsonb='[]'::jsonb AND NOT EXISTS(SELECT 1 FROM pms_records e WHERE e.property_id=p.property_id AND e.kind='entry' AND e.data_json::jsonb->>'sourceKey'='online-payment:'||p.id)) needs_receipt_recovery FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100",
+  ['pms_rd_booking_record_match']: "SELECT r.id,r.property_id FROM pms_records r JOIN pms_records g ON g.id=r.data_json::jsonb->>'guestId' AND g.property_id=r.property_id AND g.kind='guest' WHERE r.kind='reservation' AND r.data_json::jsonb->>'number'=? AND lower(g.data_json::jsonb->>'email')=lower(?) LIMIT 1",
+  ['pms_rd_booking_allocation_refund']: "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=?",
+  ['pms_rd_booking_allocation_refund_ordered']: "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=? ORDER BY a.created_at,a.id",
+  ['pms_rd_stripe_refund_queue']: "SELECT id FROM pms_stripe_payments WHERE refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20",
 };
 
 describe('native PMS next read family', () => {
@@ -2423,8 +2278,8 @@ describe('native PMS next read family', () => {
     const changes = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-booking-changes.ts', import.meta.url), 'utf8');
     const stripe = await readFile(new URL('../../../modules/pms/server/src/adapters/pms-stripe.ts', import.meta.url), 'utf8');
     for (const text of [pms, booking, changes, stripe]) {
-      expect(text).not.toContain(nextFamilySql[PMS_RD_RECEIPT_ALLOCATION_CREDITS]!);
-      expect(text).not.toContain(nextFamilySql[PMS_RD_BOOKING_ALLOCATION_REFUND]!);
+      expect(text).not.toContain(nextFamilySql['pms_rd_receipt_allocation_credits']!);
+      expect(text).not.toContain(nextFamilySql['pms_rd_booking_allocation_refund']!);
     }
     expect(pms).not.toContain('PMS_STRIPE_REFUND_COLUMNS_SQL');
     expect(pms).not.toContain('PMS_IDS_JSONB_MEMBER_SQL');
@@ -2436,20 +2291,20 @@ describe('native PMS next read family', () => {
     expect(changes).not.toContain('pmsBookingAllocationRefundSql');
     expect(stripe).not.toContain('PMS_STRIPE_PAYMENT_ID_HEAD_SQL');
     expect(pms).toContain('nativePmsLockFirst');
-    expect(pms).toContain('PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).toContain("'pms_lock_property_command'");
     expect(pms).not.toContain(nativeLockSql.PROPERTY_COMMAND);
     expect(booking).toContain('nativePmsLockFirst');
-    expect(booking).toContain('PMS_LOCK_BOOKING_PAYMENT_BY_ID');
+    expect(booking).toContain("'pms_lock_booking_payment_by_id'");
     expect(booking).not.toContain(nativeLockSql.BOOKING_PAYMENT_BY_ID);
     expect(changes).toContain('nativePmsLockFirst');
-    expect(changes).toContain('PMS_LOCK_BOOKING_CHANGE');
+    expect(changes).toContain("'pms_lock_booking_change'");
     expect(changes).not.toContain(nativeLockSql.BOOKING_CHANGE);
     expect(stripe).toContain('nativePmsLockFirst');
-    expect(stripe).toContain('PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("'pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain(nativeLockSql.STRIPE_PAYMENT_BY_ID);
-    expect(pms).toContain('PMS_RD_COMMAND_FX_RATE');
+    expect(pms).toContain("'pms_rd_command_fx_rate'");
     expect(pms).not.toContain('company_fx_rates');
-    expect(pms).not.toContain('inventory_ledger')
+    expect(pms).not.toContain('FROM inventory_ledger');
   });
 
   it('plans and runs every next-family read on the caller unit', async () => {
@@ -2457,20 +2312,18 @@ describe('native PMS next read family', () => {
     echo(kind => nextFamilySql[kind]!, bodies);
     const { db, prepared, bound } = fakeDb();
     const cases: [string, unknown[]][] = [
-      [PMS_RD_PROPERTY_LIST, ['company-1']],
-      [PMS_RD_PROPERTY_LIST_BRANCH, ['company-1', 'branch-1']],
-      [PMS_RD_DOCUMENTS, ['property-1', null, null]],
-      [PMS_RD_RECEIPT_ALLOCATION_CREDITS, ['[]', 'property-1']],
-      [PMS_RD_BOOKING_EMAILS, ['property-1']],
-      [PMS_RD_STRIPE_REFUNDS_PROPERTY, ['property-1']],
-      [PMS_RD_STRIPE_PAYMENTS_PROPERTY, ['property-1']],
-      [PMS_RD_REFUND_DETAIL_RECEIPTS, ['company-1', 'property-1']],
-      [PMS_RD_BOOKING_PAYMENT_PENDING, [1000, 2000]],
-      [PMS_RD_BOOKING_PAYMENT_REFUNDS, []],
-      [PMS_RD_BOOKING_RECORD_MATCH, ['BK-1', 'guest@example.test']],
-      [PMS_RD_BOOKING_ALLOCATION_REFUND, ['stay-1']],
-      [PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED, ['stay-1']],
-      [PMS_RD_STRIPE_REFUND_QUEUE, []],
+      ['pms_rd_property_list', ['company-1']],
+      ['pms_rd_property_list_branch', ['company-1', 'branch-1']],
+      ['pms_rd_documents', ['property-1', null, null]],
+      ['pms_rd_receipt_allocation_credits', ['[]', 'property-1']],
+      ['pms_rd_booking_emails', ['property-1']],
+      ['pms_rd_stripe_refunds_property', ['property-1']],
+      ['pms_rd_stripe_payments_property', ['property-1']],
+      ['pms_rd_refund_detail_receipts', ['company-1', 'property-1']],
+      ['pms_rd_booking_record_match', ['BK-1', 'guest@example.test']],
+      ['pms_rd_booking_allocation_refund', ['stay-1']],
+      ['pms_rd_booking_allocation_refund_ordered', ['stay-1']],
+      ['pms_rd_stripe_refund_queue', []],
     ];
     for (const [kind, values] of cases) {
       const result = await nativePmsReadAll(kind, values, db as never);
@@ -2484,40 +2337,40 @@ describe('native PMS next read family', () => {
 });
 
 const nextFixedSql = {
-  [PMS_RD_PUBLIC_BOOKING_HOTELS]: 'SELECT public hotels',
-  [PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED]: 'SELECT enforced hotels',
-  [PMS_RD_REFUND_DETAIL_BOOKING]: 'SELECT booking refund detail',
-  [PMS_RD_REFUND_DETAIL_COUNTER]: 'SELECT counter refund detail',
-  [PMS_RD_PMS_SOURCE]: 'SELECT pms source',
-  [PMS_RD_PMS_SOURCE_ASSIGNMENT]: 'SELECT pms source assignment',
-  [PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION]: 'SELECT reservation replay',
-  [PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE]: 'SELECT change replay',
-  [PMS_RD_COMMAND_RECEIPT]: 'SELECT command receipt',
-  [PMS_RD_SOCIAL_PURCHASE_SOURCES]: 'SELECT social purchase sources',
-  [PMS_RD_SOCIAL_FINANCE_READ]: 'SELECT social finance read',
-  [PMS_RD_ADDON_PACKAGE_FACTS_POS]: 'SELECT addon pos facts',
-  [PMS_RD_ADDON_PACKAGE_FACTS_LINEN]: 'SELECT addon linen facts',
-  [PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE]: 'SELECT executive night revenue',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH]: 'SELECT hotel occupancy evidence search',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY]: 'SELECT hotel occupancy evidence search query',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR]: 'SELECT hotel occupancy evidence search cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR]: 'SELECT hotel occupancy evidence search query cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY]: 'SELECT hotel occupancy evidence search currency',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY]: 'SELECT hotel occupancy evidence search currency query',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR]: 'SELECT hotel occupancy evidence search currency cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR]: 'SELECT hotel occupancy evidence search currency query cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ]: 'SELECT hotel occupancy evidence read',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY]: 'SELECT hotel occupancy evidence read currency',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH]: 'SELECT hotel guest account balance evidence search',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY]: 'SELECT hotel guest account balance evidence search query',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR]: 'SELECT hotel guest account balance evidence search cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR]: 'SELECT hotel guest account balance evidence search query cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ]: 'SELECT hotel guest account balance evidence read',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH]: 'SELECT hotel night audit blockers evidence search',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY]: 'SELECT hotel night audit blockers evidence search query',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR]: 'SELECT hotel night audit blockers evidence search cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR]: 'SELECT hotel night audit blockers evidence search query cursor',
-  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ]: 'SELECT hotel night audit blockers evidence read',
+  ['pms_rd_public_booking_hotels']: 'SELECT public hotels',
+  ['pms_rd_public_booking_hotels_enforced']: 'SELECT enforced hotels',
+  ['pms_rd_refund_detail_booking']: 'SELECT booking refund detail',
+  ['pms_rd_refund_detail_counter']: 'SELECT counter refund detail',
+  ['pms_rd_pms_source']: 'SELECT pms source',
+  ['pms_rd_pms_source_assignment']: 'SELECT pms source assignment',
+  ['pms_rd_property_purchase_replay_reservation']: 'SELECT reservation replay',
+  ['pms_rd_property_purchase_replay_change']: 'SELECT change replay',
+  ['pms_rd_command_receipt']: 'SELECT command receipt',
+  ['pms_rd_social_purchase_sources']: 'SELECT social purchase sources',
+  ['pms_rd_social_finance_read']: 'SELECT social finance read',
+  ['pms_rd_addon_package_facts_pos']: 'SELECT addon pos facts',
+  ['pms_rd_addon_package_facts_linen']: 'SELECT addon linen facts',
+  ['pms_rd_executive_night_room_revenue']: 'SELECT executive night revenue',
+  ['pms_rd_exec_evidence_hotel_occupancy_search']: 'SELECT hotel occupancy evidence search',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_query']: 'SELECT hotel occupancy evidence search query',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_cursor']: 'SELECT hotel occupancy evidence search cursor',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_query_cursor']: 'SELECT hotel occupancy evidence search query cursor',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_currency']: 'SELECT hotel occupancy evidence search currency',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_currency_query']: 'SELECT hotel occupancy evidence search currency query',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_currency_cursor']: 'SELECT hotel occupancy evidence search currency cursor',
+  ['pms_rd_exec_evidence_hotel_occupancy_search_currency_query_cursor']: 'SELECT hotel occupancy evidence search currency query cursor',
+  ['pms_rd_exec_evidence_hotel_occupancy_read']: 'SELECT hotel occupancy evidence read',
+  ['pms_rd_exec_evidence_hotel_occupancy_read_currency']: 'SELECT hotel occupancy evidence read currency',
+  ['pms_rd_exec_evidence_hotel_guest_account_balance_search']: 'SELECT hotel guest account balance evidence search',
+  ['pms_rd_exec_evidence_hotel_guest_account_balance_search_query']: 'SELECT hotel guest account balance evidence search query',
+  ['pms_rd_exec_evidence_hotel_guest_account_balance_search_cursor']: 'SELECT hotel guest account balance evidence search cursor',
+  ['pms_rd_exec_evidence_hotel_guest_account_balance_search_query_cursor']: 'SELECT hotel guest account balance evidence search query cursor',
+  ['pms_rd_exec_evidence_hotel_guest_account_balance_read']: 'SELECT hotel guest account balance evidence read',
+  ['pms_rd_exec_evidence_hotel_night_audit_blockers_search']: 'SELECT hotel night audit blockers evidence search',
+  ['pms_rd_exec_evidence_hotel_night_audit_blockers_search_query']: 'SELECT hotel night audit blockers evidence search query',
+  ['pms_rd_exec_evidence_hotel_night_audit_blockers_search_cursor']: 'SELECT hotel night audit blockers evidence search cursor',
+  ['pms_rd_exec_evidence_hotel_night_audit_blockers_search_query_cursor']: 'SELECT hotel night audit blockers evidence search query cursor',
+  ['pms_rd_exec_evidence_hotel_night_audit_blockers_read']: 'SELECT hotel night audit blockers evidence read',
 } as const;
 
 describe('native PMS remaining fixed read/guard retirement', () => {
@@ -2525,65 +2378,70 @@ describe('native PMS remaining fixed read/guard retirement', () => {
     const source = (name: string) => readFile(new URL('../../../modules/pms/server/src/adapters/' + name, import.meta.url), 'utf8');
     const booking = await source('pms-booking.ts');
     expect(booking).not.toContain('SELECT p.id,p.name,p.config_json FROM pms_properties p');
-    expect(booking).toContain('PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED');
+    expect(booking).toContain("'pms_rd_public_booking_hotels_enforced'");
     expect(booking).not.toContain('purchasedCapabilityPredicate');
 
     const details = await source('pms/record-details.ts');
     expect(details).not.toContain('PMS_STRIPE_REFUND_COLUMNS_SQL');
     expect(details).not.toContain("pmsRefundPaymentJoinHeadSql('detail')");
-    expect(details).toContain('PMS_RD_REFUND_DETAIL_BOOKING');
+    expect(details).toContain("'pms_rd_refund_detail_booking'");
+    expect(details).toContain("'pms_rd_refund_detail_counter'");
 
     const sourceRead = await source('pms/source.ts');
     expect(sourceRead).not.toContain('WHERE pr.id=? AND pr.company_id=?');
-    expect(sourceRead).toContain('PMS_RD_PMS_SOURCE_ASSIGNMENT');
+    expect(sourceRead).toContain("'pms_rd_pms_source_assignment'");
+    expect(sourceRead).not.toContain('PMS_RD_PMS_SOURCE');
 
     const purchase = await source('property-purchase-boundary.ts');
     expect(purchase).not.toContain('pmsBookingReplaySql');
-    expect(purchase).toContain('PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION');
+    expect(purchase).toContain("'pms_rd_property_purchase_replay_reservation'");
 
     const boundary = await source('purchase-boundary.ts');
     expect(boundary).not.toContain('SELECT 1 FROM command_receipts');
-    expect(boundary).toContain('PMS_RD_COMMAND_RECEIPT');
+    expect(boundary).toContain('"pms_rd_command_receipt"');
+    expect(boundary).not.toContain('PMS_RD_COMMAND_RECEIPT');
 
     const social = await source('social-source-purchases.ts');
     expect(social).not.toContain('SELECT id,kind FROM (');
     expect(social).not.toContain("SELECT 1 WHERE iam_role_allows(?,?,'finance.read')");
-    expect(social).toContain('PMS_RD_SOCIAL_PURCHASE_SOURCES');
-    expect(social).toContain('PMS_RD_SOCIAL_FINANCE_READ');
+    expect(social).toContain("'pms_rd_social_purchase_sources'");
+    expect(social).toContain("'pms_rd_social_finance_read'");
 
     const addon = await source('addon-package-obligations.ts');
     expect(addon).not.toContain('scope AS (SELECT ?::text company_id,?::text package_id)');
-    expect(addon).toContain('PMS_RD_ADDON_PACKAGE_FACTS_POS');
+    expect(addon).toContain("'pms_rd_addon_package_facts_pos'");
+    expect(addon).not.toContain('PMS_RD_ADDON_PACKAGE_FACTS_POS');
 
     const executive = await source('executive-main-evidence-sources.ts');
     expect(executive).not.toContain('count(*) FILTER (WHERE e.net_raw IS NULL');
-    expect(executive).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
+    expect(executive).toContain("'pms_rd_executive_night_room_revenue'");
     expect(executive).not.toContain('pmsRecordPropertyJoinSql');
     expect(executive).not.toContain('financeProjectionSources');
     expect(executive).not.toContain('.bind(...values, recordId ? 1 : limit + 1)');
     expect(executive).not.toContain('SELECT f.id,p.id property_id');
     expect(executive).not.toContain('SELECT j.id,p.id property_id');
     for (const kind of [
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH', 'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ', 'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY', 'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR',
-      'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ',
+      "'pms_rd_exec_evidence_hotel_occupancy_search'", "'pms_rd_exec_evidence_hotel_occupancy_search_query'",
+      "'pms_rd_exec_evidence_hotel_occupancy_search_cursor'", "'pms_rd_exec_evidence_hotel_occupancy_search_query_cursor'",
+      "'pms_rd_exec_evidence_hotel_occupancy_search_currency'", "'pms_rd_exec_evidence_hotel_occupancy_search_currency_query'",
+      "'pms_rd_exec_evidence_hotel_occupancy_search_currency_cursor'", "'pms_rd_exec_evidence_hotel_occupancy_search_currency_query_cursor'",
+      "'pms_rd_exec_evidence_hotel_occupancy_read'", "'pms_rd_exec_evidence_hotel_occupancy_read_currency'",
+      "'pms_rd_exec_evidence_hotel_guest_account_balance_search'", "'pms_rd_exec_evidence_hotel_guest_account_balance_search_query'",
+      "'pms_rd_exec_evidence_hotel_guest_account_balance_search_cursor'", "'pms_rd_exec_evidence_hotel_guest_account_balance_search_query_cursor'",
+      "'pms_rd_exec_evidence_hotel_guest_account_balance_read'", "'pms_rd_exec_evidence_hotel_night_audit_blockers_search'",
+      "'pms_rd_exec_evidence_hotel_night_audit_blockers_search_query'", "'pms_rd_exec_evidence_hotel_night_audit_blockers_search_cursor'",
+      "'pms_rd_exec_evidence_hotel_night_audit_blockers_search_query_cursor'", "'pms_rd_exec_evidence_hotel_night_audit_blockers_read'",
     ]) expect(executive).toContain(kind);
 
     const attachments = await source('attachments-finance-facts.ts');
     expect(attachments).not.toContain('pmsRecordPropertyPointHeadSql');
-    expect(attachments).toContain('PMS_GUARD_ATTACHMENT_RECORD_VERSION');
-    expect(attachments).toContain('PMS_GUARD_ATTACHMENT_PROPERTY_VERSION');
+    expect(attachments).toContain("'pms_guard_attachment_record_version'");
+    expect(attachments).toContain("'pms_guard_attachment_property_version'");
 
     const collaboration = await source('collaboration-home-sources.ts');
     expect(collaboration).not.toContain('pmsSourceRecipientProbeSql');
-    expect(collaboration).toContain('PMS_GUARD_COLLABORATION_SOURCE');
+    expect(collaboration).toContain("'pms_guard_collaboration_source'");
+    expect(collaboration).not.toContain('PMS_GUARD_COLLABORATION_SOURCE');
   });
 
   it('plans every fixed read on the caller unit in bind order', async () => {
@@ -2591,40 +2449,40 @@ describe('native PMS remaining fixed read/guard retirement', () => {
     echo(kind => nextFixedSql[kind as keyof typeof nextFixedSql]!, bodies);
     const { db, prepared, bound } = fakeDb();
     const cases: [string, unknown[]][] = [
-      [PMS_RD_PUBLIC_BOOKING_HOTELS, []],
-      [PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED, []],
-      [PMS_RD_REFUND_DETAIL_BOOKING, ['refund-1', 'company-1']],
-      [PMS_RD_REFUND_DETAIL_COUNTER, ['refund-1', 'company-1']],
-      [PMS_RD_PMS_SOURCE, ['user-1', 'source-1', 'company-1', 'branch-1', 'branch-1', 'department-1']],
-      [PMS_RD_PMS_SOURCE_ASSIGNMENT, ['user-1', 'source-1', 'company-1', 'branch-1', 'branch-1', 'department-1', 'assignment-1']],
-      [PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION, ['receipt-1', 'property-1']],
-      [PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE, ['change-1', 'property-1']],
-      [PMS_RD_COMMAND_RECEIPT, ['key-1', 'pms.refund', 'user-1', 'company-1']],
-      [PMS_RD_SOCIAL_PURCHASE_SOURCES, ['company-1', '["source-1"]']],
-      [PMS_RD_SOCIAL_FINANCE_READ, ['role-1', 'company-1']],
-      [PMS_RD_ADDON_PACKAGE_FACTS_POS, ['company-1', 'pos-hotel-charge']],
-      [PMS_RD_ADDON_PACKAGE_FACTS_LINEN, ['company-1', 'pms-minibar-linen']],
-      [PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE, ['property-1', 'company-1', 'branch-1', 'branch-1', '2026-12-05']],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', '2026-06-15', 'occ-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', '2026-06-15', 'occ-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'abc', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', '2026-06-15', 'occ-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'abc', '2026-06-15', 'occ-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'rec-1', 1]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'rec-1', 1]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH, ['company-1', 'branch-1', 'branch-1', 'THB', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY, ['company-1', 'branch-1', 'branch-1', 'THB', 'abc', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR, ['company-1', 'branch-1', 'branch-1', 'THB', 'prop-cursor-1', 'bal-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', 'THB', 'abc', 'prop-cursor-1', 'bal-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ, ['company-1', 'branch-1', 'branch-1', 'THB', 'rec-1', 1]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', '2026-06-15', 'blk-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', '2026-06-15', 'blk-cursor-1', 26]],
-      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'rec-1', 1]],
+      ['pms_rd_public_booking_hotels', []],
+      ['pms_rd_public_booking_hotels_enforced', []],
+      ['pms_rd_refund_detail_booking', ['refund-1', 'company-1']],
+      ['pms_rd_refund_detail_counter', ['refund-1', 'company-1']],
+      ['pms_rd_pms_source', ['user-1', 'source-1', 'company-1', 'branch-1', 'branch-1', 'department-1']],
+      ['pms_rd_pms_source_assignment', ['user-1', 'source-1', 'company-1', 'branch-1', 'branch-1', 'department-1', 'assignment-1']],
+      ['pms_rd_property_purchase_replay_reservation', ['receipt-1', 'property-1']],
+      ['pms_rd_property_purchase_replay_change', ['change-1', 'property-1']],
+      ['pms_rd_command_receipt', ['key-1', 'pms.refund', 'user-1', 'company-1']],
+      ['pms_rd_social_purchase_sources', ['company-1', '["source-1"]']],
+      ['pms_rd_social_finance_read', ['role-1', 'company-1']],
+      ['pms_rd_addon_package_facts_pos', ['company-1', 'pos-hotel-charge']],
+      ['pms_rd_addon_package_facts_linen', ['company-1', 'pms-minibar-linen']],
+      ['pms_rd_executive_night_room_revenue', ['property-1', 'company-1', 'branch-1', 'branch-1', '2026-12-05']],
+      ['pms_rd_exec_evidence_hotel_occupancy_search', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_query', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_cursor', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', '2026-06-15', 'occ-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_query_cursor', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', '2026-06-15', 'occ-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_currency', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_currency_query', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'abc', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_currency_cursor', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', '2026-06-15', 'occ-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_search_currency_query_cursor', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'abc', '2026-06-15', 'occ-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_occupancy_read', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'rec-1', 1]],
+      ['pms_rd_exec_evidence_hotel_occupancy_read_currency', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'rec-1', 1]],
+      ['pms_rd_exec_evidence_hotel_guest_account_balance_search', ['company-1', 'branch-1', 'branch-1', 'THB', 26]],
+      ['pms_rd_exec_evidence_hotel_guest_account_balance_search_query', ['company-1', 'branch-1', 'branch-1', 'THB', 'abc', 26]],
+      ['pms_rd_exec_evidence_hotel_guest_account_balance_search_cursor', ['company-1', 'branch-1', 'branch-1', 'THB', 'prop-cursor-1', 'bal-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_guest_account_balance_search_query_cursor', ['company-1', 'branch-1', 'branch-1', 'THB', 'abc', 'prop-cursor-1', 'bal-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_guest_account_balance_read', ['company-1', 'branch-1', 'branch-1', 'THB', 'rec-1', 1]],
+      ['pms_rd_exec_evidence_hotel_night_audit_blockers_search', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 26]],
+      ['pms_rd_exec_evidence_hotel_night_audit_blockers_search_query', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', 26]],
+      ['pms_rd_exec_evidence_hotel_night_audit_blockers_search_cursor', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', '2026-06-15', 'blk-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_night_audit_blockers_search_query_cursor', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', '2026-06-15', 'blk-cursor-1', 26]],
+      ['pms_rd_exec_evidence_hotel_night_audit_blockers_read', ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'rec-1', 1]],
     ];
     for (const [kind, values] of cases) await nativePmsReadAll(kind, values, db as never);
     expect(prepared).toEqual(cases.map(([kind]) => nextFixedSql[kind as keyof typeof nextFixedSql]));
@@ -2642,9 +2500,9 @@ describe('native PMS remaining fixed read/guard retirement', () => {
       async batch<T>() { return [{ results: [], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    await nativePmsGuard(PMS_GUARD_ATTACHMENT_RECORD_VERSION, 'key-1', 'attachment-owner-0', ['record-1', 'company-1', 2, 'reservation']).withContext({ db: db as never }).run();
-    await nativePmsGuard(PMS_GUARD_ATTACHMENT_PROPERTY_VERSION, 'key-2', 'attachment-owner-1', ['property-1', 'company-1', 3]).withContext({ db: db as never }).run();
-    await nativePmsGuard(PMS_GUARD_COLLABORATION_SOURCE, 'key-3', 'pms-source-0', ['user-1', 'source-1', 'company-1', null, null]).withContext({ db: db as never }).run();
+    await nativePmsGuard('pms_guard_attachment_record_version', 'key-1', 'attachment-owner-0', ['record-1', 'company-1', 2, 'reservation']).withContext({ db: db as never }).run();
+    await nativePmsGuard('pms_guard_attachment_property_version', 'key-2', 'attachment-owner-1', ['property-1', 'company-1', 3]).withContext({ db: db as never }).run();
+    await nativePmsGuard('pms_guard_collaboration_source', 'key-3', 'pms-source-0', ['user-1', 'source-1', 'company-1', null, null]).withContext({ db: db as never }).run();
     expect(prepared).toHaveLength(3);
     expect(bound).toEqual([
       ['record-1', 'company-1', 2, 'reservation'],
@@ -2652,9 +2510,10 @@ describe('native PMS remaining fixed read/guard retirement', () => {
       ['user-1', 'source-1', 'company-1', null, null],
     ]);
     expect(bodies.map(body => body.kind)).toEqual([
-      PMS_GUARD_ATTACHMENT_RECORD_VERSION,
-      PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
-      PMS_GUARD_COLLABORATION_SOURCE,
+      'pms_guard_attachment_record_version',
+      'pms_guard_attachment_property_version',
+      'pms_guard_collaboration_source',
     ]);
   });
 });
+

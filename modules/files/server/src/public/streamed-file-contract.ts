@@ -1,1 +1,1 @@
-export type {FileMetadata,StoredFile,StreamedFileContent} from "@erpx/files-server/domain/streamed-file";
+export type {StreamedFileContent} from "@erpx/files-server/domain/streamed-file";

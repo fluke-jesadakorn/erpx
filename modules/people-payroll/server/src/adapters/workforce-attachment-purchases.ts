@@ -14,12 +14,12 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/adapters/people-purchases";
 import {workforceSourceReadLocks} from "@erpx/people-payroll-server/adapters/workforce-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_LEAVE,PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_OVERTIME,PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_TIME} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 const tables={leave_request:"leave_requests",overtime_request:"overtime_requests",time_entry:"hr_time_entries"} as const;
 type Target=keyof typeof tables;
 export type WorkforceAttachmentPurchase={companyId:string;capability:"people.workforce";purpose:CapabilityPurpose;actor:WorkContext;targetType:Target;targetId:string;sourceImage:string};
 const target=(type:string):type is Target=>Object.hasOwn(tables,type);
-const readKinds={leave_request:PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_LEAVE,overtime_request:PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_OVERTIME,time_entry:PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_TIME} as const;
+const readKinds={leave_request:'people_payroll_rd_workforce_attachment_leave',overtime_request:'people_payroll_rd_workforce_attachment_overtime',time_entry:'people_payroll_rd_workforce_attachment_time'} as const;
 const guardKinds={leave_request:'pp_guard_workforce_attachment_leave',overtime_request:'pp_guard_workforce_attachment_overtime',time_entry:'pp_guard_workforce_attachment_time'} as const;
 function purposeFor(state:string):CapabilityPurpose{return ['draft','rejected'].includes(state)?'new-work':'settle-existing';}
 export async function workforceAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,'targetType'|'purposeKey'>,targetId:string):Promise<WorkforceAttachmentPurchase|null>{

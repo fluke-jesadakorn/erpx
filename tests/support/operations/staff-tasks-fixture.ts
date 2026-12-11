@@ -7,10 +7,10 @@
 import{taskWorkState,canAttachTask}from '@erpx/operations-server/public/staff-task-read';
 export{taskWorkState,canAttachTask};
 import{nativeTaskReadRepository}from '@erpx/operations-server/adapters/staff-task-read';
-import { nativeOperationsFragmentReadAll, OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG } from '../../../modules/operations/server/src/adapters/native-operations-read';
+import { nativeOperationsFragmentReadAll } from '../../../modules/operations/server/src/adapters/native-operations-read';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 
-import { finalRootOwnerProjectionSources as filesProjectionSources } from "@erpx/files-server/public/final-root-owner-projection-sources";
+import { ATTACHMENTS_OWNER_PROJECTION_SQL } from '../../../modules/files/server/src/adapters/owner-projection-dedupe-sql';
 
 import { getProject } from "@erpx/projects-server/public/staff-projects";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -48,7 +48,7 @@ function listTaskFragmentKind(fragment: string, args: readonly unknown[]) {
     if (!fragment || fragment.includes(';')) return '';
     if (fragment.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
     if ((fragment.match(/\?/g) ?? []).length !== args.length) return '';
-    return OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG;
+    return 'operations_rd_staff_task_read_list_frag';
 }
 function listTaskFragmentUnavailable(): never {
     throw new NativeApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
@@ -76,7 +76,7 @@ function application(provided?: SqlDatabase, projectReadWhere='TRUE',workReadArg
                 .bind(recordId, companyId, branch_id, department_id, title, description, userId, assigneeUserId, dueAt, projectId, value, value2, nextState, now, now2);
         },
         readTaskDetailAttachments(id: string) {
-            return database.prepare(`SELECT id,original_name,bytes,media_type FROM (${filesProjectionSources.attachments}) attachments WHERE owner_type='staff_task' AND owner_id=? AND revoked_at IS NULL ORDER BY created_at`)
+            return database.prepare(`SELECT id,original_name,bytes,media_type FROM (${ATTACHMENTS_OWNER_PROJECTION_SQL}) attachments WHERE owner_type='staff_task' AND owner_id=? AND revoked_at IS NULL ORDER BY created_at`)
                 .bind(id)
                 .all<TaskDetail["attachments"][number]>();
         },

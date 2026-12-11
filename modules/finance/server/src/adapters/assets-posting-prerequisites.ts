@@ -1,6 +1,6 @@
 import 'server-only';
-import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD} from "./native-finance-read";
+import {nativeFinanceLock} from './native-finance-lock';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from "./native-finance-read";
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {decimalUnits} from '@erpx/finance-ui/lib/company-money';
@@ -20,7 +20,7 @@ import type {AssetsPostingPrerequisitesView} from '@erpx/finance-server/domain/a
 import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/command-assertion-effects";
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_SRE,account:FINANCE_LOCK_WRITER_ACCOUNT_SRE,period:FINANCE_LOCK_WRITER_PERIOD_SRE,rate:FINANCE_LOCK_WRITER_RATE_SRE} as const;
+const writerLocks={chart:'finance_lock_writer_chart_sre',account:'finance_lock_writer_account_sre',period:'finance_lock_writer_period_sre',rate:'finance_lock_writer_rate_sre'} as const;
 const capabilities=['assets.register','finance.asset-recognition'] as const;
 type Request={expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -29,21 +29,20 @@ type Rate=Native&{currency:string;effective_date:string;currency_per_usd:string;
 async function references(database:SqlDatabase,actor:WorkContext){
  const [finance,periods,rates,money]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
-  (await nativeFinanceReadAll<Period>(FINANCE_RD_POSTING_PREREQ_PERIODS,[actor.companyId],database)),
-  (await nativeFinanceReadAll<Rate>(FINANCE_RD_POSTING_PREREQ_FX_RATES,[actor.companyId],database)),
-  (await nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,[actor.companyId,actor.companyId],database)),
+  (await nativeFinanceReadAll<Period>('finance_rd_posting_prereq_periods',[actor.companyId],database)),
+  (await nativeFinanceReadAll<Rate>('finance_rd_posting_prereq_fx_rates',[actor.companyId],database)),
+  (await nativeFinanceReadAll<{kind:string;source:string}>('finance_rd_posting_prereq_money_image',[actor.companyId,actor.companyId],database)),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results};
 }
 type References=Awaited<ReturnType<typeof references>>;
 const image=(rows:References)=>JSON.stringify([rows.chart,rows.account,rows.period,rows.rate,rows.money]);
-
 const stamp=(actor:WorkContext)=>JSON.stringify([actor.companyId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);
 const contextKey=(actor:WorkContext,rows:References)=>createHash('sha256').update(JSON.stringify([stamp(actor),image(rows)])).digest('hex');
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(kind){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
- await database.batch(await nativeFinanceLock(FINANCE_LOCK_CHARTS_SETTINGS_SHARE, [], database));
+ if(kind){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock('finance_lock_command_receipts_sre', [], database));await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
+ await database.batch(await nativeFinanceLock('finance_lock_charts_settings_share', [], database));
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(kind)await database.batch(purchase.slice(1));
 }
 const empty=(companyId:string,unavailableReason:AssetsPostingPrerequisitesView['unavailableReason']):AssetsPostingPrerequisitesView=>({companyId,available:false,contextKey:null,canCreateChart:false,canCreateAccount:false,canCreatePeriod:false,canConfirmRate:false,charts:[],accounts:[],periods:[],rates:[],unavailableReason});
@@ -83,7 +82,7 @@ function createdReferenceMatches(rows:References,kind:Kind,id:string,actor:WorkC
 export async function withAssetsPostingPrerequisiteCommand<Result extends {id:string}>(actor:WorkContext,kind:Kind,request:Request,key:string,run:(database:SqlDatabase)=>Promise<Result>):Promise<Result>{
  const operation=operations[kind],permission=kind==='rate'?'finance.approve':'finance.write';
  try{return await (await assetsFinancialOwner(actor)).transaction(async database=>{
-  await leases(database,actor.companyId,kind);const current=await requireAssetsFinancialAuthority(database,actor,permission),receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const,guard=`assets-posting-prerequisite:${randomUUID()}`;
+  await leases(database,actor.companyId,kind);const current=await requireAssetsFinancialAuthority(database,actor,permission),receipt=await nativeFinanceReadFirst<{record_id:string}>('finance_rd_posting_receipt_record',[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const,guard=`assets-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const before=await references(database,actor);let result:Result;

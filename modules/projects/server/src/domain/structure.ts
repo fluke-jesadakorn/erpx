@@ -1,5 +1,5 @@
 import type { ProjectGraph } from '@erpx/projects-server/domain/graph';
-export type HandoffRow = {
+type HandoffRow = {
     id: string;
     company_id: string;
     project_id: string;

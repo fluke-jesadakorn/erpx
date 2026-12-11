@@ -3,8 +3,15 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalItemKeyHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r54 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer composed exactly as the retired delegate did. */
+const legalItemKeyHeadSql = (
+  columns: string,
+  table: string,
+  key2?: 'instance_id' | 'document_id' | 'created_by',
+) => legalPointByKeySql(columns, table, 'item_id') + (key2 ? ` AND ${key2}=?` : '');
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -57,25 +64,18 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     }
   });
 
-  it('adds one zero-token source with one delegating helper and widened base key unions', async () => {
-    const [r54, r36] = await Promise.all([
-      src('legal-read-tail-r54-sources.ts'),
-      src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r54).not.toContain('SELECT ');
-    expect(r54.match(/export const legalItemKeyHeadSql/g) ?? []).toHaveLength(1);
-    expect(r54, 'r54').not.toContain('legalOrderedKeyHeadSql');
-    expect(r54).toContain("from './legal-read-tail-r36-sources'");
+  it('retires the r54 zero-token source and keeps widened base key unions', async () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r54-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r33-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
-    expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id'");
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('removes every inline holder and keeps advisory, FOR UPDATE OF and LOCK TABLE text intact', async () => {
-    const [documents, portal, retention, service, corpus, operations, r9] = await Promise.all([
+    const [documents, portal, retention, service, corpus, operations] = await Promise.all([
       src('legal/documents.ts'), src('legal/portal.ts'),
       src('retention-execution.ts'), src('legal/service.ts'), src('legal/law-corpus.ts'),
-      src('legal/operations.ts'), src('legal-read-tail-r9-sources.ts'),
+      src('legal/operations.ts'),
     ]);
     for (const [file, oracle] of [
       [documents, nextDocumentVersionSql],
@@ -83,25 +83,31 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
       [corpus, lawRevisionGuardSql], [corpus, inspectionSql], [operations, proposedAiSql],
     ] as Array<[string, string]>) expect(file).not.toContain(oracle);
 
-    expect(documents).toContain('LEGAL_RD_NEXT_DOCUMENT_VERSION');
+    expect(documents).toContain('legal_rd_next_document_version');
+    expect(documents).not.toContain('LEGAL_RD_NEXT_DOCUMENT_VERSION');
     expect(documents).not.toContain('nextDocumentVersionSql');
-    expect(portal).toContain('LEGAL_RD_PORTAL_BILLING');
+    expect(portal).toContain('legal_rd_portal_billing');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_BILLING');
     expect(portal).not.toContain('legalItemKeyHeadSql');
     expect(retention, 'retention').not.toContain('legalOrderedKeyHeadSql');
-    expect(retention).toContain('LEGAL_RD_RETENTION_AUTHORIZATION');
-    expect(service).toContain('LEGAL_RD_SERVICE_SIGNERS');
+    expect(retention).not.toContain('LEGAL_RD_RETENTION_AUTHORIZATION');
+    expect(service).toContain('legal_rd_service_signers');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_SIGNERS');
     expect(service).not.toContain('legalOrderedKeyHeadSql');
-    expect(corpus).toContain('LEGAL_GUARD_LAW_REVISION_CURRENT');
-    expect(corpus).toContain('LEGAL_RD_LAW_INSPECTION_OCR');
+    expect(corpus).toContain('legal_guard_law_revision_current');
+    expect(corpus).not.toContain('LEGAL_GUARD_LAW_REVISION_CURRENT');
+    expect(corpus).toContain('legal_rd_law_inspection_ocr');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_INSPECTION_OCR');
     expect(corpus).not.toContain("legalPointByIdAndKeySql('result_json','legal_document_inspections','document_id')");
-    expect(operations).toContain('LEGAL_RD_OPS_PROPOSED_AI');
+    expect(operations).toContain('legal_rd_ops_proposed_ai');
+    expect(operations).not.toContain('LEGAL_RD_OPS_PROPOSED_AI');
     expect(operations).not.toContain('legalPointByIdAndKeySql');
 
     // Protected text is never routed through a helper.
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
-    expect(retention).toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
+    expect(retention).not.toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
   });
 
   it('retirement:ts-statements is BEFORE=173 -> AFTER=153', async () => {

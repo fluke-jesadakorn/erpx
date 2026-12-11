@@ -121,19 +121,17 @@ mod tests {
         let projections_ts = include_str!("project-read-projections.ts");
         assert!(!projections_ts.contains("SELECT "));
         assert!(projections_ts.contains("project-read-projections.json"));
-        assert!(projections_ts.contains("contract.allocationSum"));
         assert!(projections_ts.contains("contract.taskMember"));
-        assert!(projections_ts.contains("contract.ownerOrMember"));
+        assert!(projections_ts.contains("projectOwnerOrMemberColumnSql"));
 
-        let head = include_str!("read-tail-r43.ts");
-        assert!(!head.contains("SELECT "));
-        assert!(head.contains("contract.dependencyRowsHead"));
-        assert!(head.contains("export const projectDependencyRowsHead"));
+        let head_port = include_str!("project_read_projections.rs");
+        assert!(head_port.contains("PROJECT_READ_PROJECTIONS_JSON"));
+        assert!(head_port.contains("dependency_rows_head"));
 
         // Lock-bearing remainder stays at its owner, untouched by r19.
         let obligations = include_str!("package-obligations.ts");
-        assert!(obligations.contains("PROJECTS_LOCK_PACKAGE_OBLIGATIONS"));
-        assert_eq!(obligations.matches("SELECT ").count(), 3);
+        assert!(obligations.contains("projects_lock_package_obligations"));
+        assert_eq!(obligations.matches("SELECT ").count(), 0);
     }
 
     #[test]

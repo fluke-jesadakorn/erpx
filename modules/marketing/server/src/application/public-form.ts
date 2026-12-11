@@ -1,9 +1,9 @@
 import { BusinessRuleError } from "@erpx/platform-shared-server/index";
 import { marketingPresentationReferences, type MarketingPresentationReferences } from "@erpx/marketing-server/domain/presentation";
-export type MarketingContent = { id:string;version:number;preview_json:string };
-export type MarketingCreative = { id:string;alt_text:string;revision:number;derivative_media_type:string };
+type MarketingContent = { id:string;version:number;preview_json:string };
+type MarketingCreative = { id:string;alt_text:string;revision:number;derivative_media_type:string };
 export type PublicMarketingForm = { id:string;company_id:string;name:string;version:number;preview_json:string;configuration_json:string };
-export interface MarketingPresentationPorts {
+interface MarketingPresentationPorts {
  content(companyId:string,refs:MarketingPresentationReferences):Promise<MarketingContent|null>;
  media(companyId:string,refs:MarketingPresentationReferences):Promise<MarketingCreative|null>;
  form(id:string):Promise<PublicMarketingForm|null>;

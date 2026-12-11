@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import { ownerColumnProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r25-sources';
-import { bindingCommerceOrderSource, unionFactRow } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r34-sources';
-
 const srcRoot = resolve(__dirname, '../../../modules/customer-authority/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const contract = JSON.parse(src('read-head-sources.json')) as { selectHead: string };
+const selectProjection = (projection: string, tail = '') =>
+  contract.selectHead.replace('{projection}', () => projection).replace('{tail}', () => tail);
+const ownerColumnProjection = (columns: string, table: string) => `${selectProjection(columns)} FROM ${table}`;
 
 // Exact r25/r34 projection/source heads are byte-identical parameterizations of
 // `SELECT <projection> FROM <source>`; the r38 family owns one canonical head.
@@ -28,59 +29,37 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     for (const [projection, source] of HEADS) {
       const expected = `SELECT ${projection} FROM ${source}`;
       expect(ownerColumnProjection(projection, source)).toBe(expected);
-      expect(unionFactRow(projection, source)).toBe(expected);
-      expect(unionFactRow(projection, source)).toBe(ownerColumnProjection(projection, source));
       readOnly(expected);
     }
   });
 
   test('one canonical head, r34 delegates, and r21-r37 builders stay intact', () => {
-    const r25 = src('customer-authority-read-tail-r25-sources.ts');
-    expect(r25.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(r25).toContain('export const ownerColumnProjection');
-    expect(r25).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r25-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r40-sources.ts'))).toBe(false);
+    expect(src('read_head.rs')).toContain('pub fn render_select');
+    expect(src('last-audit-owner-projection-sources.ts')).toContain("from './read-head-sources.json' with { type: 'json' }");
 
-    const r34 = src('customer-authority-read-tail-r34-sources.ts');
-    expect(r34.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(r34).toContain('export const bindingCommerceOrderSource');
-    expect(r34).toContain('export const unionFactRow');
-    expect(r34).toContain('ownerColumnProjection(projection, from)');
-    expect(r34).not.toContain('`SELECT ${projection} FROM ${from}`');
-    expect(r34).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r34-sources.ts'))).toBe(false);
+    const owner34 = src('owner_read_sql.rs');
+    expect(owner34).toContain('SQL_RD_PORTAL_BINDING_SCOPE');
+    expect(owner34).toContain('SQL_RD_PACKAGE_OBLIGATION_FACTS');
+    expect(owner34).toContain('o.id=b.order_id AND o.company_id=b.company_id');
 
-    // The r34 binding/order core keeps its own distinct head and is untouched.
-    expect(bindingCommerceOrderSource('c', 'from', '')).toContain('FROM from JOIN (');
-    expect(r34).toContain('o.id=b.order_id AND o.company_id=b.company_id');
-
-    const counts: Array<[string, number, string]> = [
-      ['customer-authority-read-sql.ts', 0, 'export const jsonbAggFact'],
-      ['package-obligation-sql.ts', 1, 'export const latestSupportVersion'],
-      ['customer-authority-read-tail-r23-sources.ts', 0, 'export const jsonbImageProjection'],
-      ['customer-authority-read-tail-r24-sources.ts', 0, 'export const bindingFactProjection'],
-      ['customer-authority-read-tail-r25-sources.ts', 0, 'export const ownerColumnProjection'],
-      ['customer-authority-read-tail-r26-sources.ts', 0, 'export const accessBindingOrderProjection'],
-      ['customer-authority-read-tail-r27-sources.ts', 0, 'export const accessEventEvidenceProbe'],
-      ['customer-authority-read-tail-r28-sources.ts', 0, 'export const releaseGateRead'],
-      ['customer-authority-read-tail-r29-sources.ts', 0, 'export const reviewEligibilityRows'],
-      ['customer-authority-read-tail-r30-sources.ts', 0, 'export const existenceProbe'],
-      ['customer-authority-read-tail-r31-sources.ts', 0, 'export const supportConclusionIdentity'],
-      ['customer-authority-read-tail-r32-sources.ts', 0, 'export const factExistenceWitness'],
-      ['customer-authority-read-tail-r33-sources.ts', 0, 'export const companyScopeSelect'],
-      ['customer-authority-read-tail-r34-sources.ts', 0, 'export const bindingCommerceOrderSource'],
-      ['customer-authority-read-tail-r35-sources.ts', 0, 'export const scalarProjection'],
-      ['customer-authority-read-tail-r36-sources.ts', 0, 'export const pointRead'],
-      ['customer-authority-read-tail-r37-sources.ts', 0, 'export const allColumnsProjection'],
-    ];
-    for (const [name, count, symbol] of counts) {
-      const helper = src(name);
-      expect(helper.match(/\bSELECT\b/g) ?? [], name).toHaveLength(count);
-      expect(helper, name).toContain(symbol);
-    }
+    for (const retired of [
+      'customer-authority-read-sql.ts',
+      'package-obligation-sql.ts',
+      'customer-authority-read-tail-r31-sources.ts',
+      'customer-authority-read-tail-r32-sources.ts',
+    ]) expect(existsSync(resolve(srcRoot, 'adapters', retired)), retired).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r25-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r40-sources.ts'))).toBe(false);
   });
 
   test('locks, source locks, native kinds and eligibility helpers are untouched', () => {
     const access = src('portal-access.ts');
-    expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
+    expect(access).toContain("'customer_authority_rd_portal_binding_scope'");
+    expect(access).not.toContain('CA_RD_PORTAL_BINDING_SCOPE');
+    expect(access).not.toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(access).toContain('nativePortalReadFirst');
     expect(access).not.toContain('ownerColumnProjection');
     expect(access).not.toContain('unionFactRow');
@@ -90,21 +69,23 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     expect(locks).not.toContain('ownerColumnProjection');
     expect(locks).not.toContain('unionFactRow');
 
-    const kinds = src('portal-purchase-binding-source.ts');
-    expect(kinds).toContain('o.kind IN (${kinds})');
-    expect(kinds).not.toContain('ownerColumnProjection');
-    expect(kinds).not.toContain('unionFactRow');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-purchase-binding-source.ts'))).toBe(false);
+    const owner = src('owner_read_sql.rs');
+    expect(owner).toContain(`AND o.kind IN ('sales','quote') `);
+    expect(owner).not.toContain('ownerColumnProjection');
+    expect(owner).not.toContain('unionFactRow');
 
-    const eligibility = src('assignment-eligibility-source.ts');
-    expect(eligibility).toContain('export const assignmentSource');
-    expect(eligibility).not.toContain('ownerColumnProjection');
-    expect(eligibility).not.toContain('unionFactRow');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'assignment-eligibility-source.ts'))).toBe(false);
+    expect(owner).toContain('actor_eligible');
+    expect(owner).not.toContain('ownerColumnProjection');
+    expect(owner).not.toContain('unionFactRow');
 
     const lastAudit = src('last-audit-owner-projection-sources.ts');
     expect(lastAudit.match(/ownerColumnProjection\(/g) ?? []).toHaveLength(2);
     const facts = src('package-obligations.ts');
     expect(facts.match(/unionFactRow\(/g) ?? []).toHaveLength(0);
-    expect(facts).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
+    expect(facts).toContain("'customer_authority_rd_package_obligation_facts'");
+    expect(facts).not.toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
     expect(facts).toContain("nativeCustomerAuthorityLock(database,CA_LOCK_COMMAND_LEDGER).run()");
   });
 
@@ -120,6 +101,6 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(40);
-    expect(total).toBe(4);
+    expect(total).toBe(0);
   });
 });

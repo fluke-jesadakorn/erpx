@@ -1,4 +1,4 @@
-export type AuthOriginPolicy = {
+type AuthOriginPolicy = {
     local: boolean;
     defaultOrigin: string;
     pmsOrigin?: string;

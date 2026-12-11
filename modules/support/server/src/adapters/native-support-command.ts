@@ -20,7 +20,7 @@ type Settings = Readonly<{
   holdings: ReadonlyArray<Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>>;
 }>;
 
-export type SupportReceipt = Readonly<{
+type SupportReceipt = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;
@@ -28,7 +28,7 @@ export type SupportReceipt = Readonly<{
   authority: Record<string, unknown>;
 }>;
 
-export type SupportBoundary = Readonly<{
+type SupportBoundary = Readonly<{
   before?: SqlStatement[];
   after?: SqlStatement[];
   observe?: (results: SqlResult[]) => void;
@@ -131,7 +131,7 @@ function validReceipt(receipt: SupportReceipt): boolean {
  * The actor headers carry user/assignment into the Rust ledger; no TypeScript
  * writer exists and a missing or malformed transport fails closed.
  */
-export async function supportNativeCommandReceipt(
+async function supportNativeCommandReceipt(
   actor: WorkContext,
   key: string,
   now: number,

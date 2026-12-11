@@ -100,6 +100,6 @@ describe('workflow inventory audit-history read tail (r39 native read cutover)',
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

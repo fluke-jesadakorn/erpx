@@ -1,8 +1,33 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
-import { billingProviderCostsSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r19-sql';
+
+// Pass-2 census cut: the TS read-tail helper modules are retired; the byte
+// oracles below recompose through these local copies of the former helpers.
+const billingProjectionSql = (columns: string, tail: string) =>
+  `SELECT ${columns}${tail.startsWith('\n') ? '' : ' '}${tail}`;
+const billingPointReadSql = (columns: string, table: string, suffix: string) =>
+  billingProjectionSql(columns, `FROM ${table} WHERE ${suffix}`);
+const BILLING_PLAN_NAME_LATERAL_SQL =
+  `LEFT JOIN LATERAL (${billingProjectionSql('name', 'FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1')}) p ON TRUE`;
+const billingProviderCostsSql = (extra = "") =>
+  billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`);
+const billingUsageSnapshotSql = (columns: string, source: string) =>
+  billingPointReadSql(columns, `(${source}) billing_usage_snapshots`, 'holding_id=$1 AND month=$2');
+const billingUsageMeterSql = (columns: string, source: string) =>
+  billingPointReadSql(`${columns}\n    `, `(${source}) billing_usage_meters`, 'holding_id=$1 AND month=$2 ORDER BY source_key');
+const billingSeatUsageSql = (columns: string, source: string, tail: string) => {
+  const pivot = /^(\s*)WHERE /.exec(tail)!;
+  return billingPointReadSql(columns, `(${source}) billing_seat_usage${pivot[1].slice(0, -1)}`, tail.slice(pivot[0].length));
+};
+const billingWatermarkRevisionSql = (fields: string, orderBy: string, from: string, filter: string) =>
+  `(${billingProjectionSql(`md5(COALESCE(string_agg(jsonb_build_array(${fields})::text,',' ORDER BY ${orderBy}),''))`, `FROM ${from} WHERE ${filter}`)})`;
+const billingMetricCountSql = (label: string) =>
+  billingProjectionSql(`${label} label,count(*)::text value`, 'FROM ');
+const billingLegacySubscriptionSql = (projection: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${pad}FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')\n${pad}  AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)`)}`;
+const billingEnrollmentSubscriptionSql = (projection: string, from: string, holding: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${from}\n${pad}${BILLING_PLAN_NAME_LATERAL_SQL}\n${pad}WHERE ${holding}`)}`;
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
@@ -65,16 +90,13 @@ const ORIGINALS = [
 ] as const;
 
 /** Exact source text of each rewritten head; every one appears once in its file. */
-const ROUTES = [
-  { file: 'billing-read-tail-r19-sql.ts', route: "billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`)" },
-] as const;
+const ROUTES = [] as const; // pass-2: the r19 TS helper module is retired
 
 /** Inline SELECT literals that the rewrite must have removed from each file. */
 const REMOVED = [
   { file: 'billing.ts', literal: 'SELECT * FROM billing_plans WHERE id=$1' },
   { file: 'billing.ts', literal: 'SELECT * FROM billing_periods WHERE enrollment_id=$1' },
   { file: 'billing-jobs.ts', literal: 'SELECT id FROM billing_invoices WHERE holding_id=$1' },
-  { file: 'billing-read-tail-r19-sql.ts', literal: 'SELECT * FROM billing_target_provider_costs WHERE holding_id=$1 AND month=$2' },
   { file: 'billing-target.ts', literal: 'SELECT o.category,o.amount_satang,e.source_state\n      FROM billing_target_operating_costs o' },
   { file: 'billing-attachments.ts', literal: 'SELECT ready,created_at FROM billing_evidence_reconciliation_runs' },
 ] as const;
@@ -90,10 +112,7 @@ async function tsFiles(directory: URL): Promise<string[]> {
 
 describe('billing read-tail r34 dedupe of residual point reads', () => {
   it('authors the r29 point-read head exactly once as read-only text', async () => {
-    const helper = await src('billing-read-tail-r29-sql.ts');
-    expect(helper.split('SELECT').length - 1).toBe(0); // r39 routes the point read through r35
-    expect(helper.split('billingPointReadSql').length - 1).toBe(1);
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+        expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r29-sql.ts');
   });
 
   it('recomposes every pre-r34 read byte-for-byte with unchanged binds', () => {
@@ -125,7 +144,7 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
     expect(await src('billing-attachments.ts')).toContain("'billing_rd_evidence_latest_final_reconciliation'");
     expect(await src('billing-attachments.ts')).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     expect(rust).toContain('BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION => r####"SELECT ready,created_at FROM billing_evidence_reconciliation_runs');
-    expect(await src('billing-read-tail-r19-sql.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r19-sql.ts');
   });
 
   it('leaves FOR UPDATE, advisory and native reads untouched', async () => {

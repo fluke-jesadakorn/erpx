@@ -1,4 +1,4 @@
-import {directHttp,nativeCompanyPackagesConfigured,NativeCompanyPackagesError,nativeCompanyPackagesFailure} from './native-company-packages';
+import {directHttp,NativeCompanyPackagesError,nativeCompanyPackagesFailure} from './native-company-packages';
 import {nativeHoldingConfiguration} from '@erpx/platform-native-sdk/holding-target';
 import type {NativeServiceCompanies,NativeServicePackageOverview} from '@erpx/platform-contracts/commercial-service';
 import {requestProductOrigin} from '@erpx/platform-runtime-ui/lib/product-hosts';
@@ -90,9 +90,6 @@ export async function providerCompanyPackageOverview(holdingId: string, companyI
   const query = new URLSearchParams({ holdingId, companyId });
   return await nativePlatformCommercial(incoming ?? requestHeaders, "GET", `/api/v1/platform/commercial/packages?${query}`, undefined, actor) as NativeServicePackageOverview;
 }
-
-/** Selector presence only; an unset configuration never falls back to the retained TypeScript reader. */
-export function providerCompanyPackagesConfigured(){return nativeCompanyPackagesConfigured();}
 
 export async function providerCommercialApi(request: Request, path: string[]) {
   const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };

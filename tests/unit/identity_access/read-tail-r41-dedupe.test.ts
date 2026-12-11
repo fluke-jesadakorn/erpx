@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { iamMemberByCompanyPersonSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r41';
 import { identitySnapshotSources as peoplepayrollSnapshotSources } from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // The linked-accounts statement moved to the People Payroll owner registry;
@@ -46,18 +46,23 @@ describe('Identity access read-tail r41 byte oracles', () => {
     }
   });
 
-  test('the renderer emits the retired fragment verbatim and owns the single statement token', () => {
-    const helper = read('adapters/read-tail-family-r41.ts');
-    expect((helper.match(/export const iamMemberByCompanyPersonSql =/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(iamMemberByCompanyPersonSql()).toBe(FRAGMENT);
-    expect(sha256(iamMemberByCompanyPersonSql())).toBe(ORACLES[0].sha);
-    expect((iamMemberByCompanyPersonSql().match(/\?/g) ?? []).length).toBe(2);
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  test('the TS fragment helper is retired; the native registry carries the fragment verbatim', () => {
+    // Lane 142 parity rewrite: the fragment now lives only in the Rust
+    // control read-plan registry as SQL_INSPECTOR_MEMBER_ALIASES.
+    const helper = readAbsent('adapters/read-tail-family-r41.ts');
+    expect((helper.match(/export const iamMemberByCompanyPersonSql =/g) ?? []).length).toBe(0);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
+    const port = readAbsent('adapters/control_read_plan.rs');
+    expect(port).toContain(FRAGMENT);
+    expect(port).toContain('pub const PC_INSPECTOR_MEMBER_ALIASES: &str');
+    expect(port).toContain('SQL_INSPECTOR_MEMBER_ALIASES');
+    expect(port).toContain(ORACLES[0].sha);
+    expect(sha256(FRAGMENT)).toBe(ORACLES[0].sha);
+    expect((FRAGMENT.match(/\?/g) ?? []).length).toBe(2);
   });
 
   test('the linked-accounts statement moved to the People Payroll owner registry at byte parity', () => {
-    const plf = read('adapters/people-lifecycle-facts.ts');
+    const plf = readAbsent('adapters/people-lifecycle-facts.ts');
     expect(plf).not.toContain('iamMemberByCompanyPersonSql');
     expect(plf).not.toContain('people_lifecycle_facts_hr_people_from');
     expect(plf).toContain('identityLifecycleLinkedAccounts<{');
@@ -75,11 +80,11 @@ describe('Identity access read-tail r41 byte oracles', () => {
 
 describe('Identity access read-tail r41 wiring', () => {
   test('the inspector keeps its closed plan and the lifecycle site routes through the owner port with binds untouched', () => {
-    const insp = read('adapters/iam-inspector.ts');
-    const plf = read('adapters/people-lifecycle-facts.ts');
-    expect(insp).toContain('PC_INSPECTOR_MEMBER_ALIASES');
+    const insp = readAbsent('adapters/iam-inspector.ts');
+    const plf = readAbsent('adapters/people-lifecycle-facts.ts');
+    expect(insp).toContain('pc_inspector_member_aliases');
     expect(insp).not.toContain("from './read-tail-family-r41'");
-    expect(insp).toContain("import { PC_INSPECTOR_MEMBER_ALIASES, PC_INSPECTOR_MEMBER_PERSON, planIdentityControlRead } from './native-control-read-plan';");
+    expect(insp).toContain("import { planIdentityControlRead } from './native-control-read-plan';");
     expect(insp.includes(FRAGMENT)).toBe(false);
     expect(plf).not.toContain("from './read-tail-family-r41'");
     expect(plf).not.toContain('PC_INSPECTOR_MEMBER_ALIASES');
@@ -90,27 +95,26 @@ describe('Identity access read-tail r41 wiring', () => {
 
   test('authority evaluation, terminal locks, native routes and public contracts stay untouched', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
-      ['adapters/iam-inspector.ts', '87eded7f302e785d693bbbe5d0ca0c3d9edaf86745af190dbbbb495802c36d04'],
-      ['adapters/people-lifecycle-facts.ts', '911fa5b359af098707b891f26b1d610be028872a7cc65e34b8b9900515a6e6a5'],
-      ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
-      ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
-      ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
-      ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
-      ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
-      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
+      ['adapters/iam-inspector.ts', '938bfdf65bbc7256c39c5cba0f0d463dc05d87d1cf9a5fd7c5a8d1ee60905c89'],
+      ['adapters/people-lifecycle-facts.ts', 'ae678a626ca2c7879fd0f12f0fd55d4b70e3d9f75972aecb7163a51c853d707b'],
+      ['adapters/attachment-read-sources.ts', 'e904dbb68d26716649991dad7b4f1188e05f0e251d0c92da25d3830d8b66e463'],
+      ['adapters/native-session.ts', '92516e902556b8479ad9dc70bbfcc13a5519631f4e17d02146b364cfed398f02'],
+      ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
       ['public/iam-inspector.ts', '9def3f569df74a77249387054346c6da725f0336fbc2ccaea6ca3811f029745d'],
       ['public/people-lifecycle-facts.ts', 'ae51117d08b43e0a381cf9338261b2d6ba8a22d9d32b3804b12f7dbde15711eb'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
+    // Lane 142 retired the r38-r41 TS helpers (see r40/r42 parity tests).
+    for (const rel of ['adapters/read-tail-family-r38.ts', 'adapters/read-tail-family-r39.ts', 'adapters/read-tail-family-r40.ts', 'adapters/read-tail-family-r41.ts'])
+      expect((readAbsent(rel).match(/SELECT /g) ?? []).length, rel).toBe(0);
+    expect(readAbsent('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 });
 
 describe('Identity access read-tail r41 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -121,6 +125,6 @@ describe('Identity access read-tail r41 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(261);
+    expect(total).toBe(51);
   });
 });

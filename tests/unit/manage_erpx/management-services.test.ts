@@ -1,7 +1,10 @@
 import {describe,expect,test} from 'vitest';
-import {createBetaTeamApplication,type BetaInvitationRepository,type BetaTeamPorts,type BetaTeamRepository} from "@erpx/manage-erpx-server/application/team";
-import {createBetaEmailApplication,type BetaEmailPorts} from "@erpx/manage-erpx-server/application/email";
-import {createBetaApiApplication,type BetaApiPorts,type BetaApiRepository} from "@erpx/manage-erpx-server/application/api";
+import {createBetaTeamApplication,type BetaInvitationRepository,type BetaTeamRepository} from "@erpx/manage-erpx-server/application/team";
+import {createBetaEmailApplication} from "@erpx/manage-erpx-server/application/email";
+import {createBetaApiApplication,type BetaApiRepository} from "@erpx/manage-erpx-server/application/api";
+type BetaTeamPorts<Effect> = Parameters<typeof createBetaTeamApplication<Effect>>[0];
+type BetaEmailPorts = Parameters<typeof createBetaEmailApplication>[0];
+type BetaApiPorts<Effect> = Parameters<typeof createBetaApiApplication<Effect>>[0];
 import {type BetaUser} from "@erpx/manage-erpx-server/domain/onboarding";
 import {betaEmailBody} from "@erpx/manage-erpx-server/domain/email";
 import {publicOrigin} from "@erpx/manage-erpx-server/domain/public-origin";
@@ -45,24 +48,13 @@ describe('Management deterministic email and origin policy',()=>{
  test('capacity defaults and invalid overrides remain pure input rules',()=>{expect(betaLimits({})).toEqual({members:20,branches:5,ai:100,storage:1024**3});expect(()=>betaLimits({BETA_MEMBER_LIMIT:'0'})).toThrow();});
 });
 describe('Management owner-local monthly AI allowance projection',()=>{
- test('keeps one fixed projection for Records and Finance quota sources',async()=>{
+ test('retires the TypeScript beta-policy head and keeps the allowance in Rust only',async()=>{
   const {readFile}=await import('node:fs/promises');
   const base=new URL('../../../modules/manage-erpx/server/src/adapters/',import.meta.url);
-  const helper=await readFile(new URL('beta-policy-limit-sql.ts',base),'utf8');
-  const records=await readFile(new URL('records-ai-limit-projection.ts',base),'utf8');
-  const finance=await readFile(new URL('finance-ai-quota-sources.ts',base),'utf8');
-  const projection='COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=?),100)';
-  expect(helper.match(/SELECT \$\{projection\} FROM beta_policy WHERE company_id=\?/g)).toHaveLength(1);
-  expect(records.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(records).toContain("betaPolicyLimitSql('ai_monthly_limit')");
-  expect(finance).not.toContain(projection);
-  expect(finance).not.toContain('SELECT ');
-  expect(finance).toContain("export {recordsAiMonthlyLimitSql as financeAiCompanyAllowanceSql} from './records-ai-limit-projection'");
- });
- test('preserves both public export names on the single canonical projection',async()=>{
-  const {recordsAiMonthlyLimitSql}=await import('@erpx/manage-erpx-server/public/records-ai-limit-projection');
-  const {financeAiCompanyAllowanceSql}=await import('@erpx/manage-erpx-server/public/finance-ai-quota-sources');
-  expect(financeAiCompanyAllowanceSql).toBe(recordsAiMonthlyLimitSql);
-  expect(financeAiCompanyAllowanceSql).toContain('ai_monthly_limit');
+  const rust=await readFile(new URL('assistant_quota_sql.rs',base),'utf8');
+  expect(rust).toContain('pub const FINANCE_AI_COMPANY_ALLOWANCE_SQL');
+  expect(rust).toContain('COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=$1),100)');
+  for (const removed of ['records-ai-limit-projection.ts','finance-ai-quota-sources.ts','beta-policy-limit-sql.ts','beta-bootstrap-point-sql.ts'])
+    await expect(readFile(new URL(removed,base),'utf8')).rejects.toThrow();
  });
 });

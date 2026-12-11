@@ -990,6 +990,21 @@ pub fn mount(
         ).map_err(|_| "PRIVATE_API_BRAND_LANE39_EVIDENCE_INVALID")?,
     );
 
+    // Brand executive metric: owner-executed RD_METRIC_* reads (lane877 handler).
+    router = router.merge(
+        erpx_brand_server::public::native_brand_metric::router_for_holdings(
+            config.holdings.iter().enumerate().map(|(i, holding)| {
+                (
+                    erpx_brand_server::public::native_brand_metric::MetricTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                    },
+                    pools[i + 1].clone(),
+                )
+            }).collect(),
+        ).map_err(|_| "PRIVATE_API_BRAND_METRIC_INVALID")?,
+    );
+
     // Ecommerce lane 39: workspace list reads.
     router = router.merge(
         erpx_ecommerce_server::public::native_lane_39::router_for_holdings(

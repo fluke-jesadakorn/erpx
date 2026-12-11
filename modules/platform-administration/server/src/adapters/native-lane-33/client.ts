@@ -10,23 +10,23 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
  * and keeps no fallback reader. Missing configuration, an unregistered Holding,
  * a transport failure or an incomplete reply fails closed with ApiError(503).
  */
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
 }>;
-export type NativeConfig = Readonly<{
+type NativeConfig = Readonly<{
   base: string;
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-export type ImageActor = Readonly<{ holdingId: string; holdingSlug: string; companyId: string }>;
+type ImageActor = Readonly<{ holdingId: string; holdingSlug: string; companyId: string }>;
 
 const ENV = "ERPX_NATIVE_PLATFORM_RELEASE_IMAGE_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-export const unavailable = (code = "NATIVE_PLATFORM_RELEASE_IMAGE_UNAVAILABLE"): never => {
+const unavailable = (code = "NATIVE_PLATFORM_RELEASE_IMAGE_UNAVAILABLE"): never => {
   throw new ApiError(503, code, "The native Platform release child-image service is unavailable.");
 };
 
@@ -36,7 +36,7 @@ const object = (value: unknown): value is Record<string, unknown> =>
 const text = (value: unknown, max = 8192): value is string =>
   typeof value === "string" && new TextEncoder().encode(value).length <= max;
 
-export function parseNativeConfig(raw: string | undefined): NativeConfig {
+function parseNativeConfig(raw: string | undefined): NativeConfig {
   if (raw === undefined || raw === "") return unavailable("NATIVE_PLATFORM_RELEASE_IMAGE_CONFIG_REQUIRED");
   let value: { privateBaseUrl?: unknown; timeoutMs?: unknown; holdings?: unknown };
   try {
@@ -110,7 +110,7 @@ export function parseNativeConfig(raw: string | undefined): NativeConfig {
 }
 
 /** Select the registered target from the caller's Holding identity only. */
-export function selectHolding(cfg: NativeConfig, actor: ImageActor): Holding {
+function selectHolding(cfg: NativeConfig, actor: ImageActor): Holding {
   if (
     !object(actor) ||
     !text(actor.holdingId, 200) ||
@@ -126,7 +126,7 @@ export function selectHolding(cfg: NativeConfig, actor: ImageActor): Holding {
 }
 
 /** The owner-built image is an opaque, bounded JSON object string. */
-export function validateImage(value: unknown): string | null {
+function validateImage(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (!text(value, 1_048_576) || !String(value).startsWith("{"))
     return unavailable("NATIVE_PLATFORM_RELEASE_IMAGE_RESPONSE_INVALID");
@@ -216,10 +216,4 @@ export async function readNativeReleaseChildImage(
   if (!object(value) || !("image" in value))
     return unavailable("NATIVE_PLATFORM_RELEASE_IMAGE_RESPONSE_INVALID");
   return validateImage(value.image);
-}
-
-export function nativeReleaseChildImageConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
 }

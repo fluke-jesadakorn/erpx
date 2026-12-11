@@ -3,13 +3,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { SalesOrderEvidenceRow, SalesEvidenceCursor, SalesFulfillmentEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import {
-  nativeCommerceReadAll,
-  RD_EXEC_SALES_ORDERS_EVIDENCE,
-  RD_EXEC_SALES_CANCELLATIONS_EVIDENCE,
-  RD_EXEC_SALES_CANCELLATION_VALUE_EVIDENCE,
-  RD_EXEC_SALES_FULFILLMENT_EVIDENCE,
-} from './native-commerce-read';
+import { nativeCommerceReadAll } from './native-commerce-read';
 
 type EvidenceFilters = { from: string; to: string; currency: string };
 type OrderMetric = 'sales-orders' | 'sales-cancellations' | 'sales-cancellation-value';
@@ -19,9 +13,9 @@ const optional = (value: string) => value || null;
  * query, cursor and record selectors become NULL-safe positional values, so
  * no rendered predicate or caller SQL is assembled in TypeScript. */
 function orderEvidencePlan(metric: OrderMetric) {
-  if (metric === 'sales-orders') return RD_EXEC_SALES_ORDERS_EVIDENCE;
-  if (metric === 'sales-cancellations') return RD_EXEC_SALES_CANCELLATIONS_EVIDENCE;
-  return RD_EXEC_SALES_CANCELLATION_VALUE_EVIDENCE;
+  if (metric === 'sales-orders') return 'commerce_rd_exec_sales_orders_evidence';
+  if (metric === 'sales-cancellations') return 'commerce_rd_exec_sales_cancellations_evidence';
+  return 'commerce_rd_exec_sales_cancellation_value_evidence';
 }
 
 function orderEvidenceValues(actor: WorkContext, metric: OrderMetric, filters: EvidenceFilters, query: string, cursor: SalesEvidenceCursor | undefined, limit: number, recordId?: string): unknown[] {
@@ -51,7 +45,7 @@ async function salesOrderEvidenceRows(db: SqlDatabase, actor: WorkContext, metri
 }
 
 async function salesFulfillmentEvidenceRows(db: SqlDatabase, actor: WorkContext, filters: EvidenceFilters, query: string, cursor?: { orderDate: string; id: string }, limit = 25, recordId?: string) {
-  return nativeCommerceReadAll<SalesFulfillmentEvidenceRow>(RD_EXEC_SALES_FULFILLMENT_EVIDENCE, fulfillmentEvidenceValues(actor, filters, query, cursor, limit, recordId), db);
+  return nativeCommerceReadAll<SalesFulfillmentEvidenceRow>('commerce_rd_exec_sales_fulfillment_evidence', fulfillmentEvidenceValues(actor, filters, query, cursor, limit, recordId), db);
 }
 
 export function executiveMainEvidenceSources(db: SqlDatabase) {

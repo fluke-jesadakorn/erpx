@@ -5,8 +5,8 @@ export const rate = z
     .string()
     .regex(/^\d+(\.\d{1,6})?$/)
     .refine((v) => decimalToUnits(v, 6) > BigInt(0));
-export const groupCode = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/);
-export const category = z.enum([
+const groupCode = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/);
+const category = z.enum([
     "asset",
     "liability",
     "equity",

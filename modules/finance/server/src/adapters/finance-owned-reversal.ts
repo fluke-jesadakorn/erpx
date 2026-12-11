@@ -1,4 +1,4 @@
-import {FINANCE_RD_OWNED_REVERSAL_SOURCE_JOURNAL,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL,FINANCE_GUARD_PERIOD_OPEN_DATES} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceGuard} from './native-finance-read';
 import { createOwnedJournalReversal } from '@erpx/finance-server/application/owned-reversal';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -13,12 +13,12 @@ export async function prepareOwnedJournalReversal(db: SqlDatabase, actor: WorkCo
     const { id, now, source, journalSourceType } = await createOwnedJournalReversal({ error: (...args) => new ApiError(...args), now: Date.now, source: (actor, journalId, sourceType, sourceId) => nativeFinanceReadFirst<{
             version: number;
             entry_date: string;
-        }>(FINANCE_RD_OWNED_REVERSAL_SOURCE_JOURNAL, [journalId, actor.companyId, sourceType, sourceId], db) })(actor, journalId, sourceType, sourceId, input, key);
+        }>('finance_rd_owned_reversal_source_journal', [journalId, actor.companyId, sourceType, sourceId], db) })(actor, journalId, sourceType, sourceId, input, key);
     return {
         id,
         steps: [
-            nativeFinanceGuard(FINANCE_GUARD_OWNED_REVERSAL_SOURCE_JOURNAL, key, "source-journal", [journalId, actor.companyId, source.version]),
-            nativeFinanceGuard(FINANCE_GUARD_PERIOD_OPEN_DATES, key, "reversal-period", [input.periodId, actor.companyId, input.entryDate, input.entryDate]),          await financeOwnedReversal(db, actor.companyId).reversalJournal({ id, companyId: actor.companyId, periodId: input.periodId, journalNumber: `REV-${key}`, entryDate: input.entryDate, sourceType: journalSourceType, reason: input.reason, userId: actor.userId, now, sourceJournalId: journalId }),          await financeOwnedReversal(db, actor.companyId).reversalLines({ id, journalId: id, sourceJournalId: journalId }),          await financeOwnedReversal(db, actor.companyId).reverseSource({ userId: actor.userId, now, sourceJournalId: journalId }),
+            nativeFinanceGuard('finance_guard_owned_reversal_source_journal', key, "source-journal", [journalId, actor.companyId, source.version]),
+            nativeFinanceGuard('finance_guard_period_open_dates', key, "reversal-period", [input.periodId, actor.companyId, input.entryDate, input.entryDate]),          await financeOwnedReversal(db, actor.companyId).reversalJournal({ id, companyId: actor.companyId, periodId: input.periodId, journalNumber: `REV-${key}`, entryDate: input.entryDate, sourceType: journalSourceType, reason: input.reason, userId: actor.userId, now, sourceJournalId: journalId }),          await financeOwnedReversal(db, actor.companyId).reversalLines({ id, journalId: id, sourceJournalId: journalId }),          await financeOwnedReversal(db, actor.companyId).reverseSource({ userId: actor.userId, now, sourceJournalId: journalId }),
         ],
     };
 }

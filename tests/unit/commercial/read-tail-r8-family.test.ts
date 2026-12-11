@@ -10,11 +10,11 @@ describe('Commercial read-tail r8 grant reads retirement', () => {
     expect(() => src('commercial-read-tail-r8-sources.ts')).toThrow();
     const grants = src('package-grants.ts');
     for (const kind of [
-      'COMMERCIAL_RD_GRANT_HISTORY',
-      'COMMERCIAL_RD_GRANT_CURRENT',
-      'COMMERCIAL_RD_COMPANY_GRANTS',
-      'COMMERCIAL_RD_COMPANY_GRANTS_SHARE',
+      'package-grants.current-grant',
+      'package-grants.company-grants',
+      'package-grants.company-grants-for-share',
     ]) expect(grants).toContain(kind);
+    expect(grants).not.toContain('COMMERCIAL_RD_GRANT_HISTORY'); // history-rights read retired with its TS caller; Rust owns the kind
     expect(grants).not.toContain('companyScopedStarSql');
     expect(grants).not.toContain('SELECT * FROM company_package_grants');
   });

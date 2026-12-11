@@ -1,8 +1,8 @@
 import type {NativeEngineeringRoster} from "@erpx/platform-runtime-server/public/native-engineering-roster";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
-import { acceptsEngineeringAttestation, engineeringEnrollmentSchema, type EngineeringAttestation, type EngineeringAttestationFacts, type EngineeringEnrollment } from "@erpx/platform-administration-server/domain/engineering-verification";
-export type EngineeringEnvironment = Record<string, string | undefined>;
-export type EngineeringRepository = {
+import { acceptsEngineeringAttestation, engineeringEnrollmentSchema, type EngineeringAttestation, type EngineeringAttestationFacts, type EngineeringEnrollment } from "../domain/engineering-verification";
+type EngineeringEnvironment = Record<string, string | undefined>;
+type EngineeringRepository = {
   identity(roster?:NativeEngineeringRoster): Promise<{ name: string; owner: string; native_match?:boolean } | null>;
   companyExists(id: string): Promise<boolean>;
   prior(companyId: string, run: string): Promise<{ source_fingerprint: string; software_version: string; release_manifest_sha256: string } | null>;

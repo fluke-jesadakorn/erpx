@@ -1,7 +1,7 @@
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { type ChangeRow } from "@erpx/customer-authority-server/domain/identity";
+type ChangeRow=Record<string,unknown>&{id:string;customer_id:string;customer_name:string;status:string;created_by:string;version:number;updated_at:number;canReview:boolean;canResubmit:boolean};
 /** Retained Customer Authority identity-change read projections. The request
  * and review/resubmit commands are native-owned (`CustomerIdentityHttpCommand`);
  * this application only maps the workspace/detail/work reads used by presenters

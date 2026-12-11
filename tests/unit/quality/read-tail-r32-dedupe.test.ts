@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
@@ -80,10 +80,12 @@ describe('quality read-tail r32 lineage head dedupe', () => {
   });
 
   test('call sites keep the same seed/step/terminal composition', () => {
-    const consumers = ['adapters/purchase-sources.ts', 'adapters/sales-package-sources.ts', 'adapters/ecommerce-package-sources.ts'].map(read).join('\n');
-    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(3);
-    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(3);
-    expect(consumers.match(/qualityLineageTerminalSql\(/g)).toHaveLength(3);
+    const consumers = read('adapters/purchase-sources.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('quality_rd_hold_source');
+    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(1);
+    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(1);
+    expect(consumers.match(/qualityLineageTerminalSql\(/g)).toHaveLength(1);
     for (const [, before] of [...seeds, ...steps]) expect(consumers).not.toContain(before);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');

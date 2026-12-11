@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { crmHotelReservationSources } from '@erpx/pms-server/public/crm-purchase-sources';
-import { crmCaseEventReceiptWitnessSql, crmHotelReservationProbeSql, crmPurchaseOpportunityRows } from '../../../modules/crm/server/src/adapters/purchases';
+import { crmPurchaseOpportunityRows } from '../../../modules/crm/server/src/adapters/purchases';
 import { crmSelectOneSql } from '../../../modules/crm/server/src/adapters/read-tail-r42-sql';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
@@ -28,24 +28,6 @@ const retired = [
     sql: 'SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id',
     rendered: 'EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)',
     old: 'EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=',
-  },
-  {
-    name: 'hotel reservation probe (callers append their own tail)',
-    file: 'purchases.ts',
-    prefix: 'export const crmHotelReservationProbeSql=crmSelectOneSql(`',
-    body: '(${crmHotelReservationSources}) reservation',
-    sql: 'SELECT 1 FROM (${crmHotelReservationSources}) reservation',
-    rendered: 'SELECT 1 FROM (${crmHotelReservationSources}) reservation',
-    old: '`SELECT 1 FROM (${crmHotelReservationSources}) reservation`',
-  },
-  {
-    name: 'case-event receipt witness (trailing || kept verbatim)',
-    file: 'purchases.ts',
-    prefix: 'export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`',
-    body: "crm_case_events event JOIN command_receipts receipt ON event.id='crm-event-'||receipt.command_id||",
-    sql: "SELECT 1 FROM crm_case_events event JOIN command_receipts receipt ON event.id='crm-event-'||receipt.command_id||",
-    rendered: "SELECT 1 FROM crm_case_events event JOIN command_receipts receipt ON event.id='crm-event-'||receipt.command_id||",
-    old: '`SELECT 1 FROM crm_case_events event JOIN command_receipts receipt ON',
   },
   {
     name: 'sales lead-activity NOT EXISTS',
@@ -95,7 +77,7 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
       // The Sales package-obligation scan is a native owner read now; the
       // remaining purchase probes stay byte-identical TS renderers.
       if (file === 'sales-package-obligations.ts') {
-        expect(text).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+        expect(text).toContain('crm_rd_sales_package_obligations');
         expect(text).not.toContain('crmSelectOneSql(');
         continue;
       }
@@ -107,39 +89,37 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
   });
 
   test('exported probes render through the helper at runtime', () => {
-    const witness = site('case-event receipt witness (trailing || kept verbatim)');
     const guest = site('purchases guest-link EXISTS');
-    expect(crmHotelReservationProbeSql.startsWith('SELECT 1 FROM (')).toBe(true);
-    expect(crmHotelReservationProbeSql.endsWith(') reservation')).toBe(true);
-    expect(crmHotelReservationProbeSql).toBe(crmSelectOneSql(`(${crmHotelReservationSources}) reservation`));
-    expect(crmCaseEventReceiptWitnessSql).toBe(witness.rendered);
-    expect(crmCaseEventReceiptWitnessSql.endsWith('||')).toBe(true);
+    const purchases = src('purchases.ts');
+    expect(purchases).not.toContain('crmHotelReservationProbeSql');
+    expect(purchases).not.toContain('crmCaseEventReceiptWitnessSql');
     expect(crmPurchaseOpportunityRows.match(/EXISTS\(SELECT 1 FROM crm_guest_links guest_link[^)]*\)/)?.[0]).toBe(guest.rendered);
   });
 
   test('keeps caller tails, the trailing || and every bind order verbatim', () => {
     const sales = src('sales-package-obligations.ts');
-    expect(sales).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(sales).toContain('crm_rd_sales_package_obligations');
     expect(sales).not.toContain('crmCaseEventReceiptWitnessSql');
     expect(sales).not.toContain('crmHotelReservationProbeSql');
-    expect(src('marketing-package-obligations.ts')).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
-    expect(sales).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_SALES_PACKAGE_OBLIGATIONS,[input.companyId],database)');
-    expect(src('purchases.ts')).toContain('(kind===\'lead\'?` AND (NOT EXISTS(${crmSelectOneSql(');
+    expect(src('marketing-package-obligations.ts')).toContain('crm_rd_marketing_package_obligations');
+    expect(sales).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(\'crm_rd_sales_package_obligations\',[input.companyId],database)');
+    expect(src('purchases.ts')).not.toContain('(kind===\'lead\'?` AND (NOT EXISTS(${crmSelectOneSql(');
+    expect(src('purchases.ts')).toContain('crm_rd_purchase_opportunity_exists');
   });
 
   test('leaves the no-space attachment probe and direct command-receipt reads untouched', () => {
     expect(src('attachment-read.ts')).toContain('nativeCrmReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database)');
-    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
+    expect(src('purchases.ts')).toContain('crm_rd_command_receipt_exists');
   });
 
   test('reuses the one renderer at every retained call site', () => {
-    expect((src('purchases.ts').match(/crmSelectOneSql\(/g) ?? []).length).toBe(6);
+    expect((src('purchases.ts').match(/crmSelectOneSql\(/g) ?? []).length).toBe(1);
     expect((src('sales-package-obligations.ts').match(/crmSelectOneSql\(/g) ?? []).length).toBe(0);
-    expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(src('sales-package-obligations.ts')).toContain('crm_rd_sales_package_obligations');
   });
 
   test('retirement:ts-statements drops from the r44 AFTER=61 to 57', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(61);
   });
 });

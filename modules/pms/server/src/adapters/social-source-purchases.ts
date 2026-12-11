@@ -6,7 +6,7 @@ import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purch
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {scheduledFeaturePredicate} from '@erpx/pms-server/adapters/feature-availability';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {nativePmsReadAll, nativePmsReadFirst, PMS_RD_SOCIAL_FINANCE_READ, PMS_RD_SOCIAL_PURCHASE_SOURCES, PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY, PMS_RD_SOCIAL_SOURCE_RELEASE_NEW, PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_HISTORY, PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_NEW, PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_SETTLE, PMS_RD_SOCIAL_SOURCE_RELEASE_SETTLE} from './native-pms-read';
+import {nativePmsReadAll, nativePmsReadFirst} from './native-pms-read';
 
 const capabilities=['pms.reservations','pms.front-desk','pms.rooms','pms.housekeeping','pms.guest-accounts','pms.night-audit'] as const;
 const capabilityByKind:Readonly<Record<string,typeof capabilities[number]>>={reservation:'pms.reservations',stay:'pms.front-desk',room:'pms.rooms',block:'pms.rooms',task:'pms.housekeeping',guest_account:'pms.guest-accounts',refund:'pms.guest-accounts',correction:'pms.guest-accounts',transfer:'pms.guest-accounts',shift:'pms.guest-accounts',night:'pms.night-audit'};
@@ -22,18 +22,18 @@ export function pmsSocialSourcePurchasePredicate(purpose:CapabilityPurpose){
  * IAM/participant policy is independently repeated by Social before effects. */
 export async function pmsSocialSourcePurchaseScopes(database:SqlDatabase,actor:Pick<StaffActor,'companyId'|'role'>,ids:readonly string[],purpose:CapabilityPurpose){
  const mode=await pmsPackageEnforcementMode();if(mode==='disabled'||!ids.length)return [];
- const rows=(await nativePmsReadAll<{id:string;kind:string}>(PMS_RD_SOCIAL_PURCHASE_SOURCES,[actor.companyId,JSON.stringify(ids)],database)).results;
+ const rows=(await nativePmsReadAll<{id:string;kind:string}>('pms_rd_social_purchase_sources',[actor.companyId,JSON.stringify(ids)],database)).results;
  if(rows.length!==new Set(ids).size)throw new ApiError(404,'POST_NOT_FOUND','This post is unavailable.');
  const access=await readPurchasedAccesses(database,mode,actor.companyId,[...capabilities,'finance.hotel-posting','finance.accounting']);
  const allowed=(capability:string)=>purpose==='new-work'?access[capability].newWork:purpose==='settle-existing'?access[capability].settleExisting:access[capability].history;
  const scopes=new Set<string>();
  for(const row of rows){let capability:string|undefined=capabilityByKind[row.kind];if(!capability)throw new ApiError(404,'POST_NOT_FOUND','This post is unavailable.');
-  if(!allowed(capability)&&purpose==='history'&&['guest_account','transfer'].includes(row.kind)&&await nativePmsReadFirst(PMS_RD_SOCIAL_FINANCE_READ,[actor.role,actor.companyId],database))capability=['finance.hotel-posting','finance.accounting'].find(allowed)??capability;
+  if(!allowed(capability)&&purpose==='history'&&['guest_account','transfer'].includes(row.kind)&&await nativePmsReadFirst('pms_rd_social_finance_read',[actor.role,actor.companyId],database))capability=['finance.hotel-posting','finance.accounting'].find(allowed)??capability;
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose});scopes.add(capability);
  }
  if(mode==='enforced'&&!await nativePmsReadFirst(process.env.NODE_ENV==='production'
-   ? purpose==='new-work'?PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_NEW:purpose==='settle-existing'?PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_SETTLE:PMS_RD_SOCIAL_SOURCE_RELEASE_PROD_HISTORY
-   : purpose==='new-work'?PMS_RD_SOCIAL_SOURCE_RELEASE_NEW:purpose==='settle-existing'?PMS_RD_SOCIAL_SOURCE_RELEASE_SETTLE:PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY,
+   ? purpose==='new-work'?'pms_rd_social_source_release_prod_new':purpose==='settle-existing'?'pms_rd_social_source_release_prod_settle':'pms_rd_social_source_release_prod_history'
+   : purpose==='new-work'?'pms_rd_social_source_release_new':purpose==='settle-existing'?'pms_rd_social_source_release_settle':'pms_rd_social_source_release_history',
    [actor.role,actor.companyId,JSON.stringify(ids)],database))throw new ApiError(403,'FEATURE_COMING_SOON','The original Hotel source is not currently released.');
  return [...scopes].map(capability=>({mode,companyId:actor.companyId,capability,purpose}));
 }

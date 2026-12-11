@@ -49,7 +49,7 @@ describe('inbox failed-metrics WorkContext threading', () => {
     expect(adapter).toContain('...owner3(db, failedScope');
     expect(adapter).toContain('? { holdingId: failedScope.holdingId, holdingSlug: failedScope.holdingSlug }');
     expect(adapter).toContain(': undefined)');
-    expect(adapter).toContain('export function inboxOperationalMetrics(db: SqlDatabase, failedScope?: InboxFailedScope, now = Date.now())');
+    expect(adapter).toContain('function inboxOperationalMetrics(db: SqlDatabase, failedScope?: InboxFailedScope, now = Date.now())');
     expect(adapter).toContain('application(db, failedScope).inboxOperationalMetrics(now, failedScope)');
     expect(adapter).not.toContain('owner3(db)');
   });

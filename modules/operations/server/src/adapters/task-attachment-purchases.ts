@@ -23,49 +23,6 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 import {
   nativeOperationsGuard,
   nativeOperationsReadFirst,
-  OPERATIONS_RD_TASK_ATTACHMENT_ASSIGNEE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_BASE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_BASE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_BASE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_BASE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_BASE,
-  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
-  OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_TRUE,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH_HR,
-  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH_HR,
   nativeOperationsFragmentGuard,
 } from './native-operations-read';
 import {nativeOperationsLock,OPERATIONS_LOCK_TASK_ATTACHMENT_SOURCES} from './native-operations-plan';
@@ -76,7 +33,7 @@ export type WorkTaskAttachmentPurchase={companyId:string;targetId:string;actor:W
  *  caller's open unit with the unchanged `[id, company_id]` bind. */
 type WitnessSource={id:string;company_id:string;branch_id:string|null;department_id:string|null;project_id:string|null;state:string;creator_user_id:string;assignee_user_id:string;template_id:string|null;work_social:boolean;witness:string};
 const witness=(database:SqlDatabase,ownedAction:boolean,id:string,companyId:string)=>nativeOperationsReadFirst<WitnessSource>(
-  ownedAction?OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED:OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
+  ownedAction?'operations_rd_task_attachment_purchase_witness_owned':'operations_rd_task_attachment_purchase_witness',
   [id,companyId],
   database,
 );
@@ -86,30 +43,30 @@ const fileUnits=new WeakSet<SqlDatabase>();
  * Production rendering is byte-identical (no scheduled-feature fragment
  * in this tree), so every shape is owner-planned; binds/order unchanged. */
 const TASK_ATTACHMENT_FILE_SOURCE_KINDS=new Map<string,string>([
- ['false:creator:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE],
- ['false:creator:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_HR],
- ['false:creator:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY],
- ['false:creator:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY_HR],
- ['false:assignee:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_BASE],
- ['false:assignee:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_HR],
- ['false:assignee:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY],
- ['false:assignee:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY_HR],
- ['false:delegate:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_BASE],
- ['false:delegate:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_HR],
- ['false:delegate:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY],
- ['false:delegate:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY_HR],
- ['true:creator:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_BASE],
- ['true:creator:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_HR],
- ['true:creator:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY],
- ['true:creator:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY_HR],
- ['true:assignee:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_BASE],
- ['true:assignee:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_HR],
- ['true:assignee:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY],
- ['true:assignee:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY_HR],
- ['true:delegate:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_BASE],
- ['true:delegate:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_HR],
- ['true:delegate:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY],
- ['true:delegate:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY_HR],
+ ['false:creator:16','operations_rd_task_attachment_file_source_creator_base'],
+ ['false:creator:20','operations_rd_task_attachment_file_source_creator_hr'],
+ ['false:creator:22','operations_rd_task_attachment_file_source_creator_authority'],
+ ['false:creator:26','operations_rd_task_attachment_file_source_creator_authority_hr'],
+ ['false:assignee:16','operations_rd_task_attachment_file_source_assignee_base'],
+ ['false:assignee:20','operations_rd_task_attachment_file_source_assignee_hr'],
+ ['false:assignee:22','operations_rd_task_attachment_file_source_assignee_authority'],
+ ['false:assignee:26','operations_rd_task_attachment_file_source_assignee_authority_hr'],
+ ['false:delegate:16','operations_rd_task_attachment_file_source_delegate_base'],
+ ['false:delegate:20','operations_rd_task_attachment_file_source_delegate_hr'],
+ ['false:delegate:22','operations_rd_task_attachment_file_source_delegate_authority'],
+ ['false:delegate:26','operations_rd_task_attachment_file_source_delegate_authority_hr'],
+ ['true:creator:16','operations_rd_task_attachment_file_source_owned_creator_base'],
+ ['true:creator:20','operations_rd_task_attachment_file_source_owned_creator_hr'],
+ ['true:creator:22','operations_rd_task_attachment_file_source_owned_creator_authority'],
+ ['true:creator:26','operations_rd_task_attachment_file_source_owned_creator_authority_hr'],
+ ['true:assignee:16','operations_rd_task_attachment_file_source_owned_assignee_base'],
+ ['true:assignee:20','operations_rd_task_attachment_file_source_owned_assignee_hr'],
+ ['true:assignee:22','operations_rd_task_attachment_file_source_owned_assignee_authority'],
+ ['true:assignee:26','operations_rd_task_attachment_file_source_owned_assignee_authority_hr'],
+ ['true:delegate:16','operations_rd_task_attachment_file_source_owned_delegate_base'],
+ ['true:delegate:20','operations_rd_task_attachment_file_source_owned_delegate_hr'],
+ ['true:delegate:22','operations_rd_task_attachment_file_source_owned_delegate_authority'],
+ ['true:delegate:26','operations_rd_task_attachment_file_source_owned_delegate_authority_hr'],
 ]);
 /** Exact native dispatch for the work-task-file-social-source guard
  *  (15 auth-present census shapes: shared TRUE + 7 enforced-flag classes
@@ -123,20 +80,20 @@ const TASK_ATTACHMENT_FILE_SOURCE_KINDS=new Map<string,string>([
  *  empty/semicolon/placeholder guards, byte-identical by construction.
  *  Binds/order unchanged. */
 const TASK_ATTACHMENT_SOCIAL_SOURCE_KINDS=new Map<string,string>([
- ['wnot_p0_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH],
- ['wnot_p1_m0:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH],
- ['wnot_p1_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH],
- ['wenf_p0_m0:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH],
- ['wenf_p0_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH],
- ['wenf_p1_m0:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH],
- ['wenf_p1_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH],
- ['wnot_p0_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH_HR],
- ['wnot_p1_m0:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH_HR],
- ['wnot_p1_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH_HR],
- ['wenf_p0_m0:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH_HR],
- ['wenf_p0_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH_HR],
- ['wenf_p1_m0:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH_HR],
- ['wenf_p1_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH_HR],
+ ['wnot_p0_m1:auth','operations_rd_task_attachment_social_source_wnot_p0_m1_auth'],
+ ['wnot_p1_m0:auth','operations_rd_task_attachment_social_source_wnot_p1_m0_auth'],
+ ['wnot_p1_m1:auth','operations_rd_task_attachment_social_source_wnot_p1_m1_auth'],
+ ['wenf_p0_m0:auth','operations_rd_task_attachment_social_source_wenf_p0_m0_auth'],
+ ['wenf_p0_m1:auth','operations_rd_task_attachment_social_source_wenf_p0_m1_auth'],
+ ['wenf_p1_m0:auth','operations_rd_task_attachment_social_source_wenf_p1_m0_auth'],
+ ['wenf_p1_m1:auth','operations_rd_task_attachment_social_source_wenf_p1_m1_auth'],
+ ['wnot_p0_m1:auth_hr','operations_rd_task_attachment_social_source_wnot_p0_m1_auth_hr'],
+ ['wnot_p1_m0:auth_hr','operations_rd_task_attachment_social_source_wnot_p1_m0_auth_hr'],
+ ['wnot_p1_m1:auth_hr','operations_rd_task_attachment_social_source_wnot_p1_m1_auth_hr'],
+ ['wenf_p0_m0:auth_hr','operations_rd_task_attachment_social_source_wenf_p0_m0_auth_hr'],
+ ['wenf_p0_m1:auth_hr','operations_rd_task_attachment_social_source_wenf_p0_m1_auth_hr'],
+ ['wenf_p1_m0:auth_hr','operations_rd_task_attachment_social_source_wenf_p1_m0_auth_hr'],
+ ['wenf_p1_m1:auth_hr','operations_rd_task_attachment_social_source_wenf_p1_m1_auth_hr'],
 ]);
 const selectedWebActor=(a:WorkContext)=>typeof a.assignmentId==='string'&&a.assignmentId.length>0&&typeof a.role==='string'&&'branchId' in a&&'departmentId' in a;
 function socialSourceFlatKind(actor:WorkContext,s:{where:string;args:readonly unknown[]},wEnf:boolean,pEnf:boolean,mEnf:boolean){
@@ -147,11 +104,11 @@ function socialSourceFlatKind(actor:WorkContext,s:{where:string;args:readonly un
  return key?TASK_ATTACHMENT_SOCIAL_SOURCE_KINDS.get(`${key}:${hr?'auth_hr':'auth'}`)??'':'';
 }
 function socialSourceGuard(database:SqlDatabase,key:string,actor:WorkContext,s:{where:string;args:readonly unknown[]},wEnf:boolean,pEnf:boolean,mEnf:boolean){
- if(s.where==='TRUE'&&s.args.length===0)return nativeOperationsGuard(database,key,'work-task-file-social-source',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_TRUE,[]);
+ if(s.where==='TRUE'&&s.args.length===0)return nativeOperationsGuard(database,key,'work-task-file-social-source','operations_rd_task_attachment_social_source_true',[]);
  const flat=socialSourceFlatKind(actor,s,wEnf,pEnf,mEnf);
  if(flat)return nativeOperationsGuard(database,key,'work-task-file-social-source',flat,s.args);
  if(!s.where||s.where.includes(';')||(s.where.match(/\?/g)??[]).length!==s.args.length)throw new ApiError(503,'OPERATIONS_NATIVE_PLAN_UNAVAILABLE','The native Operations plan is unavailable.');
- return nativeOperationsFragmentGuard(database,key,'work-task-file-social-source',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG,s.args,s.where);
+ return nativeOperationsFragmentGuard(database,key,'work-task-file-social-source','operations_rd_task_attachment_social_source_frag',s.args,s.where);
 }
 export async function workTaskAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation?:AttachmentOperation):Promise<WorkTaskAttachmentPurchase|null>{
  const mode=await appsPackageEnforcementMode();if(type!=='staff_task'||mode==='disabled')return null;
@@ -160,7 +117,7 @@ export async function workTaskAttachmentPurchaseScope(database:SqlDatabase,actor
  // The existing Project owner separately licenses its actual foundation.
  if(row.project_id)return null;
  if(mode==='enforced'&&operation!=='read'&&!isTransactionalSqlDatabase(database)&&!fileUnits.has(database)&&!ownedAction)throw new ApiError(503,'WORK_TASK_FILE_TRANSACTION_REQUIRED','Task evidence requires its complete owned Files or task transaction.');
- const creator=row.state==='draft',assignee=await nativeOperationsReadFirst<{assigned:boolean}>(OPERATIONS_RD_TASK_ATTACHMENT_ASSIGNEE,[row.assignee_user_id,actor.userId,actor.companyId],database),assigned=!!assignee?.assigned;
+ const creator=row.state==='draft',assignee=await nativeOperationsReadFirst<{assigned:boolean}>('operations_rd_task_attachment_assignee',[row.assignee_user_id,actor.userId,actor.companyId],database),assigned=!!assignee?.assigned;
  return {companyId:actor.companyId,targetId:id,actor,purpose:creator?'new-work':'settle-existing',capabilities:['work.actions',...(row.template_id?['work.advanced-routines']:[]),...(row.work_social?['work.social']:[])],witness:row.witness,ownedAction,writer:creator?'creator':assigned?'assignee':'delegate'};
 }
 export async function authorizeWorkTaskAttachmentPurchase(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation:AttachmentOperation){

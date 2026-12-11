@@ -85,7 +85,7 @@ export interface RecordDetailsRepository {
         results: (Row)[];
     }>;
 }
-export interface RecordDetailsPorts<Effect> {
+interface RecordDetailsPorts<Effect> {
     repository: RecordDetailsRepository;
     clock: Clock;
     identifiers: IdentifierSource;

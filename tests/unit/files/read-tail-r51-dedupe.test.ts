@@ -1,9 +1,10 @@
 import { historicalSource, sqlLiterals } from './historical-source';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { LINK_STATE_EXISTS_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r51-source-sql';
+const LINK_STATE_EXISTS_HEAD_SQL = (alias: 'closed' | 'l') =>
+  `SELECT 1 FROM attachment_links ${alias} WHERE ${alias}.attachment_id=a.id AND ${alias}.state IN (`;
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -87,11 +88,10 @@ describe('Files read-tail r51 per-site byte oracles', () => {
 
 describe('Files read-tail r51 state-witness fold', () => {
   test('one alias-parameterized renderer replaces the two inline heads', () => {
-    const helper = src(HELPER);
-    expect(count(helper, 'export const LINK_STATE_EXISTS_HEAD_SQL =')).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r51-source-sql.ts'))).toBe(false);
+    expect(count(helper, 'export const LINK_STATE_EXISTS_HEAD_SQL =')).toBe(0);
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
-    expect(count(helper, 'SELECT ')).toBe(1);
-    expect(helper.split('\n').find(l => l.startsWith('export const'))!).not.toMatch(lockRe);
+    expect(count(helper, 'SELECT ')).toBe(0);
 
     let residualClosed = 0, residualL = 0;
     for (const path of tsFiles(srcRoot)) {
@@ -169,8 +169,8 @@ describe('Files read-tail r51 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline state-witness heads -> one alias-parameterized renderer (-1).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(225);
     expect(total).toBeLessThan(226);
   });

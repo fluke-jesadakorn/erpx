@@ -2,29 +2,28 @@ import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
 import {nativeFinanceLockEffect} from './native-finance-read';
-import {FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE,FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE} from './native-finance-lock';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_MONEY_SETTINGS_IMAGE,FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 /** Private original quote fields captured by the original Commerce application.
  * This is not an input or a caller-selected source authority. */
-export type ManufacturingInitialPhysicalStockProductMoney={
+type ManufacturingInitialPhysicalStockProductMoney={
  input:{sourceType:string;sourceId:string;amountKind:string;transactionDate:string;currency:string;currencyScale:number;amountUnits:string};
  amountUnits:string;usdUnits:string;currencyScale:number;rateId:string|null;usedLatestFallback:boolean;
 };
 export function manufacturingInitialPhysicalStockMasterFinanceLeases(database:SqlDatabase){return [
- nativeFinanceLockEffect(FINANCE_LOCK_PRODUCT_SALES_DEFAULTS_SHARE,[],database),
- nativeFinanceLockEffect(FINANCE_LOCK_PRODUCT_MONEY_SNAPSHOTS_SRE,[],database),
+ nativeFinanceLockEffect('finance_lock_product_sales_defaults_share',[],database),
+ nativeFinanceLockEffect('finance_lock_product_money_snapshots_sre',[],database),
 ];}
 /** The existing Finance settings reader remains authoritative for the actual
  * document currency, approved defaults and active chart. No collections escape. */
 export async function manufacturingInitialPhysicalStockMasterFinanceSource(database:SqlDatabase,companyId:string,chartId:string,currency:string){
  const [effective,reference]=await Promise.all([
   commerceFinanceJoinedFacts(database).readCommerceSettings1({companyId}),
-  nativeFinanceReadFirst<string>(FINANCE_RD_MONEY_SETTINGS_IMAGE,[chartId,companyId,companyId,companyId,currency,companyId,currency],database),
+  nativeFinanceReadFirst<string>('finance_rd_money_settings_image',[chartId,companyId,companyId,companyId,currency,companyId,currency],database),
  ]);return {effective,image:JSON.stringify([effective,reference])};
 }
 type MoneyRow={company_id:string;source_type:string;source_id:string;amount_kind:string;transaction_date:string;currency:string;currency_scale:number;amount_units:string;usd_units:string;fx_rate_id:string|null;used_latest_fallback:boolean;captured_at:number;source:string};
 export async function manufacturingInitialPhysicalStockProductMoneySource(database:SqlDatabase,companyId:string,productId:string){
- return (await nativeFinanceReadAll<MoneyRow>(FINANCE_RD_MONEY_TXN_SNAPSHOT_SOURCE,[companyId,`${productId}:1`],database)).results;
+ return (await nativeFinanceReadAll<MoneyRow>('finance_rd_money_txn_snapshot_source',[companyId,`${productId}:1`],database)).results;
 }
 export function manufacturingInitialPhysicalStockProductMoneyMatches(rows:Awaited<ReturnType<typeof manufacturingInitialPhysicalStockProductMoneySource>>,companyId:string,productId:string,expected:ManufacturingInitialPhysicalStockProductMoney){
  const row=rows[0],input=expected.input,source=row?JSON.parse(row.source) as Record<string,unknown>:null;

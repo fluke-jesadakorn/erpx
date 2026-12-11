@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { ppRd35PayrollItemsByRun } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r35-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -17,17 +16,18 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     ['payroll-statutory.ts', 'gross_minor,deductions_minor,net_minor,result_json', '', "ppRd35PayrollItemsByRun('gross_minor,deductions_minor,net_minor,result_json')"],
   ];
 
-  test('the shared builder owns one byte-identical read-only projection literal', () => {
+  test('the Rust registries own one byte-identical read-only projection literal per former caller', () => {
+    const reads = src('native_read_sql.rs');
     for (const [, cols, tail] of callers) {
-      const literal = ppRd35PayrollItemsByRun(cols, tail);
-      expect(literal).toBe(`SELECT ${cols} FROM hr_payroll_items WHERE run_id=?${tail}`);
+      const literal = `SELECT ${cols} FROM hr_payroll_items WHERE run_id=?${tail}`;
       readOnly(literal);
+      if (cols === 'gross_minor,deductions_minor,net_minor,result_json') {
+        // The statutory instance lives in the lane-8 owner with $n binds.
+        expect(src('native_lane_8/postgres.rs')).toContain('SELECT gross_minor,deductions_minor,net_minor,result_json FROM hr_payroll_items WHERE run_id=$1');
+      } else {
+        expect(reads).toContain(literal);
+      }
     }
-    expect(ppRd35PayrollItemsByRun('input_snapshot_json')).toBe('SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?');
-    expect(ppRd35PayrollItemsByRun('x', ' ORDER BY id')).toBe('SELECT x FROM hr_payroll_items WHERE run_id=? ORDER BY id');
-    const s = src('pp-read-tail-r35-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(1);
-    expect(s.includes('SELECT ${cols} FROM hr_payroll_items WHERE run_id=?${tail}')).toBe(true);
   });
 
   // payroll-statutory retired its local payroll-item read to the native lane-8 owner;
@@ -50,29 +50,32 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     const reads = src('native_read_sql.rs');
     const exported = src('native-people-payroll-read.ts');
     const migrated: Array<[string, string, string, string]> = [
-      ['people-payroll.ts', 'SELECT id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json', ' ORDER BY id')", 'PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS'],
-      ['payroll-adjustments.ts', 'SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?', "ppRd35PayrollItemsByRun('input_snapshot_json')", 'PEOPLE_PAYROLL_RD_ADJ_SOURCE_FRESH_ROW'],
-      ['payroll-deductions.ts', 'SELECT id,engagement_id,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,engagement_id,input_snapshot_json,result_json', ' ORDER BY id')", 'PEOPLE_PAYROLL_RD_PAYROLL_DEDUCTION_ITEMS'],
+      ['people-payroll.ts', 'SELECT id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json', ' ORDER BY id')", 'people_payroll_rd_payroll_accrual_items'],
+      ['payroll-adjustments.ts', 'SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?', "ppRd35PayrollItemsByRun('input_snapshot_json')", 'people_payroll_rd_adj_source_fresh_row'],
+      ['payroll-deductions.ts', 'SELECT id,engagement_id,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id', "ppRd35PayrollItemsByRun('id,engagement_id,input_snapshot_json,result_json', ' ORDER BY id')", 'people_payroll_rd_payroll_deduction_items'],
     ];
     for (const [name, literal, call, kind] of migrated) {
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
       expect(src(name), name).not.toContain(call);
       expect(reads).toContain(literal);
-      expect(exported).toContain(kind);
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, name).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      } else {
+        expect(exported).toContain(kind);
+      }
       expect(src(name), name).toContain(kind);
     }
   });
 
   test('lock-bearing reads and r1-r34 families stay untouched', () => {
-    expect(src('pp-read-tail-r34-sources.ts')).toContain("export const ppRd34ActivePayGroupProjection = (cols: string) =>");
     expect(src('pp-read-tail-r33-sources.ts')).toContain('export const ppRd33FourColByIdCompany');
     expect(src('payroll-statutory.ts')).toContain('readStatutoryPayGroup(');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(src('payroll-adjustments.ts')).toContain('PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN');
+    expect(src('payroll-adjustments.ts')).toContain('people_payroll_rd_adj_panel_run');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
-    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP');
+    expect(src('people-payroll.ts')).toContain('people_payroll_rd_payroll_active_pay_group');
     expect(src('native_guard_sql.rs')).toContain("NOT EXISTS(SELECT 1 FROM hr_payroll_items WHERE run_id=? AND status NOT IN ('calculated','approved','posted'))");
     expect(src('people-payroll.ts')).toContain('nativePpGuard("pp_guard_run_items_settled"');
   });
@@ -90,6 +93,6 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1390);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

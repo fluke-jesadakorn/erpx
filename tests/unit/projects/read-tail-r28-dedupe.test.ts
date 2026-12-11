@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import { assignmentViewerSelect } from '../../../modules/projects/server/src/adapters/read-tail-r28';
+import { selectBodySql } from '../../../modules/projects/server/src/adapters/read-tail-r45';
 
 const srcRoot = resolve(__dirname, '../../../modules/projects/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -14,16 +14,18 @@ const alertLateral = `SELECT g.id assignment_id,g.user_id,g.role,project_alert_c
 const alertAuthority = `SELECT g.id assignment_id,g.user_id,g.role,\${packageClockSql} now_ms FROM assignments g WHERE g.id=?`;
 
 describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
-  test('helper reproduces all three former inline viewer heads byte for byte', () => {
-    expect(assignmentViewerSelect).toBe(head);
-    expect(`${assignmentViewerSelect}clock.now_ms FROM assignments g CROSS JOIN project_entry_clock clock`).toBe(productEntry);
-    expect(`${assignmentViewerSelect}project_alert_clock.now_ms) project_alert_viewer`).toBe(alertLateral);
-    expect(`${assignmentViewerSelect}\${packageClockSql} now_ms FROM assignments g WHERE g.id=?`).toBe(alertAuthority);
+  test('closed select-body head reproduces all three former inline viewer heads byte for byte', () => {
+    const viewerHead = selectBodySql('g.id assignment_id,g.user_id,g.role,');
+    expect(viewerHead).toBe(head);
+    expect(`${viewerHead}clock.now_ms FROM assignments g CROSS JOIN project_entry_clock clock`).toBe(productEntry);
+    expect(`${viewerHead}project_alert_clock.now_ms) project_alert_viewer`).toBe(alertLateral);
+    expect(`${viewerHead}\${packageClockSql} now_ms FROM assignments g WHERE g.id=?`).toBe(alertAuthority);
+    expect(() => src('read-tail-r28.ts')).toThrow();
   });
 
   test('scheduled call sites compose the helper; product-entry is a native read', () => {
     const entry = src('product-entry.ts');
-    expect(entry).toContain('PROJECTS_RD_TASK_PRODUCT_ENTRY');
+    expect(entry).toContain('projects_rd_task_product_entry');
     expect(entry).toContain('[scope.assignmentId,scope.userId,scope.role,scope.companyId,scope.assignmentVersion,scope.branchId,scope.departmentId,target.id,scope.companyId]');
     expect(entry).not.toContain("import {assignmentViewerSelect} from './read-tail-r28';");
     expect(entry).not.toContain('(SELECT g.id assignment_id,g.user_id,g.role,clock.now_ms');
@@ -34,10 +36,10 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     // Former MATERIALIZED viewer CTE retired to the native authority read:
     // viewer head + task tail in Rust, 6 binds [assignment,user,company,
     // version,task,company] at both scheduled-tasks call sites.
-    expect(alert).toContain('PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS');
-    expect(alert).toContain('PROJECTS_RD_TASK_ALERT_AUTHORITY');
-    expect(alert).toContain('[candidate.id,target.userId,target.companyId,candidate.version,target.id,target.companyId]');
-    expect(alert).toContain('[assignment.id,target.userId,target.companyId,assignment.version,target.id,target.companyId]');
+    expect(alert).not.toContain('PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS');
+    expect(alert).not.toContain('PROJECTS_RD_TASK_ALERT_AUTHORITY');
+    expect(alert).not.toContain('[candidate.id,target.userId,target.companyId,candidate.version,target.id,target.companyId]');
+    expect(alert).not.toContain('[assignment.id,target.userId,target.companyId,assignment.version,target.id,target.companyId]');
     expect(alert).not.toContain('MATERIALIZED (${assignmentViewerSelect}${packageClockSql} now_ms FROM assignments g');
     expect(alert).not.toContain('packageClockSql');
     const native = src('native_read_sql.rs');
@@ -50,7 +52,7 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
 
   test('locks, r2-r27 helpers and spaced JOIN constants stay untouched', () => {
     const defs = src('project-read-projections.ts');
-    for (const kept of ['projectTaskOwnerSql', 'projectTaskMemberSql', 'projectOwnerOrMemberSql',
+    for (const kept of ['projectTaskOwnerSql', 'projectTaskMemberSql',
       'projectOwnerOrMemberColumnSql', 'projectMemberScopeSql', 'projectMemberScopeGuard',
       'projectHandoverSourceSql', 'socialProjectAudienceSql']) {
       expect(defs).toContain(kept);
@@ -60,25 +62,23 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     expect(defs).toContain("${memberExistsSql('', 'm', 'p', 'id', '?')}");
     expect(defs).not.toContain('(p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE');
     expect(src('clock-cte.ts')).toContain('export const projectsClockCte=');
-    expect(src('read-tail-r23.ts')).toContain('projectAssignmentAuthorityReadSql');
-    expect(src('read-tail-r27.ts')).toContain('projectMemberExistsSql');
-    expect(src('package-obligations.ts')).toContain('export const projectPackageActualProof=');
-    expect(src('package-obligations.ts')).toContain('export const projectAssignmentScopeSql=');
-    expect(src('package-obligations.ts')).toContain('const tableRowsSql=`SELECT * FROM `;');
+    expect(() => src('read-tail-r23.ts')).toThrow();
+    expect(() => src('read-tail-r27.ts')).toThrow();
+    expect(src('package-obligations.ts')).not.toContain('export const projectPackageActualProof=');
+    expect(src('package-obligations.ts')).not.toContain('export const projectAssignmentScopeSql=');
+    expect(src('package-obligations.ts')).not.toContain('tableRowsSql');
     expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
-    expect(src('executive-main-evidence-sources.ts')).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
+    expect(src('executive-main-evidence-sources.ts')).toContain('projects_rd_exec_dependency_search_open');
     expect(src('executive-main-evidence-sources.ts')).not.toContain('const projectDependencyBlockerLateral =');
     expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
-    const chains = src('executive-evidence-chains.ts');
-    expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
-    expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=l.project_id AND p.company_id=l.company_id');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ALERT_SOURCE');
-    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
-    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
+    expect(() => src('executive-evidence-chains.ts')).toThrow();
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('scheduled-tasks.ts')).not.toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('scheduled-tasks.ts')).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('scheduled-tasks.ts')).not.toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(src('task-purchases.ts')).toContain('projects_lock_task_source');
     expect(untouchedInvariants()).toBe(true);
   });
 
@@ -93,12 +93,11 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
   });
 });
 
 function untouchedInvariants(): boolean {
   const alert = src('scheduled-tasks.ts');
-  return !alert.includes('project_alert_clock')
-    && alert.includes('PROJECTS_RD_TASK_ALERT_AUTHORITY');
+  return alert.trim() === 'export {};';
 }

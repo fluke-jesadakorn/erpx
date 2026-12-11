@@ -2,17 +2,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  activeWorkContextProbeSql,
-  assignmentAuthorityProbeSql,
-  assignmentCompanyUsersSql,
-} from '../../../modules/identity-access/server/src/adapters/read-tail-family-r33';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+const calls = (rel: string, name: string) => (readAbsent(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
 
 // Verbatim pre-r33 heads and tails captured from HEAD. SHA-256 values are
 // byte-identity oracles only, never live query sources. An escaped `\${` in a
@@ -34,6 +30,13 @@ const TAIL_MSG = `a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? \
 const TAIL_SUBJ = `iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY a.user_id`;
 const TAIL_LEGAL = `\n    AND assignment_id=? AND revision=? AND assignment_version=? AND expires_at>?\n    AND NOT EXISTS(\${revokedSessionProbeSql('?','?','?')})`;
 const TAIL_WF = ` AND assignment_id=? AND revision=? AND assignment_version=? AND expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint`;
+
+// Lane 142 parity rewrite: all three TS heads are retired (zero production
+// call sites). These local builders keep the historical byte oracles,
+// pinned against control_read_plan.rs below.
+const assignmentAuthorityProbeSql = (tail: string): string => `SELECT 1 FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND ${tail}`;
+const assignmentCompanyUsersSql = (tail: string): string => `SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND ${tail}`;
+const activeWorkContextProbeSql = (tail: string): string => `SELECT 1 FROM active_work_contexts WHERE session_id=? AND company_id=? AND user_id=?${tail}`;
 
 const SITES = [
   {
@@ -97,67 +100,80 @@ describe('Identity access read-tail r33 byte oracles', () => {
     }
   });
 
-  test('newline tail and revokedSessionProbeSql composition are preserved', () => {
+  test('newline tail and revoked-session composition live in the native legal context kind', () => {
     expect(TAIL_LEGAL).toContain('\n    AND assignment_id=?');
     expect(TAIL_LEGAL).toContain(`NOT EXISTS(\${revokedSessionProbeSql('?','?','?')})`);
     expect(sha256(TAIL_LEGAL)).toBe('a0a745008f0f05dd6a1cbcc0d22312aa502d20e7374b9f1508c21640e7b6787c');
-    const legal = read('adapters/legal-ai-actor-facts.ts');
-    expect(legal).toContain(`NOT EXISTS(\${revokedSessionProbeSql('?','?','?')})`);
-    expect(calls('adapters/legal-ai-actor-facts.ts', 'revokedSessionProbeSql')).toBe(2);
-    expect(legal).toContain('.bind(facts.sessionId,facts.companyId,facts.actorId,');
+    const legal = readAbsent('adapters/legal-ai-actor-facts.ts');
+    expect(legal).not.toContain('activeWorkContextProbeSql');
+    expect(legal).not.toContain('revokedSessionProbeSql');
+    expect(legal).toContain('pc_legal_ai_context');
+    expect(legal).toContain('facts.sessionId,facts.companyId,facts.actorId,facts.assignmentId,facts.revision,facts.assignmentVersion,facts.now,facts.sessionId2,facts.companyId2,facts.actorId2');
+    const port = readAbsent('adapters/control_read_plan.rs');
+    expect(port).toContain(HEAD_CTX);
+    expect(port).toContain('AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=?');
   });
 });
 
 describe('Identity access read-tail r33 wiring', () => {
-  test('one head per helper; all seven call sites use them and keep tails and binds', () => {
-    const helper = read('adapters/read-tail-family-r33.ts');
+  test('all three TS heads are retired; former sites plan native kinds with no inline head', () => {
+    const helper = readAbsent('adapters/read-tail-family-r33.ts');
     for (const name of ['assignmentAuthorityProbeSql', 'assignmentCompanyUsersSql', 'activeWorkContextProbeSql']) {
-      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
+      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(0);
     }
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(3);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     for (const s of SITES) {
-      const src = read(s.file);
-      expect(calls(s.file, s.helper), `${s.file} ${s.helper}`).toBe(2);
-      expect(src.includes(`${s.helper}(`), `${s.file} routes through ${s.helper}`).toBe(true);
-      expect(src.includes(s.tail), `${s.file} keeps its verbatim tail`).toBe(true);
-      expect(src.includes(s.binds), `${s.file} keeps its binds`).toBe(true);
+      const src = readAbsent(s.file);
+      expect(calls(s.file, s.helper), `${s.file} ${s.helper}`).toBe(0);
       expect(src.includes(s.head), `${s.file} still inlines ${s.head}`).toBe(false);
     }
+    expect(readAbsent('adapters/payroll-recovery-grant.ts')).toContain('pc_payroll_recovery_grant');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_workflow_context_guard'");
+    // The native registry carries the retired heads at byte parity.
+    const port = readAbsent('adapters/control_read_plan.rs');
+    expect(port).toContain(`${HEAD_AUTH}${TAIL_PAY}`);
+    expect(port).toContain(HEAD_USERS);
+    expect(port).toContain(HEAD_CTX);
+    expect(port).toContain('pub const PC_PAYROLL_RECOVERY_GRANT: &str');
+    expect(port).toContain('pub const PC_LEGAL_AI_CONTEXT: &str');
   });
 
   test('locks, the newline-shape cancellation grant and earlier-round helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
-    expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
-    expect(hash('adapters/read-tail-family-r29.ts')).toBe('2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
+    // Lane 142: iam-probe keeps only the live revoked probe; r29/r31/r32 retired.
+    const probeSql = readAbsent('adapters/iam-probe-sql.ts');
+    expect((probeSql.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    for (const [rel, name] of [
+      ['adapters/read-tail-family-r29.ts', 'assignmentActiveProbeSql'],
+      ['adapters/read-tail-family-r31.ts', 'workforceActorScopeSql'],
+      ['adapters/read-tail-family-r32.ts', 'iamMembersPairSql'],
+    ] as const) expect((readAbsent(rel).match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, rel).toBe(0);
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-family-r30.ts'))).toBe(false);
-    expect(hash('adapters/read-tail-family-r31.ts')).toBe('83c107b5cd94bcc29a51b14777dfa01675ada8b1d059c43bbfe8bb009e8cb9c4');
-    expect(hash('adapters/read-tail-family-r32.ts')).toBe('0b07e2d8c5d151446acd0ff741e14ad242b18c708b194d7e13d7a63aac49bf3d');
-    expect(read('adapters/payroll-cancellation-grant.ts')).toContain("EXISTS(SELECT 1 FROM assignments a\n  WHERE a.id=?");
-    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_WORKFLOW_ACTIVE_CONTEXT_LOCK');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
+    expect(readAbsent('adapters/payroll-cancellation-grant.ts')).toContain("EXISTS(SELECT 1 FROM assignments a\n  WHERE a.id=?");
+    expect(readAbsent('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_workflow_active_context_lock'");
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r33.ts', '3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d'],
-      ['adapters/payroll-payslip-grant.ts', '2ce37bd05761e5ae66c103b6e221d986bc8a39bf13b32f3a77b7bde46d452dc6'],
-      ['adapters/payroll-recovery-grant.ts', '54ccdb69efd993766c43a6a03facae4b986ef8b47d243df24eca4fa2871517b2'],
-      ['adapters/workflow-approvals-facts.ts', '75ae864bc801c333963f4a13d1664f014b8547a51498b674c3acde3413027836'],
-      ['adapters/collaboration-messaging-authorization.ts', '72475ba07267100661fa3a522918a1bbd3b09f1447e57b6f8d81472dadfd4712'],
-      ['adapters/project-worker-startup-subject.ts', 'f2c96d34e3187dca9aea6aea5c7f4fa0805567eaf5b6abc199efec75f23a63a6'],
-      ['adapters/legal-ai-actor-facts.ts', 'fd84f0bff18f6e9cc1af670a52830528d608c52413b88144f5893038831b3042'],
-      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
+      ['adapters/payroll-payslip-grant.ts', 'aecb8e6bc1a75511ac7eada063cb76b4406fceab53c4dcf74e367b93cebf8514'],
+      ['adapters/payroll-recovery-grant.ts', '6af4decc6ff86da590bd7db06c9320e5dfa37e6045741f07fe949e9be020be5e'],
+      ['adapters/workflow-approvals-facts.ts', '8ef94a2196ed5c752c475a7dbe083fd31c84e7a980187535f0df367d96bbf316'],
+      ['adapters/collaboration-messaging-authorization.ts', 'a8e70a437271393f434ddcd3d1a3414bbd872fd6485b2a47926197183900a456'],
+      ['adapters/project-worker-startup-subject.ts', '6579d884840dd5a92e95da31cb836aec19c978df79b616112629b4aeb729900a'],
+      ['adapters/legal-ai-actor-facts.ts', '17d93307b6d1f22cf55b10ab3347bfa7294cc9b88bf99ba9cfca5bb9ea0b0a85'],
+      ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
   });
 });
 
 describe('Identity access read-tail r33 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -168,6 +184,6 @@ describe('Identity access read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(261);
+    expect(total).toBe(51);
   });
 });

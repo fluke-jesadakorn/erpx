@@ -62,6 +62,5 @@ function invokeSync<Result>(run: () => Result) {
         throw error;
     }
 }
-export async function listLevels(db: SqlDatabase, companyId: string) { return invoke(() => application(db).listLevels(companyId)); }
 export async function staffSettings(db: SqlDatabase, actor: StaffActor) { return invoke(() => application(db).staffSettings(actor)); }
 export function levelChangeStatements(db: SqlDatabase, key: string, actor: StaffActor, engagementId: string, levelId: string, previous: string | null, reason: string) { return invokeSync(() => application(db).levelChangeStatements(key, actor, engagementId, levelId, previous, reason)); }

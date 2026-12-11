@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd51AttachmentListV2,
-  ppRd51AttachmentListV1,
-  ppRd51AccountingCategoryGuard,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r51-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -40,13 +35,9 @@ const paymentV1Sql = `SELECT a.id,a.owner_id,a.original_name,a.media_type,a.byte
 const guardSql = (categoryFirst: boolean, tail: string) =>
   `EXISTS(SELECT 1 FROM (${financeAccounts}) a JOIN (${commerceSettings}) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND ${categoryFirst ? "a.category='expense' AND a.status='active'" : "a.status='active' AND a.category='expense'"} AND ${tail})`;
 
-const render = {
-  ppRd51AttachmentListV2: (a: string[]) => ppRd51AttachmentListV2(a[0] === 'payment', a[1] === 'readOnly'),
-  ppRd51AttachmentListV1: (a: string[]) => ppRd51AttachmentListV1(a[0] === 'payment'),
-  ppRd51AccountingCategoryGuard: (a: string[]) => ppRd51AccountingCategoryGuard(a[0] === 'categoryFirst', a[1] as 'nullable-both' | 'account' | 'both'),
-};
-type Sym = keyof typeof render;
+type Sym = 'ppRd51AttachmentListV2' | 'ppRd51AttachmentListV1' | 'ppRd51AccountingCategoryGuard';
 type Row = { file: string; sym: Sym; args: string[]; literal: string; binds: string[]; call: string; bindCall: string };
+const quoted = (literal: string) => JSON.stringify(literal);
 
 // One row per former inline site. Binds are the original arrays, in original order.
 const oracles: Row[] = [
@@ -79,29 +70,27 @@ const oracles: Row[] = [
 ];
 
 describe('People Payroll read-tail r51 dedupe', () => {
-  test('the three shared builders own byte-identical, read-only literals and bind counts', () => {
+  test('the Rust read and guard registries own byte-identical, read-only literals and bind counts', () => {
+    const reads = src('native_read_sql.rs');
+    const guards = src('native_guard_sql.rs');
     for (const o of oracles) {
-      expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
+      const registry = o.sym === 'ppRd51AccountingCategoryGuard' ? guards : reads;
+      // Guard conditions are raw strings in Rust; list reads are escaped strings.
+      expect(registry, o.file + ' ' + o.call).toContain(o.sym === 'ppRd51AccountingCategoryGuard' ? o.literal : quoted(o.literal));
       expect((o.literal.match(/\?/g) ?? []).length, o.file + ' bind arity').toBe(o.binds.length);
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(6);
-    // The claim list keeps bound state for either readOnly input, exactly as the former inline V2 literal.
-    expect(ppRd51AttachmentListV2(false, false)).toBe(claimV2Sql);
-    // No parameter may leak a lock, native kind, projection table or bind value.
-    expect(src('pp-read-tail-r51-sources.ts')).not.toContain('nativePpStatement');
-    expect((src('pp-read-tail-r51-sources.ts').match(/export const ppRd51/g) ?? []).length).toBe(3);
-    expect((src('pp-read-tail-r51-sources.ts').match(/SELECT /g) ?? []).length).toBe(3);
   });
 
   test('each caller uses its builder, keeps no inline copy and keeps binds and branch', () => {
     for (const o of oracles) {
       // All six oracle sites migrated to native read/guard plans; the r51
-      // builders survive only as (now unused) imports in expenses.ts.
+      // builders and their dead expenses.ts imports are retired.
       expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
     }
-    expect(src('expenses.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_CURRENT');
+    expect(src('expenses.ts')).toContain('people_payroll_rd_expense_attachments_claim_v2');
     expect(src('expense-workflow.ts')).toContain('PP_GUARD_EXPENSE_ACCOUNTING_CATEGORY');
     expect(uses('expenses.ts', 'ppRd51AttachmentListV2')).toBe(0);
     expect(uses('expenses.ts', 'ppRd51AttachmentListV1')).toBe(0);
@@ -116,16 +105,12 @@ describe('People Payroll read-tail r51 dedupe', () => {
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('filesProjectionSources.attachments');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('commerceProjectionSources.commerce_settings');
     expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
-    expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
     expect(src('expenses.ts')).not.toContain("ppRd50SlipOwnerGuard('expense_claim')");
     expect(src('expenses.ts')).toContain('pp_guard_expense_claim_slip_owner');
     expect(src('expense-workflow.ts')).toContain('pp_guard_expense_open_period');
     for (const name of ['expenses.ts', 'expense-drafts.ts', 'expense-workflow.ts']) {
-      expect(src(name), name + ' has no foreign r51 symbol').not.toMatch(/ppRd51(?!AttachmentListV2|AttachmentListV1|AccountingCategoryGuard)/);
+      expect(src(name), name + ' has no r51 symbol').not.toMatch(/ppRd51/);
     }
   });
 
@@ -142,6 +127,6 @@ describe('People Payroll read-tail r51 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1228);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

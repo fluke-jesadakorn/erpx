@@ -14,7 +14,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {supportTicketPortalInstalled} from '@erpx/support-server/adapters/ticket-portal-sources';
-import {nativeSupportLock,SUPPORT_LOCK_TICKET_PORTAL_UNIT,SUPPORT_LOCK_TICKET_PORTAL_SOURCES,SUPPORT_LOCK_TICKET_PORTAL_COMPANY} from '@erpx/support-server/adapters/native-support-read';
+import {nativeSupportLock} from '@erpx/support-server/adapters/native-support-read';
 export const ticketPortalDigest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const ticketPortalChanged=()=>new ApiError(409,'SUPPORT_PORTAL_SOURCE_CHANGED','The original ticket, verified customer access or public response changed before completion.');
 export function ticketPortalKey(key:string){if(!/^[A-Za-z0-9:_.-]{8,180}$/.test(key))throw new ApiError(422,'COMMAND_KEY_REQUIRED','Use a valid Idempotency-Key.');}
@@ -28,12 +28,12 @@ export async function withSupportTicketPortalUnit<Result>(owner:SqlDatabase,run:
  if(!await supportTicketPortalInstalled(owner))throw new ApiError(503,'SUPPORT_PORTAL_NOT_INSTALLED','Support Portal storage is not installed.');
  try{return await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch(await nativeSupportLock(SUPPORT_LOCK_TICKET_PORTAL_UNIT, [], database));
+  await database.batch(await nativeSupportLock('support_lock_ticket_portal_unit', [], database));
   await database.batch(commerceCompleteOwnerSourceReadLocks(database));
-  await database.batch(await nativeSupportLock(SUPPORT_LOCK_TICKET_PORTAL_SOURCES, [], database));
+  await database.batch(await nativeSupportLock('support_lock_ticket_portal_sources', [], database));
   await database.batch([attachmentPrivateReadSourceLocks(database)]);
   if(staff)await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
-  if(staff)await database.batch(await nativeSupportLock(SUPPORT_LOCK_TICKET_PORTAL_COMPANY, [`commercial.package:company:${staff.companyId}`], database));
+  if(staff)await database.batch(await nativeSupportLock('support_lock_ticket_portal_company', [`commercial.package:company:${staff.companyId}`], database));
   await assertCurrent?.();const guards:(()=>Promise<void>)[]=[],result=await run(database,guard=>guards.push(guard));
   // No owner writes follow this flush. All final source, purchase, native IAM
   // and Control session checks are read-only while the original leases remain.

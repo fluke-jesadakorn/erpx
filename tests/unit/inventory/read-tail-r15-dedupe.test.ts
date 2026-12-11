@@ -44,7 +44,8 @@ describe('Inventory read-tail r15 parameterized-family dedupe', () => {
       expect(text, name).not.toMatch(inline);
       calls += (text.match(/\$\{child(?:Join)?JsonAggSql\(/g) ?? []).length;
     }
-    expect(calls).toBe(14);
+    // pos, manufacturing and service SourceImages retired to the native registry (12 composed calls gone).
+    expect(calls).toBe(2);
   });
 
   test('retirement:ts-statements stays strictly below the r15 BEFORE=463 baseline', () => {

@@ -41,7 +41,7 @@ export interface SocialAiRepository<Effect> {
     failDraft(id: string): Promise<Effect>;
     failUsage(id: string): Promise<Effect>;
 }
-export interface SocialAiPorts<Effect> {
+interface SocialAiPorts<Effect> {
     repository: SocialAiRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

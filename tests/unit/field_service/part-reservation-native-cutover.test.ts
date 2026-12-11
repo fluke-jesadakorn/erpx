@@ -14,31 +14,22 @@ const SERVICE_ENTRY = 'apps/service/src/app/api/v1/holdings/[holdingSlug]/field-
 const COMPAT_ENTRY = 'apps/compat/src/app/api/v1/holdings/[holdingSlug]/field-service/route.ts';
 
 describe('field_service part-reservation native cutover', () => {
-  test('the strict native client owns the exact mounted read and fails closed', () => {
-    expect(existsSync(resolve(repo, CLIENT))).toBe(true);
-    const client = read(CLIENT);
-    expect(client).toContain('/parts-reservations/${encodeURIComponent(reservationId)}');
-    expect(client).toContain('x-erpx-context-company');
-    expect(client).toContain('ERPX_NATIVE_FIELD_SERVICE_RESERVE_CONFIG');
-    expect(client).toContain("'consumedMilli','expiresAt','id','orderId','productId','quantityMilli','releasedMilli','warehouseId'");
-    expect(client).toContain('503');
-    expect(client).not.toContain('SELECT ');
+  test('the retired TS reservation client stays deleted; Rust reservation_part_http owns the mounted read', () => {
+    expect(existsSync(resolve(repo, CLIENT))).toBe(false);
+    expect(read('modules/field-service/server/src/adapters/reservation_part_http.rs')).toContain('/parts-reservations/{reservation_id}');
   });
 
   test('the reservation readback is native-only after the shared route retirement', () => {
     expect(existsSync(resolve(repo, ROUTE))).toBe(false);
-    expect(read(RETIRED)).toContain('nativeReservePost');
-    expect(read(RETIRED)).not.toContain('nativeReserveReadback');
+    expect(existsSync(resolve(repo, RETIRED))).toBe(false);
     expect(read(COMMAND)).toContain('export function createNativeReserveCommands');
     expect(read(COMMAND)).toContain('nativeReservationConfirmed');
   });
 
   test('the retired TypeScript reservation validator/readback is deleted', () => {
-    const retired = read(RETIRED);
-    expect(retired).not.toContain('nativeReserveReadback');
-    expect(retired).not.toContain('FieldServiceReservationReadResponse');
-    expect(retired).not.toContain('function readback(');
-    expect(retired).toContain('retainedIssueEvidence');
+    expect(existsSync(resolve(repo, RETIRED))).toBe(false);
+    expect(existsSync(resolve(repo, CLIENT))).toBe(false);
+    expect(read('platform/composition/src/field_service_reservation_read_http.rs')).toContain('/field-service/{order_id}/issues/{key}');
   });
 
   test('the app re-exports no longer front a retired shared handler', () => {

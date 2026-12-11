@@ -15,7 +15,7 @@ import { nativeCommerceReturnLineReader } from '@erpx/commerce-ui/public/native-
 import { nativeCommerceOrdersConfiguration, nativeCommerceOrdersFailure, type NativeCommerceOrdersConfiguration } from '@erpx/commerce-ui/public/native-commerce-orders';
 
 import { type Row } from "@erpx/commerce-server/application/commerce-order-read";
-import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_ORDER_BY_SOURCE_ID, RD_ORDER_READ_HISTORY, RD_ORDER_READ_FULFILLMENT_EVIDENCE, RD_ORDER_READ_CUSTOMER_NOTIFICATIONS, RD_ORDER_READ_NOTIFICATION_SETTINGS } from './native-commerce-read';
+import { nativeCommerceReadAll, nativeCommerceReadFirst } from './native-commerce-read';
 
 import { CommerceInventoryFacts } from "@erpx/inventory-server/public/commerce-facts";
 
@@ -72,15 +72,15 @@ async function nativeReturnLines(actor: WorkContext, id: string): Promise<Row[]>
 
 export function nativeCommerceOrderReadRepository(db:SqlDatabase):CommerceOrderReadUnit<SqlStatement>{return{readCommerceOrders1: facts => commerceFinanceJoinedFacts(db).readCommerceOrders1(facts),readInventoryActiveReservations2: facts => CommerceInventoryFacts(db).readInventoryActiveReservations2(facts),readCommerceFulfillments1: facts => commerceFinanceJoinedFacts(db).readCommerceFulfillments1(facts),readCommerceReturns1: facts => commerceFinanceJoinedFacts(db).readCommerceReturns1(facts),readHrPeople1: (facts: {
             id: string;
-        }) => nativeCommerceReadAll<Row>(RD_ORDER_READ_HISTORY,[facts.id],db).then(results=>({results})),readCommerceOrders4: (facts: {
+        }) => nativeCommerceReadAll<Row>('commerce_rd_order_read_history',[facts.id],db).then(results=>({results})),readCommerceOrders4: (facts: {
             id: string;
-        }) => nativeCommerceReadAll<Row>(RD_ORDER_BY_SOURCE_ID,[facts.id],db).then(results=>({results})),readInventoryOrderReservations1: facts => CommerceInventoryFacts(db).readInventoryOrderReservations1(facts),readInventoryQualityHolds1: facts => CommerceInventoryFacts(db).readInventoryQualityHolds1(facts),readCommerceReturnLotAllocations1: facts => commerceInventoryJoinedFacts(db).readCommerceReturnLotAllocations1(facts),readCommerceReturnLotAllocations2: facts => commerceInventoryJoinedFacts(db).readCommerceReturnLotAllocations2(facts),readInventoryQualityHolds2: facts => CommerceInventoryFacts(db).readInventoryQualityHolds2(facts),readCommerceFulfillmentEvidence1: (facts: {
+        }) => nativeCommerceReadAll<Row>('commerce_rd_order_by_source_id',[facts.id],db).then(results=>({results})),readInventoryOrderReservations1: facts => CommerceInventoryFacts(db).readInventoryOrderReservations1(facts),readInventoryQualityHolds1: facts => CommerceInventoryFacts(db).readInventoryQualityHolds1(facts),readCommerceReturnLotAllocations1: facts => commerceInventoryJoinedFacts(db).readCommerceReturnLotAllocations1(facts),readCommerceReturnLotAllocations2: facts => commerceInventoryJoinedFacts(db).readCommerceReturnLotAllocations2(facts),readInventoryQualityHolds2: facts => CommerceInventoryFacts(db).readInventoryQualityHolds2(facts),readCommerceFulfillmentEvidence1: (facts: {
             id: string;
-        }) => nativeCommerceReadAll<Row>(RD_ORDER_READ_FULFILLMENT_EVIDENCE,[facts.id],db).then(results=>({results})),readAttachments1: facts => CommerceFilesFacts(db).readAttachments1(facts),readCommerceCustomerNotifications1: (facts: {
+        }) => nativeCommerceReadAll<Row>('commerce_rd_order_read_fulfillment_evidence',[facts.id],db).then(results=>({results})),readAttachments1: facts => CommerceFilesFacts(db).readAttachments1(facts),readCommerceCustomerNotifications1: (facts: {
             id: string;
-        }) => nativeCommerceReadAll<Row>(RD_ORDER_READ_CUSTOMER_NOTIFICATIONS,[facts.id],db).then(results=>({results})),readCommerceCustomerNotificationSettings1: (facts: {
+        }) => nativeCommerceReadAll<Row>('commerce_rd_order_read_customer_notifications',[facts.id],db).then(results=>({results})),readCommerceCustomerNotificationSettings1: (facts: {
             companyId: string;
-        }) => nativeCommerceReadFirst<Row>(RD_ORDER_READ_NOTIFICATION_SETTINGS,[facts.companyId],db)};}
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_order_read_notification_settings',[facts.companyId],db)};}
 const application=createCommerceOrderRead<SqlStatement>({require:requirePermission,error:(status,code,message)=>new ApiError(status,code,message),forActor:async actor=>nativeCommerceOrderReadRepository((await holdingResources(actor.holdingId)).write),readReturnLines:nativeReturnLines});
 export async function getOrder(actor: WorkContext, id: string, ownerWrite?: SqlDatabase) {
  const database=ownerWrite??(await holdingResources(actor.holdingId)).write;

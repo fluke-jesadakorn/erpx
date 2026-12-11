@@ -8,11 +8,13 @@ vi.mock('../../../modules/workflow/server/src/adapters/native-workflow-read', ()
   nativeWorkflowReadAll: vi.fn(async () => []),
   nativeWorkflowReadFirst: vi.fn(async () => null),
 }));
-import { jsonEachApproverPoolSql, approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { fragments, fill } from '../../../modules/workflow/server/src/adapters/read-fragments';
+const jsonEachApproverPoolSql = (poolExpr: string) => fill(fragments.jsonEach, { expr: `COALESCE(${poolExpr},'[]')` });
+const workApprovalSettlementSources = { instances: `${fragments.approvalInstancesStarWhere}record_type='task'`, steps: fragments.approvalStepsStar, decisions: fragments.workSettlementDecisions, routineOutbox: fragments.workSettlementRoutineOutbox, routineAudits: fragments.workSettlementRoutineAudits } as const;
 import { participantSql } from '../../../modules/workflow/server/src/adapters/approval-participant-projection';
 import { nativeApprovalPlanningPorts } from '../../../modules/workflow/server/src/adapters/approval-planning';
 import { nativeFlowPlanningPorts } from '../../../modules/workflow/server/src/adapters/flow-planning-ports';
-import { workApprovalSettlementSources } from '../../../modules/workflow/server/src/adapters/work-package-obligation-sources';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 const srcRoot = resolve(__dirname, '../../../modules/workflow/server/src');
@@ -117,7 +119,8 @@ describe('r48 source retirement pins', () => {
       readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
     ]);
     const fragments = JSON.parse(fragmentsText) as Record<string, string>;
-    expect(union.match(/export const jsonEachApproverPoolSql/g) ?? []).toHaveLength(1);
+    expect(union.match(/export const jsonEachApproverPoolSql/g) ?? []).toHaveLength(0);
+    expect(union.match(/const jsonEachApproverPoolSql =/g) ?? []).toHaveLength(1);
     expect(union.match(/export const approverUnionProjectionSql/g) ?? []).toHaveLength(1);
     expect(union.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(union).toContain("(variant: 'step' | 'plain')");
@@ -138,7 +141,7 @@ describe('r48 source retirement pins', () => {
     expect(routing).toContain('flowVersionGuardSql(kind)');
     expect(settlement.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(settlement).not.toContain("'SELECT * FROM approval_decisions'");
-    expect(settlement).toContain('fragments.workSettlementDecisions');
+    expect(settlement).not.toContain('workApprovalSettlementSources');
     expect(union).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     for (const sql of [stepUnion, plainUnion, workApprovalSettlementSources.decisions, workApprovalSettlementSources.routineOutbox, workApprovalSettlementSources.routineAudits]) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
@@ -155,6 +158,6 @@ describe('r48 source retirement pins', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

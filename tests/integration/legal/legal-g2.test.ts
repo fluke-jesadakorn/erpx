@@ -6,7 +6,8 @@ import {seedExpenseCompany} from "../../../fixtures/expenses/company";
 import {legalCommand,detail,legalData} from "@erpx/legal-server/public/legal/service";
 import {access} from "@erpx/legal-server/public/legal/access";
 import {legalPeople} from "@erpx/legal-server/public/legal/assignees";
-import {importExecutedCopy,inspectDocument} from "@erpx/legal-server/public/legal/documents";
+import {importExecutedCopy} from "@erpx/legal-server/public/legal/documents";
+import {inspectDocument} from "@erpx/legal-server/adapters/legal/documents";
 import {executedCopies,reviewExecutedCopy} from "@erpx/legal-server/public/legal/executed-copies";
 import {legalCalendar,legalWork} from "@erpx/legal-server/public/legal/integrations";
 vi.mock("@erpx/files-server/public/attachments/scanner",()=>({

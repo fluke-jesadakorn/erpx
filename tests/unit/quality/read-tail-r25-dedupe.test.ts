@@ -1,56 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { holdEvidenceSource, inspectionEvidenceSource, inspectionMetricSource } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
-import { commercialOwnerProjectionSources as commerce } from '@erpx/commerce-server/public/commercial-owner-projection-sources';
-
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
 
-// Byte oracles copied from the pre-dedupe r25 source. The hold-evidence head
-// was an inline SELECT in executive-main-evidence-sources.ts; the inspection
-// evidence/metric heads were already shared by the r24 helper. None changed.
-const timeColumn = 'h.released_at';
-const holdProjection = `h.id,h.id hold_id,${timeColumn} created_at,h.version reviewed_version,h.status result,
-      p.name product_name,w.name warehouse_name`;
-const holdHeadBefore = `SELECT ${holdProjection}
-    FROM inventory_quality_holds h
-    JOIN (${commerce.commerce_products}) p ON p.id=h.product_id AND p.company_id=h.company_id
-    JOIN (${commerce.commerce_warehouses}) w ON w.id=h.warehouse_id AND w.company_id=h.company_id`;
-
-const evidenceList = 'i.id,i.hold_id,i.result,i.created_at,i.reviewed_version,p.name product_name,w.name warehouse_name';
-const evidenceDetail = 'i.id,i.hold_id,i.result,i.evidence,i.inspected_by,i.created_at,i.reviewed_version,\n      p.name product_name,w.name warehouse_name';
-const evidenceJoin = `\n    FROM inventory_quality_inspections i
-    JOIN inventory_quality_holds h ON h.id=i.hold_id
-    JOIN (${commerce.commerce_products}) p ON p.id=h.product_id AND p.company_id=h.company_id
-    JOIN (${commerce.commerce_warehouses}) w ON w.id=h.warehouse_id AND w.company_id=h.company_id`;
-const metricLabel = "'Company-wide'";
-const metricProjection = `${metricLabel} label,\n        count(*) FILTER (WHERE i.result='pass')::text numerator,count(*)::text denominator`;
-const metricTail = '\n      WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND i.created_at>=? AND i.created_at<?\n      GROUP BY 1 ORDER BY 1';
-const metricBefore = `SELECT ${metricLabel} label,
-        count(*) FILTER (WHERE i.result='pass')::text numerator,count(*)::text denominator
-      FROM inventory_quality_inspections i JOIN inventory_quality_holds h ON h.id=i.hold_id
-      WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND i.created_at>=? AND i.created_at<?
-      GROUP BY 1 ORDER BY 1`;
-
 describe('quality hold-evidence full head dedupe (r25)', () => {
-  test('one shared head reproduces the inline hold-evidence SELECT byte-for-byte', () => {
-    expect(holdEvidenceSource(holdProjection)).toBe(holdHeadBefore);
-    const stripped = holdHeadBefore
-      .replace(`(${commerce.commerce_products})`, '(p)')
-      .replace(`(${commerce.commerce_warehouses})`, '(w)');
-    expect(stripped.match(/SELECT /g)).toHaveLength(1);
-    expect(holdEvidenceSource(holdProjection).startsWith('SELECT ')).toBe(true);
-    expect(holdEvidenceSource(holdProjection)).not.toContain('?');
-    expect(holdEvidenceSource(holdProjection)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-  });
-  test('the same shared head keeps both inspection evidence/metric outputs byte-identical', () => {
-    expect(inspectionEvidenceSource(evidenceList)).toBe(`SELECT ${evidenceList}${evidenceJoin}`);
-    expect(inspectionEvidenceSource(evidenceDetail)).toBe(`SELECT ${evidenceDetail}${evidenceJoin}`);
-    expect(inspectionMetricSource(metricProjection, metricTail)).toBe(metricBefore);
-    expect(inspectionMetricSource(metricProjection, metricTail).match(/\?/g)).toHaveLength(5);
-  });
   test('the helper emits one SELECT template shared by all three readers', () => {
     const head = read('adapters/inspection-evidence-source-sql.ts');
     expect(head.match(/SELECT /g)).toHaveLength(1);
@@ -63,13 +18,13 @@ describe('quality hold-evidence full head dedupe (r25)', () => {
     expect(exec.match(/holdEvidenceSource\(/g)).toBeNull();
     expect(exec).not.toContain('import { holdEvidenceSource } from "./inspection-evidence-source-sql";');
     expect(exec).not.toContain('.prepare(');
-    expect(exec).toContain('RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT');
+    expect(exec).toContain('quality_rd_exec_evidence_quality_holds_default');
     expect(exec).not.toContain('commerceProjectionSources');
     expect(exec).not.toContain('SELECT h.id,h.id hold_id,');
     expect(exec).not.toContain('FROM inventory_quality_holds h\n    JOIN (${commerceProjectionSources.commerce_products})');
     // the inspection parent and row lookups route through the native plan
-    expect(exec).toContain('RD_HOLD_EVIDENCE_PARENT');
-    expect(exec).toContain('RD_INSPECTION_EVIDENCE');
+    expect(exec).toContain('quality_rd_hold_evidence_parent');
+    expect(exec).toContain('quality_rd_inspection_evidence');
     expect(exec).not.toContain('evidenceHead(`i.hold_id`,');
   });
 });
@@ -83,12 +38,12 @@ describe('quality read-tail r25 protected families', () => {
     expect(read('adapters/customer_return_hold_statement.rs')).toContain('customer_return_hold_statements');
     expect(read('adapters/customer_return_hold_http.rs')).toContain('customer_return_hold');
     const counts: Record<string, number> = {
-      'quality-work-scope-sql': 0, 'native-source-wrapper-sql': 0, 'inspection-evidence-source-sql': 1,
-      'quality-lineage-recursion-sql': 0, 'quality-child-agg-sql': 0,
-      'quality-receipt-guard-sql': 0, 'quality-source-rows-sql': 0, 'quality-scope-sql': 0,
-      'quality-alert-recipient-sql': 0, 'quality-id-source-sql': 0,
-      'quality-attachment-source-select-sql': 0, 'quality-return-anchor-sql': 0,
-      'quality-obligation-fact-arm-sql': 0, 'quality-lineage-terminal-sql': 0, 'quality-source-arm-head': 0,
+      'inspection-evidence-source-sql': 1,
+      'quality-lineage-recursion-sql': 0, 
+      'quality-scope-sql': 0,
+      
+      
+      'quality-lineage-terminal-sql': 0, 'quality-source-arm-head': 0,
     };
     for (const [name, count] of Object.entries(counts)) {
       expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(count);

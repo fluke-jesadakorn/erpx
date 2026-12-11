@@ -3,10 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {packageClockSql} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {
-  clockProbe,
   clockedSourceCte,
-  workspaceImageFrame,
 } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+
+const clockProbe = `MATERIALIZED (SELECT ${packageClockSql} now_ms)`;
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -40,7 +40,7 @@ describe('Learning read-tail r13 benefit consumption head', () => {
   test('the settlement caller selects the native witness and emits no head', () => {
     expect(src('learning-read-sql.ts')).not.toContain('export const benefitConsumptionHead =');
     const facts = src('benefit-source-facts.ts');
-    expect(facts).toContain('LEARNING_RD_BENEFIT_ELIGIBILITY_WITNESS');
+    expect(facts).toContain('learning_rd_benefit_eligibility_witness');
     expect(facts).not.toContain(preWitness);
   });
 });
@@ -60,14 +60,13 @@ describe('Learning read-tail r13 latest-event LATERAL', () => {
     // Payroll package-obligation composer. It is declared, never executed here, and
     // the executed package read is owned by the native plan.
     const shared = src('learning-read-sql.ts');
-    expect(shared).toContain('/** Retained lateral event frame for the People Payroll package-obligation');
-    expect(shared.match(/export const latestEventLateral =/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('latestEventLateral');
     const obligations = src('package-obligations.ts');
     expect(obligations).not.toContain(preLateralAssignment);
     expect(obligations).not.toContain(preLateralCourse);
-    expect(obligations).toContain('They are never executed here.');
-    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
-    expect(obligations).toContain('LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(obligations).not.toContain('learningPackageSettlementSources');
+    expect(obligations).toContain('learning_rd_package_obligations');
+    expect(obligations).toContain('learning_lock_package_obligation_sources');
     expect(plan['learning_rd_package_obligations'].match(/LEFT JOIN LATERAL/g) ?? []).toHaveLength(2);
   });
 });
@@ -84,9 +83,9 @@ describe('Learning read-tail r13 identity source read', () => {
 
   test('the retained callers select native kinds', () => {
     expect(src('learning-read-sql.ts')).not.toContain('export const identitySourceRead =');
-    expect(src('purchases.ts')).toContain('LEARNING_RD_PURCHASE_TARGET_COURSE');
-    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE');
-    expect(src('attachments-sensitive-facts.ts')).toContain('LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT');
+    expect(src('purchases.ts')).toContain('learning_rd_purchase_target_course');
+    expect(src('learning.ts')).toContain('learning_rd_assignment_reference_source');
+    expect(src('attachments-sensitive-facts.ts')).toContain('learning_rd_sensitive_learning_assignment');
     expect(src('purchases.ts')).not.toContain("SELECT to_jsonb(source)-'updated_at' image FROM learning_courses source");
     expect(src('learning.ts')).not.toContain(preIdentityLearner);
     expect(src('attachments-sensitive-facts.ts')).not.toContain(preIdentitySensitive);
@@ -95,18 +94,20 @@ describe('Learning read-tail r13 identity source read', () => {
 
 describe('Learning read-tail r13 workspace image frame', () => {
   test('renders both pre-dedupe image frames byte-for-byte', () => {
-    expect(workspaceImageFrame(preImagePurchases.slice('SELECT jsonb_build_object('.length, -'::text image'.length - 1))).toBe(preImagePurchases);
-    expect(workspaceImageFrame(preImageEvaluation.slice('SELECT jsonb_build_object('.length, -'::text image'.length - 1))).toBe(preImageEvaluation);
+    expect(plan['learning_rd_purchase_read_witness']).toContain("jsonb_build_object(\n  'courses',");
+    expect(plan['learning_rd_people_evaluation_image_open']).toContain("jsonb_build_object('assignments',");
+    expect(src('learning-read-sql.ts')).not.toContain('workspaceImageFrame');
     readOnly(preImagePurchases);
     readOnly(preImageEvaluation);
   });
 
   test('the purchase witness is native and the evaluation frame stays shared', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const workspaceImageFrame =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const workspaceImageFrame =/g) ?? []).toHaveLength(0);
     expect(src('purchases.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
     expect(src('people-evaluation-facts.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
-    expect(src('purchases.ts')).toContain('LEARNING_RD_PURCHASE_READ_WITNESS');
+    expect(plan['learning_rd_purchase_read_witness']).toBeDefined();
+    expect(src('purchases.ts')).not.toContain('LEARNING_RD_PURCHASE_READ_WITNESS');
     expect(src('purchases.ts')).not.toContain(preImagePurchases);
     expect(src('people-evaluation-facts.ts')).not.toContain(preImageEvaluation);
   });
@@ -126,8 +127,10 @@ describe('Learning read-tail r13 clocked source CTE', () => {
   test('family is defined once and composed at all three callers', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const clockedSourceCte =/g) ?? []).toHaveLength(1);
-    for (const file of ['evaluation-source-policy.ts', 'metric-purchases.ts', 'record-purchases.ts']) {
-      expect(src(file).match(/clockedSourceCte\(/g) ?? []).toHaveLength(1);
+    // Lane-910 cutover: evaluation and metric policies are census-only; the
+    // record-purchases caller still composes the clocked CTE.
+    for (const [file, count] of [['evaluation-source-policy.ts', 0], ['metric-purchases.ts', 0], ['record-purchases.ts', 1]] as const) {
+      expect(src(file).match(/clockedSourceCte\(/g) ?? []).toHaveLength(count);
     }
     expect(src('evaluation-source-policy.ts')).not.toContain(preClockEvaluation);
     expect(src('metric-purchases.ts')).not.toContain(preClockMetric);
@@ -139,7 +142,14 @@ describe('Learning read-tail r13 invariants', () => {
   test('r1-r12 helpers, completion columns and every native lock kind stay defined', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead']) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(Object.keys(plan).filter(kind => kind.startsWith('learning_lock_'))).toHaveLength(7);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
@@ -167,7 +177,7 @@ describe('Learning read-tail r13 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(63);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
   });
 });

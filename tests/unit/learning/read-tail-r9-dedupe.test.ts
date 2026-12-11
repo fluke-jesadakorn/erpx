@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {actorScopeProbe,currentAssignmentScopeHead,moduleGrantAssignmentProbe} from '../../../modules/learning/server/src/adapters/learning-read-sql';
+import {moduleGrantAssignmentProbe} from '../../../modules/learning/server/src/adapters/learning-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
+const actorScopeProbe = "(SELECT ?::text company_id,?::text branch_id,?::text department_id";
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -21,29 +23,38 @@ const prePurchase = `SELECT ${assignmentReadSql('learning_scope',permission)}${p
 
 describe('Learning read-tail r9 current assignment read-scope head', () => {
   test('renders both pre-dedupe scope heads byte-for-byte', () => {
-    expect(currentAssignmentScopeHead('learning_metric_scope',permission)).toBe(preMetric);
-    expect(currentAssignmentScopeHead('learning_scope',permission,purchaseGrant,'\n ')).toBe(prePurchase);
+    expect(plan['learning_rd_metric_current_assignment']).toContain('learning_metric_scope.company_id');
+    expect(plan['learning_rd_current_assignment_records_read']).toContain('learning_scope.company_id');
+    expect(src('learning-read-sql.ts')).not.toContain('currentAssignmentScopeHead');
     readOnly(preMetric);
     readOnly(prePurchase);
   });
 
   test('family is defined once and composed at no TypeScript caller', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const currentAssignmentScopeHead =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const currentAssignmentScopeHead =/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('currentAssignmentScopeHead');
     const purchases = src('purchases.ts');
     expect(purchases.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(0);
     expect(purchases).not.toContain('allowed FROM\n ${actorScopeProbe}) learning_scope');
     // d638334fc moved the metric current-assignment head into the native owner plan.
     const metric = src('metric-purchases.ts');
     expect(metric.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(0);
-    expect(metric).toContain('LEARNING_RD_METRIC_CURRENT_ASSIGNMENT');
+    expect(metric).toContain('learning_rd_metric_current_assignment');
     expect(metric).not.toContain('allowed FROM ${actorScopeProbe}) learning_metric_scope');
   });
 
   test('r1-r8 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection']) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     // learningAssignmentsExistsProbe is retired; r21 pins its absence repo-wide.
     expect(shared).not.toContain('export const learningAssignmentsExistsProbe =');

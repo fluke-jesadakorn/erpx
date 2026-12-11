@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { nativeLane28ExceptionCandidates } from '../../../modules/operations/server/src/adapters/native-lane-28/client';
-import { operationsAliasSelectAll } from '../../../modules/operations/server/src/adapters/operations-alias-select-all';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -37,7 +36,7 @@ describe('operations read-tail r10 receipt-guard retirement', () => {
     expect(registry).toContain('pub const RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS: &str');
     expect(registry).toContain('READ_WORK_OPERATIONS_PACKAGE_OBLIGATIONS,');
     const caller = await read('work-package-obligations.ts');
-    expect(caller).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
+    expect(caller).toContain('operations_rd_work_operations_package_obligations');
     expect(caller).not.toContain('operationsReceiptVersionExists');
   });
 
@@ -72,23 +71,23 @@ describe('operations r10 owner-local exception candidate native cut', () => {
   };
 
   it('keeps the retired statement only in the sqlx owner and removes the TS prepare', async () => {
-    const [rust, caller, helper] = await Promise.all([
+    const [rust, caller] = await Promise.all([
       read('native_lane_28/exception_candidates.rs'),
       read('operations-exceptions.ts'),
-      read('operations-alias-select-all.ts'),
     ]);
     expect(rust).toContain('pub const EXCEPTION_CANDIDATES_SQL');
     expect(rust).toContain('sqlx::query(EXCEPTION_CANDIDATES_SQL)');
     expect(rust).toContain("source_kind<>'field_service_order'");
     expect(caller).toContain('nativeLane28ExceptionCandidates(');
     expect(caller).not.toContain('.prepare(');
-    expect(helper).not.toContain('SELECT ');
+    // TS splicer file is deleted outright; Rust kinds own the statements.
+    await expect(read('operations-alias-select-all.ts')).rejects.toThrow();
   });
 
-  it('renders the retained metric head byte-identically from the shared helper', () => {
-    expect(operationsAliasSelectAll('t', 'routine_templates', 't.company_id=?'))
-      .toBe('SELECT t.* FROM routine_templates t WHERE t.company_id=?');
-    expect(operationsAliasSelectAll('x', 'y', 'z').match(/SELECT /g)).toHaveLength(1);
+  it('pins the retained routine head in the Rust owner', async () => {
+    const rust = await readFile(new URL('../../../modules/operations/server/src/domain/routine_template_read.rs', import.meta.url), 'utf8');
+    expect(rust).toContain('SELECT t.* FROM routine_templates t WHERE t.company_id=$1');
+    await expect(read('operations-alias-select-all.ts')).rejects.toThrow();
   });
 
   it('sends only bounded scope to the mounted native sqlx route', async () => {

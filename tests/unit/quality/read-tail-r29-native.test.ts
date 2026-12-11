@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -55,7 +55,7 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
   });
 
   it('exports the kinds and plans guards through the unchanged assertion bridge', () => {
-    for (const { const: k, kind } of kinds) expect(client).toContain(`export const ${k} = "${kind}";`);
+    for (const { const: k } of kinds) expect(client).not.toContain(`export const ${k}`);
     expect(client).toContain('export async function nativeQualityReadSql(');
     expect(client).toContain('export async function nativeQualityReadFirst<T>(');
     expect(client).toContain('export function nativeQualityGuardAssertion(');
@@ -69,11 +69,11 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
 
   it('rewires callers and leaves no TypeScript SQL mirror helper', () => {
     expect(records.match(/qualitySourceArmHead\(/g)).toHaveLength(6);
-    expect(records).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)');
-    expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
-    expect(operational).toContain('RD_ATTACH_SPEC_CAS');
+    expect(records).toContain('nativeQualityReadFirst("quality_rd_hold_exists",[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst("quality_rd_spec_exists",[id],holding)');
+    expect(operational).toContain('quality_rd_attach_spec_cas');
     expect(operational.match(/nativeQualityGuardAssertion\(/g)).toHaveLength(1);
-    expect(operational).toContain('nativeQualityWriteStatement(db,RD_ATTACHMENT_SPEC_VERSION_STEP,[now,targetId,expectedVersion])');
+    expect(operational).toContain('nativeQualityWriteStatement(db,"quality_rd_attachment_spec_version_step",[now,targetId,expectedVersion])');
     expect(operational).not.toContain('.prepare(');
     expect(operational).not.toContain('UPDATE ');
     for (const text of [records, operational, client]) {

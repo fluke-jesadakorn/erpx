@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import { ppReadConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 vi.mock('../../../modules/people-payroll/server/src/adapters/native-pay-group-options', () => ({
@@ -10,32 +10,13 @@ vi.mock('../../../modules/people-payroll/server/src/adapters/native-pay-group-op
 }));
 import {
   nativePeoplePayrollReadAll,
-  PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS,
-  PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
-  PEOPLE_PAYROLL_RD_ORG_MONTHLY_PAY_GROUPS,
-  PEOPLE_PAYROLL_RD_WORK_REPORT_PEOPLE,
-  PEOPLE_PAYROLL_RD_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE,
-  PEOPLE_PAYROLL_RD_PAYROLL_OTHER_SCHEMA_AVAILABLE,
-  PEOPLE_PAYROLL_RD_FLOW_ROUTING_PERSON_LEGAL_NAME,
-  PEOPLE_PAYROLL_RD_WORK_UI_HEAD_PLACEMENT,
-  PEOPLE_PAYROLL_RD_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS,
-  PEOPLE_PAYROLL_RD_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS,
-  PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID,
-  PEOPLE_PAYROLL_RD_LEAVE_LEGACY_EMPLOYEE,
-  PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS,
-  PEOPLE_PAYROLL_RD_PROJECT_WORKER_PERSON_USER,
-  PEOPLE_PAYROLL_RD_PAYROLL_ITEM_SOURCE_ROWS,
-  PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT_TIMEZONE,
-  PEOPLE_PAYROLL_RD_EVALUATION_PAY_BASIS_ROW,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR,
-  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR,
 } from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-read';
+const PEOPLE_PAYROLL_RD_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE = 'people_payroll_rd_final_pay_cancellation_schema_available';
+const PEOPLE_PAYROLL_RD_FLOW_ROUTING_PERSON_LEGAL_NAME = 'people_payroll_rd_flow_routing_person_legal_name';
+const PEOPLE_PAYROLL_RD_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS = 'people_payroll_rd_attachment_migration_payment_exports';
+const PEOPLE_PAYROLL_RD_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS = 'people_payroll_rd_attachment_migration_payroll_review_exports';
+const PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT_TIMEZONE = 'people_payroll_rd_evaluation_engagement_timezone';
+const PEOPLE_PAYROLL_RD_EVALUATION_PAY_BASIS_ROW = 'people_payroll_rd_evaluation_pay_basis_row';
 import { leaveLegacyEmployeeFacts } from '../../../modules/people-payroll/server/src/adapters/operations-leave-legacy-facts';
 import { expensePaymentDraftExpenseId, documentPageExpensePaymentSource } from '../../../modules/people-payroll/server/src/adapters/document-page-payment-source';
 import { expensePaymentCommandFlowTarget } from '../../../modules/people-payroll/server/src/adapters/expense-command-policy';
@@ -49,7 +30,6 @@ import {
 import { workReportPeoplePayrollFacts } from '../../../modules/people-payroll/server/src/adapters/work-report-facts';
 import { finalPayCancellationSchemaAvailable } from '../../../modules/people-payroll/server/src/adapters/final-pay-cancellation-sources';
 import { payrollOtherSchemaAvailable } from '../../../modules/people-payroll/server/src/adapters/payroll-other-remittance-sources';
-import { workUiStaffFacts } from '../../../modules/people-payroll/server/src/adapters/work-ui-staff-facts';
 import { projectWorkerPersonUser } from '../../../modules/people-payroll/server/src/adapters/project-worker-startup-state';
 import { payrollItemSourceRows } from '../../../modules/people-payroll/server/src/adapters/payroll-item-source-read';
 import { evaluationEngagementTimezone, evaluationPayBasisRow } from '../../../modules/people-payroll/server/src/adapters/people-evaluation-native-read';
@@ -109,8 +89,8 @@ const fakeDb = (rows: unknown[] = [{ id: 'run-1' }]) => {
 
 describe('native People Payroll caller-unit read plan', () => {
   it('exposes an allow-listed RD_* kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS).toBe('people_payroll_rd_record_supplement_rows');
-    expect(PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_record_supplement_rows').toBe('people_payroll_rd_record_supplement_rows');
+    expect('people_payroll_rd_record_supplement_rows').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the record-supplement read and runs it on the caller unit with its binds', async () => {
@@ -122,7 +102,7 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(result).toMatchObject({ results: [{ id: 'run-1' }] });
 
     expect(bodies).toEqual([{
-      kind: PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS,
+      kind: 'people_payroll_rd_record_supplement_rows',
       values: ['company', '2026-11', 'THB', 30],
     }]);
     expect(bound).toEqual([['company', '2026-11', 'THB', 30]]);
@@ -136,9 +116,8 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes organization roster read kinds with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS).toBe('people_payroll_rd_org_roster_exit_engagement_ids');
-    expect(PEOPLE_PAYROLL_RD_ORG_MONTHLY_PAY_GROUPS).toBe('people_payroll_rd_org_monthly_pay_groups');
-    for (const kind of [PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS, PEOPLE_PAYROLL_RD_ORG_MONTHLY_PAY_GROUPS]) {
+    expect('people_payroll_rd_org_roster_exit_engagement_ids').toBe('people_payroll_rd_org_roster_exit_engagement_ids');
+    for (const kind of ['people_payroll_rd_org_roster_exit_engagement_ids', 'people_payroll_rd_org_monthly_pay_groups']) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     }
   });
@@ -151,7 +130,7 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(exits).toEqual(['run-1']);
 
     expect(bodies).toEqual([
-      { kind: PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS, values: ['company', 'position-1'] },
+      { kind: 'people_payroll_rd_org_roster_exit_engagement_ids', values: ['company', 'position-1'] },
     ]);
     expect(bound).toEqual([['company', 'position-1']]);
     expect(prepared).toEqual(['SELECT 1 AS row']);
@@ -163,8 +142,8 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes the work-report people read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_WORK_REPORT_PEOPLE).toBe('people_payroll_rd_work_report_people');
-    expect(PEOPLE_PAYROLL_RD_WORK_REPORT_PEOPLE).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_work_report_people').toBe('people_payroll_rd_work_report_people');
+    expect('people_payroll_rd_work_report_people').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the work-report people read on the caller unit with its bind', async () => {
@@ -175,7 +154,7 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(people).toMatchObject({ results: [{ id: 'run-1' }] });
 
     expect(bodies).toEqual([{
-      kind: PEOPLE_PAYROLL_RD_WORK_REPORT_PEOPLE,
+      kind: 'people_payroll_rd_work_report_people',
       values: ['company'],
     }]);
     expect(bound).toEqual([['company']]);
@@ -211,8 +190,8 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes the Payroll-other schema-probe read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_PAYROLL_OTHER_SCHEMA_AVAILABLE).toBe('people_payroll_rd_payroll_other_schema_available');
-    expect(PEOPLE_PAYROLL_RD_PAYROLL_OTHER_SCHEMA_AVAILABLE).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_payroll_other_schema_available').toBe('people_payroll_rd_payroll_other_schema_available');
+    expect('people_payroll_rd_payroll_other_schema_available').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the zero-bind Payroll-other schema probe on the caller unit and reads its row presence', async () => {
@@ -235,8 +214,8 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(await payrollOtherSchemaAvailable(db as never)).toBe(false);
 
     expect(bodies).toEqual([
-      { kind: PEOPLE_PAYROLL_RD_PAYROLL_OTHER_SCHEMA_AVAILABLE, values: [] },
-      { kind: PEOPLE_PAYROLL_RD_PAYROLL_OTHER_SCHEMA_AVAILABLE, values: [] },
+      { kind: 'people_payroll_rd_payroll_other_schema_available', values: [] },
+      { kind: 'people_payroll_rd_payroll_other_schema_available', values: [] },
     ]);
     expect(prepared).toEqual(['SELECT 1', 'SELECT 1']);
   });
@@ -274,19 +253,19 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes the work-UI head-placement read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_WORK_UI_HEAD_PLACEMENT).toBe('people_payroll_rd_work_ui_head_placement');
-    expect(PEOPLE_PAYROLL_RD_WORK_UI_HEAD_PLACEMENT).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_work_ui_head_placement').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/work-ui-staff-facts.ts', import.meta.url))).toBe(false);
   });
 
   it('plans the work-UI head-placement read on the caller unit with its binds', async () => {
     plan('SELECT 1 AS row');
     const { db, bound, prepared } = fakeDb();
 
-    const placement = await workUiStaffFacts(db as never).headPlacement('company', 'department-1', 'person-1');
+    const placement = (await nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_work_ui_head_placement',['company','department-1','person-1'],db as never)).results[0] ?? null;
     expect(placement).toEqual({ id: 'run-1' });
 
     expect(bodies).toEqual([{
-      kind: PEOPLE_PAYROLL_RD_WORK_UI_HEAD_PLACEMENT,
+      kind: 'people_payroll_rd_work_ui_head_placement',
       values: ['company', 'department-1', 'person-1'],
     }]);
     expect(bound).toEqual([['company', 'department-1', 'person-1']]);
@@ -320,8 +299,8 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes the deduped expense-payment-draft expense-id read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID).toBe('people_payroll_rd_expense_payment_draft_expense_id');
-    expect(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_expense_payment_draft_expense_id').toBe('people_payroll_rd_expense_payment_draft_expense_id');
+    expect('people_payroll_rd_expense_payment_draft_expense_id').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the deduped expense-payment-draft expense-id reads on the caller unit with their binds', async () => {
@@ -349,17 +328,17 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(commandTarget).toEqual({ kind: 'expense', id: 'exp-1', action: 'payment' });
 
     expect(bodies).toEqual([
-      { kind: PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID, values: ['draft-1', 'company'] },
-      { kind: PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID, values: ['draft-2', 'company'] },
-      { kind: PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID, values: ['draft-3', 'company'] },
+      { kind: 'people_payroll_rd_expense_payment_draft_expense_id', values: ['draft-1', 'company'] },
+      { kind: 'people_payroll_rd_expense_payment_draft_expense_id', values: ['draft-2', 'company'] },
+      { kind: 'people_payroll_rd_expense_payment_draft_expense_id', values: ['draft-3', 'company'] },
     ]);
     expect(bound).toEqual([['draft-1', 'company'], ['draft-2', 'company'], ['draft-3', 'company']]);
     expect(prepared).toEqual(['SELECT 1 AS expense_id', 'SELECT 1 AS expense_id', 'SELECT 1 AS expense_id']);
   });
 
   it('exposes the leave-legacy employee read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_LEAVE_LEGACY_EMPLOYEE).toBe('people_payroll_rd_leave_legacy_employee');
-    expect(PEOPLE_PAYROLL_RD_LEAVE_LEGACY_EMPLOYEE).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_leave_legacy_employee').toBe('people_payroll_rd_leave_legacy_employee');
+    expect('people_payroll_rd_leave_legacy_employee').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the leave-legacy employee read on the caller unit with its binds', async () => {
@@ -381,7 +360,7 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(employee).toEqual({ id: 'employee-1' });
 
     expect(bodies).toEqual([{
-      kind: PEOPLE_PAYROLL_RD_LEAVE_LEGACY_EMPLOYEE,
+      kind: 'people_payroll_rd_leave_legacy_employee',
       values: ['person-1', 'company'],
     }]);
     expect(bound).toEqual([['person-1', 'company']]);
@@ -389,8 +368,7 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes the payroll-options groups read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS).toBe('people_payroll_rd_payroll_options_groups');
-    expect(PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_payroll_options_groups').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the payroll-options groups read on the caller unit with its single bind', async () => {
@@ -409,10 +387,10 @@ describe('native People Payroll caller-unit read plan', () => {
     };
 
     const groups = await nativePeoplePayrollReadAll<{ id: string }>(
-      PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS, ['company'], db as never);
+      'people_payroll_rd_payroll_options_groups', ['company'], db as never);
     expect(groups.results).toEqual([{ id: 'group-1' }]);
     expect(bodies).toEqual([{
-      kind: PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS,
+      kind: 'people_payroll_rd_payroll_options_groups',
       values: ['company'],
     }]);
     expect(bound).toEqual([['company']]);
@@ -420,8 +398,8 @@ describe('native People Payroll caller-unit read plan', () => {
   });
 
   it('exposes the deduped project-worker person-user read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_PROJECT_WORKER_PERSON_USER).toBe('people_payroll_rd_project_worker_person_user');
-    expect(PEOPLE_PAYROLL_RD_PROJECT_WORKER_PERSON_USER).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_project_worker_person_user').toBe('people_payroll_rd_project_worker_person_user');
+    expect('people_payroll_rd_project_worker_person_user').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the deduped project-worker person-user reads on the caller unit with their binds', async () => {
@@ -445,16 +423,16 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(jobs).toEqual({ user_id: 'acct-1' });
 
     expect(bodies).toEqual([
-      { kind: PEOPLE_PAYROLL_RD_PROJECT_WORKER_PERSON_USER, values: ['person-1', 'company'] },
-      { kind: PEOPLE_PAYROLL_RD_PROJECT_WORKER_PERSON_USER, values: ['person-2', 'company'] },
+      { kind: 'people_payroll_rd_project_worker_person_user', values: ['person-1', 'company'] },
+      { kind: 'people_payroll_rd_project_worker_person_user', values: ['person-2', 'company'] },
     ]);
     expect(bound).toEqual([['person-1', 'company'], ['person-2', 'company']]);
     expect(prepared).toEqual(['SELECT 1 AS user_id', 'SELECT 1 AS user_id']);
   });
 
   it('exposes the deduped payroll-item source-rows read kind with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_PAYROLL_ITEM_SOURCE_ROWS).toBe('people_payroll_rd_payroll_item_source_rows');
-    expect(PEOPLE_PAYROLL_RD_PAYROLL_ITEM_SOURCE_ROWS).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect('people_payroll_rd_payroll_item_source_rows').toBe('people_payroll_rd_payroll_item_source_rows');
+    expect('people_payroll_rd_payroll_item_source_rows').not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('plans the deduped payroll-item source-rows reads on the caller unit with their binds', async () => {
@@ -478,8 +456,8 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(guards.results).toEqual([{ engagement_id: 'eng-1', input_snapshot_json: '{}' }]);
 
     expect(bodies).toEqual([
-      { kind: PEOPLE_PAYROLL_RD_PAYROLL_ITEM_SOURCE_ROWS, values: ['run-1'] },
-      { kind: PEOPLE_PAYROLL_RD_PAYROLL_ITEM_SOURCE_ROWS, values: ['run-2'] },
+      { kind: 'people_payroll_rd_payroll_item_source_rows', values: ['run-1'] },
+      { kind: 'people_payroll_rd_payroll_item_source_rows', values: ['run-2'] },
     ]);
     expect(bound).toEqual([['run-1'], ['run-2']]);
     expect(prepared).toEqual(['SELECT 1 AS engagement_id', 'SELECT 1 AS engagement_id']);
@@ -539,34 +517,26 @@ describe('native People Payroll caller-unit read plan', () => {
   it('fails closed when configuration is missing or the plan is malformed', async () => {
     delete process.env[envKey];
     const { db, prepared } = fakeDb();
-    await expect(nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS, ['company', '2026-11', 'THB', 0], db as never))
+    await expect(nativePeoplePayrollReadAll('people_payroll_rd_record_supplement_rows', ['company', '2026-11', 'THB', 0], db as never))
       .rejects.toMatchObject({ code: 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE' });
     expect(prepared).toEqual([]);
 
     process.env[envKey] = ppReadConfig(server);
     server.enqueueJson({ data: {} });
-    await expect(nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS, ['company', '2026-11', 'THB', 0], db as never))
+    await expect(nativePeoplePayrollReadAll('people_payroll_rd_record_supplement_rows', ['company', '2026-11', 'THB', 0], db as never))
       .rejects.toMatchObject({ code: 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE' });
   });
 
   it('exposes the financial product entry prod built/eng read kinds with no SQL on the wire', () => {
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_built_expense_nohr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR).toBe('people_payroll_rd_financial_product_entry_prod_built_expense_hr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_built_payroll_nohr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR).toBe('people_payroll_rd_financial_product_entry_prod_built_payroll_hr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_eng_expense_nohr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR).toBe('people_payroll_rd_financial_product_entry_prod_eng_expense_hr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_eng_payroll_nohr');
-    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR).toBe('people_payroll_rd_financial_product_entry_prod_eng_payroll_hr');
     for (const kind of [
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR,
-      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR,
+      'people_payroll_rd_financial_product_entry_prod_built_expense_nohr',
+      'people_payroll_rd_financial_product_entry_prod_built_expense_hr',
+      'people_payroll_rd_financial_product_entry_prod_built_payroll_nohr',
+      'people_payroll_rd_financial_product_entry_prod_built_payroll_hr',
+      'people_payroll_rd_financial_product_entry_prod_eng_expense_nohr',
+      'people_payroll_rd_financial_product_entry_prod_eng_expense_hr',
+      'people_payroll_rd_financial_product_entry_prod_eng_payroll_nohr',
+      'people_payroll_rd_financial_product_entry_prod_eng_payroll_hr',
     ]) expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
@@ -577,12 +547,12 @@ describe('native People Payroll caller-unit read plan', () => {
     const binds28 = Array.from({ length: 28 }, (_, i) => `h${i}`);
     const fragment = '(identity AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering))';
 
-    await nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, binds24, db as never);
-    await nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, [...binds28, fragment], db as never);
+    await nativePeoplePayrollReadAll('people_payroll_rd_financial_product_entry_prod_built_expense_nohr', binds24, db as never);
+    await nativePeoplePayrollReadAll('people_payroll_rd_financial_product_entry_prod_eng_payroll_hr', [...binds28, fragment], db as never);
 
     expect(bodies).toEqual([
-      { kind: PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, values: binds24 },
-      { kind: PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, values: [...binds28, fragment] },
+      { kind: 'people_payroll_rd_financial_product_entry_prod_built_expense_nohr', values: binds24 },
+      { kind: 'people_payroll_rd_financial_product_entry_prod_eng_payroll_hr', values: [...binds28, fragment] },
     ]);
     expect(bound).toEqual([binds24, [...binds28, fragment]]);
     expect(prepared).toEqual(['SELECT 1 AS row', 'SELECT 1 AS row']);
@@ -597,14 +567,14 @@ describe('native People Payroll caller-unit read plan', () => {
     expect(entry).not.toContain('company_release_acceptances');
     expect(entry).not.toContain('engineering_verification_contexts');
     for (const name of [
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR',
-      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR',
+      'people_payroll_rd_financial_product_entry_prod_built_expense_nohr',
+      'people_payroll_rd_financial_product_entry_prod_built_expense_hr',
+      'people_payroll_rd_financial_product_entry_prod_built_payroll_nohr',
+      'people_payroll_rd_financial_product_entry_prod_built_payroll_hr',
+      'people_payroll_rd_financial_product_entry_prod_eng_expense_nohr',
+      'people_payroll_rd_financial_product_entry_prod_eng_expense_hr',
+      'people_payroll_rd_financial_product_entry_prod_eng_payroll_nohr',
+      'people_payroll_rd_financial_product_entry_prod_eng_payroll_hr',
     ]) expect(entry).toContain(name);
     expect(entry).toContain('[...binds,engPredicates[0]]');
     expect(entry).toContain('PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE');

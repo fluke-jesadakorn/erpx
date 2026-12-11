@@ -1,6 +1,6 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {CA_RD_PORTAL_RELEASE_ALLOWED,nativeOwnerReadFirst,nativePortalReadFirst} from './native-owner-read';
+import {nativeOwnerReadFirst,nativePortalReadFirst} from './native-owner-read';
 
 /** Execute the current owner release gate on the caller's open unit. The
  * owner plans the fixed read; callers supply only the Company and the Holding
@@ -16,7 +16,7 @@ import {CA_RD_PORTAL_RELEASE_ALLOWED,nativeOwnerReadFirst,nativePortalReadFirst}
  * publishes a caller-unit read. */
 export async function portalReleaseAllowed(database:SqlDatabase,companyId:string,holdingSlug?:string){
   const row=holdingSlug
-    ? await nativeOwnerReadFirst<boolean>(CA_RD_PORTAL_RELEASE_ALLOWED,[companyId],database,holdingSlug,'allowed')
-    : await nativePortalReadFirst<boolean>(CA_RD_PORTAL_RELEASE_ALLOWED,[companyId],database,'allowed');
+    ? await nativeOwnerReadFirst<boolean>('customer_authority_rd_portal_release_allowed',[companyId],database,holdingSlug,'allowed')
+    : await nativePortalReadFirst<boolean>('customer_authority_rd_portal_release_allowed',[companyId],database,'allowed');
   return !!row;
 }

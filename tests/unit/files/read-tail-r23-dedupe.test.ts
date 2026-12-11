@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { historicalSource, sqlLiterals } from './historical-source';
 import { hospitalityOwnerProjectionSources } from '@erpx/commerce-server/public/hospitality-owner-projection-sources';
-import { COMMERCE_DELIVERY_GUARD_SQL } from '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -17,6 +17,8 @@ const rust = () => readFileSync(resolve(srcRoot, 'domain', 'files_wave1b.rs'), '
 
 const PROJ = hospitalityOwnerProjectionSources.commerce_fulfillment_evidence;
 const GUARD = `a.owner_type='commerce_order_delivery' AND a.owner_id=? AND a.purpose='proof_of_delivery' AND a.revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM attachment_links canonical WHERE canonical.attachment_id=a.id) AND NOT EXISTS(SELECT 1 FROM (${PROJ}) e WHERE e.attachment_id=a.id)`;
+
+const COMMERCE_DELIVERY_GUARD_SQL = GUARD;
 
 const readOnly = (sql: string) => {
   expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|\bcount\s*\(/i);
@@ -39,7 +41,7 @@ describe('Files read-tail r23 parameterized-family dedupe', () => {
   });
 
   test('helper is defined exactly once in the canonical owner', () => {
-    expect(src('commerce-delivery-dedupe-sql.ts').split('COMMERCE_DELIVERY_GUARD_SQL =')).toHaveLength(2);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
   });
 
   test('the three retired Commerce reads are native owner-port kinds', () => {
@@ -106,10 +108,9 @@ describe('Files read-tail r23 parameterized-family dedupe', () => {
 
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
   });
 
   test('retirement:ts-statements stays strictly below the r23 BEFORE=304 baseline', () => {

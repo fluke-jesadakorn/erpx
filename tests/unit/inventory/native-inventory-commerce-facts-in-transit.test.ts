@@ -1,7 +1,7 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {CommerceInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-facts';
-import {INVENTORY_RD_IN_TRANSIT_CURRENCY_TOTALS,INVENTORY_RD_FULFILLMENT_LOT_ALLOCATION,INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE,INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+
 
 describe('native Inventory commerce-facts caller-unit reads',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -36,7 +36,7 @@ describe('native Inventory commerce-facts caller-unit reads',()=>{
     const {db,bound}=fakeDb();
     const result=await CommerceInventoryFacts(db as never).readInventoryInTransit1(facts);
     expect(result.results).toEqual(rows);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_IN_TRANSIT_CURRENCY_TOTALS]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_in_transit_currency_totals']);
     expect(bodies.map(x=>x.values)).toEqual([['company','b1','b2','b3']]);
     expect(bound).toEqual([['company','b1','b2','b3']]);
   });
@@ -57,7 +57,7 @@ describe('native Inventory commerce-facts caller-unit reads',()=>{
     const {db,bound}=fakeDb();
     const row=await CommerceInventoryFacts(db as never).readInventoryFulfillmentLotAllocations1({id:'line1',lotId:'lot1'});
     expect(row).toEqual(rows[0]);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_FULFILLMENT_LOT_ALLOCATION]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_fulfillment_lot_allocation']);
     expect(bodies.map(x=>x.values)).toEqual([['line1','lot1']]);
     expect(bound).toEqual([['line1','lot1']]);
   });
@@ -78,7 +78,7 @@ describe('native Inventory commerce-facts caller-unit reads',()=>{
     const {db,bound}=fakeDb();
     const result=await CommerceInventoryFacts(db as never).readInventoryOrderReservations2({id:'line1'});
     expect(result.results).toEqual(rows);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_order_reservations_by_line']);
     expect(bodies.map(x=>x.values)).toEqual([['line1']]);
     expect(bound).toEqual([['line1']]);
   });
@@ -99,7 +99,7 @@ describe('native Inventory commerce-facts caller-unit reads',()=>{
     const {db,bound}=fakeDb();
     const row=await CommerceInventoryFacts(db as never).readInventoryLotBalances1({lotId:'lot1',warehouse_id:'w1'});
     expect(row).toEqual(rows[0]);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_lot_balance_by_lot_warehouse']);
     expect(bodies.map(x=>x.values)).toEqual([['lot1','w1']]);
     expect(bound).toEqual([['lot1','w1']]);
   });

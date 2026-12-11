@@ -1,5 +1,5 @@
 import {performanceSourceReadLocks} from '@erpx/people-payroll-server/adapters/performance-purchases';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_ASSESSMENT,PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_PERSON,PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_LIFECYCLE,PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_CLEARANCE,PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_CLEARANCE_TYPE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {PP_LOCK_PEOPLE_FILE_SOURCES} from './pp-lock-tail-r68-native';
 import {PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_SCOPED,PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_UNSCOPED,PP_GUARD_BASE_ATTACHMENT_PERSON_SCOPED,PP_GUARD_BASE_ATTACHMENT_PERSON_UNSCOPED,PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_SCOPED,PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_UNSCOPED,PP_GUARD_BASE_ATTACHMENT_CLEARANCE_SCOPED,PP_GUARD_BASE_ATTACHMENT_CLEARANCE_UNSCOPED} from './pp-read-tail-r69-native';
@@ -21,14 +21,14 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 const capabilities={hr_person:"people.directory",people_lifecycle_case:"people.lifecycle",people_clearance_task:"people.lifecycle",hr_evaluation_assessment:"people.performance"} as const;
 type Target=keyof typeof capabilities;
 export type PeopleAttachmentPurchase={companyId:string;capability:string;purpose:"settle-existing";actor:WorkContext;targetType:Target;targetId:string;sourceImage:string;permission?:string};
-const sourceReads:Record<Target,string>={hr_evaluation_assessment:PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_ASSESSMENT,hr_person:PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_PERSON,people_lifecycle_case:PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_LIFECYCLE,people_clearance_task:PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_SOURCE_CLEARANCE};
+const sourceReads:Record<Target,string>={hr_evaluation_assessment:'people_payroll_rd_base_attachment_source_assessment',hr_person:'people_payroll_rd_base_attachment_source_person',people_lifecycle_case:'people_payroll_rd_base_attachment_source_lifecycle',people_clearance_task:'people_payroll_rd_base_attachment_source_clearance'};
 const guardKinds:Record<Target,{scoped:string;unscoped:string}>={hr_evaluation_assessment:{scoped:PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_SCOPED,unscoped:PP_GUARD_BASE_ATTACHMENT_ASSESSMENT_UNSCOPED},hr_person:{scoped:PP_GUARD_BASE_ATTACHMENT_PERSON_SCOPED,unscoped:PP_GUARD_BASE_ATTACHMENT_PERSON_UNSCOPED},people_lifecycle_case:{scoped:PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_SCOPED,unscoped:PP_GUARD_BASE_ATTACHMENT_LIFECYCLE_UNSCOPED},people_clearance_task:{scoped:PP_GUARD_BASE_ATTACHMENT_CLEARANCE_SCOPED,unscoped:PP_GUARD_BASE_ATTACHMENT_CLEARANCE_UNSCOPED}};
 function target(value:string):value is Target{return Object.hasOwn(capabilities,value);}
 export async function peopleAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,targetId:string):Promise<PeopleAttachmentPurchase|null>{
  if(!target(policy.targetType)||await peoplePackageEnforcementMode()==="disabled")return null;
  const row=await nativePeoplePayrollReadAll<{image:string}>(sourceReads[policy.targetType],[targetId,actor.companyId],database).then(result=>result.results.length?result.results[0]:null);if(!row)throw new ApiError(404,"PEOPLE_ATTACHMENT_SOURCE_CHANGED","The actual People file source is no longer available.");
  let permission:string|undefined=policy.targetType==="hr_person"&&!hasPermission(actor,"people.documents.manage")?undefined:"people.documents.manage";
- if(policy.targetType==="people_clearance_task"){const task=await nativePeoplePayrollReadAll<{clearance_type:ClearanceKind}>(PEOPLE_PAYROLL_RD_BASE_ATTACHMENT_CLEARANCE_TYPE,[targetId,actor.companyId],database).then(result=>result.results.length?result.results[0]:null);permission=task?clearancePermissions[task.clearance_type]??undefined:undefined;}
+ if(policy.targetType==="people_clearance_task"){const task=await nativePeoplePayrollReadAll<{clearance_type:ClearanceKind}>('people_payroll_rd_base_attachment_clearance_type',[targetId,actor.companyId],database).then(result=>result.results.length?result.results[0]:null);permission=task?clearancePermissions[task.clearance_type]??undefined:undefined;}
  return {companyId:actor.companyId,capability:capabilities[policy.targetType],purpose:"settle-existing",actor,targetType:policy.targetType,targetId,sourceImage:row.image,permission};
 }
 export async function authorizePeopleAttachmentPurchase(database:SqlDatabase,actor:WorkContext,type:string,operation:AttachmentOperation){

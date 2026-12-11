@@ -1,8 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalMemberEditExistsSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r25-sources';
 import workContract from '../../../modules/legal/server/src/adapters/work-purchases-sources.json' with {
   type: 'json',
 };
@@ -27,12 +27,6 @@ const aggs: [string, string, string][] = [
 ];
 
 describe('legal read-tail r25 parameterized family dedupe', () => {
-  it('renders byte-identical edit-member existence SQL for both aliases', () => {
-    expect(legalMemberEditExistsSql('em')).toBe(memberEdit('em'));
-    expect(legalMemberEditExistsSql('editor')).toBe(memberEdit('editor'));
-    expect(legalMemberEditExistsSql('$&')).toBe(memberEdit('$&'));
-  });
-
   it('pins the jsonb aggregate oracle literals for every alias/table/order (native owners only)', () => {
     for (const [alias, table, order] of aggs) {
       expect(aggBy(alias, table, order)).toContain('jsonb_agg(to_jsonb(');
@@ -41,24 +35,19 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
   });
 
   it('keeps both fragments read-only (no writes or row locks)', () => {
-    const all = [legalMemberEditExistsSql('em'), ...aggs.map(([a, t, o]) => aggBy(a, t, o))].join(' ');
-    expect(all).toMatch(/SELECT 1 FROM legal_members|jsonb_agg\(to_jsonb/);
+    const all = [...aggs.map(([a, t, o]) => aggBy(a, t, o))].join(' ');
+    expect(all).toMatch(/jsonb_agg\(to_jsonb/);
     expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
   it('keeps one definition each and no inline family literals in callers', async () => {
-    const [shared, access, work, purchases, canonical] = await Promise.all([
-      src('legal-read-tail-r25-sources.ts'),
+    const [access, work, purchases, canonical] = await Promise.all([
       src('legal/access.ts'),
       src('work-purchases.ts'),
       src('purchases.ts'),
       src('canonical-attachment-read.ts'),
     ]);
-    expect(shared.match(/export const legalMemberEditExistsSql/g) ?? []).toHaveLength(1);
-    expect(shared, 'shared').not.toContain('legalJsonbAggByItemSql');
-    expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(shared).toContain('legal-read-tail-r25-sources.json');
-    expect(shared).toContain('LEGAL_READ_TAIL_R25_CONTRACT_INVALID');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r25-sources.ts'))).toBe(false);
     expect(contract).toEqual({
       memberEditExists:
         "EXISTS(SELECT 1 FROM legal_members {alias} WHERE {alias}.item_id=i.id AND {alias}.user_id=? AND {alias}.access='edit')",
@@ -70,15 +59,17 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
     expect(rust).toContain('render_legal_member_edit_exists');
     expect(rust).toContain('render_legal_jsonb_agg_by_item');
     expect(rust).toContain('435206d2b50d517fc159f385c28867f259b718f6d5a52005431e4d8c4480ee50');
-    expect(access).toContain('LEGAL_RD_MEMBER_EDIT_POINT');
+    expect(access).toContain('legal_rd_member_edit_point');
+    expect(access).not.toContain('LEGAL_RD_MEMBER_EDIT_POINT');
     expect(access).not.toContain(memberEdit('em'));
-    expect(work).toContain('LEGAL_RD_WORK_ROWS_N_ENG');
+    expect(work).toContain('legal_rd_work_rows_n_eng');
+    expect(work).not.toContain('LEGAL_RD_WORK_ROWS_N_ENG');
     expect(work).not.toContain(memberEdit('editor'));
     for (const file of [purchases, canonical]) {
       expect(file).not.toMatch(/\(SELECT jsonb_agg\(to_jsonb\(\w+\) ORDER BY \w+\.\w+\) FROM legal_\w+ \w+ WHERE \w+\.item_id=i\.id\)/);
     }
-    expect(purchases).toContain('LEGAL_RD_PURCHASE_AUTHORITY_APPROVE');
-    expect(canonical).toContain('LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE');
+    expect(purchases).toContain('legal_rd_purchase_authority_approve');
+    expect(canonical).toContain('legal_rd_canonical_attachment_image'); expect(canonical).not.toContain('LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE');
   });
 
   it('keeps the work-purchases filter sources and row read in the native contract', async () => {
@@ -131,6 +122,6 @@ describe('legal read-tail r25 parameterized family dedupe', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(103);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

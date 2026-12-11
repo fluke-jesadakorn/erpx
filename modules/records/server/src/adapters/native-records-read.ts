@@ -14,64 +14,7 @@ import { directHttp } from '../public/native-record-context';
  * snapshot. Missing configuration or any configured failure fails closed with
  * no TypeScript SQL fallback.
  */
-export const RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE = 'records_rd_legal_request_source_image';
-export const RECORDS_RD_EMPLOYEE_REQUEST_ROW = 'records_rd_employee_request_row';
-export const RECORDS_RD_EMPLOYEE_REQUEST_EVENTS = 'records_rd_employee_request_events';
-export const RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN = 'records_rd_employee_request_children';
-export const RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST = 'records_rd_workflow_document_request';
-export const RECORDS_RD_WORKFLOW_DOCUMENT_RECORD = 'records_rd_workflow_document_record';
-export const RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_REQUEST = 'records_rd_workflow_document_page_request';
-export const RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_RECORD = 'records_rd_workflow_document_page_record';
-export const RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS = 'records_rd_flow_routing_workflow_requests';
-export const RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST = 'records_rd_flow_routing_definitions_request';
-export const RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT = 'records_rd_source_policy_assignment_grant';
-export const RECORDS_RD_WORKSPACE_RECORD_COMPANY = 'records_rd_workspace_record_company';
-export const RECORDS_RD_WORKSPACE_RECORD_BRANCH = 'records_rd_workspace_record_branch';
-export const RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT = 'records_rd_workspace_record_department';
-export const RECORDS_RD_WORKSPACE_LIST_COMPANY = 'records_rd_workspace_list_company';
-export const RECORDS_RD_WORKSPACE_LIST_BRANCH = 'records_rd_workspace_list_branch';
-export const RECORDS_RD_WORKSPACE_LIST_DEPARTMENT = 'records_rd_workspace_list_department';
-export const RECORDS_RD_WORKSPACE_SEARCH_CLOCK_COMPANY = 'records_rd_workspace_search_clock_company';
-export const RECORDS_RD_WORKSPACE_SEARCH_CLOCK_BRANCH = 'records_rd_workspace_search_clock_branch';
-export const RECORDS_RD_WORKSPACE_SEARCH_CLOCK_DEPARTMENT = 'records_rd_workspace_search_clock_department';
-export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_COMPANY = 'records_rd_workspace_search_noclock_company';
-export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_BRANCH = 'records_rd_workspace_search_noclock_branch';
-export const RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT = 'records_rd_workspace_search_noclock_department';
-export const RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST = 'records_rd_commerce_entrypoint_linked_request';
-export const RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE = 'records_rd_talent_workspace_record_source';
-export const RECORDS_RD_TALENT_WORKSPACE_RECORD_READ = 'records_rd_talent_workspace_record_read';
-export const RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED =
-  'records_rd_talent_workspace_record_read_unpermitted';
-export const RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION = 'records_guard_employee_request_version';
-export const RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION = 'records_guard_employee_request_owner_version';
-export const RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD = 'records_guard_source_policy_pms_record';
-export const RECORDS_FRAG_TALENT_SOURCE_RECORDS = 'records_frag_talent_source_records';
-export const RECORDS_FRAG_TALENT_SOURCE_RECORDS_UNPERMITTED =
-  'records_frag_talent_source_records_unpermitted';
-export const RECORDS_FRAG_TALENT_SOURCE_STAFF = 'records_frag_talent_source_staff';
-export const RECORDS_FRAG_TALENT_SOURCE_STAFF_UNPERMITTED =
-  'records_frag_talent_source_staff_unpermitted';
-export const RECORDS_FRAG_TALENT_SOURCE_INBOX = 'records_frag_talent_source_inbox';
-export const RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED =
-  'records_frag_talent_source_inbox_unpermitted';
-export const RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS =
-  'records_frag_manufacturing_source_records';
-export const RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED =
-  'records_frag_manufacturing_source_records_unenforced';
-export const RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF =
-  'records_frag_manufacturing_source_staff';
-export const RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED =
-  'records_frag_manufacturing_source_staff_unenforced';
-export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX =
-  'records_frag_manufacturing_source_inbox';
-export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED =
-  'records_frag_manufacturing_source_inbox_unenforced';
-export const RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS =
-  'records_frag_field_service_source_records';
-export const RECORDS_RD_FIELD_WORKSPACE_RECORD_PROBE =
-  'records_rd_field_workspace_record_probe';
-
-export type NativeRecordsReadTransport = (
+type NativeRecordsReadTransport = (
   method: 'POST',
   url: URL,
   headers: Headers,
@@ -86,7 +29,7 @@ type Holding = Readonly<{
   companyId: string;
 }>;
 
-export type NativeRecordsReadPlan = Readonly<{ sql: string; values: unknown[] }>;
+type NativeRecordsReadPlan = Readonly<{ sql: string; values: unknown[] }>;
 
 const reserved = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const identifier = (value: unknown): value is string =>
@@ -107,44 +50,46 @@ const unavailable = (): never => {
  * comment markers. The owner revalidates before splicing. */
 /** Closed fragment-producing Talent kinds and their exact Rust heads. */
 const talentFragmentHeads: Record<string, string> = {
-  [RECORDS_FRAG_TALENT_SOURCE_RECORDS]: "(NOT(module_id='talent' AND EXISTS(SELECT ",
-  [RECORDS_FRAG_TALENT_SOURCE_RECORDS_UNPERMITTED]: "(NOT(module_id='talent' AND EXISTS(SELECT ",
-  [RECORDS_FRAG_TALENT_SOURCE_STAFF]:
+  'records_frag_talent_source_records': "(NOT(module_id='talent' AND EXISTS(SELECT ",
+  'records_frag_talent_source_records_unpermitted': "(NOT(module_id='talent' AND EXISTS(SELECT ",
+  'records_frag_talent_source_staff':
     "(staff_notifications.record_type<>'talent_application' OR EXISTS(WITH ",
-  [RECORDS_FRAG_TALENT_SOURCE_STAFF_UNPERMITTED]:
+  'records_frag_talent_source_staff_unpermitted':
     "(staff_notifications.record_type<>'talent_application' OR EXISTS(WITH ",
-  [RECORDS_FRAG_TALENT_SOURCE_INBOX]: "(e.source_type<>'talent_application' OR EXISTS(WITH ",
-  [RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED]:
+  'records_frag_talent_source_inbox': "(e.source_type<>'talent_application' OR EXISTS(WITH ",
+  'records_frag_talent_source_inbox_unpermitted':
     "(e.source_type<>'talent_application' OR EXISTS(WITH ",
 };
 
 /** Closed fragment-producing Manufacturing kinds and their exact Rust heads.
- * Unenforced kinds render the literal `TRUE` with no binds. */
+ * Unenforced kinds render the literal `TRUE` with no binds. Their exported
+ * TS constants were retired in lane 183 (no prod caller resolves them);
+ * the Rust-owned kind literals below keep this planner guard aligned. */
 const manufacturingFragmentHeads: Record<string, string> = {
-  [RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS]:
+  'records_frag_manufacturing_source_records':
     '(NOT (EXISTS(SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL ',
-  [RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED]: 'TRUE',
-  [RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF]:
+  'records_frag_manufacturing_source_records_unenforced': 'TRUE',
+  'records_frag_manufacturing_source_staff':
     "(NOT (staff_notifications.record_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH ",
-  [RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED]: 'TRUE',
-  [RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX]:
+  'records_frag_manufacturing_source_staff_unenforced': 'TRUE',
+  'records_frag_manufacturing_source_inbox':
     "(NOT (e.source_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH ",
-  [RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED]: 'TRUE',
+  'records_frag_manufacturing_source_inbox_unenforced': 'TRUE',
 };
 
 /** Closed Talent point-read kinds (the `records.ts` require path) and their
  * exact Rust heads/binds: source `[id]` (1); scoped read `[id, ...sourceArgs]`
  * (10), permitted and unpermitted sharing the head. */
 const talentPointHeads: Record<string, { head: string; binds: number }> = {
-  [RECORDS_RD_TALENT_WORKSPACE_RECORD_SOURCE]: {
+  'records_rd_talent_workspace_record_source': {
     head: 'SELECT capability,company_id FROM (',
     binds: 1,
   },
-  [RECORDS_RD_TALENT_WORKSPACE_RECORD_READ]: {
+  'records_rd_talent_workspace_record_read': {
     head: "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH ",
     binds: 10,
   },
-  [RECORDS_RD_TALENT_WORKSPACE_RECORD_READ_UNPERMITTED]: {
+  'records_rd_talent_workspace_record_read_unpermitted': {
     head: "SELECT 1 FROM workspace_records WHERE module_id='talent' AND id=? AND EXISTS(WITH ",
     binds: 10,
   },
@@ -153,14 +98,14 @@ const talentPointHeads: Record<string, { head: string; binds: number }> = {
 /** Closed fragment-producing Field Service kind and its exact Rust head.
  * The partition fragment binds nothing. */
 const fieldServiceFragmentHeads: Record<string, string> = {
-  [RECORDS_FRAG_FIELD_SERVICE_SOURCE_RECORDS]:
+  'records_frag_field_service_source_records':
     "(workspace_records.module_id<>'field_service' AND NOT EXISTS(SELECT ",
 };
 
 /** Closed Field Service point-probe kind (the `records.ts` require path)
  * and its exact Rust head/binds: `[id]` (1). */
 const fieldServicePointHeads: Record<string, { head: string; binds: number }> = {
-  [RECORDS_RD_FIELD_WORKSPACE_RECORD_PROBE]: {
+  'records_rd_field_workspace_record_probe': {
     head: 'SELECT 1 FROM (',
     binds: 1,
   },
@@ -261,9 +206,9 @@ async function boundedJson(response: Response): Promise<unknown> {
   }
 }
 
-/** Plan one read from an explicit configuration. Exported for the owner tests;
- * production callers use [`nativeRecordsReadStatement`]. */
-export async function nativeRecordsReadPlan(
+/** Plan one read from an explicit configuration; production callers use
+ * [`nativeRecordsReadStatement`]. */
+async function nativeRecordsReadPlan(
   raw: string,
   kind: string,
   values: readonly unknown[],
@@ -389,7 +334,7 @@ export async function nativeRecordsReadPlan(
   return { sql, values: statement.values };
 }
 
-export function nativeRecordsReadStatement(
+function nativeRecordsReadStatement(
   kind: string,
   values: readonly unknown[],
   companyId: string,

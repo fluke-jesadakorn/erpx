@@ -77,4 +77,3 @@ function application(db?: SqlDatabase, companyId = '') {
 export function callAi(env: BetaEnvironment, input: unknown) { return exposed(() => application().callAi(env, input)); }
 export function createAiDraft(db: SqlDatabase, actor: StaffActor, postId: string, input: z.infer<typeof aiRequestSchema>, env: BetaEnvironment, provider = callAi, commandKey?: string) { return exposed(() => application(db, actor.companyId).createAiDraft(actor, postId, input, env, provider, commandKey, provider === callAi)); }
 export { aiRequestSchema, aiResultSchema } from '@erpx/collaboration-server/domain/social-ai';
-export type { AiResult } from '@erpx/collaboration-server/domain/social-ai';

@@ -1,6 +1,6 @@
 import type { AttachmentComponentKind } from "@erpx/files-server/domain/attachments/types";
 
-export type LegacyAttachmentPolicy = {
+type LegacyAttachmentPolicy = {
   purposeKey: string;
   componentKind: AttachmentComponentKind;
   componentRef: string | null;

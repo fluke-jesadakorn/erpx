@@ -31,16 +31,18 @@ describe('Learning read-tail r6 parameterized org-node label family dedupe', () 
 
   test('r3/r4/r5 helpers stay put and no lock text entered the family', () => {
     const r3 = src('learning-read-sql.ts');
-    expect(r3.match(/export const learningNativeSources=/g) ?? []).toHaveLength(1);
+    expect(r3.match(/export const learningNativeSources=/g) ?? []).toHaveLength(0);
+    expect(r3.match(/const learningNativeSources=/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT a.id,a.version,a.status,a.due_date,a.updated_at,c.title course_title,c.required_for');
-    expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
+    expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(0);
+    expect(r3.match(/const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     const text = src('executive-metric-projections.ts');
     // d638334fc retired the assignment-child image family out of learning.ts and the
     // native owner plan now owns the complete witness statement.
     expect(src('learning.ts')).not.toContain('const assignmentChildImage =');
     expect(src('learning.ts')).toContain('r5 read-tail family');
-    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
+    expect(src('learning.ts')).toContain('learning_rd_assignment_command_witness');
     expect(text).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
   });
 

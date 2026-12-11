@@ -11,8 +11,8 @@ export type AssetsFinancialRecognitionInput=z.infer<typeof assetsFinancialRecogn
 export type AssetsFinancialDecisionInput=z.infer<typeof assetsFinancialDecisionSchema>;
 export type AssetsFinancialDisposalInput=z.infer<typeof assetsFinancialDisposalSchema>;
 export type AssetsFinancialAssetSummary={id:string;assetNumber:string;name:string;status:string;version:number;currency:string;costMinor:number;bookValueMinor:number};
-export type AssetsFinancialAsset=AssetsFinancialAssetSummary&{chartId:string;accountId:string;depreciationAccountId:string|null;depreciationExpenseAccountId:string|null;residualMinor:number;usefulLifeMonths:number;inServiceDate:string;accumulatedDepreciationMinor:number;activationJournalId:string|null;canEdit:boolean;canCancel:boolean;canRecognize:boolean;canPrepareDisposal:boolean};
-export type AssetsFinancialDisposal={id:string;assetId:string;status:string;version:number;assetVersion:number;entryDate:string;proceedsMinor:number;journalId:string|null;canPost:boolean;canCancel:boolean};
+type AssetsFinancialAsset=AssetsFinancialAssetSummary&{chartId:string;accountId:string;depreciationAccountId:string|null;depreciationExpenseAccountId:string|null;residualMinor:number;usefulLifeMonths:number;inServiceDate:string;accumulatedDepreciationMinor:number;activationJournalId:string|null;canEdit:boolean;canCancel:boolean;canRecognize:boolean;canPrepareDisposal:boolean};
+type AssetsFinancialDisposal={id:string;assetId:string;status:string;version:number;assetVersion:number;entryDate:string;proceedsMinor:number;journalId:string|null;canPost:boolean;canCancel:boolean};
 export type AssetsFinancialWorkspace={
  companyId:string;available:boolean;contextKey:string|null;canCreate:boolean;canReadPhysicalRegister:boolean;canRegisterPhysical:boolean;assets:AssetsFinancialAssetSummary[];
  detail:null|{asset:AssetsFinancialAsset;disposals:AssetsFinancialDisposal[];events:{id:string;action:string;assetVersion:number;createdAt:number}[];depreciations:{id:string;month:string;entryDate:string;amountMinor:number;journalId:string}[];physicalLinks:{id:string;code:string;name:string;status:string;version:number}[]};

@@ -116,8 +116,7 @@ function recognizedData(value: unknown, obligationId: string): Record<string, un
 }
 
 /** Forward the exact recognition body to the native owner. An absent config
- * keeps the route's explicit native-unavailable branch; it never selects the
- * retired TypeScript writer. */
+ * fails closed here; it never selects the retired TypeScript writer. */
 export async function nativeRevenueRecognition(
   request: Request,
   holdingSlug: string,
@@ -127,7 +126,7 @@ export async function nativeRevenueRecognition(
     return closed(404, 'OBLIGATION_NOT_FOUND', 'Revenue obligation not found.');
   }
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to confirm revenue recognition.');
   const { host, holding } = target(settings, request, holdingSlug);
   if (!holding || !host) return closed(404, 'NOT_FOUND', 'Not found.');
   const origin = request.headers.get('origin');

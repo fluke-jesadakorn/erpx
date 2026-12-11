@@ -3,7 +3,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   terminalReceiptMatchSql,
-  transitLossDecisionPendingSql,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
@@ -20,10 +19,10 @@ const transitOwners = ['inventory-transit.ts'] as const;
 // Package-obligation adapters retired the terminal-receipt composition to
 // native read plans; they assert the native kind, never the TS helper.
 const retiredTerminalKinds: [string, string][] = [
-  ['sales-package-obligations.ts', 'INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES'],
-  ['supply-package-obligations.ts', 'INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS'],
-  ['manufacturing-package-obligations.ts', 'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS'],
-  ['pos-package-obligations.ts', 'INVENTORY_RD_POS_PACKAGE_FACTS'],
+  ['sales-package-obligations.ts', 'inventory_rd_sales_package_obligations_sales'],
+  ['supply-package-obligations.ts', 'inventory_rd_supply_package_obligations'],
+  ['manufacturing-package-obligations.ts', 'inventory_rd_manufacturing_package_obligations'],
+  ['pos-package-obligations.ts', 'inventory_rd_pos_package_facts'],
 ];
 
 describe('Inventory read-tail r16 parameterized-EXISTS-family dedupe', () => {
@@ -32,20 +31,15 @@ describe('Inventory read-tail r16 parameterized-EXISTS-family dedupe', () => {
       .toBe("EXISTS(SELECT 1 FROM (ROWS) terminal WHERE terminal.kind='count' AND terminal.id=c.id AND terminal.company_id=c.company_id AND terminal.status=c.status AND terminal.version=c.version)");
     expect(terminalReceiptMatchSql('ROWS', 'landed-cost', 'cost.id', 'cost.company_id', 'cost.status', 'cost.version'))
       .toBe("EXISTS(SELECT 1 FROM (ROWS) terminal WHERE terminal.kind='landed-cost' AND terminal.id=cost.id AND terminal.company_id=cost.company_id AND terminal.status=cost.status AND terminal.version=cost.version)");
-    expect(transitLossDecisionPendingSql('r', 'e.id'))
-      .toBe('NOT EXISTS(SELECT 1 FROM inventory_transit_events r WHERE r.proposal_id=e.id)');
-    expect(transitLossDecisionPendingSql('decision', 'p.id'))
-      .toBe('NOT EXISTS(SELECT 1 FROM inventory_transit_events decision WHERE decision.proposal_id=p.id)');
     for (const sql of [
       terminalReceiptMatchSql('ROWS', 'count', 'c.id', 'c.company_id', 'c.status', 'c.version'),
-      transitLossDecisionPendingSql('r', 'e.id'),
     ]) readOnly(sql);
   });
 
   test('each r16 literal is defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
     expect(shared.split('EXISTS(SELECT 1 FROM (${rows}) terminal WHERE terminal.kind=\'${kind}\' AND terminal.id=${id} AND terminal.company_id=${company} AND terminal.status=${status} AND terminal.version=${version})')).toHaveLength(2);
-    expect(shared.split('NOT EXISTS(SELECT 1 FROM inventory_transit_events ${alias} WHERE ${alias}.proposal_id=${id})')).toHaveLength(2);
+    expect(shared).not.toContain('export const transitLossDecisionPendingSql'); // retired to INVENTORY_RD_TRANSIT_* plans
   });
 
   test('terminal-receipt match is composed, never inlined, in every named adapter', () => {
@@ -67,9 +61,9 @@ describe('Inventory read-tail r16 parameterized-EXISTS-family dedupe', () => {
       expect(text, name).not.toMatch(/NOT EXISTS\(SELECT 1 FROM inventory_transit_events \w+ WHERE \w+\.proposal_id=/);
     }
     expect(src('inventory-transit.ts').match(/transitLossDecisionPendingSql/g) ?? []).toHaveLength(0);
-    expect(src('inventory-transit.ts')).toContain('INVENTORY_RD_TRANSIT_SCOPED');
+    expect(src('inventory-transit.ts')).toContain("'inventory_rd_transit_scoped'");
     expect(src('supply-package-obligations.ts').match(/transitLossDecisionPendingSql\(/g) ?? []).toHaveLength(0);
-    expect(src('supply-package-obligations.ts')).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(src('supply-package-obligations.ts')).toContain('inventory_rd_supply_package_obligations');
   });
 
   test('retirement:ts-statements stays strictly below the r16 BEFORE=428 baseline', () => {

@@ -1,6 +1,6 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
+import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
@@ -14,7 +14,6 @@ import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentRe
 
 import {benefitSourceReadLocks} from '@erpx/benefits-server/adapters/purchases';
 import {isBenefitAttachmentReadTarget,benefitAttachmentReadImage} from '@erpx/benefits-server/adapters/attachment-read-sources';
-import {workforceActorScopeProbe} from '@erpx/benefits-server/adapters/benefits-read-sql';
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'BENEFIT_FILE_READ_CHANGED','The original Benefits evidence, worker source or current account changed during its private read.');}
 /** Benefits employee/document authority stays with the original File read policy.
@@ -29,7 +28,7 @@ export async function withBenefitAttachmentContentRead<Result extends {object:St
   await database.batch([...benefitSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await benefitAttachmentReadImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`${workforceActorScopeProbe})workforce_actor_scope WHERE ${currentScope.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await benefitAttachmentReadImage(database,actor,source.targetType,source.targetId),initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first();
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

@@ -3,7 +3,7 @@ import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { InvoiceEvidenceRow, CloseBlockerEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH, FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT, FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH, FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT } from './native-finance-read';
+import {nativeFinanceReadAll, nativeFinanceReadFirst} from './native-finance-read';
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchFinanceEvidence(type: {
             kind: string;
@@ -26,7 +26,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             await requireFinanceMetricPurchase(db,actor,input.metric);
             const query = input.query || null;
-            const rows = (await nativeFinanceReadAll<InvoiceEvidenceRow>(FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_SEARCH, [
+            const rows = (await nativeFinanceReadAll<InvoiceEvidenceRow>('finance_rd_executive_invoice_evidence_search', [
                 actor.companyId, type.kind, input.filters.currency, input.filters.from, input.filters.to,
                 type.statuses.join(','), query, query,
                 cursor ? 'cursor' : null, cursor?.invoiceDate ?? null, cursor?.id ?? null,
@@ -54,7 +54,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 tax_minor: string;
                 posted_at: number | null;
                 party_name: string;
-            }>(FINANCE_RD_EXECUTIVE_INVOICE_EVIDENCE_POINT, [
+            }>('finance_rd_executive_invoice_evidence_point', [
                 recordId, actor.companyId, type.kind, filters.currency, filters.from, filters.to,
                 type.statuses.join(','),
             ], db);
@@ -78,7 +78,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             await requireFinanceMetricPurchase(db,actor,"close-blockers");
             const query = input.query || null;
-            const rows = (await nativeFinanceReadAll<CloseBlockerEvidenceRow>(FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_SEARCH, [
+            const rows = (await nativeFinanceReadAll<CloseBlockerEvidenceRow>('finance_rd_executive_close_blocker_search', [
                 actor.companyId, actor.companyId, input.filters.from, input.filters.to,
                 query, query,
                 cursor ? 'cursor' : null,
@@ -96,7 +96,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: CloseBlockerEvidenceRow | null;
         }> {
             await requireFinanceMetricPurchase(db,actor,"close-blockers");
-            const row = await nativeFinanceReadFirst<CloseBlockerEvidenceRow>(FINANCE_RD_EXECUTIVE_CLOSE_BLOCKER_POINT, [
+            const row = await nativeFinanceReadFirst<CloseBlockerEvidenceRow>('finance_rd_executive_close_blocker_point', [
                 actor.companyId, actor.companyId, filters.from, filters.to, id,
             ], db);
             return { row };

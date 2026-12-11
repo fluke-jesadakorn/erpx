@@ -6,16 +6,6 @@ import 'server-only';
  * or advisory lock) and is not covered by the r1-r45 canonical modules. Lock-bearing
  * reads, native kinds, cross-owner projections and r1-r45 modules stay untouched. */
 
-/** Owner file existence probe. The owner table and alias are fixed owner fragments;
- * each caller keeps its single `?` bind unchanged. */
-export const ppRd46OwnerFileProbe = (table: string, alias: string) =>
-  `EXISTS(SELECT 1 FROM ${table} ${alias} WHERE ${alias}.id=a.owner_id AND ${alias}.company_id=?)`;
-
-/** By-id/by-company status IN point read. The column list, table and status list
- * are fixed owner fragments; bind order stays (id, company_id). */
-export const ppRd46ByIdCompanyStatusIn = (cols: string, table: string, statuses: string) =>
-  `SELECT ${cols} FROM ${table} WHERE id=? AND company_id=? AND status IN (${statuses})`;
-
 /** Named JOIN source fragment. The columns, table and alias are fixed owner source
  * fragments; the fragment carries no SQL binds. */
 export const ppRd46NamedJoinSource = (cols: string, table: string, alias: string) =>

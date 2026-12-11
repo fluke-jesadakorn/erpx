@@ -3,13 +3,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {
-  createNativeLane19Client,
-  nativeLane19Configured,
-  nativeLane19GuestAccountEvidence,
-  parseNativeLane19Config,
-  type NativeLane19Actor,
-} from "../../../modules/pms/server/src/adapters/native-lane-19/client";
+import { nativeLane19GuestAccountEvidence } from "../../../modules/pms/server/src/adapters/native-lane-19/client";
+
+type NativeLane19Actor = Parameters<typeof nativeLane19GuestAccountEvidence>[0];
 
 const ENV = "ERPX_NATIVE_LANE_19_CONFIG";
 
@@ -66,17 +62,28 @@ const failed = (status: number, code: string) =>
 const expectUnavailable = async (promise: Promise<unknown>, code: string) => {
   await expect(promise).rejects.toMatchObject({ status: 503, code });
 };
+type Transport = (input: string | URL, init?: RequestInit) => Promise<Response>;
+const callEvidence = (
+  cfg: unknown,
+  transport: Transport,
+  act: NativeLane19Actor = evidenceActor(),
+  id = "acct-1",
+) => {
+  vi.stubEnv(ENV, JSON.stringify(cfg));
+  vi.stubGlobal("fetch", transport);
+  return nativeLane19GuestAccountEvidence(act, id);
+};
 const headersOf = (init: RequestInit) => new Headers(init.headers as HeadersInit);
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("native lane 19 guest-account evidence transport", () => {
   it("pins the dev config and routes the caller's registered Holding", async () => {
     const transport = vi.fn().mockResolvedValue(ok());
-    const client = createNativeLane19Client(config(), transport);
-    const evidence = await client.guestAccountFinanceEvidence(evidenceActor(), "acct-1");
+    const evidence = await callEvidence(config(), transport);
 
     expect(JSON.stringify(evidence)).toBe(PINNED);
     expect(createHash("sha256").update(PINNED).digest("hex")).toBe(PINNED_HASH);
@@ -101,10 +108,7 @@ describe("native lane 19 guest-account evidence transport", () => {
       ["h003", "erpx", "erpx-internal.jesadakorn.com", "erpx"],
     ]) {
       const transport = vi.fn().mockResolvedValue(ok());
-      const evidence = await createNativeLane19Client(config(), transport).guestAccountFinanceEvidence(
-        evidenceActor({ holdingId, holdingSlug }),
-        "acct-1",
-      );
+      const evidence = await callEvidence(config(), transport, evidenceActor({ holdingId, holdingSlug }));
       expect(evidence.id).toBe("acct-1");
       const [url, init] = transport.mock.calls[0] as [URL, RequestInit];
       expect(url.toString()).toBe(
@@ -116,10 +120,10 @@ describe("native lane 19 guest-account evidence transport", () => {
 
   it("selects by origin and rejects conflicting selectors", async () => {
     const transport = vi.fn().mockResolvedValue(ok());
-    const client = createNativeLane19Client(config(), transport);
-    await client.guestAccountFinanceEvidence(
+    await callEvidence(
+      config(),
+      transport,
       evidenceActor({ holdingId: undefined, holdingSlug: undefined, origin: "https://erpx-internal.jesadakorn.com" }),
-      "acct-1",
     );
     const [url, init] = transport.mock.calls[0] as [URL, RequestInit];
     expect(url.toString()).toBe(
@@ -128,27 +132,23 @@ describe("native lane 19 guest-account evidence transport", () => {
     expect(headersOf(init).get("host")).toBe("erpx-internal.jesadakorn.com");
 
     await expectUnavailable(
-      client.guestAccountFinanceEvidence(
-        evidenceActor({ origin: "https://northstar.jesadakorn.com" }),
-        "acct-1",
-      ),
+      callEvidence(config(), transport, evidenceActor({ origin: "https://northstar.jesadakorn.com" })),
       "PMS_NATIVE_LANE_19_TARGET_UNAVAILABLE",
     );
   });
 
   it("never defaults to the first Holding and fails closed on unknown targets", async () => {
     const transport = vi.fn();
-    const client = createNativeLane19Client(config(), transport);
     for (const unknown of [
       evidenceActor({ holdingId: undefined, holdingSlug: undefined }),
       evidenceActor({ holdingId: "h999", holdingSlug: "unknown" }),
       evidenceActor({ holdingId: "h001", holdingSlug: "northstar" }),
       evidenceActor({ holdingId: undefined, holdingSlug: undefined, origin: "https://unknown.example.com" }),
     ]) {
-      await expectUnavailable(client.guestAccountFinanceEvidence(unknown, "acct-1"), "PMS_NATIVE_LANE_19_TARGET_UNAVAILABLE");
+      await expectUnavailable(callEvidence(config(), transport, unknown), "PMS_NATIVE_LANE_19_TARGET_UNAVAILABLE");
     }
     await expectUnavailable(
-      client.guestAccountFinanceEvidence(evidenceActor({ origin: "http://acme.jesadakorn.com" }), "acct-1"),
+      callEvidence(config(), transport, evidenceActor({ origin: "http://acme.jesadakorn.com" })),
       "PMS_EVIDENCE_REQUEST_INVALID",
     );
     expect(transport).not.toHaveBeenCalled();
@@ -164,34 +164,25 @@ describe("native lane 19 guest-account evidence transport", () => {
       ],
     });
     const transport = vi.fn().mockResolvedValue(ok());
-    await expect(
-      createNativeLane19Client(pinned, transport).guestAccountFinanceEvidence(evidenceActor(), "acct-1"),
-    ).resolves.toMatchObject({ id: "acct-1" });
+    await expect(callEvidence(pinned, transport)).resolves.toMatchObject({ id: "acct-1" });
     await expectUnavailable(
-      createNativeLane19Client(pinned, transport).guestAccountFinanceEvidence(
-        evidenceActor({ companyId: "company-2" }),
-        "acct-1",
-      ),
+      callEvidence(pinned, transport, evidenceActor({ companyId: "company-2" })),
       "PMS_NATIVE_LANE_19_COMPANY_MISMATCH",
     );
   });
 
   it("fails closed when the owner is unreachable, returns 5xx, or is not configured", async () => {
     await expectUnavailable(
-      createNativeLane19Client(config(), () => {
+      callEvidence(config(), () => {
         throw new Error("offline");
-      }).guestAccountFinanceEvidence(evidenceActor(), "acct-1"),
+      }),
       "PMS_NATIVE_LANE_19_UNAVAILABLE",
     );
     await expectUnavailable(
-      createNativeLane19Client(config(), async () => failed(500, "INTERNAL")).guestAccountFinanceEvidence(
-        evidenceActor(),
-        "acct-1",
-      ),
+      callEvidence(config(), async () => failed(500, "INTERNAL")),
       "PMS_NATIVE_LANE_19_UNAVAILABLE",
     );
     vi.stubEnv(ENV, undefined);
-    expect(nativeLane19Configured()).toBe(false);
     await expectUnavailable(
       nativeLane19GuestAccountEvidence(evidenceActor(), "acct-1"),
       "PMS_NATIVE_LANE_19_CONFIGURATION_REQUIRED",
@@ -204,36 +195,34 @@ describe("native lane 19 guest-account evidence transport", () => {
   });
 
   it("accepts 1..64 holdings and rejects unsafe or ambiguous configuration", async () => {
-    expect(parseNativeLane19Config(config()).holdings).toHaveLength(3);
-    expect(
-      parseNativeLane19Config(config({ holdings: [DEV_CONFIG.holdings[0]] })).holdings,
-    ).toHaveLength(1);
-    expect(
-      parseNativeLane19Config(
+    const transport = vi.fn(async () => ok());
+    await expect(callEvidence(config(), transport)).resolves.toMatchObject({ id: "acct-1" });
+    await expect(
+      callEvidence(config({ holdings: [DEV_CONFIG.holdings[0]] }), transport),
+    ).resolves.toMatchObject({ id: "acct-1" });
+    await expect(
+      callEvidence(
         config({
-        holdings: Array.from({ length: 64 }, (_, i) => ({
-          origin: `https://h${i}.example.com`,
-          host: `h${i}.example.com`,
-          holdingId: `h${i}`,
-          holdingSlug: `holding-${i}`,
-        })),
-      }),
-      ).holdings,
-    ).toHaveLength(64);
+          holdings: Array.from({ length: 64 }, (_, i) => ({
+            origin: `https://h${i}.example.com`,
+            host: `h${i}.example.com`,
+            holdingId: `h${i}`,
+            holdingSlug: `holding-${i}`,
+          })),
+        }),
+        transport,
+        evidenceActor({ holdingId: "h0", holdingSlug: "holding-0" }),
+      ),
+    ).resolves.toMatchObject({ id: "acct-1" });
     for (const invalid of [
       config({ holdings: [] }),
       config({ holdings: Array.from({ length: 65 }, (_, i) => ({ ...DEV_CONFIG.holdings[0], holdingId: `h${i}` })) }),
       config({ holdings: [{ ...DEV_CONFIG.holdings[0], host: "evil.example.com" }] }),
       config({ holdings: [DEV_CONFIG.holdings[0], DEV_CONFIG.holdings[0]] }),
     ]) {
-      let error: unknown;
-      try {
-        parseNativeLane19Config(invalid);
-      } catch (caught) {
-        error = caught;
-      }
-      expect(error).toMatchObject({ code: "PMS_NATIVE_LANE_19_CONFIGURATION_INVALID", status: 503 });
+      await expectUnavailable(callEvidence(invalid, transport), "PMS_NATIVE_LANE_19_CONFIGURATION_INVALID");
     }
+    expect(transport).toHaveBeenCalledTimes(3);
   });
 
   it("rejects malformed responses without a fallback", async () => {
@@ -245,10 +234,7 @@ describe("native lane 19 guest-account evidence transport", () => {
     ];
     for (const body of malformed) {
       await expectUnavailable(
-        createNativeLane19Client(config(), async () => ok(body)).guestAccountFinanceEvidence(
-          evidenceActor(),
-          "acct-1",
-        ),
+        callEvidence(config(), async () => ok(body)),
         "PMS_NATIVE_LANE_19_RESPONSE_INVALID",
       );
     }
@@ -256,12 +242,13 @@ describe("native lane 19 guest-account evidence transport", () => {
 
   it("maps bounded owner failures and rejects unsafe identities", async () => {
     const transport = vi.fn().mockResolvedValue(failed(404, "PMS_NOT_FOUND"));
-    await expect(
-      createNativeLane19Client(config(), transport).guestAccountFinanceEvidence(evidenceActor(), "acct-1"),
-    ).rejects.toMatchObject({ status: 404, code: "PMS_NOT_FOUND", message: "Synthetic failure" });
+    await expect(callEvidence(config(), transport)).rejects.toMatchObject({
+      status: 404,
+      code: "PMS_NOT_FOUND",
+      message: "Synthetic failure",
+    });
 
-    const client = createNativeLane19Client(config(), vi.fn());
-    await expectUnavailable(client.guestAccountFinanceEvidence(evidenceActor(), "acct/1"), "PMS_EVIDENCE_REQUEST_INVALID");
+    await expectUnavailable(callEvidence(config(), vi.fn(), evidenceActor(), "acct/1"), "PMS_EVIDENCE_REQUEST_INVALID");
   });
 
   it("leaves no SQL in the replaced TypeScript adapter", () => {

@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";

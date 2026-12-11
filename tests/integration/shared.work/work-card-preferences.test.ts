@@ -9,7 +9,7 @@ import {
   getWorkCapabilities,
   hasCoveredTeam,
 } from "@erpx/work-projection-server/public/work-capabilities";
-import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
+import {serviceTeamSchema} from '../../support/service-team-schema';
 import {seedServiceTeam} from '../../support/helpers/service-team-seed';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 

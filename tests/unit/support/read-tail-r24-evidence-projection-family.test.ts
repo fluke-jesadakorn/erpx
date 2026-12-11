@@ -22,13 +22,15 @@ vi.mock('@erpx/support-server/adapters/native-support-read', async (importOrigin
     };
 });
 
-import { executiveMainEvidenceSources } from '../../../modules/support/server/src/adapters/executive-main-evidence-sources';
-import { supportTicketReadPredicate } from '../../../modules/support/server/src/adapters/support-ticket-read';
-import { supportIncidentReadPredicate } from '../../../modules/support/server/src/adapters/support-incident-read';
+import { finalRootOwnerProjectionSources as identityAccessProjections } from '@erpx/identity-access-server/public/final-root-owner-projection-sources';
+
+/** Inlined oracles: the retired assignment-access renderings; the native registry owns the SQL. */
+const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>
+    `EXISTS(SELECT 1 FROM (${identityAccessProjections.assignments}) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=${alias}.company_id\n${pad}AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n${tail})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
-const evidence = src('adapters/executive-main-evidence-sources.ts');
+const evidence = readFileSync(resolve(__dirname, '../../../platform/runtime/server/src/adapters/executive/evidence.ts'), 'utf8');
 const registry = src('adapters/native_support_read_sql.rs');
 const rustLiteral = (name: string): string => {
     const match = registry.match(new RegExp(`const SQL_${name}: &str =\\s*("(?:[^"\\\\]|\\\\.)*");`));
@@ -39,11 +41,7 @@ const actor = {
     companyId: 'company', branchId: 'branch', departmentId: 'department',
     assignmentId: 'assignment', role: 'support.read', userId: 'user',
 } as never;
-const input = (metric: 'active-support-incidents' | 'open-support-tickets' | 'overdue-support-sla') =>
-    ({ filters: { from: '0', to: '1', currency: 'THB' }, query: 'q', limit: 3, metric });
-const scope = ['company', 'branch', 'branch', 'department', 'department'];
-const source = [JSON.stringify(['pos-1']), JSON.stringify(['asset-1']), JSON.stringify(['pms-1'])];
-const db = { prepare: () => { throw new Error('no TypeScript SQL execution'); } } as never;
+
 
 describe('Support read-tail r24 evidence projection family', () => {
     test('authors no TypeScript evidence SQL', () => {
@@ -53,55 +51,28 @@ describe('Support read-tail r24 evidence projection family', () => {
         expect(evidence).toContain('nativeSupportReadAll');
     });
 
-    test('incident search selects the native kind with NULL-safe query and cursor binds', async () => {
-        reads.length = 0;
-        const sources = executiveMainEvidenceSources(db);
-        await sources.factsSearchSupportIncidentEvidence({ updatedAt: 9, id: 'i1' }, input('active-support-incidents') as never, actor);
-        expect(reads).toEqual([{
-            kind: 'support_rd_exec_incident_evidence_search',
-            values: [...scope, 'assignment', 'user', 'support.read', 'q', 'q', 9, 9, 9, 'i1', 4],
-        }]);
-        reads.length = 0;
-        await sources.factsSearchSupportIncidentEvidence(null, { ...input('active-support-incidents'), query: '' } as never, actor);
-        expect(reads[0]!.values).toEqual([...scope, 'assignment', 'user', 'support.read', null, null, null, null, null, null, 4]);
+    test('runtime consumer dispatches incident search with NULL-safe query and cursor binds', () => {
+        expect(evidence).toContain('support_rd_exec_incident_evidence_search');
+        expect(evidence).toContain('nativeSupportRuntime(actor, db).purchase("support.incidents")');
+        expect(evidence).toContain('...supportEvidenceScope(actor), actor.assignmentId, actor.userId, actor.role, optional(input.query), optional(input.query), ...supportEvidenceCursorValues(cursor), input.limit + 1');
+        expect(evidence).toContain('value || null');
     });
 
-    test('ticket search selects one closed kind per overdue variant', async () => {
-        reads.length = 0;
-        const sources = executiveMainEvidenceSources(db);
-        await sources.factsSearchSupportTicketEvidence(input('open-support-tickets') as never, { updatedAt: 9, id: 't1' }, false, actor);
-        await sources.factsSearchSupportTicketEvidence(input('overdue-support-sla') as never, null, true, actor);
-        expect(reads.map(read => read.kind)).toEqual([
-            'support_rd_exec_ticket_evidence_search_open',
-            'support_rd_exec_ticket_evidence_search_overdue',
-        ]);
-        expect(reads[0]!.values).toEqual([
-            ...scope, 'assignment', 'user', 'support.read', ...source, 'q', 'q', 9, 9, 9, 't1', 4,
-        ]);
-        expect(reads[1]!.values).toEqual([
-            ...scope, 'assignment', 'user', 'support.read', ...source, 'q', 'q', null, null, null, null, 4,
-        ]);
+    test('runtime consumer selects one closed kind per ticket search variant', () => {
+        expect(evidence).toContain('"support_rd_exec_ticket_evidence_search_overdue" : "support_rd_exec_ticket_evidence_search_open"');
+        expect(evidence).toContain('JSON.stringify(source.posSale), JSON.stringify(source.asset), JSON.stringify(source.pmsRecord)');
+        expect(evidence).toContain('supportTicketSourceIdSets(actor, db)');
     });
 
-    test('ticket by-id selects the native read kind and preserves bind order', async () => {
-        reads.length = 0;
-        const sources = executiveMainEvidenceSources(db);
-        await sources.factsReadSupportTicketEvidence(false, 'open-support-tickets', 'ticket-1', actor);
-        await sources.factsReadSupportTicketEvidence(true, 'overdue-support-sla', 'ticket-1', actor);
-        expect(reads.map(read => read.kind)).toEqual([
-            'support_rd_exec_ticket_evidence_read_open',
-            'support_rd_exec_ticket_evidence_read_overdue',
-        ]);
-        for (const read of reads) {
-            expect(read.values).toEqual([
-                'ticket-1', ...scope, 'assignment', 'user', 'support.read', ...source,
-            ]);
-        }
+    test('runtime consumer selects the native by-id read kind and preserves bind order', () => {
+        expect(evidence).toContain('"support_rd_exec_ticket_evidence_read_overdue" : "support_rd_exec_ticket_evidence_read_open"');
+        expect(evidence).toContain('[id, ...supportEvidenceScope(actor), actor.assignmentId, actor.userId, actor.role, JSON.stringify(source.posSale), JSON.stringify(source.asset), JSON.stringify(source.pmsRecord)]');
     });
 
     test('the native registry carries the byte-identical policies and parameterized tails', () => {
-        const ticketPolicy = supportTicketReadPredicate(actor).sql;
-        const incidentPolicy = supportIncidentReadPredicate(actor).sql;
+        const ticketPolicy = supportAssignmentAccessSql('t', '   ', `   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)
+   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))`);
+        const incidentPolicy = supportAssignmentAccessSql('t', '  ', `  AND iam_role_allows(g.role,g.company_id,'support.read') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)`);
         const sourcePolicy = rustLiteral('SOURCE_READ_POLICY_T');
         expect(rustLiteral('EXEC_INCIDENT_EVIDENCE_SEARCH')).toContain(incidentPolicy);
         for (const name of ['EXEC_TICKET_EVIDENCE_SEARCH_OPEN', 'EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE', 'EXEC_TICKET_EVIDENCE_READ_OPEN', 'EXEC_TICKET_EVIDENCE_READ_OVERDUE']) {
@@ -126,13 +97,13 @@ describe('Support read-tail r24 evidence projection family', () => {
 
     test('keeps locks, purchases and prior dedupe families intact', () => {
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
-        expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/support-incidents.ts')).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
+        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
+        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/support-evidence.ts')).toContain('nativeSupportGuard');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_unit');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events,support_ticket_portal_bindings');
     });
 
@@ -142,7 +113,7 @@ describe('Support read-tail r24 evidence projection family', () => {
             if (!String(rel).endsWith('.ts')) continue;
             total += readFileSync(resolve(srcRoot, String(rel)), 'utf8').match(/SELECT /g)?.length ?? 0;
         }
-        expect(total).toBe(7);
+        expect(total).toBe(3);
         expect(total).toBeLessThan(55);
     });
 });

@@ -4,15 +4,11 @@ import type {Row} from '@erpx/workflow-server/public/flow-routing-contract';
 import {
   nativeInventoryReadFirst,
   nativeInventoryReadAll,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_STOCK_COUNT,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_TRANSFER,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_STOCK_COUNT,
-  INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_TRANSFER,
 } from './native-inventory-read';
 
 const kinds={
-  stock_count:{row:INVENTORY_RD_WORKFLOW_DOCUMENT_STOCK_COUNT,page:INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_STOCK_COUNT},
-  transfer:{row:INVENTORY_RD_WORKFLOW_DOCUMENT_TRANSFER,page:INVENTORY_RD_WORKFLOW_DOCUMENT_PAGE_TRANSFER},
+  stock_count:{row:'inventory_rd_workflow_document_stock_count',page:'inventory_rd_workflow_document_page_stock_count'},
+  transfer:{row:'inventory_rd_workflow_document_transfer',page:'inventory_rd_workflow_document_page_transfer'},
 } as const;
 
 export function workflowDocument(db:SqlDatabase,kind:'stock_count' | 'transfer',companyId:string,id:string){return nativeInventoryReadFirst<Row>(kinds[kind].row,[companyId,id],db);}

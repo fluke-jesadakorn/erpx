@@ -8,7 +8,7 @@ import { customerPortalFileTarget, customerPortalSharedFileRows, customerPortalP
 import {withCustomerPortalSharedPreviewRead} from '@erpx/customer-360-server/adapters/shared-preview-read';
 import { createCustomerPortalAttachmentApplication } from "@erpx/customer-360-server/application/portal-attachments";
 import { createCustomerPortalSessionApplication } from "@erpx/customer-360-server/application/portal-session";
-import { customerPortalWorkContext, type CustomerPortalSessionActor } from "@erpx/customer-360-server/domain/portal";
+import { customerPortalWorkContext, type CustomerPortalSessionActor } from "@erpx/customer-360-server/application/portal-session";
 
 function portalAttachmentApplication(db: SqlDatabase, files?: FileStore) {
   return createCustomerPortalAttachmentApplication({ clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, error: (status, code, message) => new ApiError(status, code, message), files: { get: key => { if (!files) throw new Error("CUSTOMER_PORTAL_FILE_STORE_REQUIRED"); return files.get(key); } }, repository: {

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { countInitialPhysicalSourceMarkersSql, postedInitialPhysicalStockSourceSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -22,31 +21,38 @@ const expectedPosted = (source: string, alias: string) =>
   `EXISTS(SELECT 1 FROM (${source}) source JOIN inventory_counts ${alias} ON ${alias}.id=source.id AND ${alias}.company_id=source.company_id AND ${alias}.status='posted' WHERE source.company_id=scope.company_id AND source.warehouse_id=stock.warehouse_id AND source.product_id=stock.product_id)`;
 
 describe('Inventory read-tail r20 parameterized EXISTS-family dedupe', () => {
-  test('canonical helpers render byte-identical read-only SQL', () => {
-    expect(countInitialPhysicalSourceMarkersSql(initial, mfg, pos, service)).toBe(expectedMarkers);
-    expect(postedInitialPhysicalStockSourceSql('<rows>', 'posted')).toBe(expectedPosted('<rows>', 'posted'));
-    expect(postedInitialPhysicalStockSourceSql('<rows>', 'posted_count')).toBe(expectedPosted('<rows>', 'posted_count'));
+  test('lane824: the marker helper is retired; the Rust registry owns the markers', () => {
+    const shared = src('read-tail-sql.ts');
+    expect(shared).not.toContain('export const countInitialPhysicalSourceMarkersSql');
+    // The byte oracle above is the exact marker composition now embedded in
+    // the native count-history head owned by the Rust registry.
+    for (const head of ['native-inventory-counts-head.sql', 'native-inventory-counts-page-head.sql']) {
+      const text = src(head);
+      expect(text).toContain('actual_initial WHERE actual_initial.id=c.id AND actual_initial.company_id=c.company_id) initial_physical_source');
+      expect(text).toContain('actual_service_initial WHERE actual_service_initial.id=c.id AND actual_service_initial.company_id=c.company_id) service_initial_physical_source');
+    }
     for (const sql of [expectedMarkers, expectedPosted('<rows>', 'posted'), expectedPosted('<rows>', 'posted_count')]) readOnly(sql);
   });
 
   test('r20 helper literals are defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('countInitialPhysicalSourceMarkersSql =')).toHaveLength(2);
-    expect(shared.split('postedInitialPhysicalStockSourceSql =')).toHaveLength(2);
+    expect(shared.split('countInitialPhysicalSourceMarkersSql =')).toHaveLength(1);
+    expect(shared).not.toContain('export const postedInitialPhysicalStockSourceSql'); // retired to INVENTORY_RD_*_PACKAGE_OBLIGATIONS plans
   });
 
-  test('initial-physical source markers are composed, never inlined, in inventory-counts', () => {
+  test('initial-physical source markers are planned natively, never composed in inventory-counts', () => {
     const text = src('inventory-counts.ts');
     expect(text).not.toContain('actual_initial WHERE actual_initial.id=c.id');
-    expect(text.match(/countInitialPhysicalSourceMarkersSql\(/g) ?? []).toHaveLength(1);
-    expect(text).toContain('INVENTORY_RD_COUNT_HISTORY_LIST_');
+    expect(text.match(/countInitialPhysicalSourceMarkersSql\(/g) ?? []).toHaveLength(0);
+    expect(text).toContain('inventory_rd_count_history_list_');
+    expect(text).toContain('inventory_rd_count_history_page_enforced_current');
   });
 
   test('posted source probe is composed, never inlined, in sales/mfg/pos obligations', () => {
     for (const [file, alias, kind] of [
-      ['sales-package-obligations.ts', 'posted_count', 'INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES'],
-      ['manufacturing-package-obligations.ts', 'posted', 'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS'],
-      ['pos-package-obligations.ts', 'posted', 'INVENTORY_RD_POS_PACKAGE_FACTS'],
+      ['sales-package-obligations.ts', 'posted_count', 'inventory_rd_sales_package_obligations_sales'],
+      ['manufacturing-package-obligations.ts', 'posted', 'inventory_rd_manufacturing_package_obligations'],
+      ['pos-package-obligations.ts', 'posted', 'inventory_rd_pos_package_facts'],
     ] as const) {
       const text = src(file);
       expect(text).not.toContain(`JOIN inventory_counts ${alias} ON ${alias}.id=source.id`);

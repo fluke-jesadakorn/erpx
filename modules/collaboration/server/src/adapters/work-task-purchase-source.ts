@@ -20,7 +20,7 @@ export async function workTaskSocialPurchaseSource(database:SqlDatabase,companyI
 }
 
 /** Fixed native task alias for the owner list statement, before LIMIT. */
-export async function workTaskSocialPurchasePredicate(){return socialTaskOriginGuard('EXISTS(','origin',' JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND '+(await workSocialNativePostPredicate('post'))+')');}
+async function workTaskSocialPurchasePredicate(){return socialTaskOriginGuard('EXISTS(','origin',' JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND '+(await workSocialNativePostPredicate('post'))+')');}
 
 /** Closed existing-task source facts for private evidence consumers. Origins
  * without a live same-Company post remain in the witness rather than silently

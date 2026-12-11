@@ -9,7 +9,7 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
  * A missing transport or a malformed reply fails closed. The `db` argument is
  * retained only for signature compatibility with the retired TS bridge.
  */
-export type ExpansionClosePendingRow = { kind: string; id: string };
+type ExpansionClosePendingRow = { kind: string; id: string };
 
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number }>;
 

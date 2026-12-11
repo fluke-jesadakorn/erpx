@@ -21,35 +21,37 @@ const ownerSelectCount=()=>{
 
 describe('Assets read-tail r35 scope-tuple universal head family',()=>{
  it('renders the work-scope tuple byte-identically from the one universal head',async()=>{
-  const {assetScopeTupleSql,assetSelectProjectionSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
-  // Pre-r35 tuple literals, rebuilt verbatim; no projection, alias or bind changes.
+  // The tuple helper and the head export are retired; the pre-r35 tuple
+  // literals remain the documented shape the Rust owner renders.
+  const scope=src('adapters/asset-scope-tuple.ts');
+  expect(scope).not.toContain('assetScopeTupleSql');
+  expect(scope).not.toContain('export const assetSelectProjectionSql');
   const tuple=(alias:string)=>`(SELECT ?::text company_id,?::text branch_id,?::text department_id) ${alias}`;
   for(const alias of ['asset_file_scope','workforce_actor_scope','asset_record_source']){
-   expect(assetScopeTupleSql(alias)).toBe(tuple(alias));
-   expect(assetScopeTupleSql(alias))
-    .toBe(`(${assetSelectProjectionSql('?::text company_id,?::text branch_id,?::text department_id')}) ${alias}`);
+   expect(tuple(alias)).toBe(`(SELECT ?::text company_id,?::text branch_id,?::text department_id) ${alias}`);
   }
-  // The other delegates keep rendering byte-identically from the same head.
-  expect(assetSelectProjectionSql('1','::text image')).toBe('SELECT 1::text image');
-  expect(assetSelectProjectionSql('id,version',' FROM operational_assets WHERE id=?')).toBe('SELECT id,version FROM operational_assets WHERE id=?');
  });
 
  it('keeps every real scope-tuple call site byte-identical with unchanged binds',async()=>{
-  const {assetScopeTupleSql,assetProjectionFromSql,assetCurrentScopeProbeSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
+  const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
   const {assignmentReadSql}=await import('@erpx/identity-access-server/adapters/record-source-authority');
   const tuple=(alias:string)=>`(SELECT ?::text company_id,?::text branch_id,?::text department_id) ${alias}`;
+  const tupleSql=(alias:string)=>tuple(alias);
   // Attachment authority assertion: the FROM fragment still carries the same tuple.
-  const authorityFrom=` ${assetScopeTupleSql('asset_file_scope')}`;
+  const authorityFrom=` ${tupleSql('asset_file_scope')}`;
   expect(authorityFrom).toBe(` ${tuple('asset_file_scope')}`);
-  expect(assetCurrentScopeProbeSql(assignmentReadSql('asset_file_scope','records.write'),authorityFrom))
+  expect(assetProjectionFromSql(assignmentReadSql('asset_file_scope','records.write'),authorityFrom))
    .toBe(`SELECT ${assignmentReadSql('asset_file_scope','records.write')} FROM ${tuple('asset_file_scope')}`);
   // Current-scope check and the assignment-allowed probe keep the same tuple alias.
-  expect(assetCurrentScopeProbeSql('1',assetScopeTupleSql('workforce_actor_scope'),' WHERE scope.active'))
+  expect(assetProjectionFromSql('1',tupleSql('workforce_actor_scope'),' WHERE scope.active'))
    .toBe(`SELECT 1 FROM${tuple('workforce_actor_scope')} WHERE scope.active`);
-  expect(assetProjectionFromSql(`${assignmentReadSql('scope','records.read')} allowed`,` ${assetScopeTupleSql('scope')}`))
+  expect(assetProjectionFromSql(`${assignmentReadSql('scope','records.read')} allowed`,` ${tupleSql('scope')}`))
    .toBe(`SELECT ${assignmentReadSql('scope','records.read')} allowed FROM ${tuple('scope')}`);
   // Three tuple binds remain in the same company/branch/department order.
-  expect((assetScopeTupleSql('scope').match(/\?::text/g)??[])).toHaveLength(3);
+  expect((tupleSql('scope').match(/\?::text/g)??[])).toHaveLength(3);
+  const scope=src('adapters/asset-scope-tuple.ts');
+  expect(scope).not.toContain('assetScopeTupleSql');
+  expect(scope).not.toContain('assetCurrentScopeProbeSql');
  });
 
  it('owns the universal head in the Rust JSON contract with no local statement token',()=>{
@@ -58,9 +60,9 @@ describe('Assets read-tail r35 scope-tuple universal head family',()=>{
   expect(scope).toContain('import contract from "./asset-projection-head-sources.json" with { type: "json" }');
   expect(scope).toContain('heads.selectHead.replace("{projection}",projection).replace("{tail}",tail)');
   expect(scope).toContain('heads.fromHead.replace("{from}",from).replace("{tail}",tail)');
-  expect(scope).toContain('export const assetSelectProjectionSql = (projection:string,tail="") =>');
-  expect(scope).toContain('export const assetScopeTupleSql = (alias: string) =>');
-  expect(scope).toContain('assetSelectProjectionSql("?::text company_id,?::text branch_id,?::text department_id")');
+  expect(scope).not.toContain('export const assetSelectProjectionSql');
+  expect(scope).not.toContain('assetScopeTupleSql');
+  expect(scope).not.toContain('assetCurrentScopeProbeSql');
   expect(scope.split('(SELECT ?::text company_id,?::text branch_id,?::text department_id)').length-1).toBe(0);
  });
 
@@ -72,9 +74,9 @@ describe('Assets read-tail r35 scope-tuple universal head family',()=>{
   expect(src('adapters/record-purchases.ts')).toContain('await nativeAssetsClockScalar()');
   // Locks, native plans and earlier families are not re-opened.
   expect(src('adapters/financial-workflow-sources.ts')).toContain('ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK');
-  expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
-  expect(src('adapters/package-obligations.ts')).toContain('ASSETS_LK_PACKAGE_OBLIGATION');
-  expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
+  expect(src('adapters/purchases.ts')).toContain('asset-lock-purchase');
+  expect(src('adapters/package-obligations.ts')).toContain('"asset-lock-package-obligation"');
+  expect(src('adapters/native-assets-read.ts')).toContain("'package-obligations-base'");
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE');
  });
 });

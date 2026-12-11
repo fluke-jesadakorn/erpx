@@ -2,12 +2,6 @@ import type { CloseReconciliation, FinanceRow } from '@erpx/finance-server/domai
 import type { VatCloseEvidence } from '@erpx/finance-server/domain/close';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 /** Read-only close reconciliation. Native period-close owns begin/close/cancel/reopen and their writes. */
-export type CloseEvidence = {
-    rows: CloseReconciliation[];
-    vat: VatCloseEvidence | null;
-    ready: boolean;
-    reconciliationHash: string;
-};
 export interface FinanceCloseReadPorts {
     digest(value: unknown): Promise<string>;
     vatEvidence(actor: WorkContext, date: string): Promise<VatCloseEvidence | null>;

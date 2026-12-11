@@ -4,13 +4,6 @@ import {nativeStatement} from '@erpx/platform-runtime-server/public/native-plan'
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
 
-/** Owner lock kinds shared with the Rust `native_pos_lock_sql` registry. */
-export const POS_LOCK_ATTACHMENT_READ_SOURCES = 'pos_lock_attachment_read_sources';
-export const POS_LOCK_COMMERCE_ATTACHMENT_SOURCES = 'pos_lock_commerce_attachment_sources';
-export const POS_LOCK_FINANCE_RECORD_SOURCES = 'pos_lock_finance_record_sources';
-export const POS_LOCK_INITIAL_PHYSICAL_STOCK_ACCOUNTING = 'pos_lock_initial_physical_stock_accounting';
-export const POS_LOCK_STARTUP_SOURCES = 'pos_lock_startup_sources';
-
 const plans = lockPlans as Readonly<Record<string,string>>;
 
 /** Synchronous owner-contract lock statement for callers that must return one

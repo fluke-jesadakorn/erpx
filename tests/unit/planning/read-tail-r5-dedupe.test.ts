@@ -37,13 +37,13 @@ describe('Planning read-tail r5 byte-identical guard family dedupe', () => {
       const text = src(name);
       for (const literal of oracle) expect(text).not.toContain(literal);
       expect(text).toContain('nativePlanningGuard(');
-      expect(text).toContain('PLANNING_GUARD_');
+      expect(text).toContain('guard-'); // literalized guard kinds
       expect(text).toContain('native-planning-read');
     }
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
-    expect(src('native-planning-read.ts')).toContain("export const PLANNING_GUARD_RESOURCE_VERSION = 'resources.guard-resource-version';");
-    expect(src('native-planning-read.ts')).toContain("export const PLANNING_GUARD_CAPACITY_RESERVATION = 'command-sources.guard-capacity-reservation';");
+    expect(src('native-planning-read.ts')).not.toContain('PLANNING_GUARD_RESOURCE_VERSION'); expect(src('native-planning-read.ts')).toContain("'resources.guard-resource-version'");
+    expect(src('native-planning-read.ts')).not.toContain('PLANNING_GUARD_CAPACITY_RESERVATION'); expect(src('native-planning-read.ts')).toContain("'command-sources.guard-capacity-reservation'");
   });
 
   test('the TS guard helper is deleted and no lock text entered the native kinds', () => {

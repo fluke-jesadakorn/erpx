@@ -1,6 +1,0 @@
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_OPEN_PERIOD_IDS,FINANCE_RD_INVENTORY_CONSUMPTION_POSTING_CONFIG,FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING} from './native-finance-read';
-import {inventoryReadProjection as inventorycommerceProjection} from '@erpx/commerce-server/public/inventory-read-projections';
-import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-export function inventoryConsumptionSources(db:SqlDatabase){return {async servicePostingConfig(companyId:string){return nativeFinanceReadFirst<{chart_id:string;currency:string;inventory_account_id:string;cogs_account_id:string;base_currency:string}>(FINANCE_RD_INVENTORY_CONSUMPTION_POSTING_CONFIG,[companyId],db);},
-async postingPeriods(companyId:string,entryDate:string,entryDate2:string){return (await nativeFinanceReadAll<{id:string}>(FINANCE_RD_OPEN_PERIOD_IDS,[companyId,entryDate,entryDate2],db)).results;},
-guardFinanceMapping(key:string,value:"part-finance-mapping",companyId:string,inventory_account_id:string,cogs_account_id:string){return nativeFinanceGuard(FINANCE_GUARD_INVENTORY_CONSUMPTION_MAPPING,key,value,[companyId,inventory_account_id,cogs_account_id]);}};}

@@ -12,7 +12,7 @@ import {holdingBindingBySlug,holdingResources} from '../../../../../platform/run
 import {isTransactionalSqlDatabase, type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {createCustomerPortalSessionApplication} from '@erpx/customer-360-server/application/portal-session';
-import {customerPortalWorkContext} from '@erpx/customer-360-server/domain/portal';
+import {customerPortalWorkContext} from '@erpx/customer-360-server/application/portal-session';
 import {customerPortalBindingScope,customerPortalAttachmentTarget} from '@erpx/customer-360-server/adapters/portal-attachments';
 
 /** Re-read normal authentication after any bounded network body. The session

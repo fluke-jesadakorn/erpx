@@ -1,6 +1,6 @@
 import { evaluationAssessmentRow, evaluationDefinitionRow } from './pp-read-tail-r67-native';
 import { requirePerformanceHistory, withPerformancePurchasedRead } from '@erpx/people-payroll-server/adapters/performance-purchases';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EVALUATION_EMPLOYEES_ROWS} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 
 import "server-only";
 import { type DefinitionKind } from "@erpx/people-payroll-ui/lib/people-evaluation";
@@ -20,7 +20,7 @@ import { peopleEvaluationWorkflowFacts } from '@erpx/workflow-server/public/peop
 
 import{createPeopleEvaluationRead,type PeopleEvaluationReadPorts}from '@erpx/people-payroll-server/application/people-evaluation';
 export function nativeEvaluationReadRepository(database:SqlDatabase):PeopleEvaluationReadPorts<SqlStatement>['repository']{return{stageEvaluationAuthorityEffect(...args) { return peopleEvaluationWorkflowFacts(database).stageEvaluationAuthorityEffect(...args); },readEvaluationEmployeesRows(companyId: string, userId: string, companyId2: string, companyId3: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, role: string) {
-            return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_EVALUATION_EMPLOYEES_ROWS,[companyId, userId, companyId2, companyId3, branchId, branchId2, departmentId, departmentId2, role],database);
+            return nativePeoplePayrollReadAll<Row>('people_payroll_rd_evaluation_employees_rows',[companyId, userId, companyId2, companyId3, branchId, branchId2, departmentId, departmentId2, role],database);
         },readEvaluationDefinitionRow(id: string, kind: "skill" | "benchmark" | "policy" | "role" | "band" | "cycle", companyId: string, value: number[], v: number | undefined) {
             return evaluationDefinitionRow<{
                 id: string;
@@ -52,7 +52,7 @@ async function invoke<Result>(run: () => Promise<Result>) {
     }
 }
 export async function evaluationAuthority(db: SqlDatabase, actor: WorkContext, permission = "people.read") { return invoke(() => application(db).evaluationAuthority(actor, permission)); }
-export async function evaluationEmployees(db: SqlDatabase, actor: WorkContext) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database).evaluationEmployees(actor)),db); }
-export async function evaluationEmployee(db: SqlDatabase, actor: WorkContext, engagementId: string) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database).evaluationEmployee(actor, engagementId)),db); }
+async function evaluationEmployees(db: SqlDatabase, actor: WorkContext) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database).evaluationEmployees(actor)),db); }
+async function evaluationEmployee(db: SqlDatabase, actor: WorkContext, engagementId: string) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database).evaluationEmployee(actor, engagementId)),db); }
 export async function evaluationDefinition(db: SqlDatabase, actor: WorkContext, id: string, kind: DefinitionKind, v?: number) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database).evaluationDefinition(actor, id, kind, v)),db); }
 export async function evaluationAssessment(db: SqlDatabase, actor: WorkContext, assessmentId: string) { return withPerformancePurchasedRead(actor,database=>invoke(()=>application(database).evaluationAssessment(actor, assessmentId)),db); }

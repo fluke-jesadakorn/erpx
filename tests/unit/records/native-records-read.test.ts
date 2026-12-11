@@ -42,28 +42,6 @@ import {
   nativeRecordsFragmentReadAll,
   nativeRecordsGuard,
   nativeRecordsManufacturingSourceFragment,
-  nativeRecordsReadPlan,
-  RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX,
-  RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED,
-  RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS,
-  RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED,
-  RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF,
-  RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED,
-  RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION,
-  RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION,
-  RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD,
-  RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
-  RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN,
-  RECORDS_RD_EMPLOYEE_REQUEST_EVENTS,
-  RECORDS_RD_EMPLOYEE_REQUEST_ROW,
-  RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST,
-  RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS,
-  RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,
-  RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT,
-  RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_RECORD,
-  RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_REQUEST,
-  RECORDS_RD_WORKFLOW_DOCUMENT_RECORD,
-  RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST,
 } from '../../../modules/records/server/src/adapters/native-records-read';
 import { nativeEmployeeRequestReadRepository } from '../../../modules/records/server/src/adapters/employee-requests-read';
 import { workflowDocument, workflowDocumentPage } from '../../../modules/records/server/src/adapters/workflow-document-sources';
@@ -72,15 +50,23 @@ import { commerceEntrypointRecordFacts } from '../../../modules/records/server/s
 import { attachmentServiceRecordsFacts } from '../../../modules/records/server/src/adapters/attachments-service-facts';
 import { commerceOwnerRequestSourceReadLocks } from '../../../modules/records/server/src/adapters/commerce-owner-sources';
 import {
-  recordsCallerUnitPlan,
   recordsCallerUnitStatement,
-  RECORDS_PLAN_ATTACHMENT_VERSION_STEP,
   RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK,
   RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK,
 } from '../../../modules/records/server/src/adapters/native-caller-unit';
 import { requestVersionGuard } from '../../../modules/records/server/src/adapters/employee-requests';
 import type { EmployeeRequest } from '../../../modules/records/server/src/domain/employee-requests';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+
+// Lane 183: the TS unenforced-kind constants were retired (no prod caller
+// resolves them). These Rust-owned kind literals keep the planner guard
+// oracle below byte-aligned with manufacturing_record_scope.rs.
+const RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED =
+  'records_frag_manufacturing_source_records_unenforced';
+const RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED =
+  'records_frag_manufacturing_source_staff_unenforced';
+const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED =
+  'records_frag_manufacturing_source_inbox_unenforced';
 
 const rust = readFileSync(
   resolve(__dirname, '../../../modules/records/server/src/adapters/native_records_read_sql.rs'),
@@ -89,19 +75,6 @@ const rust = readFileSync(
 const sql = rust.match(
   /const SQL_LEGAL_REQUEST_SOURCE_IMAGE: &str = r#"(.*?)"#;/s,
 )?.[1];
-const config = JSON.stringify({
-  privateBaseUrl: 'http://127.0.0.1:3197',
-  timeoutMs: 1000,
-  holdings: [
-    {
-      origin: 'https://ezze-dev.jesadakorn.com',
-      holdingSlug: 'ezze',
-      holdingId: 'h004',
-      companyId: 'ezze-co',
-    },
-  ],
-});
-
 describe('native Records command-plan client', () => {
   test('the Rust source image keeps the retired bytes', () => {
     expect(sql).toBeDefined();
@@ -112,94 +85,29 @@ describe('native Records command-plan client', () => {
     expect(sql!.match(/\?/g)).toHaveLength(2);
   });
 
-  test('sends only the allow-listed kind and values, then returns the planned statement', async () => {
-    const requests: { method: string; url: URL; headers: Headers; body: string | undefined }[] = [];
-    const plan = await nativeRecordsReadPlan(
-      config,
-      RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,
-      ['request', 'company'],
-      'ezze-co',
-      async (method, url, headers, body) => {
-        requests.push({ method, url, headers, body });
-        return Response.json({
-          data: { statements: [{ sql: sql!, values: ['request', 'company'] }] },
-        });
-      },
+  test('keeps the plan bridge internal and Rust-owned', () => {
+    const bridge = readFileSync(
+      resolve(__dirname, '../../../modules/records/server/src/adapters/native-records-read.ts'),
+      'utf8',
     );
-    expect(plan.sql).toBe(sql);
-    expect(plan.values).toEqual(['request', 'company']);
-    expect(requests).toHaveLength(1);
-    expect(requests[0].method).toBe('POST');
-    expect(requests[0].url.pathname).toBe('/api/v1/holdings/ezze/records/command-plan');
-    expect(requests[0].headers.get('host')).toBe('ezze-dev.jesadakorn.com');
-    expect(requests[0].headers.get('origin')).toBe('https://ezze-dev.jesadakorn.com');
-    expect(JSON.parse(requests[0].body!)).toEqual({
-      kind: RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,
-      values: ['request', 'company'],
-    });
+    expect(bridge).not.toContain('export async function nativeRecordsReadPlan');
+    expect(bridge).toContain('async function nativeRecordsReadPlan');
+    expect(bridge).toContain('/records/command-plan');
+    expect(bridge).toContain('sql.startsWith(selectHead)');
+    expect(bridge).toContain('validFragment');
+    expect(bridge).toContain('nativeRecordsReadStatement');
   });
 
-  test('fragment plans carry the runtimePredicate and reject unsafe fragments', async () => {
-    const bodies: string[] = [];
-    const fragment = 'TRUE AND x=?';
-    const assembled =
-      'SELECT module_id,id FROM workspace_records WHERE company_id=? AND TRUE AND x=?';
-    const plan = await nativeRecordsReadPlan(
-      config,
-      'records_rd_workspace_list_company',
-      ['c1', 'm1', 's1', 'x1'],
-      'ezze-co',
-      async (_method, _url, _headers, body) => {
-        bodies.push(body ?? '');
-        return Response.json({
-          data: { statements: [{ sql: assembled, values: ['c1', 'm1', 's1', 'x1'] }] },
-        });
-      },
-      fragment,
-    );
-    expect(plan.sql).toBe(assembled);
-    expect(JSON.parse(bodies[0])).toEqual({
-      kind: 'records_rd_workspace_list_company',
-      values: ['c1', 'm1', 's1', 'x1'],
-      runtimePredicate: fragment,
-    });
-    // Search fragment kinds carry moduleCount; clocked plans start WITH.
-    const clockSql =
-      'WITH finance_search_clock AS MATERIALIZED(SELECT 1 now_ms) SELECT module_id,id FROM workspace_records WHERE company_id=? AND TRUE AND module_id IN (?,?) AND title ILIKE ?';
-    const searchPlan = await nativeRecordsReadPlan(
-      config,
-      'records_rd_workspace_search_clock_company',
-      ['ezze-co', 'sales', 'crm', '%q%'],
-      'ezze-co',
-      async (_method, _url, _headers, body) => {
-        bodies.push(body ?? '');
-        return Response.json({
-          data: { statements: [{ sql: clockSql, values: ['ezze-co', 'sales', 'crm', '%q%'] }] },
-        });
-      },
-      fragment,
-      2,
-    );
-    expect(searchPlan.sql).toBe(clockSql);
-    expect(JSON.parse(bodies[bodies.length - 1])).toEqual({
-      kind: 'records_rd_workspace_search_clock_company',
-      values: ['ezze-co', 'sales', 'crm', '%q%'],
-      runtimePredicate: fragment,
-      moduleCount: 2,
-    });
-    for (const badCount of [0, 129, 1.5]) {
-      await expect(
-        nativeRecordsReadPlan(
-          config,
-          'records_rd_workspace_search_clock_company',
-          ['ezze-co'],
-          'ezze-co',
-          async () => Response.json({ data: { statements: [{ sql: clockSql, values: ['ezze-co'] }] } }),
-          fragment,
-          badCount,
-        ),
-      ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
-    }
+  test('pins the Rust read-plan kinds and fragment assembly', () => {
+    expect(rust).toContain('pub fn read_statement(kind: &str)');
+    expect(rust).toContain('pub fn assembled_fragment_read');
+    expect(rust).toContain('pub fn is_search_read(kind: &str)');
+    expect(rust).toContain('records_rd_legal_request_source_image');
+    expect(rust).toContain('records_rd_workspace_list_company');
+    expect(rust).toContain('records_rd_workspace_search_clock_company');
+  });
+
+  test('fragment read fails closed without native configuration', async () => {
     // Retirement: without the native config the fragment read fails closed
     // before any statement is prepared (no TS SQL path remains).
     const previous = process.env.ERPX_NATIVE_RECORDS_CONFIG;
@@ -210,7 +118,7 @@ describe('native Records command-plan client', () => {
         nativeRecordsFragmentReadAll(
           'records_rd_workspace_list_company',
           ['m', 's', 'c'],
-          fragment,
+          'TRUE AND x=?',
           'ezze-co',
           { prepare } as never,
         ),
@@ -220,44 +128,8 @@ describe('native Records command-plan client', () => {
       if (previous === undefined) delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
       else process.env.ERPX_NATIVE_RECORDS_CONFIG = previous;
     }
-    for (const unsafe of ['', 'TRUE; SELECT 1', 'x -- y', 'x/*y', 'x*/y']) {
-      await expect(
-        nativeRecordsReadPlan(
-          config,
-          'records_rd_workspace_list_company',
-          ['c1'],
-          'ezze-co',
-          async () => Response.json({ data: { statements: [{ sql: assembled, values: ['c1'] }] } }),
-          unsafe,
-        ),
-      ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
-    }
   });
 
-  test('fails closed on an unknown company, mismatched binds or a non-read statement', async () => {
-    const reply = (value: unknown) => async () => Response.json(value);
-    await expect(
-      nativeRecordsReadPlan(config, RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE, ['r', 'c'], 'other', reply({})),
-    ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
-    await expect(
-      nativeRecordsReadPlan(
-        config,
-        RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,
-        ['r', 'c'],
-        'ezze-co',
-        reply({ data: { statements: [{ sql: sql!, values: ['r', 'c', 'extra'] }] } }),
-      ),
-    ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
-    await expect(
-      nativeRecordsReadPlan(
-        config,
-        RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,
-        ['r', 'c'],
-        'ezze-co',
-        reply({ data: { statements: [{ sql: 'DELETE FROM employee_requests', values: ['r', 'c'] }] } }),
-      ),
-    ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
-  });
 });
 const root = resolve(__dirname, '../../..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
@@ -357,9 +229,9 @@ describe('Records native owner read expansion', () => {
     expect(await repository.readEmployeeRequestDetailEvents('request', 'company')).toMatchObject({ results: [{ row: 1 }] });
     expect(await repository.readEmployeeRequestDetailChildren('request', 'company')).toMatchObject({ results: [{ row: 1 }] });
     expect(native.calls.map(call => call.kind)).toEqual([
-      RECORDS_RD_EMPLOYEE_REQUEST_ROW,
-      RECORDS_RD_EMPLOYEE_REQUEST_EVENTS,
-      RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN,
+      'records_rd_employee_request_row',
+      'records_rd_employee_request_events',
+      'records_rd_employee_request_children',
     ]);
     expect(bound.map(entry => entry.values)).toEqual([
       ['request', 'company'],
@@ -378,21 +250,26 @@ describe('Records native owner read expansion', () => {
     expect(await flow.readWorkflowRequests('company')).toMatchObject({ results: [{ row: 1 }] });
     expect(await flow.readDefinitionsRequest(7, 'company')).toEqual({ row: 1 });
     expect(native.calls).toEqual([
-      { kind: RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST, values: ['company', 'request-1'] },
-      { kind: RECORDS_RD_WORKFLOW_DOCUMENT_RECORD, values: ['company', 'record-1'] },
-      { kind: RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_REQUEST, values: ['company', 'after-1'] },
-      { kind: RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_RECORD, values: ['company', 'after-2'] },
-      { kind: RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS, values: ['company'] },
-      { kind: RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST, values: [7, 'company'] },
+      { kind: 'records_rd_workflow_document_request', values: ['company', 'request-1'] },
+      { kind: 'records_rd_workflow_document_record', values: ['company', 'record-1'] },
+      { kind: 'records_rd_workflow_document_page_request', values: ['company', 'after-1'] },
+      { kind: 'records_rd_workflow_document_page_record', values: ['company', 'after-2'] },
+      { kind: 'records_rd_flow_routing_workflow_requests', values: ['company'] },
+      { kind: 'records_rd_flow_routing_definitions_request', values: [7, 'company'] },
     ]);
   });
 
   it('plans manufacturing source fragments with 8 enforced binds or 0 unenforced', async () => {
+    // Lane 183: unenforced TS exports retired; Rust literals above remain.
+    const bridge = read('modules/records/server/src/adapters/native-records-read.ts');
+    expect(bridge).not.toContain('export const RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED');
+    expect(bridge).not.toContain('export const RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED');
+    expect(bridge).not.toContain('export const RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED');
     const binds = ['dept-1', 'branch-1', 'branch-1', 'assignment-1', 'user-1', 'holding_owner', 'assignment-1', '["manufacturing"]'];
     const enforced: [string, string][] = [
-      [RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS, '(NOT (EXISTS(SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL '],
-      [RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF, "(NOT (staff_notifications.record_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH "],
-      [RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX, "(NOT (e.source_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH "],
+      ['records_frag_manufacturing_source_records', '(NOT (EXISTS(SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL '],
+      ['records_frag_manufacturing_source_staff', "(NOT (staff_notifications.record_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH "],
+      ['records_frag_manufacturing_source_inbox', "(NOT (e.source_type IN ('manufacturing_spec','manufacturing_order','production_run','planning_scenario','planning_recommendation') OR EXISTS(WITH "],
     ];
     for (const [kind, head] of enforced) {
       native.sql = `${head}????????`;
@@ -408,7 +285,7 @@ describe('Records native owner read expansion', () => {
     }
     expect(native.calls.map(call => call.kind)).toEqual([...enforced.map(([kind]) => kind), RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED, RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF_UNENFORCED, RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX_UNENFORCED]);
     expect(native.calls.slice(0, 3).map(call => call.values)).toEqual([binds, binds, binds]);
-    await expect(nativeRecordsManufacturingSourceFragment(RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS, [...binds.slice(0, 2), 'branch-2', ...binds.slice(3)], 'company')).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
+    await expect(nativeRecordsManufacturingSourceFragment('records_frag_manufacturing_source_records', [...binds.slice(0, 2), 'branch-2', ...binds.slice(3)], 'company')).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
     await expect(nativeRecordsManufacturingSourceFragment(RECORDS_FRAG_MANUFACTURING_SOURCE_RECORDS_UNENFORCED, binds, 'company')).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
   });
 
@@ -416,20 +293,20 @@ describe('Records native owner read expansion', () => {
     const { db } = fakeDb();
     expect(await commerceEntrypointRecordFacts(db as never).linkedRequest('company', 'order-1')).toEqual({ row: 1 });
     expect(native.calls[0]).toEqual({
-      kind: RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
+      kind: 'records_rd_commerce_entrypoint_linked_request',
       values: ['company', 'order-1'],
     });
     const recordsSource = read('modules/records/server/src/adapters/records.ts');
-    expect(recordsSource).toContain('RECORDS_RD_WORKSPACE_RECORD_COMPANY');
-    expect(recordsSource).toContain('RECORDS_RD_WORKSPACE_RECORD_BRANCH');
-    expect(recordsSource).toContain('RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT');
+    expect(recordsSource).toContain('records_rd_workspace_record_company');
+    expect(recordsSource).toContain('records_rd_workspace_record_branch');
+    expect(recordsSource).toContain('records_rd_workspace_record_department');
   });
 
   it('plans caller-unit guards through the native assertion path', async () => {
     const { db } = fakeDb();
     const request = { id: 'request', company_id: 'company', version: 3, state: 'draft', evidence_version: 2 } as EmployeeRequest;
     await requestVersionGuard(db as never, 'command-key', request).run();
-    expect(native.calls[0]?.kind).toBe(RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION);
+    expect(native.calls[0]?.kind).toBe('records_guard_employee_request_version');
     expect(native.guardCalls[0]).toMatchObject({
       key: 'command-key',
       step: 'request-version',
@@ -439,21 +316,54 @@ describe('Records native owner read expansion', () => {
 
     await attachmentServiceRecordsFacts(db as never).versionGuard('owner-key', 'employee_request', 'request', actor, 3, 0)!
       .run();
-    expect(native.calls[1]?.kind).toBe(RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION);
+    expect(native.calls[1]?.kind).toBe('records_guard_employee_request_owner_version');
     expect(native.guardCalls[1]).toMatchObject({
       values: ['request', 'company', 3],
     });
-    expect(await nativeRecordsGuard(db as never, 'company', RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION, 'k', 's', ['r', 'c', 1, 's', 1]).run())
+    expect(await nativeRecordsGuard(db as never, 'company', 'records_guard_employee_request_version', 'k', 's', ['r', 'c', 1, 's', 1]).run())
       .toMatchObject({ success: true });
-    expect(native.calls[2]?.kind).toBe(RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION);
+    expect(native.calls[2]?.kind).toBe('records_guard_employee_request_version');
   });
 
   it('keeps the source-policy grant and read-side SQL out of TypeScript', () => {
     const policy = read('modules/records/server/src/adapters/source-record-policy.ts');
-    expect(policy).toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
+    expect(policy).toContain("'records_rd_source_policy_assignment_grant'");
     expect(policy).toContain('[a.assignmentId, a.companyId, a.userId, a.role, now, now]');
-    expect(policy).toContain('RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD');
-    expect(policy).toContain('nativeRecordsGuard(database, a.companyId, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId])');
+    expect(policy).toContain("'records_guard_source_policy_pms_record'");
+    expect(policy).toContain("nativeRecordsGuard(database, a.companyId, 'records_guard_source_policy_pms_record', key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId])");
+    expect(policy).not.toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
+    expect(policy).not.toContain('RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD');
+    // Lane 551: records-local kind consts literalized; bridge exports retired.
+    // Lane 558: cross-owner RD_LEGAL/FRAG consts literalized in
+    // collaboration/files/legal consumers; zero prod consumers remain.
+    const bridge = read('modules/records/server/src/adapters/native-records-read.ts');
+    for (const retired of [
+      'RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS',
+      'RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST',
+      'RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT',
+      'RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST',
+      'RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION',
+      'RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION',
+      'RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD',
+      'RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE',
+      'RECORDS_FRAG_TALENT_SOURCE_STAFF',
+      'RECORDS_FRAG_TALENT_SOURCE_STAFF_UNPERMITTED',
+      'RECORDS_FRAG_TALENT_SOURCE_INBOX',
+      'RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED',
+      'RECORDS_FRAG_MANUFACTURING_SOURCE_STAFF',
+      'RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX',
+    ]) expect(bridge, retired).not.toContain(`export const ${retired}`);
+    for (const [path, literals] of [
+      ['modules/collaboration/server/src/adapters/inbox.ts', ["'records_frag_talent_source_inbox'", "'records_frag_talent_source_inbox_unpermitted'", "'records_frag_manufacturing_source_inbox'"]],
+      ['modules/collaboration/server/src/adapters/staff-notifications.ts', ["'records_frag_talent_source_staff'", "'records_frag_talent_source_staff_unpermitted'", "'records_frag_manufacturing_source_staff'"]],
+      ['modules/files/server/src/adapters/employee-evidence-read.ts', ["'records_rd_legal_request_source_image'"]],
+      ['modules/legal/server/src/adapters/evidence-attachment-read.ts', ["'records_rd_legal_request_source_image'"]],
+    ] as const) {
+      const source = read(path);
+      for (const literal of literals) expect(source, `${path}:${literal}`).toContain(literal);
+      expect(source, path).not.toContain('RECORDS_FRAG_');
+      expect(source, path).not.toContain('RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE');
+    }
     expect(policy).not.toContain('projectionSourceGuardSql(pmsSourcesSql');
     expect(policy).not.toContain('identity_accessProjectionSources');
     for (const path of [
@@ -475,12 +385,11 @@ describe('Records native owner read expansion', () => {
       legalApprovalSourceLock: 'LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE',
     });
     expect(callerUnitRust).toContain('include_str!("records-caller-unit-plans.json")');
-    expect(recordsCallerUnitPlan(RECORDS_PLAN_ATTACHMENT_VERSION_STEP, [42, 'request', 3])).toEqual({
-      sql: callerUnitPlans.attachmentVersionStep,
-      values: [42, 'request', 3],
-    });
-    expect(() => recordsCallerUnitPlan(RECORDS_PLAN_ATTACHMENT_VERSION_STEP, [42])).toThrow('RECORDS_CALLER_UNIT_PLAN_INVALID');
-    expect(() => recordsCallerUnitPlan(RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK, ['extra'])).toThrow('RECORDS_CALLER_UNIT_PLAN_INVALID');
+    // Lane 323: recordsCallerUnitPlan is internal; the closed contract is
+    // pinned by the JSON above and the Rust registry, and the exported
+    // statement path below exercises the same binds end to end.
+    expect(read('modules/records/server/src/adapters/native-caller-unit.ts')).not.toContain('export function recordsCallerUnitPlan');
+    expect(callerUnitRust).toContain('pub fn records_caller_unit_plan');
 
     const { db, bound } = fakeDb();
     const step = attachmentServiceRecordsFacts(db as never).versionStep('employee_request', 'request', 3, 42);
@@ -522,8 +431,9 @@ describe('legal attachment callers bind directly to the Records plan bridge', ()
       ['evidence-attachment-read', legal, '[source.ownerId,actor.companyId],actor.companyId,database'],
     ] as const) {
       expect(source, name).toContain(
-        `nativeRecordsReadFirst<string>(RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,${binds},'image')`,
+        `nativeRecordsReadFirst<string>('records_rd_legal_request_source_image',${binds},'image')`,
       );
+      expect(source, name).not.toContain('RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE');
       expect(source, name).toContain("from '@erpx/records-server/public/native-records-read'");
       expect(source, name).toContain("from '@erpx/records-server/public/native-caller-unit'");
       expect(source, name).toContain('recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK)');

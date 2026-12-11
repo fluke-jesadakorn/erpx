@@ -218,31 +218,6 @@ export function nativeDirectoryOperationsConfigure(
   return request(headers, holdingSlug, '/configure', 'POST', input, key);
 }
 
-export function nativeDirectoryOperationsPreview(
-  headers: Headers,
-  holdingSlug: string,
-  input: unknown,
-): Promise<unknown> {
-  return request(headers, holdingSlug, '/preview', 'POST', input);
-}
-
-export function nativeDirectoryOperationsSubmit(
-  headers: Headers,
-  holdingSlug: string,
-  input: unknown,
-  key: string,
-  direct = false,
-): Promise<unknown> {
-  return request(
-    headers,
-    holdingSlug,
-    direct ? '/apply' : '/submit',
-    'POST',
-    input,
-    key,
-  );
-}
-
 export function nativeDirectoryOperationsReview(
   headers: Headers,
   holdingSlug: string,

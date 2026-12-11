@@ -1,7 +1,7 @@
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 export type CommandActor = Pick<WorkContext, "userId" | "assignmentId" | "role" | "companyId" | "branchId" | "departmentId" | "authority" | "iam">;
-export const financeFailures:Record<string,string>={
+const financeFailures:Record<string,string>={
       PAYROLL_REMITTANCE_SOURCE_CHANGED:'The original Payroll liability or exact settlement evidence changed. Review its original owner workflow.',
       PAYROLL_BANK_PROVENANCE_REQUIRED:'This bank observation belongs to its exact original Payroll liability. Settle it from that owner workflow.',
       MANUFACTURING_POSTING_SOURCE_CHANGED:"The original Company posting mapping or its Manufacturing confirmation changed. Review the unchanged owner source before continuing.",

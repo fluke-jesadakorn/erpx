@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { evidencePositionRowsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -25,9 +24,9 @@ const preDedupe = ([source, alias]: PageCase) =>
 
 describe('Inventory read-tail r28 parameterized position-page wrapper dedupe', () => {
   test('helper reproduces all three pre-dedupe literals byte-identically and stays read-only', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const evidencePositionRowsSql'); // retired to INVENTORY_RD_EXECUTIVE_*_SEARCH plans
     for (const c of cases) {
-      expect(evidencePositionRowsSql(c[0], c[1], conditionsExpr)).toBe(preDedupe(c));
-      const sql = evidencePositionRowsSql(c[0], c[1], conditionsExpr);
+      const sql = preDedupe(c);
       expect(sql).toContain('SELECT ');
       expect(sql).not.toMatch(lockRe);
       // the wrapper contributes exactly one SELECT token
@@ -37,15 +36,15 @@ describe('Inventory read-tail r28 parameterized position-page wrapper dedupe', (
 
   test('r28 helper literal is defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('evidencePositionRowsSql =').length - 1).toBe(1);
+    expect(shared.split('evidencePositionRowsSql =').length - 1).toBe(0);
   });
 
   test('former inline literals are gone and every call site composes the helper with unchanged binds', () => {
     const text = src('executive-main-evidence-sources.ts');
     for (const c of cases) expect(text).not.toContain(preDedupe(c));
-    expect(text).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_SEARCH');
-    expect(text).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_SEARCH');
-    expect(text).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_SEARCH');
+    expect(text).toContain('inventory_rd_executive_available_stock_search');
+    expect(text).toContain('inventory_rd_executive_inventory_shortage_search');
+    expect(text).toContain('inventory_rd_executive_stocked_location_search');
     expect(text.match(/evidencePositionRowsSql\(/g) ?? []).toHaveLength(0); // native kinds own the searches
     // bind order for each former site is unchanged
     expect((text.match(/nativeInventoryReadAll</g) ?? []).length).toBeGreaterThanOrEqual(3);
@@ -55,15 +54,15 @@ describe('Inventory read-tail r28 parameterized position-page wrapper dedupe', (
   test('r11-r27 helpers, count source adapters, native registry and lock statements stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql',
-      'packageObligationDocumentRowsSql',
+      
+      
       'sourceScopeRowsSql',
-      'scopeExistsSql',
+      
       'journalAccountLineExistsSql',
       'nativeRecordExistsSql',
       'branchScopeTupleSql',
-      'pendingLossSumSql',
-      'transitLossDecisionPendingSql',
+      
+      
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

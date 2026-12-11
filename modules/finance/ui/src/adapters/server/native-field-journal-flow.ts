@@ -26,58 +26,53 @@ function flow(value:unknown,id:string,version:unknown,state:unknown):FlowView{
  return value as unknown as FlowView;
 }
 function validate(value:unknown,holding:{holdingId:string},input:NativeJournalReadInput):FinanceFieldJournalFlowResponse{
- if(!object(value)||Object.keys(value).sort().join(',')!=='access,context,data,runtime,workspace'||!['rust','legacy'].includes(String(value.runtime))||!object(value.context))return invalid();
+ if(!object(value)||Object.keys(value).sort().join(',')!=='access,context,data,runtime,workspace'||value.runtime!=='rust'||!object(value.context))return invalid();
  const c=value.context;
  if(Object.keys(c).sort().join(',')!=='assignmentId,assignmentScopeKind,assignmentVersion,branchId,branchSlug,companyId,departmentId,departmentSlug,expiresAt,holdingId,modules,permissions,revision,role,userId'||!text(c.userId)||c.holdingId!==holding.holdingId||!text(c.companyId)||!text(c.assignmentId)||!integer(c.assignmentVersion,1)||!integer(c.revision)||!integer(c.expiresAt,1)||!text(c.role)||!['holding','branch','department'].includes(String(c.assignmentScopeKind))||![c.branchId,c.departmentId,c.branchSlug,c.departmentSlug].every(nullable)||c.branchSlug!==(input.branchSlug??null)||c.departmentSlug!==(input.departmentSlug??null)||!Array.isArray(c.modules)||!c.modules.every(text)||!c.modules.includes('finance')||!Array.isArray(c.permissions)||!c.permissions.every(text)||!c.permissions.includes('finance.read')||!c.permissions.includes('module.finance.read'))return invalid();
- if(value.runtime==='legacy'){
-  if(value.data!==null||value.workspace!==null||value.access!==null)return invalid();
- }else{
-  const data=validateNativeJournalWorkspaceResponse({data:value.workspace,context:c},holding,input).data;
-  if(data.journal.source_type!=='field_service_parts')return invalid();
-  flow(value.data,input.journalId,data.journal.version,data.journal.status);
-  if(!object(value.access)||Object.keys(value.access).sort().join(',')!=='canPost,purchaseControls,sourceOnly'||typeof value.access.canPost!=='boolean'||typeof value.access.sourceOnly!=='boolean')return invalid();
-  nativeFinancePurchaseControls(value.access.purchaseControls);
-  if(value.access.canPost&&object(value.data)&&value.data.canAct!==true)return invalid();
- }
+ const data=validateNativeJournalWorkspaceResponse({data:value.workspace,context:c},holding,input).data;
+ if(data.journal.source_type!=='field_service_parts')return invalid();
+ flow(value.data,input.journalId,data.journal.version,data.journal.status);
+ if(!object(value.access)||Object.keys(value.access).sort().join(',')!=='canPost,purchaseControls,sourceOnly'||typeof value.access.canPost!=='boolean'||typeof value.access.sourceOnly!=='boolean')return invalid();
+ nativeFinancePurchaseControls(value.access.purchaseControls);
+ if(value.access.canPost&&object(value.data)&&value.data.canAct!==true)return invalid();
  return value as unknown as FinanceFieldJournalFlowResponse;
 }
 export function createNativeFieldJournalFlowReader(raw:string,transport?:NativeFinanceReadTransport){
  const read=createNativeFieldJournalFlowRead(nativeFinanceConfiguration(raw),transport,validate);
- return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string,signal?:AbortSignal):Promise<Workspace|undefined>=>{
+ return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string,signal?:AbortSignal):Promise<Workspace>=>{
   if(!actor.authority||!actor.iam||actor.holdingSlug!==holdingSlug)throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
   const branchSlug=actor.scope.kind==='holding'?undefined:actor.scope.branchSlug,departmentSlug=actor.scope.kind==='department'?actor.scope.departmentSlug:undefined;
   const result=await read(incoming,{holdingSlug,journalId:id,branchSlug,departmentSlug,expected:{companyId:actor.companyId,assignmentId:actor.assignmentId,revision:actor.authority.revision,assignmentVersion:actor.authority.assignmentVersion}},signal);
   const expected={userId:actor.userId,holdingId:actor.holdingId,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,branchSlug:branchSlug??null,departmentSlug:departmentSlug??null,assignmentId:actor.assignmentId,assignmentVersion:actor.authority.assignmentVersion,revision:actor.authority.revision,role:actor.role,assignmentScopeKind:actor.assignmentScope};
   if(Object.entries(expected).some(([key,value])=>result.context[key as keyof typeof result.context]!==value)||!sameSet(actor.modules,result.context.modules)||!sameSet(actor.iam.permissions,result.context.permissions))throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
-  if(result.runtime==='legacy')return undefined;
   if(!result.workspace||!result.access)return invalid();
   return {context:result.context,flow:flow(result.data,id,result.workspace.journal.version,result.workspace.journal.status),workspace:result.workspace,access:{sourceOnly:result.access.sourceOnly,canPost:result.access.canPost,purchaseControls:nativeFinancePurchaseControls(result.access.purchaseControls)}};
  };
 }
 export async function nativeFieldJournalFlowWorkspace(actor:NativeJournalPageContext,holdingSlug:string,id:string){
  const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;
- if(raw===undefined)return undefined;
+ if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
  return createNativeFieldJournalFlowReader(raw)(actor,await headers(),holdingSlug,id);
 }
 function denial(error:unknown):Response{
  const status=error instanceof NativeFinanceReadError&&[401,403,404,409,422].includes(error.status??0)?error.status!:error instanceof NativeFinanceReadError&&error.code==='NATIVE_FINANCE_CONTEXT_CHANGED'?409:503;
  return closed(status,error instanceof NativeFinanceReadError?error.code:'NATIVE_FINANCE_UNAVAILABLE');
 }
-export async function nativeFieldJournalFlowReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response|undefined>{
+export async function nativeFieldJournalFlowReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response>{
  try{
   const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   const source=await createNativeFieldJournalFlowReader(raw)(actor,request.headers,holdingSlug,id,request.signal);
-  return source?Response.json({data:source.flow},{headers:{'Cache-Control':'private, no-store'}}):undefined;
+  return Response.json({data:source.flow},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){return denial(error);}
 }
 export function createNativeFieldJournalFlowCommands(raw:string,readTransport?:NativeFinanceReadTransport,writeTransport:typeof nativeFinanceCommandHttp=nativeFinanceCommandHttp){
  const read=createNativeFieldJournalFlowReader(raw,readTransport),settings=nativeFinanceConfiguration(raw);
- return async(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response|undefined>=>{
+ return async(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response>=>{
   let acknowledged:FinanceFieldJournalFlowCommandResponse|undefined;
   const uncertain=()=>Response.json({error:{code:'NATIVE_FINANCE_READBACK_UNCERTAIN',message:'The responsibility command was acknowledged. Retain its original key and payload while refreshing.'},...(acknowledged?{command:acknowledged.data}:{})},{status:503,headers:{'Cache-Control':'private, no-store'}});
   let timer:ReturnType<typeof setTimeout>|undefined;const controller=new AbortController(),cancel=()=>controller.abort();
   try{
-   const source=await read(actor,request.headers,holdingSlug,id,request.signal);if(!source)return undefined;
+   await read(actor,request.headers,holdingSlug,id,request.signal);
    const origin=settings.holdings.find(h=>h.holdingSlug===holdingSlug&&new URL(h.origin).host===request.headers.get('host'))?.origin;
    if(!origin||request.headers.get('origin')!==null&&request.headers.get('origin')!==origin)return closed(403,'ORIGIN_FORBIDDEN');
    const expected={'x-erpx-context-company':actor.companyId,'x-erpx-context-assignment':actor.assignmentId,'x-erpx-context-revision':String(actor.authority!.revision),'x-erpx-context-assignment-version':String(actor.authority!.assignmentVersion)};
@@ -95,7 +90,7 @@ export function createNativeFieldJournalFlowCommands(raw:string,readTransport?:N
    }
    if(!object(value)||Object.keys(value).join(',')!=='data'||!object(value.data)||Object.keys(value.data).sort().join(',')!=='id,version'||value.data.id!==id||!integer(value.data.version,2))return closed(502,'NATIVE_FINANCE_RESPONSE_INVALID');
    const acknowledgement=value as unknown as FinanceFieldJournalFlowCommandResponse;acknowledged=acknowledgement;
-   const current=await read(actor,request.headers,holdingSlug,id,request.signal);if(!current)return uncertain();
+   const current=await read(actor,request.headers,holdingSlug,id,request.signal);
    return Response.json({data:current.flow,command:acknowledgement.data},{headers:{'Cache-Control':'private, no-store','X-ERPX-Native-Flow':'field-journal'}});
   }catch(error){return acknowledged?uncertain():denial(error);}
   finally{controller.abort();if(timer)clearTimeout(timer);request.signal.removeEventListener('abort',cancel);}
@@ -106,18 +101,18 @@ export async function nativeFieldJournalFlowCommand(request:Request,actor:Native
  return createNativeFieldJournalFlowCommands(raw)(request,actor,holdingSlug,id);
 }
 
-export async function nativeFieldJournalWorkspaceReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response|undefined>{
+export async function nativeFieldJournalWorkspaceReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response>{
  try{
   const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   const source=await createNativeFieldJournalFlowReader(raw)(actor,request.headers,holdingSlug,id,request.signal);
-  return source?Response.json({data:source.workspace,context:source.context},{headers:{'Cache-Control':'private, no-store'}}):undefined;
+  return Response.json({data:source.workspace,context:source.context},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){return denial(error);}
 }
-/** An absent native journal action may never select a legacy Field writer. */
-export async function nativeFieldJournalLegacyUnavailable(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response|undefined>{
+/** Fail-closed: no legacy Field writer is ever selected through this guard. */
+export async function nativeFieldJournalLegacyUnavailable(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response>{
  try{
   const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_INVOICE_CONFIG;if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
-  const source=await createNativeFieldJournalFlowReader(raw)(actor,request.headers,holdingSlug,id,request.signal);
-  return source?closed(503,'NATIVE_FINANCE_CONFIGURATION_REQUIRED'):undefined;
+  await createNativeFieldJournalFlowReader(raw)(actor,request.headers,holdingSlug,id,request.signal);
+  return closed(503,'NATIVE_FINANCE_CONFIGURATION_REQUIRED');
  }catch(error){return denial(error);}
 }

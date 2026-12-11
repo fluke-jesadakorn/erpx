@@ -1,6 +1,6 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION,LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION,LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT,LEARNING_RD_SENSITIVE_LEARNING_COURSE,LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION,LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION,nativeLearningGuard,nativeLearningReadFirst,nativeLearningWrite} from "./native-learning-plan";
+import {nativeLearningGuard,nativeLearningReadFirst,nativeLearningWrite} from "./native-learning-plan";
 const sensitiveRecordTables = new Set([
   "hr_evaluation_assessment",
   "hr_person",
@@ -16,8 +16,8 @@ const sensitiveRecordTables = new Set([
   "benefit_election",
 ]);
 const learningTables={
-  learning_course:{read:LEARNING_RD_SENSITIVE_LEARNING_COURSE,guard:LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION,write:LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION},
-  learning_assignment:{read:LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT,guard:LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION,write:LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION},
+  learning_course:{read:'learning_rd_sensitive_learning_course',guard:'learning_guard_sensitive_attachment_course_version',write:'learning_wr_sensitive_attachment_course_version'},
+  learning_assignment:{read:'learning_rd_sensitive_learning_assignment',guard:'learning_guard_sensitive_attachment_assignment_version',write:'learning_wr_sensitive_attachment_assignment_version'},
 } as const;
 
 function sensitiveAttachmentTargetVersionGuard(

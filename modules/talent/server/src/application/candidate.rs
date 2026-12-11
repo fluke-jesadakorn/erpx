@@ -3,13 +3,19 @@
 //! Ports supply current IAM authority, the owning serializable transaction,
 //! replay and the committed readback. This layer never opens a transaction or
 //! reads HTTP.
+use crate::application::talent_purchase::{
+    TalentPurchaseFuture, TalentPurchaseRead, require_talent_history,
+};
 use crate::domain::candidate::{
     CREATE_OPERATION, CandidateReceipt, CandidateRequest, CandidateRow, CreatePlan,
     MAX_PRIVACY_EVENTS, PrivacyEventRow, PrivacyPlan, PrivacyRequest, access_changed,
     candidate_not_found, create_identity, create_plan, idempotency_conflict,
     legacy_privacy_authority_matches, legacy_privacy_identity, privacy_identity,
-    privacy_plan, privacy_view, readback_invalid, require_privacy_permission,
+    privacy_plan, privacy_view_with_purchase, readback_invalid, require_privacy_permission,
     require_privacy_scope, require_privacy_view, source_invalid,
+};
+use crate::domain::talent_purchase::{
+    TalentCapability, TalentEnforcementMode, TalentPurchaseControl,
 };
 use crate::domain::receipt::ReceiptSnapshot;
 use crate::domain::requisition::TalentActor;
@@ -121,6 +127,14 @@ pub trait TalentCandidateReadRepository {
         actor: &'a TalentActor,
         id: &'a str,
     ) -> CandidateFuture<'a, Vec<PrivacyEventRow>, Self::Error>;
+    /// The assignment's current version, bound by the strict-product
+    /// source entry witness (the retained presentation captured the
+    /// selected assignment version; a stale or missing version admits
+    /// no purchased source).
+    fn assignment_version<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+    ) -> CandidateFuture<'a, Option<i64>, Self::Error>;
 }
 
 async fn require_current<R: TalentCandidateCommandRepository>(
@@ -253,10 +267,44 @@ async fn change_candidate_privacy_with_receipt<R: TalentCandidateCommandReposito
         .await
 }
 
-pub async fn candidate_privacy_workspace<R: TalentCandidateReadRepository>(
+/// Unreachable purchase port for the disabled-mode workspace read:
+/// `require_talent_history` returns before touching the port in
+/// disabled mode and the control snapshot is skipped, exactly as the
+/// retained TypeScript gate short-circuited both.
+struct DisabledPurchaseRead;
+
+impl TalentPurchaseRead for DisabledPurchaseRead {
+    fn check_history<'a>(
+        &'a mut self,
+        _company_id: &'a str,
+        _capability: TalentCapability,
+        _mode: TalentEnforcementMode,
+        _now_ms: i64,
+    ) -> TalentPurchaseFuture<'a, ()> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    fn accesses<'a>(
+        &'a mut self,
+        _company_id: &'a str,
+        _capabilities: &'a [TalentCapability],
+        _mode: TalentEnforcementMode,
+        _now_ms: i64,
+    ) -> TalentPurchaseFuture<'a, Vec<TalentPurchaseControl>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+}
+
+async fn candidate_privacy_workspace_inner<
+    R: TalentCandidateReadRepository,
+    P: TalentPurchaseRead,
+>(
     repository: &mut R,
+    purchases: &mut P,
     actor: &TalentActor,
     id: &str,
+    mode: TalentEnforcementMode,
+    strict_product: bool,
     now: i64,
 ) -> Result<Value, R::Error> {
     require_privacy_view(actor, now)?;
@@ -265,6 +313,48 @@ pub async fn candidate_privacy_workspace<R: TalentCandidateReadRepository>(
     }
     if !repository.current_privacy_authority(actor, now).await? {
         return Err(access_changed().into());
+    }
+    // Retained gate order: current authority above, then the purchased
+    // history check, then (strict only) the purchased source entry.
+    // Strict product presentation always resolves enforced, in every
+    // configured mode; disabled non-strict carries no purchase at all.
+    let effective_mode = if strict_product {
+        TalentEnforcementMode::Enforced
+    } else {
+        mode
+    };
+    let purchase = if effective_mode == TalentEnforcementMode::Disabled {
+        None
+    } else {
+        require_talent_history(
+            purchases,
+            actor.company_id.as_str(),
+            &[TalentCapability::Candidates],
+            effective_mode,
+            now,
+        )
+        .await?;
+        Some(
+            purchases
+                .accesses(
+                    actor.company_id.as_str(),
+                    &[TalentCapability::Candidates],
+                    effective_mode,
+                    now,
+                )
+                .await?
+                .into_iter()
+                .next()
+                .ok_or_else(source_invalid)?,
+        )
+    };
+    if strict_product {
+        let version = actor.assignment_version;
+        if !matches!(version, Some(value) if value >= 1)
+            || repository.assignment_version(actor).await? != version
+        {
+            return Err(candidate_not_found().into());
+        }
     }
     let row = repository
         .candidate(actor, id)
@@ -277,5 +367,53 @@ pub async fn candidate_privacy_workspace<R: TalentCandidateReadRepository>(
     if events.len() > MAX_PRIVACY_EVENTS {
         return Err(source_invalid().into());
     }
-    privacy_view(actor, &row, events).map_err(Into::into)
+    privacy_view_with_purchase(actor, &row, events, purchase.as_ref()).map_err(Into::into)
+}
+
+pub async fn candidate_privacy_workspace<R: TalentCandidateReadRepository>(
+    repository: &mut R,
+    actor: &TalentActor,
+    id: &str,
+    now: i64,
+) -> Result<Value, R::Error> {
+    candidate_privacy_workspace_inner(
+        repository,
+        &mut DisabledPurchaseRead,
+        actor,
+        id,
+        TalentEnforcementMode::Disabled,
+        false,
+        now,
+    )
+    .await
+}
+
+/// Privacy workspace read with the retained purchase gate and
+/// strict-product source entry: composition binds the Commercial
+/// purchase port, the configured enforcement mode and the
+/// presentation's strict-product flag. Enforced denial surfaces the
+/// package error before any candidate row is read; shadow admits
+/// every purpose; disabled non-strict carries no `purchase`.
+pub async fn candidate_privacy_workspace_with_purchase<
+    R: TalentCandidateReadRepository,
+    P: TalentPurchaseRead,
+>(
+    repository: &mut R,
+    purchases: &mut P,
+    actor: &TalentActor,
+    id: &str,
+    mode: TalentEnforcementMode,
+    strict_product: bool,
+    now: i64,
+) -> Result<Value, R::Error> {
+    candidate_privacy_workspace_inner(
+        repository,
+        purchases,
+        actor,
+        id,
+        mode,
+        strict_product,
+        now,
+    )
+    .await
 }

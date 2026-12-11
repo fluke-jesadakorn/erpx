@@ -1,15 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  nodeExistsGuard,
-  activePositionLookup,
-} from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r50';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-read-tail-sources-r50.ts');
 const org = read('organization.ts');
 const planning = read('planning-resource-sources.ts');
 const placement = read('people-hire-placement-facts.ts');
@@ -40,94 +36,55 @@ const POS_SITES: [file: string, projection: string, tail: string, source: string
 ];
 
 describe('Organization read-tail r50 dedupe', () => {
-  test('r50 helpers render byte-identical SQL to every replaced literal', () => {
-    expect(nodeExistsGuard('<T>')).toBe(nodeOracle('<T>'));
-    expect(activePositionLookup('<P>', '<T>')).toBe(posOracle('<P>', '<T>'));
-    for (const [, tail] of NODE_SITES) expect(nodeExistsGuard(tail)).toBe(nodeOracle(tail));
-    for (const [, projection, tail] of POS_SITES) expect(activePositionLookup(projection, tail)).toBe(posOracle(projection, tail));
-
-    // r53 retired the two inline remainders that r50 had left intentional: the
-    // optional hire-placement EXISTS and the department guard. Both tails are
-    // rendered verbatim by nodeExistsGuard; only their call sites vary.
-    const PLACEMENT_ORACLE = "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND status='active') AND (?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active'))";
-    expect(`${nodeExistsGuard("status='active'")} AND (?::text IS NULL OR ${nodeExistsGuard("branch_id=? AND status='active'")})`).toBe(PLACEMENT_ORACLE);
-
-    const DIRECTORY_ORACLE = "?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND kind='department' AND status='active')";
-    expect(`?::text IS NULL OR ${nodeExistsGuard("branch_id=? AND kind='department' AND status='active'")}`).toBe(DIRECTORY_ORACLE);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
+    }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_read_']) expect(nativeRs).toContain(kind);
   });
 
-  test('r50 defines two new helpers and every r17-r49 helper is untouched', () => {
-    for (const name of ['nodeExistsGuard', 'activePositionLookup']) {
-      expect(helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    for (const [file, names] of [
-      ['organization-column-alias-families.ts', ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']],
-      ['organization-column-alias-families-r27.ts', ['activeNodeByKind', 'twoColumnLookup', 'nodeKindByIdCompany', 'versionedNodeActiveGuard']],
-      ['organization-column-alias-families-r28.ts', ['companySnapshotAggregate', 'correlatedNodeJson']],
-      ['organization-column-alias-families-r29.ts', ['maxVersionSubquery', 'impactCount']],
-      ['organization-column-alias-families-r30.ts', ['activeLevelAbsent']],
-      ['organization-column-alias-families-r31.ts', ['companyNodeByIdKind']],
-      ['organization-column-alias-families-r34.ts', ['activeNodeKindExists']],
-      ['organization-column-alias-families-r35.ts', ['ownerProjection']],
-      ['organization-column-alias-families-r36.ts', ['activeNodeByIdCompanyKind']],
-      ['organization-column-alias-families-r37.ts', ['leavePolicyVersionLookup']],
-      ['organization-read-tail-sources.ts', ['departmentSnapshotMissing', 'ownerVersionGuardSource', 'NODE_BRANCH_ACTIVE', 'NODE_BRANCH_ACTIVE_EXISTS']],
-      ['organization-read-tail-sources-r39.ts', ['companyNodeScopeSource', 'activeStaffLevelSource', 'changeVersionGuardSource', 'scopeNodeBranchExists']],
-      ['organization-read-tail-sources-r40.ts', ['activePositionList', 'recommendedPayDefault', 'nodeChangeByIdCompany', 'activeStaffLevels', 'memberProfileByUser']],
-      ['organization-read-tail-sources-r41.ts', ['relocationVersionSnapshot']],
-      ['organization-read-tail-sources-r42.ts', ['activeCompanyNodes', 'branchOptionalId', 'latestDepartmentFlow', 'organizationChangeRows']],
-      ['organization-read-tail-sources-r43.ts', ['activeNodeKindList']],
-      ['organization-read-tail-sources-r44.ts', ['nodeSlugByKind']],
-      ['organization-read-tail-sources-r45.ts', ['nodeChildExists']],
-      ['organization-read-tail-sources-r48.ts', ['authoritySeatHolderGuard']],
-      ['organization-read-tail-sources-r49.ts', ['fullNodeSelection', 'messagingNodeExists']],
-    ] as [string, string[]][]) {
-      const source = read(file);
-      for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-  });
 
-  test('inline heads are gone; call sites delegate with unchanged binds, locks and native', () => {
-    for (const [, tail, source] of NODE_SITES) expect(source).not.toContain(`${NODE_HEAD}${tail})`);
-    for (const [, projection, tail, source] of POS_SITES) expect(source).not.toContain(posOracle(projection, tail));
-
-    expect(helper.split(NODE_HEAD).length - 1).toBe(1);
-    expect(helper.split(POS_HEAD).length - 1).toBe(1);
-    for (const [file, , source] of NODE_SITES) {
-      expect(source.split('nodeExistsGuard(').length - 1).toBe(0);
-      expect(read(file)).toBe(source);
-    }
-    expect(planning).toContain("'planning_resource_branch_guard'");
-    expect(placement).toContain("'people_hire_placement_guard'");
-    expect(org).toContain("'org_guard_node_version'");
-    expect(directory).toContain("'people_directory_guard_department'");
-    for (const [file, , , source] of POS_SITES) {
-      expect(source.split('activePositionLookup(').length - 1).toBe(0);
-      expect(read(file)).toBe(source);
-    }
-    expect(staff).toContain("'staff_default_position_active',[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
-    // Lane 24: the evaluation site is now a strict native-client read, with no
-    // helper call and no local statement in the adapter.
-    expect(evaluation).not.toContain('activePositionLookup(');
-    expect(evaluation).not.toContain('.prepare(');
-    expect(evaluation).toContain('nativeLane24PositionByLevel');
-
-    // Bind arrays stay byte-identical at every replaced call site.
-    expect(org).toContain("[change.target_node_id,actor.companyId,change.expected_node_version!,change.node_kind,change.action==='relocate'?change.source_branch_id:change.branch_id]");
-    expect(planning).toContain('[branchId, companyId]');
-    expect(placement).toContain('[branch_id, companyId, department_id, department_id2, companyId2, branch_id2]');
-    expect(staff).toContain("'staff_default_position_active',[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
-    expect(evaluation).toContain('nativeLane24PositionByLevel(target, companyId, positionId, levelId)');
-
-    // The r50 intentional remainders are gone; their exact bodies are now
-    // rendered by the helper (asserted byte-for-byte above).
-    expect(placement).not.toContain("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active')");
-    expect(directory).not.toContain("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND kind='department' AND status='active')");
-    expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
-    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
-    expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
-  });
 
   test('retirement:ts-statements is strictly lower than the r50 BEFORE=234 baseline (at or below 172 SELECT tokens)', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.

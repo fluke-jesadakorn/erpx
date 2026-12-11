@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { ppRd33FourColByIdCompany, ppRd33StarByTwoPredicates } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r33-sources';
+import { ppRd33FourColByIdCompany } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r33-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -14,11 +14,12 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
     const fourCol = ppRd33FourColByIdCompany('status,version,definition,review_snapshot', 'people_lifecycle_cases');
     expect(fourCol).toBe('SELECT status,version,definition,review_snapshot FROM people_lifecycle_cases WHERE id=? AND company_id=?');
     readOnly(fourCol);
-    const star = ppRd33StarByTwoPredicates('overtime_payroll_handoffs', 'request_id', 'company_id');
-    expect(star).toBe('SELECT * FROM overtime_payroll_handoffs WHERE request_id=? AND company_id=?');
+    const reads = src('native_read_sql.rs');
+    const star = 'SELECT * FROM overtime_payroll_handoffs WHERE request_id=? AND company_id=?';
+    expect(reads).toContain(star);
     readOnly(star);
-    const reversed = ppRd33StarByTwoPredicates('people_lifecycle_cases', 'company_id', 'id');
-    expect(reversed).toBe('SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?');
+    const reversed = 'SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?';
+    expect(reads).toContain(reversed);
     readOnly(reversed);
   });
 
@@ -32,8 +33,8 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
       expect(src(name), name).not.toContain(`'${literal}'`);
       expect(src(name), name).not.toContain(call);
     }
-    expect(src('project-worker-startup-jobs.ts')).toContain('PEOPLE_PAYROLL_RD_PROJECT_WORKER_JOB_SOURCE');
-    expect(src('overtime-read.ts')).toContain('PEOPLE_PAYROLL_RD_OVERTIME_HANDOFF');
+    expect(src('project-worker-startup-jobs.ts')).toContain('people_payroll_rd_project_worker_job_source');
+    expect(src('overtime-read.ts')).toContain("'people_payroll_rd_overtime_handoff'");
     expect(uses('project-worker-startup-jobs.ts', 'ppRd33FourColByIdCompany\\(')).toBe(0);
     expect(uses('overtime-read.ts', 'ppRd33StarByTwoPredicates\\(')).toBe(0);
   });
@@ -43,28 +44,32 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
     const reads = src('native_read_sql.rs');
     const exported = src('native-people-payroll-read.ts');
     const migrated: Array<[string, string, string, string, string?]> = [
-      ['people-payroll.ts', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('source_type,source_id,status,version', 'hr_payment_batches')", 'PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY'],
-      ['payroll-readiness.ts', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('id,status,version,input_digest', 'hr_payroll_runs')", 'PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN'],
-      ['payroll-adjustments.ts', 'SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_runs')", 'PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN'],
-      ['payroll-recoveries.ts', 'SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_recoveries')", 'PEOPLE_PAYROLL_RD_RECOVERY_ROW', 'pp-read-tail-r67-native.ts'],
-      ['people-lifecycle.ts', 'SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?', "ppRd33StarByTwoPredicates('people_lifecycle_cases', 'company_id', 'id')", 'PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ROW'],
+      ['people-payroll.ts', 'SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('source_type,source_id,status,version', 'hr_payment_batches')", 'people_payroll_rd_payment_batch_retry'],
+      ['payroll-readiness.ts', 'SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd33FourColByIdCompany('id,status,version,input_digest', 'hr_payroll_runs')", 'people_payroll_rd_payroll_submit_review_run'],
+      ['payroll-adjustments.ts', 'SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_runs')", 'people_payroll_rd_adj_panel_run'],
+      ['payroll-recoveries.ts', 'SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?', "ppRd25ByIdCompany('hr_payroll_recoveries')", 'people_payroll_rd_recovery_row', 'pp-read-tail-r67-native.ts'],
+      ['people-lifecycle.ts', 'SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?', "ppRd33StarByTwoPredicates('people_lifecycle_cases', 'company_id', 'id')", 'people_payroll_rd_lifecycle_case_row'],
     ];
     for (const [name, literal, call, kind, delegate] of migrated) {
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
       expect(src(name), name).not.toContain(call);
       expect(reads).toContain(literal);
-      expect(exported).toContain(kind);
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, name).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      } else {
+        expect(exported).toContain(kind);
+      }
       const reached = src(name).includes(kind) || (delegate ? src(delegate).includes(kind) : false);
       expect(reached, name + ' ' + kind).toBe(true);
     }
-    expect(src('pp-read-tail-r67-native.ts')).toContain('PEOPLE_PAYROLL_RD_RECOVERY_ROW');
+    expect(src('pp-read-tail-r67-native.ts')).toContain('people_payroll_rd_recovery_row');
   });
 
-  test('the shared module declares its star head and delegates the id/company head', () => {
+  test('the shared module delegates the id/company head and declares no star head', () => {
     const s = src('pp-read-tail-r33-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(2);
-    expect(s.includes('SELECT * FROM ${table} WHERE ${c1}=? AND ${c2}=?')).toBe(true);
+    expect((s.match(/export const /g) ?? []).length).toBe(1);
+    expect(s).not.toContain('ppRd33StarByTwoPredicates');
     expect(s).toContain("from './pp-read-tail-round4-sources'");
     expect(s).toContain('ppRdRound4ByProjectionIdCompany(cols, table)');
   });

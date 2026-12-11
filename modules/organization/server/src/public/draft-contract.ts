@@ -1,1 +1,1 @@
-export type {StoredDraft,DraftRuleFacts,DraftDependency,ClaimedDraftRequest} from '@erpx/organization-server/application/organization-drafts';
+export type {ClaimedDraftRequest} from '@erpx/organization-server/application/organization-drafts';

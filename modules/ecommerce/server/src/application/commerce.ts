@@ -6,8 +6,8 @@ import { listingSchema, cartSchema, lineSchema, checkoutSchema, actionSchema, ca
 import { decimalToMinor, minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 
-export type EcommerceCommand<Input = unknown> = { key: string; operation: string; id: string; input: Input };
-export type EcommerceOrder = Awaited<ReturnType<typeof import("@erpx/commerce-server/public/commerce").getOrder>>;
+type EcommerceCommand<Input = unknown> = { key: string; operation: string; id: string; input: Input };
+type EcommerceOrder = Awaited<ReturnType<typeof import("@erpx/commerce-server/public/commerce").getOrder>>;
 export type EcommerceRepository = {
   transaction?<Result>(action: (repository: EcommerceRepository) => Promise<Result>): Promise<Result>;
   replay(command: EcommerceCommand): Promise<Record<string, unknown> | null>;

@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeCommerceReadFirst, RD_EXPENSE_RECEIPT_IMAGE, RD_MASTER_PRODUCT_SOURCE, RD_MASTER_WAREHOUSE_SOURCE, RD_POSTING_RECEIPT } from './native-commerce-read';
+import { nativeCommerceReadFirst } from './native-commerce-read';
 import {randomUUID} from 'node:crypto';
 import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -47,14 +47,14 @@ async function leases(database:SqlDatabase,actor:WorkContext){
 }
 async function master(database:SqlDatabase,actor:WorkContext,kind:Kind,id:string){
  const row=kind==='products'
-  ?await nativeCommerceReadFirst<{source:string}>(RD_MASTER_PRODUCT_SOURCE,[id,actor.companyId],database)
-  :await nativeCommerceReadFirst<{source:string}>(RD_MASTER_WAREHOUSE_SOURCE,[id,actor.companyId,actor.branchId,actor.branchId],database);
+  ?await nativeCommerceReadFirst<{source:string}>('commerce_rd_master_product_source',[id,actor.companyId],database)
+  :await nativeCommerceReadFirst<{source:string}>('commerce_rd_master_warehouse_source',[id,actor.companyId,actor.branchId,actor.branchId],database);
  return row?.source??null;
 }
 async function ownReceipt(database:SqlDatabase,actor:WorkContext,operation:string,key:string,id:string){
  // The mounted native five-bind receipt-image read has the same five
  // predicates; only the bind order follows its `actor_id,record_id` head.
- const row=await nativeCommerceReadFirst<{image:string}>(RD_EXPENSE_RECEIPT_IMAGE,[key,operation,actor.userId,id,actor.companyId],database);
+ const row=await nativeCommerceReadFirst<{image:string}>('commerce_rd_expense_receipt_image',[key,operation,actor.userId,id,actor.companyId],database);
  return row?.image??null;
 }
 function matches(source:string|null,actor:WorkContext,kind:Kind,input:ManufacturingInitialPhysicalStockProductInput|ManufacturingInitialPhysicalStockWarehouseInput,id:string){
@@ -74,7 +74,7 @@ async function create(actor:WorkContext,kind:Kind,raw:unknown,key:string):Promis
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Manufacturing Stock master creation requires its original Holding transaction.');
  try{return await owner.transaction(async database=>{
   await leases(database,actor);const current=await authority(database,actor);
-  const receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database);
+  const receipt=await nativeCommerceReadFirst('commerce_rd_posting_receipt',[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,guard=`manufacturing-stock-master:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));

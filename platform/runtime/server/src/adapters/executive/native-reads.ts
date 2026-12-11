@@ -14,7 +14,7 @@ import type { MetricSourceGroup, MetricSourcePage, MetricSourceRow } from "@erpx
  * transport or shape problem throws.
  */
 
-export type NativeRawMetricRow = {
+type NativeRawMetricRow = {
   label: string;
   unit?: string;
   value?: unknown;
@@ -26,7 +26,7 @@ export type NativeRawMetricRow = {
   configured_count?: unknown;
 };
 
-export type NativeMetricSourcesInput = {
+type NativeMetricSourcesInput = {
   metric: string;
   owner: string;
   kind: string;

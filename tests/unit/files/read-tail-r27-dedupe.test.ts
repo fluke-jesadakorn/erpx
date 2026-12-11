@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
@@ -9,9 +9,8 @@ const selectCount = (text: string) => (text.match(/SELECT\s/g) ?? []).length;
 
 describe('Files read-tail r27 attachment-id retirement', () => {
   test('the shared TypeScript projection is gone', () => {
-    const tombstone = src('read-tail-r27-source-sql.ts');
-    expect(tombstone).not.toContain('SELECT_ATTACHMENT_ID_SQL');
-    expect(tombstone.match(/SELECT\s/g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(adapterDir, 'read-tail-r27-source-sql.ts'))).toBe(false);
+    expect(() => src('read-tail-r27-source-sql.ts')).toThrow(/ENOENT/);
   });
 
   test('no production reader imports the retired constant', () => {
@@ -31,12 +30,11 @@ describe('Files read-tail r27 attachment-id retirement', () => {
   test('locks, advisory statements and shared r10-r26 helpers remain', () => {
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
-    expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
-    expect(src('social-draft-image-guard-sql.ts')).toContain('export const socialDraftImageExistsSql =');
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/social-draft-image-guard-sql.ts'))).toBe(false);
     expect(src('read-tail-r26-source-sql.ts')).toContain('export const preservedObjectExistsSql =');
     expect(src('read-tail-r26-source-sql.ts')).not.toContain('imageSnapshotSql');
   });

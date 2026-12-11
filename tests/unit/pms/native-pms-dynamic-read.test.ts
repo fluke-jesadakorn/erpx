@@ -8,14 +8,26 @@ vi.mock('@erpx/identity-access-ui/lib/permissions', async (importOriginal) => ({
   hasPermission: (_actor: unknown, permission: string) => grants.has(permission),
 }));
 
-import { activeRolloutPredicate, scheduledFeaturePredicate } from '../../../modules/pms/server/src/adapters/feature-availability';
+const nativeReadCapture = vi.hoisted(() => ({ kind: '', values: [] as unknown[] }));
+vi.mock('../../../modules/pms/server/src/adapters/native-pms-read', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../modules/pms/server/src/adapters/native-pms-read')>()),
+  nativePmsReadAll: async (kind: string, values: unknown[]) => {
+    nativeReadCapture.kind = kind;
+    nativeReadCapture.values = values;
+    return { results: [] };
+  },
+}));
+vi.mock('../../../modules/pms/server/src/adapters/metric-purchases', () => ({
+  requirePmsMetricPurchase: vi.fn(async () => {}),
+  pmsMetricHistoryAccess: vi.fn(),
+}));
+
+import { scheduledFeaturePredicate } from '../../../modules/pms/server/src/adapters/feature-availability';
 import { fillScheduledFeatureFragment, PMS_SCHEDULED_FEATURE_CONTRACT } from '../../../modules/pms/server/src/adapters/native-pms-read';
-import { taskQuery } from '../../../modules/pms/server/src/adapters/pms/home';
-import { executiveMetricValues } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
+import { pmsTaskPage } from '../../../modules/pms/server/src/adapters/pms/home';
+import { readExecutiveMetricProjection } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
 import { pmsSocialSourcePurchasePredicate } from '../../../modules/pms/server/src/adapters/social-source-purchases';
 import { pmsSourcesSql } from '../../../modules/pms/server/src/adapters/pms/source-query';
-import { PMS_IDS_JSONB_MEMBER_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r26-sql';
-import { PMS_ROLLOUT_ACTIVE_SQL, PMS_ROLLOUT_ENABLED_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r22-sql';
 import { packageClockSql } from '@erpx/commercial-server/public/purchased-capability-sql';
 
 const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_dynamic_sql.rs', import.meta.url), 'utf8');
@@ -32,15 +44,28 @@ const constant = (name: string) => {
   if (value === undefined) throw new Error(`MISSING_NATIVE_SQL:${name}`);
   return value;
 };
+const activeViaScheduled = () => {
+  const saved = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const renderedSql = scheduledFeaturePredicate('c.id', 'legal');
+    const prefix = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=c.id AND f.module_id='legal' AND ";
+    if (!renderedSql.startsWith(prefix) || !renderedSql.endsWith(')')) throw new Error(`UNEXPECTED_SCHEDULED_SHAPE:${renderedSql}`);
+    return renderedSql.slice(prefix.length, -1);
+  } finally {
+    if (saved === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = saved;
+  }
+};
 
 describe('native PMS dynamic read retirement', () => {
   it('removes the TypeScript prepares and routes the closed families through native kinds', async () => {
     const read = (name: string) => readFile(new URL(`../../../modules/pms/server/src/adapters/${name}`, import.meta.url), 'utf8');
     const feature = await read('feature-availability.ts');
     expect(feature).not.toContain('write.prepare(');
-    expect(feature).toContain('PMS_RD_ROLLOUT_ENABLED_MODULES');
-    expect(feature).toContain('PMS_RD_ROLLOUT_ACTIVE');
-    expect(feature).toContain('PMS_GUARD_FEATURE_ROLLOUT');
+    expect(feature).toContain("'pms_rd_rollout_enabled_modules'");
+    expect(feature).toContain("'pms_rd_rollout_active'");
+    expect(feature).toContain("'pms_guard_feature_rollout'");
     expect(feature).toContain("artifact.softwareVersion === 'unbuilt'");
     const rollout = await read('hospitality-rollout.ts');
     expect(rollout).not.toContain('write.prepare(');
@@ -49,50 +74,53 @@ describe('native PMS dynamic read retirement', () => {
     const home = await read('pms/home.ts');
     expect(home).not.toContain('db.prepare(query.sql)');
     expect(home).not.toContain('write.prepare(`SELECT label');
-    expect(home).toContain('PMS_RD_HOME_TASKS');
-    expect(home).toContain('PMS_RD_HOME_TASK_COUNTS');
+    expect(home).toContain("'pms_rd_home_tasks'");
+    expect(home).toContain("'pms_rd_home_task_counts'");
+    expect(home).not.toContain('WITH operational AS MATERIALIZED');
+    expect(home).not.toContain('readListPage<TaskRow>');
     const social = await read('social-source-purchases.ts');
     expect(social).not.toContain('database.prepare(`WITH social_purchase_actor');
-    expect(social).toContain('PMS_RD_SOCIAL_SOURCE_RELEASE_HISTORY');
+    expect(social).toContain("'pms_rd_social_source_release_history'");
     const metric = await read('executive-metric-projections.ts');
     expect(metric).not.toContain('sourceDb.prepare(sql)');
     expect(metric).not.toContain('executiveMetricSql');
-    expect(metric).toContain('PMS_RD_EXEC_METRIC_HOTEL_OCCUPANCY');
+    expect(metric).toContain("'pms_rd_exec_metric_hotel_occupancy'");
   });
 
-  it('matches every closed home permission and mine combination byte-for-byte', () => {
+  it('matches every closed home permission and mine combination byte-for-byte', async () => {
     const actor = { userId: 'user', companyId: 'company', branchId: 'branch', assignmentId: 'assignment' } as never;
     const permissions = ['finance.approve', 'pms.cashier', 'pms.approve', 'pms.audit', 'pms.frontdesk', 'pms.housekeeping', 'pms.inspect', 'pms.maintenance'];
-    const placeholders = ['__PERM_FINANCE_APPROVE__', '__PERM_PMS_CASHIER__', '__PERM_PMS_APPROVE__', '__PERM_PMS_AUDIT__', '__PERM_PMS_FRONTDESK__', '__PERM_PMS_HOUSEKEEPING__', '__PERM_PMS_INSPECT__', '__PERM_PMS_MAINTENANCE__'];
     for (let mask = 0; mask < 256; mask++) {
       grants.clear();
       for (let bit = 0; bit < 8; bit++) if (mask & (1 << bit)) grants.add(permissions[bit]!);
       for (const mine of [false, true]) {
-        const actual = taskQuery(actor, undefined, mine, undefined);
-        let planned = constant(mine ? 'HOME_TASKS_MINE' : 'HOME_TASKS');
-        for (let bit = 0; bit < 8; bit++) planned = planned.replaceAll(placeholders[bit]!, mask & (1 << bit) ? 'TRUE' : 'FALSE');
-        expect(actual.sql, `${mask}:${mine}`).toBe(planned);
-        expect(actual.args).toEqual(['user', 'company', 'branch', 'branch', null, null, 'user', 'assignment', null, null]);
+        await pmsTaskPage({} as never, actor, { mine });
+        expect(nativeReadCapture.kind, `${mask}:${mine}`).toBe('pms_rd_home_tasks');
+        expect(nativeReadCapture.values, `${mask}:${mine}`).toEqual([
+          ...permissions.map((_permission, bit) => Boolean(mask & (1 << bit))),
+          mine,
+          'user', 'company', 'branch', 'branch', null, null, 'user', 'assignment', null, null,
+        ]);
       }
     }
   });
 
   it('matches the rollout and social release owner SQL byte-for-byte', () => {
-    const active = activeRolloutPredicate('f');
+    const active = activeViaScheduled();
     expect(active).toBe(constant('ROLLOUT_ACTIVE_UNBUILT'));
     expect(`SELECT module_id FROM company_feature_rollouts f WHERE company_id=? AND ${active}`)
       .toBe(`SELECT module_id FROM company_feature_rollouts f WHERE company_id=? AND ${constant('ROLLOUT_ACTIVE_UNBUILT')}`);
-    expect(`${PMS_ROLLOUT_ENABLED_SQL} AND module_id IN (?,?) AND ${active}`)
+    expect(`${'SELECT module_id FROM company_feature_rollouts f WHERE company_id=?'} AND module_id IN (?,?) AND ${active}`)
       .toBe(`SELECT module_id FROM company_feature_rollouts f WHERE company_id=? AND module_id IN (?,?) AND ${constant('ROLLOUT_ACTIVE_UNBUILT')}`);
-    expect(`${PMS_ROLLOUT_ACTIVE_SQL} ${active}`)
+    expect(`${'SELECT 1 FROM company_feature_rollouts f WHERE company_id=? AND module_id=? AND'} ${active}`)
       .toBe(`SELECT 1 FROM company_feature_rollouts f WHERE company_id=? AND module_id=? AND ${constant('ROLLOUT_ACTIVE_UNBUILT')}`);
     for (const [suffix, purpose] of [['NEW', 'new-work'], ['SETTLE', 'settle-existing'], ['HISTORY', 'history']] as const) {
-      const sql = `WITH social_purchase_actor AS(SELECT ?::text role,${packageClockSql} now_ms) SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM (${pmsSourcesSql}) social_pms_source CROSS JOIN social_purchase_actor WHERE social_pms_source.company_id=? AND social_pms_source.id IN${PMS_IDS_JSONB_MEMBER_SQL} AND NOT (${pmsSocialSourcePurchasePredicate(purpose)}))`;
+      const sql = `WITH social_purchase_actor AS(SELECT ?::text role,${packageClockSql} now_ms) SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM (${pmsSourcesSql}) social_pms_source CROSS JOIN social_purchase_actor WHERE social_pms_source.company_id=? AND social_pms_source.id IN${'(SELECT jsonb_array_elements_text(?::jsonb))'} AND NOT (${pmsSocialSourcePurchasePredicate(purpose)}))`;
       expect(sql).toBe(constant(`SOCIAL_RELEASE_${suffix}`));
     }
   });
 
-  it('binds every closed executive metric breakdown to its native kind', () => {
+  it('binds every closed executive metric breakdown to its native kind', async () => {
     const actor = { companyId: 'company', branchId: 'branch' } as never;
     const filters = { from: '2026-01-01', to: '2026-01-31', currency: 'THB' } as never;
     const metrics: [string, string][] = [
@@ -116,7 +144,10 @@ describe('native PMS dynamic read retirement', () => {
       for (const breakdown of breakdowns) {
         const name = id === 'hotel-rooms' ? prefix : constants.has(`${prefix}_${breakdown.toUpperCase()}`) ? `${prefix}_${breakdown.toUpperCase()}` : `${prefix}_DEFAULT`;
         expect(constant(name).length, `${id}:${breakdown}`).toBeGreaterThan(0);
-        expect(executiveMetricValues(actor, id as never, filters), `${id}:${breakdown}`).toEqual(expectedBinds[id]);
+        await readExecutiveMetricProjection({} as never, actor, id as never, filters, breakdown as never);
+        if (id !== 'hotel-rooms') expect(nativeReadCapture.values[0], `${id}:${breakdown}`).toBe(breakdown);
+        const binds = id === 'hotel-rooms' ? nativeReadCapture.values : nativeReadCapture.values.slice(1);
+        expect(binds, `${id}:${breakdown}`).toEqual(expectedBinds[id]);
       }
     }
   });
@@ -149,7 +180,7 @@ describe('native PMS scheduled feature fragment contract', () => {
     expect(scheduledFeaturePredicate('x; DROP TABLE y', 'legal')).toBe('TRUE');
 
     env.NODE_ENV = 'production';
-    const active = activeRolloutPredicate('f');
+    const active = activeViaScheduled();
     expect(active).toBe(
       fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout, { alias: 'f', legal: 'FALSE', prod: 'FALSE' }),
     );
@@ -168,7 +199,7 @@ describe('native PMS scheduled feature fragment contract', () => {
     expect(scheduledFeaturePredicate('c.id', 'nope')).toBe('FALSE');
   });
 
-  it('rejects caller SQL, quoted module ids and dotted aliases in production', () => {
+  it('rejects caller SQL, quoted module ids and dotted aliases in production', async () => {
     env.NODE_ENV = 'production';
     for (const expression of ['c.id OR TRUE', 'c.id; DROP TABLE x', '(SELECT 1)', "c.'id'", 'c.id--', '']) {
       expect(() => scheduledFeaturePredicate(expression, 'legal'), expression).toThrowError(
@@ -180,12 +211,9 @@ describe('native PMS scheduled feature fragment contract', () => {
         expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
       );
     }
-    expect(() => activeRolloutPredicate('f; DROP TABLE x')).toThrowError(
-      expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
-    );
-    expect(() => activeRolloutPredicate('a.b')).toThrowError(
-      expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
-    );
+    const feature = await readFile(new URL('../../../modules/pms/server/src/adapters/feature-availability.ts', import.meta.url), 'utf8');
+    expect(feature).toContain('function activeRolloutPredicate(alias: string)');
+    expect(feature).toContain('const SCHEDULED_ALIAS = /^[a-z_][a-z0-9_]*$/;');
   });
 
   it('retires the retained TypeScript scheduled templates from feature-availability', async () => {

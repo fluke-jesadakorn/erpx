@@ -2,7 +2,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {commercePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeInventoryReadAll,INVENTORY_RD_CALENDAR_TRANSIT_PLAIN,INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED} from './native-inventory-read';
+import {nativeInventoryReadAll} from './native-inventory-read';
 export function calendarTransitInventoryFacts(db: SqlDatabase,actor?:WorkContext) { return { read1: async (facts: {
         value1: string;
         value2: string | null;
@@ -19,7 +19,7 @@ export function calendarTransitInventoryFacts(db: SqlDatabase,actor?:WorkContext
  if(mode!=="disabled"&&!actor)throw new Error("TRANSIT_CALENDAR_ACTOR_REQUIRED");
  if(mode==="shadow"&&actor)await readPurchasedAccess(db,mode,{companyId:actor.companyId,capability:"supply.transfers"});
  const enforced=mode==="enforced"&&actor;
- const kind=enforced?INVENTORY_RD_CALENDAR_TRANSIT_ENFORCED:INVENTORY_RD_CALENDAR_TRANSIT_PLAIN;
+ const kind=enforced?'inventory_rd_calendar_transit_enforced':'inventory_rd_calendar_transit_plain';
  return (await nativeInventoryReadAll<{
         id: string;
         number: string;

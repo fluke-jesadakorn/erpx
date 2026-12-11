@@ -36,15 +36,18 @@ describe('People Payroll round-8 r25 select-star alias fold', () => {
     const exported = src('native-people-payroll-read.ts');
     const delegate = src('pp-read-tail-r26-native.ts');
     for (const [name, kind, sql, reached] of [
-      ['people-evaluation.ts', 'PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID', 'SELECT * FROM hr_evaluation_evidence WHERE id=? AND company_id=?', ''],
-      ['people-evaluation.ts', 'PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID', 'SELECT * FROM hr_evaluation_compensation_drafts WHERE id=? AND company_id=?', ''],
-      ['people-roster.ts', 'PEOPLE_PAYROLL_RD_ROSTER_WEEK', 'SELECT * FROM people_roster_weeks WHERE company_id=? AND id=?', ''],
-      ['people-roster.ts', 'PEOPLE_PAYROLL_RD_ROSTER_REQUEST', 'SELECT * FROM people_roster_requests WHERE company_id=? AND id=?', ''],
-      ['payroll-statutory.ts', 'PEOPLE_PAYROLL_RD_THAI_PAYROLL_PROFILE', 'SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?', 'pp-read-tail-r26-native.ts'],
+      ['people-evaluation.ts', 'people_payroll_rd_evaluation_evidence_by_id', 'SELECT * FROM hr_evaluation_evidence WHERE id=? AND company_id=?', ''],
+      ['people-evaluation.ts', 'people_payroll_rd_evaluation_compensation_draft_by_id', 'SELECT * FROM hr_evaluation_compensation_drafts WHERE id=? AND company_id=?', ''],
+      ['people-roster.ts', 'people_payroll_rd_roster_week', 'SELECT * FROM people_roster_weeks WHERE company_id=? AND id=?', ''],
+      ['people-roster.ts', 'people_payroll_rd_roster_request', 'SELECT * FROM people_roster_requests WHERE company_id=? AND id=?', ''],
+      ['payroll-statutory.ts', 'people_payroll_rd_thai_payroll_profile', 'SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?', 'pp-read-tail-r26-native.ts'],
     ] as Array<[string, string, string, string]>) {
       const text = src(name);
-      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
       expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, kind).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(body(name), name).not.toContain('ppRd25ByIdCompany(');
       expect(reads.includes(`sql: "${sql}"`) || reads.includes(`"${sql}"`), sql).toBe(true);
       const target = reached ? src(reached) : text;

@@ -368,7 +368,7 @@ export async function nativeFinanceBankWorkspace(
   query: NativeFinanceBankQuery,
 ): Promise<NativeFinanceBankWorkspace | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_BANK_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
   return createNativeFinanceBankRead(raw)(await headers(), actor, holdingSlug, query);
 }
@@ -473,6 +473,6 @@ export async function nativeFinanceBankHttpGet(
   holdingSlug: string,
 ): Promise<Response | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_BANK_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return errorResponse(new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED', 503));
   return createNativeFinanceBankHttpGet(raw)(request, actor, holdingSlug);
 }

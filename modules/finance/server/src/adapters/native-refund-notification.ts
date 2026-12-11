@@ -3,7 +3,7 @@ import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/pu
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
 
-export type RefundAudience = 'approval' | 'treasury' | 'review' | 'completed';
+type RefundAudience = 'approval' | 'treasury' | 'review' | 'completed';
 
 /** Native-owned Finance refund notification statement. */
 export function nativeRefundNotification(

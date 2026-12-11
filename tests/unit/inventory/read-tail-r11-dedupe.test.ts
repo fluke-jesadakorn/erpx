@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  reservedWarehouseProductQtySql,
   singleCountLineMarkerSql,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
@@ -9,26 +8,23 @@ const src = (name: string) => readFileSync(new URL(`../../../modules/inventory/s
 
 describe('Inventory read-tail r11 byte-identical dedupe', () => {
   test('canonical literals own the exact shared text, read-only', () => {
-    expect(reservedWarehouseProductQtySql).toBe('SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli');
     expect(singleCountLineMarkerSql).toBe('(SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1');
-    for (const sql of [reservedWarehouseProductQtySql, singleCountLineMarkerSql]) {
+    for (const sql of [singleCountLineMarkerSql]) {
       expect(sql).toContain('SELECT ');
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
   });
 
-  test('warehouse-product sum has one owner literal and two composed callers after r47', () => {
+  test('warehouse-product sum is retired to the native executive reads', () => {
     const main = src('executive-main-evidence-sources.ts');
     const metric = src('executive-metric-projections.ts');
     for (const [name, text] of [['executive-main-evidence-sources.ts', main], ['executive-metric-projections.ts', metric]] as const) {
-      expect(text, name).not.toContain(reservedWarehouseProductQtySql);
-      // r47 folds the three inline heads into reservationsCteHeadSql; the two
-      // executive adapters no longer reference the r11 sum helper directly.
       expect(text.match(/reservedWarehouseProductQtySql/g) ?? [], name).toHaveLength(0);
     }
     const shared = src('read-tail-sql.ts');
-    expect(shared.split(reservedWarehouseProductQtySql)).toHaveLength(2);
-    expect(shared.match(/reservedWarehouseProductQtySql/g) ?? []).toHaveLength(3); // definition + r36 head + r47 head
+    expect(shared).not.toContain('export const reservedWarehouseProductQtySql');
+    expect(main).toContain('inventory_rd_executive_available_stock_search');
+    expect(main).not.toContain('availableStockPositions');
   });
 
   test('single-count-line marker has one owner literal and four callers', () => {
@@ -55,7 +51,7 @@ describe('Inventory read-tail r11 byte-identical dedupe', () => {
 
   test('manufacturing posting-state read uses the native kind, no local SQL', () => {
     const text = src('manufacturing-posting-setup-sources.ts');
-    expect(text).toContain('INVENTORY_RD_POS_STARTUP_INVENTORY_STATE');
+    expect(text).toContain('inventory_rd_pos_startup_inventory_state');
     expect(text).not.toContain('SELECT EXISTS(SELECT 1 FROM inventory_counts');
   });
 });

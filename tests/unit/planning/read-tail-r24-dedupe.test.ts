@@ -23,10 +23,10 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     expect(sources).not.toContain(SCENARIO_ROW);
     expect(sources).not.toContain(RECOMMENDATION_ROW);
     expect(sources).not.toContain('planningScopedBranchRow(');
-    expect(sources).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)'); // scenario single row is RD-transport native-owned
+    expect(sources).toContain('nativePlanningLane36Scenario(companyId,branchId,id)'); // scenario single row is lane-36 native-owned
     expect(sources).not.toContain('nativeScenario(');
     expect(sources).not.toContain('nativeScopedRecommendation(');
-    expect(sources).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCOPED_RECOMMENDATION,[id,companyId,branchId,branchId],db)'); // scoped recommendation single row is RD-transport native-owned
+    expect(sources).toContain('nativePlanningLane36ScopedRecommendation(companyId,branchId,id)'); // scoped recommendation single row is lane-36 native-owned
     for (const sql of [SCENARIO_ROW, RECOMMENDATION_ROW]) {
       expect(selectCount(sql)).toBe(1);
       readOnly(sql);
@@ -49,7 +49,7 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-command-guard-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
-    expect(src('planning-image-source-sql.ts')).toContain('planningSourceRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');

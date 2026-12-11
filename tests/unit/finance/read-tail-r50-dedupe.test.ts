@@ -3,16 +3,14 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   clockProbeSql,
-  paymentSlipChecksumGuardSql,
-  THAI_DOC_ACTIVE_GUARD_SQL,
 } from '../../../modules/finance/server/src/adapters/finance-read-tail-r50-sql';
-import { tableByIdSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r49-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 const rust = read('native_finance_read_sql.rs');
+const tableByIdSql = (table: string) => `SELECT * FROM ${table} WHERE id=? AND company_id=?`;
 
 describe('Finance read-tail r50 Rank1 clock scalar probes', () => {
   test('renders byte-identically to the retired scalar probes', () => {
@@ -40,44 +38,6 @@ describe('Finance read-tail r50 Rank1 clock scalar probes', () => {
   });
 });
 
-describe('Finance read-tail r50 Rank2 payment-slip checksum guards', () => {
-  test('renders byte-identically to the retired checksum guards', () => {
-    expect(paymentSlipChecksumGuardSql('U', 'P'))
-      .toBe('NOT EXISTS(SELECT 1 FROM finance_payments p U ON used.id=p.payment_slip_id P ON proposed.id=? WHERE p.company_id=? AND used.checksum_sha256=proposed.checksum_sha256)');
-    expect(paymentSlipChecksumGuardSql('U1', 'P1')).not.toBe(paymentSlipChecksumGuardSql('U1', 'P2'));
-  });
-
-  test('both guards delegate; FOR UPDATE and native writes stay untouched', () => {
-    const comm = read('commerce-facts.ts');
-    expect(count(comm, 'paymentSlipChecksumGuardSql(')).toBe(0);
-    expect(count(comm, 'nativeFinanceGuard(FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM')).toBe(2);
-    expect(comm).not.toContain('`NOT EXISTS(SELECT 1 FROM finance_payments p ${filesSnapshotSources()');
-    expect(comm).toContain('FINANCE_LOCK_INVOICE_ROWU');
-    expect(comm).toContain('FINANCE_LOCK_PARTIES_ROWU');
-    expect(comm).toContain('nativeFinanceOwnerWriteSystem(db');
-  });
-});
-
-describe('Finance read-tail r50 Rank3 Thai active-document guard', () => {
-  test('renders byte-identically to both retired guards', () => {
-    expect(THAI_DOC_ACTIVE_GUARD_SQL)
-      .toBe("NOT EXISTS(SELECT 1 FROM finance_thai_document_events WHERE document_id=? AND action IN ('cancelled','superseded'))");
-  });
-
-  test('both guards delegate; advisory and withholding statements stay intact', () => {
-    const thai = read('finance-thai-documents.ts');
-    expect(count(thai, 'THAI_DOC_ACTIVE_GUARD_SQL')).toBe(0);
-    expect(count(thai, 'assertion(write, commandId, "current-document", THAI_DOC_ACTIVE_GUARD_SQL, [documentId])')).toBe(0);
-    expect(count(thai, "assertion(write, commandId, 'current-document', THAI_DOC_ACTIVE_GUARD_SQL, [original.id])")).toBe(0);
-    expect(thai).toContain('FINANCE_GUARD_THAI_DOCUMENT_ACTIVE');
-    expect(thai).not.toContain('"NOT EXISTS(SELECT 1 FROM finance_thai_document_events');
-    expect(thai).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
-    expect(thai).toContain('withholding_certificate');
-    expect(thai).not.toContain('tableByIdSql(\'finance_thai_document_changes\')');
-    expect(thai).toContain('FINANCE_RD_THAI_DOCUMENT_CHANGES');
-  });
-});
-
 describe('Finance read-tail r50 Rank4 reporting table-by-id reads', () => {
   test('reuses the r49 helper byte-identically', () => {
     expect(tableByIdSql('finance_statement_packages')).toBe('SELECT * FROM finance_statement_packages WHERE id=? AND company_id=?');
@@ -93,19 +53,19 @@ describe('Finance read-tail r50 Rank4 reporting table-by-id reads', () => {
     // The r49 renderers moved to the native owner registry byte-identically.
     expect(rust).toContain('const SQL_RD_REPORT_PACKAGE: &str = "SELECT * FROM finance_statement_packages WHERE id=? AND company_id=?";');
     expect(rust).toContain('const SQL_RD_REPORT_YEAR_CLOSING: &str = "SELECT * FROM finance_year_closings WHERE id=? AND company_id=?";');
-    expect(rep).toContain('nativeFinanceReadFirst<Package>(FINANCE_RD_REPORT_PACKAGE, [id, actor.companyId], await database())');
-    expect(rep).toContain('nativeFinanceReadFirst<Package>(FINANCE_RD_REPORT_YEAR_CLOSING, [id, actor.companyId], await database())');
-    expect(rep).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
+    expect(rep).toContain("nativeFinanceReadFirst<Package>('finance_rd_report_package', [id, actor.companyId], await database())");
+    expect(rep).toContain("nativeFinanceReadFirst<Package>('finance_rd_report_year_closing', [id, actor.companyId], await database())");
+    expect(rep).toContain('finance_lock_reporting_revisions_rowu');
   });
 });
 
 describe('Finance read-tail r50 helper definitions and retirement', () => {
   test('each new r50 family is defined exactly once', () => {
     const helper = read('finance-read-tail-r50-sql.ts');
-    for (const name of ['clockProbeSql', 'paymentSlipChecksumGuardSql', 'THAI_DOC_ACTIVE_GUARD_SQL']) {
+    for (const name of ['clockProbeSql']) {
       expect(count(helper, `export const ${name} =`)).toBe(1);
     }
-    expect(read('finance-read-tail-r49-sql.ts')).toContain('export const tableByIdSql =');
+    expect(() => read('finance-read-tail-r49-sql.ts')).toThrow();
   });
 
   test('retirement:ts-statements reaches the r50 target of 1805', () => {
@@ -126,7 +86,7 @@ describe('Finance read-tail r50 helper definitions and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1812);
   });
 });

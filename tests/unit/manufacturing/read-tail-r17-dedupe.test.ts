@@ -14,7 +14,7 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
     const target = src('package-obligations.ts');
     expect(target.split('manufacturingSettlementFactSelect(').length - 1).toBe(0);
     expect(target).not.toContain('from "./manufacturing-read-tail-r17-sql"');
-    expect(target).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS');
+    expect(target).toContain('package-obligations-facts');
     expect(target).not.toContain("UNION ALL SELECT 'specification'");
     expect(target).not.toContain("UNION ALL SELECT 'completed-cost'");
     expect(src('purchases.ts')).not.toContain('export const manufacturingProjectionFromSelect'); // cutover: emitter deleted, native RD plans carry the heads
@@ -24,11 +24,11 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
     expect(src('finance-record-sources.ts')).not.toContain('manufacturingJournalLineSum'); // round 21: wrapper inlined into debit/credit SumSelect sites
     expect(src('finance-record-sources.ts')).toContain('manufacturingSumSelect("credit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")');
     const command = src('production-command-sources.ts');
-    expect(command).toContain('MANUFACTURING_GUARD_APPROVED_SPECIFICATION');
-    expect(command).toContain('MANUFACTURING_GUARD_COMPLETED_ROUTING');
-    expect(command).toContain('MANUFACTURING_LOCK_ORDER');
-    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(command).toContain('guard-approved-specification');
+    expect(command).toContain('guard-completed-routing');
+    expect(command).toContain('manufacturing_lock_order');
+    expect(src('package-obligations.ts')).toContain('manufacturing_lock_package_obligations');
+    expect(src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
   });
 
   it('keeps the manufacturing owner SELECT KPI at 22 after the orphan-helper retirement (33->29)', () => {
@@ -41,7 +41,7 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs (6) deleted, metric shim re-adds 1 (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs (6) deleted, metric shim re-adds 1 (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThanOrEqual(86);
   });
 });

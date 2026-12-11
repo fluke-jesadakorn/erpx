@@ -1,7 +1,7 @@
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_SUPPLIER_PURCHASE_OWNED,FINANCE_RD_SUPPLIER_PAYMENT_NATIVE,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,FINANCE_RD_PAYMENT_ALLOCATIONS,FINANCE_RD_PAYMENT_REVERSALS,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES,FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS,FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH,FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE,FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT,FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK,FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT,FINANCE_RD_SUPPLIER_MONEY_RECEIPT,FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS,FINANCE_RD_SUPPLIER_MONEY_JOURNALS,FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES,FINANCE_RD_SUPPLIER_MONEY_EVENTS,FINANCE_RD_SUPPLIER_MONEY_BOOKS,FINANCE_RD_SUPPLIER_MONEY_RECEIPTS} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import 'server-only';
-import {nativeFinanceLock,FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE,FINANCE_LOCK_SUPPLIER_BATCHES_SRE} from './native-finance-lock';
+import {nativeFinanceLock} from './native-finance-lock';
 import {isDeepStrictEqual} from 'node:util';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -19,7 +19,6 @@ import {financeSourceDocumentReadLeases} from '@erpx/finance-server/adapters/doc
 import {snapshotMoney,snapshotMoneyReversal} from '@erpx/finance-server/adapters/company-money';
 import {requireFinanceMoneyScale} from '@erpx/finance-server/adapters/finance-money-policy';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance-transactions';
-
 type Row=Record<string,unknown>;
 type ReverseInput={expectedVersion:number;periodId:string;entryDate:string;reason:string};
 type Command={paymentId:string;key:string;input:ReverseInput};
@@ -49,33 +48,33 @@ async function authority(database:SqlDatabase,actor:WorkContext){
 async function references(database:SqlDatabase,companyId:string){
  // Keep exact NUMERIC text: parsing a 38-digit quote into a JS number would
  // lose low-order decimal changes in the final source comparison.
- const kinds=[FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES,FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS];
+ const kinds=['finance_rd_supplier_money_ref_company_money_settings','finance_rd_supplier_money_ref_company_currency_scales','finance_rd_supplier_money_ref_company_fx_rates','finance_rd_supplier_money_ref_finance_charts','finance_rd_supplier_money_ref_finance_accounts','finance_rd_supplier_money_ref_finance_periods','finance_rd_supplier_money_ref_finance_book_rules','finance_rd_supplier_money_ref_book_account_mappings'];
  return Promise.all(kinds.map(async kind=>(await nativeFinanceReadAll<{source:string}>(kind,[companyId],database)).results.map(row=>row.source)));
 }
 async function image(database:SqlDatabase,actor:WorkContext,command:Command):Promise<Image>{
- const instruction=await nativeOne(database,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,[command.paymentId,actor.companyId]);
+ const instruction=await nativeOne(database,'finance_rd_supplier_instruction_payment',[command.paymentId,actor.companyId]);
  const batchId=typeof instruction?.batch_id==='string'?instruction.batch_id:'',invoiceId=typeof instruction?.invoice_id==='string'?instruction.invoice_id:'',paymentId=command.paymentId,bankId=typeof instruction?.bank_transaction_id==='string'?instruction.bank_transaction_id:'';
  const [batch,instructions,invoice,payment,bank]=await Promise.all([
-  nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH,[batchId,actor.companyId]),
-  nativeRows(database,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,[batchId]),
-  nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE,[invoiceId,actor.companyId]),
-  nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT,[paymentId,actor.companyId]),
-  nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK,[bankId,actor.companyId]),
+  nativeOne(database,'finance_rd_supplier_money_source_batch',[batchId,actor.companyId]),
+  nativeRows(database,'finance_rd_supplier_instruction_batch',[batchId]),
+  nativeOne(database,'finance_rd_supplier_money_source_invoice',[invoiceId,actor.companyId]),
+  nativeOne(database,'finance_rd_supplier_money_source_payment',[paymentId,actor.companyId]),
+  nativeOne(database,'finance_rd_supplier_money_source_bank',[bankId,actor.companyId]),
  ]);
  const journalIds=[...new Set([invoice?.journal_id,payment?.journal_id,`payment-reversal-${command.key}`].filter((id):id is string=>typeof id==='string'))],recordIds=[...new Set([batchId,invoiceId,paymentId,...instructions.map(row=>String(row.id))])],journalIdList=journalIds.join(','),recordIdList=recordIds.join(','),journalArgs=[actor.companyId,journalIdList,journalIdList];
  const [statement,journals,lines,events,books,allocations,reversals,money,sourceReceipts,receipt,purchaseOwned,native]=await Promise.all([
-  nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT,[typeof bank?.statement_id==='string'?bank.statement_id:'',actor.companyId]),
-  nativeRows(database,FINANCE_RD_SUPPLIER_MONEY_JOURNALS,journalArgs),
-  nativeRows(database,FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES,journalArgs),
-  nativeRows(database,FINANCE_RD_SUPPLIER_MONEY_EVENTS,journalArgs),
-  nativeRows(database,FINANCE_RD_SUPPLIER_MONEY_BOOKS,[actor.companyId,journalIdList]),
-  nativeRows(database,FINANCE_RD_PAYMENT_ALLOCATIONS,[actor.companyId,paymentId]),
-  nativeRows(database,FINANCE_RD_PAYMENT_REVERSALS,[paymentId]),
-  nativeRows(database,FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS,[actor.companyId,typeof instruction?.id==='string'?instruction.id:'',paymentId,`payment-reversal-${command.key}`]),
-  nativeRows(database,FINANCE_RD_SUPPLIER_MONEY_RECEIPTS,[command.key,recordIdList,actor.companyId]),
-  nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_RECEIPT,[command.key]),
-  nativeFinanceReadScalarFirst<boolean>(FINANCE_RD_SUPPLIER_PURCHASE_OWNED,[batchId,batchId,actor.companyId],database,'owned'),
-  nativeFinanceReadScalarFirst<boolean>(FINANCE_RD_SUPPLIER_PAYMENT_NATIVE,[paymentId,actor.companyId],database,'native'),
+  nativeOne(database,'finance_rd_supplier_money_source_statement',[typeof bank?.statement_id==='string'?bank.statement_id:'',actor.companyId]),
+  nativeRows(database,'finance_rd_supplier_money_journals',journalArgs),
+  nativeRows(database,'finance_rd_supplier_money_journal_lines',journalArgs),
+  nativeRows(database,'finance_rd_supplier_money_events',journalArgs),
+  nativeRows(database,'finance_rd_supplier_money_books',[actor.companyId,journalIdList]),
+  nativeRows(database,'finance_rd_payment_allocations',[actor.companyId,paymentId]),
+  nativeRows(database,'finance_rd_payment_reversals',[paymentId]),
+  nativeRows(database,'finance_rd_supplier_money_snapshots',[actor.companyId,typeof instruction?.id==='string'?instruction.id:'',paymentId,`payment-reversal-${command.key}`]),
+  nativeRows(database,'finance_rd_supplier_money_receipts',[command.key,recordIdList,actor.companyId]),
+  nativeOne(database,'finance_rd_supplier_money_receipt',[command.key]),
+  nativeFinanceReadScalarFirst<boolean>('finance_rd_supplier_purchase_owned',[batchId,batchId,actor.companyId],database,'owned'),
+  nativeFinanceReadScalarFirst<boolean>('finance_rd_supplier_payment_native',[paymentId,actor.companyId],database,'native'),
  ]);
  return {batch,instructions,invoice,payment,bank,statement,journals,lines,events,books,allocations,reversals,money:money as Money[],sourceReceipts,receipt,purchaseOwned:!!purchaseOwned,native:!!native};
 }
@@ -156,13 +155,13 @@ async function owned<Result>(actor:WorkContext,command:Command,run:(database:Sql
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'SUPPLIER_MONEY_TRANSACTION_REQUIRED','Supplier Money requires its original Holding transaction.');
  try{return await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL, [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_active_work_contexts_excl', [], database));
   // Receipt-first legacy reference writers must finish before any Finance
   // reference/source lease. Selected Work is leased before the receipt fence.
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_command_receipts_sre', [], database));
   await executeWithNativeEffects(database,financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),{db:database,companyId:actor.companyId});
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_SUPPLIER_BATCHES_SRE, [], database));
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE, [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_supplier_batches_sre', [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_company_money_settings_share', [], database));
   await lockQueuedCommandAuthority(database);
   const before=await image(database,actor,command);
   if(!before.instructions.some(row=>row.payment_id===command.paymentId))return {handled:false as const};
@@ -172,7 +171,7 @@ async function owned<Result>(actor:WorkContext,command:Command,run:(database:Sql
    const result=await run(database),after=await image(database,actor,command);validate(unit,after,false);
    // Validate the original request hash/actor/receipt BEFORE its assertion
    // cleanup can produce deferred work. Final guards below are read-only.
-   const replay=await replayCommand(database,actor,command.key,'finance.payment.reverse',command.paymentId,command.input);equal(result,replay);const receipt=await nativeOne(database,FINANCE_RD_SUPPLIER_MONEY_RECEIPT,[command.key]);
+   const replay=await replayCommand(database,actor,command.key,'finance.payment.reverse',command.paymentId,command.input);equal(result,replay);const receipt=await nativeOne(database,'finance_rd_supplier_money_receipt',[command.key]);
    await flushFinanceDeferredEffects(database);
    const final=await image(database,actor,command);validate(unit,final,true);equal(receipt,final.receipt);equal(refs,await references(database,actor.companyId));equal(current,await authority(database,actor));
    await finalPurchase(database,actor,before,final);equal(unit.actorImage,JSON.stringify(actor));equal(final,await image(database,actor,command));

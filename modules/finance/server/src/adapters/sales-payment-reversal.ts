@@ -1,6 +1,6 @@
 import 'server-only';
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
-import {nativeFinanceLock,FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE} from './native-finance-lock';
+import {nativeFinanceLock} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -16,14 +16,14 @@ import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-a
 import {financeSourceDocumentReadLeases} from '@erpx/finance-server/adapters/document-purchases';
 import {withFinancePurchasedCommand} from '@erpx/finance-server/adapters/purchase-boundary';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance-transactions';
-import {nativeFinanceReadFirst,FINANCE_RD_SALES_REVERSAL_SOURCE,FINANCE_RD_SALES_REVERSAL_RECEIPT,FINANCE_RD_SALES_REVERSAL_EXISTS} from './native-finance-read';
+import {nativeFinanceReadFirst} from './native-finance-read';
 
 type Source={invoice_id:string;image:string;status:string;created_by:string};
 /** The original Treasury command, issued immutable receipt and sole actual
  * allocation must agree. Payment kind, amount or a source label alone grants
  * no included correction authority. This relationship survives its reversal. */
 async function source(database:SqlDatabase,actor:WorkContext,id:string){
- return nativeFinanceReadFirst<Source>(FINANCE_RD_SALES_REVERSAL_SOURCE,[id,actor.companyId],database);
+ return nativeFinanceReadFirst<Source>('finance_rd_sales_reversal_source',[id,actor.companyId],database);
 }
 async function authority(database:SqlDatabase,actor:WorkContext){
  requirePermission(actor,'finance.read');requirePermission(actor,'finance.write');
@@ -39,9 +39,9 @@ export async function withSalesReceiptReversal<Result>(actor:WorkContext,payment
  const mode=await financePackageEnforcementMode();if(mode!=='enforced')return fallback();
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales receipt correction requires its owned Holding transaction.');
  const resolved=await owner.transaction(async database=>{
-  await executeWithNativeEffects(database,[...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),...(await nativeFinanceLock(FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE, [], database))],{db:database,companyId:actor.companyId});
+  await executeWithNativeEffects(database,[...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),...(await nativeFinanceLock('finance_lock_customer_receipts_share', [], database))],{db:database,companyId:actor.companyId});
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
-  const receipt=await nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_SALES_REVERSAL_RECEIPT,[key,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'settle-existing' as const;
+  const receipt=await nativeFinanceReadFirst<Record<string,unknown>>('finance_rd_sales_reversal_receipt',[key,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'settle-existing' as const;
   const access=await readPurchasedAccesses(database,mode,actor.companyId,['finance.banking','finance.sales-posting']);
   if(access['finance.banking'].codes[purpose]==='GRANTED')return {handled:false as const};
   const before=await source(database,actor,paymentId);if(!before)return {handled:false as const};
@@ -49,7 +49,7 @@ export async function withSalesReceiptReversal<Result>(actor:WorkContext,payment
   const result=await withFinancePurchasedCommand(actor,{key,operation:'finance.payment.reverse',purpose:'settle-existing',capability:'finance.sales-posting'},database=>{if(!database)throw new ApiError(503,'TRANSACTION_REQUIRED','Sales correction lost its owned transaction.');return run(database);},database);
   await flushFinanceDeferredEffects(database);const after=await source(database,actor,paymentId);
   if(!after||after.image!==before.image)throw new ApiError(409,'SALES_RECEIPT_SOURCE_CHANGED','The original Sales receipt or invoice allocation changed during correction.');
-  const reversed=await nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_SALES_REVERSAL_EXISTS,[paymentId,actor.companyId],database);
+  const reversed=await nativeFinanceReadFirst<Record<string,unknown>>('finance_rd_sales_reversal_exists',[paymentId,actor.companyId],database);
   if(!reversed)throw new ApiError(409,'SALES_RECEIPT_SOURCE_CHANGED','The original Sales correction evidence is incomplete.');
   if(initialAuthority!==await authority(database,actor))throw new ApiError(409,'SALES_POSTING_CONTEXT_CHANGED','The selected Finance authority changed before Sales correction completed.');
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:'finance.sales-posting',purpose});return {handled:true as const,result};

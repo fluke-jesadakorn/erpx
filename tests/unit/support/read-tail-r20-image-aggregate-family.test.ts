@@ -16,7 +16,7 @@ vi.mock('@erpx/support-server/adapters/native-support-read', async (importOrigin
     };
 });
 
-import { supportTicketPortalCoreImage, supportTicketPortalImage } from '@erpx/support-server/adapters/ticket-portal-sources';
+import { supportTicketPortalImage } from '@erpx/support-server/adapters/ticket-portal-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const registry = readFileSync(resolve(srcRoot, 'adapters/native_support_read_sql.rs'), 'utf8');
@@ -36,15 +36,10 @@ describe('Support read-tail r20 portal image family', () => {
         expect(await supportTicketPortalImage({} as never, ['b1', 'b2'])).toBe(
             'support_rd_ticket_portal_image_full:["b1","b2"]',
         );
-        expect(await supportTicketPortalCoreImage({} as never, ['b1', 'b2'])).toBe(
-            'support_rd_ticket_portal_image_core:["b1","b2"]',
-        );
         expect(reads.map(read => read.kind)).toEqual([
             'support_rd_ticket_portal_image_full',
-            'support_rd_ticket_portal_image_core',
         ]);
         expect(reads.map(read => read.values)).toEqual([
-            [JSON.stringify(['b1', 'b2'])],
             [JSON.stringify(['b1', 'b2'])],
         ]);
     });
@@ -52,7 +47,6 @@ describe('Support read-tail r20 portal image family', () => {
     test('keeps the empty selection as the retired literal without a native plan', async () => {
         reads.length = 0;
         expect(await supportTicketPortalImage({} as never, [])).toBe('[]');
-        expect(await supportTicketPortalCoreImage({} as never, [])).toBe('[]');
         expect(reads).toHaveLength(0);
     });
 
@@ -63,11 +57,12 @@ describe('Support read-tail r20 portal image family', () => {
         expect(registry).toContain('sql_ticket_portal_image_aggregate_full!()');
         expect(registry).toContain('sql_ticket_portal_image_aggregate_core!()');
         expect(sources).not.toContain('portalImageSelectedCte');
+        expect(sources).not.toContain('supportTicketPortalCoreImage');
         expect(sources).not.toContain('SELECT jsonb_build_array(');
         expect(existsSync(resolve(srcRoot, 'adapters/ticket-portal-image-sql.ts'))).toBe(false);
     });
 
     test('retirement:ts-statements drops from the r20 AFTER=19 to 18', () => {
-        expect(totalSelects()).toBe(7);
+        expect(totalSelects()).toBe(3);
     });
 });

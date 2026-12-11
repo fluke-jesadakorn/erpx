@@ -2,12 +2,10 @@ import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { ppReadConfig, startNativeTransport, wireRequests, type NativeRequest, type NativeTransport } from '../../support/native-transport/server';
-import {
-  PEOPLE_PAYROLL_RD_ACTIVE_PAYEE,
-  PEOPLE_PAYROLL_RD_COMMAND_RECEIPT_PRIOR,
-  PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENT_BY_ID,
-  PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENT_BY_SHIFT,
-} from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-read';
+const PEOPLE_PAYROLL_RD_ACTIVE_PAYEE = 'people_payroll_rd_active_payee';
+const PEOPLE_PAYROLL_RD_COMMAND_RECEIPT_PRIOR = 'people_payroll_rd_command_receipt_prior';
+const PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENT_BY_ID = 'people_payroll_rd_roster_assignment_by_id';
+const PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENT_BY_SHIFT = 'people_payroll_rd_roster_assignment_by_shift';
 import {
   activePayee,
   commandReceiptPrior,
@@ -106,7 +104,7 @@ describe('People Payroll read-tail r53 native read tail', () => {
     expect(PEOPLE_PAYROLL_RD_COMMAND_RECEIPT_PRIOR).toBe('people_payroll_rd_command_receipt_prior');
     expect(PEOPLE_PAYROLL_RD_ACTIVE_PAYEE).toBe('people_payroll_rd_active_payee');
     for (const c of cases) expect(c.kind, c.name).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR\s+UPDATE|FOR\s+SHARE/);
-    expect(src('adapters/native-people-payroll-read.ts').match(/export const PEOPLE_PAYROLL_RD_/g) ?? []).toHaveLength(702);
+    expect(src('adapters/native-people-payroll-read.ts').match(/export const PEOPLE_PAYROLL_RD_/g) ?? []).toHaveLength(0);
   });
 
   test('Rust registry plans the retired literals byte-for-byte with exact bind arity', () => {
@@ -186,6 +184,6 @@ describe('People Payroll read-tail r53 native read tail', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1221);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

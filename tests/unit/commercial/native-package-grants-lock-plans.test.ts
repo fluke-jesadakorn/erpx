@@ -3,11 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import {
-  nativeCommercialOwnerRead,
-  COMMERCIAL_RD_PACKAGE_KEY,
-  COMMERCIAL_RD_REVISION_ANCHOR,
-} from '../../../modules/commercial/server/src/adapters/native-owner-read';
+import { nativeCommercialOwnerRead } from '../../../modules/commercial/server/src/adapters/native-owner-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/commercial/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -47,7 +43,7 @@ describe('native Commercial package-grant lock plans', () => {
 
   it('requests the owner-planned fence and revision anchor with no caller SQL', async () => {
     const kinds: string[] = [];
-    const sql = { [COMMERCIAL_RD_PACKAGE_KEY]: PACKAGE_KEY, [COMMERCIAL_RD_REVISION_ANCHOR]: REVISION_ANCHOR };
+    const sql = { 'package-grants.package-key': PACKAGE_KEY, 'package-grants.revision-anchor': REVISION_ANCHOR };
     vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
       const kind = (JSON.parse(String(init.body)) as { kind: string }).kind;
       kinds.push(kind);
@@ -56,8 +52,8 @@ describe('native Commercial package-grant lock plans', () => {
         headers: { 'content-type': 'application/json' },
       });
     }));
-    expect(await nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)).toBe(PACKAGE_KEY);
-    expect(await nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)).toBe(REVISION_ANCHOR);
+    expect(await nativeCommercialOwnerRead('package-grants.package-key')).toBe(PACKAGE_KEY);
+    expect(await nativeCommercialOwnerRead('package-grants.revision-anchor')).toBe(REVISION_ANCHOR);
     expect(kinds).toEqual(['package-grants.package-key', 'package-grants.revision-anchor']);
   });
 
@@ -82,8 +78,8 @@ describe('native Commercial package-grant lock plans', () => {
 
   it('moves both package-grant literals out of the TS adapter', () => {
     const adapter = src('adapters/package-grants.ts');
-    expect(adapter).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
-    expect(adapter).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(adapter).toContain("nativeCommercialOwnerRead('package-grants.package-key')");
+    expect(adapter).toContain("nativeCommercialOwnerRead('package-grants.revision-anchor')");
     expect(adapter).not.toContain('SELECT pg_advisory_xact_lock');
     expect(adapter).not.toContain('SELECT version FROM company_package_revisions');
     expect(adapter).toContain('.bind(`commercial.package:${key}`)');

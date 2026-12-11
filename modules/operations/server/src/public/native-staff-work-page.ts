@@ -2,7 +2,7 @@ import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
 /** Strict owner transport for the native Staff Work task reads/commands. */
-export type NativeStaffWorkConfiguration = Readonly<{
+type NativeStaffWorkConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
 }>;

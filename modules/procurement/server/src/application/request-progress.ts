@@ -1,6 +1,6 @@
 import { BusinessRuleError } from "@erpx/platform-shared-server/index";
 import { projectPurchaseProgress, type PurchaseProgressRequest, type PurchaseProgressFacts } from "@erpx/procurement-server/domain/request-progress";
-export interface PurchaseProgressPorts {
+interface PurchaseProgressPorts {
   canPurchase: boolean; canFinance: boolean;
   request(id: string): Promise<PurchaseProgressRequest>;
   facts(request: PurchaseProgressRequest): Promise<PurchaseProgressFacts>;

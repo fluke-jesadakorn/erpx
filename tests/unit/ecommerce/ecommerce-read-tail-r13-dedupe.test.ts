@@ -32,9 +32,13 @@ describe('Ecommerce read-tail r13 checkout-row read family', () => {
   });
 
   test('the detail helper and native lock are each composed once; literals are gone', () => {
-    expect(src.match(/const checkoutRow = /g) ?? []).toHaveLength(1);
-    expect(src.match(/checkoutRow\(/g) ?? []).toHaveLength(1);
-    expect(src.match(/checkoutRow\("x\.\*,c\.channel_id,c\.party_id,c\.warehouse_id,c\.branch_id,c\.department_id,o\.number,o\.state order_state"\)/g) ?? []).toHaveLength(1);
+    // Lane 918 cut the detail read over to the native r3 plan kind beside the
+    // lock kind; the contract statement stays byte-identical to the oracle.
+    expect(src.match(/const checkoutRow = /g) ?? []).toHaveLength(0);
+    expect(src.match(/checkoutRow\(/g) ?? []).toHaveLength(0);
+    expect(src.match(/checkoutRow\("x\.\*,c\.channel_id,c\.party_id,c\.warehouse_id,c\.branch_id,c\.department_id,o\.number,o\.state order_state"\)/g) ?? []).toHaveLength(0);
+    expect(src).toContain('ecommerceNativeRead(write, RD_CHECKOUT_DETAIL, [id, ...scopeValues(a)])');
+    expect(JSON.parse(plans).ecommerceCheckoutDetailRead).toBe(head.detail.replace('<orders>', orders));
     expect(src).toContain('ecommerceNativeLock(write, LOCK_CHECKOUT, [id, ...scopeValues(a)])');
     expect(src.includes('c.channel_id,c.party_id,c.warehouse_id,c.branch_id,c.department_id,o.number,o.state order_state FROM ecommerce_checkouts')).toBe(false);
     expect(src.includes('o.version current_order_version,o.state order_state FROM ecommerce_checkouts')).toBe(false);
@@ -53,11 +57,13 @@ describe('Ecommerce read-tail r13 checkout-row read family', () => {
 
   test('r1-r12 helpers, scope-row call count and checkout locks are untouched', () => {
     for (const token of [
-      'readSource', 'cartScope',
+      'cartScope',
       'LOCK_CART', 'LOCK_CHECKOUT',
     ]) {
       expect(src).toContain(token);
     }
+    expect(src).not.toContain('readSource');
+    expect(src).not.toContain('checkoutRow');
     // The retired open-cart assertion and cart lock now live in the native owner adapter.
     const rust = readFileSync(resolve(srcRoot, 'adapters/wave2_postgres.rs'), 'utf8');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");

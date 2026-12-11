@@ -3,7 +3,7 @@ import { marketingProjectionSourceSql } from "./owner-projection-source";
 /** Owner-local fixed projection for Marketing campaign evidence. The native
  * executive/campaign readers return this exact shape; one canonical source
  * keeps the hospitality and commercial projections from drifting apart. */
-export const marketingCampaignProjection = marketingProjectionSourceSql(
+const marketingCampaignProjection = marketingProjectionSourceSql(
   ["id","company_id","code","name","created_by","created_at","version"],
   "marketing_campaigns",
 );

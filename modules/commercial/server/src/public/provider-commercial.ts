@@ -1,1 +1,1 @@
-export { providerCommercialApi, providerCommercialOverview, providerCompanyPackageOverview, providerCompanyPackagesConfigured } from "@erpx/commercial-server/adapters/provider-commercial";
+export { providerCommercialApi, providerCompanyPackageOverview } from "@erpx/commercial-server/adapters/provider-commercial";

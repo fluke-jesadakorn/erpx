@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { marketingOwnerPointReadSql } from '../../../modules/marketing/server/src/adapters/owner-point-read-sql';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url), 'utf8');
+const rust = () =>
+  readFile(new URL(`../../../modules/marketing/server/src/public/native_read.rs`, import.meta.url), 'utf8');
 
 async function selectTokens(): Promise<number> {
   let total = 0;
@@ -21,22 +22,15 @@ async function selectTokens(): Promise<number> {
 }
 
 describe('marketing read-tail r65 point-read head cutover', () => {
-  it('emits byte-identical two-bind point reads for both qualifier modes', () => {
-    expect(marketingOwnerPointReadSql('kind', '(rows) actual')).toBe(
-      'SELECT kind FROM (rows) actual WHERE id=? AND company_id=?',
-    );
-    expect(marketingOwnerPointReadSql('to_jsonb(source)', 'marketing_assets source', true)).toBe(
-      'SELECT to_jsonb(source) FROM marketing_assets source WHERE source.id=? AND source.company_id=?',
-    );
+  it('retires the TS point-read head in favour of the native record point read', async () => {
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
+    expect(await rust()).toContain('SELECT kind FROM (SELECT asset.id');
+    expect(await rust()).toContain('WHERE id=? AND company_id=?');
   });
 
-  it('deletes the local selection token and delegates to the shared head', async () => {
-    const head = await src('owner-point-read-sql.ts');
-    expect(head.match(/SELECT /g)).toBeNull();
-    expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
-    expect(head).toContain("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)");
+  it('keeps the native record-point consumer wiring', async () => {
     for (const name of ['record-purchases.ts'])
-      expect(await src(name)).toContain('MARKETING_RD_RECORD_POINT');
+      expect(await src(name)).toContain("'marketing-record-point'");
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=5 at 3 after r66', async () => {

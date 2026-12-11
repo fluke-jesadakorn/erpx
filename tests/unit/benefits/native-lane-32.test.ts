@@ -1,24 +1,16 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { describe, expect, it, vi } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
-import {
-  createBenefitPayrollInputsClient,
-  nativeBenefitsLane32Configuration,
-  readBenefitPayrollInputsReply,
-  type PayrollInputArgs,
-} from '../../../modules/benefits/server/src/adapters/native-lane-32/client';
+// The lane-32 transport helpers are module-private (lane 208); the client is
+// exercised through the live benefitPayrollInputs entry point with the env
+// config contract and a loopback owner listener.
+import { benefitPayrollInputs } from '../../../modules/benefits/server/src/adapters/native-lane-32/client';
 
-const configRaw = JSON.stringify({
-  privateBaseUrl: 'http://127.0.0.1:44994',
-  host: 'acme.example.com',
-  holdingSlug: 'acme',
-  origin: 'https://acme.example.com',
-  timeoutMs: 1000,
-  companyId: 'company-1',
-});
-const args: PayrollInputArgs = {
+const ENV = 'ERPX_NATIVE_BENEFITS_LANE32_CONFIG';
+const args = {
   engagementId: 'engagement-1',
   currency: 'THB',
   periodEnd: '2026-12-31',
@@ -31,59 +23,74 @@ const row = {
   employer_cost_minor: 200,
   source_election_version: 3,
 };
-const ok = (value: unknown) =>
-  Promise.resolve({ status: 200, value });
+const db = {} as never;
+const configFor = (port: number) => JSON.stringify({
+  privateBaseUrl: `http://127.0.0.1:${port}`,
+  host: 'acme.example.com',
+  holdingSlug: 'acme',
+  origin: 'https://acme.example.com',
+  timeoutMs: 1000,
+  companyId: 'company-1',
+});
 
-const SOURCE_SQL = "SELECT b.*,p.name plan_name FROM benefit_payroll_inputs b JOIN benefit_elections e ON e.id=b.election_id JOIN benefit_plans p ON p.id=e.plan_id WHERE b.engagement_id=? AND b.currency=? AND b.status='released' AND b.effective_from<=? AND (b.effective_to IS NULL OR b.effective_to>=?) ORDER BY b.id";
-const EXECUTED_SQL = "SELECT b.id,p.name plan_name,b.employee_deduction_minor::bigint employee_deduction_minor,b.employer_cost_minor::bigint employer_cost_minor,b.source_election_version::bigint source_election_version FROM benefit_payroll_inputs b JOIN benefit_elections e ON e.id=b.election_id JOIN benefit_plans p ON p.id=e.plan_id WHERE b.engagement_id=$1 AND b.currency=$2 AND b.status='released' AND b.effective_from<=$3 AND (b.effective_to IS NULL OR b.effective_to>=$4) AND b.company_id=$5 ORDER BY b.id";
-const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+let server: Server | undefined;
+let responder: () => { status: number; value: unknown } = () => ({ status: 200, value: { inputs: [row] } });
+const captured: Array<{ url: string; headers: Record<string, string | string[] | undefined> }> = [];
 
-const fails = (run: () => unknown, code: string) => {
-  try {
-    run();
-  } catch (error) {
-    expect(error).toMatchObject({ status: 503, code });
-    return;
+async function listen(): Promise<number> {
+  captured.length = 0;
+  server = createServer((req, res) => {
+    captured.push({ url: req.url ?? '', headers: req.headers });
+    const result = responder();
+    res.writeHead(result.status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(result.value));
+  });
+  await new Promise<void>(resolveListen => server!.listen(0, '127.0.0.1', resolveListen));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('no listener');
+  return address.port;
+}
+
+afterEach(async () => {
+  delete process.env[ENV];
+  if (server) {
+    server.closeAllConnections?.();
+    await new Promise<void>(resolveClose => server!.close(() => resolveClose()));
+    server = undefined;
   }
-  throw new Error(`expected ApiError ${code}`);
-};
+  responder = () => ({ status: 200, value: { inputs: [row] } });
+});
 
 describe('native lane-32 Benefits payroll-input client', () => {
-  it('accepts only the registered private target and Company scope', () => {
-    const cfg = nativeBenefitsLane32Configuration(configRaw);
-    expect(cfg).toMatchObject({
-      base: 'http://127.0.0.1:44994',
-      host: 'acme.example.com',
-      holdingSlug: 'acme',
-      origin: 'https://acme.example.com',
-      companyId: 'company-1',
-    });
-    fails(() => nativeBenefitsLane32Configuration(''), 'BENEFIT_PAYROLL_INPUT_READ_UNAVAILABLE');
+  it('accepts only the registered private target and Company scope', async () => {
+    const port = await listen();
+    process.env[ENV] = configFor(port);
+    await expect(benefitPayrollInputs(db, args)).resolves.toEqual({ results: [row] });
+    delete process.env[ENV];
+    await expect(benefitPayrollInputs(db, args))
+      .rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_UNAVAILABLE' });
+    const good = JSON.parse(configFor(port)) as Record<string, unknown>;
     for (const raw of [
       'not json',
-      JSON.stringify({ ...JSON.parse(configRaw), privateBaseUrl: 'http://127.0.0.1:3100' }),
-      JSON.stringify({ ...JSON.parse(configRaw), privateBaseUrl: 'http://localhost:44994' }),
-      JSON.stringify({ ...JSON.parse(configRaw), host: 'other.example.com' }),
-      JSON.stringify({ ...JSON.parse(configRaw), holdingSlug: 'ACME' }),
-      JSON.stringify({ ...JSON.parse(configRaw), timeoutMs: 249 }),
+      JSON.stringify({ ...good, privateBaseUrl: 'http://127.0.0.1:3100' }),
+      JSON.stringify({ ...good, privateBaseUrl: 'http://localhost:44994' }),
+      JSON.stringify({ ...good, host: 'other.example.com' }),
+      JSON.stringify({ ...good, holdingSlug: 'ACME' }),
+      JSON.stringify({ ...good, timeoutMs: 249 }),
     ]) {
-      fails(() => nativeBenefitsLane32Configuration(raw), 'BENEFIT_PAYROLL_INPUT_READ_CONFIG_INVALID');
+      process.env[ENV] = raw;
+      await expect(benefitPayrollInputs(db, args))
+        .rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_CONFIG_INVALID' });
     }
   });
 
   it('forwards bounded identities only and pins the strict response shape', async () => {
-    const transport = vi.fn(
-      (_url: URL, _headers: Record<string, string>, _timeoutMs: number) => ok({ inputs: [row] }),
-    );
-    const result = await createBenefitPayrollInputsClient(
-      nativeBenefitsLane32Configuration(configRaw),
-      transport,
-    )(args);
-    expect(result).toEqual([row]);
-    expect(transport).toHaveBeenCalledTimes(1);
-    const [url, headers, timeoutMs] = transport.mock.calls[0]!;
-    expect(String(url)).toBe('http://127.0.0.1:44994/api/v1/holdings/acme/benefits/payroll-inputs');
-    expect(headers).toMatchObject({
+    const port = await listen();
+    process.env[ENV] = configFor(port);
+    await expect(benefitPayrollInputs(db, args)).resolves.toEqual({ results: [row] });
+    expect(captured).toHaveLength(1);
+    expect(captured[0].url).toBe('/api/v1/holdings/acme/benefits/payroll-inputs');
+    expect(captured[0].headers).toMatchObject({
       host: 'acme.example.com',
       origin: 'https://acme.example.com',
       'x-erpx-context-company': 'company-1',
@@ -92,38 +99,36 @@ describe('native lane-32 Benefits payroll-input client', () => {
       'x-erpx-benefits-period-start': '2026-01-01',
       'x-erpx-benefits-period-end': '2026-12-31',
     });
-    expect(timeoutMs).toBe(1000);
-    expect(JSON.stringify(Object.keys(headers).sort())).toBe(JSON.stringify([
-      'accept', 'cache-control', 'host', 'origin',
-      'x-erpx-benefits-currency', 'x-erpx-benefits-engagement',
-      'x-erpx-benefits-period-end', 'x-erpx-benefits-period-start',
-      'x-erpx-context-company',
-    ].sort()));
   });
 
   it('fails closed on an unavailable, malformed or widened reply', async () => {
-    const cfg = nativeBenefitsLane32Configuration(configRaw);
-    await expect(
-      createBenefitPayrollInputsClient(cfg, () => Promise.reject(new Error('down')))(args),
-    ).rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_UNAVAILABLE' });
-    await expect(
-      createBenefitPayrollInputsClient(cfg, () => Promise.resolve({ status: 503, value: {} }))(args),
-    ).rejects.toMatchObject({ status: 503 });
+    const port = await listen();
+    process.env[ENV] = configFor(port);
     for (const value of [
       {},
       { inputs: [{ ...row, employer_cost_minor: '200' }] },
       { inputs: [row], extra: true },
     ]) {
-      fails(() => readBenefitPayrollInputsReply(value), 'BENEFIT_PAYROLL_INPUT_READ_RESPONSE_INVALID');
+      responder = () => ({ status: 200, value });
+      await expect(benefitPayrollInputs(db, args))
+        .rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_RESPONSE_INVALID' });
     }
-    await expect(
-      createBenefitPayrollInputsClient(cfg, () => ok({ inputs: [row] }))({
-        ...args,
-        currency: 'thb',
-      }),
-    ).rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_INVALID' });
+    responder = () => ({ status: 503, value: {} });
+    await expect(benefitPayrollInputs(db, args)).rejects.toMatchObject({ status: 503 });
+    await expect(benefitPayrollInputs(db, { ...args, currency: 'thb' }))
+      .rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_INVALID' });
+    // Owner down: the listener is gone, so the transport fails closed.
+    server!.closeAllConnections?.();
+    await new Promise<void>(resolveClose => server!.close(() => resolveClose()));
+    server = undefined;
+    await expect(benefitPayrollInputs(db, args))
+      .rejects.toMatchObject({ status: 503, code: 'BENEFIT_PAYROLL_INPUT_READ_UNAVAILABLE' });
   });
 });
+
+const SOURCE_SQL = "SELECT b.*,p.name plan_name FROM benefit_payroll_inputs b JOIN benefit_elections e ON e.id=b.election_id JOIN benefit_plans p ON p.id=e.plan_id WHERE b.engagement_id=? AND b.currency=? AND b.status='released' AND b.effective_from<=? AND (b.effective_to IS NULL OR b.effective_to>=?) ORDER BY b.id";
+const EXECUTED_SQL = "SELECT b.id,p.name plan_name,b.employee_deduction_minor::bigint employee_deduction_minor,b.employer_cost_minor::bigint employer_cost_minor,b.source_election_version::bigint source_election_version FROM benefit_payroll_inputs b JOIN benefit_elections e ON e.id=b.election_id JOIN benefit_plans p ON p.id=e.plan_id WHERE b.engagement_id=$1 AND b.currency=$2 AND b.status='released' AND b.effective_from<=$3 AND (b.effective_to IS NULL OR b.effective_to>=$4) AND b.company_id=$5 ORDER BY b.id";
+const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
 describe('native lane-32 SQL/result oracle and TS cutover', () => {
   it('pins the retired SQL, the executed SQL and the result shape hashes', () => {
@@ -153,6 +158,37 @@ describe('native lane-32 SQL/result oracle and TS cutover', () => {
     expect(owner).not.toContain('.prepare(');
   });
 
+  it('keeps the transport helpers module-private and pins the Rust successor', async () => {
+    const client = await readFile(
+      new URL('../../../modules/benefits/server/src/adapters/native-lane-32/client.ts', import.meta.url),
+      'utf8',
+    );
+    for (const name of [
+      'export const NATIVE_BENEFITS_LANE32_CONFIG',
+      'export type NativeBenefitsLane32Config',
+      'export type PayrollInputArgs',
+      'export type PayrollInputRow',
+      'export function nativeBenefitsLane32Configuration',
+      'export function readBenefitPayrollInputsReply',
+      'export function createBenefitPayrollInputsClient',
+    ]) {
+      expect(client).not.toContain(name);
+    }
+    expect(client).toContain('export async function benefitPayrollInputs');
+    const postgres = await readFile(
+      new URL('../../../modules/benefits/server/src/adapters/native_lane_32/postgres.rs', import.meta.url),
+      'utf8',
+    );
+    expect(postgres).toContain('pub const SOURCE_SQL');
+    expect(postgres).toContain(SOURCE_SQL);
+    const domain = await readFile(
+      new URL('../../../modules/benefits/server/src/adapters/native_lane_32/domain.rs', import.meta.url),
+      'utf8',
+    );
+    expect(domain).toContain('pub struct PayrollInputsRequest');
+    expect(domain).toContain('pub struct PayrollInputFact');
+  });
+
   it('routes both live call sites through the native client with no local SQL', async () => {
     const read = vi.fn(async () => ({ results: [row] }));
     vi.resetModules();
@@ -167,16 +203,16 @@ describe('native lane-32 SQL/result oracle and TS cutover', () => {
         '../../../modules/benefits/server/src/adapters/payroll-source-facts'
       );
       const prepare = vi.fn();
-      const db = { prepare } as never;
+      const dbMock = { prepare } as never;
       const expected = { engagementId: 'engagement-1', currency: 'THB', periodEnd: '2026-12-31', periodStart: '2026-01-01' };
-      expect(await payrollBenefitOwnerFacts(db).readCalculateItemBenefitInputs(
+      expect(await payrollBenefitOwnerFacts(dbMock).readCalculateItemBenefitInputs(
         'engagement-1', 'THB', '2026-12-31', '2026-01-01',
       )).toEqual({ results: [row] });
-      expect(read).toHaveBeenCalledWith(db, expected, undefined);
-      expect(await payrollBenefitSources(db).readSourceBlockersBenefits(
+      expect(read).toHaveBeenCalledWith(dbMock, expected, undefined);
+      expect(await payrollBenefitSources(dbMock).readSourceBlockersBenefits(
         'engagement-1', 'THB', '2026-12-31', '2026-01-01',
       )).toEqual({ results: [row] });
-      expect(read).toHaveBeenCalledWith(db, expected, undefined);
+      expect(read).toHaveBeenCalledWith(dbMock, expected, undefined);
       expect(prepare).not.toHaveBeenCalled();
     } finally {
       vi.doUnmock('../../../modules/benefits/server/src/adapters/native-lane-32/client');

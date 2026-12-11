@@ -102,9 +102,12 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
     expect(src).toContain('nativeWrite(');
-    for (const token of ['readSource', 'checkoutRow', 'cartScope']) {
+    // Lane 918 retired the readSource/checkoutRow TS frames for r3 plan kinds.
+    for (const token of ['RD_CART_LINES', 'RD_CHECKOUT_DETAIL', 'cartScope']) {
       expect(src).toContain(token);
     }
+    expect(src).not.toContain('readSource');
+    expect(src).not.toContain('checkoutRow');
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");

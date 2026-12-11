@@ -12,7 +12,7 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
  * transport failure or a malformed payload fails closed with an ApiError.
  */
 
-export type NativeLane29Kind =
+type NativeLane29Kind =
   | 'occurrence_exception'
   | 'moved_occurrences'
   | 'availability_sources'
@@ -22,19 +22,19 @@ export type NativeLane29Kind =
   | 'attendee_rows'
   | 'announcement_candidates';
 
-export type NativeOccurrenceException = {
+type NativeOccurrenceException = {
   start_local: string | null;
   end_local: string | null;
   cancelled: boolean;
 };
 
-export type NativeMovedOccurrence = {
+type NativeMovedOccurrence = {
   occurrence_key: string;
   start_local: string;
   end_local: string;
 };
 
-export type NativeAvailabilitySource = {
+type NativeAvailabilitySource = {
   id: string;
   starts_at: number;
   ends_at: number;
@@ -51,7 +51,7 @@ export type NativeAvailabilitySource = {
   response: string;
 };
 
-export type NativeSeriesRow = {
+type NativeSeriesRow = {
   appointment_id: string;
   company_id: string;
   frequency: string;
@@ -65,9 +65,9 @@ export type NativeSeriesRow = {
 
 export type NativeConflictScope = 'participant' | 'attendee';
 
-export type NativeConflictProbe = {conflict: boolean};
+type NativeConflictProbe = {conflict: boolean};
 
-export type NativeCandidateRow = Record<string, unknown>;
+type NativeCandidateRow = Record<string, unknown>;
 
 const APPOINTMENT_KEYS = [
   'all_day','branch_id','company_id','created_at','created_by','department_id','description',
@@ -88,7 +88,7 @@ const APPOINTMENT_ID_KEYS = ['id', 'company_id'] as const;
 const ATTENDEE_ID_KEYS = ['appointment_id', 'user_id'] as const;
 const ANNOUNCEMENT_ID_KEYS = ['id', 'company_id'] as const;
 
-export type NativeLane29Input =
+type NativeLane29Input =
   | {kind: 'occurrence_exception'; companyId: string; appointmentId: string; occurrenceKey: string}
   | {kind: 'moved_occurrences'; companyId: string; appointmentId: string}
   | {kind: 'availability_sources'; companyId: string; before: number; userIds: string[]}
@@ -107,7 +107,7 @@ export type NativeLane29Transport = (
 
 /** Exact registered Holding entry. `companyId` is optional metadata used only
  * to resolve a Company-only caller; it never grants authority by itself. */
-export type Lane29Holding = Readonly<{
+type Lane29Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;

@@ -688,64 +688,6 @@ async fn command(
     respond(result)
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReadPortInput {
-    kind: String,
-    values: Vec<serde_json::Value>,
-    #[serde(default)]
-    range: bool,
-    #[serde(default)]
-    query: bool,
-    #[serde(default)]
-    cursor: bool,
-}
-
-/// Owner-local read-plan ingress. Transport facts only: an exact registered
-/// Host/Holding target and Origin; the owner plans the exact statement and the
-/// caller executes it on its own already-open unit. No SQL is accepted here.
-/// The evidence-search planner kind is refused on the wire: that read is
-/// owner-executed by native lane 39 and the planner kind remains only as its
-/// internal byte-parity oracle, with no TypeScript planner caller.
-async fn read_port(
-    State(state): State<Arc<BrandingHttpState>>,
-    Path(slug): Path<String>,
-    request: Request,
-) -> Response {
-    let headers = request.headers().clone();
-    let result: Result<serde_json::Value, BusinessError> = async move {
-        let body = to_bytes(request.into_body(), BODY_LIMIT)
-            .await
-            .map_err(|_| malformed())?;
-        let target = target(&state, &headers, &slug)?;
-        require_origin(target, &headers, false)?;
-        if unique_header(&headers, header::CONTENT_TYPE)?
-            .is_none_or(|value| !value.starts_with("application/json"))
-        {
-            return Err(malformed());
-        }
-        let input: ReadPortInput = serde_json::from_slice(&body).map_err(|_| malformed())?;
-        if input.kind == crate::adapters::native_read_sql::RD_EVIDENCE_SEARCH {
-            return Err(BusinessError::invalid(
-                "BRAND_READ_PLAN_INVALID",
-                "Use one bounded native Brand read plan.",
-            ));
-        }
-        let planned = crate::adapters::native_read_sql::plan_brand_read(
-            &input.kind,
-            &input.values,
-            crate::adapters::native_read_sql::EvidenceFlags {
-                range: input.range,
-                query: input.query,
-                cursor: input.cursor,
-            },
-        )?;
-        Ok(serde_json::json!({"sql":planned.sql,"values":planned.values}))
-    }
-    .await;
-    respond(result)
-}
-
 pub fn branding_http_router(targets: Vec<BrandingHttpTarget>) -> Result<Router, BusinessError> {
     let mut map = BTreeMap::new();
     for target in targets {
@@ -775,10 +717,6 @@ pub fn branding_http_router(targets: Vec<BrandingHttpTarget>) -> Result<Router, 
         .route(
             "/api/v1/holdings/{holding_slug}/branding/presentation",
             get(presentation),
-        )
-        .route(
-            "/api/v1/holdings/{holding_slug}/branding/read-port",
-            post(read_port),
         )
         .with_state(Arc::new(BrandingHttpState { targets: map })))
 }

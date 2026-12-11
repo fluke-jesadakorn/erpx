@@ -5,7 +5,6 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {
-  OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS,
   nativeOperationsReadAll,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
 
@@ -22,7 +21,6 @@ const oracle = '24444a73b1be8a008b9648ddb5641e4ae645b9164d272f0c96a8de31b53b6039
 
 describe('operations read-tail r11 task-detail attachments native cutover', () => {
   it('pins the TS read-kind id, Rust registry entry and public facade re-export', async () => {
-    expect(OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS).toBe('operations_rd_task_detail_attachments');
     const [native, surface] = await Promise.all([registry(), facade()]);
     expect(native).toContain('"operations_rd_task_detail_attachments"');
     expect(native).toContain('pub const RD_TASK_DETAIL_ATTACHMENTS: &str');
@@ -49,7 +47,7 @@ describe('operations read-tail r11 task-detail attachments native cutover', () =
     expect(adapter).not.toContain('original_name,bytes,media_type FROM');
     expect(adapter).not.toMatch(/filesProjectionSources/);
     expect(adapter).toContain('nativeOperationsReadAll');
-    expect(adapter).toContain('OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS');
+    expect(adapter).toContain('operations_rd_task_detail_attachments');
   });
 
   it('sends exactly the pinned kind and values to the owner plan and runs on the caller unit', async () => {
@@ -71,7 +69,7 @@ describe('operations read-tail r11 task-detail attachments native cutover', () =
         new Response(JSON.stringify({ data: { statements: [{ sql: retired, values }] } }), { status: 200, headers: { 'content-type': 'application/json' } }),
       );
       try {
-        const result = await nativeOperationsReadAll(OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS, values, db);
+        const result = await nativeOperationsReadAll('operations_rd_task_detail_attachments', values, db);
         expect(result.results).toEqual(rows);
         const call = fetchMock.mock.calls[0]!;
         expect(String(call[0])).toContain('/operations/command-plan');
@@ -92,7 +90,7 @@ describe('operations read-tail r11 task-detail attachments native cutover', () =
     delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
     try {
       const db = { prepare: vi.fn(), batch: vi.fn() } as unknown as SqlDatabase;
-      await expect(nativeOperationsReadAll(OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS, ['task-id'], db))
+      await expect(nativeOperationsReadAll('operations_rd_task_detail_attachments', ['task-id'], db))
         .rejects.toMatchObject({ status: 503, code: 'OPERATIONS_NATIVE_READ_UNAVAILABLE' });
       expect(db.prepare).not.toHaveBeenCalled();
       expect(db.batch).not.toHaveBeenCalled();

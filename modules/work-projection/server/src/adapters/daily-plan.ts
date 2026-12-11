@@ -9,7 +9,7 @@ import type { PlanRow } from "@erpx/work-projection-server/domain/daily-plan";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeOwnerWrite, nativeOwnerWriteRow } from "./native-owner-write";
 const service = createDailyPlan<SqlStatement>({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
-export function dailyPlanUnit(db: SqlDatabase): DailyPlanUnit<SqlStatement> {
+function dailyPlanUnit(db: SqlDatabase): DailyPlanUnit<SqlStatement> {
     return {
         // The owner-authored read executes in the mounted native owner-read
         // route; no TypeScript SQL or fallback remains for this read.
@@ -21,5 +21,5 @@ export function dailyPlanUnit(db: SqlDatabase): DailyPlanUnit<SqlStatement> {
 }
 export function readDailyPlan(db: SqlDatabase, actor: Pick<WorkContext, "companyId" | "userId">, date: string, snapshot: WorkSnapshot) { return service.readDailyPlan(dailyPlanUnit(db), actor, date, snapshot); }
 export function saveDailyPlan(db: SqlDatabase, actor: WorkContext, raw: unknown, commandKey: string, snapshot: WorkSnapshot) { return service.saveDailyPlan(dailyPlanUnit(db), actor, raw, commandKey, snapshot); }
-export { dailyPlanSaveSchema, dailyPlanReferenceKey } from "@erpx/work-projection-server/domain/daily-plan";
-export type { DailyPlanSave, DailyPlanReference, DailyPlanWork, DailyPlanView } from "@erpx/work-projection-server/domain/daily-plan";
+export { dailyPlanSaveSchema } from "@erpx/work-projection-server/domain/daily-plan";
+export type { DailyPlanView } from "@erpx/work-projection-server/domain/daily-plan";

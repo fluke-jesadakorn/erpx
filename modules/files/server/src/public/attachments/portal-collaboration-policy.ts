@@ -1,1 +1,1 @@
-export {portalCollaborationAttachmentPolicies,authorizePortalCollaborationAttachmentTarget,portalCollaborationAttachmentTargetVersionGuard,portalCollaborationAttachmentRecordVersionStep} from "@erpx/files-server/adapters/attachments/portal-collaboration-policy";
+export {authorizePortalCollaborationAttachmentTarget,portalCollaborationAttachmentTargetVersionGuard,portalCollaborationAttachmentRecordVersionStep} from "@erpx/files-server/adapters/attachments/portal-collaboration-policy";

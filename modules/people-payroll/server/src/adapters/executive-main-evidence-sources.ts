@@ -2,14 +2,14 @@ import "server-only";
 import { type Filters } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXEC_PAYROLL_SUMMARY,PEOPLE_PAYROLL_RD_EXEC_APPROVED_LEAVE,PEOPLE_PAYROLL_RD_EXEC_AUTHORIZED_OVERTIME,PEOPLE_PAYROLL_RD_EXEC_LEAVE_VISIBILITY} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import { PayrollSummaryEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 function payrollSummaryRows(db: SqlDatabase, actor: WorkContext, filters: Filters, query = "", cursor?: {
     periodEnd: string;
     id: string;
 }, recordId?: string, limit = 25) {
     const q = query || null;
-    return nativePeoplePayrollReadAll<PayrollSummaryEvidenceRow>(PEOPLE_PAYROLL_RD_EXEC_PAYROLL_SUMMARY,[
+    return nativePeoplePayrollReadAll<PayrollSummaryEvidenceRow>('people_payroll_rd_exec_payroll_summary',[
         actor.companyId, filters.currency, filters.from, filters.to,
         q, q,
         cursor ? 'cursor' : null, cursor?.periodEnd ?? null, cursor?.id ?? null,
@@ -34,7 +34,7 @@ function approvedLeaveEvidenceRows(db: SqlDatabase, actor: WorkContext, filters:
         request_version?: number;
         state: string;
         version: number;
-    }>(PEOPLE_PAYROLL_RD_EXEC_APPROVED_LEAVE,[
+    }>('people_payroll_rd_exec_approved_leave',[
         actor.companyId, filters.from, filters.to, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId,
         actor.userId, actor.userId, actor.userId, actor.assignmentId, actor.userId, actor.assignmentId,
         q, q,
@@ -60,7 +60,7 @@ function authorizedOvertimeEvidenceRows(db: SqlDatabase, actor: WorkContext, fil
         request_version?: number;
         state: string;
         version: number;
-    }>(PEOPLE_PAYROLL_RD_EXEC_AUTHORIZED_OVERTIME,[
+    }>('people_payroll_rd_exec_authorized_overtime',[
         actor.companyId, filters.from, filters.to, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId,
         actor.userId, actor.userId, actor.assignmentId,
         q, q,
@@ -146,6 +146,6 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 version: number;
             } | null;
         }, async leaveEvidenceVisibility(actor: WorkContext, recordId: string): Promise<Record<string, unknown> | null> {
-            return nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_EXEC_LEAVE_VISIBILITY,[recordId, actor.companyId, actor.userId, actor.userId, actor.userId, actor.assignmentId, actor.userId, actor.assignmentId],db).then(result=>(result.results[0] as Record<string,unknown>|undefined)??null);
+            return nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_exec_leave_visibility',[recordId, actor.companyId, actor.userId, actor.userId, actor.userId, actor.assignmentId, actor.userId, actor.assignmentId],db).then(result=>(result.results[0] as Record<string,unknown>|undefined)??null);
         } };
 }

@@ -1,27 +1,32 @@
 import { describe, it, expect, vi } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { QUALITY_HOLD_SOURCE_SELECT, inventoryExecutiveOwnerProjections } from '../../../modules/quality/server/src/adapters/inventory-executive-owner-projections';
-import { inventoryQualitySnapshotSources } from '../../../modules/quality/server/src/adapters/inventory-quality-snapshot-sources';
-import { collaborationNotificationSnapshotSources } from '../../../modules/quality/server/src/adapters/collaboration-notification-snapshot-sources';
+
+const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
+const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
 
 describe('quality hold projection dedupe', () => {
   it('owns one fixed SELECT over the full hold row', () => {
-    expect(QUALITY_HOLD_SOURCE_SELECT.match(/SELECT /g)).toHaveLength(1);
-    expect(QUALITY_HOLD_SOURCE_SELECT).toContain('FROM inventory_quality_holds');
-    expect(QUALITY_HOLD_SOURCE_SELECT).toContain('"disposition_quantity_milli"');
-    expect(QUALITY_HOLD_SOURCE_SELECT).toContain('"quantity_scope"');
+    // Lane 249: QUALITY_HOLD_SOURCE_SELECT retired with its only consumers
+    // (the zero-production collaboration/inventory snapshot sources). The
+    // retained hold projection lives in the native owner registry.
+    for (const file of [
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/collaboration-notification-snapshot-sources.ts',
+      'adapters/inventory-quality-snapshot-sources.ts',
+      'adapters/hospitality-owner-projection-sources.ts',
+    ]) {
+      expect(read(file)).not.toContain('QUALITY_HOLD_SOURCE_SELECT');
+      expect(read(file)).toContain('export {};');
+    }
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('FROM inventory_quality_holds');
   });
 
   it('composes every owner projection fact from the single canonical SELECT', () => {
-    expect(inventoryExecutiveOwnerProjections.inventory_quality_holds).toBe(QUALITY_HOLD_SOURCE_SELECT);
-    expect(inventoryQualitySnapshotSources().inventory_counts_inventory_quality_holds_from)
-      .toBe(`FROM (${QUALITY_HOLD_SOURCE_SELECT}) inventory_quality_holds`);
-    const notifications = collaborationNotificationSnapshotSources();
-    expect(notifications.quality_notifications_inventory_quality_holds_h_from)
-      .toBe(`FROM (${QUALITY_HOLD_SOURCE_SELECT}) h`);
-    expect(notifications.quality_notifications_inventory_quality_holds_h_join)
-      .toBe(`JOIN (${QUALITY_HOLD_SOURCE_SELECT}) h`);
-    expect(notifications.quality_notifications_inventory_quality_alerts_a_from)
-      .toContain('FROM inventory_quality_alerts) a');
+    expect(read('adapters/inventory-executive-owner-projections.ts')).not.toContain('inventoryExecutiveOwnerProjections');
+    expect(read('adapters/inventory-quality-snapshot-sources.ts')).not.toContain('inventoryQualitySnapshotSources');
+    expect(read('adapters/collaboration-notification-snapshot-sources.ts')).not.toContain('collaborationNotificationSnapshotSources');
+    expect(read('adapters/hospitality-owner-projection-sources.ts')).not.toContain('hospitalityOwnerProjectionSources');
   });
 });

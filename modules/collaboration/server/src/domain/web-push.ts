@@ -53,7 +53,7 @@ export type Send = (subscription: Subscription, payload: string, config: PushCon
     statusCode: number;
 }>;
 export const b64 = /^[A-Za-z0-9_-]+$/;
-export const subscriptionInput = z.object({
+const subscriptionInput = z.object({
     endpoint: z.string().url().max(2048),
     keys: z.object({ p256dh: z.string().regex(b64).max(160), auth: z.string().regex(b64).max(80) }),
 });

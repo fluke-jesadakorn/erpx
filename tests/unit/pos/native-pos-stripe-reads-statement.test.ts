@@ -169,7 +169,8 @@ describe('native POS Stripe settlement/provider read bridge', () => {
 
   it('keeps the sale lock in the native completion path', () => {
     const stripe = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-stripe.ts', import.meta.url), 'utf8');
-    expect(stripe).toContain("SELECT * FROM pos_oauth_states WHERE id=? AND company_id=? AND user_id=? AND used_at IS NULL AND expires_at>? FOR UPDATE");
+    expect(stripe).not.toContain("SELECT * FROM pos_oauth_states WHERE id=? AND company_id=? AND user_id=? AND used_at IS NULL AND expires_at>? FOR UPDATE");
+    expect(stripe).toContain('nativePosOauthStateLockStatement(db, facts)');
     expect(stripe).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
     const commands = readFileSync(new URL('../../../modules/pos/server/src/adapters/commands.rs', import.meta.url), 'utf8');
     expect(commands).toContain('FROM pos_sales WHERE id=$1 AND company_id=$2 FOR UPDATE');

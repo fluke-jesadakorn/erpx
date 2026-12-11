@@ -3,7 +3,7 @@ import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/pu
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
 
-export type OrgChangeEvent = 'submitted' | 'applied' | 'rejected' | 'cancelled';
+type OrgChangeEvent = 'submitted' | 'applied' | 'rejected' | 'cancelled';
 
 /** Native-owned organization-change notification statement. */
 export function nativeOrganizationChangeNotice(

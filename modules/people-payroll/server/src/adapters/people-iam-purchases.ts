@@ -1,7 +1,6 @@
 import {ppRd36NumberedTwoPred} from './pp-read-tail-r36-sources';
-import {nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {iamAccessPackage, iamAssignmentActive, iamCaseGrants, iamCaseImage, iamCaseKindCompany, iamCaseKindId, iamOrgPosition, iamPackageRevisions, iamPositionPackage} from './pp-read-tail-r69-native';
-import {PEOPLE_PAYROLL_RD_IAM_PURCHASE_RECEIPT,PEOPLE_PAYROLL_RD_IAM_PURCHASE_AUTHORITY,PEOPLE_PAYROLL_RD_IAM_PACKAGE_REVISION} from './native-people-payroll-read';
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
@@ -26,11 +25,11 @@ async function prepare(client:PoolClient,actor:IamActor,key:string,capability:st
  if(actor.platform||actor.scopeKind!=="holding")throw new ApiError(403,"COMPANY_SCOPE_REQUIRED","Choose current Company authority for this work.");
  const database=transactionDatabase(client),checkKey=`people-iam:${randomUUID()}`;
  await database.batch(companyPurchaseReadLocks(database,actor.companyId));
- const replay=(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_IAM_PURCHASE_RECEIPT,[key,actor.companyId,actor.userId],database)).results.length>0,scope={companyId:actor.companyId,capability,purpose:replay?"history" as const:purpose},boundary=purchaseCommandBoundary(database,mode,checkKey,scope)!;
+ const replay=(await nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_iam_purchase_receipt',[key,actor.companyId,actor.userId],database)).results.length>0,scope={companyId:actor.companyId,capability,purpose:replay?"history" as const:purpose},boundary=purchaseCommandBoundary(database,mode,checkKey,scope)!;
  // The selected assignment, identity, role publication and work context remain
  // exactly those that authorized the command; no alternate account role helps.
  const authority=async()=>{
-  const row=(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_IAM_PURCHASE_AUTHORITY,[actor.sessionId,actor.companyId,actor.userId,actor.sessionId,actor.assignmentId,actor.companyId,actor.userId,actor.role],database)).results[0];
+  const row=(await nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_iam_purchase_authority',[actor.sessionId,actor.companyId,actor.userId,actor.sessionId,actor.assignmentId,actor.companyId,actor.userId,actor.role],database)).results[0];
   if(!row?.active||row.assignment_id!==actor.assignmentId||Number(row.assignment_version)!==Number(row.selected_version)||Number(row.expires_at)<=Date.now()||actor.authority&&Number(row.revision)!==actor.authority.revision||actor.iam&&(Number(row.published_revision)!==actor.iam.roleRevision||Number(row.identity_version??0)!==actor.iam.identityVersion))throw new ApiError(403,"PEOPLE_IAM_AUTHORITY_CHANGED","Choose your current authorized work role again.");
   return JSON.stringify(row);
  };
@@ -63,7 +62,7 @@ export async function preparePeopleIamCommand(client:PoolClient,actor:IamActor,k
  }
  if(operation.startsWith("people.position.")){
   const id=String(value.positionId);
-  return prepare(client,actor,key,"foundation.identity",operation.endsWith("preview")?"history":"new-work",async()=>({position:await iamOrgPosition<Record<string,unknown>>(database,actor.companyId,id),binding:await iamPositionPackage<Record<string,unknown>>(database,actor.companyId,id),package:(await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_IAM_PACKAGE_REVISION,[actor.companyId,value.packageId,value.revision],database)).results[0]??null}));
+  return prepare(client,actor,key,"foundation.identity",operation.endsWith("preview")?"history":"new-work",async()=>({position:await iamOrgPosition<Record<string,unknown>>(database,actor.companyId,id),binding:await iamPositionPackage<Record<string,unknown>>(database,actor.companyId,id),package:(await nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_iam_package_revision',[actor.companyId,value.packageId,value.revision],database)).results[0]??null}));
  }
  if(operation==="people.lifecycle.request-access"){
   const id=String(value.id),row=await iamCaseKindCompany<{kind:string}>(database,actor.companyId,id);
@@ -77,12 +76,12 @@ export async function preparePeopleIamCommand(client:PoolClient,actor:IamActor,k
 export async function preparePeopleLifecycleIamReview(client:PoolClient,actor:IamActor,reviewId:string,decision:"approve"|"reject",key:string){
  if(await peoplePackageEnforcementMode()==="disabled"||actor.platform)return;
  const database=transactionDatabase(client);await database.batch(companyPurchaseReadLocks(database,actor.companyId));
- const rowRaw=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;
+ const rowRaw=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>('people_payroll_rd_iam_review_by_id',[reviewId,actor.companyId],database)).results[0]??null;
  const row=rowRaw?iamJsonField(rowRaw as unknown as Record<string,unknown>,'payload') as typeof rowRaw:null;
  if(!row||!String(row.kind).startsWith("people.lifecycle."))return;
  const caseId=String(row.payload.caseId),actual=await iamCaseKindId<{kind:string}>(database,caseId,actor.companyId);
  if(!actual)throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The lifecycle source was not found in this Company.");
- const original=lifecycleSource(client,actor.companyId,caseId),review=async()=>{const r=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;return r?iamJsonField(r as unknown as Record<string,unknown>,'payload') as typeof r:null;};
+ const original=lifecycleSource(client,actor.companyId,caseId),review=async()=>{const r=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>('people_payroll_rd_iam_review_by_id',[reviewId,actor.companyId],database)).results[0]??null;return r?iamJsonField(r as unknown as Record<string,unknown>,'payload') as typeof r:null;};
  return prepare(client,actor,key,"people.lifecycle",decision==="reject"||["offboarding","suspend"].includes(actual.kind)?"settle-existing":"new-work",async()=>({review:await review(),...await original.source()}),async()=>({case:await original.identity(),review:await review()}),decision!=="approve"?undefined:async()=>{
   const current=await iamAssignmentActive(database,String(row.payload.authorizingAssignmentId),actor.companyId,String(row.created_by));
   if(!current)throw new ApiError(403,"PEOPLE_IAM_PROPOSER_CHANGED","The original requester's authority changed before completion.");

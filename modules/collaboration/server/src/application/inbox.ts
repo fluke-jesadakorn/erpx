@@ -75,11 +75,11 @@ export interface InboxRepository {
         count: number;
     } | null>;
 }
-export interface OwnerCommands<Effect> {
+interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>): Promise<Result>;
 }
-export interface InboxPorts<Effect> {
+interface InboxPorts<Effect> {
     repository: InboxRepository;
     commands: OwnerCommands<Effect>;
     clock: Clock;

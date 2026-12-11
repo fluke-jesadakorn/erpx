@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  learningNativeSources,
   nativeSourceProbe,
-  learningModuleGrantProbe,
 } from '../../../modules/learning/server/src/adapters/learning-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const learningNativeSources = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
+const learningModuleGrantProbe = (alias: string) => `SELECT 1 FROM erpx_json_each(${alias}.modules_json) module WHERE module.value='learning'`;
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -74,11 +74,12 @@ describe('Learning read-tail r3 byte-identical / parameterized family dedupe', (
       expect(text).not.toContain("SELECT 1 FROM erpx_json_each(");
     }
     // r7 composes it through moduleGrantAssignmentProbe; no inline grant survives.
-    // The purchases caller is native-planned now; the policy caller still composes it.
+    // Both callers are native-planned now (lane-910 cut the policy census).
     expect(src('purchases.ts')).not.toContain('moduleGrantAssignmentProbe(');
-    expect(src('evaluation-source-policy.ts')).toContain('moduleGrantAssignmentProbe(');
+    expect(src('evaluation-source-policy.ts')).not.toContain('moduleGrantAssignmentProbe(');
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT a.id,a.version,a.status,a.due_date,a.updated_at,c.title course_title,c.required_for');
     expect(shared.match(/export const nativeSourceProbe =/g) ?? []).toHaveLength(1);
   });
@@ -88,7 +89,7 @@ describe('Learning overdue-evidence oracle migrated to the native owner', () => 
   test('the TypeScript constant is deleted and the Rust owner pins its bytes', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared).not.toContain('overdueEvidenceColumns');
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(14);
+    expect((shared.match(/SELECT /g) ?? []).length).toBe(7);
     const rust = src('native_lane_31/postgres.rs');
     expect(rust).toContain('pub const OVERDUE_SQL: &str = concat!(');
     expect(rust).toContain(preOverdueColumns);
@@ -126,7 +127,8 @@ describe('Learning native source family moved into the native owner contract', (
     const shared = src('learning-read-sql.ts');
     expect(shared).not.toContain('SELECT id,company_id,NULL::text branch_id');
     expect(shared).not.toContain('SELECT 1 FROM (${learningNativeSources})');
-    expect(shared.match(/export const learningNativeSources=contract\.nativeSources;/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const learningNativeSources=contract\.nativeSources;/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const learningNativeSources=contract\.nativeSources;/g) ?? []).toHaveLength(1);
     expect(shared.match(/fill\(contract\.nativeSourceProbe, \{nativeSources: learningNativeSources, alias\}\)/g) ?? []).toHaveLength(1);
     for (const alias of ['learning_source', 'actual_learning', 'native']) {
       expect(nativeSourceProbe(alias)).toBe(`SELECT 1 FROM (${nativeContract.nativeSources}) ${alias}`);
@@ -145,7 +147,7 @@ describe('Learning native source family moved into the native owner contract', (
     expect(readFileSync(resolve(srcRoot, 'public', 'learning_native_sources.rs'), 'utf8')).toContain('learning_native_source_union_sql');
   });
 
-  test('retirement:ts-statements KPI is 15 (native source family cut 29 -> 14)', () => {
+  test('retirement:ts-statements KPI is 7 (native source family cut 29 -> 7)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -155,9 +157,9 @@ describe('Learning native source family moved into the native owner contract', (
       }
     };
     walk(srcRoot);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
   });
 });

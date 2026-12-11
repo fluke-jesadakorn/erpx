@@ -23,13 +23,13 @@ export type PaymentDecisionInput = {
     proof: string;
 };
 export type PaymentConfirmation = z.infer<typeof confirmPaymentSchema>;
-export type PaymentReversalInput = z.infer<typeof reversePaymentSchema>;
-export type PaymentAllocationInput = {
+type PaymentReversalInput = z.infer<typeof reversePaymentSchema>;
+type PaymentAllocationInput = {
     invoiceId: string;
     amount: string;
     expectedVersion: number;
 };
-export type PaymentBaseAllocation = {
+type PaymentBaseAllocation = {
     invoiceId: string;
     amount: number;
     invoice: FinanceRow;

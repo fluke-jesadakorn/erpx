@@ -1,8 +1,32 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
+
+// Pass-2 census cut: the TS read-tail helper modules are retired; the byte
+// oracles below recompose through these local copies of the former helpers.
+const billingPointReadSql = (columns: string, table: string, suffix: string) =>
+  billingProjectionSql(columns, `FROM ${table} WHERE ${suffix}`);
+const BILLING_PLAN_NAME_LATERAL_SQL =
+  `LEFT JOIN LATERAL (${billingProjectionSql('name', 'FROM billing_plans WHERE id=e.plan_id ORDER BY revision DESC LIMIT 1')}) p ON TRUE`;
+const billingProviderCostsSql = (extra = "") =>
+  billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`);
+const billingUsageSnapshotSql = (columns: string, source: string) =>
+  billingPointReadSql(columns, `(${source}) billing_usage_snapshots`, 'holding_id=$1 AND month=$2');
+const billingUsageMeterSql = (columns: string, source: string) =>
+  billingPointReadSql(`${columns}\n    `, `(${source}) billing_usage_meters`, 'holding_id=$1 AND month=$2 ORDER BY source_key');
+const billingSeatUsageSql = (columns: string, source: string, tail: string) => {
+  const pivot = /^(\s*)WHERE /.exec(tail)!;
+  return billingPointReadSql(columns, `(${source}) billing_seat_usage${pivot[1].slice(0, -1)}`, tail.slice(pivot[0].length));
+};
+const billingWatermarkRevisionSql = (fields: string, orderBy: string, from: string, filter: string) =>
+  `(${billingProjectionSql(`md5(COALESCE(string_agg(jsonb_build_array(${fields})::text,',' ORDER BY ${orderBy}),''))`, `FROM ${from} WHERE ${filter}`)})`;
+const billingMetricCountSql = (label: string) =>
+  billingProjectionSql(`${label} label,count(*)::text value`, 'FROM ');
+const billingLegacySubscriptionSql = (projection: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${pad}FROM beta_billing b WHERE b.holding_id=? AND b.subscription_id IS NOT NULL AND b.status IN ('active','trialing')\n${pad}  AND (b.current_period_end IS NULL OR b.current_period_end*1000>?)`)}`;
+const billingEnrollmentSubscriptionSql = (projection: string, from: string, holding: string, pad: string) =>
+  `${pad}${billingProjectionSql(projection, `\n${from}\n${pad}${BILLING_PLAN_NAME_LATERAL_SQL}\n${pad}WHERE ${holding}`)}`;
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (path: string) => readFile(new URL(`${path}`, srcRoot), 'utf8');
@@ -74,16 +98,11 @@ async function tsFiles(directory: URL): Promise<string[]> {
 
 describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
   it('turns the r29 head into a strict specialization of the r35 projection head', async () => {
-    const point = await src('adapters/billing-read-tail-r29-sql.ts');
+    expect(await readdir(new URL('adapters/', srcRoot))).not.toContain('billing-read-tail-r29-sql.ts');
     const projection = await src('adapters/billing-read-tail-r35-sql.ts');
-    expect(point.split('SELECT').length - 1).toBe(0);
-    expect(point.split('billingPointReadSql').length - 1).toBe(1);
-    expect(point).toContain("import { billingProjectionSql } from './billing-read-tail-r35-sql';");
-    expect(point).toContain('billingProjectionSql(columns, `FROM ${table} WHERE ${suffix}`)');
-    expect(point).toContain('export const billingPointReadSql = (columns: string, table: string, suffix: string) =>');
     expect(projection.split('SELECT').length - 1).toBe(1);
     expect(projection.split('billingProjectionSql').length - 1).toBe(1);
-    for (const helper of [point, projection]) {
+    for (const helper of [projection]) {
       expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
@@ -112,7 +131,7 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
     // and the job queue/event tail retired the remaining invoice and inbox
     // heads; the evidence read tail retired the two attachment point reads,
     // leaving only the r19/r20 usage-family helper call sites.
-    expect(calls).toBe(4);
+    expect(calls).toBe(0); // pass-2: TS helper modules retired, no src call sites remain
     const billing = await src('adapters/billing.ts');
     const target = await src('adapters/billing-target.ts');
     expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");

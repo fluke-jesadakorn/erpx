@@ -6,7 +6,11 @@ use erpx_talent_server::public::candidate::{
     CandidateReceipt, CandidateRequest, CandidateRow, CreatePlan, PgTalentCandidates,
     PrivacyAction, PrivacyEventRow, PrivacyPlan, PrivacyRequest, TalentActor,
     TalentCandidateCommandRepository, TalentCandidateReadRepository, candidate_privacy_workspace,
-    change_candidate_privacy, create_candidate,
+    candidate_privacy_workspace_with_purchase, change_candidate_privacy, create_candidate,
+};
+use erpx_talent_server::public::talent_purchase::{
+    TalentCapability, TalentEnforcementMode, TalentPurchaseControl, TalentPurchaseFuture,
+    TalentPurchaseRead,
 };
 use erpx_talent_server::public::requisition::ReceiptSnapshot;
 use serde_json::Value;
@@ -88,6 +92,7 @@ struct Fake {
     receipt: Option<ReceiptSnapshot>,
     row: Option<CandidateRow>,
     events: Vec<PrivacyEventRow>,
+    assignment_version: Option<i64>,
     calls: Mutex<Vec<String>>,
     commits: Mutex<Vec<String>>,
     fail_create: bool,
@@ -98,6 +103,7 @@ impl Fake {
         Self {
             command_authority: true,
             privacy_authority: true,
+            assignment_version: Some(1),
             row: Some(row("active", 1, false)),
             ..Self::default()
         }
@@ -249,6 +255,13 @@ impl TalentCandidateReadRepository for Fake {
     ) -> erpx_talent_server::public::candidate::CandidateFuture<'a, Vec<PrivacyEventRow>, Self::Error>
     {
         Box::pin(async move { Ok(self.events.clone()) })
+    }
+
+    fn assignment_version<'a>(
+        &'a mut self,
+        _: &'a TalentActor,
+    ) -> erpx_talent_server::public::candidate::CandidateFuture<'a, Option<i64>, Self::Error> {
+        Box::pin(async move { Ok(self.assignment_version) })
     }
 }
 
@@ -714,6 +727,172 @@ async fn privacy_workspace_returns_safe_actions_and_bounded_history() {
     .await
     .unwrap_err();
     assert_eq!(missing.code, "CANDIDATE_NOT_FOUND");
+}
+
+struct FakePurchase {
+    deny_history: bool,
+    control: TalentPurchaseControl,
+}
+
+impl FakePurchase {
+    fn allowing() -> Self {
+        Self {
+            deny_history: false,
+            control: TalentPurchaseControl {
+                new_work: true,
+                settle_existing: true,
+                history: true,
+                revision: "revision-1".into(),
+            },
+        }
+    }
+}
+
+impl TalentPurchaseRead for FakePurchase {
+    fn check_history<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: TalentCapability,
+        mode: TalentEnforcementMode,
+        _: i64,
+    ) -> TalentPurchaseFuture<'a, ()> {
+        Box::pin(async move {
+            if self.deny_history && mode == TalentEnforcementMode::Enforced {
+                Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "PACKAGE_REQUIRED",
+                    "This package does not permit the requested work.",
+                ))
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    fn accesses<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a [TalentCapability],
+        _: TalentEnforcementMode,
+        _: i64,
+    ) -> TalentPurchaseFuture<'a, Vec<TalentPurchaseControl>> {
+        Box::pin(async move { Ok(vec![self.control.clone()]) })
+    }
+}
+
+#[tokio::test]
+async fn privacy_workspace_carries_the_purchase_gate_and_strict_source_entry() {
+    let legal = privacy("legal", &["legal.hold"]);
+
+    // Disabled non-strict: no purchase control, as retained.
+    let view = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase::allowing(),
+        &legal,
+        "talent-candidate-1",
+        TalentEnforcementMode::Disabled,
+        false,
+        NOW,
+    )
+    .await
+    .unwrap();
+    assert!(view.get("purchase").is_none());
+
+    // Enforced with a granted purchase: the control is carried verbatim.
+    let view = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase::allowing(),
+        &legal,
+        "talent-candidate-1",
+        TalentEnforcementMode::Enforced,
+        false,
+        NOW,
+    )
+    .await
+    .unwrap();
+    assert_eq!(view["purchase"]["newWork"], true);
+    assert_eq!(view["purchase"]["settleExisting"], true);
+    assert_eq!(view["purchase"]["history"], true);
+    assert_eq!(view["purchase"]["revision"], "revision-1");
+
+    // Enforced denial refuses before any row is read.
+    let denied = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase {
+            deny_history: true,
+            ..FakePurchase::allowing()
+        },
+        &legal,
+        "talent-candidate-1",
+        TalentEnforcementMode::Enforced,
+        false,
+        NOW,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(denied.code, "PACKAGE_REQUIRED");
+
+    // Shadow admits every purpose through the port snapshot.
+    let view = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase {
+            deny_history: true,
+            ..FakePurchase::allowing()
+        },
+        &legal,
+        "talent-candidate-1",
+        TalentEnforcementMode::Shadow,
+        false,
+        NOW,
+    )
+    .await
+    .unwrap();
+    assert_eq!(view["purchase"]["history"], true);
+
+    // Strict resolves enforced even in disabled mode, and the captured
+    // assignment version must still be the current one.
+    let view = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase::allowing(),
+        &legal,
+        "talent-candidate-1",
+        TalentEnforcementMode::Disabled,
+        true,
+        NOW,
+    )
+    .await
+    .unwrap();
+    assert_eq!(view["purchase"]["history"], true);
+
+    let mut unversioned = legal.clone();
+    unversioned.assignment_version = None;
+    let missing_version = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase::allowing(),
+        &unversioned,
+        "talent-candidate-1",
+        TalentEnforcementMode::Disabled,
+        true,
+        NOW,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(missing_version.code, "CANDIDATE_NOT_FOUND");
+
+    let mut stale = legal;
+    stale.assignment_version = Some(9);
+    let stale_version = candidate_privacy_workspace_with_purchase(
+        &mut Fake::ready(),
+        &mut FakePurchase::allowing(),
+        &stale,
+        "talent-candidate-1",
+        TalentEnforcementMode::Disabled,
+        true,
+        NOW,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(stale_version.code, "CANDIDATE_NOT_FOUND");
 }
 
 #[test]

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { ppRd60PayGroupsByCompanySql } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r60-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const flat = (text: string) => text.replace(/\s+/g, ' ');
@@ -55,16 +54,17 @@ const oracles: Row[] = [
 ];
 
 describe('People Payroll read-tail r60 dedupe', () => {
-  test('one owner-local builder renders two byte-identical, read-only heads', () => {
+  test('the Rust read registry owns two byte-identical, read-only heads', () => {
     expect(oracles).toHaveLength(2);
+    const reads = src('native_read_sql.rs');
     for (const o of oracles.filter(o => o.file !== 'people-app-entrypoint-facts.ts')) {
-      const rendered = ppRd60PayGroupsByCompanySql(o.tail);
-      expect(rendered, o.name + ' byte oracle').toBe(o.original);
-      expect(rendered, o.name + ' head+tail').toBe(head + o.tail);
-      expect(sha256(rendered), o.name + ' SHA oracle').toBe(o.sha);
-      expect((rendered.match(/\?/g) ?? []).length, o.name + ' bind count').toBe(o.binds);
-      readOnly(rendered);
+      expect(reads, o.name + ' byte oracle').toContain(JSON.stringify(o.original));
+      expect(sha256(o.original), o.name + ' SHA oracle').toBe(o.sha);
+      expect((o.original.match(/\?/g) ?? []).length, o.name + ' bind count').toBe(o.binds);
+      readOnly(o.original);
     }
+    // The entrypoint instance retired to the payroll-options native read.
+    expect(reads).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
     expect(head).toBe('SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=?');
     expect(sha256(head)).toBe('e820ae70dc8145c63af6153c53a143d7f0503f00b45ba1c21fba07f1b383c151');
     expect(statusOrdered).toBe(oracles[0].original);
@@ -78,33 +78,17 @@ describe('People Payroll read-tail r60 dedupe', () => {
     for (const o of oracles.filter(o => o.file !== 'people-app-entrypoint-facts.ts' && o.file !== 'hire-handoff-workspace.ts')) {
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r60 builder').toContain("from './pp-read-tail-r60-sources'");
+      expect(src(o.file), o.file + ' imports r60 builder').not.toContain("from './pp-read-tail-r60-sources'");
       expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.bindExpr));
       expect(src(o.file), o.file + ' no foreign r60 symbol').not.toMatch(/ppRd60(?!PayGroupsByCompanySql)/);
     }
     expect(uses('people-app-entrypoint-facts.ts', 'ppRd60PayGroupsByCompanySql')).toBe(0);
     expect(uses('hire-handoff-workspace.ts', 'ppRd60PayGroupsByCompanySql')).toBe(0);
-    expect(src('hire-handoff-workspace.ts')).toContain('PEOPLE_PAYROLL_RD_HIRE_HANDOFF_PAY_GROUPS');
-  });
-
-  test('helper owns exactly one SELECT head with no write, lock, advisory or native text', () => {
-    const helper = src('pp-read-tail-r60-sources.ts');
-    expect((helper.match(/export const ppRd60/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(helper).toContain('`SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=?${tail}`');
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativePpStatement|SQL_PAYROLL_OPTIONS_GROUPS/i);
-    expect(helper).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
-    expect(helper).not.toContain('@erpx/server-');
-    // No cross-owner or other-family tail was absorbed into the head.
-    expect(helper).not.toMatch(/hr_people|hr_thai_payroll_profiles|talent_hire_consumption_receipts|expense_payments|finance_/);
+    expect(src('hire-handoff-workspace.ts')).toContain('people_payroll_rd_hire_handoff_pay_groups');
   });
 
   test('r34-r59 builders, advisory, locks, native variants and other pay-group reads stay untouched', () => {
     for (const [file, symbol] of [
-      ['pp-read-tail-r34-sources.ts', 'ppRd34ActivePayGroupProjection'],
-      ['pp-read-tail-r54-sources.ts', 'ppRd54RunEvidenceGuard'],
-      ['pp-read-tail-r55-sources.ts', 'ppRd55AttachmentPresenceV2'],
-      ['pp-read-tail-r56-sources.ts', 'ppRd56EngagementGuard'],
       ['pp-read-tail-r57-sources.ts', 'ppRd57PeopleIdGuard'],
       ['pp-read-tail-r58-sources.ts', 'ppRd58RosterShiftsByWeekSql'],
       ['pp-read-tail-r59-sources.ts', 'ppRd59ThaiProfilesByCompanySql'],
@@ -119,7 +103,7 @@ describe('People Payroll read-tail r60 dedupe', () => {
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // Native and differently-projected pay-group reads are excluded from the fold.
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS: &str = "SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=? AND status=\'active\' ORDER BY name"');
-    expect(src('hire-handoff-pay-group.ts')).toContain('nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUPS,[actor.companyId,currency],database)');
+    expect(src('hire-handoff-pay-group.ts')).toContain("nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_hire_pay_groups',[actor.companyId,currency],database)");
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1199 (before 1200)', () => {
@@ -135,6 +119,6 @@ describe('People Payroll read-tail r60 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1200);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

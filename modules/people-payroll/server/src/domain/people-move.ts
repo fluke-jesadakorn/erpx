@@ -1,7 +1,6 @@
 import type {HoldingPeopleDirectory} from '@erpx/organization-server/public/holding-people-directory';import type {OrganizationAccessData} from "@erpx/organization-ui/lib/organization-access";
 export type PeopleMoveKind = "person" | "position" | "department";
-export type PeopleMoveTargetKind = "position" | "department" | "level" | "branch";
-export type PeopleMoveContext = {
+type PeopleMoveContext = {
   directory: HoldingPeopleDirectory;
   source: { kind: PeopleMoveKind; id: string; label: string; companyId: string };
   company: HoldingPeopleDirectory["companies"][number];

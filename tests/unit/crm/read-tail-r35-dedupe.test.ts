@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { crmSelectOneSql } from '../../../modules/crm/server/src/adapters/read-tail-r42-sql';
-import { crmAssignmentModuleExistsSql, crmContactAccountReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r35-sql';
+import { crmAssignmentModuleExistsSql } from '../../../modules/crm/server/src/adapters/read-tail-r35-sql';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
 const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'utf8');
@@ -18,13 +18,6 @@ const totalSelects = () => {
 /** Retired inline SQL, exactly as it read before r35 (interpolations kept as
  * the concrete fragments the call sites pass). */
 const retired: Array<[string, string, string]> = [
-  ['identities contact list',
-    crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version', 'a',
-      "WHERE c.company_id=? AND ${await crmNativeReadFilter('contact','c')} AND ${accountOrContactLeadScopeSql('contact_id','c.id','c.company_id')} ORDER BY c.updated_at DESC LIMIT 300"),
-    "SELECT c.id,c.account_id,c.name,c.detail,c.version FROM crm_contacts c JOIN crm_accounts a ON a.id=c.account_id WHERE c.company_id=? AND ${await crmNativeReadFilter('contact','c')} AND ${accountOrContactLeadScopeSql('contact_id','c.id','c.company_id')} ORDER BY c.updated_at DESC LIMIT 300"],
-  ['identities single contact',
-    crmContactAccountReadSql('c.id,c.name,c.account_id', 'acc', 'WHERE c.id=? AND c.company_id=? AND ${contactScopeSql}'),
-    'SELECT c.id,c.name,c.account_id FROM crm_contacts c JOIN crm_accounts acc ON acc.id=c.account_id WHERE c.id=? AND c.company_id=? AND ${contactScopeSql}'],
   ['metric bare assignment EXISTS',
     ' AND ' + crmAssignmentModuleExistsSql('', "'crm'::text)))"),
     " AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('crm'::text)))"],
@@ -42,7 +35,7 @@ describe('crm read-tail r35 byte-identical read heads', () => {
 
   test('owns each renderer once and composes the retained call sites', () => {
     const helper = src('read-tail-r35-sql.ts');
-    expect(helper.match(/crmContactAccountReadSql =/g)).toHaveLength(1);
+    expect(helper).not.toContain('crmContactAccountReadSql');
     expect(helper.match(/crmAssignmentModuleExistsSql =/g)).toHaveLength(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
@@ -52,9 +45,9 @@ describe('crm read-tail r35 byte-identical read heads', () => {
     expect(identities.match(/crmContactAccountReadSql\(/g) ?? []).toHaveLength(0);
     expect(identities).not.toContain("crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version','a',");
     expect(identities).not.toContain("crmContactAccountReadSql('c.id,c.name,c.account_id','acc',");
-    expect(identities).toContain('CRM_RD_IDENTITY_ACCOUNTS');
-    expect(identities).toContain('CRM_RD_IDENTITY_CONTACTS');
-    expect(identities).toContain('CRM_RD_IDENTITY_GUEST_LINKS');
+    expect(identities).toContain('crm_rd_identity_accounts');
+    expect(identities).toContain('crm_rd_identity_contacts');
+    expect(identities).toContain('crm_rd_identity_guest_links');
     expect(identities).not.toContain('SELECT c.id,c.account_id,c.name,c.detail,c.version FROM crm_contacts');
     expect(identities).not.toContain('SELECT c.id,c.name,c.account_id FROM crm_contacts');
     const native = src('guest_history_postgres.rs');
@@ -63,40 +56,31 @@ describe('crm read-tail r35 byte-identical read heads', () => {
 
     const purchases = src('purchases.ts');
     expect(purchases).toContain("export const crmAssignmentModuleExists=crmAssignmentModuleExistsSql('selected','');");
-    expect(src('metric-purchases.ts')).toContain('CRM_RD_METRIC_SCOPE_ALLOWED');
+    expect(src('metric-purchases.ts')).toContain('crm_rd_metric_scope_allowed');
     expect(src('metric-purchases.ts')).not.toContain('EXISTS(SELECT 1 FROM assignments WHERE id=?');
   });
 
   test('keeps bind order unchanged at every retained site', () => {
     const identities = src('identities.ts'), metric = src('metric-purchases.ts'), purchases = src('purchases.ts');
-    expect(identities).toContain('filtered?CRM_RD_IDENTITY_ACCOUNTS_FILTERED:CRM_RD_IDENTITY_ACCOUNTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
-    expect(identities).toContain('filtered?CRM_RD_IDENTITY_CONTACTS_FILTERED:CRM_RD_IDENTITY_CONTACTS,[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
-    expect(identities).toContain('filtered?CRM_RD_IDENTITY_GUEST_LINKS_FILTERED:CRM_RD_IDENTITY_GUEST_LINKS,[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(identities).toContain('filtered?\'crm_rd_identity_accounts_filtered\':\'crm_rd_identity_accounts\',[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(identities).toContain('filtered?\'crm_rd_identity_contacts_filtered\':\'crm_rd_identity_contacts\',[a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
+    expect(identities).toContain('filtered?\'crm_rd_identity_guest_links_filtered\':\'crm_rd_identity_guest_links\',[a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId]');
     expect(identities).not.toContain('.bind(contactId,a.companyId');
     expect(metric).toContain('[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database)');
     expect(metric).toContain("${crmAssignmentModuleExists}'crm'::text)))");
-    expect(src('analytics-purchases.ts')).toContain('CRM_RD_ANALYTICS_CURRENT_RECORDS_MARKETING');
+    expect(src('analytics-purchases.ts')).toContain('crm_rd_analytics_current_records_marketing');
     expect(purchases).toContain("export const crmAssignmentModuleExists=crmAssignmentModuleExistsSql('selected','');");
   });
 
   test('leaves locks, command receipts, native kinds and r8-r34 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics-purchases.ts');
-    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
-    expect(analytics).toContain('CRM_RD_ANALYTICS_CURRENT_COMMERCE_READ');
+    expect(purchases).toContain('crm_lock_purchase_sources');
+    expect(purchases).toContain('crm_rd_command_receipt_exists');
+    expect(analytics).toContain('crm_rd_analytics_current_commerce_read');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
-      ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
-      ['read-tail-r26-sql.ts', 'export const crmGuestLinkReservationSourceSql'],
-      ['read-tail-r27-sql.ts', 'const crmOpportunityOwnerAnchor ='],
-      ['read-tail-r28-sql.ts', 'export const crmCaseEventReadSql'],
-      ['read-tail-r29-sql.ts', 'const crmAccountReadAnchor ='],
-      ['read-tail-r30-sql.ts', 'export const crmCurrentScopeAllowedSql'],
-      ['read-tail-r31-sql.ts', 'export const crmRevenueJournalHeadSql'],
-      ['read-tail-r32-sql.ts', 'export const crmCommerceOrderReadSql'],
       ['read-tail-r33-sql.ts', 'export const crmClockedSourceScopeSql'],
-      ['read-tail-r34-sql.ts', 'export const crmOwnedSourceRowSql'],
     ] as const) expect(src(file)).toContain(token);
   });
 
@@ -112,7 +96,7 @@ describe('crm read-tail r35 byte-identical read heads', () => {
   });
 
   test('retirement:ts-statements folds the assignment EXISTS head (39 -> 38)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(39);
   });
 });

@@ -19,8 +19,8 @@ import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type ReleaseWrite = Readonly<{ kind: string; values: readonly unknown[] }>;
-export type ReleaseReceipt = Readonly<{
+type ReleaseWrite = Readonly<{ kind: string; values: readonly unknown[] }>;
+type ReleaseReceipt = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;
@@ -104,7 +104,7 @@ function configuration(): Settings {
 }
 
 /** Same fingerprint the workflow replay verifier computes. */
-export function releaseCommandFingerprint(
+function releaseCommandFingerprint(
   actor: WorkContext,
   operation: string,
   recordId: string,
@@ -157,7 +157,7 @@ function fields(receipt: ReleaseReceipt): Record<string, unknown> {
 }
 
 /** Execute one native release command family in Rust on one serializable unit. */
-export async function nativeReleaseCommand(
+async function nativeReleaseCommand(
   actor: WorkContext,
   writes: readonly ReleaseWrite[],
   key: string,
@@ -241,7 +241,7 @@ async function runGuards(
   }
 }
 
-export type ReleaseCommandOptions = Readonly<{
+type ReleaseCommandOptions = Readonly<{
   guards: readonly SqlStatement[];
   writes: readonly ReleaseWrite[];
   events?: readonly SqlStatement[];
@@ -285,7 +285,3 @@ export async function executeReleaseCommand(
   return result;
 }
 
-export function nativeReleaseCommandAvailable(): boolean {
-  return process.env.ERPX_NATIVE_PLATFORM_RELEASE_COMMAND_CONFIG !== undefined ||
-    process.env.ERPX_NATIVE_PLATFORM_OWNER_WRITE_CONFIG !== undefined;
-}

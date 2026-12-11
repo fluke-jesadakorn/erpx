@@ -10,7 +10,7 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
  */
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
-export type NativePushSettings = Readonly<{
+type NativePushSettings = Readonly<{
   available: boolean;
   publicKey: string | null;
   preferences: unknown;

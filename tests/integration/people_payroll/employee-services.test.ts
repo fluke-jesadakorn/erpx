@@ -7,7 +7,7 @@ import {
   key,
 } from "../../support/helpers/expense-fixture";
 import type { WorkContext, WorkAssignment } from "@erpx/identity-access-server/public/authorization";
-import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
+import {serviceTeamSchema} from '../../support/service-team-schema';
 import {seedServiceTeam,reviseServiceTeam} from '../../support/helpers/service-team-seed';
 import {resolveServiceTeam} from '@erpx/support-server/public/service-team-reads';
 import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests-contract';

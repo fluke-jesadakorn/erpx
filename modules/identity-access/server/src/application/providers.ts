@@ -1,6 +1,6 @@
 import type { ProviderConnection, ProviderSnapshot, DirectorySecret, ProviderFailure } from '@erpx/identity-access-server/domain/providers';
 import { createProviderPolicy } from '@erpx/identity-access-server/domain/providers';
-export interface DirectoryProviderPorts {
+interface DirectoryProviderPorts {
     error: ProviderFailure;
     read(connection: ProviderConnection): Promise<ProviderSnapshot>;
     secret(connection: ProviderConnection): Promise<DirectorySecret>;

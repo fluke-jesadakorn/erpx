@@ -5,18 +5,12 @@ vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeReque
 import { readFileSync } from 'node:fs';
 import {
   identityPersonCompanyUser,
-  organizationActiveEngagementCountScope,
-  organizationActiveEngagementDepartment,
-  organizationAuthorityPeople,
   organizationChannelMemberIds,
   organizationDepartmentPowerKinds,
   organizationDirectoryPerson,
   organizationLeaveDefaultCatalog,
   organizationLevelPolicy,
-  organizationLifecyclePriorPolicy,
-  organizationManagerLevelProbe,
   organizationPayrollPeopleRows,
-  organizationPayrollRecommendedLeave,
   organizationPositionPackagesByPackage,
   organizationPositionPackagesByPosition,
   organizationRosterEscalationDepartments,
@@ -90,36 +84,42 @@ describe('People Payroll r70 Organization producer ports', () => {
 
   test('public wrappers exist for every prerequisite plus the two existing kinds', () => {
     const published = src('public/organization-owner-reads.ts');
+    const adapter = src('adapters/pp-read-tail-r70-org-native.ts');
     for (const name of [
-      'organizationDepartmentPowerKinds', 'organizationAuthorityPeople', 'organizationChannelMemberIds',
-      'organizationActiveEngagementDepartment', 'organizationActiveEngagementCountScope',
+      'organizationDepartmentPowerKinds', 'organizationChannelMemberIds',
       'organizationPayrollPeopleRows', 'organizationDirectoryPerson', 'organizationPositionPackagesByPackage',
-      'organizationPositionPackagesByPosition', 'organizationManagerLevelProbe', 'organizationLevelPolicy',
+      'organizationPositionPackagesByPosition', 'organizationLevelPolicy',
       'organizationRosterEscalationDepartments', 'organizationLeaveDefaultCatalog',
-      'organizationAuthorityHolderGuard', 'organizationHrAppointmentUserGuard',
-      'organizationActiveLevelEngagementGuard', 'organizationPersonActiveLevelGuard',
-      'organizationPayrollRecommendedLeave', 'organizationLifecyclePriorPolicy', 'identityPersonCompanyUser',
+      'organizationAuthorityHolderGuard',
+      'organizationActiveLevelEngagementGuard', 'organizationPersonActiveLevelGuard', 'identityPersonCompanyUser',
       'verifiedProvisioningUsers',
     ]) expect(published, name).toContain(name);
+    // Retired barrel entries: zero prod consumers; wrappers are deleted from
+    // the adapter and their kinds stay pinned in the Rust registry above.
+    for (const name of [
+      'organizationAuthorityPeople', 'organizationActiveEngagementDepartment', 'organizationActiveEngagementCountScope',
+      'organizationManagerLevelProbe',
+      'organizationPayrollRecommendedLeave', 'organizationLifecyclePriorPolicy',
+    ]) {
+      expect(published, name).not.toContain(name);
+      expect(adapter, name).not.toContain(name);
+    }
+    // Deleted with verified Rust successor in native_guard_sql.rs
+    // (PP_GUARD_ORG_HR_APPOINTMENT_USER registry pin above); absence pin here.
+    expect(adapter, 'organizationHrAppointmentUserGuard').not.toContain('organizationHrAppointmentUserGuard');
   });
 
   test('wrappers plan their kind and run the returned statement on the caller unit', async () => {
     const cases: Array<[string, (db: never) => Promise<unknown>]> = [
       ['people_payroll_rd_org_department_power_kinds', db => organizationDepartmentPowerKinds(db, 'company', 'company', 'person', 1)],
-      ['people_payroll_rd_org_authority_people', db => organizationAuthorityPeople(db, 'company', 'user')],
       ['people_payroll_rd_org_channel_member', db => organizationChannelMemberIds(db, 'company', 'user')],
-      ['people_payroll_rd_org_active_engagement_department', db => organizationActiveEngagementDepartment(db, 'company', 'department')],
-      ['people_payroll_rd_org_active_engagement_count_scope', db => organizationActiveEngagementCountScope(db, 'company', 'branch', 'department')],
       ['people_payroll_rd_org_payroll_people_rows', db => organizationPayrollPeopleRows(db, 'company', null, null, null, null, null, null, null, null, null)],
       ['people_payroll_rd_org_directory_person', db => organizationDirectoryPerson(db, null, null, 'person', 'company', null, null, null, null, null, null)],
       ['people_payroll_rd_org_position_packages_by_package', db => organizationPositionPackagesByPackage(db, 'company', 'package')],
       ['people_payroll_rd_org_position_packages_by_position', db => organizationPositionPackagesByPosition(db, 'company')],
-      ['people_payroll_rd_org_manager_level_probe', db => organizationManagerLevelProbe(db, 'level', 'company')],
       ['people_payroll_rd_org_level_policy', db => organizationLevelPolicy(db, 'company', 'level')],
       ['people_payroll_rd_org_roster_escalation_departments', db => organizationRosterEscalationDepartments(db)],
       ['people_payroll_rd_org_leave_default_catalog', db => organizationLeaveDefaultCatalog(db, 'company')],
-      ['people_payroll_rd_payroll_recommended_leave', db => organizationPayrollRecommendedLeave(db, 'company', 'level')],
-      ['people_payroll_rd_lifecycle_prior_policy', db => organizationLifecyclePriorPolicy(db, 'company', 'engagement', '2026-01-01')],
       ['people_payroll_rd_iam_person_company_user', db => identityPersonCompanyUser(db, 'person', 'company', 'user')],
       ['people_payroll_rd_tech_verified_users', db => verifiedProvisioningUsers(db, 'company', 'person', 'local', 'connection')],
     ];
@@ -149,10 +149,10 @@ describe('People Payroll organization draft lifecycle cases read', () => {
     expect(registry).toContain("SELECT id,engagement_id,person_id,workflow,status,version,definition FROM people_lifecycle_cases WHERE company_id=? AND status IN ('draft','waiting_it','pending_review','scheduled')");
     expect(registry).toContain('READ_ORGANIZATION_DRAFT_LIFECYCLE_CASES,');
     const bridge = src('adapters/native-people-payroll-read.ts');
-    expect(bridge).toContain("export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES = 'people_payroll_rd_organization_draft_lifecycle_cases'");
+    expect(bridge).not.toContain("export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES = '");
     const adapter = src('adapters/organization-draft-facts.ts');
     expect(adapter).toContain('nativePeoplePayrollReadAll<');
-    expect(adapter).toContain('PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LIFECYCLE_CASES');
+    expect(adapter).toContain('people_payroll_rd_organization_draft_lifecycle_cases');
     expect(adapter).not.toContain('db.prepare("SELECT id,engagement_id,person_id,workflow');
   });
 });
@@ -164,10 +164,10 @@ describe('People Payroll placement current employees read', () => {
     expect(registry).toContain("SELECT e.id engagement_id,e.person_id,e.status,e.position_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.company_id=? AND e.status!='ended' AND p.status!='archived' AND p.merged_into_id IS NULL");
     expect(registry).toContain('READ_PLACEMENT_CURRENT_EMPLOYEES,');
     const bridge = src('adapters/native-people-payroll-read.ts');
-    expect(bridge).toContain("export const PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES = 'people_payroll_rd_placement_current_employees'");
+    expect(bridge).not.toContain("export const PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES = '");
     const adapter = src('adapters/people-placement-batch.ts');
     expect(adapter).toContain('nativePeoplePayrollReadAll<');
-    expect(adapter).toContain('PEOPLE_PAYROLL_RD_PLACEMENT_CURRENT_EMPLOYEES');
+    expect(adapter).toContain('people_payroll_rd_placement_current_employees');
     expect(adapter).not.toContain('database.prepare("SELECT e.id engagement_id');
   });
 });
@@ -179,10 +179,10 @@ describe('People Payroll people access read', () => {
     expect(registry).toContain("SELECT p.id,p.user_id,p.legal_name,p.email,p.status,e.branch_id,e.department_id FROM hr_people p LEFT JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status IN ('active','onboarding','suspended') WHERE p.company_id=? AND p.merged_into_id IS NULL");
     expect(registry).toContain('READ_PEOPLE_ACCESS_PEOPLE,');
     const bridge = src('adapters/native-people-payroll-read.ts');
-    expect(bridge).toContain("export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE = 'people_payroll_rd_people_access_people'");
+    expect(bridge).not.toContain("export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE = '");
     const adapter = src('adapters/people-access.ts');
     expect(adapter).toContain('nativePeoplePayrollReadAll<');
-    expect(adapter).toContain('PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE');
+    expect(adapter).toContain('people_payroll_rd_people_access_people');
     expect(adapter).not.toContain('db().prepare("SELECT p.id,p.user_id');
   });
 });

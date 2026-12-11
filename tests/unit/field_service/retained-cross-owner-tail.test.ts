@@ -49,7 +49,9 @@ describe('field_service retained cross-owner records/finance tail', () => {
     expect(records).toContain('function fieldServiceSourceReadScope(');
     expect(records).toContain('function requireFieldServiceWorkspaceRecordRead(');
     expect(records.match(/fieldServiceSourceReadScope\(database,actor,"records"\)/g)).toHaveLength(3);
-    expect(records).toContain('requireFieldServiceWorkspaceRecordRead(database,actor,moduleId,id)');
+    expect(records).toContain('requireFieldServiceWorkspaceRecordRead(database,actor,moduleId,id,provided)');
+    expect(records).toContain('nativeFieldSourceRecord(actor, id)');
+    expect(records).toContain('FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE');
     const runtime = read('platform/runtime/server/src/adapters/executive/metrics.ts');
     expect(runtime).not.toContain(RECORDS_PORT);
     expect(runtime).not.toContain('field-service-server/public/native-executive');
@@ -114,7 +116,7 @@ describe('field_service retained cross-owner records/finance tail', () => {
     // Field lineage behind the initial-stock predicate only.
     const document = read('modules/finance/server/src/adapters/document-purchases.ts');
     expect(document).toContain('FINANCE_RD_DOCUMENT_HISTORY_INVOICE_SERVICE');
-    expect(document).toContain('FINANCE_RD_DOCUMENT_OWNER_GUARD_JOURNAL_SERVICE');
+    expect(document).toContain("'finance_rd_document_owner_guard_journal_service'");
     expect(document).toContain('FINANCE_RD_DOCUMENT_PRODUCT_PAYMENT_SERVICE');
     expect(document).toContain('if(capability==="finance.service-invoice")return kind==="journal"?serviceInitialStockJournalPredicate("d"):"FALSE";');
     // The Field lineage SQL contract itself is Rust/JSON-owned now

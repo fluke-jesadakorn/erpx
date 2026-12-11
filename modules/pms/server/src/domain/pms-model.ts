@@ -139,12 +139,12 @@ export type Property = {
     config: Config;
 };
 export type Kind = "room_type" | "room" | "rate" | "guest" | "reservation" | "stay" | "guest_account" | "entry" | "task" | "block" | "shift" | "refund" | "item" | "movement" | "lost" | "credit" | "night";
-export type RoomType = {
+type RoomType = {
     name: string;
     capacity: number;
     amenities: string;
 };
-export type Room = {
+type Room = {
     number: string;
     typeId: string;
     building: string;
@@ -186,7 +186,7 @@ export type Rate = {
     }>;
     collection?: CollectionPolicy;
 };
-export type GuestServiceRequest = { id: string; text: string; state: "open" | "completed" | "cancelled"; createdAt: number; createdBy: string; updatedAt: number; updatedBy: string };
+type GuestServiceRequest = { id: string; text: string; state: "open" | "completed" | "cancelled"; createdAt: number; createdBy: string; updatedAt: number; updatedBy: string };
 export type Guest = {
     preferredLanguage?: string;
     roomPreference?: string;
@@ -198,7 +198,7 @@ export type Guest = {
     documentRef: string;
     notes: string;
 };
-export type Reservation = {
+type Reservation = {
     number: string;
     guestId: string;
     source: string;
@@ -297,7 +297,7 @@ export type Entry = {
     /** Server-owned position in one provider payment's immutable minor units. */
     providerPaymentOffset?: number;
 };
-export type Task = {
+type Task = {
     roomId: string;
     stayId: string;
     type: "departure" | "stayover" | "arrival" | "maintenance" | "discrepancy";
@@ -312,7 +312,7 @@ export type Task = {
     inspectedBy: string;
     roomCycle?: number;
 };
-export type Block = {
+type Block = {
     /** Durable per-night quota claims for a pending signed booking revision. */
     groupPickupClaims?: Array<{ blockId: string; stayId: string }>;
     quotaOnly?: boolean;
@@ -329,7 +329,7 @@ export type Block = {
     kind: "group" | "maintenance";
     pickedStayIds: string[];
 };
-export type Shift = {
+type Shift = {
     name: string;
     userId: string;
     date: string;
@@ -355,7 +355,7 @@ export type Refund = {
     requestedBy: string;
     approvedBy: string;
 };
-export type Item = {
+type Item = {
     name: string;
     kind: "minibar" | "supply" | "linen";
     productId: string;
@@ -366,7 +366,7 @@ export type Item = {
     laundry: number;
     lost: number;
 };
-export type Movement = {
+type Movement = {
     itemId: string;
     roomId: string;
     kind: string;
@@ -375,7 +375,7 @@ export type Movement = {
     date: string;
     at: number;
 };
-export type Lost = {
+type Lost = {
     description: string;
     roomId: string;
     guestId: string;
@@ -385,7 +385,7 @@ export type Lost = {
     foundDate: string;
     releasedBy: string;
 };
-export type Credit = {
+type Credit = {
     partyId: string;
     limit: number;
     terms: number;
@@ -393,7 +393,7 @@ export type Credit = {
     requestedBy: string;
     approvedBy: string;
 };
-export type Night = {
+type Night = {
     date: string;
     state: "pending" | "blocked" | "completed";
     initiatedBy: string;

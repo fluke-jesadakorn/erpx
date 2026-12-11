@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_DEVICE_ACTIVE_SESSION, planIdentityControlRead } from './native-control-read-plan';
+import { planIdentityControlRead } from './native-control-read-plan';
 
 /** Retained Account/SSO device *binding* reads only.
  *
@@ -16,6 +16,6 @@ import { PC_DEVICE_ACTIVE_SESSION, planIdentityControlRead } from './native-cont
  * TypeScript transaction. */
 
 export async function deviceSessionSelected(database: SqlDatabase, sessionId: string, required = false) {
-  const row = await executeNativeFirst<{ active_session_id: string | null }>(database, await planIdentityControlRead(PC_DEVICE_ACTIVE_SESSION, [sessionId]));
+  const row = await executeNativeFirst<{ active_session_id: string | null }>(database, await planIdentityControlRead('pc_device_active_session', [sessionId]));
   return row ? row.active_session_id === sessionId : !required;
 }

@@ -18,7 +18,7 @@ export type BankImportInput = {
         currency: string;
     }>;
 };
-export type BankReconciliationInput = {
+type BankReconciliationInput = {
     expectedVersion: number;
     matchedType: string;
     matchedId: string;

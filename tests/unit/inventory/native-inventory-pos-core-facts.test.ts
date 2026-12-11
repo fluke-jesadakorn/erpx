@@ -1,7 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {posCoreInventoryFacts} from '../../../modules/inventory/server/src/adapters/pos-core-facts';
-import {INVENTORY_RD_ACTIVE_RESERVATIONS_TOTAL,INVENTORY_RD_LEDGER_MOVEMENT_AFTER} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 describe('native Inventory pos-core facts caller-unit reads',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -38,7 +37,7 @@ describe('native Inventory pos-core facts caller-unit reads',()=>{
     const movement=await facts.readInventoryLedger1({warehouse_id:'w1',productId:'p1',business_date:'2026-11-01'});
     expect(total).toEqual({row:1});
     expect(movement).toEqual({row:1});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_ACTIVE_RESERVATIONS_TOTAL,INVENTORY_RD_LEDGER_MOVEMENT_AFTER]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_active_reservations_total','inventory_rd_ledger_movement_after']);
     expect(bodies.map(x=>x.values)).toEqual([
       ['w1','p1'],
       ['w1','p1','2026-11-01'],

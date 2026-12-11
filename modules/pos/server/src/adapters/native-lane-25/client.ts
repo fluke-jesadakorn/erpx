@@ -23,7 +23,7 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type NativePosEvidenceRow = Readonly<{
+type NativePosEvidenceRow = Readonly<{
   id: string;
   source_id: string;
   source_type: "sale" | "refund" | "payment";
@@ -42,14 +42,14 @@ export type NativePosEvidenceRow = Readonly<{
 }>;
 
 /** The caller's current WorkContext fields used for owner target/scope. */
-export type NativePosEvidenceActor = Readonly<{
+type NativePosEvidenceActor = Readonly<{
   holdingId: string;
   holdingSlug: string;
   companyId: string;
   branchId?: string | null;
 }>;
 
-export type NativePosEvidenceFilters = Readonly<{
+type NativePosEvidenceFilters = Readonly<{
   metric: "pos-sales" | "net-pos-sales" | "pos-payment-mix";
   from: string;
   to: string;
@@ -288,11 +288,4 @@ export async function nativePosEvidenceRows(
   if (!Array.isArray(rows) || !rows.every(validRow))
     return unavailable("NATIVE_POS_LANE25_RESPONSE_INVALID");
   return rows as NativePosEvidenceRow[];
-}
-
-/** True when the native POS evidence consumer switch is configured. */
-export function nativePosEvidenceConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
 }

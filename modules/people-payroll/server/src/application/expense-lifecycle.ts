@@ -34,9 +34,9 @@ export function createTransitionExpense(ports: ExpenseLifecyclePorts) {
   };
 }
 
-export type ExpenseJournalInput = { chartId: string; periodId: string; entryDate: string; currency: string; memo: string; sourceType: string; sourceId: string; isOpening: boolean; lines: { accountId: string; debit: string; credit: string }[] };
-export type ExpensePreparedJournal = { id: string; native: unknown };
-export type ExpensePostingResult = { id: string; status: string; version: number; invoiceId: string; journalId: string };
+type ExpenseJournalInput = { chartId: string; periodId: string; entryDate: string; currency: string; memo: string; sourceType: string; sourceId: string; isOpening: boolean; lines: { accountId: string; debit: string; credit: string }[] };
+type ExpensePreparedJournal = { id: string; native: unknown };
+type ExpensePostingResult = { id: string; status: string; version: number; invoiceId: string; journalId: string };
 export interface ExpensePostingPreparationPorts {
   error: ExpenseCommandPort["error"];
   mapping(actor: WorkContext, claim: ExpenseRecord): Promise<ExpenseRecord | null>;
@@ -60,7 +60,7 @@ export function createPrepareExpensePosting(ports: ExpensePostingPreparationPort
   };
 }
 
-export type ExpenseReversalInput = ExpensePostingInput & { reason: string };
+type ExpenseReversalInput = ExpensePostingInput & { reason: string };
 export interface ExpenseReversalPorts extends ExpenseCommandPort {
   authorize(actor: WorkContext): WorkContext;
   expense(actor: WorkContext, id: string): Promise<ExpenseRecord>;

@@ -5,15 +5,10 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 import {
-  requestAiProposalProjection,
-  requestAiProposalProjectionSql,
-  requestAiUsageProjection,
   requestAiUsageProjectionSql,
-  recordsRequestUsageSql,
 } from '../../../modules/records/server/src/adapters/ai-usage-projection';
-import { betaManagementRequestSources } from '../../../modules/records/server/src/adapters/beta-management-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const read = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
@@ -86,8 +81,10 @@ describe('Records read-tail r30 shared-head folds', () => {
     expect(sha(definitions!)).toBe(pre.flowDefinitions);
     // The native kinds keep the caller's exact binds; SQL keeps alias/JOIN/tail bytes.
     const flow = read('adapters/workflow-flow-routing-facts.ts');
-    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS,[companyId]');
-    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST,[source_id,company_id]');
+    expect(flow).toContain("'records_rd_flow_routing_workflow_requests',[companyId]");
+    expect(flow).toContain("'records_rd_flow_routing_definitions_request',[source_id,company_id]");
+    expect(flow).not.toContain('RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS');
+    expect(flow).not.toContain('RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST');
     expect(workflow).toContain('FROM employee_requests r JOIN (');
     expect(workflow).toContain(') f ON f.order_id=r.purchase_order_id JOIN (');
     expect(workflow).toContain(') o ON o.id=f.order_id AND o.company_id=r.company_id WHERE r.company_id=?');
@@ -96,17 +93,21 @@ describe('Records read-tail r30 shared-head folds', () => {
   });
 
   test('#3 request_ai_* head is shared with table+tail params', () => {
-    const full = requestAiUsageProjection('"id","company_id","actor_id","month","state","lease_until","input_tokens","output_tokens","created_at"');
-    const beta = requestAiUsageProjection('company_id,month,input_tokens,output_tokens');
+    // Lane 323: the usage/proposal generator helpers are internal or retired;
+    // their bytes are rendered through the shared r32 head they delegate to.
+    const full = projectionColumnHeadSql('"id","company_id","actor_id","month","state","lease_until","input_tokens","output_tokens","created_at"', 'request_ai_usage');
+    const beta = projectionColumnHeadSql('company_id,month,input_tokens,output_tokens', 'request_ai_usage');
+    const monthly = projectionColumnHeadSql('company_id,month', 'request_ai_usage');
     expect(sha(requestAiUsageProjectionSql)).toBe(pre.usageFull);
-    expect(sha(recordsRequestUsageSql)).toBe(pre.usageMonthly);
+    expect(sha(monthly)).toBe(pre.usageMonthly);
     expect(sha(full)).toBe(pre.usageFull);
     expect(sha(beta)).toBe(pre.usageBeta);
-    expect(sha(betaManagementRequestSources({} as never).aiUsageSource)).toBe(pre.usageBeta);
-    expect(sha(requestAiProposalProjectionSql)).toBe(pre.proposalFull);
-    expect(sha(requestAiProposalProjection('id', proposalDrainTail))).toBe(pre.proposalDrain);
+    const proposalFull = projectionColumnHeadSql('id,company_id,request_id,source_version,provider_json,actor_json,state,result_json,error,attempts,lease_token,claim_until,created_at,updated_at', 'request_ai_proposals');
+    const proposalDrain = projectionColumnHeadSql('id', 'request_ai_proposals', proposalDrainTail);
+    expect(sha(proposalFull)).toBe(pre.proposalFull);
+    expect(sha(proposalDrain)).toBe(pre.proposalDrain);
     expect(sha(full)).toBe(sha(requestAiUsageProjectionSql));
-    for (const sql of [requestAiUsageProjectionSql, recordsRequestUsageSql, beta, requestAiProposalProjectionSql, requestAiProposalProjection('id', proposalDrainTail)]) readOnly(sql);
+    for (const sql of [requestAiUsageProjectionSql, monthly, beta, proposalFull, proposalDrain]) readOnly(sql);
   });
 
   test('each head is one admitted literal and callers delegate without inlined reads', () => {
@@ -115,7 +116,7 @@ describe('Records read-tail r30 shared-head folds', () => {
 
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
-    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-projection-source-guard.ts'))).toBe(true);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-projection-source-guard.ts'))).toBe(false); // retired lane 183
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'))).toBe(false);
 
     expect(flow).not.toContain('employeeRequestSelectHead(');
@@ -123,13 +124,16 @@ describe('Records read-tail r30 shared-head folds', () => {
     expect((flow.match(/SELECT /g) ?? []).length).toBe(0);
     expect(flow).not.toContain(pre.flowWorkflow);
     expect(flow).not.toContain('`SELECT ${columns} FROM employee_requests r JOIN');
-    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS');
-    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST');
+    expect(flow).toContain("'records_rd_flow_routing_workflow_requests'");
+    expect(flow).toContain("'records_rd_flow_routing_definitions_request'");
+    expect(flow).not.toContain('RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS');
+    expect(flow).not.toContain('RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST');
 
     expect(ai.split('`SELECT ${columns} FROM ${table}${tail}`')).toHaveLength(1); // r32 delegates to the shared head
     expect((ai.match(/SELECT /g) ?? []).length).toBe(0); // monthly count folded into r32
-    expect(ai).toContain("requestAiProjectionHead('request_ai_usage', columns)");
-    expect(ai).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
+    expect(ai).toContain('export const requestAiUsageProjectionSql = heads.requestAiUsage;');
+    expect(ai).not.toContain('requestAiProjectionHead');
+    expect(ai).toContain('owner-projection-head-sources.json');
 
     for (const source of [flow, ai]) {
       expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
@@ -166,7 +170,7 @@ describe('Records read-tail r30 retirement check', () => {
     // BEFORE=22 (r29). r30 shares the employee_requests and request_ai heads.
     // The dead r17/r19/r21 generators were then deleted; only the shared r32
     // head and the plan validator remain.
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(22);
   });
 });

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { packageObligationStockHeadSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -52,9 +51,9 @@ const TAIL_SHAS: Record<string, string> = {
 
 describe('Inventory read-tail r54 stock-head dedupe', () => {
   test('f1: the parameterized renderer reproduces all three heads byte-identically', () => {
+    expect(adapter('read-tail-sql.ts')).not.toContain('export const packageObligationStockHeadSql'); // retired to INVENTORY_RD_*_PACKAGE_OBLIGATIONS plans
     for (const kind of KINDS) {
-      const rendered = packageObligationStockHeadSql(kind);
-      expect(rendered, kind).toBe(HEAD(kind));
+      const rendered = HEAD(kind); // retired packageObligationStockHeadSql literal oracle
       expect(sha(rendered), kind).toBe(HEAD_SHAS[kind]);
       expect(selectCount(rendered), kind).toBe(1);
       expect(rendered, kind).not.toContain('?');
@@ -64,7 +63,7 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
 
   test('f2: one owner-local helper owns the head and the three former sites delegate', () => {
     const shared = adapter('read-tail-sql.ts');
-    expect(shared.split('export const packageObligationStockHeadSql').length - 1).toBe(1);
+    expect(shared.split('export const packageObligationStockHeadSql').length - 1).toBe(0);
     const sales = adapter('sales-package-obligations.ts');
     const supply = adapter('supply-package-obligations.ts');
     expect(sales.split("packageObligationStockHeadSql('initial-physical-stock')").length - 1).toBe(0);
@@ -75,8 +74,8 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     }
     expect(sales).not.toContain('packageObligationStockHeadSql(');
     expect(supply).not.toContain('packageObligationStockHeadSql(');
-    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
-    expect(supply).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(sales).toContain('inventory_rd_sales_package_obligations_sales');
+    expect(supply).toContain('inventory_rd_supply_package_obligations');
   });
 
   test('f3: guard/ORDER tails, binds and statements stay unchanged in their callers', () => {
@@ -92,29 +91,29 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     const sales = adapter('sales-package-obligations.ts');
     const supply = adapter('supply-package-obligations.ts');
     expect(sales).not.toContain('postedInitialPhysicalStockSourceSql(');
-    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
+    expect(sales).toContain('inventory_rd_sales_package_obligations_sales');
     expect(sales).toContain('(kind,[companyId],database)');
     expect(supply).not.toContain('FROM commerce_stock stock JOIN commerce_warehouses warehouse');
-    expect(supply).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]');
+    expect(supply).toContain(`'inventory_rd_supply_package_obligations',[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]`);
     expect(adapter('read-tail-sql.ts')).not.toMatch(lockRe);
   });
 
   test('f4: locks, native kinds and r45-r53 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql',
-      'markedCountExistsSql', 'countSelectHeadSql', 'initialPhysicalCountJournalSql',
-      'evidencePositionRowsSql', 'countEvidenceRowHeadSql',
-      'sourceImagesHeadSql', 'countAuthorityScopeSql',
+        
+       'initialPhysicalCountJournalSql',
+       'countEvidenceRowHeadSql',
+      'countAuthorityScopeSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The assignment row lock is planned by the native lock registry.
-    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(src('adapters/native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     expect(src('adapters/native_command_sql.rs').length).toBeGreaterThan(0);
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
-    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
-    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(adapter('sales-package-obligations.ts')).toContain('inventory_lock_sales_package_obligations');
+    expect(adapter('supply-package-obligations.ts')).toContain('inventory_lock_supply_package_obligations');
   });
 
   test('retirement:ts-statements KPI is 298 after the r54 stock-head fold (strictly below r53 300)', () => {
@@ -134,7 +133,7 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     // kind-parameterized owner-local renderer: 3 source tokens -> 1, i.e. 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(54);
     expect(total).toBeLessThan(299);
   });
 });

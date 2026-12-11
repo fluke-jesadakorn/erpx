@@ -6,7 +6,7 @@ import type { AccountAccessContext, WorkContext } from '@erpx/identity-access-se
 import type { HomePost, SocialPageData } from './native-social-page-types';
 
 /** Strict owner transport for the native Collaboration social feed router. */
-export type NativeSocialConfiguration = Readonly<{
+type NativeSocialConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
 }>;
@@ -120,21 +120,6 @@ export function nativeCreateStory(
   return call(request, holdingSlug, '/stories', { body, key });
 }
 
-export function nativeArchiveStory(
-  request: Request,
-  holdingSlug: string,
-  id: string,
-  expectedVersion: number,
-  key: string,
-) {
-  return call(
-    request,
-    holdingSlug,
-    `/stories/${encodeURIComponent(id)}/archive`,
-    { body: { expectedVersion }, key },
-  );
-}
-
 export function nativeSaveDraft(
   request: Request,
   holdingSlug: string,
@@ -191,11 +176,6 @@ export function nativeReportPost(
 }
 
 /** Paged comments with the retained ancestors the conversation client renders. */
-/** Author-only revision history of one readable post. */
-export function nativePostRevisions(request: Request, holdingSlug: string, id: string) {
-  return call(request, holdingSlug, `/feed/${encodeURIComponent(id)}/revisions`);
-}
-
 export function nativeCommentUploadCreate(
   request: Request,
   holdingSlug: string,

@@ -12,7 +12,7 @@ export async function manufacturingMetricSource(database:SqlDatabase,actor:WorkC
  const planning=["planning-shortage-scenarios","proposed-planning-recommendations","capacity-feasible-recommendations"].includes(id),cost=id==="production-cost",capabilities=planning?["planning.basic"]:cost?["manufacturing.costs","finance.production-costing"]:["manufacturing.execution"];
  await requireManufacturingPurchasedRead(database,actor,{module:planning?"planning":"manufacturing",capabilities});
  const enforced=await manufacturingPackageEnforcementMode()==="enforced";
- return {sql:`SELECT id FROM ${planning?"planning_scenarios":"manufacturing_orders"}`,args:enforced?[actor.departmentId,actor.assignmentId,actor.userId,actor.role] as (string|number|null)[]:[] as (string|number|null)[]};
+ return {args:enforced?[actor.departmentId,actor.assignmentId,actor.userId,actor.role] as (string|number|null)[]:[] as (string|number|null)[]};
 }
 
 export async function manufacturingMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){

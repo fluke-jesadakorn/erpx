@@ -95,10 +95,12 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
       expect(text.match(/legalExternalUploadShareJoinHead\(/g) ?? []).toHaveLength(count);
       expect(text).not.toContain(extHead);
     }
-    expect(await src('runtime-minio-mutation-authority.ts')).toContain('LEGAL_RD_RUNTIME_MINIO_HELD');
+    expect(await src('runtime-minio-mutation-authority.ts')).toContain('legal_rd_runtime_minio_held'); expect(await src('runtime-minio-mutation-authority.ts')).not.toContain('LEGAL_RD_RUNTIME_MINIO_HELD');
     expect(existsSync(resolve(srcRoot, 'adapters/runtime-mutation-authority.ts'))).toBe(false);
-    expect(await src('legal/service.ts')).toContain('LEGAL_RD_SERVICE_SUBMISSIONS');
-    expect(await src('legal/documents.ts')).toContain('LEGAL_RD_DOCUMENT_SUBMISSION');
+    expect(await src('legal/service.ts')).toContain('legal_rd_service_submissions');
+    expect(await src('legal/service.ts')).not.toContain('LEGAL_RD_SERVICE_SUBMISSIONS');
+    expect(await src('legal/documents.ts')).toContain('legal_rd_document_submission');
+    expect(await src('legal/documents.ts')).not.toContain('LEGAL_RD_DOCUMENT_SUBMISSION');
     for (const [file, count] of Object.entries(presCallers)) {
       const text = await src(file);
       expect(text.match(/legalFilePreservationHoldTargetHead\(/g) ?? []).toHaveLength(count);
@@ -114,7 +116,7 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
     expect(migration.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(migration, 'migration').not.toContain('attachment-migration-facts-sources.json');
     expect(migration, 'migration').not.toContain('legalExternalUploadShareJoinHead');
-    expect(migration).toContain('LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL');
+    expect(migration).toContain('legal_rd_backfill_attachment_external'); expect(migration).not.toContain('LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL');
     expect(migrationContract.holdExists).toBe(
       "EXISTS(SELECT 1 FROM legal_holds h WHERE h.item_id=i.id AND h.state<>'released') legal_hold",
     );
@@ -137,23 +139,16 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
   });
 
   it('leaves r9-r43 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
         'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts', ];
+       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [        'legalPurchaseClockCteSql',
        'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql',  ];
+       
+      ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=212', async () => {
@@ -180,6 +175,6 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(109);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

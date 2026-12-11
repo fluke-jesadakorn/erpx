@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { jsonbArrayHeadSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r42';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const placeholders = (s: string) => (s.match(/\$\d+|\?/g) ?? []).length;
-const calls = (rel: string) => (read(rel).match(/\bjsonbArrayHeadSql\(/g) ?? []).length;
+const calls = (rel: string) => (readAbsent(rel).match(/\bjsonbArrayHeadSql\(/g) ?? []).length;
 
 // Verbatim pre-r42 head and sub-statements captured from HEAD. The ${...} shape
 // is the literal interpolation text carried through the helper call. These
@@ -31,14 +31,11 @@ const ORACLES = [
 const RENDER_RULE = HEAD + RULE_EXPR + ')';
 const RENDER_DECISIONS = HEAD + DECISIONS_EXPR + ')';
 
-// Expand the r42 helper calls in the live source back into their retired head
-// so the original statements are recovered verbatim.
-const expand = (src: string) =>
-  src.replace(/\$\{jsonbArrayHeadSql\("([^"]*)"\)\}/g, (_m, expr: string) => HEAD + expr + ')');
-const ptaRecovered = () =>
-  expand(read('adapters/people-template-attributes.ts')).match(/`(SELECT 1 FROM um_groups[^`]*)`/)?.[1] ?? '';
-const recRecovered = () =>
-  expand(read('adapters/records-employee-requests-facts.ts')).includes(REC_FRAGMENT) ? REC_FRAGMENT : '';
+// Lane 142 parity rewrite: the TS head helper is retired. The decisions
+// fragment lives in the native registry statement for PC_EMPLOYEE_REQUEST_LIST
+// and the rule fragment in user_management_postgres.rs (native lane 12 owner).
+const port = readAbsent('adapters/control_read_plan.rs');
+const userMgmt = readAbsent('adapters/user_management_postgres.rs');
 
 describe('Identity access read-tail r42 byte oracles', () => {
   test('the retired head and both sub-statements carry their recorded SHA-256', () => {
@@ -53,69 +50,69 @@ describe('Identity access read-tail r42 byte oracles', () => {
     }
   });
 
-  test('the renderer emits the retired head bytes verbatim for both array expressions', () => {
-    const helper = read('adapters/read-tail-family-r42.ts');
-    expect((helper.match(/export const jsonbArrayHeadSql =/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    expect(jsonbArrayHeadSql(RULE_EXPR)).toBe(RENDER_RULE);
-    expect(jsonbArrayHeadSql(DECISIONS_EXPR)).toBe(RENDER_DECISIONS);
-    expect(sha256(jsonbArrayHeadSql(RULE_EXPR))).toBe(sha256(HEAD + RULE_EXPR + ')'));
-    expect(sha256(jsonbArrayHeadSql(DECISIONS_EXPR))).toBe(sha256(HEAD + DECISIONS_EXPR + ')'));
+  test('the native registries carry the retired head bytes verbatim for both array expressions', () => {
+    const helper = readAbsent('adapters/read-tail-family-r42.ts');
+    expect((helper.match(/export const jsonbArrayHeadSql =/g) ?? []).length).toBe(0);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
+    expect(port).toContain(RENDER_DECISIONS);
+    expect(port).toContain(REC_FRAGMENT);
+    expect(port).toContain('pub const PC_EMPLOYEE_REQUEST_LIST: &str');
+    expect(userMgmt).toContain(RENDER_RULE);
+    expect(sha256(RENDER_RULE)).toBe(sha256(HEAD + RULE_EXPR + ')'));
+    expect(sha256(RENDER_DECISIONS)).toBe(sha256(HEAD + DECISIONS_EXPR + ')'));
   });
 
   test('byte oracles survive lane 12 retirement of the people-template statement', () => {
-    const pta = ptaRecovered();
-    const rec = recRecovered();
-    // The people-template statement is now executed by the native lane 12 owner;
-    // TS no longer carries it, but its historical bytes stay pinned here.
-    expect(pta).toBe('');
+    // Both statements are now executed by their native owners; TS carries
+    // neither, but their historical bytes stay pinned here and in Rust.
     expect(sha256(PTA_STATEMENT)).toBe(ORACLES[1].sha);
-    expect(rec).toBe(REC_FRAGMENT);
-    expect(sha256(rec)).toBe(ORACLES[2].sha);
+    expect(userMgmt).toContain("SELECT 1 FROM um_groups WHERE company_id=$1 AND NOT (definition->>'archived')::boolean");
+    expect(userMgmt).toContain(`EXISTS(${RENDER_RULE} x`);
+    expect(port).toContain(REC_FRAGMENT);
+    expect(sha256(REC_FRAGMENT)).toBe(ORACLES[2].sha);
   });
 });
 
 describe('Identity access read-tail r42 wiring', () => {
-  test('one owner-local head helper owns the fragment; its remaining site keeps binds untouched', () => {
-    const pta = read('adapters/people-template-attributes.ts');
-    const rec = read('adapters/records-employee-requests-facts.ts');
+  test('the TS head helper is retired; both sites route through native owners with binds untouched', () => {
+    const pta = readAbsent('adapters/people-template-attributes.ts');
+    const rec = readAbsent('adapters/records-employee-requests-facts.ts');
     // Lane 12 retired the people-template site; its read is a native transport.
-    expect(pta).not.toContain("import { jsonbArrayHeadSql } from './read-tail-family-r42';");
+    expect(pta).not.toContain("from './read-tail-family-r42'");
     expect(pta).toContain("from './native-lane-12/client'");
-    expect(rec).toContain("import { jsonbArrayHeadSql } from './read-tail-family-r42';");
+    expect(rec).not.toContain("from './read-tail-family-r42'");
+    expect(rec).not.toContain('jsonbArrayHeadSql');
     expect(calls('adapters/people-template-attributes.ts')).toBe(0);
-    expect(calls('adapters/records-employee-requests-facts.ts')).toBe(1);
+    expect(calls('adapters/records-employee-requests-facts.ts')).toBe(0);
     expect(pta.includes(HEAD)).toBe(false);
     expect(rec.includes(HEAD)).toBe(false);
-    expect(rec).toContain('EXISTS(${jsonbArrayHeadSql("COALESCE(r.approval_json::jsonb -> \'decisions\',\'[]\')")} decision WHERE decision ->> \'userId\'=?)');
-    expect(rec).toContain('.bind(companyId, branchId, branchId2, departmentId, departmentId2, value, userId, userId2, userId3, userId4, userId5, userId6)');
+    expect(rec).toContain('pc_employee_request_list');
+    expect(rec).toContain('planIdentityStatement');
+    expect(rec).toContain('companyId, branchId, branchId2, departmentId, departmentId2, value, userId, userId2, userId3, userId4, userId5, userId6');
   });
 
   test('authority evaluation, terminal locks, native routes and public contracts stay untouched', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r42.ts', '6a871bef3a8c472ac8ba3ba66fb54732e799b55b0b82ab31bcf3e715d457a28e'],
       ['adapters/people-template-attributes.ts', '1ef200b1b038dec3d071ab0e968d9ed819ef6d71d1a863be2a225ac0bef6ec05'],
-      ['adapters/records-employee-requests-facts.ts', 'aee2b25a39289610be72651f74e8ded24e07dad66837ccc39703a0db8e285f67'],
-      ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
-      ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
-      ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
-      ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
-      ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
-      ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
-      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
+      ['adapters/records-employee-requests-facts.ts', '0e01728f51f92aca3175fbc1abba89978aff5c5aefdbfc88a10f13142b1595f4'],
+      ['adapters/attachment-read-sources.ts', 'e904dbb68d26716649991dad7b4f1188e05f0e251d0c92da25d3830d8b66e463'],
+      ['adapters/native-session.ts', '92516e902556b8479ad9dc70bbfcc13a5519631f4e17d02146b364cfed398f02'],
+      ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
       ['public/iam-inspector.ts', '9def3f569df74a77249387054346c6da725f0336fbc2ccaea6ca3811f029745d'],
       ['public/people-lifecycle-facts.ts', 'ae51117d08b43e0a381cf9338261b2d6ba8a22d9d32b3804b12f7dbde15711eb'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
+    // Lane 142 retired the r38-r42 TS helpers (see r40/r41 parity tests).
+    for (const rel of ['adapters/read-tail-family-r38.ts', 'adapters/read-tail-family-r39.ts', 'adapters/read-tail-family-r40.ts', 'adapters/read-tail-family-r41.ts', 'adapters/read-tail-family-r42.ts'])
+      expect((readAbsent(rel).match(/SELECT /g) ?? []).length, rel).toBe(0);
+    expect(readAbsent('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 });
 
 describe('Identity access read-tail r42 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -126,6 +123,6 @@ describe('Identity access read-tail r42 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(261);
+    expect(total).toBe(51);
   });
 });

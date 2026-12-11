@@ -9,9 +9,7 @@ import {createBillingService,type BillingRepository} from '@erpx/billing-server/
 import type {BillingActor,BillingInput} from '@erpx/billing-server/domain/billing';
 import type {BillingStripe} from '@erpx/billing-server/domain/stripe';
 import {calculateTargetBillingPeriod} from '@erpx/billing-server/adapters/billing-target';
-export {billingInput} from '@erpx/billing-server/domain/billing';
-export type {BillingActor,BillingInput} from '@erpx/billing-server/domain/billing';
-export function nativeBillingRepository(c:PoolClient):BillingRepository{return {
+function nativeBillingRepository(c:PoolClient):BillingRepository{return {
 recordRatingRun:(value0,value1,value2,value3,value4,value5,value6,value7,value8,value9,value10,value11)=>nativeBillingOwnerQuery(c, 'record_rating_run', [value0,value1,value2,value3,value4,value5,value6,value7,value8,value9,value10,value11]),
 retainRatedPeriod:(value0,value1,value2,value3,value4,value5,value6,value7,value8,value9,value10,value11,value12)=>nativeBillingOwnerQuery(c, 'retain_rated_period', [value0,value1,value2,value3,value4,value5,value6,value7,value8,value9,value10,value11,value12]),
 activeEnrollmentForAdvance:(value0)=>nativeBillingOwnerQuery(c, 'billing_rd_active_enrollment_lock', [value0]),

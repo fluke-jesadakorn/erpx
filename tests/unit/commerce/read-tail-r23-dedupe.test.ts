@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { commerceFulfillmentGuardSql, commerceReturnsPointSql } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
+import { commerceReturnsPointSql } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
 
 const root = resolve(import.meta.dirname ?? process.cwd(), '../../..');
 const adapters = resolve(root, 'modules/commerce/server/src/adapters');
@@ -10,7 +10,6 @@ const src = resolve(root, 'modules/commerce/server/src');
 const read = (file: string) => readFileSync(resolve(adapters, file), 'utf8');
 const norm = (s: string) => s.replace(/\s+/g, ' ');
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
-const noop = () => read('native-owner-write.ts').match(/export const COMMERCE_OWNER_WRITE_NOOP_SQL = "([^"]+)";/)?.[1] ?? '';
 
 const PENDING = 'order_id=? AND invoice_id IS NULL LIMIT 1';
 const ECOM = 'id=? AND order_id=? AND version=?';
@@ -28,45 +27,48 @@ type Site = {
   call: string;
 };
 
-/** The retained r23 head renderers and their call sites. The receipt heads and
- * the posting-absence guard moved to mounted native command-plan kinds; the
- * cross-owner fulfillment/return heads and their projections stay in TS. */
+/** The retained r23 head renderers and their call sites. The receipt heads,
+ * the posting-absence guard and the three fulfillment heads moved to mounted
+ * native command-plan kinds; the returns point renderer stays in TS for its
+ * live finance-close caller. Fulfillment `after` values below are the retired
+ * literals as test-local oracles, pinned against the Rust registry in the
+ * first test. */
 const SITES: Site[] = [
   {
     id: 'f3-pending', file: 'workflow-flow-routing-facts.ts',
     before: `SELECT 1 FROM commerce_fulfillments WHERE ${PENDING}`,
-    after: commerceFulfillmentGuardSql(PENDING),
-    call: `nativeCommerceReadFirst<Record<string, unknown>>(RD_FLOW_FULFILLMENT_PENDING,[id],database)`,
+    after: `SELECT 1 FROM commerce_fulfillments WHERE ${PENDING}`,
+    call: `nativeCommerceReadFirst<Record<string, unknown>>('commerce_rd_flow_fulfillment_pending',[id],database)`,
   },
   {
     id: 'f3-ecommerce', file: 'ecommerce-sources.ts',
     before: `SELECT 1 FROM commerce_fulfillments WHERE ${ECOM}`,
-    after: commerceFulfillmentGuardSql(ECOM),
-    call: `nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db)`,
+    after: `SELECT 1 FROM commerce_fulfillments WHERE ${ECOM}`,
+    call: `nativeCommerceReadFirst<unknown>('commerce_rd_fulfillment_current', [id, orderId, version], db)`,
   },
   {
     id: 'f3-commerce-rule30', file: 'commerce.ts',
     before: `EXISTS(SELECT 1 FROM commerce_fulfillments WHERE ${R30})`,
-    after: `EXISTS(${commerceFulfillmentGuardSql(R30)})`,
-    call: `nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, facts.values)`,
+    after: `EXISTS(SELECT 1 FROM commerce_fulfillments WHERE ${R30})`,
+    call: `nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_fulfillment_invoice_absent', facts.values)`,
   },
   {
     id: 'f2-tax-read', file: 'finance-tax-source-version.ts',
     before: `SELECT version FROM commerce_returns WHERE ${TAX_READ}`,
     after: commerceReturnsPointSql('version', TAX_READ),
-    call: `nativeCommerceReadFirst<{version:number}>(RD_RETURN_VERSION_BY_COMPANY,[id,companyId],db)`,
+    call: `nativeCommerceReadFirst<{version:number}>('commerce_rd_return_version_by_company',[id,companyId],db)`,
   },
   {
     id: 'f2-tax-guard', file: 'finance-tax-source-version.ts',
     before: `EXISTS(SELECT 1 FROM commerce_returns WHERE ${TAX_GUARD})`,
     after: `EXISTS(${commerceReturnsPointSql('1', TAX_GUARD)})`,
-    call: `nativeCommerceGuard(db,key,label,RD_GUARD_RETURN_VERSION,[id,companyId,version])`,
+    call: `nativeCommerceGuard(db,key,label,'commerce_rd_guard_return_version',[id,companyId,version])`,
   },
   {
     id: 'f2-close-guard', file: 'finance-close-source.ts',
     before: `NOT EXISTS(SELECT 1 FROM commerce_returns WHERE ${CLOSE})`,
     after: `NOT EXISTS(${commerceReturnsPointSql('1', CLOSE)})`,
-    call: `nativeCommerceGuard(db,key,"unfinished-returns",RD_GUARD_RETURN_PENDING_APPROVED,[companyId,endDate])`,
+    call: `nativeCommerceGuard(db,key,"unfinished-returns",'commerce_rd_guard_return_pending_approved',[companyId,endDate])`,
   },
   {
     id: 'f2-close-count', file: 'finance-close-source.ts',
@@ -78,7 +80,7 @@ const SITES: Site[] = [
     id: 'f2-refund', file: 'finance-refund-source.ts',
     before: `SELECT 1 FROM commerce_returns WHERE ${REFUND}`,
     after: commerceReturnsPointSql('1', REFUND),
-    call: `nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db)`,
+    call: `nativeCommerceReadFirst<Record<string, unknown>>('commerce_rd_billing_correction_external_credit', [invoiceId], db)`,
   },
 ];
 
@@ -90,6 +92,30 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       expect((site.after.match(/SELECT /g) ?? []).length, site.id).toBe(1);
     }
     expect(commerceReturnsPointSql('1', 'x')).not.toBe(commerceReturnsPointSql('version', 'x'));
+    // The three retired fulfillment heads are owned byte-for-byte by their
+    // mounted native kinds in the Rust registry.
+    const plans = read('native_commerce_read_sql.rs');
+    const bridge = read('native-commerce-read.ts');
+    for (const [rd, wire, before] of [
+      ['RD_FLOW_FULFILLMENT_PENDING', 'commerce_rd_flow_fulfillment_pending', SITES[0].before],
+      ['RD_FULFILLMENT_CURRENT', 'commerce_rd_fulfillment_current', SITES[1].before],
+      ['RD_GUARD_FULFILLMENT_INVOICE_ABSENT', 'commerce_rd_guard_fulfillment_invoice_absent', SITES[2].before],
+    ] as const) {
+      expect(plans, rd).toContain(`pub const ${rd}`);
+      expect(plans, rd).toContain(`"${wire}"`);
+      expect(plans, rd).toContain(`"${before}"`);
+      expect(plans, rd).toContain(`kind: ${rd},`);
+      // Lane455 P1 cutover: RD_GUARD_FULFILLMENT_INVOICE_ABSENT bridge const
+      // retired; commerce.ts carries its exact wire literal now.
+      // Lane472 P1 cutover round4: RD_FLOW_FULFILLMENT_PENDING bridge const
+      // retired; workflow-flow-routing-facts.ts carries its wire literal now.
+      if (rd === 'RD_GUARD_FULFILLMENT_INVOICE_ABSENT') expect(read('commerce.ts'), rd).toContain(`'${wire}'`);
+      else if (rd === 'RD_FLOW_FULFILLMENT_PENDING') expect(read('workflow-flow-routing-facts.ts'), rd).toContain(`'${wire}'`);
+      // Lane488 P1 cutover round7: RD_FULFILLMENT_CURRENT bridge const retired.
+      else if (rd === 'RD_FULFILLMENT_CURRENT') expect(read('ecommerce-sources.ts'), rd).toContain(`'${wire}'`);
+      else expect(bridge, rd).toContain(`export const ${rd} = '${wire}';`);
+    }
+    expect(read('guarded-source-dedupe-sql.ts')).not.toContain('commerceFulfillmentGuardSql');
   });
 
   test('every call site delegates with unchanged tails, columns and binds', () => {
@@ -104,10 +130,14 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
         expect(text, `${site.id} retired literal (quoted)`).not.toContain(`"${site.before}"`);
       }
     }
-    expect(norm(read('finance-tax-source-version.ts'))).toContain(norm('nativeCommerceReadFirst<{version:number}>(RD_RETURN_VERSION_BY_COMPANY,[id,companyId],db)'));
-    expect(norm(read('finance-tax-source-version.ts'))).toContain(norm('nativeCommerceGuard(db,key,label,RD_GUARD_RETURN_VERSION,[id,companyId,version])'));
+    expect(norm(read('finance-tax-source-version.ts'))).toContain(norm("nativeCommerceReadFirst<{version:number}>('commerce_rd_return_version_by_company',[id,companyId],db)"));
+    expect(norm(read('finance-tax-source-version.ts'))).toContain(norm("nativeCommerceGuard(db,key,label,'commerce_rd_guard_return_version',[id,companyId,version])"));
     expect(norm(read('finance-close-source.ts'))).toContain(norm('[companyId,endDate]'));
-    expect(norm(read('finance-refund-source.ts'))).toContain(norm('nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db)'));
+    // Lane531 P1 cutover round15: RD_GUARD_RETURN_PENDING_APPROVED bridge
+    // const retired; finance-close-source.ts carries the wire literal now.
+    expect(read('finance-close-source.ts')).not.toContain('RD_GUARD_RETURN_PENDING_APPROVED');
+    expect(read('native-commerce-read.ts')).not.toContain("export const RD_GUARD_RETURN_PENDING_APPROVED = 'commerce_rd_guard_return_pending_approved';");
+    expect(norm(read('finance-refund-source.ts'))).toContain(norm("nativeCommerceReadFirst<Record<string, unknown>>('commerce_rd_billing_correction_external_credit', [invoiceId], db)"));
     expect(norm(read('commerce.ts'))).toContain(norm('facts.values)'));
   });
 
@@ -117,8 +147,9 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     expect(guards).not.toContain('COMMERCE_RECEIPT_GUARD_SQL');
     expect(guards).not.toContain('COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL');
     expect(guards).not.toContain('COMMERCE_MFG_INITIALIZED_GUARD_SQL');
-    // Byte-parity authority retained for public/native_read.rs only.
-    expect(guards).toContain('COMMERCE_POSTING_ABSENT_SQL');
+    // Posting-absence authority is owned by RD_GUARD_POSTING_ABSENT in Rust.
+    expect(guards).not.toContain('COMMERCE_POSTING_ABSENT_SQL');
+    expect(read('native_commerce_read_sql.rs')).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
     const plans = read('native_commerce_read_sql.rs');
     for (const kind of [
       'RD_POSTING_RECEIPT',
@@ -164,10 +195,10 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     };
     walk(src);
     expect(receipts).toBe(0);
-    expect(fulfillments).toBe(1);
-    expect(returns).toBe(2);
+    expect(fulfillments).toBe(0);
+    expect(returns).toBe(1);
     const guards = read('guarded-source-dedupe-sql.ts');
-    expect(guards.split('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`').length - 1).toBe(1);
+    expect(guards.split('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`').length - 1).toBe(0);
     expect(guards.split('`SELECT ${columns} FROM commerce_returns WHERE ${tail}`').length - 1).toBe(1);
   });
 
@@ -176,11 +207,11 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
-    expect(noop()).toBe('SELECT 1');
-    expect(sha(noop())).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
-    expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
+    expect(read('native-owner-write.ts')).not.toContain('COMMERCE_OWNER_WRITE_NOOP_SQL');
+    expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(0);
+    expect(read('commerce.ts').split('=> nativeOrderStatement(').length - 1).toBe(17);
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
@@ -193,6 +224,6 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(210);
+    expect(total).toBe(98);
   });
 });

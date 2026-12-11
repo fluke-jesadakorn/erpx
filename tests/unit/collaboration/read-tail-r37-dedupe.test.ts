@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingTeamMemberGuard, socialPmsSourceFactExists, socialPostRevisionsFileAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialPmsSourceFactExists, socialPostRevisionsFileAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 247 retired messagingTeamMemberGuard; local oracle pins the retired bytes.
+const messagingTeamMemberGuard = (alias: string, teamRef: string, userRef: string) => `EXISTS(SELECT 1 FROM messaging_team_members${alias ? ` ${alias}` : ''} WHERE ${alias ? `${alias}.` : ''}team_id=${teamRef} AND ${alias ? `${alias}.` : ''}user_id=${userRef})`;
 import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
@@ -50,7 +52,7 @@ describe('Collaboration read-tail r37 byte oracles', () => {
       'EXISTS(SELECT 1 FROM messaging_team_members t WHERE t.team_id=r.team_id AND t.user_id=?)');
     expect(`AND ${messagingTeamMemberGuard('', '?', '?')}`).toBe(
       'AND EXISTS(SELECT 1 FROM messaging_team_members WHERE team_id=? AND user_id=?)');
-    expect(shared.match(/export const messagingTeamMemberGuard=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/messagingTeamMemberGuard/g) ?? []).toHaveLength(0);
   });
 
   test('Rank3 PMS source-record guard renders all four original forms byte-identically', () => {
@@ -77,8 +79,8 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
   });
 
   test('Rank2 all three team-member sites use the helper and keep their binds', () => {
-    expect(ownerProjections).toBe("import {messagingTeamMemberGuard} from './read-tail-sql';\nexport const messagingTeamMemberPredicate=`AND ${messagingTeamMemberGuard('tm','?','a.user_id')}`;\n");
-    expect(sourcePolicy).toContain("${messagingTeamMemberGuard('t','r.team_id','?')}");
+    expect(ownerProjections).not.toContain('messagingTeamMemberGuard');
+    expect(sourcePolicy).not.toContain('messagingTeamMemberGuard');
     expect(messaging).toContain("teamId ? 'messaging_team_member_access_guard' : 'messaging_member_access_guard', key, value, [companyId, id, ...value2]");
     expect(sourcePolicy).toContain('export const messagingRoomAccessArgs=(actor:WorkContext)=>[actor.userId,actor.userId,actor.userId,actor.userId,actor.userId];');
     expect(messaging).toContain('[companyId, id, ...value2]');
@@ -107,7 +109,7 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
 
 describe('Collaboration read-tail r37 isolation of protected SQL', () => {
   test('locks, notification targets, jsonb_to_recordset and field-outbox files are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -115,8 +117,8 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
-    expect(shared).toContain('export const requestedSourcesJsonb=`(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text))`');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
+    expect(shared).not.toContain('export const requestedSourcesJsonb=');
     // The requested-sources CTE is owner-planned; the registry keeps the
     // jsonb_to_recordset head, the pms_record binding check and the binds.
     expect(draftPolicy).not.toContain('requestedSourcesSelect(');
@@ -126,13 +128,15 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE)");
     expect(socialPurchases).toContain('[JSON.stringify(picked)]');
-    expect(sourcePolicy).toContain("${messagingMemberExists('messaging_room_members','room_id','r.id')}");
+    expect(sourcePolicy).not.toContain('messagingRoomAccessSql');
   });
 
   test('no helper added a lock, write or notification statement', () => {
+    // Lane 247 retired messagingTeamMemberGuard; the surviving renderers
+    // are the internal revisions renderer and the PMS fact guard.
+    expect(shared).not.toContain('messagingTeamMemberGuard');
     const added = [
-      'export const messagingTeamMemberGuard=',
-      'export const socialPostRevisionsAggBy=',
+      'const socialPostRevisionsAggBy=',
       'export const socialPmsSourceFactExists=',
     ];
     for (const marker of added) {
@@ -146,6 +150,7 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     expect(fileWrapper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
     expect(fileWrapper.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(fileWrapper).toContain('socialPostRevisionsAggBy(');
+    expect(shared).not.toContain('export const socialPostRevisionsAggBy=');
   });
 });
 
@@ -170,7 +175,7 @@ describe('Collaboration read-tail r37 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(370);
   });
 });

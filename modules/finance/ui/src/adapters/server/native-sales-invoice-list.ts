@@ -244,7 +244,7 @@ export async function nativeSalesInvoiceList(
   query: {tab?: string; q?: string; status?: string; startDate?: string; endDate?: string; currency?: string; queue?: string; cursor?: string},
 ): Promise<NativeSalesInvoiceList | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_JOURNAL_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
   return createNativeSalesInvoiceListReader(raw)(await headers(), actor, holdingSlug, query);
 }

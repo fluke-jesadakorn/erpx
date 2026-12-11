@@ -835,9 +835,7 @@
             "modules/identity-access/server/src/adapters/company-acceptance-facts.ts",
             "modules/identity-access/server/src/public/company-acceptance-facts.ts",
             "modules/operations/server/src/adapters/company-acceptance-facts.ts",
-            "modules/operations/server/src/adapters/company-acceptance-level-projection.ts",
             "modules/operations/server/src/public/company-acceptance-facts.ts",
-            "modules/operations/server/src/public/company-acceptance-level-projection.ts",
             "modules/organization/server/src/adapters/company-acceptance-result-projection.ts",
             "modules/organization/server/src/adapters/company-business-acceptance.ts",
             "modules/organization/server/src/application/company-business-acceptance.ts",
@@ -1151,7 +1149,6 @@
         "modules/finance/server/src/public/finance-fiscal-close-source.ts",
         "modules/finance/server/src/public/finance-group-editions.ts",
         "modules/finance/server/src/public/finance-group-ownership.ts",
-        "modules/finance/server/src/public/finance-history.ts",
         "modules/finance/server/src/public/finance-instruments.ts",
         "modules/finance/server/src/public/finance-intercompany-pairs.ts",
         "modules/finance/server/src/public/finance-intercompany.ts",
@@ -1727,7 +1724,6 @@
             "modules/finance/server/src/domain/fiscal-close.ts",
             "modules/finance/server/src/adapters/finance-fiscal-close-source.ts",
             "modules/finance/server/src/adapters/finance-transactions.ts",
-            "modules/finance/server/src/adapters/finance-history.ts",
             "modules/finance/server/src/adapters/native-expansion-close.ts",
             "modules/finance/server/src/adapters/finance-presentation.ts"
           ],
@@ -1804,7 +1800,6 @@
             "modules/finance/server/src/adapters/finance-fiscal-close-source.ts",
             "modules/finance/server/src/adapters/finance-group-editions.ts",
             "modules/finance/server/src/adapters/finance-group-ownership.ts",
-            "modules/finance/server/src/adapters/finance-history.ts",
             "modules/finance/server/src/adapters/finance-instruments.ts",
             "modules/finance/server/src/adapters/finance-intercompany-pairs.ts",
             "modules/finance/server/src/adapters/finance-intercompany.ts",
@@ -2332,7 +2327,6 @@
           "id": "complete-operations-service",
           "migration": "clean",
           "source": [
-            "modules/operations/server/src/adapters/beta-management-sources.ts",
             "modules/operations/server/src/adapters/handover-policy.ts",
             "modules/operations/server/src/adapters/handover.ts",
             "modules/operations/server/src/adapters/leave-review-facts.ts",
@@ -2353,7 +2347,6 @@
             "modules/operations/server/src/application/handover.ts",
             "modules/operations/server/src/application/operations-exceptions.ts",
             "modules/operations/server/src/application/queue-policy.ts",
-            "modules/operations/server/src/application/routines.ts",
             "modules/operations/server/src/application/staff-policy.ts",
             "modules/operations/server/src/application/staff-settings.ts",
             "modules/operations/server/src/application/staff-tasks.ts",
@@ -2366,8 +2359,7 @@
             "modules/operations/server/src/domain/staff-policy.ts",
             "modules/operations/server/src/domain/staff-settings.ts",
             "modules/operations/server/src/domain/staff-task-alerts.ts",
-            "modules/operations/server/src/domain/staff-tasks.ts",
-            "modules/operations/server/src/adapters/people-app-entrypoint-facts.ts"
+            "modules/operations/server/src/domain/staff-tasks.ts"
           ],
           "notes": "All task/routine/exception/staff routing and guided proposal rules use injected ports. Project CRUD delegates to its public owner with supplied transaction context. Native final-outbox failure proves exception/notification/receipt/audit rollback followed by exact retry/replay.",
           "regression": [
@@ -3345,7 +3337,6 @@
           "migration": "clean",
           "source": [
             "modules/benefits/server/src/domain/benefits.ts",
-            "modules/benefits/server/src/application/benefits.ts",
             "modules/benefits/server/src/adapters/benefits-native-read.ts"
           ],
           "regression": [
@@ -4271,7 +4262,6 @@
             "modules/workflow/server/src/adapters/department-override-facts.ts",
             "modules/workflow/server/src/adapters/collaboration-ai-sources.ts",
             "modules/workflow/server/src/adapters/finance-ai-revision-sources.ts",
-            "modules/workflow/server/src/adapters/operations-staff-task-alerts-facts.ts",
             "modules/workflow/server/src/adapters/approvals.ts",
             "modules/workflow/server/src/adapters/flow-access.ts",
             "modules/workflow/server/src/adapters/beta-invitation-sources.ts",
@@ -4565,7 +4555,6 @@
             "modules/files/server/src/public/front-logo-facts.ts",
             "modules/identity-access/server/src/adapters/work-ui-layout-authority.ts",
             "modules/identity-access/server/src/public/work-ui-layout-authority.ts",
-            "modules/operations/server/src/adapters/work-ui-staff-facts.ts",
             "modules/organization/server/src/adapters/front-company-facts.ts",
             "modules/organization/server/src/adapters/front-company-options.ts",
             "modules/organization/server/src/public/front-company-facts.ts",

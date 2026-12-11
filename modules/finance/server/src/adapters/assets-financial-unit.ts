@@ -1,6 +1,6 @@
 import 'server-only';
-import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT,FINANCE_RD_ASSET_DISPOSAL_ASSET_ID} from './native-finance-read';
-import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE} from './native-finance-lock';
+import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {nativeFinanceLock} from './native-finance-lock';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -31,12 +31,12 @@ export async function requireAssetsFinancialAuthority(database:SqlDatabase,actor
 export async function assetsFinancialOwner(actor:WorkContext){const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Asset financial commands require their original owned Holding transaction.');return owner;}
 export async function assetsFinancialLeases(database:SqlDatabase,companyId:string,write=false){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(write){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));}else await database.batch([purchase[0]]);
+ if(write){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock('finance_lock_command_receipts_sre', [], database));}else await database.batch([purchase[0]]);
  await database.batch([...assetsFinancialPhysicalSourceLocks(database),...(await assetsFinancialFinanceSourceLocks(database,write))]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));
 }
 const changed=()=>new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The original Asset, physical retirement, posting references or financial history changed before completion.');
-const receiptImage=(database:SqlDatabase,actor:WorkContext,key:string,operation:AssetsFinancialOperation)=>nativeFinanceReadScalarFirst<string>(FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT,[key,operation,actor.userId,actor.companyId],database,'image');
+const receiptImage=(database:SqlDatabase,actor:WorkContext,key:string,operation:AssetsFinancialOperation)=>nativeFinanceReadScalarFirst<string>('finance_rd_asset_unit_command_receipt',[key,operation,actor.userId,actor.companyId],database,'image');
 /** Private composition used only by named Finance asset application calls.
  * Every original identity, version, same-person decision and receipt stays in
  * the original application; no database or operation selector is public. */
@@ -46,7 +46,7 @@ export async function withAssetsFinancialCommand(actor:WorkContext,command:{oper
  try{return await (await assetsFinancialOwner(actor)).transaction(async database=>{
   await assetsFinancialLeases(database,actor.companyId,true);const current=await requireAssetsFinancialAuthority(database,actor,permission);
   let assetId=command.assetId;
-  if(command.disposalId){const source=await nativeFinanceReadFirst<{asset_id:string}>(FINANCE_RD_ASSET_DISPOSAL_ASSET_ID,[command.disposalId,actor.companyId],database);if(!source)throw new ApiError(404,'ASSET_DISPOSAL_NOT_FOUND','Disposal not found.');assetId=source.asset_id;}
+  if(command.disposalId){const source=await nativeFinanceReadFirst<{asset_id:string}>('finance_rd_asset_disposal_asset_id',[command.disposalId,actor.companyId],database);if(!source)throw new ApiError(404,'ASSET_DISPOSAL_NOT_FOUND','Disposal not found.');assetId=source.asset_id;}
   if(!assetId)throw new ApiError(503,'ASSETS_FINANCIAL_COMPOSITION_REQUIRED','Use the original Asset financial command.');
   const prior=await receiptImage(database,actor,command.key,command.operation),purpose=prior?'history' as const:command.operation==='finance.asset.create'||command.operation==='finance.asset.edit'?'new-work' as const:'settle-existing' as const,capabilities=['assets.register',capability],guard=`assets-financial:${randomUUID()}`;
   for(const selected of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability:selected,purpose});

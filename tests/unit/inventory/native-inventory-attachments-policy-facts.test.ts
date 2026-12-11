@@ -1,15 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {policyInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-policy-facts';
-import {
-  INVENTORY_RD_TRANSIT_ATTACHMENT_DESCRIPTOR,
-  INVENTORY_RD_ATTACHMENT_DESCRIPTOR_LANDED_COST,
-  INVENTORY_RD_ATTACHMENT_DESCRIPTOR_STOCK_COUNT,
-  INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSFER,
-  INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSIT,
-  INVENTORY_RD_ATTACHMENT_DESCRIPTOR_LOT,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
-
 describe('native Inventory attachments-policy-facts caller-unit read',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
   const original=process.env[envKey];
@@ -43,7 +34,7 @@ describe('native Inventory attachments-policy-facts caller-unit read',()=>{
     const facts=policyInventoryFacts(db as never);
     const transit=await facts.readTransit({targetId:'t1',companyId:'company'});
     expect(transit).toEqual({row:1});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_TRANSIT_ATTACHMENT_DESCRIPTOR]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_transit_attachment_descriptor']);
     expect(bodies.map(x=>x.values)).toEqual([['t1','company']]);
     expect(bound).toEqual([['t1','company']]);
   });
@@ -65,13 +56,13 @@ describe('native Inventory attachments-policy-facts caller-unit read',()=>{
     const {db,bound}=fakeDb();
     const facts=policyInventoryFacts(db as never);
     const cases:[string,string][]=[
-      ['landed_cost',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_LANDED_COST],
-      ['stock_count',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_STOCK_COUNT],
-      ['inventory_stock_count',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_STOCK_COUNT],
-      ['stock_transfer',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSFER],
-      ['inventory_transfer',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSFER],
-      ['inventory_transit',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSIT],
-      ['inventory_lot',INVENTORY_RD_ATTACHMENT_DESCRIPTOR_LOT],
+      ['landed_cost','inventory_rd_attachment_descriptor_landed_cost'],
+      ['stock_count','inventory_rd_attachment_descriptor_stock_count'],
+      ['inventory_stock_count','inventory_rd_attachment_descriptor_stock_count'],
+      ['stock_transfer','inventory_rd_attachment_descriptor_transfer'],
+      ['inventory_transfer','inventory_rd_attachment_descriptor_transfer'],
+      ['inventory_transit','inventory_rd_attachment_descriptor_transit'],
+      ['inventory_lot','inventory_rd_attachment_descriptor_lot'],
     ];
     for(const [targetType,kind] of cases){
       expect(await facts.readDescriptor({targetId:'t1',companyId:'company',targetType})).toEqual({row:1});

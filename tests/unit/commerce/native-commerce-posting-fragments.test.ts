@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
-  COMMERCE_SCHEDULED_FRAGMENT_CONTRACT,
   commerceBuiltStamp,
   commerceRolloutHead,
   isCommerceEngScheduledFragment,
@@ -28,10 +27,14 @@ const engFragment = `(SELECT (${head}(CASE WHEN f.module_id='legal' THEN TRUE EL
 
 describe('native Commerce posting scheduled-fragment contract', () => {
   it('shares byte-identical heads and tails with the Rust registry', () => {
-    expect(COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.existsHead).toBe(rustContract('COMMERCE_SCHEDULED_FEATURE_EXISTS_HEAD'));
-    expect(COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.engPrefix).toBe(rustContract('COMMERCE_SCHEDULED_FEATURE_ENG_PREFIX'));
-    expect(COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.engTail).toBe(rustContract('COMMERCE_SCHEDULED_FEATURE_ENG_TAIL'));
-    expect(COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.prodTail).toBe(rustContract('COMMERCE_SCHEDULED_FEATURE_PROD_TAIL'));
+    expect(rustContract('COMMERCE_SCHEDULED_FEATURE_EXISTS_HEAD')).toBe(
+      "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company} AND f.module_id='{module}' AND ",
+    );
+    expect(rustContract('COMMERCE_SCHEDULED_FEATURE_ENG_PREFIX')).toBe('(SELECT (');
+    expect(rustContract('COMMERCE_SCHEDULED_FEATURE_ENG_TAIL')).toBe(
+      'FROM (SELECT {company}::text company_id) engineering_subject)',
+    );
+    expect(rustContract('COMMERCE_SCHEDULED_FEATURE_PROD_TAIL')).toBe('AND FALSE)) END))');
   });
 
   it('fills rollout heads for both posting scopes without re-substitution', () => {

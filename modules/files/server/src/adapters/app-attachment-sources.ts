@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {nativeFilesRead,nativeFilesReadAll} from "./native-files-command";
-export type AppReservedUpload = { declared_bytes: number; media_type: string; attachment_set_id: string; owner_type: string; purpose: string; component_kind: "record" | "action" | "line" | "event" | "message" | "publication"; component_ref: string | null; purpose_key: string; expected_target_version: number; compatibility_adapter: boolean };
+type AppReservedUpload = { declared_bytes: number; media_type: string; attachment_set_id: string; owner_type: string; purpose: string; component_kind: "record" | "action" | "line" | "event" | "message" | "publication"; component_ref: string | null; purpose_key: string; expected_target_version: number; compatibility_adapter: boolean };
 /** Endpoint adapters read owner facts on their already authorized supplied database. */
 export function appAttachmentSources(db: SqlDatabase) { return {
   portalReservation: (id: string, userId: string, companyId: string) => nativeFilesRead<{ declared_bytes: number; media_type: string }>('RD_FILES_APP_PORTAL_RESERVATION', [id, userId, companyId], db, companyId),

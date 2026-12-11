@@ -182,6 +182,9 @@ pub const PP_GUARD_EXPENSE_ACCOUNT: &str = "pp_guard_expense_account";
 pub const PP_GUARD_EXPENSE_EMPLOYEE_PAYEE: &str = "pp_guard_expense_employee_payee";
 pub const PP_GUARD_EXPENSE_UNPAID_INVOICE: &str = "pp_guard_expense_unpaid_invoice";
 pub const PP_GUARD_EXPENSE_AI_EXISTS: &str = "pp_guard_expense_ai_exists";
+pub const PP_GUARD_EXPENSE_AI_EVIDENCE_V1: &str = "pp_guard_expense_ai_evidence_v1";
+pub const PP_GUARD_EXPENSE_AI_EVIDENCE_V2_BOUND: &str = "pp_guard_expense_ai_evidence_v2_bound";
+pub const PP_GUARD_EXPENSE_AI_EVIDENCE_V2_DRAFT: &str = "pp_guard_expense_ai_evidence_v2_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT: &str = "pp_guard_expense_payment_cancel_parent";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT: &str = "pp_guard_expense_payment_cancel_draft";
 pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_NATIVE_SOURCE: &str = "pp_guard_expense_payment_cancel_native_source";
@@ -1159,6 +1162,38 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 4,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_EVIDENCE_V1,
+        condition: r#"(SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
+ 'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
+ 'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))
+ )) manifest FROM (SELECT * FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a WHERE revoked_at IS NULL AND ((owner_type='expense_claim' AND owner_id=?) OR (owner_type='expense_payment' AND owner_id=?))  ORDER BY id) a)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_EVIDENCE_V2_BOUND,
+        condition: r#"(SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
+ 'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
+ 'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))
+ )) manifest FROM (SELECT * FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a WHERE revoked_at IS NULL AND ((owner_type='expense_claim' AND owner_id=?) OR (owner_type='expense_payment' AND owner_id=?)) AND a.source_state='available' AND EXISTS(
+         SELECT 1 FROM (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id
+         WHERE l.attachment_id=a.id AND l.state='bound'
+           AND s.company_id=? AND s.target_type=a.owner_type AND s.target_id=a.owner_id
+       ) ORDER BY id) a)=?"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_EVIDENCE_V2_DRAFT,
+        condition: r#"(SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
+ 'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
+ 'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))
+ )) manifest FROM (SELECT * FROM (SELECT "id","upload_id","owner_type","owner_id","purpose","object_key","revision","original_name","media_type","bytes","checksum_sha256","created_by","legal_hold","created_at","revoked_at","company_id","detected_media_type","source_state","scanned_at","scanner_definition_at","preview_object_key","preview_media_type","preview_checksum_sha256","preview_bytes","destroyed_at","legacy_sanitized_only" FROM attachments) a WHERE revoked_at IS NULL AND ((owner_type='expense_claim' AND owner_id=?) OR (owner_type='expense_payment' AND owner_id=?)) AND a.source_state='available' AND EXISTS(
+         SELECT 1 FROM (SELECT "id","set_id","attachment_id","upload_intent_id","caption","state","supersedes_link_id","created_by","created_at","expires_at","bound_at","binding_type","binding_id","withdrawn_at","withdrawn_by","withdrawal_reason" FROM attachment_links) l JOIN (SELECT "id","company_id","branch_id","department_id","target_type","target_id","component_kind","component_ref","purpose_key","expected_target_version","policy_version","classification","audience_json","retention_policy_key","retention_policy_version","retain_until","destruction_mode","required_count","max_files","state","created_by","created_at","updated_at","bound_at","bound_command_id" FROM attachment_sets) s ON s.id=l.set_id
+         WHERE l.attachment_id=a.id AND l.state IN ('draft','bound')
+           AND s.company_id=? AND s.target_type=a.owner_type AND s.target_id=a.owner_id
+       ) ORDER BY id) a)=?"#,
+        bind_count: 4,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT,
         condition: "EXISTS(SELECT 1 FROM finance_expenses e WHERE id=? AND company_id=? AND version=? AND to_jsonb(e)=?::jsonb)",
         bind_count: 4,
@@ -1391,7 +1426,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 208);
+        assert_eq!(GUARDS.len(), 211);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
@@ -1521,6 +1556,30 @@ mod tests {
             assert_eq!(guard.bind_count, binds);
             assert_eq!(guard.condition.matches('?').count(), binds);
         }
+    }
+
+    #[test]
+    fn expense_ai_evidence_guards_are_bounded_select_conditions() {
+        for (kind, binds, needle) in [
+            (PP_GUARD_EXPENSE_AI_EVIDENCE_V1, 3usize, "))  ORDER BY id) a)=?"),
+            (PP_GUARD_EXPENSE_AI_EVIDENCE_V2_BOUND, 4usize, "l.state='bound'"),
+            (PP_GUARD_EXPENSE_AI_EVIDENCE_V2_DRAFT, 4usize, "l.state IN ('draft','bound')"),
+        ] {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.bind_count, binds, "{kind}");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}");
+            assert!(guard.condition.starts_with("(SELECT"), "{kind}");
+            assert!(guard.condition.ends_with(")=?"), "{kind}");
+            assert!(guard.condition.contains(needle), "{kind}");
+            let upper = guard.condition.to_ascii_uppercase();
+            assert!(!upper.contains("INSERT"), "{kind}");
+            assert!(!upper.contains("UPDATE "), "{kind}");
+            assert!(!upper.contains("DELETE"), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
+        }
+        assert_eq!(GUARDS.len(), 211);
     }
 
 }

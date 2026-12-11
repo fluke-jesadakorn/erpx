@@ -38,17 +38,9 @@ pub const RD_SCENARIOS: &str = "command-sources.scenarios";
 pub const RD_RECOMMENDATIONS: &str = "command-sources.recommendations";
 pub const RD_RESOURCES: &str = "command-sources.resources";
 pub const RD_CALENDAR: &str = "command-sources.calendar";
-pub const RD_EXECUTIVE_SHORTAGE: &str = "command-sources.executive-shortage";
-pub const RD_EXECUTIVE_RECOMMENDATION_PROPOSED: &str =
-    "command-sources.executive-recommendation-proposed";
-pub const RD_EXECUTIVE_RECOMMENDATION_CAPACITY: &str =
-    "command-sources.executive-recommendation-capacity";
 pub const RD_GUARD_ROUTING_RESOURCE: &str = "command-sources.guard-routing-resource";
-pub const RD_COMPARISON: &str = "command-sources.comparison";
 pub const RD_GUARD_COMPARISON: &str = "command-sources.guard-comparison";
-pub const RD_SCENARIO: &str = "command-sources.scenario";
 pub const RD_GUARD_UNRELEASED_SCENARIO: &str = "command-sources.guard-unreleased-scenario";
-pub const RD_SCOPED_RECOMMENDATION: &str = "command-sources.scoped-recommendation";
 pub const RD_GUARD_INDEPENDENT_RECOMMENDATION: &str =
     "command-sources.guard-independent-recommendation";
 pub const RD_GUARD_CAPACITY_RESERVATION: &str = "command-sources.guard-capacity-reservation";
@@ -498,26 +490,13 @@ const SQL_GUARD_ROUTING_RESOURCE: &str = concat!(
     "EXISTS(SELECT 1 FROM production_resources WHERE id=? AND company_id=? ",
     "AND status='active' AND (?::text IS NULL OR branch_id=?))"
 );
-const SQL_COMPARISON: &str = concat!(
-    "SELECT s.id,s.version,s.shortages_json,r.required_minutes,r.feasible_date ",
-    "FROM planning_scenarios s JOIN planning_recommendations r ON r.scenario_id=s.id ",
-    "WHERE s.id=? AND s.company_id=? AND s.branch_id=? AND s.specification_id=?"
-);
 const SQL_GUARD_COMPARISON: &str = concat!(
     "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? ",
     "AND branch_id=? AND specification_id=? AND version=?)"
 );
-const SQL_SCENARIO: &str =
-    "SELECT * FROM planning_scenarios WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)";
 const SQL_GUARD_UNRELEASED_SCENARIO: &str = concat!(
     "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? ",
     "AND version=? AND status='calculated')"
-);
-const SQL_SCOPED_RECOMMENDATION: &str = concat!(
-    "SELECT r.*,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,",
-    "s.context_json,s.created_by scenario_created_by FROM planning_recommendations r ",
-    "JOIN planning_scenarios s ON s.id=r.scenario_id ",
-    "WHERE r.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?)"
 );
 const SQL_GUARD_INDEPENDENT_RECOMMENDATION: &str = concat!(
     "EXISTS(SELECT 1 FROM planning_recommendations WHERE id=? AND version=? ",
@@ -2081,15 +2060,9 @@ pub const PLANS: &[ReadPlan] = &[
     plan!(RD_RECOMMENDATIONS, CATEGORY_COMMAND_SOURCES, "productionCommandSources.recommendations", SQL_RECOMMENDATIONS, [BindField::CompanyId, BindField::BranchId, BindField::BranchId], READ, []),
     plan!(RD_RESOURCES, CATEGORY_COMMAND_SOURCES, "productionCommandSources.resources", SQL_RESOURCES, [BindField::CompanyId, BindField::BranchId, BindField::BranchId], READ, []),
     plan!(RD_CALENDAR, CATEGORY_COMMAND_SOURCES, "productionCommandSources.calendar", SQL_CALENDAR, [BindField::CompanyId, BindField::BranchId, BindField::BranchId], READ, []),
-    plan!(RD_EXECUTIVE_SHORTAGE, CATEGORY_COMMAND_SOURCES, "productionCommandSources.executiveShortage", executive::SHORTAGE_EXEC_SQL, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::From, BindField::To], READ, [MFG_EXECUTIVE_SPEC, COM_EXECUTIVE_OUTPUT, COM_EXECUTIVE_WAREHOUSE, ORG_EXECUTIVE_BRANCH, COM_EXECUTIVE_SHORTAGE_PRODUCT]),
-    plan!(RD_EXECUTIVE_RECOMMENDATION_PROPOSED, CATEGORY_COMMAND_SOURCES, "productionCommandSources.executiveRecommendation:proposed", executive::PROPOSED_EXEC_SQL, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::From, BindField::To], READ, [MFG_EXECUTIVE_SPEC, COM_EXECUTIVE_OUTPUT, COM_EXECUTIVE_WAREHOUSE, ORG_EXECUTIVE_BRANCH, COM_EXECUTIVE_SHORTAGE_PRODUCT]),
-    plan!(RD_EXECUTIVE_RECOMMENDATION_CAPACITY, CATEGORY_COMMAND_SOURCES, "productionCommandSources.executiveRecommendation:capacity", executive::CAPACITY_EXEC_SQL, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::From, BindField::To], READ, [MFG_EXECUTIVE_SPEC, COM_EXECUTIVE_OUTPUT, COM_EXECUTIVE_WAREHOUSE, ORG_EXECUTIVE_BRANCH, COM_EXECUTIVE_SHORTAGE_PRODUCT]),
     plan!(RD_GUARD_ROUTING_RESOURCE, CATEGORY_COMMAND_SOURCES, "productionCommandSources.guardRoutingResource", SQL_GUARD_ROUTING_RESOURCE, [BindField::ResourceId, BindField::CompanyId, BindField::BranchId, BindField::BranchId], RESOURCE_WRITE_READ, []),
-    plan!(RD_COMPARISON, CATEGORY_COMMAND_SOURCES, "productionCommandSources.comparison", SQL_COMPARISON, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::SpecificationId], READ, []),
     plan!(RD_GUARD_COMPARISON, CATEGORY_COMMAND_SOURCES, "productionCommandSources.guardComparison", SQL_GUARD_COMPARISON, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::SpecificationId, BindField::Version], RESOURCE_WRITE_READ, []),
-    plan!(RD_SCENARIO, CATEGORY_COMMAND_SOURCES, "productionCommandSources.scenario", SQL_SCENARIO, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::BranchId], READ, []),
     plan!(RD_GUARD_UNRELEASED_SCENARIO, CATEGORY_COMMAND_SOURCES, "productionCommandSources.guardUnreleasedScenario", SQL_GUARD_UNRELEASED_SCENARIO, [BindField::RecordId, BindField::CompanyId, BindField::Version], RESOURCE_WRITE_READ, []),
-    plan!(RD_SCOPED_RECOMMENDATION, CATEGORY_COMMAND_SOURCES, "productionCommandSources.scopedRecommendation", SQL_SCOPED_RECOMMENDATION, [BindField::RecordId, BindField::CompanyId, BindField::BranchId, BindField::BranchId], READ, []),
     plan!(RD_GUARD_INDEPENDENT_RECOMMENDATION, CATEGORY_COMMAND_SOURCES, "productionCommandSources.guardIndependentRecommendation", SQL_GUARD_INDEPENDENT_RECOMMENDATION, [BindField::RecordId, BindField::Version, BindField::UserId], RESOURCE_WRITE_READ, []),
     plan!(RD_GUARD_CAPACITY_RESERVATION, CATEGORY_COMMAND_SOURCES, "productionCommandSources.guardCapacityReservation", SQL_GUARD_CAPACITY_RESERVATION, [BindField::ResourceId, BindField::WorkDate, BindField::Minutes, BindField::AvailableMinutes], RESOURCE_WRITE_READ, []),
     plan!(RD_GUARD_RESOURCE_VERSION, CATEGORY_RESOURCES, "resources.guardResourceVersion", SQL_GUARD_RESOURCE_VERSION, [BindField::ResourceId, BindField::CompanyId, BindField::BranchId, BindField::Version], RESOURCE_WRITE_READ, []),
@@ -2159,6 +2132,60 @@ pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
         .chain(TAIL_PLANS)
         .chain(WRITE_PLANS)
         .find(|entry| entry.kind == kind)
+}
+
+/// Byte-exact registered statement for one executive-metric executed read.
+/// `metric` is one of the three MetricIds, `shape` is `month`, `status` or
+/// `branch`, and `enforced` selects the purchased-source variant (whose first
+/// four binds are the actor department, assignment, user and role scope).
+/// The lane-36 executed adapter rebinds `?` to positional form; this registry
+/// stays the cutover oracle for all eighteen variants.
+pub fn exec_metric_sql(metric: &str, shape: &str, enforced: bool) -> Option<&'static str> {
+    Some(match (metric, shape, enforced) {
+        ("planning-shortage-scenarios", "month", false) => SQL_EXEC_METRIC_SHORTAGE_OPEN_MONTH,
+        ("planning-shortage-scenarios", "status", false) => SQL_EXEC_METRIC_SHORTAGE_OPEN_STATUS,
+        ("planning-shortage-scenarios", "branch", false) => SQL_EXEC_METRIC_SHORTAGE_OPEN_BRANCH,
+        ("proposed-planning-recommendations", "month", false) => {
+            SQL_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH
+        }
+        ("proposed-planning-recommendations", "status", false) => {
+            SQL_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS
+        }
+        ("proposed-planning-recommendations", "branch", false) => {
+            SQL_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH
+        }
+        ("capacity-feasible-recommendations", "month", false) => {
+            SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH
+        }
+        ("capacity-feasible-recommendations", "status", false) => {
+            SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS
+        }
+        ("capacity-feasible-recommendations", "branch", false) => {
+            SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH
+        }
+        ("planning-shortage-scenarios", "month", true) => SQL_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH,
+        ("planning-shortage-scenarios", "status", true) => SQL_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS,
+        ("planning-shortage-scenarios", "branch", true) => SQL_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH,
+        ("proposed-planning-recommendations", "month", true) => {
+            SQL_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH
+        }
+        ("proposed-planning-recommendations", "status", true) => {
+            SQL_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS
+        }
+        ("proposed-planning-recommendations", "branch", true) => {
+            SQL_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH
+        }
+        ("capacity-feasible-recommendations", "month", true) => {
+            SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH
+        }
+        ("capacity-feasible-recommendations", "status", true) => {
+            SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS
+        }
+        ("capacity-feasible-recommendations", "branch", true) => {
+            SQL_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH
+        }
+        _ => return None,
+    })
 }
 
 pub fn is_owner_read(kind: &str) -> bool {
@@ -2444,50 +2471,80 @@ mod tests {
     /// native call site) is the surviving source authority.
     fn folded_authority(kind: &str) -> Option<&'static str> {
         Some(match kind {
-            RD_RECOMMENDATIONS => {
-                "nativePlanningReadAll<Row>(PLANNING_RD_RECOMMENDATIONS,[companyId,branchId,branchId2],db)"
-            }
-            RD_RESOURCES => {
-                "nativePlanningReadAll<Row>(PLANNING_RD_RESOURCES,[companyId,branchId,branchId2],db)"
-            }
-            RD_CALENDAR => {
-                "nativePlanningReadAll<Row>(PLANNING_RD_CALENDAR,[companyId,branchId,branchId2],db)"
-            }
-            RD_SCENARIO => "nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)",
-            RD_SCOPED_RECOMMENDATION => "nativePlanningReadFirst<Row>(PLANNING_RD_SCOPED_RECOMMENDATION,[id,companyId,branchId,branchId],db)",
-            RD_COMPARISON => {
-                "nativePlanningReadFirst<Row>(PLANNING_RD_COMPARISON,[comparisonScenarioId,companyId,branch_id===null?null:String(branch_id),specificationId],db)"
-            }
+            RD_RECOMMENDATIONS => "nativePlanningLane36Recommendations(companyId,branchId)",
             RD_GUARD_INDEPENDENT_RECOMMENDATION => {
-                "PLANNING_GUARD_INDEPENDENT_RECOMMENDATION"
+                "'command-sources.guard-independent-recommendation'"
             }
             RD_GUARD_ROUTING_RESOURCE => {
-                "PLANNING_GUARD_ROUTING_RESOURCE"
+                "'command-sources.guard-routing-resource'"
             }
             RD_GUARD_COMPARISON => {
-                "PLANNING_GUARD_COMPARISON"
+                "'command-sources.guard-comparison'"
             }
             RD_GUARD_UNRELEASED_SCENARIO => {
-                "PLANNING_GUARD_UNRELEASED_SCENARIO"
+                "'command-sources.guard-unreleased-scenario'"
             }
             RD_GUARD_CAPACITY_RESERVATION => {
-                "PLANNING_GUARD_CAPACITY_RESERVATION"
+                "'command-sources.guard-capacity-reservation'"
             }
-            RD_GUARD_RESOURCE_VERSION => "PLANNING_GUARD_RESOURCE_VERSION",
-            RD_GUARD_NO_ACTIVE_ALLOCATION => "PLANNING_GUARD_NO_ACTIVE_ALLOCATION",
+            RD_GUARD_RESOURCE_VERSION => "'resources.guard-resource-version'",
+            RD_GUARD_NO_ACTIVE_ALLOCATION => "'resources.guard-no-active-allocation'",
             RD_GUARD_ACTIVE_RESOURCE_VERSION => {
-                "PLANNING_GUARD_ACTIVE_RESOURCE_VERSION"
+                "'resources.guard-active-resource-version'"
             }
-            RD_GUARD_CALENDAR_VERSION => "PLANNING_GUARD_CALENDAR_VERSION",
-            RD_GUARD_RELEASED_CAPACITY => "PLANNING_GUARD_RELEASED_CAPACITY",
+            RD_GUARD_CALENDAR_VERSION => "'resources.guard-calendar-version'",
+            RD_GUARD_RELEASED_CAPACITY => "'resources.guard-released-capacity'",
             RD_GUARD_ALLOCATED_RESOURCE_VERSION => {
-                "PLANNING_GUARD_ALLOCATED_RESOURCE_VERSION"
+                "'resources.guard-allocated-resource-version'"
             }
             RD_GUARD_ALLOCATED_CALENDAR_VERSION => {
-                "PLANNING_GUARD_ALLOCATED_CALENDAR_VERSION"
+                "'resources.guard-allocated-calendar-version'"
             }
             _ => return None,
         })
+    }
+
+    #[test]
+    fn exec_metric_sql_covers_all_eighteen_variants_with_exact_binds() {
+        let metrics = [
+            "planning-shortage-scenarios",
+            "proposed-planning-recommendations",
+            "capacity-feasible-recommendations",
+        ];
+        for enforced in [false, true] {
+            for metric in metrics {
+                for shape in ["month", "status", "branch"] {
+                    let sql = exec_metric_sql(metric, shape, enforced)
+                        .unwrap_or_else(|| panic!("{metric} {shape} {enforced}"));
+                    assert_eq!(
+                        placeholder_count(sql),
+                        if enforced { 9 } else { 5 },
+                        "{metric} {shape} {enforced}"
+                    );
+                    assert!(sql.starts_with("SELECT "), "{metric} {shape}");
+                    assert!(sql.contains("count(*)::text value"), "{metric} {shape}");
+                }
+            }
+        }
+        assert_eq!(exec_metric_sql("bogus", "month", false), None);
+        assert_eq!(exec_metric_sql("planning-shortage-scenarios", "default", false), None);
+        // The accessor statement is the registered plan statement.
+        assert_eq!(
+            exec_metric_sql("planning-shortage-scenarios", "month", false),
+            Some(
+                plan(RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH)
+                    .unwrap()
+                    .sql
+            )
+        );
+        assert_eq!(
+            exec_metric_sql("capacity-feasible-recommendations", "branch", true),
+            Some(
+                plan(RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH)
+                    .unwrap()
+                    .sql
+            )
+        );
     }
 
     #[test]
@@ -2500,8 +2557,8 @@ mod tests {
             } else {
                 ts.clone()
             };
-            if entry.kind == RD_SCENARIOS {
-                // The scenarios statement is written literally in the native
+            if matches!(entry.kind, RD_SCENARIOS | RD_RESOURCES | RD_CALENDAR) {
+                // These statements are written literally in the native
                 // adapter and must carry the registered SQL exactly.
                 let native = norm(&native_binds(entry.sql));
                 assert!(
@@ -2509,30 +2566,6 @@ mod tests {
                     "{}: registered SQL missing from native owner statement\n{native}",
                     entry.kind
                 );
-                continue;
-            }
-            if matches!(
-                entry.kind,
-                RD_EXECUTIVE_SHORTAGE
-                    | RD_EXECUTIVE_RECOMMENDATION_PROPOSED
-                    | RD_EXECUTIVE_RECOMMENDATION_CAPACITY
-            ) {
-                // The executive statements are derived at runtime from the
-                // registry constants; audit the derivation and exact bind
-                // semantics rather than looking for a literal in the adapter.
-                let derived = match entry.kind {
-                    RD_EXECUTIVE_SHORTAGE => "positional(registered_executive::SHORTAGE_EXEC_SQL)",
-                    RD_EXECUTIVE_RECOMMENDATION_PROPOSED => {
-                        "positional(registered_executive::PROPOSED_EXEC_SQL)"
-                    }
-                    _ => "positional(registered_executive::CAPACITY_EXEC_SQL)",
-                };
-                assert!(
-                    norm(NATIVE_POSTGRES).contains(&norm(derived)),
-                    "{}: native statement is not derived from the registry",
-                    entry.kind
-                );
-                assert_eq!(placeholder_count(entry.sql), 6, "{}", entry.kind);
                 continue;
             }
             let needles = {

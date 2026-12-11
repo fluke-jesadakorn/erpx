@@ -34,7 +34,7 @@ export type NativeLane26Actor = Readonly<{
   departmentId?: string | null;
 }>;
 
-export type NativeLane26Scope = Readonly<{
+type NativeLane26Scope = Readonly<{
   holdingId: string;
   holdingSlug: string;
   companyId: string;
@@ -43,7 +43,7 @@ export type NativeLane26Scope = Readonly<{
   departmentId?: string | null;
 }>;
 
-export type NativeExecutedCopyReview = Readonly<{
+type NativeExecutedCopyReview = Readonly<{
   id: string;
   executed_copy_id: string;
   item_version: number;
@@ -54,7 +54,7 @@ export type NativeExecutedCopyReview = Readonly<{
   created_at: number;
 }>;
 
-export type NativeExecutedCopy = Readonly<{
+type NativeExecutedCopy = Readonly<{
   id: string;
   item_id: string;
   document_id: string;
@@ -83,14 +83,14 @@ export type NativeExecutedCopyRead = Readonly<{
   copies: readonly NativeExecutedCopy[];
 }>;
 
-export type NativeTrustMaterial = Readonly<{
+type NativeTrustMaterial = Readonly<{
   id: string;
   kind: string;
   content: string;
   checksum: string;
 }>;
 
-export type NativeTrustMaterialDetail = Readonly<{
+type NativeTrustMaterialDetail = Readonly<{
   id: string;
   state: string;
   version: number;
@@ -399,7 +399,7 @@ export async function nativeLegalTrustMaterial(
   return payload.material;
 }
 
-export type NativeCitationChunk = Readonly<{
+type NativeCitationChunk = Readonly<{
   id: string;
   document_id: string;
   page: number | null;
@@ -465,9 +465,3 @@ export async function nativeLegalTextApproved(
   return payload.approved;
 }
 
-/** True when the owner consumer switch is configured. */
-export function nativeLane26Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

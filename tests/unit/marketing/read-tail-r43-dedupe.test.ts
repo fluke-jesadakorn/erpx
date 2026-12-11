@@ -3,10 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { marketingSourceRowGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-owner-version-guard';
-import { actorScopeAssignmentSql } from '../../../modules/marketing/server/src/adapters/marketing-actor-scope-guard';
-import { attachmentReviewerGuardSql } from '../../../modules/marketing/server/src/adapters/attachment-reviewer-guard';
 import { marketingSourceIdsSql } from '../../../modules/marketing/server/src/adapters/marketing-source-id-sql';
-import { marketingActorScopeSql } from '../../../modules/marketing/server/src/adapters/marketing-actor-scope-sql';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -80,14 +77,6 @@ const sourceRowGuards: GuardOracle[] = [
     tail: 'shared.company_id=marketing_report.company_id AND shared.lead_id=marketing_report.lead_id AND shared.reservation_id=marketing_report.source_id',
   },
   {
-    file: 'purchases.ts',
-    headOracle: 'EXISTS(SELECT 1 FROM (${marketingPurchaseCandidateRows}) native_candidate WHERE native_candidate.id=${alias}.id AND native_candidate.company_id=${alias}.company_id)',
-    call: "marketingSourceRowGuardSql('('+marketingPurchaseCandidateRows+') native_candidate','native_candidate.id='+alias+'.id AND native_candidate.company_id='+alias+'.company_id')",
-    values: { marketingPurchaseCandidateRows: '«PR»', alias: 'c' },
-    source: '(«PR») native_candidate',
-    tail: 'native_candidate.id=c.id AND native_candidate.company_id=c.company_id',
-  },
-  {
     file: 'record-purchases.ts',
     headOracle: 'EXISTS(SELECT 1 FROM (${nativeIds}) native_marketing WHERE native_marketing.id=${id})',
     call: "marketingSourceRowGuardSql('('+nativeIds+') native_marketing','native_marketing.id='+id)",
@@ -132,65 +121,32 @@ describe('marketing read-tail r43 dedupe', () => {
     expect(registry).toContain(
       'EXISTS(SELECT 1 FROM marketing_campaigns WHERE id=? AND company_id=? AND version=?)',
     );
-    expect(await src('attachments-operational-facts.ts')).toContain('MARKETING_GUARD_ATTACHMENT_ASSET_VERSION');
-    expect(await src('attachments-service-facts.ts')).toContain('MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION');
+    expect(await src('attachments-operational-facts.ts')).toContain('"marketing_guard_attachment_asset_version"');
+    expect(await src('attachments-service-facts.ts')).toContain('"marketing_guard_attachment_campaign_version"');
   });
 
   it('renders every retired actor-scope assignment guard byte-identically from HEAD', async () => {
-    // purchases.ts:35
-    const purchasesHead = 'SELECT ${assignmentReadSql(alias,permission)} allowed FROM ${marketingActorScopeSql} ${alias}';
-    expect(await src('purchases.ts')).not.toContain(purchasesHead);
+    // Lane 210: the TS actor-scope guard heads are retired; consumers route
+    // scope reads through native kinds and the reviewer/file guard
+    // conditions live in the Rust guard registry.
     expect(await src('purchases.ts')).not.toContain('actorScopeAssignmentSql');
-    expect(await src('purchases.ts')).toContain('MARKETING_RD_SCOPE_RECORDS_READ');
-    const arA = '«arA»';
-    expect(actorScopeAssignmentSql(arA, 'marketing_scope', ' allowed')).toBe(
-      purchasesHead
-        .replace('${assignmentReadSql(alias,permission)}', arA)
-        .replace('${marketingActorScopeSql}', SCOPE)
-        .replace('${alias}', 'marketing_scope'),
-    );
-
-    // metric-purchases.ts:16
-    const metricHead = 'SELECT ${assignmentReadSql("marketing_metric_scope","records.read")} AND EXISTS(${marketingModuleMemberSql()}) allowed FROM ${marketingActorScopeSql} marketing_metric_scope';
-    expect(await src('metric-purchases.ts')).not.toContain(metricHead);
+    expect(await src('purchases.ts')).toContain("'marketing-scope-records-read'");
     expect(await src('metric-purchases.ts')).not.toContain('actorScopeAssignmentSql');
-    expect(await src('metric-purchases.ts')).toContain('MARKETING_RD_METRIC_SCOPE');
-    const arB = '«arB»', mm = '«mm»';
-    expect(actorScopeAssignmentSql(`${arB} AND EXISTS(${mm})`, 'marketing_metric_scope', ' allowed')).toBe(
-      metricHead
-        .replace('${assignmentReadSql("marketing_metric_scope","records.read")}', arB)
-        .replace('${marketingModuleMemberSql()}', mm)
-        .replace('${marketingActorScopeSql}', SCOPE),
+    expect(await src('metric-purchases.ts')).toContain("'marketing-metric-scope'");
+    expect(await src('attachment-purchases.ts')).not.toContain("FROM ${marketingActorScopeSql} marketing_file_scope");
+    await expect(src('marketing-actor-scope-guard.ts')).rejects.toThrow();
+    await expect(src('attachment-reviewer-guard.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/adapters/native_guard.rs', import.meta.url),
+      'utf8',
     );
-
-    // attachment-reviewer-guard.ts:9
-    const reviewerHead = "SELECT (${assignmentReadSql('marketing_file_review','records.review')} OR ${assignmentReadSql('marketing_file_review','commerce.approve')})${alias ? ` ${alias}` : ''} FROM ${marketingActorScopeSql} marketing_file_review";
-    const ar1 = '«ar1»', ar2 = '«ar2»';
-    expect(actorScopeAssignmentSql(`(${ar1} OR ${ar2})`, 'marketing_file_review', ' allowed')).toBe(
-      reviewerHead
-        .replace("${assignmentReadSql('marketing_file_review','records.review')}", ar1)
-        .replace("${assignmentReadSql('marketing_file_review','commerce.approve')}", ar2)
-        .replace("${alias ? ` ${alias}` : ''}", ' allowed')
-        .replace('${marketingActorScopeSql}', SCOPE),
-    );
-    expect(attachmentReviewerGuardSql('allowed')).toContain(` allowed FROM ${marketingActorScopeSql} marketing_file_review`);
-    expect(attachmentReviewerGuardSql()).toContain(` FROM ${marketingActorScopeSql} marketing_file_review`);
-
-    // attachment-purchases.ts:47
-    const attachHead = 'SELECT ${assignmentReadSql("marketing_file_scope","records.write")} FROM ${marketingActorScopeSql} marketing_file_scope';
-    expect(await src('attachment-purchases.ts')).not.toContain(attachHead);
-    const arD = '«arD»';
-    expect(`(${actorScopeAssignmentSql(arD, 'marketing_file_scope')})`).toBe(
-      `(${attachHead
-        .replace('${assignmentReadSql("marketing_file_scope","records.write")}', arD)
-        .replace('${marketingActorScopeSql}', SCOPE)})`,
-    );
+    expect(registry).toContain('FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_file_review');
+    expect(registry).toContain('FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) marketing_file_scope');
   });
 
   it('routes the actor-scope head through the shared renderer and keeps no inline canonical scope token', async () => {
-    expect(selectTokens(await src('marketing-actor-scope-guard.ts'))).toBe(0);
-    expect(await src('marketing-actor-scope-guard.ts')).toContain('marketingSelectHeadSql(');
-    expect(selectTokens(await src('marketing-actor-scope-sql.ts'))).toBe(0);
+    await expect(src('marketing-actor-scope-guard.ts')).rejects.toThrow();
+    await expect(src('marketing-actor-scope-sql.ts')).rejects.toThrow();
   });
 
   it('merges the source-id frame into the union builder without changing output', async () => {
@@ -202,12 +158,11 @@ describe('marketing read-tail r43 dedupe', () => {
   });
 
   it('leaves FOR SHARE, command_receipts settlement, package settlement and native ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     const obligations = await src('package-obligations.ts');
-    expect(obligations).toContain('candidates:marketingSelectHeadSql(');
-    expect(obligations).toContain('marketingPointExistsSql(');
-    expect(obligations).toContain('c.*,valid.id IS NOT NULL');
+    expect(obligations).not.toContain('marketingPackageSettlementSources');
+    expect(obligations).toContain('export async function marketingPackageObligations');
     expect(await src('native-marketing-read.ts')).toContain('export');
   });
 

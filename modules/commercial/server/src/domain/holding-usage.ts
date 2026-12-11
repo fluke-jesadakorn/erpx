@@ -1,6 +1,6 @@
-import type {UsageItem,UsageMetrics} from '@erpx/commercial-server/domain/usage';
+import type {UsageMetrics} from '@erpx/commercial-server/domain/usage';
 import type {MonthlySeatSummary,ActiveSeatSnapshot} from '@erpx/commercial-server/domain/seats';
-export type UsageBranch = { branchId: string; branchName: string; totals: UsageMetrics };
+type UsageBranch = { branchId: string; branchName: string; totals: UsageMetrics };
 export type UsageCompany = {
   companyId: string;
   companyName: string;
@@ -19,15 +19,6 @@ export type UsageHolding = {
     seat: "unavailable" | "measured"; unreconciledOriginals: number };
   seatUsage: { monthly: MonthlySeatSummary; activeNow: ActiveSeatSnapshot };
 };
-export type UsageReport = {
-  month: string;
-  scope: "holding" | "branch" | "platform";
-  holdings: UsageHolding[];
-  items: UsageItem[];
-  measured: true;
-  coverage: "partial";
-};
-
 export type AiRow = {
   id: string; company_id: string; branch_id: string | null;
   model: string; feature: string; status: string | null; input_tokens: number;

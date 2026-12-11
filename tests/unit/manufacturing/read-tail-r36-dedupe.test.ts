@@ -32,20 +32,20 @@ describe('manufacturing read-tail r36 parameterized family dedupe', () => {
     const obligations = src('package-obligations.ts');
     expect(obligations).not.toContain('manufacturingOwnerTableSelect');
     expect(obligations).not.toContain('manufacturingCostAllocationProbe');
-    expect(obligations).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS');
+    expect(obligations).toContain('package-obligations-facts');
     const purchases = src('purchases.ts');
     expect(purchases).not.toContain('manufacturingOwnerTableSelect');
-    expect(purchases).toContain('MANUFACTURING_RD_PURCHASE_SOURCE_ACCOUNTING');
+    expect(purchases).toContain('purchase-source-accounting');
   });
 
   it('leaves locks and neighboring helpers untouched', () => {
-    expect(src('package-obligations.ts')).toContain('MANUFACTURING_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(src('package-obligations.ts')).toContain('manufacturing_lock_package_obligations');
+    expect(src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
     expect(src('purchases.ts')).not.toContain('export const manufacturingProjectionFromSelect'); // cutover: emitter deleted to native RD plans
   });
 
   it('keeps the manufacturing owner SELECT KPI at 22 after the orphan-helper retirement (29->28)', () => {
-    expect(totalSelects()).toBe(15); // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r19/r23/r36 helpers + r28 probe retired 29->28 (r36 held the last SELECT). // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(totalSelects()).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r19/r23/r36 helpers + r28 probe retired 29->28 (r36 held the last SELECT). // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(totalSelects()).toBeLessThan(94);
   });
 });

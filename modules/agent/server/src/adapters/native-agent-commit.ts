@@ -151,7 +151,4 @@ export async function nativeAgentCommit<Result>(
   return result;
 }
 
-/** Whether the native Agent write transport is configured for this process. */
-export function nativeAgentCommitAvailable(): boolean {
-  return process.env.ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG !== undefined;
-}
+

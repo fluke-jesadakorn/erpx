@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {all,one} from '@erpx/platform-runtime-server/public/runtime/sql';
-import {ORG_NODE_DISPLAY_NAME_SOURCE} from './org-sources';
+import {all} from '@erpx/platform-runtime-server/public/runtime/sql';
+import {nativeOrgOne} from './native-organization-owner-write';
 import {branchOptionalId} from './organization-read-tail-sources-r42';
 export function pmsHospitalitySetupOrganizationFacts(db: SqlDatabase) {
     return {
@@ -12,6 +12,6 @@ export function pmsHospitalitySetupOrganizationFacts(db: SqlDatabase) {
         }) => all(db, branchOptionalId('id,display_name name', ' ORDER BY display_name'), facts.company, facts.branchId, facts.branchId2),
         companyName: (facts: {
             company: string;
-        }) => one(db, ORG_NODE_DISPLAY_NAME_SOURCE, facts.company)
+        }) => nativeOrgOne<{display_name:string}>(db, facts.company, 'org_read_node_display_name', [facts.company])
     };
 }

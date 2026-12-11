@@ -14,7 +14,7 @@ import { workReadUnit } from "@erpx/work-projection-server/adapters/work";
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import { workReviewPeopleFacts } from "@erpx/people-payroll-server/public/work-review-facts";
 import { createWorkReview, type RequestDetail, type WorkReviewUnit } from "@erpx/work-projection-server/application/work-review";
-export function workReviewUnit(db: SqlDatabase, cookie: string | null = null): WorkReviewUnit {
+function workReviewUnit(db: SqlDatabase, cookie: string | null = null): WorkReviewUnit {
     return {
         ...workReviewPeopleFacts(db), expense: (actor, id) => expenseDetail(actor, id, db), leave: (actor, id) => getLeave(actor.holdingId, id, actor, db),
         leaveEvidence: (actor, id) => createWorkRead({ resource: async () => workReadUnit(db), readable: attachmentsV2Readable }).getLeaveEvidence(actor.holdingId, id, actor),

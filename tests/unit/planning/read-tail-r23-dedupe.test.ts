@@ -37,14 +37,14 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
 
   test('both callers are native-owned and keep their own call-site binds', () => {
     const capacity = src('capacity.ts');
-    expect(capacity).toContain('PLANNING_RD_CAPACITY_CALENDAR');
-    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>(PLANNING_RD_CAPACITY_CALENDAR, [resourceId, date], db)');
+    expect(capacity).toContain('"capacity.calendar"');
+    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>("capacity.calendar", [resourceId, date], db)');
     expect(capacity).toContain('native-planning-read');
     expect(capacity).not.toContain(CAPACITY_CALENDAR);
     expect(capacity).not.toContain('SELECT ');
 
     const resources = src('resources-read.ts');
-    expect(resources).toContain('PLANNING_GUARD_CALENDAR_VERSION');
+    expect(resources).toContain('resources.guard-calendar-version');
     expect(resources).toContain('native-planning-read');
     expect(resources).not.toContain(VERSION_GUARD);
     expect(resources).not.toContain('SELECT ');
@@ -61,7 +61,7 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-attachment-target-sql.ts');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
-    expect(src('planning-image-source-sql.ts')).toContain('export const planningSourceRows =');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');

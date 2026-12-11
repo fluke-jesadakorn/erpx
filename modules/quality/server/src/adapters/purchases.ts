@@ -9,16 +9,16 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {qualityHoldPurchaseSource} from "@erpx/quality-server/adapters/purchase-sources";
-import {nativeQualityPlanFirst,RD_CURRENT_SCOPE} from "./native-quality-read";
+import {nativeQualityPlanFirst} from "./native-quality-read";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 type Actor=Pick<WorkContext,"userId"|"assignmentId"|"role"|"companyId"|"branchId"|"departmentId"|"authority"|"iam">;
-export type QualityPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
+type QualityPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 const capabilities=["supply.quality","supply.receiving","supply.stock","sales.orders","inventory.stock-core"] as const;
 async function current(database:SqlDatabase,actor:Actor,key:string){
  if(actor.departmentId)throw new ApiError(403,"QUALITY_ACCESS_CHANGED","Choose a current Company or Branch Quality assignment.");
  const permission="quality.read";
  if(!hasPermission(actor,permission))throw new ApiError(403,"QUALITY_ACCESS_CHANGED","Choose a current authorized Quality assignment.");
- const row=await nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId],database);
+ const row=await nativeQualityPlanFirst<{allowed:boolean}>("quality_rd_current_scope",[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId],database);
  if(!row?.allowed)throw new ApiError(403,"QUALITY_ACCESS_CHANGED","The original Quality assignment is no longer current.");
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }
@@ -31,7 +31,4 @@ export async function qualityPurchaseControls(actor:WorkContext,id?:string){retu
 export async function requireQualityPurchasedRead(database:SqlDatabase,actor:Actor,id?:string){
  const access=await qualitySourceAccess(database,actor,id);if(access&&!access.history)throw new ApiError(403,"PACKAGE_REQUIRED","This Quality source requires its original purchase or retained history.");return access;
 }
-export async function qualityVisibleHolds<Row extends Record<string,unknown>>(database:SqlDatabase,actor:Actor,rows:Row[]):Promise<Row[]>{
- if(await commercePackageEnforcementMode()==="disabled")return rows;
- const visible:Row[]=[];for(const row of rows){const access=await qualitySourceAccess(database,actor,String(row.id));if(access?.history)visible.push(row);}return visible;
-}
+

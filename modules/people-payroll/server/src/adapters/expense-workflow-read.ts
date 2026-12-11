@@ -3,7 +3,7 @@ import{requireExpensePurchasedHistory,expenseDocumentFlow}from '@erpx/people-pay
 const expenseFlow=createNativeFlowReader('expense',{requireHistory:(db,actor)=>requireExpensePurchasedHistory(db,actor),decorate:(view,db,actor)=>expenseDocumentFlow(db,actor,view)});
 
 import { createExpensePayers, createExpenseWorkflowFields } from "@erpx/people-payroll-server/application/expense-projections";
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
@@ -16,14 +16,14 @@ import { expenseRoleUsers } from "@erpx/people-payroll-server/adapters/expense-r
 
 import {type ExpenseRow} from '@erpx/people-payroll-server/adapters/expenses';
 
-export function nativeExpensePayers(db: SqlDatabase) {
+function nativeExpensePayers(db: SqlDatabase) {
   return createExpensePayers({
-    async approvedPeople(row) { const history = await nativePeoplePayrollReadAll<{ approver_user_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, [row.id, row.company_id, row.id], db); return history.results.map(row => row.approver_user_id); },
+    async approvedPeople(row) { const history = await nativePeoplePayrollReadAll<{ approver_user_id: string }>('people_payroll_rd_expense_workflow_approved_people', [row.id, row.company_id, row.id], db); return history.results.map(row => row.approver_user_id); },
     roleUsers: (scope, role) => expenseRoleUsers(db, scope, role),
   });
 }
 export async function expensePayers(db: SqlDatabase, row: ExpenseRow) { return nativeExpensePayers(db)(row); }
-export function nativeExpenseWorkflowFields(db: SqlDatabase, readApproval?: (actor:WorkContext,id:string)=>ReturnType<typeof approvalView>) {
+function nativeExpenseWorkflowFields(db: SqlDatabase, readApproval?: (actor:WorkContext,id:string)=>ReturnType<typeof approvalView>) {
   return createExpenseWorkflowFields({
     approval: readApproval ?? ((actor, id) => approvalView(db, "expense", id, actor)),
     payers: row => expensePayers(db, row),

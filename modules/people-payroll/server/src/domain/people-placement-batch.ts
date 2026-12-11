@@ -1,5 +1,5 @@
-import {z} from 'zod';import type {LifecycleInput,LifecyclePreview} from "@erpx/people-payroll-ui/lib/people-lifecycle";export const id = z.string().min(1).max(180);
-export const legacy = z.object({ id, expectedVersion: z.number().int().positive() }).strict();
+import {z} from 'zod';import type {LifecycleInput,LifecyclePreview} from "@erpx/people-payroll-ui/lib/people-lifecycle";const id = z.string().min(1).max(180);
+const legacy = z.object({ id, expectedVersion: z.number().int().positive() }).strict();
 export const placementBatchInput = z.object({
   effectiveAt: z.number().int().positive(),
   timezone: z.string().min(1).max(80).refine(value => { try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; } }),

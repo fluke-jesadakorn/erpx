@@ -1,5 +1,5 @@
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
-export type PmsCommandPurchase = { capability: string; purpose: CapabilityPurpose };
+type PmsCommandPurchase = { capability: string; purpose: CapabilityPurpose };
 
 export function pmsCommandPurchases(operation: string, input: unknown): PmsCommandPurchase[] {
   const data = input && typeof input === "object" ? input as Record<string, unknown> : {};

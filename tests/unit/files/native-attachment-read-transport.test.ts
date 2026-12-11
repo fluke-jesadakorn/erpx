@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 
@@ -6,7 +7,6 @@ import {
   createNativeAttachmentCommandClient,
   createNativePortalAttachmentCommandClient,
   createNativeAttachmentReadClient,
-  nativeAttachmentCommandAvailable,
   nativeAttachmentCommandConfiguration,
   nativeAttachmentCommandFailure,
   nativeAttachmentReadAvailable,
@@ -469,9 +469,12 @@ describe('native Files attachment command transport', () => {
   });
 
   it('maps configured writes to a bounded unavailable error and fails closed', async () => {
-    expect(nativeAttachmentCommandAvailable()).toBe(false);
-    vi.stubEnv('ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG', config());
-    expect(nativeAttachmentCommandAvailable()).toBe(true);
+    expect(
+      readFileSync(
+        new URL('../../../modules/files/server/src/public/native-attachments.ts', import.meta.url),
+        'utf8',
+      ),
+    ).not.toContain('nativeAttachmentCommandAvailable');
     throwsCode(
       () => nativeAttachmentCommandConfiguration('{'),
       'NATIVE_ATTACHMENT_COMMAND_CONFIGURATION_INVALID',

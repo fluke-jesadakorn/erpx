@@ -90,8 +90,8 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
     expect((record.match(/crmUnionAllSql\(/g) ?? []).length).toBe(5);
     expect(record).toContain("read-tail-r44-sql");
     expect(record).not.toContain('UNION ALL SELECT ');
-    expect(sales).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
-    expect(marketing).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
+    expect(sales).toContain('crm_rd_sales_package_obligations');
+    expect(marketing).toContain('crm_rd_marketing_package_obligations');
     expect(sales).not.toContain('crmUnionAllSql(');
     expect(marketing).not.toContain('crmUnionAllSql(');
     for (const head of ['activity.id', 'opportunity.id', 'account.id', 'contact.id', 'link.id']) {
@@ -101,21 +101,21 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const s = src('sales-package-obligations.ts'), m = src('marketing-package-obligations.ts'), r = src('record-purchases.ts');
-    expect(s).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_SALES_PACKAGE_OBLIGATIONS,[input.companyId],database)');
-    expect(m).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_MARKETING_PACKAGE_OBLIGATIONS,[input.companyId],database)');
+    expect(s).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(\'crm_rd_sales_package_obligations\',[input.companyId],database)');
+    expect(m).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(\'crm_rd_marketing_package_obligations\',[input.companyId],database)');
     expect(r).toContain('[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(\',\'),...visible.args]');
-    expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)');
-    expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
+    expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(\'crm_rd_workspace_record_source\',[id,actor.companyId],database)');
+    expect(r).toContain('nativeCrmReadFirst(\'crm_rd_native_identity_exists\',[id],database)');
     expect(r).not.toContain('`)}`).bind(id).first())');
   });
 
   test('keeps kind, cross-owner and nested interpolations intact', () => {
     const s = src('sales-package-obligations.ts'), m = src('marketing-package-obligations.ts'), r = src('record-purchases.ts');
-    expect(s).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(s).toContain('crm_rd_sales_package_obligations');
     expect(s).not.toContain('crmUnionAllSql(');
     expect(s).not.toContain('financeCustomerMissingSql');
     expect(s).not.toContain('crmCaseEventReceiptWitnessSql');
-    expect(m).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
+    expect(m).toContain('crm_rd_marketing_package_obligations');
     expect(m).not.toContain('crmSelectOneSql(');
     expect(r).toContain("FROM (${crmPurchaseActivityRows}) activity JOIN (${validLeads}) lead ON lead.id=${crmScalarSubquerySql(");
     expect(r).toContain("FROM (${crmPurchaseGuestLinkRows}) link JOIN crm_guest_links native ON native.id=link.id`)}`;");
@@ -126,28 +126,16 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
     expect(s).not.toContain("SELECT 'lead' kind,l.id,to_jsonb(l) fact");
     expect(s).not.toContain('crmMaterializedScopeSql(');
     expect(s).not.toContain('crmSelectOneSql(');
-    expect(s).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
-    expect(m).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
+    expect(s).toContain('crm_rd_sales_package_obligations');
+    expect(m).toContain('crm_rd_marketing_package_obligations');
     expect(m).not.toContain('crmMaterializedScopeSql(');
     expect(r).toContain("const nativeIds=[crmNativeIdSql(");
     expect(r).toContain("].join(' UNION ALL ')");
     for (const [file, token] of [
-      ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
-      ['read-tail-r26-sql.ts', 'export const crmGuestLinkReservationSourceSql'],
-      ['read-tail-r27-sql.ts', 'const crmOpportunityOwnerAnchor ='],
-      ['read-tail-r28-sql.ts', 'export const crmCaseEventReadSql'],
-      ['read-tail-r29-sql.ts', 'const crmAccountReadAnchor ='],
-      ['read-tail-r30-sql.ts', 'export const crmCurrentScopeAllowedSql'],
-      ['read-tail-r31-sql.ts', 'export const crmRevenueJournalHeadSql'],
-      ['read-tail-r32-sql.ts', 'export const crmCommerceOrderReadSql'],
       ['read-tail-r33-sql.ts', 'export const crmClockedSourceScopeSql'],
-      ['read-tail-r34-sql.ts', 'export const crmOwnedSourceRowSql'],
-      ['read-tail-r35-sql.ts', 'export const crmContactAccountReadSql'],
-      ['read-tail-r36-sql.ts', 'export const crmOpportunitySourceAnchorSql'],
       ['read-tail-r37-sql.ts', 'export const crmSalesOpportunitySql'],
-      ['read-tail-r39-sql.ts', 'export const crmClockedReadSql'],
-      ['read-tail-r40-sql.ts', 'export const crmScopedDescListSql'],
+      ['read-tail-r40-sql.ts', 'export const crmLeadRowSourceSql'],
       ['read-tail-r42-sql.ts', 'export const crmSelectOneSql'],
       ['read-tail-r43-sql.ts', 'export const crmScalarSubquerySql'],
     ] as const) expect(src(file)).toContain(token);
@@ -163,7 +151,7 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
   });
 
   test('retirement:ts-statements folds the UNION ALL head (38 -> 37)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(38);
   });
 });

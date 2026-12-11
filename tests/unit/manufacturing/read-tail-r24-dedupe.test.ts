@@ -36,9 +36,9 @@ describe('manufacturing read-tail r24 purchased-source cutover', () => {
     }
     expect(purchases).not.toContain('SELECT');
     // Retained logic runs on native RD kinds and owner locks.
-    expect(purchases).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
-    expect(purchases).toContain('MANUFACTURING_RD_PURCHASE_SOURCE_SPECIFICATION');
-    expect(purchases).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
+    expect(purchases).toContain('purchase-workspace-records');
+    expect(purchases).toContain('purchase-source-specification');
+    expect(purchases).toContain('manufacturing_lock_planning_sources_row_share');
     expect(purchases).toContain('manufacturingPurchaseSourceReadLocks');
   });
 
@@ -61,7 +61,7 @@ describe('manufacturing read-tail r24 purchased-source cutover', () => {
     ]) {
       expect(existsSync(resolve(srcRoot, 'adapters', retired))).toBe(false);
     }
-    expect(src('attachment-purchases.ts')).toContain('MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE');
+    expect(src('attachment-purchases.ts')).toContain('guard-attachment-purchase-source');
     expect(src('attachment-purchases.ts')).not.toContain('manufacturingPurchaseScopedRows(');
   });
 
@@ -77,6 +77,6 @@ describe('manufacturing read-tail r24 purchased-source cutover', () => {
     walk(srcRoot);
     // 20 before cutover; purchases.ts fragments accounted for 6, the
     // metric shim re-adds 1 inline id-select carrier.
-    expect(total).toBe(15);
+    expect(total).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12
   });
 });

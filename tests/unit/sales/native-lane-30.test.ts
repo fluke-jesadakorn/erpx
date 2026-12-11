@@ -1,16 +1,37 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  NATIVE_SALES_NOTES_CONFIG_ENV,
-  createCustomerNotesClient,
-  nativeCustomerNotesConfigured,
-  readCustomerNotes,
-  type NativeNoteActor,
-} from '../../../modules/sales/server/src/adapters/native-lane-30/client';
+import { readCustomerNotes } from '../../../modules/sales/server/src/adapters/native-lane-30/client';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+
+// Lane 326: createCustomerNotesClient, NativeNoteActor and
+// NATIVE_SALES_NOTES_CONFIG_ENV retired to intra-file use (zero prod
+// consumers); tests drive the env-backed readCustomerNotes entry point,
+// stubbing global fetch where the retired client took a transport.
+const CONFIG_ENV = 'ERPX_NATIVE_SALES_NOTES_CONFIG';
+type NativeNoteActor = Parameters<typeof readCustomerNotes>[0];
+type NoteSource = Parameters<typeof readCustomerNotes>[1];
+type NoteTransport = (url: URL, headers: Headers, signal: AbortSignal) => Promise<Response>;
+const originalFetch = globalThis.fetch;
+const createCustomerNotesClient = (rawConfig: string, transport?: NoteTransport) => ({
+  read: async (a: NativeNoteActor, source: NoteSource, id: string) => {
+    process.env[CONFIG_ENV] = rawConfig;
+    if (transport) {
+      globalThis.fetch = (async (url: unknown, init?: { headers?: Headers; signal?: AbortSignal }) =>
+        transport(new URL(String(url)), init?.headers as Headers, init?.signal as AbortSignal)) as typeof fetch;
+    }
+    try {
+      return await readCustomerNotes(a, source, id);
+    } finally {
+      globalThis.fetch = originalFetch;
+      delete process.env[CONFIG_ENV];
+    }
+  },
+});
 
 const config = JSON.stringify({
   privateBaseUrl: 'http://127.0.0.1:44996',
@@ -196,19 +217,24 @@ describe('native lane 30 customer-note client', () => {
     expect(calls).toBe(0);
   });
 
-  it('accepts 1..64 holdings and rejects malformed host/companyId config', () => {
+  it('accepts 1..64 holdings and rejects malformed host/companyId config', async () => {
     const raw = JSON.parse(devConfigRaw);
-    expect(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: raw.holdings.slice(0, 1) }))).not.toThrow();
+    const okTransport = async () => json(payloadFor('acme-co'));
+    await expect(
+      createCustomerNotesClient(JSON.stringify({ ...raw, holdings: raw.holdings.slice(0, 1) }), okTransport).read(actorFor('h001', 'acme', 'acme-co'), 'order', 'order-1'),
+    ).resolves.toEqual(payloadFor('acme-co'));
     const boundary = Array.from({ length: 64 }, () => ({ ...raw.holdings[0] }));
-    expect(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: boundary }))).not.toThrow();
+    await expect(
+      createCustomerNotesClient(JSON.stringify({ ...raw, holdings: boundary }), okTransport).read(actorFor('h001', 'acme', 'acme-co'), 'order', 'order-1'),
+    ).resolves.toEqual(payloadFor('acme-co'));
     const tooMany = Array.from({ length: 65 }, () => ({ ...raw.holdings[0] }));
-    expect(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: tooMany }))).toThrow(ApiError);
+    await expect503(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: tooMany })).read(actorFor('h001', 'acme', 'acme-co'), 'order', 'order-1'));
     const noHost = raw.holdings.map(({ host: _host, ...rest }: Record<string, unknown>) => rest);
-    expect(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: noHost }))).toThrow(ApiError);
+    await expect503(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: noHost })).read(actorFor('h001', 'acme', 'acme-co'), 'order', 'order-1'));
     const badHost = raw.holdings.map((item: Record<string, unknown>) => ({ ...item, host: 'evil.example.com' }));
-    expect(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: badHost }))).toThrow(ApiError);
+    await expect503(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: badHost })).read(actorFor('h001', 'acme', 'acme-co'), 'order', 'order-1'));
     const badCompany = raw.holdings.map((item: Record<string, unknown>) => ({ ...item, companyId: '' }));
-    expect(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: badCompany }))).toThrow(ApiError);
+    await expect503(() => createCustomerNotesClient(JSON.stringify({ ...raw, holdings: badCompany })).read(actorFor('h001', 'acme', 'acme-co'), 'order', 'order-1'));
   });
 
   it('rejects malformed, cross-company and wrong-source responses', async () => {
@@ -252,24 +278,34 @@ describe('native lane 30 customer-note client', () => {
     });
     await expect503(() => broken.read(actor, 'order', 'order-1'));
 
-    expect(() => createCustomerNotesClient('not json')).toThrow(ApiError);
-    expect(() => createCustomerNotesClient(
+    await expect503(() => createCustomerNotesClient('not json').read(actor, 'order', 'order-1'));
+    await expect503(() => createCustomerNotesClient(
       JSON.stringify({ ...JSON.parse(config), privateBaseUrl: 'http://127.0.0.1:3100' }),
-    )).toThrow(ApiError);
+    ).read(actor, 'order', 'order-1'));
   });
 
   it('fails closed through the environment-backed entry point when unconfigured', async () => {
-    delete process.env[NATIVE_SALES_NOTES_CONFIG_ENV];
-    expect(nativeCustomerNotesConfigured()).toBe(false);
+    // Lane 264: nativeCustomerNotesConfigured retired (zero prod consumers);
+    // the env-backed read below still fails closed when unconfigured.
+    delete process.env[CONFIG_ENV];
     await expect503(
       () => readCustomerNotes(actor, 'order', 'order-1'),
       'SALES_NATIVE_CUSTOMER_NOTES_CONFIG_REQUIRED',
     );
-    process.env[NATIVE_SALES_NOTES_CONFIG_ENV] = config;
+    process.env[CONFIG_ENV] = config;
+    globalThis.fetch = (async () => json(payload)) as typeof fetch;
     try {
-      expect(nativeCustomerNotesConfigured()).toBe(true);
+      await expect(readCustomerNotes(actor, 'order', 'order-1')).resolves.toEqual(payload);
     } finally {
-      delete process.env[NATIVE_SALES_NOTES_CONFIG_ENV];
+      globalThis.fetch = originalFetch;
+      delete process.env[CONFIG_ENV];
     }
+  });
+
+  it('pins the retired create-client exports as absent and the Rust route as present (lane 326)', () => {
+    const ts = readFileSync(resolve(__dirname, '../../../modules/sales/server/src/adapters/native-lane-30/client.ts'), 'utf8');
+    expect(ts).not.toMatch(/export (function createCustomerNotesClient|const NATIVE_SALES_NOTES_CONFIG_ENV|type NativeNoteActor)/);
+    const rs = readFileSync(resolve(__dirname, '../../../modules/sales/server/src/adapters/native_lane_30/http.rs'), 'utf8');
+    expect(rs).toContain('/api/v1/holdings/{holding_slug}/sales/customer-notes');
   });
 });

@@ -11,11 +11,6 @@ import 'server-only';
 export const ppRd44NamedSourceProjection = (cols: string, table: string, alias: string) =>
   `FROM (SELECT ${cols} FROM ${table}) ${alias}`;
 
-/** Native authority probe head; the query predicate and result alias are fixed
- * owner fragments, and the caller bind array is unchanged. */
-export const ppRd44AuthorityProbe = (query: string, alias: string) =>
-  `SELECT ${query} ${alias}`;
-
 /** Purchased-capability clock probe head; predicate/clock/alias are fixed owner
  * fragments. The builder emits both heads byte-identically to the inline copy. */
 export const ppRd44PurchaseClockProbe = (predicate: string, clock: string, alias: string) =>

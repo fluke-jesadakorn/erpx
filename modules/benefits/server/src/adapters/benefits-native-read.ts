@@ -3,8 +3,6 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {
   nativeBenefitsWorkspace,
-  nativeBenefitDetail,
-  type NativeBenefitDetail,
   type NativeBenefitsWorkspace,
 } from "@erpx/benefits-ui/public/native-benefits-workspace-page";
 import { benefitWorkItems, type BenefitRow } from "@erpx/benefits-server/domain/benefits";
@@ -30,11 +28,6 @@ function redact(items: WorkItem[], purchase: NativeBenefitsWorkspace["purchase"]
 /** Native enrollment workspace; the mounted client is the sole authority. */
 export function benefitsWorkspace(a: WorkContext, personal = false): Promise<NativeBenefitsWorkspace> {
   return nativeBenefitsWorkspace(a, personal);
-}
-
-/** Native election detail; the mounted client is the sole authority. */
-export function benefitDetail(a: WorkContext, id: string): Promise<NativeBenefitDetail> {
-  return nativeBenefitDetail(a, id);
 }
 
 /** Native work queue. Missing scope entitlement is an empty queue, not an error. */

@@ -55,30 +55,20 @@ describe('pms read-tail r52 dead-export retirement', () => {
     }
   });
 
-  it('pins the surviving r25/r26 helpers byte-for-byte', async () => {
-    const r25 = await src('adapters/pms-read-tail-r25-sql.ts');
-    const r26 = await src('adapters/pms-read-tail-r26-sql.ts');
-    expect(count(r25, 'export const PMS_GUEST_STAYS_CHOSEN_MEMBER_SQL =')).toBe(1);
-    expect(count(r26, 'export const PMS_IDS_JSONB_MEMBER_SQL =')).toBe(1);
-    expect(count(r26, 'export const PMS_CHOSEN_RECORDS_SQL =')).toBe(1);
-    expect(r25).toContain('export const PMS_GUEST_STAYS_CHOSEN_MEMBER_SQL = "OR (kind=\'guest\' AND id IN (SELECT data->>\'guestId\' FROM stays UNION SELECT data->>\'guestId\' FROM chosen))";');
-    expect(r26).toContain('export const PMS_IDS_JSONB_MEMBER_SQL = "(SELECT jsonb_array_elements_text(?::jsonb))";');
-    expect(r26).toContain('export const PMS_CHOSEN_RECORDS_SQL = `SELECT id,kind,data_json::jsonb data FROM pms_records WHERE property_id=? AND id IN ${PMS_IDS_JSONB_MEMBER_SQL}`;');
-    expect(count(r25, 'SELECT ')).toBe(2);
-    expect(count(r26, 'SELECT ')).toBe(2);
-    for (const [name, text] of [['r25', r25], ['r26', r26]] as const) {
-      const statements = text.split('\n').filter(line => line.trimStart().startsWith('export const ')).join('\n');
-      expect(statements, `${name} executable statements`).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    }
+  it('pins the retired r26 and r25 bytes in the native registry', async () => {
+    const names52 = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names52).not.toContain('pms-read-tail-r25-sql.ts');
+    expect(names52).not.toContain('pms-read-tail-r26-sql.ts');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain("OR (kind='guest' AND id IN (SELECT data->>'guestId' FROM stays UNION SELECT data->>'guestId' FROM chosen))");
+    expect(registry).toContain('SELECT id,kind,data_json::jsonb data FROM pms_records WHERE property_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))');
   });
 
   it('retains every other r18-r51 SQL helper module', async () => {
-    const rounds = [
-      18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40,
-      41, 42, 43, 44, 45, 49, 50, 51,
-    ];
+    const rounds = [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50];
     expect(rounds).not.toContain(17);
     expect(rounds).not.toContain(23);
+    expect(rounds).not.toContain(26);
     for (const round of rounds) {
       expect((await src(`adapters/pms-read-tail-r${round}-sql.ts`)).length, `r${round}`).toBeGreaterThan(0);
     }
@@ -86,16 +76,16 @@ describe('pms read-tail r52 dead-export retirement', () => {
 
   it('leaves row locks, advisory locks and the native read registry untouched', async () => {
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const ars = await src('adapters/attachment-read-sources.ts');
-    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
     // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
@@ -115,8 +105,8 @@ describe('pms read-tail r52 dead-export retirement', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

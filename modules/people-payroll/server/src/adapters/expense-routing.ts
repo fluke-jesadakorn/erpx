@@ -6,7 +6,7 @@ import { createExpenseRoute, createLegacyExpenseRoute, createSpendingUsers, crea
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import {policyRead} from "@erpx/identity-access-server/public/iam-read-snapshot";
 import {nativePpGuard} from './native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AUTHORITY_SNAPSHOT,PEOPLE_PAYROLL_RD_EXPENSE_ROUTE_CLAIM} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {personIdentityIds} from "@erpx/identity-access-server/public/iam-person";
 import { reportingRosterFacts, activeDepartmentFact } from "@erpx/organization-server/public/profile-facts";
 import { workflowStaffRoleUsers } from "@erpx/identity-access-server/public/workflow-role-facts";
@@ -32,7 +32,7 @@ export async function expenseAuthoritySnapshot(
   companyId: string,
 ) {
   const args = Array(7).fill(companyId) as string[];
-  const row = await policyRead(db, JSON.stringify(["expense-authority-snapshot",companyId]), () => nativePeoplePayrollReadAll<{ snapshot: string }>(PEOPLE_PAYROLL_RD_EXPENSE_AUTHORITY_SNAPSHOT,args,db).then(result=>result.results[0]??null));
+  const row = await policyRead(db, JSON.stringify(["expense-authority-snapshot",companyId]), () => nativePeoplePayrollReadAll<{ snapshot: string }>('people_payroll_rd_expense_authority_snapshot',args,db).then(result=>result.results[0]??null));
   return {
     snapshot: row!.snapshot,
     args: [...args, row!.snapshot],
@@ -41,18 +41,12 @@ export async function expenseAuthoritySnapshot(
   };
 }
 
-export {
-  expenseStages,
-  expenseStageLabels,
-  type ExpenseStage,
-} from "@erpx/people-payroll-ui/lib/expense-workflow";
-
 export async function expenseRoleUsers(db: SqlDatabase, scope: RecordScope, role: string | null) {
   return workflowStaffRoleUsers(db, scope, role);
 }
 
 /** Compose typed owner facts; SQL and concrete policy-error mapping stay native. */
-export function nativeExpenseRoutingPorts(db: SqlDatabase): ExpenseRoutingPorts {
+function nativeExpenseRoutingPorts(db: SqlDatabase): ExpenseRoutingPorts {
   return {
     error: violation => new ApiError(violation.status, violation.code, violation.message),
     rejection: error => error instanceof ApiError ? error.message : null,
@@ -74,7 +68,7 @@ export function nativeExpenseRoutingPorts(db: SqlDatabase): ExpenseRoutingPorts 
     },
     departmentEligible: async (companyId, userId, snapshot) => (await import("@erpx/organization-server/public/department-authority-reads")).departmentStepEligible(db, companyId, userId, snapshot),
     spendingUsers: (scope, role) => spendingUsers(db, scope, role),
-    claim: instance => nativePeoplePayrollReadAll<{ prepared_by: string; claimant_user_id: string; accounting_json: string }>(PEOPLE_PAYROLL_RD_EXPENSE_ROUTE_CLAIM,[instance.record_id, instance.company_id],db).then(result=>result.results[0]??null),
+    claim: instance => nativePeoplePayrollReadAll<{ prepared_by: string; claimant_user_id: string; accounting_json: string }>('people_payroll_rd_expense_route_claim',[instance.record_id, instance.company_id],db).then(result=>result.results[0]??null),
   };
 }
 function nativeExpenseRoute(plan: ExpenseRoutePlan): ApprovalRoute {

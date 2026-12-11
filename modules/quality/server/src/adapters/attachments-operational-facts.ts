@@ -1,7 +1,7 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
-import {nativeQualityGuardAssertion,nativeQualityWriteStatement,RD_ATTACH_SPEC_CAS,RD_ATTACHMENT_SPEC_SCOPE,RD_ATTACHMENT_SPEC_VERSION_STEP} from "./native-quality-read";
+import {nativeQualityGuardAssertion,nativeQualityWriteStatement} from "./native-quality-read";
 import {readNativeQualityScope} from "./native-quality-scope";
 const versionOwners:Record<string,string>={"inventory_quality_spec": "inventory_quality_specs"};
 const allowedTargets=new Set<string>(["inventory_quality_spec"]);
@@ -21,7 +21,7 @@ if(!allowedTargets.has(targetType))return null;
     db,
     commandId,
     `attachment-owner-${index}`,
-    RD_ATTACH_SPEC_CAS,
+    "quality_rd_attach_spec_cas",
     [targetId, companyId, version],
   );
 }
@@ -34,8 +34,8 @@ function remainingOperationalAttachmentRecordVersionStep(
 ): SqlStatement | null {
 if(!allowedTargets.has(targetType))return null;
   if (!versionOwners[targetType]) return null;
-  return nativeQualityWriteStatement(db,RD_ATTACHMENT_SPEC_VERSION_STEP,[now,targetId,expectedVersion]);
+  return nativeQualityWriteStatement(db,"quality_rd_attachment_spec_version_step",[now,targetId,expectedVersion]);
 }
 export function OperationalAttachmentQualityFacts(db:SqlDatabase){return {
-readInventoryQualitySpecs1:(facts:{targetId:string;companyId:string;}):Promise<TargetRow|null>=>readNativeQualityScope(RD_ATTACHMENT_SPEC_SCOPE,[facts.targetId,facts.companyId],db),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
+readInventoryQualitySpecs1:(facts:{targetId:string;companyId:string;}):Promise<TargetRow|null>=>readNativeQualityScope("quality_rd_attachment_spec_scope",[facts.targetId,facts.companyId],db),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>remainingOperationalAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>remainingOperationalAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)
 };}

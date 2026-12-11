@@ -34,6 +34,9 @@ use erpx_identity_access_server::public::people_grants_http::{
     PeopleGrantsHttpBackend, PeopleGrantsHttpCommand, PeopleGrantsHttpFuture,
     PeopleGrantsHttpRequest, PeopleGrantsHttpResponse,
 };
+use erpx_identity_access_server::public::people_snapshot::{
+    PeopleSnapshotScope, load_access_snapshot, load_relationships_snapshot,
+};
 use erpx_identity_access_server::public::permission_catalog::permission_catalog;
 use erpx_identity_access_server::public::position_gpo::{
     FreshMfa, PgPositionGpo, PgPositionGpoDirectory, PositionGpoHttpBackend,
@@ -268,6 +271,31 @@ fn management_route_access(command: &UserManagementHttpCommand) -> WorkAuthoriza
         destination: "iam".into(),
         api: true,
     }
+}
+
+fn snapshot_scope(
+    current: &AuthorizedWorkContext,
+    company_id: String,
+    assignment_id: String,
+    scope_kind: String,
+    permissions: Vec<String>,
+    now: i64,
+) -> PeopleSnapshotScope {
+    PeopleSnapshotScope {
+        company_id,
+        assignment_id,
+        scope_kind,
+        permissions,
+        grantable_permissions: current.command_iam_metadata().grantable_permissions.clone(),
+        now,
+    }
+}
+
+async fn control_connection(
+    control: &Option<DatabasePool>,
+) -> Result<sqlx::pool::PoolConnection<sqlx::Postgres>, BusinessError> {
+    let pool = control.as_ref().ok_or_else(unavailable)?;
+    pool.raw().acquire().await.map_err(|_| unavailable())
 }
 
 fn people_actor(current: &AuthorizedWorkContext) -> PeopleAccessActor {
@@ -534,6 +562,7 @@ impl<C: Clock + Send + Sync + 'static> IdentityAccessService<C> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
+        let control = self.control.clone();
         let expected = company.clone();
         let input = move || {
             let mut request = input()?;
@@ -559,6 +588,7 @@ impl<C: Clock + Send + Sync + 'static> IdentityAccessService<C> {
                     let holding = holding.clone();
                     let company = company.clone();
                     let clock = clock.clone();
+                    let control = control.clone();
                     let command = command.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
@@ -571,6 +601,23 @@ impl<C: Clock + Send + Sync + 'static> IdentityAccessService<C> {
                         let now = clock.now().get();
                         let mut repository = PgPeopleRelationships::new(connection);
                         let data = match command {
+                            PeopleRelationshipsHttpCommand::Snapshot => {
+                                let scope = snapshot_scope(
+                                    current,
+                                    actor.company_id.as_str().to_owned(),
+                                    actor.assignment_id.as_str().to_owned(),
+                                    actor.scope_kind.clone(),
+                                    actor.permissions.clone(),
+                                    now,
+                                );
+                                let mut control_connection = control_connection(&control).await?;
+                                load_relationships_snapshot(
+                                    connection,
+                                    &mut control_connection,
+                                    &scope,
+                                )
+                                .await?
+                            }
                             PeopleRelationshipsHttpCommand::Preview { change } => {
                                 preview_relationship(&mut repository, &actor, change, now).await?
                             }
@@ -614,6 +661,7 @@ impl<C: Clock + Send + Sync + 'static> IdentityAccessService<C> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
+        let control = self.control.clone();
         let expected = company.clone();
         let input = move || {
             let mut request = input()?;
@@ -639,6 +687,7 @@ impl<C: Clock + Send + Sync + 'static> IdentityAccessService<C> {
                     let holding = holding.clone();
                     let company = company.clone();
                     let clock = clock.clone();
+                    let control = control.clone();
                     let command = command.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
@@ -651,6 +700,19 @@ impl<C: Clock + Send + Sync + 'static> IdentityAccessService<C> {
                         let now = clock.now().get();
                         let mut repository = PgPeopleGrants::new(connection);
                         let data = match command {
+                            PeopleGrantsHttpCommand::Snapshot => {
+                                let scope = snapshot_scope(
+                                    current,
+                                    actor.company_id.clone(),
+                                    actor.assignment_id.clone(),
+                                    actor.scope_kind.clone(),
+                                    actor.permissions.clone(),
+                                    now,
+                                );
+                                let mut control_connection = control_connection(&control).await?;
+                                load_access_snapshot(connection, &mut control_connection, &scope)
+                                    .await?
+                            }
                             PeopleGrantsHttpCommand::Preview { change } => {
                                 preview_grant_change(
                                     &mut repository,

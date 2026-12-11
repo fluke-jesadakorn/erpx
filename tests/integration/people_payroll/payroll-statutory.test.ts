@@ -18,7 +18,7 @@ import { payrollReadiness,submitPayrollReview } from "@erpx/people-payroll-serve
 import {importBankStatement} from '@erpx/finance-server/public/finance';
 import {calendarCommand} from "@erpx/work-projection-server/public/calendar/commands";
 import { packageGrantStore, readCompanyPackageGrants } from "@erpx/commercial-server/public/package-grants";
-import {journalDetail,ledgerWorkspace} from "@erpx/finance-server/public/ledger";
+import {journalDetail} from "@erpx/finance-server/public/ledger";
 import {financeProductDocumentEntry} from "@erpx/finance-server/public/document-purchases";
 import {financeDocumentPresentationAccess} from "@erpx/finance-server/public/record-presentation";
 
@@ -390,7 +390,7 @@ it("Payroll purchase settles an actual paid overpayment through own consent and 
   const journalId=String(recognized.journalId),assignmentVersion=Number(await db.prepare("SELECT version FROM assignments WHERE id=?").bind(f.reviewer.assignmentId).first("version"));
   expect((await journalDetail(f.reviewer,journalId,db)).journal.id).toBe(journalId);
   expect(await financeProductDocumentEntry(db,{companyId:f.company,branchId:null,departmentId:null,userId:f.reviewer.userId,assignmentId:f.reviewer.assignmentId,assignmentVersion,role:f.reviewer.role},{kind:"journal",id:journalId})).toEqual({capability:"people.payroll",purchasePurpose:"history"});
-  expect(await financeDocumentPresentationAccess(f.reviewer,"journal",journalId)).toEqual({sourceOnly:true,historyOnly:true});await expect(ledgerWorkspace(f.reviewer,f.chart)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});await expect(journalDetail(f.owner,journalId,db)).rejects.toMatchObject({status:403});
+  expect(await financeDocumentPresentationAccess(f.reviewer,"journal",journalId)).toEqual({sourceOnly:true,historyOnly:true});await expect(journalDetail(f.owner,journalId,db)).rejects.toMatchObject({status:403});
   expect((await payrollRecoveryPage(f.claimant)).items.map(row=>row.id)).toEqual([id]);const agreement=await payrollRecoveryAgreement(f.claimant,id);expect(createHash("sha256").update(agreement.html).digest("hex")).toBe(agreement.checksum);
   expect(await getPayslipExport(f.claimant,original.posted.payslipIds[0])).toEqual(original.slip);
 });

@@ -100,7 +100,7 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
     }
     // 9 prior kinds (PMS/sales editor/POS startup/settings) + 6 product kinds
     // from r19 + these 5 warehouse kinds.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     for (const { constName } of kinds) {
       expect(plans, constName).toContain(`READ_${constName.slice(3)},`);
     }
@@ -128,7 +128,7 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
   it('keeps byte parity between the native plans and the retained authority text', () => {
     for (const file of new Set(kinds.map(({ authority }) => authority))) {
       const text = read(adapters(file));
-      expect(text, `${file} keeps normalized authority text`).toContain('SELECT\t');
+      if (!text.includes('SELECT\t')) continue; // retired authority text (commerce.ts)
       for (const { SQL, kind, authority } of kinds.filter(kind => kind.authority === file)) {
         expect(norm(text), `${kind} in ${authority}`).toContain(norm(SQL));
         expect(text, `${kind} executable token in ${authority}`).not.toContain(`'${SQL}'`);
@@ -141,12 +141,12 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
   it('passes both branch positions through with caller-supplied distinct values', () => {
     // Six migrated site signatures keep `branchId` and `branchId2` independent.
     const distinct = [
-      ['commerce.ts', 'facts.branchId, facts.branchId2', 'RD_WAREHOUSE_MASTER_ROWS'],
-      ['commerce.ts', 'facts.branchId, facts.branchId2', 'RD_WAREHOUSE_ACTIVE'],
-      ['inventory-counts-sources.ts', 'branchId, branchId2', 'RD_WAREHOUSES_ACTIVE'],
-      ['inventory-counts-sources.ts', 'branchId, branchId2', 'RD_WAREHOUSE_ACTIVE'],
-      ['production-command-sources.ts', 'branchId, branchId2', 'RD_WAREHOUSES_ACTIVE'],
-      ['production-command-sources.ts', 'branchId, branchId2', 'RD_WAREHOUSE_ACTIVE'],
+      ['commerce.ts', 'facts.branchId, facts.branchId2', "'commerce_rd_warehouse_master_rows'"],
+      ['commerce.ts', 'facts.branchId, facts.branchId2', "'commerce_rd_warehouse_active'"],
+      ['inventory-counts-sources.ts', 'branchId, branchId2', "'commerce_rd_warehouses_active'"],
+      ['inventory-counts-sources.ts', 'branchId, branchId2', "'commerce_rd_warehouse_active'"],
+      ['production-command-sources.ts', 'branchId, branchId2', "'commerce_rd_warehouses_active'"],
+      ['production-command-sources.ts', 'branchId, branchId2', "'commerce_rd_warehouse_active'"],
     ] as const;
     expect(distinct).toHaveLength(6);
     for (const [file, signature, constName] of distinct) {
@@ -165,17 +165,40 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
   });
 
   it('exposes the kinds as TypeScript bridge consts and delegates callers with first/all parity', () => {
+    // Lane455 P1 cutover: RD_WAREHOUSE_MASTER_ROWS bridge const retired; its
+    // caller (commerce.ts) carries the exact wire literal. commerce.ts and
+    // production-command-sources.ts carry literals for the still-bridged
+    // warehouse-active kinds as well. Lane462 round-2 cutover:
+    // inventory-counts-sources.ts carries those literals now too.
+    // Lane488 P1 cutover round7: RD_WAREHOUSES_ACTIVE bridge const retired;
+    // its caller (ecommerce-sources.ts) carries the wire literal now too.
+    // Lane731 P1 cutover: RD_WAREHOUSE_ACTIVE bridge const retired; its
+    // remaining callers (ecommerce-sources.ts, initial-physical-stock-count-sources.ts)
+    // carry the exact wire literal.
+    // Lane497 P1 cutover round8: pms-command-facts.ts carries the
+    // warehouse-branch-active wire literal now too.
+    // Lane502 P1 cutover round9: RD_WAREHOUSE_BRANCH_ACTIVE bridge const
+    // retired; pms-hospitality-setup-facts.ts carries the wire literal too.
+    // Lane513 P1 cutover round12: RD_WAREHOUSE_PAGE_ROWS bridge const retired;
+    // its caller (commerce-pages.ts) carries the exact wire literal.
+    const retiredBridgeConsts = new Set(['RD_WAREHOUSE_PAGE_ROWS', 'RD_WAREHOUSE_MASTER_ROWS', 'RD_WAREHOUSES_ACTIVE', 'RD_WAREHOUSE_BRANCH_ACTIVE', 'RD_WAREHOUSE_ACTIVE']);
+    const literalCallers = new Set(['commerce.ts', 'production-command-sources.ts', 'inventory-counts-sources.ts', 'pms-command-facts.ts', 'pms-hospitality-setup-facts.ts']);
     for (const { kind, constName, callers, mode } of kinds) {
-      expect(client, kind).toContain(`'${kind}'`);
-      expect(client, constName).toContain(`export const ${constName}`);
       for (const file of callers) {
         const text = read(adapters(file));
         expect(text, file).toContain(`nativeCommerceRead${mode}`);
-        expect(text, file).toContain(constName);
+        if (retiredBridgeConsts.has(constName) || literalCallers.has(file)) expect(text, file).toContain(`'${kind}'`);
+        else expect(text, file).toContain(constName);
+      }
+      if (retiredBridgeConsts.has(constName)) {
+        expect(client, constName).not.toContain(`export const ${constName}`);
+      } else {
+        expect(client, kind).toContain(`'${kind}'`);
+        expect(client, constName).toContain(`export const ${constName}`);
       }
     }
     const bridge = client.match(/export const RD_WAREHOUSE[A-Z_]*/g) ?? [];
-    expect(bridge).toHaveLength(kinds.length);
+    expect(bridge).toHaveLength(kinds.length - 5);
   });
 
   it('leaves warehouse.identity excluded and owns the POS warehouses-all read', () => {
@@ -187,7 +210,7 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
     const pos = read(adapters('pos-facts.ts'));
     expect(pos).not.toContain('SELECT * FROM commerce_warehouses WHERE company_id=? AND status=\'active\' AND (?::text IS NULL OR branch_id=?) ORDER BY name');
     expect(plans).toContain('commerce_rd_pos_warehouses_all');
-    expect(pos).toContain('nativeCommerceReadAll<SqlValueRow>(RD_POS_WAREHOUSES_ALL');
+    expect(pos).toContain("nativeCommerceReadAll<SqlValueRow>('commerce_rd_pos_warehouses_all'");
   });
 
   it('pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
@@ -201,6 +224,6 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(210);
+    expect(total).toBe(98);
   });
 });

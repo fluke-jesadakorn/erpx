@@ -20,7 +20,6 @@ vi.mock('@erpx/support-server/adapters/native-support-read', async (importOrigin
 
 import {
     portalValidBindingRead,
-    supportTicketPortalCoreImage,
     supportTicketPortalImage,
 } from '@erpx/support-server/adapters/ticket-portal-sources';
 import { packageClockSql, purchasedCapabilityPredicate } from '@erpx/commercial-server/public/purchased-capability-sql';
@@ -83,7 +82,7 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(rustFragment('TICKET_PORTAL_CUSTOMER_PURCHASE')).toBe(purchaseBefore);
         expect(registry).toContain('pub const RD_TICKET_PORTAL_CUSTOMER_PURCHASE: &str = "support_rd_ticket_portal_customer_purchase";');
         const customer = src('adapters/ticket-portal-customer.ts');
-        expect(customer).toContain('nativeSupportReadFragment(SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE,0)');
+        expect(customer).toContain("nativeSupportReadFragment('support_rd_ticket_portal_customer_purchase',0)");
         expect(customer).toContain("scheduledFeaturePredicate('binding.company_id','support')");
         expect(customer).not.toContain('purchasedCapabilityPredicate');
         expect(customer).not.toContain('packageClockSql');
@@ -97,8 +96,8 @@ describe('Support read-tail r29 valid-binding + image family', () => {
     test('the staff tails are native and only the customer 4-bind tail remains', () => {
         const staff = src('adapters/ticket-portal.ts');
         const customer = src('adapters/ticket-portal-customer.ts');
-        expect(staff).toContain('SUPPORT_RD_TICKET_PORTAL_BINDING');
-        expect(staff).toContain('SUPPORT_RD_TICKET_PORTAL_WORKSPACE');
+        expect(staff).toContain('support_rd_ticket_portal_binding');
+        expect(staff).toContain('support_rd_ticket_portal_workspace');
         expect(customer).toContain("portalValidBindingRead('binding.*',4)");
         expect(staff).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('portalValidBindingSelect');
@@ -118,23 +117,21 @@ describe('Support read-tail r29 valid-binding + image family', () => {
     test('image family selects the complete native read kinds with one JSON bind', async () => {
         reads.length = 0;
         expect(await supportTicketPortalImage(capture(), ['b1', 'b2'])).toBe('native-image');
-        expect(await supportTicketPortalCoreImage(capture(), ['b1', 'b2'])).toBe('native-image');
         expect(reads).toEqual([
             { kind: 'support_rd_ticket_portal_image_full', values: [JSON.stringify(['b1', 'b2'])] },
-            { kind: 'support_rd_ticket_portal_image_core', values: [JSON.stringify(['b1', 'b2'])] },
         ]);
         expect(registry).toContain('WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb)))');
     });
 
     test('locks, purchase gates and prior helpers stay native', () => {
         const unit = src('adapters/ticket-portal-unit.ts');
-        expect(unit).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
-        expect(unit).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(unit).toContain('support_lock_ticket_portal_unit');
+        expect(unit).toContain('support_lock_ticket_portal_company');
         expect(unit).toContain('assertProductionModuleEnabled(');
         const sources = src('adapters/ticket-portal-sources.ts');
-        expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
+        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
-        expect(sources).toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL');
+        expect(sources).toContain('support_rd_ticket_portal_image_full');
     });
 
     test('retirement:ts-statements drops from the r11 AFTER=24 to 18', () => {
@@ -149,7 +146,7 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(7);
+        expect(total).toBe(3);
         expect(total).toBeLessThan(24);
     });
 });

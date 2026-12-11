@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { reservedAvailabilitySumSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
-import { productionReadProjection } from '../../../modules/inventory/server/src/adapters/production-read-projections';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -22,53 +20,47 @@ const sites: [key: 'reservedStock' | 'reservedAvailability', tail: string][] = [
 ];
 
 describe('Inventory read-tail r39 dedupe', () => {
-  test('f1: reservedAvailabilitySumSql reproduces both pre-dedupe literals byte-identically', () => {
-    for (const [key, tail] of sites) {
-      const sql = reservedAvailabilitySumSql(tail);
-      expect(sql).toBe(headSum(tail));
-      expect(productionReadProjection[key]).toBe(headSum(tail));
+  test('f1: reservedAvailabilitySum is retired to the Rust native registry', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const reservedAvailabilitySumSql');
+    const rust = src('native_command_sql.rs');
+    expect(rust).toContain('SELECT COALESCE(SUM(quantity_milli),0) n FROM inventory_active_reservations WHERE warehouse_id=? AND product_id=?');
+    expect(rust).toContain('FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id');
+    for (const [, tail] of sites) {
+      const sql = headSum(tail); // retired literal oracle
       expect(selectCount(sql)).toBe(1);
       expect(sql).not.toMatch(lockRe);
     }
   });
 
   test('the two pre-dedupe literals share one skeleton after parameter masking', () => {
-    const masked = sites.map(([, tail]) => reservedAvailabilitySumSql(tail).split(tail).join('<TAIL>'));
+    const masked = sites.map(([, tail]) => headSum(tail).split(tail).join('<TAIL>'));
     expect(masked[0]).toBe(masked[1]);
   });
 
-  test('helper template carries exactly one SELECT token and is defined once', () => {
+  test('helper template is retired from the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('export const reservedAvailabilitySumSql').length - 1).toBe(1);
-    const from = shared.indexOf('export const reservedAvailabilitySumSql');
-    const rest = shared.slice(from);
-    const end = rest.search(/\nexport const |\n\/\*\*/);
-    const block = end === -1 ? rest : rest.slice(0, end);
-    expect(selectCount(block)).toBe(1);
-    expect(block).not.toMatch(lockRe);
+    expect(shared.split('export const reservedAvailabilitySumSql').length - 1).toBe(0);
+    expect(shared).not.toContain('reservedAvailabilitySumSql');
   });
 
-  test('former inline literals are gone and call sites compose the helper with unchanged arguments', () => {
+  test('production projection is retired; the emptied adapter owns no SQL', () => {
     const text = src('production-read-projections.ts');
-    for (const [key, tail] of sites) {
+    expect(text).toBe(''); // emptied; lead removes the package.json export
+    for (const [, tail] of sites) {
       expect(text).not.toContain(headSum(tail));
-      expect(text).toContain(`reservedAvailabilitySumSql('${tail}')`);
     }
-    // The two unrelated projection facts stay untouched.
-    expect(text).toContain('"quarantinedStock": "inventory_quarantined_quantity(s.warehouse_id,s.product_id)"');
-    expect(text).toContain('"genealogyInputLot": "JOIN inventory_lots il ON il.id=i.lot_id"');
+    expect(src('native_command_sql.rs')).toContain('RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS');
   });
 
   test('r11-r38 helpers, locks, count sources/adapters, clock CTE and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
+       'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
-      'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
+      'sourceScopeRowsSql', 
+       
+        'clockScopedPurchaseExistsSql',  
+       
     ]) expect(shared).toContain(`export const ${helper}`);
     expect(shared).toContain('WITH ${alias}_clock AS MATERIALIZED (SELECT ${packageClockSql} now_ms)');
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
@@ -80,8 +72,8 @@ describe('Inventory read-tail r39 dedupe', () => {
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    expect(src('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(src('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(src('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(src('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(shared).not.toMatch(lockRe);
   });
 

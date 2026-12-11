@@ -39,10 +39,7 @@ async function invoke<T>(call:()=>Promise<T>):Promise<T>{try{return await call()
 const application=(db:SqlDatabase,context?:WorkContext)=>createOrganizationDraftApplication(portsFor(db,context));
 export function draftAuthority(actor:WorkContext){try{rule(()=>requirePermission(actor,'people.manage'));rule(()=>requirePermission(actor,'organization.manage'));requireCompanyDraftScope(actor);}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 export const getOrganizationDraft=(db:SqlDatabase,actor:WorkContext,id?:string)=>invoke(()=>application(db,actor).get(actor,id));
-export const openOrganizationDraft=(db:PostgresDatabase,actor:WorkContext)=>invoke(()=>application(db,actor).open(actor));
-export const saveOrganizationDraft=(db:PostgresDatabase,actor:WorkContext,id:string,version:number,definition:DraftDefinition,discard=false,rebase=false)=>invoke(()=>application(db,actor).save(actor,id,version,definition,discard,rebase));
 export const previewOrganizationDraft=(db:PostgresDatabase,actor:WorkContext,id:string,version:number)=>invoke(()=>application(db,actor).preview(actor,id,version));
 export type OrganizationDraftPreview=Awaited<ReturnType<typeof previewOrganizationDraft>>;
-export const submitOrganizationDraft=(db:PostgresDatabase,actor:WorkContext,id:string,version:number,token:string,key:string)=>invoke(()=>application(db,actor).submit(actor,id,version,token,key));
 export const organizationDraftApi=(db:PostgresDatabase,actor:WorkContext,path:string[],body?:unknown,key?:string)=>invoke(()=>application(db,actor).api(actor,path,body,key));
 export const drainOrganizationDrafts=(db:PostgresDatabase,now=Date.now())=>invoke(()=>application(db).drain(now));

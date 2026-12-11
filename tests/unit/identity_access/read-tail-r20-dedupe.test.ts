@@ -2,12 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  samePersonColumnSql,
-  samePersonQuerySql,
-  sessionByUserSql,
-  sessionExistsSql,
-} from '../../../modules/identity-access/server/src/adapters/iam-probe-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
@@ -16,6 +10,14 @@ const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
   expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
 };
+
+// Lane 142 parity rewrite: all four TS helpers are retired (zero production
+// call sites). These local builders keep the historical byte oracles,
+// pinned against control_read_plan.rs and native_lane_45/postgres.rs below.
+const samePersonColumnSql = (a: string, b: string, c: string): string => `SELECT iam_same_person(${a},${b},${c}) same`;
+const samePersonQuerySql = samePersonColumnSql("$1", "$2", "$3");
+const sessionByUserSql = (tail: string): string => `SELECT id,"createdAt","expiresAt","userAgent" FROM session WHERE "userId"=?${tail}`;
+const sessionExistsSql = (tail: string): string => `SELECT 1 FROM session WHERE id=? AND "userId"=?${tail}`;
 
 const sqlSrc = read('adapters/iam-probe-sql.ts');
 const apiSrc = read('adapters/iam-api.ts');
@@ -52,20 +54,21 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     }
   });
 
-  test('are one owner declaration each with no inline literal left behind', () => {
-    for (const helper of ['samePersonColumnSql', 'sessionByUserSql', 'sessionExistsSql']) {
-      expect((sqlSrc.match(new RegExp(`export const ${helper} =`, 'g')) ?? []).length, helper).toBe(1);
+  test('are retired with no owner declaration and no inline literal left behind', () => {
+    for (const helper of ['samePersonColumnSql', 'samePersonQuerySql', 'sessionByUserSql', 'sessionExistsSql']) {
+      expect((sqlSrc.match(new RegExp(`export const ${helper} =`, 'g')) ?? []).length, helper).toBe(0);
     }
-    expect((sqlSrc.match(/\bsamePersonColumnSql\(/g) ?? []).length).toBe(1); // the r19 pg export
+    expect((sqlSrc.match(/\bsamePersonColumnSql\(/g) ?? []).length).toBe(0);
     // The session-by-user SELECT is retired from both call sites: the IAM
     // service reads port and the account IAM catch-all probe now use the
-    // mounted native lane 45 session-list read. The helper survives only as
-    // the byte-identity oracle pinned by the Rust TS_ORACLE_SQL contract.
+    // mounted native lane 45 session-list read. The retired helper survives
+    // only as the local byte-identity oracle above and the Rust
+    // TS_ORACLE_SQL contract in native_lane_45/postgres.rs.
     expect((apiSrc.match(/\bsessionByUserSql\(/g) ?? []).length).toBe(0);
     expect((apiSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(0);
     expect((readsSrc.match(/\bsessionByUserSql\(/g) ?? []).length).toBe(0);
     expect((peopleSrc.match(/\bsamePersonColumnSql\(/g) ?? []).length).toBe(0);
-    expect((pushSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(1);
+    expect((pushSrc.match(/\bsessionExistsSql\(/g) ?? []).length).toBe(0);
     for (const literal of [oracle.samePg.sql, oracle.sameQmark.sql]) {
       expect(peopleSrc).not.toContain(literal);
     }
@@ -73,34 +76,38 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     expect(readsSrc).not.toContain(oracle.sessionsService.sql);
     expect(apiSrc).not.toContain(oracle.existsApi.sql);
     expect(pushSrc).not.toContain(oracle.existsPush.sql);
-    const samePersonFamily = sqlSrc.slice(
-      sqlSrc.indexOf('export const samePersonColumnSql'),
-      sqlSrc.indexOf('export const samePersonQuerySql'),
-    );
-    const sessionFamily = sqlSrc.slice(sqlSrc.indexOf('export const sessionByUserSql'));
-    for (const family of [samePersonFamily, sessionFamily]) {
-      expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    }
+    expect(sqlSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    // Native successors carry the retired statements at byte parity.
+    const port = read('adapters/control_read_plan.rs');
+    expect(port).toContain(oracle.samePg.sql);
+    expect(port).toContain(oracle.sameQmark.sql);
+    expect(port).toContain(oracle.existsApi.sql);
+    expect(port).toContain(oracle.existsPush.sql);
+    const lane45 = read('adapters/native_lane_45/postgres.rs');
+    expect(lane45).toContain('TS_ORACLE_SQL');
+    expect(lane45).toContain('WHERE \\"userId\\"=? ORDER BY \\"createdAt\\" DESC');
+    expect(lane45).toContain('SQL_SESSION_LIST');
   });
 
-  test('leaves locks, control-plane reads and r2-r19 helpers untouched', () => {
-    // Every earlier-round helper still has exactly one owner declaration.
+  test('leaves locks and control-plane reads untouched; r2-r19 helpers retired with lane 142', () => {
+    // Every earlier-round helper is retired except the live revoked probe.
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',
       'memberForShareSql', 'protectedMigrationIdentitySql', 'activeRecipientsSql',
       'idNameByUserIdsSql', 'verifiedUserEmailSql', 'idNameEmailByUserIdsSql', 'publishedRoleSql',
-      'grantProbeSql', 'revokedSessionProbeSql',
-    ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length, h).toBe(1);
+      'grantProbeSql',
+    ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length, h).toBe(0);
+    expect((sqlSrc.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
     expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
+    expect(read('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/iam-transactions.ts')).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
-    expect(read('adapters/iam-migrations.ts')).toContain('PC_MEMBER_FOR_SHARE');
-    expect(read('adapters/work-ui-layout-authority.ts')).toContain('PC_SESSION_LOCAL_SHARE');
+    expect(read('adapters/iam-transactions.ts')).toContain('pc_transaction_assignment_company');
+    expect(read('adapters/iam-migrations.ts')).toContain('pc_member_for_share');
+    expect(read('adapters/work-ui-layout-authority.ts')).toContain('pc_session_local_share');
     // The session read/adapter files keep their other statements unchanged.
-    expect(read('adapters/iam-api.ts')).toContain('PC_SESSION_IDS_BY_USER');
-    expect(pushSrc).toContain('FROM active_work_contexts c JOIN assignments a');
+    expect(read('adapters/iam-api.ts')).toContain('pc_session_ids_by_user');
+    expect(read('adapters/control_read_plan.rs')).toContain('FROM active_work_contexts c JOIN assignments a');
   });
 });
 

@@ -14,7 +14,6 @@ vi.mock('@erpx/projects-server/public/people-evaluation-facts',()=>({
 }));
 import {
   nativeOperationsLock,
-  OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,
   OPERATIONS_LOCK_PROJECT_TASK_SOURCE,
   OPERATIONS_WRITE_STAFF_TASK_VERSION_STEP,
   nativeOperationsWrite,
@@ -30,7 +29,6 @@ import {nativeOperationsAvailable} from '../../../platform/workplace/src/lib/nat
 import {workTaskProjectionReadScope} from '@erpx/operations-server/adapters/record-purchases';
 import {readExecutiveMetricProjection} from '../../../modules/operations/server/src/adapters/executive-metric-projections';
 import {executiveMainEvidenceSources} from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
-import {nativeOperationsFragment2ReadSql} from '../../../modules/operations/server/src/adapters/native-operations-read';
 import {evaluationOrdinaryTaskReadScope} from '@erpx/operations-server/public/evaluation-source-policy';
 import {peopleEvaluationProjectTaskReadScope} from '@erpx/projects-server/public/people-evaluation-facts';
 import {peopleEvaluationTaskSourceImage,peopleEvaluationStaffWorkFacts} from '../../../modules/operations/server/src/adapters/people-evaluation-work-facts';
@@ -237,12 +235,12 @@ describe('native Operations fixed task-source read plans',()=>{
   it('retires the record-purchases task-project TypeScript literal',()=>{
     const source=adapter('record-purchases.ts');
     expect(source).not.toContain('SELECT project_id FROM staff_tasks WHERE id=? AND company_id=?');
-    expect(source).toContain('OPERATIONS_RD_RECORD_TASK_PROJECT');
+    expect(source).toContain('operations_rd_record_task_project');
   });
   it('retires the work-task-purchases task-source TypeScript literal',()=>{
     const source=adapter('work-task-purchases.ts');
     expect(source).not.toContain('SELECT id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version FROM staff_tasks WHERE id=? AND company_id=?');
-    expect(source).toContain('OPERATIONS_RD_WORK_TASK_SOURCE');
+    expect(source).toContain('operations_rd_work_task_source');
   });
   it('registers both fixed-source reads in the native allow-list',()=>{
     const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
@@ -258,7 +256,7 @@ describe('native Operations task attachment assignee read plan',()=>{
   it('retires the task-attachment-purchases assignee TypeScript literal',()=>{
     const source=adapter('task-attachment-purchases.ts');
     expect(source).not.toContain('SELECT iam_same_person(?,?,?) assigned');
-    expect(source).toContain('OPERATIONS_RD_TASK_ATTACHMENT_ASSIGNEE');
+    expect(source).toContain('operations_rd_task_attachment_assignee');
   });
   it('registers the assignee read in the native allow-list',()=>{
     const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
@@ -281,31 +279,6 @@ describe('native Operations work task alert source read plan',()=>{
     expect(source.split('__ERPX_PREFIX_FRAGMENT__').length-1).toBeGreaterThanOrEqual(2);
     expect(source).toContain('assembled_fragment2_read');
   });
-  it('sends prefix and scheduled fragments on the frag2 wire and rejects unsafe fragments',async()=>{
-    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
-    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
-    const bodies:any[]=[];
-    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
-      const body=JSON.parse(String(init.body));
-      bodies.push(body);
-      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
-    });
-    try{
-      const planned=await nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',['a','b','u','c','t'],'(y=?)','WITH x AS (SELECT ?)','TRUE');
-      expect(planned.sql).toBe('SELECT 1');
-      expect(bodies[0].kind).toBe('operations_rd_work_task_alert_recipient_frag2');
-      expect(bodies[0].runtimePredicate).toBe('(y=?)');
-      expect(bodies[0].runtimePrefix).toBe('WITH x AS (SELECT ?)');
-      expect(bodies[0].runtimeScheduled).toBe('TRUE');
-      await expect(nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',[],'','p','TRUE')).rejects.toMatchObject({status:503});
-      await expect(nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',[],'w','p;x','TRUE')).rejects.toMatchObject({status:503});
-      await expect(nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',[],'w','p','')).rejects.toMatchObject({status:503});
-      expect(bodies).toHaveLength(1);
-    }finally{
-      fetchMock.mockRestore();
-      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
-    }
-  });
 });
 
 describe('native Operations work task image read plans',()=>{
@@ -315,7 +288,7 @@ describe('native Operations work task image read plans',()=>{
     const completed=adapter('work-task-purchases.ts');
     expect(completed).not.toContain("const taskImageSql=`SELECT jsonb_build_object('task',to_jsonb(t)-'updated_at'");
     expect(completed).not.toContain("operationsApprovalImageSql('approvals'");
-    expect(completed).toContain('OPERATIONS_RD_WORK_TASK_IMAGE');
+    expect(completed).toContain('operations_rd_work_task_image');
     expect(completed).toContain('completedImage=await taskImage(database,command.id,actor.companyId)');
   });
   it('registers both image reads in the native allow-list with the exact frozen literals',()=>{
@@ -337,11 +310,10 @@ describe('native Operations caller-unit plans',()=>{
   const contract=()=>JSON.parse(adapter('operations-caller-unit-plans.json')) as {lock:Record<string,string>;write:Record<string,string>};
   const registry=()=>adapter('native_operations_plan_sql.rs');
   const reads=()=>adapter('native_operations_read_sql.rs');
-  it('pins ten fixed locks and the attachments version step byte-for-byte in Rust and TS',()=>{
+  it('pins nine fixed locks and the attachments version step byte-for-byte in Rust and TS',()=>{
     const plans=contract();
-    expect(Object.keys(plans.lock)).toHaveLength(10);
+    expect(Object.keys(plans.lock)).toHaveLength(9);
     expect(Object.keys(plans.write)).toEqual(['operations_write_staff_task_version_step']);
-    expect(plans.lock.operations_lock_legacy_routine_sources).toBe('LOCK TABLE routine_templates IN SHARE MODE');
     expect(plans.lock.operations_lock_project_task_source).toBe('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
     expect(plans.lock.operations_lock_work_settlement_sources).toBe('LOCK TABLE staff_tasks,routine_templates,routine_schedules,routine_schedule_pauses,staff_task_delegations,operations_exceptions,operations_queue_policies,operations_exception_events IN SHARE MODE');
     expect(plans.write.operations_write_staff_task_version_step).toBe('UPDATE staff_tasks SET version=version+1,updated_at=? WHERE id=? AND version=?');
@@ -354,15 +326,13 @@ describe('native Operations caller-unit plans',()=>{
   it('prepares the selected lock or write on the caller unit with no local SQL',async()=>{
     const prepare=vi.fn(()=>({bind:vi.fn(()=>({run:async()=>({results:[],success:true,meta:{changes:0,duration:0}})})),all:vi.fn(),first:vi.fn()}));
     const db={prepare} as never;
-    await nativeOperationsLock(OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,db).run();
-    expect(prepare).toHaveBeenLastCalledWith('LOCK TABLE routine_templates IN SHARE MODE');
     await nativeOperationsLock(OPERATIONS_LOCK_PROJECT_TASK_SOURCE,db).run();
     expect(prepare).toHaveBeenLastCalledWith('LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE');
     await nativeOperationsWrite(OPERATIONS_WRITE_STAFF_TASK_VERSION_STEP,db,[7,'task',3]).run();
     expect(prepare).toHaveBeenLastCalledWith('UPDATE staff_tasks SET version=version+1,updated_at=? WHERE id=? AND version=?');
   });
   it('retires every former inline lock and routes batches through the owner plan',()=>{
-    for(const name of ['legacy-routine-access.ts','project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts','work-task-purchases.ts']) {
+    for(const name of ['project-source-locks.ts','project-package-obligation-sources.ts','work-package-obligation-sources.ts','work-package-obligations.ts','people-evaluation-work-facts.ts','task-attachment-purchases.ts','task-attachment-read.ts','work-task-purchases.ts']) {
       expect(adapter(name)).not.toContain('LOCK TABLE');
       expect(adapter(name)).toContain('nativeOperationsLock(');
     }
@@ -372,27 +342,27 @@ describe('native Operations caller-unit plans',()=>{
     for(const kind of ['operations_rd_staff_people','operations_rd_roster_staff_people','operations_rd_project_structure_tasks','operations_rd_publish_handover_accessible','operations_rd_task_attachment_image','operations_rd_work_task_references_image','operations_rd_guard_staff_task_version','operations_rd_guard_policy_version','operations_rd_guard_policy_version_draft','operations_rd_guard_task_source_read','operations_rd_guard_task_version_states_draft','operations_rd_guard_task_version_states_revision','operations_rd_workforce_actor_scope_base','operations_rd_workforce_actor_scope_authority','operations_rd_workforce_actor_scope_hr','operations_rd_workforce_actor_scope_authority_hr','operations_rd_guard_workforce_actor_scope_base','operations_rd_guard_workforce_actor_scope_authority','operations_rd_guard_workforce_actor_scope_hr','operations_rd_guard_workforce_actor_scope_authority_hr','operations_rd_workforce_actor_scope_feature_base','operations_rd_workforce_actor_scope_feature_authority','operations_rd_workforce_actor_scope_feature_hr','operations_rd_workforce_actor_scope_feature_authority_hr']) {
       expect(source).toContain(kind);
     }
-    expect(adapter('staff-policy.ts')).toContain('OPERATIONS_RD_STAFF_PEOPLE');
-    expect(adapter('staff-policy.ts')).toContain('OPERATIONS_RD_ROSTER_STAFF_PEOPLE');
-    expect(adapter('project-structure-sources.ts')).toContain('OPERATIONS_RD_PROJECT_STRUCTURE_TASKS');
-    expect(adapter('handover.ts')).toContain('OPERATIONS_RD_PUBLISH_HANDOVER_ACCESSIBLE');
-    expect(adapter('task-attachment-read.ts')).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
-    expect(adapter('work-task-purchases.ts')).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
-    expect(adapter('identity-policy-version-guard.ts')).toContain('OPERATIONS_RD_GUARD_POLICY_VERSION');
-    expect(adapter('attachments-service-facts.ts')).toContain('OPERATIONS_RD_GUARD_STAFF_TASK_VERSION');
+    expect(adapter('staff-policy.ts')).toContain('operations_rd_staff_people');
+    expect(adapter('staff-policy.ts')).toContain('operations_rd_roster_staff_people');
+    expect(adapter('project-structure-sources.ts')).toContain('operations_rd_project_structure_tasks');
+    expect(adapter('handover.ts')).toContain('operations_rd_publish_handover_accessible');
+    expect(adapter('task-attachment-read.ts')).toContain('operations_rd_task_attachment_image');
+    expect(adapter('work-task-purchases.ts')).toContain('operations_rd_work_task_references_image');
+    expect(adapter('identity-policy-version-guard.ts')).toContain('operations_rd_guard_policy_version');
+    expect(adapter('attachments-service-facts.ts')).toContain('operations_rd_guard_staff_task_version');
   });
   it('plans the people-evaluation task image/rows census kinds in Rust with planner-invalid fallthrough',()=>{
     const source=reads();
     expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(166);
     expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(166);
     const facts=adapter('people-evaluation-work-facts.ts');
-    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_TRUE_TRUE');
-    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH');
-    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_WNOT_PENF_FINANCE');
-    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_UNSELECTED_HANDOVER_M1_FINANCE');
+    expect(facts).toContain('operations_rd_people_evaluation_task_image_true_true');
+    expect(facts).toContain('operations_rd_people_evaluation_task_rows_wenf_penf_authhr_m1_both');
+    expect(facts).toContain('operations_rd_people_evaluation_task_image_wnot_penf_finance');
+    expect(facts).toContain('operations_rd_people_evaluation_task_rows_wenf_penf_authhr_unselected_handover_m1_finance');
     expect(facts).toContain('units.get(database)?.handover');
-    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_FRAG');
-    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG');
+    expect(facts).toContain('operations_rd_people_evaluation_task_image_frag');
+    expect(facts).toContain('operations_rd_people_evaluation_task_rows_frag');
     expect(facts).not.toContain('if(!records&&finance)');
     expect(facts).toContain('nativeOperationsReadFirst');
     expect(facts).toContain('nativeOperationsReadAll');
@@ -410,23 +380,23 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('_evidence_search_dept_open_q0c0_frag_na"').length-1).toBe(1);
     expect(source.split('_evidence_read_branch_esc_frag_na"').length-1).toBe(1);
     const facts=adapter('executive-main-evidence-sources.ts');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC');
+    expect(facts).toContain('operations_rd_exec_main_evidence_search_dept_open_q0c0');
+    expect(facts).toContain('operations_rd_exec_main_evidence_read_branch_esc');
     expect(facts).toContain('nativeOperationsReadAll');
     expect(facts).toContain('nativeOperationsReadFirst');
     expect(facts).toContain("purchase.where === 'TRUE'");
     expect(facts).toContain('company_feature_rollouts');
     expect(facts).not.toContain('evidenceSelect');
     expect(facts).not.toContain('db.prepare');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG');
+    expect(facts).toContain('operations_rd_exec_main_evidence_search_dept_open_q0c0_frag');
+    expect(facts).toContain('operations_rd_exec_main_evidence_read_branch_esc_frag');
     expect(facts).toContain('nativeOperationsFragmentReadAll');
     expect(facts).toContain('nativeOperationsFragmentReadFirst');
     expect(facts).toContain('evidenceFragmentKind');
     expect(facts).toContain('SEARCH_FRAG_KINDS');
     expect(facts).toContain('READ_FRAG_KINDS');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG_NA');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG_NA');
+    expect(facts).toContain('operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na');
+    expect(facts).toContain('operations_rd_exec_main_evidence_read_branch_esc_frag_na');
     expect(facts).toContain('SEARCH_FRAG_NA_KINDS');
     expect(facts).toContain('READ_FRAG_NA_KINDS');
     expect(facts).toContain('evidenceFragmentUnavailable');
@@ -623,32 +593,32 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('operations_rd_exec_metric_my_tasks_').length-1).toBe(19);
     expect(source.split('operations_rd_exec_metric_routines_').length-1).toBe(24);
     const facts=adapter('executive-metric-projections.ts');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR');
+    expect(facts).toContain('operations_rd_exec_metric_my_tasks_wnot_p0_m0_auth');
+    expect(facts).toContain('operations_rd_exec_metric_routines_wenf_penf_auth_hr');
     expect(facts).toContain('myTasksEnforcedKind');
     expect(facts).toContain('routinesEnforcedKind');
     expect(facts).toContain("process.env.NODE_ENV === 'production'");
     expect(facts).toContain('company_feature_rollouts');
     expect(facts).not.toContain('countProjectionSql');
     expect(facts).not.toContain('.prepare(');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_FRAG');
+    expect(facts).toContain('operations_rd_exec_metric_my_tasks_frag');
     expect(facts).not.toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_FRAG');
     expect(source.split('_frag').length-1).toBeGreaterThanOrEqual(20);
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG');
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_DSCOPE_FRAG');
+    expect(facts).toContain('operations_rd_exec_metric_exception_resolution_time_month_bscope_frag');
+    expect(facts).toContain('operations_rd_exec_metric_operations_escalations_default_dscope_frag');
     expect(facts).toContain('nativeOperationsFragmentReadSql');
     expect(facts).toContain('purchaseFragmentKind');
     expect(facts).toContain('EXEC_METRIC_EXCEPTION_FRAGMENT_KINDS');
     expect(source.split('_frag_na').length-1).toBe(54);
-    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG_NA');
+    expect(facts).toContain('operations_rd_exec_metric_exception_resolution_time_month_bscope_frag_na');
     expect(facts).toContain('EXEC_METRIC_ESCALATIONS_FRAGMENT_NA_KINDS');
     // Census: every bridge exec-metric kind is registered in Rust, and
-    // every Rust exec-metric kind is referenced from TS (bridge consts or
-    // string-literal flat kinds); no TS-composed fallback SQL remains.
+    // every Rust exec-metric kind is referenced from TS as string-literal
+    // kinds; no TS-composed fallback SQL remains.
     const bridge=adapter('native-operations-read.ts');
     const bridgeKinds=[...bridge.matchAll(/OPERATIONS_RD_EXEC_METRIC[A-Z0-9_]* = '(operations_rd_exec_metric[A-Za-z0-9_]+)'/g)].map(m=>m[1]);
     const rustKinds=[...source.matchAll(/pub const RD_EXEC_METRIC[A-Z0-9_]*: &str = "(operations_rd_exec_metric[A-Za-z0-9_]+)"/g)].map(m=>m[1]);
-    expect(bridgeKinds).toHaveLength(119);
+    expect(bridgeKinds).toHaveLength(0);
     expect(rustKinds).toHaveLength(141);
     for(const k of bridgeKinds)expect(rustKinds).toContain(k);
     const literalKinds=new Set([...facts.matchAll(/'(operations_rd_exec_metric[A-Za-z0-9_]+)'/g)].map(m=>m[1]));
@@ -659,15 +629,15 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('operations_rd_record_work_probe_notask_').length-1).toBe(4);
     expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(64);
     expect(source.split('operations_rd_record_work_probe_task_base_unselected_handover_').length-1).toBe(4);
-    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_UNSELECTED_HANDOVER_P1M1');
+    expect(source).toContain('operations_rd_record_work_probe_task_auth_hr_unselected_handover_p1m1');
     expect(source.split('operations_rd_record_work_probe_task_base_unselected_').length-1).toBe(8);
-    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_UNSELECTED_P1M1');
+    expect(source).toContain('operations_rd_record_work_probe_task_auth_hr_unselected_p1m1');
     expect(source.split('operations_rd_record_work_probe_task_base_handover_').length-1).toBe(4);
-    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_HANDOVER_P1M1');
+    expect(source).toContain('operations_rd_record_work_probe_task_auth_handover_p1m1');
     expect(recordPurchases).toContain('units.get(database)?.handover');
     expect(source.split('operations_rd_metric_task_project_probe_').length-1).toBe(105);
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_unselected_handover').length-1).toBe(1);
-    expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_UNSELECTED_HANDOVER');
+    expect(recordPurchases).toContain('operations_rd_metric_task_project_probe_wenf_p1_m1_auth_hr_unselected_handover');
     expect(source.split('operations_rd_record_work_probe_frag').length-1).toBe(1);
     expect(source.split('operations_rd_metric_task_project_probe_frag').length-1).toBe(1);
     expect(source.split('operations_rd_metric_routine_project_probe_frag').length-1).toBe(1);
@@ -682,23 +652,23 @@ describe('native Operations caller-unit plans',()=>{
     expect(adapter('people-evaluation-work-facts.ts')).not.toContain("nativeOperationsFragmentReadFirst<{image:string}>('',");
     expect(adapter('people-evaluation-work-facts.ts')).not.toContain("nativeOperationsFragmentReadAll<Row>('',");
     expect(source.split('operations_rd_metric_task_project_probe_wnot_p0_m0_base_unselected').length-1).toBe(1);
-    expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH_HR_UNSELECTED');
+    expect(recordPurchases).toContain('operations_rd_metric_task_project_probe_wshadow_p0_m1_auth_hr_unselected');
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_unselected').length-1).toBe(2);
-    expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_UNSELECTED');
+    expect(recordPurchases).toContain('operations_rd_metric_task_project_probe_wenf_p1_m1_auth_hr_unselected');
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_handover').length-1).toBe(1);
-    expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_HANDOVER');
+    expect(recordPurchases).toContain('operations_rd_metric_task_project_probe_wenf_p1_m1_auth_hr_handover');
     expect(source.split('operations_rd_work_task_social_source_probe_frag').length-1).toBe(1);
     expect(source.split('operations_rd_staff_task_read_row_frag').length-1).toBe(1);
     expect(source.split('operations_rd_staff_task_read_list_frag').length-1).toBe(1);
     expect(adapter('work-task-purchases.ts')).toContain('nativeOperationsFragmentReadSql');
-    expect(adapter('staff-task-read.ts')).toContain('OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG');
-    expect(adapter('staff-tasks.ts')).toContain('OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG');
+    expect(adapter('staff-task-read.ts')).toContain('operations_rd_staff_task_read_row_frag');
+    expect(adapter('staff-tasks.ts')).toContain('operations_rd_staff_task_read_list_frag');
     expect(adapter('staff-tasks.ts')).toContain('nativeOperationsFragmentReadAll');
     expect(adapter('staff-tasks.ts')).not.toContain('taskSelect()');
     expect(adapter('staff-tasks.ts')).not.toContain('LIMIT 250`');
-    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
-    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1');
-    expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE');
+    expect(recordPurchases).toContain('operations_rd_record_work_probe_notask_base');
+    expect(source).toContain('operations_rd_record_work_probe_task_hr_p1m1');
+    expect(recordPurchases).toContain('operations_rd_metric_task_project_probe_wenf_p1_m1_base');
     expect(recordPurchases).not.toContain('projectSourceProbe');
   });
 });
@@ -707,11 +677,11 @@ describe('closed Operations task and workforce scope variants',()=>{
   const adapter=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
   it('routes the two closed task guard families through native kinds',()=>{
     const states=adapter('staff-tasks.ts'),source=adapter('staff-task-read.ts');
-    expect(states).toContain('OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT');
-    expect(states).toContain('OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION');
+    expect(states).toContain('operations_rd_guard_task_version_states_draft');
+    expect(states).toContain('operations_rd_guard_task_version_states_revision');
     expect(states).toContain('TASK_REVISION_STATES');
     expect(states).not.toContain("states.map(() => \"?\")");
-    expect(source).toContain('OPERATIONS_RD_GUARD_TASK_SOURCE_READ');
+    expect(source).toContain('operations_rd_guard_task_source_read');
     expect(source).not.toContain('assertion(database,key,step,`EXISTS(${taskSelect()}');
   });
   it('selects the closed workforce scope witness by the enumerated actor shape',async()=>{

@@ -74,14 +74,14 @@ describe('marketing NULL-scope analytics row-frame dedupe (r39)', () => {
   });
 
   it('leaves locks, settlement receipts and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     const obligations = await src('package-obligations.ts');
     expect(obligations).toContain("command.operation='marketing.asset.activate'");
-    expect(obligations).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
+    expect(obligations).toContain("nativeMarketingLock('marketing-lock-package-obligation'");
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(purchases).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
+    expect(purchases).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(purchases).toContain("nativeMarketingLock('marketing-lock-purchase'");
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');
   });

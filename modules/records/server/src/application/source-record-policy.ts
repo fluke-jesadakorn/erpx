@@ -6,7 +6,7 @@ import type { readablePmsSource, pmsSourceLink } from '@erpx/pms-server/public/p
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
 import { sourceRecordInput, sourceOwners, type SourceKind, type SourceRow, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
 import type { z } from 'zod';
-export interface SourceRecordPorts<Effect> {
+interface SourceRecordPorts<Effect> {
     clock: Clock;
     prepare(holdingId: string): Promise<void>;
     authorize(actor: WorkContext, permission: string): void;

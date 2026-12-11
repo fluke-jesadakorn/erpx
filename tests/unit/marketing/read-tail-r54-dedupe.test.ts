@@ -109,9 +109,9 @@ describe('marketing read-tail r54 dedupe', () => {
   it('routes the native-source point probe through the owner read kind', async () => {
     const record = await src('record-purchases.ts');
     expect(sha(record)).not.toBe(RECORD_SHA);
-    expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(record).toContain("'marketing-source-exists'");
     expect(record).toContain("from './native-marketing-read'");
-    expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(record).toContain("'marketing-source-exists'");
     expect(record).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     // The five-word head now lives only in the one canonical renderer.
     expect(headTokens(await src('marketing-point-exists-sql.ts'))).toBe(0);
@@ -128,16 +128,16 @@ describe('marketing read-tail r54 dedupe', () => {
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
     expect(headTokens(await src('marketing-purchase-union-sql.ts'))).toBe(0);
     expect(headTokens(await src('marketing-clocked-report-frame.ts'))).toBe(0);
-    expect(headTokens(await src('executive-label-sql.ts'))).toBe(0);
+    await expect(src('executive-label-sql.ts')).rejects.toThrow();
     expect((await src('marketing.ts')).match(/SELECT COALESCE\(NULLIF\(BTRIM\(attribution_json/)).toBeNull();
     expect(await src('marketing.ts')).toContain('LANE40_CAMPAIGN_SUMMARY');
   });
 
   it('leaves settlement, receipts, candidate sources, locks, command_receipts and the purchase union untouched', async () => {
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
     expect(await src('crm-purchase-sources.ts')).toContain(
       'candidate.* FROM marketing_lead_candidates candidate',
     );

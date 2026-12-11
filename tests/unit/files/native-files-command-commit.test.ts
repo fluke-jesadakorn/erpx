@@ -184,7 +184,6 @@ describe('native Files lock registry bridge', () => {
       ['private-attachment-reads.ts', ['nativeFilesLock(FILES_LOCK_PRIVATE_READ_SOURCES,database)']],
       ['record-version-receipts.ts', ['nativeFilesLockContract(FILES_LOCK_RECORD_VERSION_SOURCES,database)']],
       ['social-agent-image-sources.ts', ['nativeFilesLock(FILES_LOCK_SOCIAL_AGENT_IMAGE_SOURCES,database)']],
-      ['task-private-read-sources.ts', ['nativeFilesLock(FILES_LOCK_TASK_PRIVATE_SOURCES,database)']],
     ];
     for (const [file, needles] of cases) {
       const source = src(`../../../modules/files/server/src/adapters/${file}`);

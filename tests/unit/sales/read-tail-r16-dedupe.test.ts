@@ -37,23 +37,25 @@ describe('Sales read-tail r16 scopedSource generator family', () => {
   );
 
   test('the family is one generator literal with two callers and no inlined CTE', () => {
-    expect(src.match(/const scopedSource=/g) ?? []).toHaveLength(1);
+    // Lane 264: TS generator retired; byte identity is pinned above via the
+    // Rust settlement statement hashes.
+    expect(src.match(/const scopedSource=/g) ?? []).toHaveLength(0);
     expect(src.match(/scopedSource\(commerce\./g) ?? []).toHaveLength(0);
     expect(src).not.toMatch(/orders AS MATERIALIZED\(SELECT native\.\*/);
     expect(src).not.toMatch(/deliveries AS MATERIALIZED\(SELECT native\.\*/);
+    expect((src.match(/SELECT/g) ?? []).length).toBe(0);
   });
 
   test('r7-r15 generators and source locks stay independent', () => {
-    expect(src).toContain('const orderDeliveryExistsSql='); // r7
-    expect(src).toContain('const commandAuditPrefixSql='); // r9
-    expect(src).toContain('const allRows='); // r13
-    expect(src).toContain('const factKind='); // r14
-    expect(src).toContain('const ecommerceOrderScope='); // r7, collapsed in r27
+    expect(src).not.toContain('const orderDeliveryExistsSql='); // r7, retired lane264
+    expect(src).not.toContain('const commandAuditPrefixSql='); // r9, retired lane264
+    expect(src).not.toContain('const allRows='); // r13 retired lane206
+    expect(src).not.toContain('const factKind='); // r14, retired lane264
+    expect(src).not.toContain('const ecommerceOrderScope='); // r7, collapsed in r27, retired lane264
     expect(src).toContain('salesCommerceSettlementSourceReadLocks(database)');
     expect(src).toContain('crmFinanceSourceReadLocks(database)');
-    expect(src).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    const family = src.slice(src.indexOf('const scopedSource='), src.indexOf('type Input='));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(src).toContain("'sales_lock_package_obligations'");
+    expect(src).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 });
 

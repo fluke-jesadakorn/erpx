@@ -4,8 +4,10 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -116,25 +118,20 @@ describe('legal read-tail r62 id-head reuse', () => {
     expect(ACTUAL['r49/noAlias']).toContain('WHERE id=? AND item_id=?');
   });
 
-  it('leaves r32 SELECT-free and delegating, with r36 the one SQL renderer', async () => {
-    const [r32, r36] = await Promise.all([
-      src('legal-read-tail-r32-sources.ts'), src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r32.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r32.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
-    expect(r32).toContain("from './legal-read-tail-r36-sources'");
-    expect(r32).toContain("legalPointByKeySql(columns, table, 'id')");
-    expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(r36.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
-    expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id' | 'source_id'");
+  it('retires the r32 delegate, with r36 the one SQL renderer', async () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r32-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('keeps the remaining call sites unchanged (native reads own them)', async () => {
     const portal = await src('legal/portal.ts');
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
-    expect(portal).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
-    expect(portal).toContain('LEGAL_RD_PORTAL_RECEIPT');
-    expect(portal).toContain('LEGAL_RD_PORTAL_ITEM');
+    expect(portal).toContain('legal_rd_portal_document_summary');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
+    expect(portal).toContain('legal_rd_portal_receipt');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_RECEIPT');
+    expect(portal).toContain('legal_rd_portal_item');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_ITEM');
     expect(portal).not.toContain('legalPointByIdSql');
     for (const [name, sql] of ORIGINALS) {
       expect(portal, name).not.toContain(sql);

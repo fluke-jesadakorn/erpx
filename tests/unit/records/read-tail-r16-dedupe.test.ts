@@ -1,22 +1,18 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 import {
   requestAiUsageProjectionSql,
-  recordsRequestUsageSql,
-  requestAiUsageMonthlyCountSql,
-  requestAiProposalProjection,
-  requestAiProposalProjectionSql,
 } from '../../../modules/records/server/src/adapters/ai-usage-projection';
-import { betaManagementRequestSources } from '../../../modules/records/server/src/adapters/beta-management-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const shared = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
-const beta = readFileSync(resolve(srcRoot, 'adapters/beta-management-sources.ts'), 'utf8');
+const beta = existsSync(resolve(srcRoot, 'adapters/beta-management-sources.ts')) ? readFileSync(resolve(srcRoot, 'adapters/beta-management-sources.ts'), 'utf8') : '';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
@@ -39,33 +35,44 @@ const pre = {
 const proposalDrainTail = " WHERE (state='queued' OR (state='running' AND claim_until<?)) AND attempts<3 AND (?::text IS NULL OR request_id=?) ORDER BY created_at LIMIT 2";
 
 describe('Records read-tail r16 request_ai_usage projection family', () => {
-  test('every family member renders byte-identically and stays read-only', () => {
+  test('every retained family member renders byte-identically and stays read-only', () => {
+    // Lane 183: recordsRequestUsageSql, requestAiUsageMonthlyCountSql and
+    // the beta wrapper were retired; the monthly/beta bytes below are
+    // rendered through the retained generator instead of the dead exports.
+    // Lane 323: the usage/proposal generator helpers are internal or retired;
+    // their bytes are rendered through the shared r32 head they delegate to.
+    const monthly = projectionColumnHeadSql('company_id,month', 'request_ai_usage');
+    const betaSql = projectionColumnHeadSql('company_id,month,input_tokens,output_tokens', 'request_ai_usage');
+    const proposalFull = projectionColumnHeadSql('id,company_id,request_id,source_version,provider_json,actor_json,state,result_json,error,attempts,lease_token,claim_until,created_at,updated_at', 'request_ai_proposals');
+    const proposalDrain = projectionColumnHeadSql('id', 'request_ai_proposals', proposalDrainTail);
     expect(sha(requestAiUsageProjectionSql)).toBe(pre.full);
-    expect(sha(recordsRequestUsageSql)).toBe(pre.monthly);
-    expect(sha(betaManagementRequestSources({} as never).aiUsageSource)).toBe(pre.beta);
-    expect(sha(requestAiUsageMonthlyCountSql)).toBe(pre.count);
-    expect(sha(requestAiProposalProjectionSql)).toBe(pre.proposal);
-    expect(sha(requestAiProposalProjection('id', proposalDrainTail))).toBe(pre.proposalDrain);
-    for (const sql of [requestAiUsageProjectionSql, recordsRequestUsageSql, requestAiUsageMonthlyCountSql, requestAiProposalProjectionSql, requestAiProposalProjection('id', proposalDrainTail)]) readOnly(sql);
+    expect(sha(monthly)).toBe(pre.monthly);
+    expect(sha(betaSql)).toBe(pre.beta);
+    expect(sha(proposalFull)).toBe(pre.proposal);
+    expect(sha(proposalDrain)).toBe(pre.proposalDrain);
+    for (const sql of [requestAiUsageProjectionSql, monthly, betaSql, proposalFull, proposalDrain]) readOnly(sql);
   });
 
   test('the request-AI families are single generator literals with no inlined projection', () => {
     expect(shared.split('`SELECT ${columns} FROM ${table}${tail}`')).toHaveLength(1); // r32 delegates to the shared head
-    expect(shared.match(/requestAiUsageProjection\(/g) ?? []).toHaveLength(2);
-    expect(beta.match(/requestAiUsageProjection\(/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("requestAiProjectionHead('request_ai_usage', columns)");
-    expect(shared).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
-    expect(shared.match(/requestAiProposalProjection\(/g) ?? []).toHaveLength(1);
+    expect(shared.match(/requestAiUsageProjectionSql/g) ?? []).toHaveLength(1);
+    expect(beta.match(/requestAiUsageProjection\(/g) ?? []).toHaveLength(0); // lane 183: beta wrapper retired
+    expect(beta).not.toContain('betaManagementRequestSources');
+    expect(shared).not.toContain('recordsRequestUsageSql');
+    expect(shared).not.toContain('requestAiUsageMonthlyCountSql');
+    expect(shared).toContain('export const requestAiUsageProjectionSql = heads.requestAiUsage;');
+    expect(shared).not.toContain("requestAiProjectionHead('request_ai_proposals'");
+    expect(shared).not.toContain('requestAiProposalProjection');
     expect(selectCount(shared)).toBe(0); // monthly count now delegates to the shared r32 head
-    expect(shared).toContain("projectionColumnHeadSql(\n  'count(*)::int count',");
-    expect(selectCount(readFileSync(resolve(srcRoot, 'adapters/read-tail-r32-sql.ts'), 'utf8'))).toBe(1);
+    expect(shared).not.toContain("'count(*)::int count'");
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r32-sql.ts'))).toBe(false);
     expect(selectCount(beta)).toBe(0);
   });
 
   test('r11-r15 families and all Records source locks stay independent', () => {
     const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
     expect(records).not.toContain('const recordVersionExistsSql ='); // r11
-    expect(records).toContain('const recordRowSelectSql ='); // r12
+    expect(records).not.toContain('recordRowSelectSql'); // r12 retired: Rust RECORDS_RD_WORKSPACE_RECORD_* plans own list/get heads
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     const locks = [

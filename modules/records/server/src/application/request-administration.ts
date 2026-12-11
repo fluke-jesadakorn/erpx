@@ -2,7 +2,7 @@ import type { resourceRequestRoute } from "@erpx/people-payroll-server/public/ex
 type RequestRow = {id:string;state:string;kind:string;requester_user_id:string;created_by:string};
 type RequestDetail = {request:RequestRow;blockedReason:string|null};
 
-export interface RequestAdministrationPorts {
+interface RequestAdministrationPorts {
   prepare(): Promise<void>;
   owner(): Promise<boolean>;
   list(): Promise<readonly RequestRow[]>;

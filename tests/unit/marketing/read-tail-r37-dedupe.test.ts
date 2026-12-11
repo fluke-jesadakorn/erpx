@@ -49,7 +49,7 @@ describe("marketing module-membership probe dedupe (r37)", () => {
   it("routes the ALLOWED probe through the native owner read and keeps its bind", async () => {
     const purchases = await readFile(adapter("purchases.ts"), "utf8");
     expect(purchases).not.toContain(allowed);
-    expect(purchases).toContain('MARKETING_RD_MODULE_MEMBER_ALLOWED');
+    expect(purchases).toContain("'marketing-module-member-allowed'");
     expect(purchases).toContain('{assignmentId:actor.assignmentId}');
   });
 

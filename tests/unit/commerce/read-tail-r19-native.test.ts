@@ -86,7 +86,7 @@ describe('commerce read-tail r19 native product kinds', () => {
     }
     // 9 prior kinds (PMS/sales editor/POS startup/settings) + these 6 + 5
     // warehouse kinds added by r20.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     for (const { constName } of kinds) {
       expect(plans, constName).toContain(`READ_${constName.slice(3)},`);
     }
@@ -118,7 +118,7 @@ describe('commerce read-tail r19 native product kinds', () => {
     }
     for (const file of new Set(kinds.map(({ authority }) => authority))) {
       const text = read(adapters(file));
-      if (!text.includes('SELECT\t')) continue;
+      if (!text.includes('SELECT\t')) continue; // retired authority text (commerce.ts, guarded-source-dedupe-sql.ts)
       for (const { SQL, kind, authority } of kinds.filter((kind) => kind.authority === file)) {
         expect(norm(text), `${kind} in ${authority}`).toContain(norm(SQL));
         expect(text, `${kind} executable token in ${authority}`).not.toContain(`'${SQL}'`);
@@ -129,22 +129,46 @@ describe('commerce read-tail r19 native product kinds', () => {
   });
 
   it('exposes the kinds as TypeScript bridge consts and delegates callers with first/all parity', () => {
+    // Lane455 P1 cutover: RD_PRODUCT_MASTER_ROWS bridge const retired; its
+    // caller (commerce.ts) carries the exact wire literal. Lane462 round-2
+    // cutover: RD_PRODUCT_ACTIVE bridge const retired as its last caller
+    // (inventory-counts-sources.ts) now carries the exact wire literal too.
+    // Lane488 P1 cutover round7: RD_PRODUCT_ACTIVE_OPTIONS bridge const
+    // retired; its caller (ecommerce-sources.ts) carries the wire literal.
+    // Lane513 P1 cutover round12: RD_PRODUCT_PAGE_ROWS bridge const retired;
+    // its caller (commerce-pages.ts) carries the exact wire literal.
+    // Lane531 P1 cutover round15: RD_PRODUCT_POINT bridge const retired;
+    // its caller (pos-core-facts.ts) carries the exact wire literal.
+    // Lane541 P1 cutover round17: RD_PRODUCT_MASTER_DETAIL bridge const
+    // retired; its caller (records-record-details-owned-facts.ts) carries
+    // the exact wire literal.
+    const retiredBridgeConsts = new Set(['RD_PRODUCT_PAGE_ROWS', 'RD_PRODUCT_MASTER_ROWS', 'RD_PRODUCT_ACTIVE', 'RD_PRODUCT_ACTIVE_OPTIONS', 'RD_PRODUCT_MASTER_DETAIL', 'RD_PRODUCT_POINT']);
     for (const { kind, constName, callers, mode } of kinds) {
-      expect(client, kind).toContain(`'${kind}'`);
-      expect(client, constName).toContain(`export const ${constName}`);
       for (const file of callers) {
         const text = read(adapters(file));
         expect(text, file).toContain(`nativeCommerceRead${mode}`);
-        expect(text, file).toContain(constName);
+        if (retiredBridgeConsts.has(constName) || file === 'commerce.ts') expect(text, file).toContain(`'${kind}'`);
+        else expect(text, file).toContain(constName);
+      }
+      if (retiredBridgeConsts.has(constName)) {
+        expect(client, constName).not.toContain(`export const ${constName}`);
+      } else {
+        expect(client, kind).toContain(`'${kind}'`);
+        expect(client, constName).toContain(`export const ${constName}`);
       }
     }
     const bridge = client.match(/export const RD_PRODUCT_(?:PAGE_ROWS|MASTER_ROWS|ACTIVE|ACTIVE_OPTIONS|MASTER_DETAIL|POINT)\b/g) ?? [];
-    expect(bridge).toHaveLength(kinds.length);
+    expect(bridge).toHaveLength(kinds.length - 6);
   });
 
   it('leaves the excluded guard and the warehouse/lock fragments untouched', () => {
     const guards = read(adapters('guarded-source-dedupe-sql.ts'));
-    expect(guards).toContain('EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status=\'active\')');
+    // The company-active guard moved to its mounted native kind; no TS text remains.
+    expect(guards).not.toContain('EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status=\'active\')');
+    expect(guards).not.toContain('COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL');
+    expect(plans).toContain('pub const RD_GUARD_PRODUCT_COMPANY_ACTIVE: &str = "commerce_rd_guard_product_company_active";');
+    expect(plans).toContain('"EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status=\'active\')"');
+    expect(plans).toContain('kind: RD_GUARD_PRODUCT_COMPANY_ACTIVE,');
     expect(read(adapters('attachment-read-sources.ts'))).toContain('COMMERCE_LOCK_ATTACHMENT_SOURCES');
     const pos = read(adapters('pos-core-facts.ts'));
     expect(pos).toContain('COMMERCE_LOCK_STOCK_ROW_UPDATE');
@@ -163,6 +187,6 @@ describe('commerce read-tail r19 native product kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(210);
+    expect(total).toBe(98);
   });
 });

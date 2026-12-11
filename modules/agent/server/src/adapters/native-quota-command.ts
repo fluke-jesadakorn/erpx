@@ -14,13 +14,13 @@ import { Readable } from 'node:stream';
  * Holding database and scope from that exact target before it runs the owner
  * unit. A missing transport or an invalid reply fails closed.
  */
-export type NativeQuotaConfig = Readonly<{
+type NativeQuotaConfig = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
 }>;
 
-export type NativeQuotaScope = Readonly<{
+type NativeQuotaScope = Readonly<{
   holdingId: string;
   companyId: string;
   branchId: string | null;
@@ -31,7 +31,7 @@ export type NativeQuotaScope = Readonly<{
   usageId?: string;
 }>;
 
-export type NativeQuotaReserve = Readonly<{
+type NativeQuotaReserve = Readonly<{
   provider: string;
   model: string;
   now: number;
@@ -41,7 +41,7 @@ export type NativeQuotaReserve = Readonly<{
   reservationSatang: number;
 }>;
 
-export type NativeQuotaFinish = Readonly<{
+type NativeQuotaFinish = Readonly<{
   outcome: 'succeeded' | 'failed';
   inputTokens: number;
   outputTokens: number;
@@ -250,10 +250,6 @@ function scopeFacts(scope: NativeQuotaScope) {
     fundingSource: scope.fundingSource,
     feature: scope.feature,
   };
-}
-
-export function nativeAgentQuotaAvailable(): boolean {
-  return process.env.ERPX_NATIVE_AGENT_QUOTA_CONFIG !== undefined;
 }
 
 /** Reserve one AI request. The native owner validates scope and inserts the

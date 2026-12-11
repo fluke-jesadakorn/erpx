@@ -1,6 +1,6 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { iamContext } from "@erpx/identity-access-server/public/iam-context";
-import { nativeUserManagementAvailable, nativeUserManagementRead } from "@erpx/identity-access-server/public/native-user-management";
+import { nativeUserManagementRead } from "@erpx/identity-access-server/public/native-user-management";
 import {
   accessComparison,
   accessDetail,
@@ -18,14 +18,26 @@ export async function GET(
     const { holdingSlug, path = [] } = await context.params,
       { db, actor } = await iamContext(holdingSlug);
     if (path.join("/") === "management") {
-      if (!nativeUserManagementAvailable())
-        throw new ApiError(
-          503,
-          "NATIVE_USER_MANAGEMENT_REQUIRED",
-          "The native user-management service is unavailable.",
-        );
+      // Native-owned read: a missing or misconfigured transport fails
+      // closed with this route's REQUIRED answer, never a TS reader.
+      let management: unknown;
+      try {
+        management = await nativeUserManagementRead(request.headers, holdingSlug);
+      } catch (error) {
+        if (
+          error instanceof ApiError &&
+          (error.code === "NATIVE_USER_MANAGEMENT_UNAVAILABLE" ||
+            error.code === "NATIVE_USER_MANAGEMENT_CONFIGURATION_INVALID")
+        )
+          throw new ApiError(
+            503,
+            "NATIVE_USER_MANAGEMENT_REQUIRED",
+            "The native user-management service is unavailable.",
+          );
+        throw error;
+      }
       return Response.json(
-        canonicalDestinationLinks({data:await nativeUserManagementRead(request.headers, holdingSlug)}),
+        canonicalDestinationLinks({data:management}),
         {headers:{"Cache-Control":"private, no-store"}},
       );
     }

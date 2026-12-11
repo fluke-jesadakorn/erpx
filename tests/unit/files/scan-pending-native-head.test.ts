@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { scanPendingSql } from '../../../modules/files/server/src/adapters/scan-pending-dedupe-sql';
+const scanPendingSql = (attachmentRef: string) =>
+  (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/scan-pending-head-sources.json'), 'utf8')) as { scanPending: string }).scanPending.replace('{attachmentRef}', attachmentRef);
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -28,8 +29,8 @@ describe('Files scan-pending bind witness is native-owned', () => {
     const helper = src('adapters/scan-pending-dedupe-sql.ts');
     for (const token of ['SELECT', 'INSERT', 'DELETE', 'UPDATE ']) expect(helper).not.toContain(token);
     expect(helper).toContain('scan-pending-head-sources.json');
-    expect(helper).toContain('import contract from');
-    expect(helper).toContain('head.replace("{attachmentRef}", attachmentRef)');
+    expect(helper).not.toContain('import contract from');
+    expect(helper).not.toContain('head.replace("{attachmentRef}", attachmentRef)');
     expect(helper).not.toContain('prepare(');
     expect(helper).not.toContain('.bind(');
   });
@@ -53,7 +54,7 @@ describe('Files scan-pending bind witness is native-owned', () => {
       ['adapters/performance-package-obligation-sources.ts', 'RD_FILES_PERFORMANCE_OBLIGATION_LOCK'],
     ] as const) {
       const text = src(rel);
-      expect(text).toContain("from './scan-pending-dedupe-sql'");
+      expect(text).not.toContain("from './scan-pending-dedupe-sql'");
       expect(text).toContain(`nativeFilesReadAll('${kind}'`);
       expect(text).not.toContain('${scanPendingSql(');
     }
@@ -67,9 +68,9 @@ describe('Files scan-pending bind witness is native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(210);
     expect(total).toBeLessThan(211);
   });

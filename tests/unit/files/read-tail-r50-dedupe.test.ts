@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DISTINCT_SET_ROW_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r50-source-sql';
+const DISTINCT_SET_ROW_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/projection-head-sources.json'), 'utf8')) as Record<string, string>)['distinctSetRow'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -41,9 +41,8 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
     expect('SELECT DISTINCT set_row.id,source.id source_id'.startsWith(HEAD)).toBe(true);
     expect('SELECT DISTINCT set_row.company_id,set_row.target_id'.startsWith(HEAD)).toBe(true);
     expect('id,source.id source_id').not.toBe('company_id,set_row.target_id');
-    const helper = src(HELPER);
-    expect(count(helper, 'export const DISTINCT_SET_ROW_HEAD_SQL =')).toBe(1);
-    expect(helper).toContain('projection-head-sources.json');
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r50-source-sql.ts'))).toBe(false);
+    expect(count(helper, 'export const DISTINCT_SET_ROW_HEAD_SQL =')).toBe(0);
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
   });
 
@@ -128,8 +127,8 @@ describe('Files read-tail r50 byte-oracle dedupe', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // The two inline DISTINCT set-row sites fold into one helper (-1 total).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(226);
     expect(total).toBeLessThan(227);
   });

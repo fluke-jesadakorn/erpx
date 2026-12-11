@@ -4,12 +4,12 @@ vi.mock('server-only', () => ({}));
 import {
   nativeDirectoryOperationsCancel,
   nativeDirectoryOperationsConfigure,
-  nativeDirectoryOperationsPreview,
+  nativeDirectoryOperationsPreviewForHolding,
   nativeDirectoryOperationsRead,
   nativeDirectoryOperationsRefresh,
   nativeDirectoryOperationsRetry,
   nativeDirectoryOperationsReview,
-  nativeDirectoryOperationsSubmit,
+  nativeDirectoryOperationsSubmitForHolding,
 } from '@erpx/identity-access-server/adapters/native-directory-operations';
 
 /**
@@ -90,13 +90,13 @@ it('forwards every command body and idempotency key exactly once', async () => {
     { connectionId: 'conn', expectedVersion: 2, writeEnabled: true },
     'key-configure',
   );
-  await nativeDirectoryOperationsPreview(headers(), 'acme', {
+  await nativeDirectoryOperationsPreviewForHolding(headers(), 'H001', {
     connectionId: 'conn',
     expectedVersion: 2,
   });
-  await nativeDirectoryOperationsSubmit(
+  await nativeDirectoryOperationsSubmitForHolding(
     headers(),
-    'acme',
+    'H001',
     { connectionId: 'conn', previewToken: 'token' },
     'key-submit',
   );

@@ -1,1 +1,1 @@
-export { financeRefundProofFacts, type RefundProofSource } from '@erpx/files-server/adapters/finance-refund-proof-sources';
+export { financeRefundProofFacts } from '@erpx/files-server/adapters/finance-refund-proof-sources';

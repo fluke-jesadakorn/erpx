@@ -25,8 +25,8 @@ describe('support read-tail r46 selected-bindings retirement', () => {
     expect(existsSync(resolve(srcRoot, 'adapters', 'ticket-portal-image-sql.ts'))).toBe(false);
     const sources = src('ticket-portal-sources.ts');
     expect(sources).not.toContain('portalImageSelectedCte');
-    expect(sources).toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL');
-    expect(sources).toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE');
+    expect(sources).toContain('support_rd_ticket_portal_image_full');
+    expect(sources).not.toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE');
     expect(sources).toContain('JSON.stringify(bindingIds)');
   });
 
@@ -56,15 +56,15 @@ describe('support read-tail r46 selected-bindings retirement', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
     expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
-    expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
-    expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
-    expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
-    expect(bridge).toContain('SUPPORT_RD_INCIDENT_WORK');
+    expect(bridge).toContain('support_lock_ticket_portal_company');
+    expect(bridge).toContain('support_lock_ticket_portal_unit');
+    expect(bridge).not.toContain('SUPPORT_RD_TICKET_WORK');
+    expect(bridge).not.toContain('SUPPORT_RD_INCIDENT_WORK');
     const ticket = src('support-ticket-read.ts');
-    expect(ticket).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
+    expect(ticket).toContain("nativeSupportLock('support_lock_ticket_source_row'");
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r44-sql.ts'))).toBe(false);
     expect(src('read-tail-r45-sql.ts')).toContain('readTailR45AssignmentExistsSql =');
-    expect(src('eligibility-projection-sources.ts')).toContain('supportEligibleFlagSql');
+    expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
   });
 
   test('reads the PMS attachment witness directly on the Support SQLx transaction', () => {
@@ -79,7 +79,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   });
 
   test('retirement:ts-statements is 18 with the retained r43/r45 renderers', () => {
-    expect(totalSelects()).toBe(7);
+    expect(totalSelects()).toBe(3);
     expect(totalSelects()).toBeLessThan(24);
   });
 });

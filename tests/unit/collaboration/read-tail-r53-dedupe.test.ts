@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { workSocialCommentsAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -10,7 +10,7 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const shared = src('read-tail-sql.ts');
-const rendererLine = shared.split('\n').find(l => l.startsWith('export const workSocialCommentsAgg='))!;
+const planner = readFileSync(resolve(adapters, 'notification_statement.rs'), 'utf8');
 
 // Exact pre-r53 rendered counts frozen from the live HEAD before the fold (SHA,
 // byte length, bind count, SELECT count). Three sites shared the byte-identical
@@ -58,13 +58,15 @@ const SITES: Site[] = [
 
 const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i;
 
+// workSocialCommentsAgg retired (lane 149): the JOIN-tail aggregate is
+// planned by the native posts-image builder and the WHERE-tail aggregate by
+// the work_social_image kind; site.sql above pins those Rust plan bytes.
 describe('Collaboration read-tail r53 per-site byte oracles', () => {
   for (const site of SITES) {
     test(`${site.name}: the retired head renders byte for byte`, () => {
       expect(sha(site.sql)).toBe(site.sqlSha);
       expect(Buffer.byteLength(site.sql)).toBe(site.bytes);
-      expect(sha(workSocialCommentsAgg(site.tail))).toBe(site.sqlSha);
-      expect(workSocialCommentsAgg(site.tail)).toBe(site.sql);
+      expect(planner).toContain(site.sql);
       expect((site.sql.match(/\?/g) ?? []).length).toBe(site.binds);
       expect((site.sql.match(/SELECT /g) ?? []).length).toBe(site.selects);
       expect(site.sql.startsWith(HEAD)).toBe(true);
@@ -76,18 +78,16 @@ describe('Collaboration read-tail r53 per-site byte oracles', () => {
     expect(Buffer.byteLength(HEAD)).toBe(68);
     expect(sha(HEAD)).toBe('af49c3a57f3e6964ce1e4db55257ad248a9453b92cc831d788b4e7fdd93cd0ed');
     expect(JOIN_TAIL).not.toBe(WHERE_TAIL);
-    expect(workSocialCommentsAgg(JOIN_TAIL).slice(HEAD.length)).toBe(`${JOIN_TAIL})`);
-    expect(workSocialCommentsAgg(WHERE_TAIL).slice(HEAD.length)).toBe(`${WHERE_TAIL})`);
+    expect(SITES[0].sql.slice(HEAD.length)).toBe(`${JOIN_TAIL})`);
+    expect(SITES[1].sql.slice(HEAD.length)).toBe(`${WHERE_TAIL})`);
+    expect(planSql('work_social_image')).toContain(SITES[1].sql);
   });
 });
 
 describe('Collaboration read-tail r53 renderer fold', () => {
-  test('one renderer owns the single head and all three sites route through it', () => {
-    expect(shared.match(/export const workSocialCommentsAgg=/g) ?? []).toHaveLength(1);
-    expect(sha(rendererLine)).toBe('f8cfc41c37cdff30db6fa221ff31a7cf25a7fe3f10ad2a5feca36db41be79289');
-    expect(rendererLine).toContain('ORDER BY c.id) FROM social_comments c ${tail})');
-    expect((rendererLine.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(rendererLine).not.toMatch(lockRe);
+  test('the TS renderer is absent and all sites route through native kinds', () => {
+    expect(shared.match(/workSocialCommentsAgg/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('ORDER BY c.id) FROM social_comments c ${tail})');
 
     const purchases = src('work-social-purchases.ts');
     const taskSource = src('work-task-purchase-source.ts');
@@ -106,10 +106,10 @@ describe('Collaboration read-tail r53 renderer fold', () => {
 
 describe('Collaboration read-tail r53 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/claim/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -136,7 +136,7 @@ describe('Collaboration read-tail r53 KPI pins', () => {
     walk(srcRoot);
     // One byte-identical comment-aggregate head family -> one parameterized
     // renderer: 330 -> 329. Tails, binds and locks stay fixed.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(330);
   });
 });

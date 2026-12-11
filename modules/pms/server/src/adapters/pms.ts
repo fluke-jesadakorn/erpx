@@ -40,7 +40,7 @@ import { pmsPosFacts } from "@erpx/pos-server/public/pms-command-facts";
 import { pmsWorkflowFacts } from "@erpx/workflow-server/public/pms-command-facts";
 import { pmsFilesFacts } from "@erpx/files-server/public/pms-command-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_PROPERTY_POINT, PMS_LOCK_PROPERTY_COMMAND, PMS_LOCK_CHARGE_CORRECTION, PMS_LOCK_TRANSFER_REQUEST, PMS_LOCK_PROPERTY_ID, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS, PMS_RD_PROPERTY_LIST, PMS_RD_PROPERTY_LIST_BRANCH, PMS_RD_DOCUMENTS, PMS_RD_RECEIPT_ALLOCATION_CREDITS, PMS_RD_BOOKING_EMAILS, PMS_RD_STRIPE_REFUNDS_PROPERTY, PMS_RD_STRIPE_PAYMENTS_PROPERTY, PMS_RD_REFUND_DETAIL_RECEIPTS, PMS_RD_WRITE_CONTEXT, PMS_RD_COMMAND_INVENTORY_LEDGER, PMS_RD_COMMAND_FX_RATE, PMS_RD_COMMAND_MARKETING_CAMPAIGN, PMS_RD_COMMAND_MONEY_SNAPSHOT } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst } from "./native-pms-read";
 function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<SqlStatement> {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     const identity_access = pmsIdentityAccessFacts(db);
@@ -56,13 +56,13 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             companyId: string;
             lock: boolean;
         }) => facts.lock
-            ? nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)
-            : nativePmsReadFirst<PropertyRow>(PMS_RD_PROPERTY_POINT, [facts.id, facts.companyId], db),
+            ? nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)
+            : nativePmsReadFirst<PropertyRow>('pms_rd_property_point', [facts.id, facts.companyId], db),
         readPmsProperties2: (facts: {
             companyId: string;
             fact1: readonly string[];
             actor: WorkContext;
-        }) => nativePmsReadAll<PropertyRow>(facts.actor.branchId ? PMS_RD_PROPERTY_LIST_BRANCH : PMS_RD_PROPERTY_LIST, [facts.companyId, ...facts.fact1], db).then(result => result.results),
+        }) => nativePmsReadAll<PropertyRow>(facts.actor.branchId ? 'pms_rd_property_list_branch' : 'pms_rd_property_list', [facts.companyId, ...facts.fact1], db).then(result => result.results),
         readAssignments: facts => identity_access.readAssignments(facts),
         readOrganizationNodes: facts => organization.readOrganizationNodes(facts),
         readFinanceAccounts: facts => finance.readFinanceAccounts(facts),
@@ -79,10 +79,10 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             guest_account_id: string;
             kind: string;
             created_at: number;
-        }>(PMS_RD_DOCUMENTS, [facts.id, facts.fact1, facts.fact2], db).then(result => result.results),
+        }>('pms_rd_documents', [facts.id, facts.fact1, facts.fact2], db).then(result => result.results),
         readFinanceJournalLines: facts => finance.readFinanceJournalLines(facts),
         readReceiptAllocationCredits: async facts => {
-            const postings=await nativePmsReadAll<{entryId:string;date:string;journalId:string}>(PMS_RD_RECEIPT_ALLOCATION_CREDITS, [JSON.stringify(facts.entries), facts.propertyId], db).then(result => result.results);
+            const postings=await nativePmsReadAll<{entryId:string;date:string;journalId:string}>('pms_rd_receipt_allocation_credits', [JSON.stringify(facts.entries), facts.propertyId], db).then(result => result.results);
             if(!postings.length)return [];
             return (await finance.readReceiptAllocationCredits({...facts,postings}))
                 .map(row=>({entryId:row.entryId,amount:Number(row.amount)}));
@@ -93,11 +93,11 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             due: number;
             advance: number;
             deposit: number;
-        }>(PMS_RD_GUEST_ACCOUNT_SUMS, [facts.id], db),
+        }>('pms_rd_guest_account_sums', [facts.id], db),
         readPmsTransferRequests: (facts: {
             companyId: string;
             id: string;
-        }) => nativePmsReadAll<TransferRequestRow>(PMS_RD_TRANSFER_REQUESTS, [facts.companyId, facts.id], db).then(result=>result.results),
+        }) => nativePmsReadAll<TransferRequestRow>('pms_rd_transfer_requests', [facts.companyId, facts.id], db).then(result=>result.results),
         readPmsChargeCorrections: (facts: {
             companyId: string;
             id: string;
@@ -118,7 +118,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             entry_kind: string;
             entry_description: string;
             entry_total: number;
-        }>(facts.frontMode ? PMS_RD_CHARGE_CORRECTIONS_FRONT : PMS_RD_CHARGE_CORRECTIONS, [facts.companyId, facts.id, ...facts.fact2], db).then(result => result.results),
+        }>(facts.frontMode ? 'pms_rd_charge_corrections_front' : 'pms_rd_charge_corrections', [facts.companyId, facts.id, ...facts.fact2], db).then(result => result.results),
         readPmsBookingEmails: (facts: {
             id: string;
         }) => nativePmsReadAll<{
@@ -127,9 +127,9 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             state: string;
             attempts: number;
             last_error: string | null;
-        }>(PMS_RD_BOOKING_EMAILS, [facts.id], db).then(result => result.results),
+        }>('pms_rd_booking_emails', [facts.id], db).then(result => result.results),
         readPosConnections: facts => pos.readPosConnections(facts),
-        readPmsStripeRefunds: propertyId => nativePmsReadAll<{id:string;property_id:string;guest_account_id:string;amount_minor:number;refund_amount_minor:number|null;refund_state:string;last_error:string|null;refund_reason:string|null;payer_email:string|null}>(PMS_RD_STRIPE_REFUNDS_PROPERTY, [propertyId], db).then(result => result.results),
+        readPmsStripeRefunds: propertyId => nativePmsReadAll<{id:string;property_id:string;guest_account_id:string;amount_minor:number;refund_amount_minor:number|null;refund_state:string;last_error:string|null;refund_reason:string|null;payer_email:string|null}>('pms_rd_stripe_refunds_property', [propertyId], db).then(result => result.results),
         readPmsStripePayments: (facts: {
             id: string;
         }) => nativePmsReadAll<{
@@ -140,7 +140,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             amount_minor: number;
             refund_state: string | null;
             payer_email: string | null;
-        }>(PMS_RD_STRIPE_PAYMENTS_PROPERTY, [facts.id], db).then(result => result.results),
+        }>('pms_rd_stripe_payments_property', [facts.id], db).then(result => result.results),
         readPmsRecords2: (facts: {
             companyId: string;
             propertyId: string;
@@ -153,7 +153,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             created_at: number;
             last_error: string | null;
             needs_receipt_recovery: boolean;
-        }>(PMS_RD_REFUND_DETAIL_RECEIPTS, [facts.companyId, facts.propertyId], db).then(result => result.results),
+        }>('pms_rd_refund_detail_receipts', [facts.companyId, facts.propertyId], db).then(result => result.results),
         readFinanceBankTransactions: facts => finance.readFinanceBankTransactions(facts),
         readPosConnections2: facts => pos.readPosConnections2(facts),
         readFinanceCharts2: facts => finance.readFinanceCharts2(facts),
@@ -176,7 +176,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             warehouseId: string;
             productId: string;
             date: string;
-        }) => nativePmsReadFirst(PMS_RD_COMMAND_INVENTORY_LEDGER,[facts.warehouseId, facts.productId, facts.date],db),
+        }) => nativePmsReadFirst('pms_rd_command_inventory_ledger',[facts.warehouseId, facts.productId, facts.date],db),
         updateCommerceStock: facts => commerce.updateCommerceStock(facts),
         insertPmsStockMoves: (facts: {
             id: string;
@@ -199,12 +199,12 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             id2: string;
             id3: string;
-        }) => nativePmsReadFirst<{ journal_id: string }>(PMS_RD_POSTING_CHARGE, [facts.id, facts.id2, facts.id3], db),
+        }) => nativePmsReadFirst<{ journal_id: string }>('pms_rd_posting_charge', [facts.id, facts.id2, facts.id3], db),
         insertFinanceInvoices: facts => finance.insertFinanceInvoices(facts),
         readPmsPostings2: (facts: {
             id: string;
             entryId: string | undefined;
-        }) => nativePmsReadFirst<{ journal_id: string }>(PMS_RD_POSTING_BY_RECORD, [facts.id, facts.entryId], db),
+        }) => nativePmsReadFirst<{ journal_id: string }>('pms_rd_posting_by_record', [facts.id, facts.entryId], db),
         insertFinancePayments: facts => finance.insertFinancePayments(facts),
         insertPmsDocuments: (facts: {
             id: string;
@@ -221,21 +221,21 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         }) => nativePmsReadAll<{
             id: string;
             total: number;
-        }>(PMS_RD_IMPORT_BALANCES, [facts.id, facts.guestAccountId], db),
+        }>('pms_rd_import_balances', [facts.id, facts.guestAccountId], db),
         readPmsDocuments2: (facts: {
             id: string;
             guestAccountId: string;
         }) => nativePmsReadAll<{
             id: string;
             snapshot_json: string;
-        }>(PMS_RD_GUEST_DOCUMENTS, [facts.id, facts.guestAccountId], db).then(result=>result.results),
+        }>('pms_rd_guest_documents', [facts.id, facts.guestAccountId], db).then(result=>result.results),
         deleteFinanceAllocations: facts => finance.deleteFinanceAllocations(facts),
         updateFinanceInvoices: facts => finance.updateFinanceInvoices(facts),
         insertFinanceAllocations: facts => finance.insertFinanceAllocations(facts),
         readAssignments2: facts => identity_access.readAssignments2(facts),
         readFinanceParties2: facts => finance.readFinanceParties2(facts),
         readCommerceProducts2: facts => commerce.readCommerceProducts2(facts),
-        readContext: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
+        readContext: () => nativePmsReadFirst('pms_rd_write_context', [], db),
         readOrganizationNodes2: facts => organization.readOrganizationNodes2(facts),
         insertPmsProperties: (facts: {
             target: string;
@@ -249,7 +249,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         }) => write('pms_w078', [facts.target, facts.companyId, facts.branchId, facts.name, facts.businessDate, facts.fact5, facts.userId, facts.fact7]),
         readPmsChargeCorrections2: (facts: {
             id: string;
-        }) => nativePmsReadFirst(PMS_RD_CHARGE_CORRECTION_PENDING, [facts.id], db),
+        }) => nativePmsReadFirst('pms_rd_charge_correction_pending', [facts.id], db),
         insertPmsChargeCorrections: (facts: {
             id: string;
             companyId: string;
@@ -282,7 +282,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             companyId: string;
             id2: string;
-        }) => nativePmsLockFirst<ChargeCorrectionRow>(PMS_LOCK_CHARGE_CORRECTION, [facts.id, facts.companyId, facts.id2], db),
+        }) => nativePmsLockFirst<ChargeCorrectionRow>('pms_lock_charge_correction', [facts.id, facts.companyId, facts.id2], db),
         updatePmsChargeCorrections: (facts: {
             status: string;
             correctionVersion: number;
@@ -336,7 +336,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             companyId: string;
             id2: string;
-        }) => nativePmsLockFirst<TransferRequestRow>(PMS_LOCK_TRANSFER_REQUEST, [facts.id, facts.companyId, facts.id2], db),
+        }) => nativePmsLockFirst<TransferRequestRow>('pms_lock_transfer_request', [facts.id, facts.companyId, facts.id2], db),
         updatePmsTransferRequests: (facts: {
             userId: string;
             fact1: number;
@@ -346,30 +346,30 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         readCompanyFxRates: (facts: {
             companyId: string;
             requestedCurrency: string;
-        }) => nativePmsReadFirst(PMS_RD_COMMAND_FX_RATE,[facts.companyId, facts.requestedCurrency],db),
+        }) => nativePmsReadFirst('pms_rd_command_fx_rate',[facts.companyId, facts.requestedCurrency],db),
         readMarketingCampaigns: (facts: {
             companyId: string;
             fact1: string;
-        }) => nativePmsReadFirst(PMS_RD_COMMAND_MARKETING_CAMPAIGN,[facts.companyId, facts.fact1],db),
+        }) => nativePmsReadFirst('pms_rd_command_marketing_campaign',[facts.companyId, facts.fact1],db),
         readPmsTransferRequests3: (facts: {
             id: string;
             companyId: string;
             id2: string;
-        }) => nativePmsLockFirst<TransferRequestRow>(PMS_LOCK_TRANSFER_REQUEST, [facts.id, facts.companyId, facts.id2], db),
+        }) => nativePmsLockFirst<TransferRequestRow>('pms_lock_transfer_request', [facts.id, facts.companyId, facts.id2], db),
         updateFinanceBankTransactions: facts => finance.updateFinanceBankTransactions(facts),
         readPmsBookingPayments: (facts: {
             id: string;
-        }) => nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, [facts.id], db),
+        }) => nativePmsReadFirst('pms_rd_booking_payment_probe_property_pending', [facts.id], db),
         readPmsBookingAllocations: (facts: {
             id: string;
             toGuestAccountId: string;
-        }) => nativePmsReadFirst<{ id: string }>(PMS_RD_BOOKING_ALLOCATION_EXISTS, [facts.id, facts.toGuestAccountId], db),
+        }) => nativePmsReadFirst<{ id: string }>('pms_rd_booking_allocation_exists', [facts.id, facts.toGuestAccountId], db),
         readPmsBookingPayments2: (facts: {
             reservationId: string;
-        }) => nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, [facts.reservationId], db),
+        }) => nativePmsReadFirst('pms_rd_booking_payment_probe_reservation_pending', [facts.reservationId], db),
         readPmsBookingPayments3: (facts: {
             reservationId: string;
-        }) => nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, [facts.reservationId], db),
+        }) => nativePmsReadFirst('pms_rd_booking_payment_probe_reservation_confirmed', [facts.reservationId], db),
         readAttachmentPublications: facts => files.readAttachmentPublications(facts),
         readPosConnections3: facts => pos.readPosConnections3(facts),
         updatePmsBookingEmails: (facts: {
@@ -421,10 +421,10 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             property_id: string;
             actor_json: string;
-        }>(PMS_RD_PENDING_JOBS, [facts.fact0, facts.fact1, facts.fact2, facts.fact3], db).then(result=>result.results),
+        }>('pms_rd_pending_jobs', [facts.fact0, facts.fact1, facts.fact2, facts.fact3], db).then(result=>result.results),
         readPmsProperties3: (facts: {
             property_id: string;
-        }) => nativePmsLockFirst(PMS_LOCK_PROPERTY_ID, [facts.property_id], db),
+        }) => nativePmsLockFirst('pms_lock_property_id', [facts.property_id], db),
         updatePmsJobs2: (facts: {
             code: string;
             fact1: number;
@@ -435,13 +435,13 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             fact1: number;
             id: string;
         }) => write('pms_w094', [facts.code, facts.fact1, facts.id]),
-        readContext2: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
+        readContext2: () => nativePmsReadFirst('pms_rd_write_context', [], db),
         updatePmsProperties4: (facts: {
             version: number;
             fact1: number;
             id: string;
         }) => write('pms_w095', [facts.version, facts.fact1, facts.id]),
-        readContext3: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
+        readContext3: () => nativePmsReadFirst('pms_rd_write_context', [], db),
         updatePmsProperties5: (facts: {
             version: number;
             fact1: number;
@@ -462,7 +462,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             fact3: string;
         }) => nativePmsReadAll<{
             source_id: string;
-        }>(PMS_RD_COMMAND_MONEY_SNAPSHOT,[facts.companyId, facts.fact1, facts.date, facts.fact3],db),
+        }>('pms_rd_command_money_snapshot',[facts.companyId, facts.fact1, facts.date, facts.fact3],db),
         readPmsDashboard: (arg0: string, arg1: string) => readPmsDashboard(db, actor.holdingId ? actor : { companyId }, arg0, arg1),
         readPmsOperationsList: (arg0: string, arg1: string, arg2: {
             view: "list";
@@ -482,18 +482,18 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         readPmsConfiguration: (arg0: string) => readPmsConfiguration(db, arg0),
         readAllPmsRecords: (arg0: string) => readAllPmsRecords(db, arg0),
         readPmsInventoryCommand: (propertyId: string) => readPmsInventoryCommand(db,propertyId),
-        readPmsReservationCommand:(propertyId:string,guestId:string,source:string,externalRef:string)=>nativePmsReadAll<PmsStoredRecord>(PMS_RD_RESERVATION_COMMAND_RECORDS, [propertyId,propertyId,propertyId,guestId,propertyId,externalRef,source,externalRef], db).then(rows=>rows.results.map(decodePmsRecord)),
-        readPmsHousekeepingCommand:(propertyId:string,targetId:string,targetKind:'task'|'room')=>nativePmsReadAll<PmsStoredRecord>(PMS_RD_HOUSEKEEPING_COMMAND, [propertyId,targetKind,targetId,propertyId], db)
+        readPmsReservationCommand:(propertyId:string,guestId:string,source:string,externalRef:string)=>nativePmsReadAll<PmsStoredRecord>('pms_rd_reservation_command_records', [propertyId,propertyId,propertyId,guestId,propertyId,externalRef,source,externalRef], db).then(rows=>rows.results.map(decodePmsRecord)),
+        readPmsHousekeepingCommand:(propertyId:string,targetId:string,targetKind:'task'|'room')=>nativePmsReadAll<PmsStoredRecord>('pms_rd_housekeeping_command', [propertyId,targetKind,targetId,propertyId], db)
             .then(rows=>rows.results.map(decodePmsRecord)),
-        readPmsStayCommand: (propertyId, targetId, targetKind, guestId, guestAccountId, roomId) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_STAY_COMMAND, [propertyId, targetId, targetKind, guestId, guestAccountId, roomId], db)
+        readPmsStayCommand: (propertyId, targetId, targetKind, guestId, guestAccountId, roomId) => nativePmsReadAll<PmsStoredRecord>('pms_rd_stay_command', [propertyId, targetId, targetKind, guestId, guestAccountId, roomId], db)
             .then(rows => rows.results.map(decodePmsRecord)),
-        readPmsCashierCommand: (propertyId, targetId, targetKind, shiftId, userId) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_CASHIER_COMMAND, [propertyId, targetId, targetKind, shiftId, userId], db)
+        readPmsCashierCommand: (propertyId, targetId, targetKind, shiftId, userId) => nativePmsReadAll<PmsStoredRecord>('pms_rd_cashier_command', [propertyId, targetId, targetKind, shiftId, userId], db)
             .then(rows => rows.results.map(decodePmsRecord)),
-        readPmsPosCommand: (propertyId, stayId, sourceKey) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_POS_COMMAND, [propertyId, stayId, sourceKey], db)
+        readPmsPosCommand: (propertyId, stayId, sourceKey) => nativePmsReadAll<PmsStoredRecord>('pms_rd_pos_command', [propertyId, stayId, sourceKey], db)
             .then(rows => rows.results.map(decodePmsRecord)),
-        readPmsNightCommand: (propertyId, businessDate, targetId) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_NIGHT_COMMAND, [propertyId, businessDate, targetId], db)
+        readPmsNightCommand: (propertyId, businessDate, targetId) => nativePmsReadAll<PmsStoredRecord>('pms_rd_night_command', [propertyId, businessDate, targetId], db)
             .then(rows => rows.results.map(decodePmsRecord)),
-        readPmsGuestCommandRecord: (propertyId: string, guestId: string) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_GUEST_COMMAND_RECORD, [propertyId, guestId], db).then(rows => rows.results.map(decodePmsRecord)),
+        readPmsGuestCommandRecord: (propertyId: string, guestId: string) => nativePmsReadAll<PmsStoredRecord>('pms_rd_guest_command_record', [propertyId, guestId], db).then(rows => rows.results.map(decodePmsRecord)),
         readPmsChoices: (id,selection) => readPmsChoices(db,id,selection),
         readPmsSetupFacts: (arg0: string) => readPmsSetupFacts(db, actor.holdingId ? actor : { companyId }, arg0),
         hospitalityDayControls: (arg0: string, arg1: string, arg2: string, arg3: string) => hospitalityDayControls(db, arg0, arg1, arg2, arg3),
@@ -627,7 +627,6 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
     };
 }
 const application = createPmsApplication<SqlStatement>({ forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write, actor.companyId, actor), clock: { now: () => Date.now() }, uuid: randomUUID, hash: value => createHash("sha256").update(value).digest("hex"), require: requirePermission, error: (status, code, message,details) => new ApiError(status, code, message,details), isBusinessError: (error): error is ApiError => error instanceof ApiError, environment: key => process.env[key] });
-export const pmsPermissions = application.pmsPermissions;
 /** Private owner bridge for other locked PMS command snapshots. */
 export function hydratePmsReceiptAllocationCredits(db:SqlDatabase,s:Snapshot){return application.hydrateReceiptAllocationCredits(unit(db, s.property.companyId),s);}
 export function loadPms(db: SqlDatabase, actor: WorkContext, id: string, lock = false, selection?: PmsReadSelection) { return application.loadPms(unit(db, actor.companyId, actor), actor, id, lock, selection); }

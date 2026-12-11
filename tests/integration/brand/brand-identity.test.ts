@@ -12,7 +12,9 @@
  * independent storefront-edit guard. Rows are seeded as fixture state, never by
  * a TypeScript identity writer.
  */
-import type {BrandIdentity} from "@erpx/brand-server/public/brand-identity";
+/* Local mirror of the retired public BrandIdentity type (lane 270);
+ * native domain/identity.rs owns the shape. */
+type BrandIdentity = { identity: { shortName: string; tagline: string }; visual: { accentColor: string; logoPublicationId: string | null } };
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlValue} from "@erpx/platform-runtime-server/public/runtime/types";
 /** Native successors: domain/identity.rs BrandDraft/BrandPublished/BrandCategoryLock (TS types retired). */

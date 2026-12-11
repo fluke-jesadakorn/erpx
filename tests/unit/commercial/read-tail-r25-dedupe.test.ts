@@ -8,9 +8,9 @@ const domain = () => readFileSync(resolve(__dirname, '../../../modules/commercia
 describe('Commercial read-tail r25 purchase-fact aggregate retirement', () => {
   test('the TS aggregate helpers are gone and callers use native kinds', () => {
     expect(() => src('commercial-read-tail-r4-sources.ts')).toThrow();
-    expect(src('package-grants.ts')).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS)');
+    expect(src('package-grants.ts')).toContain("nativeCommercialOwnerRead('purchase.facts')");
     expect(src('package-grants.ts')).not.toContain('purchaseFactAgg');
-    expect(src('projection.ts')).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PRINCIPAL_COVERAGE)');
+    expect(src('projection.ts')).toContain("nativeCommercialOwnerRead('projection.principal-coverage')");
     expect(src('projection.ts')).not.toContain('coverageProbe');
   });
 

@@ -21,7 +21,7 @@ type Settings = {
   timeoutMs: number;
   holdings: { origin: string; holdingSlug: string; holdingId: string }[];
 };
-export type NativePreventivePlan = {
+type NativePreventivePlan = {
   id: string; company_id: string; branch_id: string; department_id: string | null;
   asset_id: string; title: string; priority: string; owner_id: string;
   interval_days: number; time_zone: string; first_due_local: string;
@@ -30,7 +30,7 @@ export type NativePreventivePlan = {
   approved_at: number | null; created_at: number; updated_at: number;
   asset_code: string; asset_name: string; owner_name: string | null; owner_eligible: number;
 };
-export type NativePreventivePlanDetail = {
+type NativePreventivePlanDetail = {
   plan: NativePreventivePlan;
   actorId: string;
   canWrite: boolean;
@@ -102,11 +102,6 @@ function settings(raw: string): Settings {
     } catch { return fail(503, 'NATIVE_MAINTENANCE_CONFIG_INVALID'); }
   }
   return value as unknown as Settings;
-}
-
-/** Selector presence only; an absent configuration never probes the private service. */
-export function nativePreventiveReadConfigured(): boolean {
-  return process.env.ERPX_NATIVE_MAINTENANCE_CONFIG !== undefined;
 }
 
 async function read(actor: WorkContext, id?: string): Promise<Row | undefined> {

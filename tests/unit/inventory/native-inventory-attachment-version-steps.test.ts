@@ -2,12 +2,6 @@ import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {attachmentServiceInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-service-facts';
 import {OperationalAttachmentInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-operational-facts';
-import {
-  INVENTORY_WRITE_ATTACHMENT_VERSION_COUNTS,INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSFERS,
-  INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSIT,INVENTORY_WRITE_ATTACHMENT_VERSION_LOTS,
-  INVENTORY_WRITE_ATTACHMENT_VERSION_LANDED_COSTS,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
-
 describe('native Inventory attachment version steps (sync SqlStatement contract)',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
   const original=process.env[envKey];
@@ -43,13 +37,13 @@ describe('native Inventory attachment version steps (sync SqlStatement contract)
 
   it('plans the five reachable UPDATE shapes synchronously with retired bind order',async()=>{
     const cases:[string,string,unknown[]][]=[
-      ['stock_count',INVENTORY_WRITE_ATTACHMENT_VERSION_COUNTS,[42,'t1',7]],
-      ['inventory_stock_count',INVENTORY_WRITE_ATTACHMENT_VERSION_COUNTS,[42,'t1',7]],
-      ['stock_transfer',INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSFERS,[42,'t1',7]],
-      ['inventory_transfer',INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSFERS,[42,'t1',7]],
-      ['inventory_transit',INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSIT,[42,'t1',7]],
-      ['inventory_lot',INVENTORY_WRITE_ATTACHMENT_VERSION_LOTS,['t1',7]],
-      ['landed_cost',INVENTORY_WRITE_ATTACHMENT_VERSION_LANDED_COSTS,[42,'t1',7]],
+      ['stock_count','inventory_write_attachment_version_counts',[42,'t1',7]],
+      ['inventory_stock_count','inventory_write_attachment_version_counts',[42,'t1',7]],
+      ['stock_transfer','inventory_write_attachment_version_transfers',[42,'t1',7]],
+      ['inventory_transfer','inventory_write_attachment_version_transfers',[42,'t1',7]],
+      ['inventory_transit','inventory_write_attachment_version_transit',[42,'t1',7]],
+      ['inventory_lot','inventory_write_attachment_version_lots',['t1',7]],
+      ['landed_cost','inventory_write_attachment_version_landed_costs',[42,'t1',7]],
     ];
     for(const [targetType,kind,values] of cases){
       const bodies=stub(),{db}=fakeDb();

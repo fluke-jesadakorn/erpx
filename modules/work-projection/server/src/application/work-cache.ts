@@ -3,7 +3,7 @@ import type {WorkSnapshot} from "@erpx/work-projection-server/domain/work-items"
 import type {CacheFence,InFlight,CachedResult} from "@erpx/work-projection-server/domain/work-cache";
 import type {Clock} from "@erpx/platform-shared-server/application/ports";
 export type WorkCacheUnit={readFence():Promise<{database:string;revision:string;covered:boolean;deadline:number|null}|null>};
-export type WorkCachePorts={clock:Clock;pending:Map<string,InFlight>;results:Map<string,CachedResult>;bytes(value:string):number;hash(value:string):string;configuration():{environment:string;databaseManifest:string|undefined;deploymentId:string};redisEnabled():boolean;get(key:string):Promise<string|null>;set(key:string,text:string,ttl:number):Promise<unknown>;report(status:string,reason?:string):void};
+type WorkCachePorts={clock:Clock;pending:Map<string,InFlight>;results:Map<string,CachedResult>;bytes(value:string):number;hash(value:string):string;configuration():{environment:string;databaseManifest:string|undefined;deploymentId:string};redisEnabled():boolean;get(key:string):Promise<string|null>;set(key:string,text:string,ttl:number):Promise<unknown>;report(status:string,reason?:string):void};
 export function createWorkCache(ports:WorkCachePorts){const {pending,results}=ports;
 const maxResults = 128, maxResultBytes = 8 * 1024 * 1024;
 function pruneResults() {

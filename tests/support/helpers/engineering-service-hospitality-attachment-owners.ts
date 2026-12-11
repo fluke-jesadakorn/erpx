@@ -3,7 +3,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {expenseDb as db,expenseFixture,key} from "./expense-fixture";
 import type {AttachmentOwnerTuple,AttachmentOwnerFixture} from "./engineering-finance-people-attachment-owners";
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
-import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
+import {serviceTeamSchema} from '../service-team-schema';
 import {seedServiceTeam} from "./service-team-seed";
 import {createLeave,submitLeave,approveLeave,newLeaveSchema,leaveDraftSchema} from '@erpx/people-payroll-server/public/leave';
 import {taskSchema} from '@erpx/operations-server/public/staff-tasks';

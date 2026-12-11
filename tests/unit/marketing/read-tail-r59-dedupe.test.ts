@@ -38,9 +38,9 @@ describe('marketing read-tail r59 owner-projection head cutover', () => {
     for (const name of [
       'hospitality-owner-projection-sources.ts',
       'last-audit-owner-projection-sources.ts',
-      'commercial-owner-projection-sources.ts',
     ])
       expect(await src(name)).toContain('marketingProjectionSourceSql(');
+    expect(await src('commercial-owner-projection-sources.ts')).not.toContain('marketingCampaignProjection');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=11 at 9 after r60', async () => {

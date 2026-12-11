@@ -11,7 +11,7 @@ import {COMMERCE_LOCK_OWNER_SOURCES,COMMERCE_LOCK_SETUP_SHARE,nativeCommerceLock
 /** Writer leases prevent a later SHARE-to-writer upgrade between Companies.
  * These statements contain no SELECT and establish no SERIALIZABLE snapshot.
  * Shared product/warehouse setup remains an original owner reference. */
-export function commerceOwnerSourceReadLocks(database:SqlDatabase){return [
+function commerceOwnerSourceReadLocks(database:SqlDatabase){return [
  ...nativeCommerceLockContract(COMMERCE_LOCK_OWNER_SOURCES,database),
  ...nativeCommerceLockContract(COMMERCE_LOCK_SETUP_SHARE,database)
 ];}

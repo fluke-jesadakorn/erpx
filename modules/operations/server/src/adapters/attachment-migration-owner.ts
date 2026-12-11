@@ -1,7 +1,6 @@
 import 'server-only';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {
-  OPERATIONS_RD_ATTACHMENT_OWNER_SCOPE,
   nativeOperationsReadFirst,
 } from './native-operations-read';
 
@@ -23,7 +22,7 @@ export async function legacyAttachmentScopeoperations(
 ): Promise<OwnerScope | null> {
   if (kind !== 'staff_task') return null;
   return nativeOperationsReadFirst<OwnerScope>(
-    OPERATIONS_RD_ATTACHMENT_OWNER_SCOPE,
+    'operations_rd_attachment_owner_scope',
     [id],
     db,
   );

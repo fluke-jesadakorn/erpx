@@ -5,7 +5,7 @@ import { commerceFinancePageSources } from "@erpx/finance-server/public/commerce
 import { commerceInventoryPageSources } from "@erpx/inventory-server/public/commerce-page-sources";
 
 import { readListPage, readListPageRows } from "@erpx/work-projection-server/public/list-page";
-import { nativeCommerceReadAll, RD_PRODUCT_PAGE_ROWS, RD_WAREHOUSE_PAGE_ROWS } from './native-commerce-read';
+import { nativeCommerceReadAll, nativeCommerceReadPlan } from './native-commerce-read';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 
@@ -30,7 +30,7 @@ function nativeProductPage(write: SqlDatabase, actor: WorkContext, policy: {
     limit?: number;
 }) {
     return readListPageRows<CommercePageRow>(policy, async ({ cursor, descending, limit }) => {
-        const rows = await nativeCommerceReadAll<CommercePageRow>(RD_PRODUCT_PAGE_ROWS, [actor.companyId], write);
+        const rows = await nativeCommerceReadAll<CommercePageRow>('commerce_rd_product_page_rows', [actor.companyId], write);
         rows.sort(pageOrder);
         if (descending) rows.reverse();
         const paged = cursor ? rows.filter(row => {
@@ -50,7 +50,7 @@ function nativeWarehousePage(write: SqlDatabase, actor: WorkContext, policy: {
 }) {
     return readListPageRows<CommercePageRow>(policy, async ({ cursor, descending, limit }) => {
         const rows = await nativeCommerceReadAll<CommercePageRow>(
-            RD_WAREHOUSE_PAGE_ROWS,
+            'commerce_rd_warehouse_page_rows',
             [actor.companyId, actor.branchId, actor.branchId],
             write,
         );
@@ -77,21 +77,22 @@ export async function commercePages(write: SqlDatabase, actor: WorkContext, quer
     startDate?: string;
     endDate?: string;
 }) {
-    const s = { sql: 'o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)', args: [actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId] };
+    const s = { args: [actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId] };
     const search = query.q ?? '', branchArgs = [actor.companyId, actor.branchId, actor.branchId];
     const partyKind = query.kind === 'customer' || query.kind === 'supplier' ? query.kind : '';
     const orderView = ['sales', 'quote', 'purchase'].includes(query.view);
+    /** r896: the orders list is planned by the mounted owner command-plan
+     * port (`commerce_rd_orders_page_rows`); binds keep the retired order. */
+    const ordersPlan = orderView ? await nativeCommerceReadPlan('commerce_rd_orders_page_rows', [...s.args, query.view, search, search, query.status ?? '', query.status ?? '', query.startDate ?? '', query.startDate ?? '', query.endDate ?? '', query.endDate ?? '']) : null;
     const lists: Record<string, {
         sql: string;
         args: unknown[];
         descending?: boolean;
     }> = {
-        orders: { sql: `SELECT o.*,p.name party_name,o.created_at::text page_key FROM commerce_orders o ${commerceFinancePageSources.orderPartyJoin}
-      WHERE ${s.sql} AND o.kind=? AND (?='' OR strpos(lower(o.number||' '||p.name||' '||o.state),lower(?))>0) AND (?='' OR o.state=?) AND (?='' OR o.order_date>=?) AND (?='' OR o.order_date<=?)`, args: [...s.args, query.view, search, search, query.status ?? '', query.status ?? '', query.startDate ?? '', query.startDate ?? '', query.endDate ?? '', query.endDate ?? ''], descending: true },
+        ...(ordersPlan ? { orders: { sql: ordersPlan.sql, args: ordersPlan.values, descending: true } } : {}),
         products: { sql: 'SELECT	*,sku AS page_key FROM commerce_products WHERE company_id=?', args: [actor.companyId] },
         parties: commerceFinancePageSources.parties(actor.companyId, partyKind),
         warehouses: { sql: 'SELECT	*,name AS page_key FROM commerce_warehouses WHERE company_id=? AND (?::text IS NULL OR branch_id=?)', args: branchArgs },
-        stock: commerceInventoryPageSources.stock(branchArgs),
     };
     const list = orderView ? 'orders' : query.view;
     const pageScope = [actor.companyId, actor.branchId, list, query.view, ...(list === 'parties' ? [partyKind] : []), search, ...(query.status ? [query.status] : []), query.startDate ?? '', query.endDate ?? ''];
@@ -100,14 +101,19 @@ export async function commercePages(write: SqlDatabase, actor: WorkContext, quer
             ? nativeProductPage(write, actor, { cursor: query.cursor, scope: pageScope })
             : list === 'warehouses'
                 ? nativeWarehousePage(write, actor, { cursor: query.cursor, scope: pageScope })
-                : readListPage<Row & {
-                    id: string;
-                    page_key: string;
-                }>(write, { ...lists[list], cursor: query.cursor, scope: pageScope }),
+                : list === 'stock'
+                    ? readListPage<Row & {
+                        id: string;
+                        page_key: string;
+                    }>(write, { ...(await commerceInventoryPageSources.stock(write, branchArgs)), cursor: query.cursor, scope: pageScope })
+                    : readListPage<Row & {
+                        id: string;
+                        page_key: string;
+                    }>(write, { ...lists[list], cursor: query.cursor, scope: pageScope }),
         query.view === 'stock' ? readListPage<Row & {
             id: string;
             page_key: string;
-        }>(write, commerceInventoryPageSources.movements(branchArgs, query.movementCursor, [actor.companyId, actor.branchId, 'movements'])) : null,
+        }>(write, await commerceInventoryPageSources.movements(write, branchArgs, query.movementCursor, [actor.companyId, actor.branchId, 'movements'])) : null,
     ]);
     return { page, movementPage };
 }

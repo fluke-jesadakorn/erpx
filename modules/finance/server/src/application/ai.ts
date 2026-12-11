@@ -5,7 +5,7 @@ import {financeAiApplySchema,financeAiPolicySchema,financeAiPrepareSchema,type F
 import {financeAiScope,validateFinanceAiResult,type FinanceAiInput,type FinanceAiSnapshot} from '@erpx/finance-server/domain/ai-source';
 import {financeAiPolicyView,type FinanceAiPolicy,type FinanceAiProposal} from '@erpx/finance-server/domain/ai';
 import type {FinanceError} from '@erpx/finance-server/domain/invoice-line-revision';
-export type FinanceAiPolicyInput=ReturnType<typeof financeAiPolicySchema.parse>;
+type FinanceAiPolicyInput=ReturnType<typeof financeAiPolicySchema.parse>;
 export type FinanceAiPolicyResult={id:string;version:number;enabled:boolean};
 export type FinanceAiQueueResult={id:string;state:string};
 export type FinanceAiDismissResult={id:string;state:string;version:number};

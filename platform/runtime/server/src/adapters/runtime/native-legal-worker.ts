@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 
-export class NativeLegalWorkerError extends Error {
+class NativeLegalWorkerError extends Error {
   readonly code: string;
   constructor(code: string) {
     super('The native Legal document worker could not complete its cycle.');

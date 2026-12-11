@@ -174,7 +174,10 @@ describe('billing residual writers: TS owner kinds parity with the Rust allow-li
     for (const m of projections.matchAll(/'(billing_rd_exec_metric_[a-z_]+)'/g)) called.add(m[1]!);
     const beta = await src('adapters/beta-billing.ts');
     for (const m of beta.matchAll(/first(?:<[\s\S]*?>)?\('([^']+)'/g)) called.add(m[1]!);
-    expect([...kinds].sort(), 'registered but never TS-called').toEqual([...called].sort());
+    // Pass-2: the TS app-finance wrapper was retired (no prod importer); the
+    // kind and SQL stay Rust-owned and are pinned in the finance read-tail test.
+    const rustOnlyKinds = new Set(['app_finance_projection']);
+    expect([...kinds].filter((kind) => !rustOnlyKinds.has(kind)).sort(), 'registered but never TS-called').toEqual([...called].sort());
   });
 
   it('retires the native-command-owned kinds from the owner registry', async () => {
@@ -215,5 +218,28 @@ describe('billing residual writers: TS owner kinds parity with the Rust allow-li
     expect(forecast).toContain('effective_month<=$1 ORDER BY effective_month DESC,id DESC LIMIT 1');
     expect(forecast).toContain('effective_month>$1 ORDER BY effective_month ASC,id ASC LIMIT 1');
     expect(forecast).toContain('active_original_bytes');
+  });
+
+  // The adapter-level mirrorInvoice / recordBillingEvidenceReconciliation
+  // writers had zero prod consumers (only integration tests imported them);
+  // the application methods and their repository owner kinds stay, reached
+  // through drainBilling / drainBillingEvidenceScans. The two native page
+  // helpers likewise had zero consumers anywhere.
+  it('retires the zero-consumer adapter mirror and reconciliation writers', async () => {
+    const jobsAdapter = await src('adapters/billing-jobs.ts');
+    const jobsBarrel = await src('public/billing-jobs.ts');
+    const attachmentsAdapter = await src('adapters/billing-attachments.ts');
+    const attachmentsBarrel = await src('public/billing-attachments.ts');
+    expect(jobsAdapter).not.toContain('export const mirrorInvoice=');
+    expect(jobsBarrel).not.toContain('mirrorInvoice');
+    expect(attachmentsAdapter).not.toContain('export const recordBillingEvidenceReconciliation=');
+    expect(attachmentsBarrel).not.toContain('recordBillingEvidenceReconciliation');
+    const applicationJobs = await src('application/jobs.ts');
+    expect(applicationJobs).toContain('async function mirrorInvoice(');
+    expect(jobsAdapter).toContain("'mirror_invoice_state'");
+    expect(attachmentsAdapter).toContain("'reconciliation_run'");
+    const nativePage = await src('public/native-billing-page.ts');
+    expect(nativePage).not.toContain('nativeBillingHoldingId');
+    expect(nativePage).not.toContain('nativeBillingOwnedFailure');
   });
 });

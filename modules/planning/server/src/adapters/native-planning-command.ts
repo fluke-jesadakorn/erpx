@@ -199,10 +199,3 @@ export async function nativePlanningCommand<Result>(
     return unavailable('The native Planning acknowledgement was invalid.');
   return parsed.data as Result;
 }
-
-/** Whether the native Planning command transport is configured. */
-export function nativePlanningCommandConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

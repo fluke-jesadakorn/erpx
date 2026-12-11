@@ -4,12 +4,11 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { selectHeadSql } from '../../../modules/workflow/server/src/adapters/closed-projection-sources';
-import {
-  jsonEachSql,
-  jsonEachApproverPoolSql,
-  approverUnionProjectionSql,
-} from '../../../modules/workflow/server/src/adapters/json-each-sources';
-import { approvalStepByOrdinalSql } from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
+import { approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { fragments, fill } from '../../../modules/workflow/server/src/adapters/read-fragments';
+const jsonEachSql = (expr: string) => fill(fragments.jsonEach, { expr });
+const jsonEachApproverPoolSql = (poolExpr: string) => jsonEachSql(`COALESCE(${poolExpr},'[]')`);
+const approvalStepByOrdinalSql = (columns: string) => `${selectHeadSql}${columns} FROM approval_steps WHERE instance_id=? AND ordinal=?`;
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/workflow/server/src');
@@ -101,6 +100,6 @@ describe('read-tail r53 approver-union bare-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(29);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

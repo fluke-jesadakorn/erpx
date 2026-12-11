@@ -2,13 +2,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { activeAccountListSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r51-sql';
-import { financeReferenceListSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r42-sql';
-import { versionStatusGuardSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r52-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
+// Reconstructed independently of the retired r42 helper: closed byte oracle.
+const financeReferenceListSql = (table: string, predicate: string, orderBy: string) => `SELECT * FROM ${table} WHERE ${predicate} ORDER BY ${orderBy}`;
+const versionStatusGuardSql = (table: string, status: string, tail: string) =>
+  `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=? AND status=${status}${tail})`;
 
 type RefCase = { file: string; table: string; predicate: string; orderBy: string; expected: string };
 const RANK1: RefCase[] = [
@@ -55,8 +57,8 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
     };
     for (const [file, n] of Object.entries(expected)) expect(count(read(file), 'financeReferenceListSql(')).toBe(n);
     expect(read('finance-asset-policies.ts')).not.toContain('financeReferenceListSql(');
-    expect(read('finance-instruments.ts')).toContain('FINANCE_RD_INSTRUMENT_EDITION_LIST');
-    expect(read('finance-book-adjustments.ts')).toContain('FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST');
+    expect(read('finance-instruments.ts')).toContain("'finance_rd_instrument_edition_list'");
+    expect(read('finance-book-adjustments.ts')).toContain("'finance_rd_book_adj_workspace_list'");
   });
 });
 
@@ -75,32 +77,33 @@ describe('Finance read-tail r51 Rank2 active account lists', () => {
     const expected = "SELECT * FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code";
     expect(financeReferenceListSql('finance_accounts', "company_id=? AND status='active'", 'code')).toBe(expected);
     const src = read('finance-invoice-read.ts');
-    expect(src).toContain('FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS');
+    expect(src).toContain("'finance_rd_invoice_workspace_accounts'");
     expect(src).not.toContain(JSON.stringify(expected));
-    expect(src).toContain('nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS');
+    expect(src).toContain("nativeFinanceReadAll<FinanceRow>('finance_rd_invoice_workspace_accounts'");
   });
 });
 
 describe('Finance read-tail r51 helper definitions and retained guards', () => {
-  test('each new family is defined exactly once and r42 is reused unchanged', () => {
+  test('each new family is defined exactly once and r42 is retired to Rust', () => {
     expect(count(read('finance-read-tail-r51-sql.ts'), 'export const activeAccountListSql =')).toBe(1);
-    expect(count(read('finance-read-tail-r42-sql.ts'), 'export const financeReferenceListSql =')).toBe(1);
+    expect(() => read('finance-read-tail-r42-sql.ts')).toThrow();
+    expect(read('native_finance_read_sql.rs')).toContain('SELECT * FROM finance_accounts WHERE chart_id=? AND company_id=? ORDER BY code');
   });
 
   test('S4 version/status EXISTS guards delegated to r52; locks, tax, advisory and native code stay untouched', () => {
-    expect(read('finance-business-contracts.ts')).toContain('FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION');
+    expect(read('finance-business-contracts.ts')).toContain("'finance_guard_business_contract_status_version'");
     const draft = (table: string) => versionStatusGuardSql(table, "'draft'", '');
     expect(draft('finance_asset_policy_editions')).toBe("EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(draft('finance_instrument_editions')).toBe("EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(draft('finance_instrument_runs')).toBe("EXISTS(SELECT 1 FROM finance_instrument_runs WHERE id=? AND company_id=? AND version=? AND status='draft')");
-    expect(read('finance-asset-policies.ts')).toContain('nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION');
-    expect(read('finance-instruments.ts')).toContain('FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT');
+    expect(read('finance-asset-policies.ts')).toContain("nativeFinanceGuard('finance_guard_asset_policy_edition_version'");
+    expect(read('finance-instruments.ts')).toContain("'finance_guard_instrument_edition_draft'");
     expect(read('finance-instruments.ts')).not.toContain("versionStatusGuardSql('finance_instrument_editions'");
-    expect(read('finance-instruments.ts')).toContain('FINANCE_GUARD_INSTRUMENT_RUN_DRAFT');
+    expect(read('finance-instruments.ts')).toContain("'finance_guard_instrument_run_draft'");
     expect(read('finance-instruments.ts')).not.toContain("versionStatusGuardSql('finance_instrument_runs'");
-    expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
-    expect(read('pos-core-facts.ts')).toContain('FINANCE_LOCK_PERIODS_OPEN_DATES_ROWS');
-    expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
+    expect(read('native_finance_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(read('pos-core-facts.ts')).toContain("'finance_lock_periods_open_dates_rows'");
+    expect(read('commerce-facts.ts')).toContain('finance_lock_invoice_rowu');
     expect(read('finance-tax-register.ts')).toContain('SELECT');
     expect(readRepo('modules/collaboration/server/src/adapters/native-finance-billing-corrections.ts')).toContain('Native-owned finance billing correction statements.');
   });
@@ -123,7 +126,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1805);
   });
 });

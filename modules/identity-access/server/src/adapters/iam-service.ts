@@ -1,6 +1,6 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeQuery, nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_ADMIN_LOCK_COMPANY, PC_ADMIN_LOCK_PLATFORM, PC_ASSIGNMENT_LOCK_COMPANY, PC_ASSIGNMENT_LOCK_PLATFORM, PC_EMERGENCY_MEMBER_PAIR, PC_INDEPENDENT_REVIEW_LOCK, PC_INVALIDATE_ROLE_COMPANY, PC_INVALIDATE_ROLE_PLATFORM, PC_PROPOSER_AUTHORITY_COMPANY, PC_PROPOSER_AUTHORITY_PLATFORM, PC_RECOVERY_ADMIN_COMPANY, PC_RECOVERY_ADMIN_PLATFORM, PC_REVIEWER_AFFECTED_COMPANY, PC_REVIEWER_AFFECTED_PLATFORM, PC_REVOKE_ASSIGNMENT_COMPANY, PC_REVOKE_ASSIGNMENT_PLATFORM, PC_ROLE_ALLOWS_ALLOWED, PC_ROLE_LOCK, PC_SAME_PERSON_QUERY, PC_BRANCH_COVERS_REVIEW, PC_USER_ID_ATTRIBUTE, planIdentityControlRead } from "./native-control-read-plan";
+import { planIdentityControlRead } from "./native-control-read-plan";
 import { grantTransaction } from '@erpx/identity-access-server/adapters/iam-grant-transaction';
 import {preparePeopleLifecycleIamReview} from "@erpx/people-payroll-server/public/iam-purchases";
 import { createIamServiceCommands, type IamServiceTransaction } from '@erpx/identity-access-server/application/iam-service-commands';
@@ -23,7 +23,6 @@ const iamJsonField = (row: Record<string, unknown>, key: string): Record<string,
 async function review(client: PoolClient, actor: IamActor, kind: string, payload: unknown, reason: string) { return serviceCommands().review(serviceTransaction(client, actor), actor, kind, payload, reason); }
 export async function grantIamAccess(db: PostgresDatabase, actor: IamActor, input: z.infer<typeof grantInput>, key: string) { return serviceCommands(db).grantIamAccess(actor, input, key); }
 export async function revokeIamAssignment(db: PostgresDatabase, actor: IamActor, id: string, version: number, reason: string, key: string) { return serviceCommands(db).revokeIamAssignment(actor, id, version, reason, key); }
-export async function applyIamRevocation(c: PoolClient, actor: IamActor, id: string, version: number, reason: string, approved = false) { return serviceCommands().applyIamRevocation(serviceTransaction(c, actor), actor, id, version, reason, approved); }
 export async function decideIamReview(db: PostgresDatabase, actor: IamActor, id: string, input: z.infer<typeof reviewInput>, key: string, applyExtension?: (c: PoolClient, kind: string, payload: Record<string, unknown>) => Promise<void>, rejectExtension?: (c: PoolClient, kind: string, payload: Record<string, unknown>) => Promise<void>) { return serviceCommands(db,c=>preparePeopleLifecycleIamReview(c,actor,id,input.decision,key)).decideIamReview(actor, id, input, key, applyExtension ? async (tx, kind, payload) => applyExtension(extensionClients.get(tx)!, kind, payload) : undefined, rejectExtension ? async (tx, kind, payload) => rejectExtension(extensionClients.get(tx)!, kind, payload) : undefined); }
 export { review as proposeIamReview };
 function serviceTransaction(c: PoolClient, actor: IamActor): IamServiceTransaction {
@@ -46,12 +45,12 @@ insertIndependentReview: async (facts) => {
         },
 lockRevokedAssignment: async (facts) => {
             const { id } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_ASSIGNMENT_LOCK_PLATFORM : PC_ASSIGNMENT_LOCK_COMPANY, actor.platform ? [id] : [id, actor.companyId]);
+            const plan = await planIdentityControlRead(actor.platform ? "pc_assignment_lock_platform" : "pc_assignment_lock_company", actor.platform ? [id] : [id, actor.companyId]);
             return (await executeNativeQuery<QueryResult<IamAssignmentFact>>(c, plan)).rows[0] ?? null;
         },
 revokeSamePerson: async (facts) => {
             const { row } = facts;
-            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
+            const plan = await planIdentityControlRead("pc_same_person_query", [
                 row.user_id,
                 actor.userId,
                 actor.companyId,
@@ -60,12 +59,12 @@ revokeSamePerson: async (facts) => {
         },
 revokeRecoveryMember: async (facts) => {
             const { row } = facts;
-            const plan = await planIdentityControlRead(PC_EMERGENCY_MEMBER_PAIR, [actor.companyId, row.user_id]);
+            const plan = await planIdentityControlRead("pc_emergency_member_pair", [actor.companyId, row.user_id]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
 otherRecoveryAdministrators: async (facts) => {
             const { row, observedNow } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_RECOVERY_ADMIN_PLATFORM : PC_RECOVERY_ADMIN_COMPANY, [
+            const plan = await planIdentityControlRead(actor.platform ? "pc_recovery_admin_platform" : "pc_recovery_admin_company", [
                 actor.companyId,
                 row.user_id,
                 actor.platform ? "platform_admin" : "holding_owner",
@@ -75,14 +74,14 @@ otherRecoveryAdministrators: async (facts) => {
         },
 otherAdministrators: async (facts) => {
             const { row, observedNow } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_ADMIN_LOCK_PLATFORM : PC_ADMIN_LOCK_COMPANY, actor.platform
+            const plan = await planIdentityControlRead(actor.platform ? "pc_admin_lock_platform" : "pc_admin_lock_company", actor.platform
                 ? [row.role, row.user_id, observedNow]
                 : [row.role, row.user_id, observedNow, actor.companyId]);
             return (await executeNativeQuery<QueryResult<{ id: string }>>(c, plan)).rows;
         },
 revokeAssignment: async (facts) => {
             const { observedNow, id } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_REVOKE_ASSIGNMENT_PLATFORM : PC_REVOKE_ASSIGNMENT_COMPANY, [observedNow, id]);
+            const plan = await planIdentityControlRead(actor.platform ? "pc_revoke_assignment_platform" : "pc_revoke_assignment_company", [observedNow, id]);
             return void await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan);
         },
 clearRevokedWorkSelection: async (facts) => {
@@ -91,13 +90,13 @@ clearRevokedWorkSelection: async (facts) => {
         },
 lockIndependentReview: async (facts) => {
             const { id } = facts;
-            const plan = await planIdentityControlRead(PC_INDEPENDENT_REVIEW_LOCK, [id, actor.companyId]);
+            const plan = await planIdentityControlRead("pc_independent_review_lock", [id, actor.companyId]);
             const row = (await executeNativeQuery<QueryResult<IamReviewFact>>(c, plan)).rows[0] ?? null;
             return row ? iamJsonField(row as unknown as Record<string, unknown>, "payload") as unknown as IamReviewFact : null;
         },
 independentSamePerson: async (facts) => {
             const { r } = facts;
-            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
+            const plan = await planIdentityControlRead("pc_same_person_query", [
                 r.created_by,
                 actor.userId,
                 actor.companyId,
@@ -106,11 +105,11 @@ independentSamePerson: async (facts) => {
         },
 branchCoversReview: async (facts) => {
             const { p } = facts;
-            const plan=await planIdentityControlRead(PC_BRANCH_COVERS_REVIEW,[p.scopeNodeId,actor.companyId,actor.scopeNodeId]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c,plan)).rowCount;
+            const plan=await planIdentityControlRead("pc_branch_covers_review",[p.scopeNodeId,actor.companyId,actor.scopeNodeId]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c,plan)).rowCount;
         },
 proposerCurrentAuthority: async (facts) => {
             const { p, r, observedNow } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_PROPOSER_AUTHORITY_PLATFORM : PC_PROPOSER_AUTHORITY_COMPANY, [
+            const plan = await planIdentityControlRead(actor.platform ? "pc_proposer_authority_platform" : "pc_proposer_authority_company", [
                 p.authorizingAssignmentId,
                 actor.companyId,
                 r.created_by,
@@ -121,7 +120,7 @@ proposerCurrentAuthority: async (facts) => {
         },
 proposerHasPermission: async (facts) => {
             const { original, required } = facts;
-            const plan = await planIdentityControlRead(PC_ROLE_ALLOWS_ALLOWED, [
+            const plan = await planIdentityControlRead("pc_role_allows_allowed", [
                 original.role,
                 actor.companyId,
                 iamPermission(actor, required),
@@ -130,12 +129,12 @@ proposerHasPermission: async (facts) => {
         },
 reviewerAffectedByRole: async (facts) => {
             const { p, observedNow } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_REVIEWER_AFFECTED_PLATFORM : PC_REVIEWER_AFFECTED_COMPANY, [p.id, observedNow, actor.userId, actor.companyId]);
+            const plan = await planIdentityControlRead(actor.platform ? "pc_reviewer_affected_platform" : "pc_reviewer_affected_company", [p.id, observedNow, actor.userId, actor.companyId]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
 lockRolePublication: async (facts) => {
             const { p } = facts;
-            const plan = await planIdentityControlRead(PC_ROLE_LOCK, [actor.companyId, p.id]);
+            const plan = await planIdentityControlRead("pc_role_lock", [actor.companyId, p.id]);
             return (await executeNativeQuery<QueryResult<IamRoleFact>>(c, plan)).rows[0] ?? null;
         },
 publishRoleRevision: async (facts) => {
@@ -144,7 +143,7 @@ publishRoleRevision: async (facts) => {
         },
 invalidateRoleAssignments: async (facts) => {
             const { p } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_INVALIDATE_ROLE_PLATFORM : PC_INVALIDATE_ROLE_COMPANY, actor.platform ? [p.id] : [p.id, actor.companyId]);
+            const plan = await planIdentityControlRead(actor.platform ? "pc_invalidate_role_platform" : "pc_invalidate_role_company", actor.platform ? [p.id] : [p.id, actor.companyId]);
             return void await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan);
         },
 clearPublishedWorkSelections: async (facts) => {
@@ -163,7 +162,7 @@ recordIndependentDecision: async (facts) => {
         }};
 }
 function serviceCommands(db?: PostgresDatabase,prepareOwner?:import("@erpx/identity-access-server/public/iam-transactions").IamOwnerPreparation) {
-    return createIamServiceCommands({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), companyScope: assertCompanyScope, authorize: requirePermission, fresh: requireFreshMfa, userExists: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead(PC_USER_ID_ATTRIBUTE, [userId]); return !!await nativeStatement(env.CONTROL_DB, plan).first(); }, command: async (actor, key, operation, payload, permission, run) => iamCommand(db!, actor, key, operation, payload, permission, async (c) => {
+    return createIamServiceCommands({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), companyScope: assertCompanyScope, authorize: requirePermission, fresh: requireFreshMfa, userExists: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead("pc_user_id_attribute", [userId]); return !!await nativeStatement(env.CONTROL_DB, plan).first(); }, command: async (actor, key, operation, payload, permission, run) => iamCommand(db!, actor, key, operation, payload, permission, async (c) => {
             const tx = serviceTransaction(c, actor);
             extensionClients.set(tx, c);
             try {

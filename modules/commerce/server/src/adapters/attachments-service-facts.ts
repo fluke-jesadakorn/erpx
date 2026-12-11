@@ -1,21 +1,21 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { nativeCommerceGuard, nativeCommerceWriteStatement, RD_GUARD_FULFILLMENT_ORDER_VERSION, RD_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION, RD_GUARD_ATTACHMENT_PRODUCT_VERSION, RD_GUARD_ATTACHMENT_ORDER_VERSION, RD_GUARD_ATTACHMENT_RETURN_VERSION, WRITE_ATTACHMENT_ORDER_VERSION_STEP, WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP, WRITE_ATTACHMENT_PRODUCT_VERSION_STEP, WRITE_ATTACHMENT_RETURN_VERSION_STEP } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceWriteStatement } from './native-commerce-read';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 const allowedTargets = new Set<string>(["commerce_fulfillment","commerce_order", "commerce_order_delivery", "commerce_return", "product", "purchase_order", "purchase_receipt"]);
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
         return null;
     const companyId = actor.companyId;
-  if(targetType==="commerce_fulfillment")return nativeCommerceGuard(db,commandId,`attachment-owner-${index}`,RD_GUARD_FULFILLMENT_ORDER_VERSION,[targetId,companyId,version]);
+  if(targetType==="commerce_fulfillment")return nativeCommerceGuard(db,commandId,`attachment-owner-${index}`,'commerce_rd_guard_fulfillment_order_version',[targetId,companyId,version]);
     const guardKinds: Record<string, string> = {
-        purchase_receipt: RD_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION,
-        purchase_order: RD_GUARD_ATTACHMENT_PURCHASE_ORDER_VERSION,
-        product: RD_GUARD_ATTACHMENT_PRODUCT_VERSION,
-        commerce_order: RD_GUARD_ATTACHMENT_ORDER_VERSION,
-        commerce_order_delivery: RD_GUARD_ATTACHMENT_ORDER_VERSION,
-        commerce_return: RD_GUARD_ATTACHMENT_RETURN_VERSION,
+        purchase_receipt: 'commerce_rd_guard_attachment_purchase_order_version',
+        purchase_order: 'commerce_rd_guard_attachment_purchase_order_version',
+        product: 'commerce_rd_guard_attachment_product_version',
+        commerce_order: 'commerce_rd_guard_attachment_order_version',
+        commerce_order_delivery: 'commerce_rd_guard_attachment_order_version',
+        commerce_return: 'commerce_rd_guard_attachment_return_version',
     };
     const kind = guardKinds[targetType];
     if (!kind)
@@ -32,14 +32,14 @@ function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string,
     // keep throwing exactly.
     switch (targetType) {
         case "purchase_order":
-            return nativeCommerceWriteStatement(db, WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP, [now, targetId, expectedVersion]);
+            return nativeCommerceWriteStatement(db, 'commerce_write_attachment_purchase_order_version_step', [now, targetId, expectedVersion]);
         case "product":
-            return nativeCommerceWriteStatement(db, WRITE_ATTACHMENT_PRODUCT_VERSION_STEP, [targetId, expectedVersion]);
+            return nativeCommerceWriteStatement(db, 'commerce_write_attachment_product_version_step', [targetId, expectedVersion]);
         case "commerce_order":
         case "commerce_order_delivery":
-            return nativeCommerceWriteStatement(db, WRITE_ATTACHMENT_ORDER_VERSION_STEP, [now, targetId, expectedVersion]);
+            return nativeCommerceWriteStatement(db, 'commerce_write_attachment_order_version_step', [now, targetId, expectedVersion]);
         case "commerce_return":
-            return nativeCommerceWriteStatement(db, WRITE_ATTACHMENT_RETURN_VERSION_STEP, [now, targetId, expectedVersion]);
+            return nativeCommerceWriteStatement(db, 'commerce_write_attachment_return_version_step', [now, targetId, expectedVersion]);
         default:
             throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
     }

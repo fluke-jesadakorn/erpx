@@ -2,7 +2,7 @@ import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {commercePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeQualityPlanAll,RD_CALENDAR_QUALITY_FACTS_ENFORCED,RD_CALENDAR_QUALITY_FACTS_OPEN} from "./native-quality-read";
+import {nativeQualityPlanAll} from "./native-quality-read";
 export function calendarQualityQualityFacts(db: SqlDatabase,actor?:WorkContext) { return { read1: async (facts: {
         value1: string;
         value2: string | null;
@@ -18,7 +18,7 @@ export function calendarQualityQualityFacts(db: SqlDatabase,actor?:WorkContext) 
  const mode=await commercePackageEnforcementMode();if(mode!=="disabled"&&!actor)throw new Error("QUALITY_CALENDAR_ACTOR_REQUIRED");
  if(mode==="shadow"&&actor)await readPurchasedAccess(db,mode,{companyId:actor.companyId,capability:"supply.quality"});
  const enforced=mode==="enforced"&&actor;
- const kind=enforced?RD_CALENDAR_QUALITY_FACTS_ENFORCED:RD_CALENDAR_QUALITY_FACTS_OPEN;
+ const kind=enforced?"quality_rd_calendar_quality_facts_enforced":"quality_rd_calendar_quality_facts_open";
  return (await nativeQualityPlanAll<{
         id: string;
         due_date: string;

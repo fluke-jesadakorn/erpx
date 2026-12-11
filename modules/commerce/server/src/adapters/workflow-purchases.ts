@@ -11,7 +11,7 @@ import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuth
 import {commerceWorkAccess} from "@erpx/commerce-server/adapters/record-purchases";
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";
 import {COMMERCE_LOCK_ORDER_STATE_SHARE,nativeCommerceLock} from "./native-commerce-lock";
-import {nativeCommerceReadFirst, RD_FLOW_ASSIGN_RECEIPT, RD_ORDER_STATE_VERSION} from "./native-commerce-read";
+import {nativeCommerceReadFirst} from "./native-commerce-read";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
 /** The generic Flow API supplies its original minimal actor and trusted Holding
@@ -43,7 +43,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
   const before=await commercePurchaseSource(database,actor,{type:"order",id});
   if(!before)throw new ApiError(404,"FLOW_NOT_FOUND","Workflow document not found in this workspace.");
   if(!hasPermission(actor,"commerce.read"))throw new ApiError(403,"COMMERCE_ACCESS_CHANGED","Choose a current authorized Commerce work role.");
-  const replay=await nativeCommerceReadFirst(RD_FLOW_ASSIGN_RECEIPT,[command.key,id,actor.userId,actor.companyId],database);
+  const replay=await nativeCommerceReadFirst('commerce_rd_flow_assign_receipt',[command.key,id,actor.userId,actor.companyId],database);
   const newWork=command.saveDefault||["draft","submitted"].includes(order?.state??"")||before.kind==="quote"&&order?.state==="confirmed"
    ||["draft","submitted"].includes(command.stepKey)||before.kind==="quote"&&command.stepKey==="confirmed";
   const scope={companyId:actor.companyId,capability:commerceKindCapability(before.kind),purpose:replay?"history" as const:newWork?"new-work" as const:"settle-existing" as const};
@@ -54,7 +54,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
   const result=await run(database);
   await flushFinanceDeferredEffects(database);
   const after=await commercePurchaseSource(database,actor,{type:"order",id});
-  const current=await nativeCommerceReadFirst<{state:string;version:number}>(RD_ORDER_STATE_VERSION,[actor.companyId,id],database);
+  const current=await nativeCommerceReadFirst<{state:string;version:number}>('commerce_rd_order_state_version',[actor.companyId,id],database);
   if(!after||!current||order?.state!==current.state||order.version!==current.version||Object.keys(before).some(field=>before[field as keyof typeof before]!==after[field as keyof typeof after]))
    throw new ApiError(409,"COMMERCE_SOURCE_CHANGED","The original Commerce source or workspace changed. Review it again.");
   await requireCommerceCurrentAuthority(database,actor,["commerce.read"],after,key);

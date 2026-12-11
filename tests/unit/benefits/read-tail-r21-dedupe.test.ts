@@ -1,42 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { benefitAttachmentSourceSelect } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
-// Pre-dedupe literals, copied from HEAD, used only as the byte-identity oracle.
-// $TABLE/$PEOPLE/$ENGAGEMENT stand for caller-supplied interpolations.
-const preDedupe = {
-  plan: `SELECT r.company_id,NULL::text branch_id,NULL::text department_id,r.status,NULL::text person_user_id,(to_jsonb(r)-'version'-'updated_at')::text image FROM benefit_plans r WHERE r.id=? AND r.company_id=?`,
-  person: `SELECT r.company_id,e.branch_id,e.department_id,r.status,p.user_id person_user_id,jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text image FROM $TABLE r JOIN ($PEOPLE) p ON p.id=r.person_id AND p.company_id=r.company_id $ENGAGEMENT WHERE r.id=? AND r.company_id=?`,
-} as const;
-
-const personFrom = `$TABLE r JOIN ($PEOPLE) p ON p.id=r.person_id AND p.company_id=r.company_id $ENGAGEMENT`;
-
-const readOnly = (sql: string) => {
-  expect(sql).toContain('SELECT ');
-  expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-};
-
-describe('Benefits read-tail r21 parameterized attachment source projection family', () => {
-  test('generator reproduces both pre-dedupe source SELECTs byte-for-byte', () => {
-    expect(benefitAttachmentSourceSelect('NULL::text branch_id', 'NULL::text department_id', 'NULL::text person_user_id', "(to_jsonb(r)-'version'-'updated_at')::text", 'benefit_plans r')).toBe(preDedupe.plan);
-    expect(benefitAttachmentSourceSelect('e.branch_id', 'e.department_id', 'p.user_id person_user_id', "jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text", personFrom)).toBe(preDedupe.person);
-    readOnly(preDedupe.plan);
-    readOnly(preDedupe.person);
-  });
-
-  test('generator has one owner literal and two composed callers', () => {
-    expect(src('benefits-read-sql.ts').match(/benefitAttachmentSourceSelect/g) ?? []).toHaveLength(1);
+// benefitAttachmentSourceSelect retired: attachment source reads are owned
+// by the native RD_ATTACHMENT_*_SOURCE kinds (native_owner_read_sql.rs)
+// via nativeBenefitReadFirst in attachment-purchases.ts; no TS SQL remains.
+describe('Benefits read-tail r21 retired attachment source projection', () => {
+  test('generator is absent from both former owner and caller', () => {
+    expect(src('benefits-read-sql.ts').match(/benefitAttachmentSourceSelect/g) ?? []).toHaveLength(0);
     const purchases = src('attachment-purchases.ts');
     expect(purchases).not.toContain('SELECT r.company_id,NULL::text branch_id');
     expect(purchases).not.toContain('SELECT r.company_id,e.branch_id,e.department_id');
     expect(purchases.match(/benefitAttachmentSourceSelect\(/g) ?? []).toHaveLength(0);
   });
 
-  test('the generator family adds no write or lock statement', () => {
+  test('the retired generator family adds no write or lock statement', () => {
     for (const name of ['benefits-read-sql.ts', 'attachment-purchases.ts']) {
       expect(src(name), name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }

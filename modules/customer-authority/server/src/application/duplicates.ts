@@ -1,7 +1,7 @@
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { type DuplicateRow } from "@erpx/customer-authority-server/domain/duplicates";
+type DuplicateRow=Record<string,unknown>&{id:string;left_customer_id:string;right_customer_id:string;left_name:string;right_name:string;status:string;canonical_customer_id:string|null;created_by:string;version:number;updated_at:number;canReview:boolean;canReopen:boolean;canMerge:boolean};
 /** Retained duplicate review read projections only. The review/merge commands
  * are native-owned (`CustomerDuplicateHttpCommand::Change`). */
 export type DuplicateRepository = {

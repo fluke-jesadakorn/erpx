@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
-import { NATIVE_OWNER_WRITE_NOOP_SQL } from '../../../modules/manage-erpx/server/src/adapters/native-owner-write';
 
 const src = new URL('../../../modules/manage-erpx/server/src/', import.meta.url);
 const source = (relative: string) => readFileSync(new URL(relative, src), 'utf8');
@@ -20,8 +19,10 @@ const tsSources = (dir: URL): string[] =>
 
 describe('manage_erpx native owner-write no-op dedupe', () => {
   it('keeps exactly one canonical inert no-op SELECT', () => {
-    expect(NATIVE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
-    expect(NATIVE_OWNER_WRITE_NOOP_SQL.match(/SELECT /g)).toHaveLength(1);
+    const transport = source('adapters/native-owner-write.ts');
+    expect(transport).toContain('const NATIVE_OWNER_WRITE_NOOP_SQL = "SELECT 1"');
+    expect(transport).not.toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
+    expect(transport.match(/SELECT 1/g)).toHaveLength(1);
   });
 
   it('centralizes the canonical no-op inside the native owner-write transport', () => {
@@ -40,7 +41,7 @@ describe('manage_erpx native owner-write no-op dedupe', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=23 baseline', () => {
     const total = tsSources(src).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(20);
   });
 });

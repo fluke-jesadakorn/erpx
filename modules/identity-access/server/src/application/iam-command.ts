@@ -2,7 +2,7 @@ import type { IamActor } from "@erpx/identity-access-server/domain/iam-actor";
 import { iamPermission } from "@erpx/identity-access-server/domain/iam-actor";
 import { iamCommandKeyValid, iamCommandNeedsFreshMfa, type IamCommandAssignment, type IamCommandRolePolicy, type IamCommandMember, type IamCommandDirectoryIdentity, type IamCommandWorkContext, type IamCommandReceipt } from "@erpx/identity-access-server/domain/command-policy";
 import type { IdentityError } from "@erpx/identity-access-server/application/authorization";
-export type IamCommandRequest = {
+type IamCommandRequest = {
     actor: IamActor;
     key: string;
     operation: string;

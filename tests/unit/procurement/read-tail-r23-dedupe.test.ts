@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { billReceiptBinding, returnedWithoutReplacement } from '../../../modules/procurement/server/src/adapters/read-tail-r23';
 
 const src = (name: string) => readFileSync(
@@ -27,13 +27,13 @@ describe('Procurement read-tail r23 parameterized family dedupe', () => {
   });
 
   test('callers use the helpers and keep no inline family fragments', () => {
-    expect(src('executive-main-evidence-sources.ts')).toContain('returnedWithoutReplacement("latest")');
+    expect(src('executive-main-evidence-sources.ts')).not.toContain('returnedWithoutReplacement("latest")'); // evidence kinds now plan in Rust; only binds stay in TS
     expect(src('executive-metric-projections.ts')).not.toContain('returnedWithoutReplacement("latest")'); // metric now plans in Rust
-    expect(src('executive-metric-projections.ts')).toContain('PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT');
+    expect(src('executive-metric-projections.ts')).toContain('procurement_rd_exec_metric_invoice_match_exceptions_default');
     expect(src('bill-source-sql.ts')).toContain('billReceiptBinding(false,"br",alias)');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
+    expect(src('bill-purchases.ts')).toContain('procurement_rd_supplier_bill_purchase_image');
     expect(src('package-obligations.ts')).not.toContain('billReceiptBinding(true,"binding","bill")'); // supplier-bill branch now plans in Rust
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(src('package-obligations.ts')).toContain('procurement_rd_supply_package_obligations');
     expect(norm(src('executive-main-evidence-sources.ts'))).not.toContain(norm('returned_receipt JOIN procurement_bill_match_receipts replacement_receipt'));
     expect(norm(src('executive-metric-projections.ts'))).not.toContain(norm('returned_receipt JOIN procurement_bill_match_receipts replacement_receipt'));
     expect(src('bill-source-sql.ts')).not.toContain('br.match_id=${alias}.id AND br.fulfillment_id=${alias}.fulfillment_id)');
@@ -42,18 +42,11 @@ describe('Procurement read-tail r23 parameterized family dedupe', () => {
   });
 
   test('no write, lock, command_receipts or r17-r22 helper was touched', () => {
-    const tail = src('read-tail-sql.ts');
-    expect(tail).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(tail).toContain('export const pointRead =');
-    expect(tail).toContain('export const orderedRead =');
-    expect(src('read-tail-r19.ts')).toContain('export const receiptImage =');
-    expect(src('read-tail-r20.ts')).toContain('export const hrPersonIn =');
-    expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
-    expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
-    expect(src('command-source.ts')).toContain('jsonbAggJoinBy');
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-sql.ts', import.meta.url))).toBe(false); // lane 168 retired
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/read-tail-r20.ts', import.meta.url))).toBe(false); // lane 168 retired
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
+    expect(existsSync(new URL('../../../modules/procurement/server/src/adapters/command-source.ts', import.meta.url))).toBe(false); // lane 254 retired
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=145', () => {

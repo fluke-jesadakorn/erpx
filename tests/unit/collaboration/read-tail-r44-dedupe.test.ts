@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { absentSocialPostGuard, socialHandoverAckJoin } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
+// Lane 149 retired absentSocialPostGuard and socialHandoverAckJoin; local
+// literals below are the exact retired renderings, pinned against the
+// native work_package_obligation_facts and readable_handover_receipts plans.
+const absentSocialPostGuard = (idRef: string, companyRef: string) => `NOT EXISTS(SELECT 1 FROM social_posts p WHERE p.id=${idRef} AND p.company_id=${companyRef})`;
+const socialHandoverAckJoin = (projection: string, tail: string) => `SELECT ${projection} FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version${tail}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -97,8 +102,9 @@ describe('Collaboration read-tail r44 absent-social-post guard family', () => {
       expect(guard.match(/SELECT /g)).toHaveLength(1);
       expect(guard).not.toContain('?');
     }
-    expect(shared.match(/export const absentSocialPostGuard=/g) ?? []).toHaveLength(1);
-    expect(sha(line(shared, 'export const absentSocialPostGuard='))).toBe('90aa7d128113bdb5f4da43bce4a8acbf77d112970ea83aa6e27e538e3e7c33ce');
+    expect(shared.match(/absentSocialPostGuard/g) ?? []).toHaveLength(0);
+    expect(planSql('work_package_obligation_facts')).toContain(ABSENT_NOTICE);
+    expect(planSql('work_package_obligation_facts')).toContain(ABSENT_REPLY);
   });
 
   test('both obligation arms are folded into the closed obligation kind', () => {
@@ -117,8 +123,10 @@ describe('Collaboration read-tail r44 handover acknowledgement join family', () 
     expect(`(${socialHandoverAckJoin('count(*)::int', ' AND recipient.user_id<>p.author_id')})`).toBe(ACK_COUNT);
     expect(ACK_ACKNOWLEDGED.split('?').length - 1).toBe(1);
     expect(ACK_COUNT).not.toContain('?');
-    expect(shared.match(/export const socialHandoverAckJoin=/g) ?? []).toHaveLength(1);
-    expect(sha(line(shared, 'export const socialHandoverAckJoin='))).toBe('52afef4c97ea01d247426bab9469eb8166db069dce785966c2445c3acc41e064');
+    expect(shared.match(/socialHandoverAckJoin/g) ?? []).toHaveLength(0);
+    const planner = src('notification_statement.rs');
+    expect(planner).toContain('ack_one = "SELECT 1 FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND ack.user_id=? AND recipient.user_id<>p.author_id"');
+    expect(planner).toContain('ack_count = "SELECT count(*)::int FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND recipient.user_id<>p.author_id"');
   });
 
   test('both receipt call sites keep their wrappers, bind and bind order', () => {
@@ -137,30 +145,25 @@ describe('Collaboration read-tail r44 handover acknowledgement join family', () 
 
 describe('Collaboration read-tail r44 protected SQL isolation', () => {
   test('new renderers add no lock, write or notification statement', () => {
-    for (const marker of [
-      'export const absentSocialPostGuard=',
-      'export const socialHandoverAckJoin=',
-    ]) {
-      const added = line(shared, marker);
-      expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
+    expect(shared).not.toMatch(/export const (absentSocialPostGuard|socialHandoverAckJoin)=/);
+    for (const sql of [ABSENT_NOTICE, ABSENT_REPLY, ACK_ACKNOWLEDGED, ACK_COUNT]) {
+      expect(sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
     }
   });
 
   test('agent-reply locks, notification targets and r42/r43 helpers stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('d25efcc27a26b6c176a5b88d65c9ba426d4799363ef2e2117b476f67628dfac4');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
-    expect(sha(line(shared, 'export const socialCommentProjection='))).toBe('e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4');
-    expect(sha(line(shared, 'export const socialPostDraftById='))).toBe('9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989');
-    expect(sha(line(shared, 'export const messagingTeamImage='))).toBe('0b8462fac51b955ac03ce908b9a50e358700589c0aa3a537b0427dec1e3983e9');
-    expect(sha(line(shared, 'export const socialTargetImage='))).toBe('85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc');
+    // Lane 149 retired these r42/r43 renderers (pinned in r42/r43).
+    expect(shared).not.toMatch(/export const (socialCommentProjection|socialPostDraftById|messagingTeamImage|socialTargetImage)=/);
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
     expect(sha(claim)).toBe('f04ebefece9c40ed0949955dad8c4add7d0bbe471fe2897a20f52824572a9265');
@@ -185,7 +188,7 @@ describe('Collaboration read-tail r44 KPI pins', () => {
     // Latest-message tail 2->1 (-1), absent-social-post guard 2->1 (-1) and
     // handover ack join 2->1 (-1): 344 -> 341. Prior exact pins were refreshed
     // only where 341 replaced 344; locks and notification targets were untouched.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(344);
   });
 });

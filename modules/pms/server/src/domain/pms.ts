@@ -1,7 +1,7 @@
 import { z } from "zod";
 // Keep command validation out of the read-only browser model.
 export { pmsSections, visiblePmsSections, pmsAccountKeys, accountLabels, records, record, plusDays, dates, amounts, money, defaultConfig, operationPermission, proportion } from "@erpx/pms-server/domain/pms-model";
-export type { AccountKey, BookingImage, CollectionPolicy, BookingSettings, BookingPolicy, Config, Property, Kind, RoomType, Room, Rate, Guest, Reservation, NightPrice, Stay, GuestAccount, Entry, Task, Block, Shift, Refund, Item, Movement, Lost, Credit, Night, DataMap, PmsRecord, Snapshot } from "@erpx/pms-server/domain/pms-model";
+export type { AccountKey, BookingImage, CollectionPolicy, BookingSettings, BookingPolicy, Config, Property, Kind, Rate, Guest, NightPrice, Stay, GuestAccount, Entry, Refund, DataMap, PmsRecord, Snapshot } from "@erpx/pms-server/domain/pms-model";
 export const textField = z.string().trim().max(2000);
 export const moneyField = z.number().int().min(0).max(99999999999);
 export const idField = z.string().min(1).max(128);

@@ -7,8 +7,8 @@
 
 use super::application::{LaneRead, LaneReadFuture};
 use super::domain::{
-    ComparisonRow, ExecutiveRow, LaneData, LaneScope, RecommendationListItem, ScenarioListItem,
-    ScenarioRow, ScopedRecommendationRow, is_row_kind,
+    CalendarListItem, ComparisonRow, ExecutiveRow, LaneData, LaneScope, RecommendationListItem,
+    ResourceListItem, ScenarioListItem, ScenarioRow, ScopedRecommendationRow, is_row_kind,
 };
 use crate::public::read_source::executive as registered_executive;
 use erpx_platform_runtime_server::public::postgres::{
@@ -27,6 +27,15 @@ pub const RECOMMENDATIONS_SQL: &str = "SELECT r.id,r.scenario_id,r.scenario_vers
 /// native driver's positional form. The Manufacturing specification join stays
 /// inlined until that owner exposes a native subquery.
 pub const SCENARIOS_SQL: &str = "SELECT p.*,s.name specification_name FROM planning_scenarios p JOIN manufacturing_specifications s ON s.id=p.specification_id WHERE p.company_id=$1 AND ($2::text IS NULL OR p.branch_id=$3) ORDER BY p.updated_at DESC";
+
+/// Resource scoped list. The registered `command-sources.resources`
+/// statement keeps its exact projection/FROM text; only the bind markers
+/// change to the native driver's positional form.
+pub const RESOURCES_SQL: &str = "SELECT * FROM production_resources WHERE company_id=$1 AND ($2::text IS NULL OR branch_id=$3) ORDER BY name";
+
+/// Calendar scoped list. The registered `command-sources.calendar`
+/// statement keeps its exact projection/FROM text in positional form.
+pub const CALENDAR_SQL: &str = "SELECT c.* FROM production_resource_calendar c JOIN production_resources r ON r.id=c.resource_id WHERE r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$3) ORDER BY c.work_date DESC LIMIT 500";
 
 /// Single scenario row bounded by id, Company and optional branch scope.
 pub const SCENARIO_SQL: &str = "SELECT id,company_id,branch_id,warehouse_id,specification_id,specification_version,demand_quantity_milli,due_date,capacity_minutes,shortages_json,status,created_by,version,created_at,updated_at,context_json FROM planning_scenarios WHERE id=$1 AND company_id=$2 AND ($3::text IS NULL OR branch_id=$4) LIMIT 1";
@@ -77,6 +86,13 @@ static EXEC_PROPOSED_SQL: LazyLock<String> =
 static EXEC_CAPACITY_SQL: LazyLock<String> =
     LazyLock::new(|| positional(registered_executive::CAPACITY_EXEC_SQL));
 
+/// Zero-based column of the bare duplicate `r.scenario_version` projection
+/// in the registered executive head (the second `scenario_version` output).
+/// Name lookup can only resolve the first duplicate (`s.version`), so the
+/// recommendation's pinned scenario version is read by position; the comma
+/// count before the expression is pinned by test against all three kinds.
+const SCENARIO_VERSION_REF_COLUMN: usize = 24;
+
 fn unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
@@ -102,6 +118,8 @@ pub fn sql_for(kind: &str) -> Option<&'static str> {
         "comparison" => Some(COMPARISON_SQL),
         "executive-shortage" => Some(&EXEC_SHORTAGE_SQL),
         "executive-recommendation" => Some(&EXEC_PROPOSED_SQL),
+        "resources" => Some(RESOURCES_SQL),
+        "calendar" => Some(CALENDAR_SQL),
         _ => None,
     }
 }
@@ -160,6 +178,41 @@ fn map_scenario_list_item(row: &sqlx::postgres::PgRow) -> Result<Value, Business
         updated_at: row.try_get("updated_at").map_err(|_| invalid())?,
         context_json: row.try_get("context_json").map_err(|_| invalid())?,
         specification_name: row.try_get("specification_name").map_err(|_| invalid())?,
+    };
+    to_value(item).map_err(|_| invalid())
+}
+
+fn map_resource(row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
+    let item = ResourceListItem {
+        id: row.try_get("id").map_err(|_| invalid())?,
+        company_id: row.try_get("company_id").map_err(|_| invalid())?,
+        branch_id: row.try_get("branch_id").map_err(|_| invalid())?,
+        code: row.try_get("code").map_err(|_| invalid())?,
+        name: row.try_get("name").map_err(|_| invalid())?,
+        daily_minutes: row.try_get("daily_minutes").map_err(|_| invalid())?,
+        work_weekdays_json: row
+            .try_get("work_weekdays_json")
+            .map_err(|_| invalid())?,
+        status: row.try_get("status").map_err(|_| invalid())?,
+        version: row.try_get("version").map_err(|_| invalid())?,
+        created_by: row.try_get("created_by").map_err(|_| invalid())?,
+        created_at: row.try_get("created_at").map_err(|_| invalid())?,
+        updated_at: row.try_get("updated_at").map_err(|_| invalid())?,
+    };
+    to_value(item).map_err(|_| invalid())
+}
+
+fn map_calendar(row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
+    let item = CalendarListItem {
+        resource_id: row.try_get("resource_id").map_err(|_| invalid())?,
+        work_date: row.try_get("work_date").map_err(|_| invalid())?,
+        available_minutes: row
+            .try_get("available_minutes")
+            .map_err(|_| invalid())?,
+        reason: row.try_get("reason").map_err(|_| invalid())?,
+        version: row.try_get("version").map_err(|_| invalid())?,
+        updated_by: row.try_get("updated_by").map_err(|_| invalid())?,
+        updated_at: row.try_get("updated_at").map_err(|_| invalid())?,
     };
     to_value(item).map_err(|_| invalid())
 }
@@ -254,6 +307,9 @@ fn map_executive(row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
         recommendation_version: row
             .try_get("recommendation_version")
             .map_err(|_| invalid())?,
+        scenario_version_ref: row
+            .try_get::<Option<i64>, usize>(SCENARIO_VERSION_REF_COLUMN)
+            .map_err(|_| invalid())?,
         recommendation_created_at: row
             .try_get("recommendation_created_at")
             .map_err(|_| invalid())?,
@@ -270,6 +326,8 @@ fn map(kind: &str, row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> 
     match kind {
         "recommendations" => map_recommendation(row),
         "scenarios" => map_scenario_list_item(row),
+        "resources" => map_resource(row),
+        "calendar" => map_calendar(row),
         "scenario" => map_scenario(row),
         "scoped-recommendation" => map_scoped_recommendation(row),
         "comparison" => map_comparison(row),
@@ -315,7 +373,7 @@ impl LaneRead for PgLaneRead {
                 let to = to.clone();
                 Box::pin(async move {
                     let values: Vec<Option<String>> = match kind.as_str() {
-                        "recommendations" | "scenarios" => {
+                        "recommendations" | "scenarios" | "resources" | "calendar" => {
                             vec![company, branch.clone(), branch]
                         }
                         "scenario" | "scoped-recommendation" => {
@@ -364,12 +422,14 @@ impl LaneRead for PgLaneRead {
 mod tests {
     use super::*;
 
-    const ALL: [(&str, &str); 5] = [
+    const ALL: [(&str, &str); 7] = [
         ("recommendations", RECOMMENDATIONS_SQL),
         ("scenarios", SCENARIOS_SQL),
         ("scenario", SCENARIO_SQL),
         ("scoped-recommendation", SCOPED_RECOMMENDATION_SQL),
         ("comparison", COMPARISON_SQL),
+        ("resources", RESOURCES_SQL),
+        ("calendar", CALENDAR_SQL),
     ];
 
     #[test]
@@ -384,13 +444,14 @@ mod tests {
             Some(EXEC_PROPOSED_SQL.as_str())
         );
         assert_eq!(sql_for(""), None);
-        assert_eq!(sql_for("resources"), None);
-        assert_eq!(sql_for("calendar"), None);
+        assert_eq!(sql_for("resources"), Some(RESOURCES_SQL));
+        assert_eq!(sql_for("calendar"), Some(CALENDAR_SQL));
+        assert_eq!(sql_for("warehouses"), None);
     }
 
     #[test]
     fn list_statements_bind_company_and_both_branch_arguments() {
-        for statement in [RECOMMENDATIONS_SQL, SCENARIOS_SQL] {
+        for statement in [RECOMMENDATIONS_SQL, SCENARIOS_SQL, RESOURCES_SQL, CALENDAR_SQL] {
             assert!(statement.contains("company_id=$1"));
             assert!(statement.contains("($2::text IS NULL OR "));
             assert!(statement.contains("=$3)"));
@@ -466,10 +527,26 @@ mod tests {
     }
 
     #[test]
+    fn executive_version_ref_is_the_bare_duplicate_column() {
+        for statement in [&*EXEC_SHORTAGE_SQL, &*EXEC_PROPOSED_SQL, &*EXEC_CAPACITY_SQL] {
+            let at = statement
+                .find("r.scenario_version,r.created_at recommendation_created_at")
+                .expect("bare duplicate projection");
+            assert_eq!(
+                statement[..at].matches(',').count(),
+                SCENARIO_VERSION_REF_COLUMN
+            );
+            assert!(statement[..at].contains("s.version scenario_version"));
+        }
+    }
+
+    #[test]
     fn statements_touch_only_planning_owned_relations() {
         let allowed = [
             "planning_recommendations",
             "planning_scenarios",
+            "production_resources",
+            "production_resource_calendar",
             // Manufacturing specification name stays inlined in the registered
             // scenarios statement until Manufacturing exposes a native subquery.
             "manufacturing_specifications",

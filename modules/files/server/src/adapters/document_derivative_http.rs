@@ -417,4 +417,153 @@ mod tests {
             )]
         );
     }
+
+    struct DenyBackend;
+
+    impl DocumentDerivativeBackend for DenyBackend {
+        fn save<'a>(
+            &'a self,
+            _request: DocumentDerivativeSaveRequest<'a>,
+        ) -> DerivativeHttpFuture<'a, DocumentDerivativeReply> {
+            Box::pin(async {
+                Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "DOCUMENT_PREPARATION_FORBIDDEN",
+                    "Only the person preparing or reviewing the current stage can prepare document pages.",
+                ))
+            })
+        }
+    }
+
+    const PAGE_BODY: &[u8] = b"\xff\xd8\xff\xe0 rendered jpeg";
+
+    fn derivative_request(host: &str, origin: &str, key: Option<&str>) -> Vec<u8> {
+        let checksum = "a".repeat(64);
+        let mut request = format!(
+            "POST /api/v1/holdings/acme/attachments/attachment-1/derivatives?page=1&total=1&original={checksum} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\n"
+        );
+        if let Some(key) = key {
+            request.push_str(&format!("Idempotency-Key: {key}\r\n"));
+        }
+        request.push_str(&format!(
+            "Content-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            PAGE_BODY.len()
+        ));
+        let mut bytes = request.into_bytes();
+        bytes.extend_from_slice(PAGE_BODY);
+        bytes
+    }
+
+    async fn spawn(router: Router) -> std::net::SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        addr
+    }
+
+    async fn raw_post(addr: std::net::SocketAddr, request: &[u8]) -> (String, serde_json::Value) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(request).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let split = bytes.windows(4).position(|part| part == b"\r\n\r\n").unwrap() + 4;
+        let status = String::from_utf8_lossy(&bytes[..split]).to_ascii_lowercase();
+        let value: serde_json::Value = serde_json::from_slice(&bytes[split..]).unwrap();
+        (status, value)
+    }
+
+    #[test]
+    fn router_fails_closed_on_duplicate_or_invalid_targets() {
+        let backend: Arc<dyn DocumentDerivativeBackend> = Arc::new(DenyBackend);
+        let duplicate = document_derivative_router(vec![
+            target("acme.example.test", backend.clone()),
+            target("acme.example.test", backend.clone()),
+        ])
+        .unwrap_err();
+        assert_eq!(duplicate.code, "ATTACHMENT_CONFIGURATION_INVALID");
+        let mut insecure = target("acme.example.test", backend.clone());
+        insecure.origin = "http://acme.example.test".into();
+        assert_eq!(
+            document_derivative_router(vec![insecure]).unwrap_err().code,
+            "ATTACHMENT_CONFIGURATION_INVALID"
+        );
+        let mut bad_slug = target("acme.example.test", backend.clone());
+        bad_slug.holding_slug = "Acme Bad".into();
+        assert_eq!(
+            document_derivative_router(vec![bad_slug]).unwrap_err().code,
+            "ATTACHMENT_CONFIGURATION_INVALID"
+        );
+        assert_eq!(
+            document_derivative_router(vec![target("", backend)]).unwrap_err().code,
+            "ATTACHMENT_CONFIGURATION_INVALID"
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_bad_origin_missing_key_and_unknown_host() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = document_derivative_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe { seen: seen.clone() }),
+        )])
+        .unwrap();
+        let addr = spawn(router).await;
+
+        let (status, value) = raw_post(
+            addr,
+            &derivative_request(
+                "acme.example.test",
+                "https://evil.example.test",
+                Some("key-00000001"),
+            ),
+        )
+        .await;
+        assert!(status.contains("403 forbidden"), "{status}");
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+
+        let (status, value) = raw_post(
+            addr,
+            &derivative_request("acme.example.test", "https://acme.example.test", None),
+        )
+        .await;
+        assert!(status.contains("422 unprocessable entity"), "{status}");
+        assert_eq!(value["error"]["code"], "COMMAND_KEY_REQUIRED");
+
+        let (status, value) = raw_post(
+            addr,
+            &derivative_request(
+                "unknown.example.test",
+                "https://unknown.example.test",
+                Some("key-00000001"),
+            ),
+        )
+        .await;
+        assert!(status.contains("404 not found"), "{status}");
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn denied_backend_authority_returns_forbidden() {
+        let router = document_derivative_router(vec![target(
+            "acme.example.test",
+            Arc::new(DenyBackend),
+        )])
+        .unwrap();
+        let addr = spawn(router).await;
+        let (status, value) = raw_post(
+            addr,
+            &derivative_request(
+                "acme.example.test",
+                "https://acme.example.test",
+                Some("key-00000001"),
+            ),
+        )
+        .await;
+        assert!(status.contains("403 forbidden"), "{status}");
+        assert_eq!(value["error"]["code"], "DOCUMENT_PREPARATION_FORBIDDEN");
+    }
 }

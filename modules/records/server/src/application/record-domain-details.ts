@@ -4,7 +4,7 @@ import type { agentWorkspace } from "@erpx/agent-server/public/agent-governance"
 import type { productionWorkspace } from "@erpx/manufacturing-server/public/production";
 import type { ecommerceWorkspace } from "@erpx/ecommerce-server/public/ecommerce";
 import type { nativeLearningWorkspacePage as learningWorkspace } from "@erpx/platform-workplace/lib/native-learning";
-import type { benefitsWorkspace } from "@erpx/benefits-server/public/benefits-native-read";
+import type { nativeBenefitsWorkspace } from "@erpx/benefits-ui/public/native-benefits-workspace-page";
 import type { nativeTalentWorkspacePage } from "@erpx/talent-ui/public/native-talent-page";
 import { type DomainRecordKind, isDomainRecordKind } from '@erpx/records-server/domain/record-domain-details';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
@@ -18,7 +18,7 @@ type PortResult<Value, Effect> = Value extends Promise<infer Result> ? Promise<P
     [Key in keyof Value]: PortResult<Value[Key], Effect>;
 } : Value;
 export type RecordDomainDetailsRepository<Effect> = Record<never, Effect>;
-export interface RecordDomainDetailsPorts<Effect> {
+interface RecordDomainDetailsPorts<Effect> {
     repository: RecordDomainDetailsRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;
@@ -33,7 +33,7 @@ export interface RecordDomainDetailsPorts<Effect> {
     productionWorkspace(...args: Parameters<typeof productionWorkspace>): PortResult<ReturnType<typeof productionWorkspace>, Effect>;
     ecommerceWorkspace(...args: Parameters<typeof ecommerceWorkspace>): PortResult<ReturnType<typeof ecommerceWorkspace>, Effect>;
     learningWorkspace(...args: Parameters<typeof learningWorkspace>): PortResult<ReturnType<typeof learningWorkspace>, Effect>;
-    benefitsWorkspace(...args: Parameters<typeof benefitsWorkspace>): PortResult<ReturnType<typeof benefitsWorkspace>, Effect>;
+    benefitsWorkspace(...args: Parameters<typeof nativeBenefitsWorkspace>): PortResult<ReturnType<typeof nativeBenefitsWorkspace>, Effect>;
     talentWorkspace(...args: Parameters<typeof nativeTalentWorkspacePage>): PortResult<ReturnType<typeof nativeTalentWorkspacePage>, Effect>;
 }
 export function createRecordDomainDetailsApplication<Effect>(ports: RecordDomainDetailsPorts<Effect>) {

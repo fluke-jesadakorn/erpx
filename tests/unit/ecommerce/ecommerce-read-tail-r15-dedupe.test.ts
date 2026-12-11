@@ -52,12 +52,12 @@ describe('Ecommerce read-tail r15 listing-evidence dedupe', () => {
   test('r1-r14 helpers, conditional FOR UPDATE and LOCK TABLE reads are untouched', () => {
     for (const token of [
       'ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceExistsGuard',
-      'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceSourceIdentity',
+      'ecommerceOrderedList', 'ecommerceListingChannelRow',
     ]) {
       expect(shared).toContain(token);
     }
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     expect(shared.match(/export const ecommerceModuleAssignment =/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const ecommerceSourceIdentity =/g) ?? []).toHaveLength(1);
     expect(ap).toContain('sourceQuery');
     expect(ap).toContain('ecommerceCommerceSourceReadLocks');
     // The retired cart lock now lives in the native owner adapter.

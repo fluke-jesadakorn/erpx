@@ -70,8 +70,8 @@ describe('Runtime read-tail r12 executive_reports mcp dashboards read', () => {
     expect(contract.reportVersionGuard).toBe('EXISTS(SELECT 1 FROM executive_reports WHERE id=? AND owner_id=? AND version=?)');
     expect(controlPlane).toContain('pub const MIGRATION_LOCK: &str = "SELECT pg_advisory_lock(714928001)"');
     expect(controlPlane).toContain('pub const MIGRATION_UNLOCK: &str = "SELECT pg_advisory_unlock(714928001)"');
-    expect(migrations).toContain('RD_MIGRATION_LOCK');
-    expect(migrations).toContain('RD_MIGRATION_UNLOCK');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     expect(migrations).not.toContain('pg_advisory_lock(');
     expect(postgres).not.toContain('executiveReportsSql');
   });

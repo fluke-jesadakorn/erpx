@@ -1,4 +1,4 @@
-export type FileMetadata = {
+type FileMetadata = {
   key: string;
   size: number;
   etag: string;
@@ -7,7 +7,7 @@ export type FileMetadata = {
   httpMetadata: { contentType?: string; cacheControl?: string; contentDisposition?: string };
   customMetadata: Record<string, string>;
 };
-export type StoredFile = FileMetadata & {
+type StoredFile = FileMetadata & {
   body: ReadableStream<Uint8Array>;
   range?: { offset: number; length: number };
   arrayBuffer(): Promise<ArrayBuffer>;

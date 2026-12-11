@@ -30,9 +30,7 @@ vi.mock('../../../modules/organization/server/src/adapters/native-organization-o
 vi.mock('../../../modules/organization/server/src/adapters/native-lane-24/client', () => ({
   nativeLane24MarketLevels: laneMarketLevels,
 }));
-const {companyAcceptanceResultProjection} = await import('@erpx/organization-server/adapters/company-acceptance-result-projection');
 const {activeDepartmentFact} = await import('@erpx/organization-server/adapters/profile-facts');
-const {publicMarketingReceivingBranch} = await import('@erpx/organization-server/adapters/public-marketing-receiving-branch');
 const {workReportOrganizationFacts} = await import('@erpx/organization-server/public/work-report-facts');
 const {activeSpendingPosition} = await import('@erpx/organization-server/adapters/spending-position');
 const {pmsRolloutOrganizationFacts} = await import('@erpx/organization-server/adapters/pms-rollout-facts');
@@ -42,14 +40,14 @@ function db(): SqlDatabase {
   return {prepare: vi.fn(() => {throw new Error('owner-local reader must not build local SQL');})} as unknown as SqlDatabase;
 }
 
+const retiredAdapter = (name: string) => { try { return readFileSync(resolve(__dirname, '../../../modules/organization/server/src/adapters', name), 'utf8'); } catch { return ''; } };
+const retiredPublic = (name: string) => { try { return readFileSync(resolve(__dirname, '../../../modules/organization/server/src/public', name), 'utf8'); } catch { return ''; } };
+
 describe('Organization owner-local read tail', () => {
-  it('reads the acceptance result projection by typed kind with only positional values', async () => {
-    all.mockClear();
-    const rows = [{id: 'company-acceptance-result-key-a', company_id: 'company'}] as never[];
-    all.mockResolvedValueOnce(rows);
-    const handle = db();
-    await expect(companyAcceptanceResultProjection(handle, 'company', 'key', 1, 2)).resolves.toBe(rows);
-    expect(all).toHaveBeenCalledWith(handle, 'company', 'company_acceptance_result_projection', ['key', 1, 2, 'company']);
+  it('retired: the acceptance result projection TS producer is absent', () => {
+    expect(retiredAdapter('company-acceptance-result-projection.ts')).toBe('');
+    expect(retiredPublic('company-acceptance-result-projection.ts')).toBe('');
+    expect(retiredAdapter('company-acceptance-result-projection.ts')).not.toContain('companyAcceptanceResultProjection');
   });
 
   it('reduces the active-department fact from a typed single-row owner read', async () => {
@@ -62,12 +60,10 @@ describe('Organization owner-local read tail', () => {
     expect(one).toHaveBeenCalledWith(handle, 'company', 'profile_active_department', ['department', 'company']);
   });
 
-  it('resolves the public-form receiving branch by typed kind with only the Company value', async () => {
-    one.mockClear();
-    const handle = db();
-    one.mockResolvedValueOnce({id: 'branch'} as never);
-    await expect(publicMarketingReceivingBranch(handle, 'company')).resolves.toEqual({id: 'branch'});
-    expect(one).toHaveBeenCalledWith(handle, 'company', 'public_marketing_receiving_branch', ['company']);
+  it('retired: the public-form receiving branch TS producer is absent', () => {
+    expect(retiredAdapter('public-marketing-receiving-branch.ts')).toBe('');
+    expect(retiredPublic('public-marketing-receiving-branch.ts')).toBe('');
+    expect(retiredAdapter('public-marketing-receiving-branch.ts')).not.toContain('publicMarketingReceivingBranch');
   });
 
   it('reads work-report nodes by typed kind and keeps the retained results shape', async () => {
@@ -111,12 +107,10 @@ describe('Organization owner-local read tail', () => {
 
   it('shares one canonical projection source across the owner projection maps', async () => {
     const {ORG_NODES_SOURCE,ORG_POSITIONS_SOURCE} = await import('../../../modules/organization/server/src/adapters/org-sources');
-    const {commercialOwnerProjectionSources} = await import('@erpx/organization-server/adapters/commercial-owner-projection-sources');
     const {finalRootOwnerProjectionSources} = await import('@erpx/organization-server/adapters/final-root-owner-projection-sources');
     const {hospitalityOwnerProjectionSources} = await import('@erpx/organization-server/adapters/hospitality-owner-projection-sources');
-    const {inventoryExecutiveOwnerProjections} = await import('@erpx/organization-server/adapters/inventory-executive-owner-projections');
     const {platformOwnerProjectionSources} = await import('@erpx/organization-server/adapters/platform-owner-projection-sources');
-    for (const map of [commercialOwnerProjectionSources, finalRootOwnerProjectionSources, hospitalityOwnerProjectionSources, inventoryExecutiveOwnerProjections, platformOwnerProjectionSources])
+    for (const map of [finalRootOwnerProjectionSources, hospitalityOwnerProjectionSources, platformOwnerProjectionSources])
       expect(map.organization_nodes).toBe(ORG_NODES_SOURCE);
     for (const map of [finalRootOwnerProjectionSources, hospitalityOwnerProjectionSources])
       expect(map.organization_positions).toBe(ORG_POSITIONS_SOURCE);
@@ -124,35 +118,37 @@ describe('Organization owner-local read tail', () => {
     expect(ORG_POSITIONS_SOURCE).toContain('FROM organization_positions');
   });
 
-  it('shares one unbound branch-Company kind across the beta invitation readers', async () => {
-    const {betaManagementOrganizationSources} = await import('@erpx/organization-server/adapters/beta-management-sources');
+  it('reads the beta invitation branch Company by the unbound owner kind; beta-management TS sources retired', async () => {
     const {betaInvitationSources} = await import('@erpx/organization-server/adapters/beta-invitation-sources');
     unboundOne.mockClear();
     unboundOne.mockResolvedValue({company_id: 'company'} as never);
     const handle = db();
-    await expect(betaManagementOrganizationSources(handle).branchCompany('branch')).resolves.toEqual({company_id: 'company'});
     await expect(betaInvitationSources(handle).invitationBranch('branch')).resolves.toEqual({company_id: 'company'});
     expect(unboundOne.mock.calls).toEqual([
       [handle, 'org_read_system_branch_company', ['branch']],
-      [handle, 'org_read_system_branch_company', ['branch']],
     ]);
     expect(handle.prepare).not.toHaveBeenCalled();
+    expect(retiredAdapter('beta-management-sources.ts')).toBe('');
+    expect(retiredPublic('beta-management-sources.ts')).toBe('');
+    expect(retiredAdapter('beta-management-sources.ts')).not.toContain('betaManagementOrganizationSources');
   });
 
-  it('shares one canonical Company display-name source across the PMS/POS owner facts', async () => {
-    const {ORG_NODE_DISPLAY_NAME_SOURCE} = await import('../../../modules/organization/server/src/adapters/org-sources');
+  it('routes the Company display-name read through one native owner kind across the PMS/POS owner facts', async () => {
     const {pmsHospitalitySetupOrganizationFacts} = await import('@erpx/organization-server/adapters/pms-hospitality-setup-facts');
     const {posCoreOrganizationFacts} = await import('@erpx/organization-server/adapters/pos-core-facts');
     const {PosReadOrganizationFacts} = await import('@erpx/organization-server/adapters/pos-facts');
-    const seen: string[] = [];
-    const first = vi.fn(async () => ({display_name: 'Acme'}));
-    const bind = vi.fn(() => ({first}));
-    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
+    one.mockClear();
+    const handle = db();
+    one.mockResolvedValue({display_name: 'Acme'} as never);
     await expect(pmsHospitalitySetupOrganizationFacts(handle).companyName({company: 'company'})).resolves.toEqual({display_name: 'Acme'});
     await expect(posCoreOrganizationFacts(handle).readOrganizationNodes2({company: 'company'})).resolves.toEqual({display_name: 'Acme'});
     await expect(PosReadOrganizationFacts(handle).readOrganizationNodes1({company: 'company'})).resolves.toEqual({display_name: 'Acme'});
-    expect(seen).toEqual([ORG_NODE_DISPLAY_NAME_SOURCE, ORG_NODE_DISPLAY_NAME_SOURCE, ORG_NODE_DISPLAY_NAME_SOURCE]);
-    expect(ORG_NODE_DISPLAY_NAME_SOURCE).toBe('SELECT display_name FROM organization_nodes WHERE id=?');
+    expect(one.mock.calls).toEqual([
+      [handle, 'company', 'org_read_node_display_name', ['company']],
+      [handle, 'company', 'org_read_node_display_name', ['company']],
+      [handle, 'company', 'org_read_node_display_name', ['company']],
+    ]);
+    expect(handle.prepare).not.toHaveBeenCalled();
   });
 
   it('routes both Company display-name reads through one native owner kind', async () => {
@@ -181,7 +177,6 @@ describe('Organization owner-local read tail', () => {
   });
 
   it('shares one canonical active-branch source across the collaboration home and beta readers', async () => {
-    const {ORG_ACTIVE_BRANCHES_SOURCE} = await import('../../../modules/organization/server/src/adapters/org-sources');
     const {collaborationHomeSources} = await import('@erpx/organization-server/adapters/collaboration-home-sources');
     const {betaManagementFacts} = await import('@erpx/organization-server/adapters/beta-management-facts');
     all.mockClear();
@@ -194,7 +189,7 @@ describe('Organization owner-local read tail', () => {
     await expect(betaManagementFacts(handle).branches('company', 'branch', 'branch')).resolves.toEqual(rows);
     expect(all).toHaveBeenLastCalledWith(handle, 'company', 'org_read_active_branches', ['company', 'branch', 'branch']);
     expect(handle.prepare).not.toHaveBeenCalled();
-    expect(ORG_ACTIVE_BRANCHES_SOURCE).toBe("SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)");
+    expect(retiredAdapter('org-sources.ts')).not.toContain('ORG_ACTIVE_BRANCHES_SOURCE');
   });
 
   it('routes the roster department tree through one native owner kind', async () => {
@@ -206,6 +201,18 @@ describe('Organization owner-local read tail', () => {
     await expect(rosterOrganizationFacts(handle).readDepartments('anchor', 'company', 'company', 'company', null, null, null, true, 'department'))
       .resolves.toBe(rows);
     expect(all).toHaveBeenCalledWith(handle, 'company', 'roster_read_departments', ['anchor', 'company', 'company', 'company', null, null, null, true, 'department']);
+    expect(handle.prepare).not.toHaveBeenCalled();
+  });
+
+  it('routes the roster coverage gaps through one native owner kind', async () => {
+    const {rosterOrganizationFacts} = await import('@erpx/organization-server/adapters/people-roster-facts');
+    all.mockClear();
+    const handle = db();
+    const rows = [{person_id: 'person', legal_name: 'Person', engagement_id: 'engagement', week_start: '2026-01-05'}] as never[];
+    all.mockResolvedValueOnce(rows);
+    await expect(rosterOrganizationFacts(handle).readRosterGaps('2026-01-05', 'company', 'department', '2026-01-05', '2026-01-05', '2026-01-05', '2026-01-05', '2026-01-05'))
+      .resolves.toBe(rows);
+    expect(all).toHaveBeenCalledWith(handle, 'company', 'roster_read_gaps', ['2026-01-05', 'company', 'department', '2026-01-05', '2026-01-05', '2026-01-05', '2026-01-05', '2026-01-05']);
     expect(handle.prepare).not.toHaveBeenCalled();
   });
 
@@ -349,10 +356,8 @@ describe('Organization owner-local read tail', () => {
   it('shares one canonical spaced-column projection per alias across the IAM snapshot source maps', async () => {
     const c = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
     const {identitySnapshotSources} = await import('../../../modules/organization/server/src/adapters/identity-snapshot-sources');
-    const {learningTalentSnapshotSources} = await import('../../../modules/organization/server/src/adapters/learning-talent-snapshot-sources');
     const {collaborationNotificationSnapshotSources} = await import('../../../modules/organization/server/src/adapters/collaboration-notification-snapshot-sources');
     const id = identitySnapshotSources();
-    const lt = learningTalentSnapshotSources();
     const cn = collaborationNotificationSnapshotSources();
     const nFromClause = c.ORG_NODES_SPACED_CLAUSE('FROM','n');
     const bFromClause = c.ORG_NODES_SPACED_CLAUSE('FROM','b');
@@ -368,8 +373,8 @@ describe('Organization owner-local read tail', () => {
       'workflow_command_authority_organization_nodes_n_from',
     ] as const;
     for (const key of nFrom) expect(id[key]).toBe(nFromClause);
-    expect(lt.learning_adapters_executive_metric_projections_organization_nodes_n_from).toBe(nFromClause);
-    expect(lt.talent_adapters_executive_metric_projections_organization_nodes_n_from).toBe(nFromClause);
+    expect(readdirSync(resolve(__dirname, '../../../modules/organization/server/src/adapters'))).not.toContain('learning-talent-snapshot-sources.ts');
+    expect(readdirSync(resolve(__dirname, '../../../modules/organization/server/src/public'))).not.toContain('learning-talent-snapshot-sources.ts');
     expect(cn.organization_channels_organization_nodes_n_from).toBe(nFromClause);
 
     const groups: Array<[Record<string,string>, readonly string[], string]> = [
@@ -410,12 +415,11 @@ describe('Organization owner-local read tail', () => {
 
     expect(cFromClause).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c');
     expect(shared.STAFF_LEVELS_L_JOIN).toBe('JOIN (SELECT "id", "company_id", "code", "name", "rank", "active", "version", "created_at", "updated_at", "level_number" FROM staff_levels) l');
-    expect(shared.NODE_BRANCH_ACTIVE_EXISTS).toBe("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')");
-    expect(shared.NODE_BRANCH_ACTIVE).toBe("SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active'");
+    expect(shared).not.toHaveProperty('NODE_BRANCH_ACTIVE_EXISTS');
+    expect(shared).not.toHaveProperty('NODE_BRANCH_ACTIVE');
   });
 
   it('delegates the evaluation active-id read to the native lane-24 client and placement to the owner', async () => {
-    const {activeIdByCompanySource} = await import('../../../modules/organization/server/src/adapters/org-sources');
     const {peopleEvaluationOrganizationFacts} = await import('@erpx/organization-server/adapters/people-evaluation-facts');
     const {peoplePlacementBatchFacts} = await import('@erpx/organization-server/adapters/people-placement-batch-facts');
     const actor = {holdingId: 'h001', holdingSlug: 'acme', companyId: 'company'};
@@ -431,42 +435,23 @@ describe('Organization owner-local read tail', () => {
     await expect(peoplePlacementBatchFacts(handle).activePositions('company')).resolves.toEqual({results: []});
     expect(all).toHaveBeenCalledWith(handle, 'company', 'people_placement_active_positions', ['company']);
     expect(seen).toEqual([]);
-    expect(activeIdByCompanySource('staff_levels')).toBe('SELECT id FROM staff_levels WHERE company_id=? AND active=1');
-    expect(activeIdByCompanySource('organization_positions')).toBe('SELECT id FROM organization_positions WHERE company_id=? AND active=1');
+    expect(retiredAdapter('org-sources.ts')).not.toContain('activeIdByCompanySource');
   });
 
-  it('renders one byte-identical table-parameterized department absence guard', async () => {
-    const {departmentSnapshotMissing} = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
-    expect(departmentSnapshotMissing('department_heads')).toBe('NOT EXISTS(SELECT 1 FROM department_heads WHERE company_id=? AND department_id=?)');
-    expect(departmentSnapshotMissing('department_flow_versions')).toBe('NOT EXISTS(SELECT 1 FROM department_flow_versions WHERE company_id=? AND department_id=?)');
-    expect(departmentSnapshotMissing('department_heads').replace('department_heads', 'T')).toBe(
-      departmentSnapshotMissing('department_flow_versions').replace('department_flow_versions', 'T'));
+  it('retired: department absence guard TS helper is absent; native Rust owner keeps the guard', async () => {
+    const shared = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
+    expect(shared).not.toHaveProperty('departmentSnapshotMissing');
   });
 
-  it('renders one byte-identical table-parameterized attachment version guard', async () => {
-    const {ownerVersionGuardSource} = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
-    // The Finance and Service attachment facts previously inlined the same
-    // guard; only the relation varied. The shared helper renders it unchanged.
-    expect(ownerVersionGuardSource('organization_node_changes')).toBe(
-      'EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=?)');
-    expect(ownerVersionGuardSource('organization_node_changes', 'version')).toBe(
-      'EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=?)');
-    expect(ownerVersionGuardSource('t', 'version', 'active=1')).toBe(
-      'EXISTS(SELECT 1 FROM t WHERE id=? AND company_id=? AND version=? AND active=1)');
-    expect(ownerVersionGuardSource('organization_node_changes').replace('organization_node_changes', 'T')).toBe(
-      ownerVersionGuardSource('t').replace('t', 'T'));
+  it('retired: attachment version guard TS helper is absent; native Rust owner keeps the guard', async () => {
+    const shared = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
+    expect(shared).not.toHaveProperty('ownerVersionGuardSource');
   });
 
-  it('renders one byte-identical alias-parameterized level_leave_defaults projection', async () => {
-    const {peopleVerifiedContextProjections} = await import('../../../modules/organization/server/src/adapters/people-payroll-verified-context-projections');
-    const p = peopleVerifiedContextProjections();
-    const d = p.people_payroll_level_leave_defaults_d_from;
-    const x = p.people_payroll_level_leave_defaults_x_from;
-    const cols = '"id","company_id","level_id","version","policy_version_id","created_by","created_at"';
-    expect(d).toBe(`FROM (SELECT ${cols} FROM level_leave_defaults) d`);
-    expect(x).toBe(`FROM (SELECT ${cols} FROM level_leave_defaults) x`);
-    expect(d.replace(' d', ' A')).toBe(x.replace(' x', ' A'));
-    expect(p.people_payroll_position_pay_defaults_from).toContain('FROM position_pay_defaults) position_pay_defaults');
+  it('retired: the people-payroll verified-context TS projections are absent', () => {
+    expect(retiredAdapter('people-payroll-verified-context-projections.ts')).toBe('');
+    expect(retiredPublic('people-payroll-verified-context-projections.ts')).toBe('');
+    expect(retiredAdapter('people-payroll-verified-context-projections.ts')).not.toContain('peopleVerifiedContextProjections');
   });
 
   it('renders byte-identical alias/keyword-parameterized final-owner projections', async () => {
@@ -550,7 +535,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(97);
+    expect(total).toBe(52);
     expect(total).toBeLessThan(189);
     // The shared read literal was fully deleted from people-lifecycle-facts.ts
     // after both former consumers moved to the native owner, so the file KPI

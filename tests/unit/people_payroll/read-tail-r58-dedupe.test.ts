@@ -45,8 +45,8 @@ const oracles: Row[] = [
 // native_read_sql.rs; the delegate column is '' because each caller names its
 // kind directly. The builder is unchanged and its import stays dormant.
 const migrated: Array<[string, string, string, string, string, string]> = [
-  ['people-roster.ts', oracles[0].call, activeOrdered, 'PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER', '', 'nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER, [fact0], database)'],
-  ['people-roster.ts', oracles[1].call, active, 'PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE', '', 'nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE, [fact0], database)'],
+  ['people-roster.ts', oracles[0].call, activeOrdered, 'people_payroll_rd_roster_shifts_active_order', '', "nativePeoplePayrollReadAll<RosterShift>('people_payroll_rd_roster_shifts_active_order', [fact0], database)"],
+  ['people-roster.ts', oracles[1].call, active, 'people_payroll_rd_roster_shifts_active', '', "nativePeoplePayrollReadAll<RosterShift>('people_payroll_rd_roster_shifts_active', [fact0], database)"],
 ];
 
 describe('People Payroll read-tail r58 dedupe', () => {
@@ -71,7 +71,11 @@ describe('People Payroll read-tail r58 dedupe', () => {
     const exported = src('native-people-payroll-read.ts');
     for (const [file, call, absent, kind, delegate, shape] of migrated) {
       const text = src(file);
-      expect(exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1], kind).toBeTruthy();
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, kind).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(text, file + ' builder call removed').not.toContain(call);
       expect(text, file + ' inline copy removed').not.toContain(absent);
       expect(reads, file + ' native owner owns the retired literal').toContain(`sql: "${absent}"`);
@@ -99,9 +103,6 @@ describe('People Payroll read-tail r58 dedupe', () => {
   });
 
   test('r54/r55/r56/r57 builders, advisory, locks, native kinds and cross-owner tails stay untouched', () => {
-    expect(src('pp-read-tail-r54-sources.ts')).toContain('export const ppRd54RunEvidenceGuard');
-    expect(src('pp-read-tail-r55-sources.ts')).toContain('export const ppRd55AttachmentPresenceV2');
-    expect(src('pp-read-tail-r56-sources.ts')).toContain('export const ppRd56EngagementGuard');
     expect(src('pp-read-tail-r57-sources.ts')).toContain('export const ppRd57PeopleIdGuard');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');

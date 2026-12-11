@@ -7,7 +7,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 /** Closed POS source projection: preserve the original Company/Branch fence and first sale order.
  *  Served by the native POS owner statement registry (`pos_readposmovementsale_530`);
  *  no local SQL mirror or fallback reader remains. */
-export function findPosMovementSale(db: SqlDatabase, movementId: string, companyId: string, branchId: string | null) {
+function findPosMovementSale(db: SqlDatabase, movementId: string, companyId: string, branchId: string | null) {
   return nativePosMovementSaleStatement<{ sale_id: string }>(db, movementId, companyId, branchId);
 }
 

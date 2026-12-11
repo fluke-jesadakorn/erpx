@@ -1,6 +1,6 @@
 import "server-only";
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
-import {FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE,FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT,FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT,FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE,FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW,FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE,FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY,FINANCE_RD_SUPPLIER_CORRECTION_SOURCE,FINANCE_RD_SUPPLIER_CORRECTION_CANDIDATES,FINANCE_RD_SUPPLIER_CORRECTION_PREPARED,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import type {SupplierInvoiceCorrections,SupplierPaymentCorrectionSource} from "@erpx/finance-ui/lib/supplier-payment-correction";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -8,9 +8,7 @@ import {isTransactionalSqlDatabase} from "@erpx/platform-runtime-server/public/r
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {financePackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {commerceFinanceRecordSources} from "@erpx/commerce-server/public/finance-record-sources";
 import {financeSourceDocumentReadLocks,financeDocumentSourceGuards} from "@erpx/finance-server/adapters/document-purchases";
-import {supplierPaymentOriginalSources,financePaymentReversalSources} from "@erpx/finance-server/adapters/supplier-payment-correction-sources";
 import {requireFinanceCurrentAuthority,withFinancePurchasedCommand} from "@erpx/finance-server/adapters/purchase-boundary";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/adapters/finance-transactions";
 import {inFinanceSignatureParent} from '@erpx/finance-server/adapters/tax-signature-read-parent';
@@ -27,14 +25,14 @@ async function source(database:SqlDatabase,actor:WorkContext,target:Target):Prom
  // Selected originals still run the complete exact proof below. The owned
  // command leases hold both relations; every final source read repeats this
  // probe and the actual receipt-root proof, without a cross-request cache.
- const originalCandidate=await nativeFinanceReadFirst(FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE,[originalId,actor.companyId],database);
- let value=originalCandidate?await nativeFinanceReadFirst<Source>(FINANCE_RD_SUPPLIER_CORRECTION_SOURCE,[originalId,actor.companyId],database):null;
+ const originalCandidate=await nativeFinanceReadFirst('finance_rd_supplier_correction_original_probe',[originalId,actor.companyId],database);
+ let value=originalCandidate?await nativeFinanceReadFirst<Source>('finance_rd_supplier_correction_source',[originalId,actor.companyId],database):null;
  if(value)return target.kind==="create"&&value.invoice_id!==target.invoiceId?null:value;
  if(target.kind!=="payment")return null;
- const created=await nativeFinanceReadFirst<{correction_id:string|null;invoice_id:string|null}>(FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT,[actor.companyId,target.id,actor.companyId],database);
+ const created=await nativeFinanceReadFirst<{correction_id:string|null;invoice_id:string|null}>('finance_rd_supplier_correction_created_receipt',[actor.companyId,target.id,actor.companyId],database);
  if(!created?.correction_id||!created.invoice_id)return null;
  value=await source(database,actor,{kind:"create",invoiceId:created.invoice_id,correctionPaymentId:created.correction_id});if(!value||value.status!=="voided")return null;
- const payment=await nativeFinanceReadFirst(FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW,[target.id,actor.companyId,value.party_id,value.currency,value.bank_account,value.amount_minor,target.id,value.invoice_id,actor.companyId],database);
+ const payment=await nativeFinanceReadFirst('finance_rd_supplier_correction_payment_row',[target.id,actor.companyId,value.party_id,value.currency,value.bank_account,value.amount_minor,target.id,value.invoice_id,actor.companyId],database);
  return payment?{...value,image:JSON.stringify([value.image,payment])}:null;
 }
 const identity=(value:Source)=>JSON.stringify([value.id,value.invoice_id,value.bank_transaction_id,value.bank_account,value.currency,value.amount_minor,value.party_id]);
@@ -46,7 +44,7 @@ export async function withSupplierPaymentCorrection<Result>(actor:WorkContext,ta
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,"TRANSACTION_REQUIRED","Supplier correction requires its original Holding transaction.");
  const execute=async(database:SqlDatabase)=>{
   await executeWithNativeEffects(database,financeSourceDocumentReadLocks(database,actor.companyId,true,"supplier-correction"),{db:database,companyId:actor.companyId});
-  const receipt=await nativeFinanceReadFirst<{result_json:string}>(FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY,[command.key,command.operation,actor.userId,actor.companyId],database),purpose=receipt?"history" as const:"settle-existing" as const;
+  const receipt=await nativeFinanceReadFirst<{result_json:string}>('finance_rd_supplier_correction_receipt_replay',[command.key,command.operation,actor.userId,actor.companyId],database),purpose=receipt?"history" as const:"settle-existing" as const;
   await requireFinanceCurrentAuthority(database,actor,`supplier-correction:${crypto.randomUUID()}`);
   const purchases=await readPurchasedAccesses(database,mode,actor.companyId,["finance.banking","finance.inventory-valuation"]);
   if(target.kind!=="create"&&purchases["finance.banking"].codes[purpose]==="GRANTED")return {handled:false as const};
@@ -58,8 +56,8 @@ export async function withSupplierPaymentCorrection<Result>(actor:WorkContext,ta
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose});
   if(command.bankTransactionId&&command.bankTransactionId!==before.bank_transaction_id)throw new ApiError(422,"SUPPLIER_CORRECTION_BANK_SOURCE_INVALID","Use the retained bank observation from this exact original supplier payment.");
   if(target.kind==="create"&&!receipt){
-   const bank=await nativeFinanceReadFirst(FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE,[before.bank_transaction_id,actor.companyId,before.currency,-before.amount_minor],database);
-   const pending=await nativeFinanceReadFirst(FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE,[actor.companyId,actor.companyId,before.id],database);
+   const bank=await nativeFinanceReadFirst('finance_rd_supplier_correction_bank_probe',[before.bank_transaction_id,actor.companyId,before.currency,-before.amount_minor],database);
+   const pending=await nativeFinanceReadFirst('finance_rd_supplier_correction_pending_probe',[actor.companyId,actor.companyId,before.id],database);
    if(!bank||pending)throw new ApiError(409,"SUPPLIER_CORRECTION_ALREADY_PREPARED","Review the existing controlled correction or the original bank observation before preparing another one.");
   }
   const result=await withFinancePurchasedCommand(actor,{key:command.key,operation:command.operation,purpose:"settle-existing",capability},run,database);
@@ -67,7 +65,7 @@ export async function withSupplierPaymentCorrection<Result>(actor:WorkContext,ta
   const after=await source(database,actor,target);if(!after||identity(after)!==identity(before))throw new ApiError(409,"SUPPLIER_PAYMENT_CORRECTION_SOURCE_CHANGED","The original supplier payment or purchasing source changed during this correction.");
   const guard=`supplier-correction-final:${crypto.randomUUID()}`;await requireFinanceCurrentAuthority(database,actor,guard);await executeWithNativeEffects(database,[...(await financeDocumentSourceGuards(database,actor,"invoice",after.invoice_id,"finance.inventory-valuation",guard)),clearWorkflowCommandAssertions(database,guard)],{db:database,companyId:actor.companyId});
   if(target.kind==="create"){
-   const captured=await nativeFinanceReadFirst(FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT,[command.key,actor.userId,actor.companyId,before.id,before.invoice_id,actor.companyId,before.party_id,before.currency,before.bank_account,before.amount_minor],database);
+   const captured=await nativeFinanceReadFirst('finance_rd_supplier_correction_captured_payment',[command.key,actor.userId,actor.companyId,before.id,before.invoice_id,actor.companyId,before.party_id,before.currency,before.bank_account,before.amount_minor],database);
    if(!captured)throw new ApiError(422,"SUPPLIER_CORRECTION_AMOUNT_MISMATCH","Retain the exact original supplier, bank account, currency and amount for this correction.");
   }
   if((await source(database,actor,target))?.image!==after.image)throw new ApiError(409,"SUPPLIER_PAYMENT_CORRECTION_SOURCE_CHANGED","The original supplier correction changed before commit.");
@@ -90,16 +88,13 @@ export async function supplierInvoiceCorrections(actor:WorkContext,invoiceId:str
  const database=(await holdingResources(actor.holdingId)).write,mode=await financePackageEnforcementMode();if(mode==="disabled"||actor.branchId||actor.departmentId)return undefined;
  await requireFinanceCurrentAuthority(database,actor,`supplier-invoice-correction:${crypto.randomUUID()}`);
  const accesses=await readPurchasedAccesses(database,mode,actor.companyId,["finance.inventory-valuation","finance.banking"]),access=accesses["finance.inventory-valuation"];if(!access.history&&!accesses["finance.banking"].history)return undefined;
- const candidates=(await nativeFinanceReadAll<{id:string;amount_minor:number;bank_account:string;payment_number:string;bank_account_label:string;bank_reference:string;eligible:boolean|null}>(FINANCE_RD_SUPPLIER_CORRECTION_CANDIDATES,[invoiceId,actor.companyId],database)).results;
+ const candidates=(await nativeFinanceReadAll<{id:string;amount_minor:number;bank_account:string;payment_number:string;bank_account_label:string;bank_reference:string;eligible:boolean|null}>('finance_rd_supplier_correction_candidates',[invoiceId,actor.companyId],database)).results;
  if(!candidates.length)return undefined;
  const sources:SupplierPaymentCorrectionSource[]=candidates.filter(row=>row.eligible===true).map(row=>({paymentId:row.id,paymentNumber:row.payment_number,amountMinor:Number(row.amount_minor),bankAccountId:row.bank_account,bankAccountLabel:row.bank_account_label,bankReference:row.bank_reference}));
- const prepared=(await nativeFinanceReadAll<{id:string;payment_number:string;status:string;original_id:string}>(FINANCE_RD_SUPPLIER_CORRECTION_PREPARED,[actor.companyId,actor.companyId,invoiceId,candidates.map(row=>row.id).join(','),invoiceId],database)).results.map(row=>({paymentId:row.id,paymentNumber:row.payment_number,status:row.status,originalPaymentId:row.original_id}));
+ const prepared=(await nativeFinanceReadAll<{id:string;payment_number:string;status:string;original_id:string}>('finance_rd_supplier_correction_prepared',[actor.companyId,actor.companyId,invoiceId,candidates.map(row=>row.id).join(','),invoiceId],database)).results.map(row=>({paymentId:row.id,paymentNumber:row.payment_number,status:row.status,originalPaymentId:row.original_id}));
  return {capability:"finance.inventory-valuation",settleExisting:access.settleExisting,history:access.history,revision:access.revision,sources,prepared};
 }
 /** Compatibility for the original single-anchor presentation contract. */
-export async function supplierInvoiceCorrectionControls(actor:WorkContext,invoiceId:string){
- const options=await supplierInvoiceCorrections(actor,invoiceId);if(options?.sources.length!==1)return undefined;const source=options.sources[0];return {capability:options.capability,settleExisting:options.settleExisting,history:options.history,revision:options.revision,correctionPaymentId:source.paymentId,amountMinor:source.amountMinor,bankAccountId:source.bankAccountId};
-}
 
 /** Internal Finance reader composition returns only the exact already-owned
  * invoice and retained bank IDs for its existing normal payment workspace. */

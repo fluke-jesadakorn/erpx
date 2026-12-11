@@ -1,5 +1,4 @@
 import {commerceOwnerTransaction} from "@erpx/commerce-server/public/purchase-boundary";
-import { commercialOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/commercial-owner-projection-sources";
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {Row} from '@erpx/commerce-server/public/commerce';
@@ -21,8 +20,7 @@ import {channelSchema} from '@erpx/ecommerce-server/domain/channel';
 import {listingSchema,cartSchema,lineSchema,checkoutSchema,actionSchema} from '@erpx/ecommerce-server/domain/commerce';
 import {requireEcommercePurchasedRead,ecommercePurchaseControls,withEcommercePurchasedCommand,type EcommercePurchaseCommand} from '@erpx/ecommerce-server/adapters/purchase-boundary';
 import {nativeEcommerceOwnerWrite,NativeEcommerceWave2Error,type EcommerceOwnerWriteKind} from '@erpx/ecommerce-server/adapters/native-wave2';
-import { ecommerceOrderedList, ecommerceListingChannelRow } from './read-tail-sql';
-import { LOCK_CART, LOCK_CHECKOUT, RD_CART, ecommerceNativeLock, ecommerceNativeRead } from './ecommerce-read-tail-r3-sources';
+import { LOCK_CART, LOCK_CHECKOUT, RD_CART, RD_CART_LINES, RD_CHANNEL_REVIEW, RD_CHECKOUT_DETAIL, RD_LISTING, RD_LISTING_REVIEW, ecommerceNativeLock, ecommerceNativeRead } from './ecommerce-read-tail-r3-sources';
 import { nativeWorkspaceLists, nativeWorkspaceRows } from './native-lane-39/client';
 import { nativeDetailLinks } from './native-detail-links/client';
 /** Single fail-closed bridge to the owner axum command router. No SQL, no fallback. */
@@ -41,17 +39,9 @@ function access(a: WorkContext, write = false) {
 }
 const cartScope = "c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)";
 function scopeValues(a:WorkContext){return [a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];}
-/** r11: one parameterized source-row read; the channel, cart-line and
- *  fulfillment-link callers rebuild byte-identically. Text only: binds and
- *  locks unchanged. r24: routes all three outputs through the shared
- *  ecommerceOrderedList frame with '*' columns, byte-identically. */
-const readSource = ecommerceOrderedList.bind(null, '*');
-/** r13: one parameterized checkout-row read; the detail and lock callers
- *  rebuild byte-identically. Text only: projection, binds and locks unchanged.
- *  r3: the checked-out lock variant is a native lock-plan kind; this frame is
- *  retained only for the cross-owner detail read. */
-const checkoutRow = (projection: string) =>
-  ecommerceOrderedList(projection, `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id`, `x.id=? AND ${cartScope}`);
+/** Lane 918: the listing, cart-line, review and checkout-detail reads are
+ *  native r3 plan kinds now; they prepare on the caller's open unit with the
+ *  same binds and transaction scope these retired TS frames served. */
 
 function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction: boolean): EcommerceRepository {
  type MoneyFacts = { currencyScale: number; amountUnits: string; usdUnits: string; rateId: string | null; usedLatestFallback: boolean; capturedAt: number };
@@ -107,13 +97,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   },
   cart: (id, lock) => (lock ? ecommerceNativeLock(write, LOCK_CART, [id, ...scopeValues(a)]) : ecommerceNativeRead(write, RD_CART, [id, ...scopeValues(a)])).first<Row>(),
   async listing(id) {
-  return await write
-      .prepare(
-        ecommerceListingChannelRow("l.*,c.company_id,c.status channel_status"),
-      )
-      .bind(id, a.companyId)
-      .first<Row>();
-
+  return await ecommerceNativeRead(write, RD_LISTING, [id, a.companyId]).first<Row>();
   },
   async addCartLine(command, cart, listing, lineId, now, lineCreatedAt) {
    const { input: i, key } = command;
@@ -124,7 +108,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
    await nativeWrite('cart.add-line', [lineId, i.cartId, i.listingId, i.listingVersion, listing.product_id, decimalToMinor(i.quantity, 3), listing.price_minor, lineCreatedAt, i.expectedVersion, JSON.stringify(snapshot)], i.cartId, a, key);
    return { id: i.cartId, lineId, status: "open", version: i.expectedVersion + 1 };
   },
-  cartLines: async id => (await write.prepare(readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")).bind(id).all<Row>()).results,
+  cartLines: async id => (await ecommerceNativeRead(write, RD_CART_LINES, [id]).all<Row>()).results,
   async abandonCart(command,now){const {key,input,id}=command;
    return nativeWrite('cart.abandon',[now,id,input.expectedVersion],id,a,key);},
   saveSalesOrder: (actor, input, key) => saveOrder(actor, null, orderSchema.parse(input), key, write),
@@ -137,8 +121,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
    return result;
   },
   async reviewRecord(kind, id) {
-   const table = kind === "channel" ? "ecommerce_channels" : "ecommerce_listings";
-   return write.prepare(ecommerceOrderedList(`x.*${kind === "listing" ? ",c.company_id" : ""}`, `${table} x ${kind === "listing" ? "JOIN ecommerce_channels c ON c.id=x.channel_id" : ""}`, `x.id=? AND ${kind === "listing" ? "c" : "x"}.company_id=?`)).bind(id, a.companyId).first<Row>();
+   return ecommerceNativeRead(write, kind === "channel" ? RD_CHANNEL_REVIEW : RD_LISTING_REVIEW, [id, a.companyId]).first<Row>();
   },
   async commitReview(command, kind, expected, status, now) {
    const { input: i, id, key } = command;
@@ -148,12 +131,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   },
   async checkoutRecord(id, detail) {
    if (detail) {
-   return await write
-      .prepare(
-        checkoutRow("x.*,c.channel_id,c.party_id,c.warehouse_id,c.branch_id,c.department_id,o.number,o.state order_state"),
-      )
-      .bind(id,...scopeValues(a))
-      .first<Row>();
+   return await ecommerceNativeRead(write, RD_CHECKOUT_DETAIL, [id, ...scopeValues(a)]).first<Row>();
 
    }
   return ecommerceNativeLock(write, LOCK_CHECKOUT, [id, ...scopeValues(a)]).first<Row>();

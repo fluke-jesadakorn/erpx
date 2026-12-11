@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {nativeOperationsGuard,OPERATIONS_RD_GUARD_STAFF_TASK_VERSION} from './native-operations-read';
+import {nativeOperationsGuard} from './native-operations-read';
 import {nativeOperationsWrite,OPERATIONS_WRITE_STAFF_TASK_VERSION_STEP} from './native-operations-plan';
 const allowedTargets = new Set<string>(["staff_task"]);
 const recordVersionTables: Record<string, {
@@ -15,7 +15,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = recordVersionTables[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return nativeOperationsGuard(db, commandId, `attachment-owner-${index}`, OPERATIONS_RD_GUARD_STAFF_TASK_VERSION, [targetId, actor.companyId, version]);
+    return nativeOperationsGuard(db, commandId, `attachment-owner-${index}`, 'operations_rd_guard_staff_task_version', [targetId, actor.companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

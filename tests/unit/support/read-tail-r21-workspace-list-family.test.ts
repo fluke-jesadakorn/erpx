@@ -1,10 +1,14 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { supportAssignmentAccessSql } from '../../../modules/support/server/src/adapters/eligibility-projection-sources';
+import { finalRootOwnerProjectionSources as identityAccessProjections } from '@erpx/identity-access-server/public/final-root-owner-projection-sources';
+
+/** Inlined oracle: the retired assignment-access rendering; the native registry owns the SQL. */
+const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>
+    `EXISTS(SELECT 1 FROM (${identityAccessProjections.assignments}) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=${alias}.company_id\n${pad}AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n${tail})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
@@ -36,29 +40,29 @@ describe('Support read-tail r21 workspace list family', () => {
     });
 
     test('the bridge carries fixed arity and the callers keep the exact bind order', () => {
-        expect(bridge).toContain("SUPPORT_RD_INCIDENT_WORKSPACE = 'support_rd_incident_workspace'");
-        expect(bridge).toContain("SUPPORT_RD_SALES_TICKET_WORKSPACE = 'support_rd_sales_ticket_workspace'");
-        expect(bridge).toContain('[SUPPORT_RD_INCIDENT_WORKSPACE]: 8');
-        expect(bridge).toContain('[SUPPORT_RD_SALES_TICKET_WORKSPACE]: 5');
-        expect(incidents).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_INCIDENT_WORKSPACE, [...args(a), ...supportIncidentReadPredicate(a).bindings], write)');
-        expect(incidents).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_SALES_TICKET_WORKSPACE, args(a), write)');
+        expect(bridge).not.toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
+        expect(bridge).not.toContain('SUPPORT_RD_SALES_TICKET_WORKSPACE');
+        expect(bridge).toContain("'support_rd_incident_workspace': 8");
+        expect(bridge).toContain("'support_rd_sales_ticket_workspace': 5");
+        expect(incidents).toContain('nativeSupportReadAll<Row>("support_rd_incident_workspace", [...args(a), ...supportIncidentReadPredicate(a).bindings], write)');
+        expect(incidents).toContain('nativeSupportReadAll<Row>("support_rd_sales_ticket_workspace", args(a), write)');
         expect(incidents).not.toContain('scopedWorkspaceListSql');
         expect(incidents).not.toContain('readTailR43ColumnsFromSql');
         expect(incidents).not.toMatch(/SELECT t\.\* FROM support_incidents|SELECT t\.id,t\.title/);
     });
 
     test('keeps the earlier helpers and the lock/purchase/native kinds intact', () => {
-        expect(src('adapters/service-access.ts')).toContain('SUPPORT_RD_SERVICE_TEAM_SNAPSHOT');
-        expect(src('adapters/service-access.ts')).toContain('SUPPORT_RD_SERVICE_SCOPE_DEPARTMENT');
-        expect(src('adapters/eligibility-projection-sources.ts')).toContain('export const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>');
-        expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
+        expect(src('adapters/service-access.ts')).toContain('support_rd_service_team_snapshot');
+        expect(src('adapters/service-access.ts')).toContain('support_rd_service_scope_department');
+        expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
+        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
         expect(incidents).toContain('await runtime.requirePurchase("support.incidents")');
         expect(incidents).toContain('await runtime.purchase("support.incidents")');
-        expect(incidents).toContain('SUPPORT_RD_INCIDENT_TICKET_LINKS');
+        expect(incidents).toContain('support_rd_incident_ticket_links');
         expect(incidents).toContain("nativeSupportEventHistory<Row>(a, 'incident', id)");
         expect(incidents).not.toContain('SUPPORT_RD_INCIDENT_EVENT_HISTORY');
-        expect(incidents).toContain('SUPPORT_RD_INCIDENT_TICKET_CANDIDATES');
+        expect(incidents).toContain('support_rd_incident_ticket_candidates');
         expect(incidents).not.toMatch(/LOCK TABLE|FOR SHARE/);
     });
 
@@ -72,7 +76,7 @@ describe('Support read-tail r21 workspace list family', () => {
             }
         };
         walk(srcRoot);
-        expect(total).toBe(8);
+        expect(total).toBe(4);
         expect(total).toBeLessThan(58);
     });
 });

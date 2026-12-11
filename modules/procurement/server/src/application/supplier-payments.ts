@@ -1,14 +1,5 @@
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
-import {assertCompanyTreasury,supplierBatchWorkItems,type BatchDecision,type BatchExport,type BatchInput,type InstructionConfirmation,type InstructionResult,type PreparedBatchItem,type SupplierPaymentRow as Row} from "@erpx/procurement-server/domain/supplier-payments";
-type Command={key:string;operation:string;id:string;now:number};
-/** Retained compatibility contract for the native supplier-batch command. */
-export type SupplierPaymentMutation<Evidence,Journal>=Command&(
- | {kind:'create';input:BatchInput;bank:Row;items:PreparedBatchItem[]}
- | {kind:'decision';input:BatchDecision;batch:Row;decision:'approve'|'cancel'}
- | {kind:'export';input:BatchExport;batch:Row;sha256:string}
- | {kind:'result';input:InstructionResult;item:Row;batch:Row}
- | {kind:'confirmation';input:InstructionConfirmation;item:Row;batch:Row;invoice:Row;bank:Row;amount:number;evidence:Evidence|null;journal:Journal;journalId:string;paymentId:string}
-);
+import {assertCompanyTreasury,supplierBatchWorkItems,type SupplierPaymentRow as Row} from "@erpx/procurement-server/domain/supplier-payments";
 export interface SupplierPaymentReadPorts{
  userId:string;branchId:string|null;departmentId:string|null;canRead:boolean;canWrite:boolean;canApprove:boolean;canPay:boolean;samePerson(id:unknown):boolean;
  authorizeRead():Promise<void>;

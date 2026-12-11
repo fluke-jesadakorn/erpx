@@ -10,7 +10,7 @@
  * the legacy-count harness is retired or seeds these through native ports.
  */
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import { inventoryNotificationAudience } from '@erpx/identity-access-server/public/inventory-authority-projections';
+const qualityReaders = "FROM assignments a WHERE a.company_id=? AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?)) AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'quality.read')";
 
 export function inventoryCountSources(db: SqlDatabase) {
   return {
@@ -23,7 +23,7 @@ export function inventoryCountSources(db: SqlDatabase) {
       branch_id: string | number | null,
       now2: number,
     ) {
-      return db.prepare(`INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT ?||'-'||a.user_id,?,a.user_id,'quality_hold',?,1,'Partial scrap posted; remaining returned stock requires a new quality decision',? ${inventoryNotificationAudience.qualityReaders} ON CONFLICT DO NOTHING`)
+      return db.prepare(`INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT ?||'-'||a.user_id,?,a.user_id,'quality_hold',?,1,'Partial scrap posted; remaining returned stock requires a new quality decision',? ${qualityReaders} ON CONFLICT DO NOTHING`)
         .bind(value, company_id, remainingHoldId, now, company_id2, branch_id, now2);
     },
     prepareQualityRequesterNotice(

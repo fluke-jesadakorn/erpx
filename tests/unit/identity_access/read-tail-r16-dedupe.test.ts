@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { publishedRoleSql } from '../../../modules/identity-access/server/src/adapters/iam-probe-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
@@ -10,14 +9,19 @@ const proj = 'permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r J
 const storeOrig = `SELECT r.*,v.${proj} ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',?) AND r.id=? AND r.status='active'`;
 const pgOrig = `SELECT r.*,v.${proj} ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.id=$2 AND r.status='active'`;
 
+// Lane 142 parity rewrite: the TS helper is retired; this local builder
+// keeps both dialect renders, pinned byte-identically in control_read_plan.rs.
+const publishedRoleSql = (companyParam: string, roleParam: string) =>
+  `SELECT r.*,v.permissions_json,v.grantable_json,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',${companyParam}) AND r.id=${roleParam} AND r.status='active'`;
+
 describe('Identity access read-tail r16 published-role family', () => {
   test('renders byte-identical SQL for both qmark and pg positional dialects', () => {
     expect(publishedRoleSql('?', '?')).toBe(storeOrig);
     expect(publishedRoleSql('$1', '$2')).toBe(pgOrig);
   });
 
-  test('is one owner helper with no remaining caller and no inline literal left behind', () => {
-    expect((sqlSrc.match(/export const publishedRoleSql =/g) ?? []).length).toBe(1);
+  test('the TS helper is retired with no remaining caller and no inline literal left behind', () => {
+    expect((sqlSrc.match(/export const publishedRoleSql =/g) ?? []).length).toBe(0);
     const callers = [
       'adapters/iam-store.ts',
       'adapters/iam-grant-transaction.ts',
@@ -31,14 +35,17 @@ describe('Identity access read-tail r16 published-role family', () => {
     expect(uses).toBe(0);
   });
 
-  test('introduces no write or lock and leaves earlier round helpers untouched', () => {
-    const family = sqlSrc.slice(sqlSrc.indexOf('export const publishedRoleSql'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('introduces no write or lock; earlier round helpers retired with lane 142 and both dialects pinned in Rust', () => {
+    expect(sqlSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     for (const h of [
       'activeRecipientsSql', 'idNameByUserIdsSql', 'verifiedUserEmailSql', 'idNameEmailByUserIdsSql',
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',
       'memberForShareSql', 'protectedMigrationIdentitySql',
-    ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length).toBe(1);
+    ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length).toBe(0);
+    expect((sqlSrc.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    const port = read('adapters/control_read_plan.rs');
+    expect(port).toContain(storeOrig);
+    expect(port).toContain(pgOrig);
   });
 });
 

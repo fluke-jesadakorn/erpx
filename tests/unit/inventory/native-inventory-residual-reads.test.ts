@@ -4,12 +4,10 @@ import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
 vi.mock('@erpx/quality-server/public/purchase-sources',()=>({qualityPurchaseSourceReadLocks:()=>[],qualityPurchaseSourceRows:'SELECT NULL::text id WHERE FALSE'}));
 import { schemaReady,inventoryRecordExists } from '../../../modules/inventory/server/src/adapters/native-scoped-field';
-import { inventoryAttachmentImage,inventoryAttachmentReadSourceLocks } from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
-import { initialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source';
-import { posInitialPhysicalStockCountImage,posInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
-import { manufacturingInitialPhysicalStockCountImage,manufacturingInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
+import { inventoryAttachmentReadSourceLocks } from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
+import { posInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
+import { manufacturingInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
 import { serviceInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/service-initial-physical-stock-count-source';
-import { transferPurchaseSource } from '../../../modules/inventory/server/src/adapters/transfer-purchases';
 import {commerceEntrypointInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-entrypoint-facts';
 import {attachmentServiceInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-service-facts';
 import {qualityDisposalCountSource} from '../../../modules/inventory/server/src/adapters/quality-count-purchases';
@@ -20,20 +18,6 @@ import {
   INVENTORY_LOCK_LANDED_COST_SOURCES,INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES,
   INVENTORY_LOCK_POSTING_STOCK_SOURCES,nativeInventoryLockContract,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-lock';
-import {
-  INVENTORY_RD_SCHEMA_READY_INITIAL,INVENTORY_RD_SCHEMA_READY_MANUFACTURING,INVENTORY_RD_SCHEMA_READY_POS,
-  INVENTORY_RD_RECORD_EXISTS_TRANSFER,INVENTORY_RD_RECORD_EXISTS_TRANSIT,INVENTORY_RD_RECORD_EXISTS_LANDED_COST,
-  INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT,INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST,INVENTORY_RD_ATTACHMENT_IMAGE_LOT,
-  INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,
-  INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
-  INVENTORY_RD_POS_COUNT_SOURCE_IMAGE,
-  INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE,INVENTORY_RD_COMMERCE_LOT_RECORDS,
-  INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,
-  INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
-  INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,
-  INVENTORY_RD_QUALITY_COUNT_SOURCE,INVENTORY_RD_QUALITY_PRODUCT_ENTRY,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
-
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
 const actor={companyId:'company',branchId:'branch',assignmentId:'assignment',userId:'user',role:'role',departmentId:null} as never;
 
@@ -75,42 +59,40 @@ describe('native Inventory fixed residual reads',()=>{
     expect(await inventoryRecordExists(db as never,'transfer','t1')).toBe(false);
     expect(await inventoryRecordExists(db as never,'transit','t1')).toBe(false);
     expect(await inventoryRecordExists(db as never,'landed-cost','t1')).toBe(false);
-    for(const target of ['stock_count','landed_cost','inventory_lot','inventory_transit','inventory_transfer'] as const)
-      expect(await inventoryAttachmentImage(db as never,'company',target,'source-1')).toBeNull();
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/attachment-read-sources.ts`,'utf8')).not.toContain('export async function inventoryAttachmentImage');
     expect(bodies.map(x=>x.kind)).toEqual([
-      INVENTORY_RD_SCHEMA_READY_INITIAL,INVENTORY_RD_SCHEMA_READY_MANUFACTURING,INVENTORY_RD_SCHEMA_READY_POS,
-      INVENTORY_RD_RECORD_EXISTS_TRANSFER,INVENTORY_RD_RECORD_EXISTS_TRANSIT,INVENTORY_RD_RECORD_EXISTS_LANDED_COST,
-      INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT,INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST,INVENTORY_RD_ATTACHMENT_IMAGE_LOT,
-      INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,
+      'inventory_rd_schema_ready_initial','inventory_rd_schema_ready_manufacturing','inventory_rd_schema_ready_pos',
+      'inventory_rd_record_exists_transfer','inventory_rd_record_exists_transit','inventory_rd_record_exists_landed_cost',
     ]);
     expect(bodies.map(x=>x.values)).toEqual([
       [],[],[],['t1'],['t1'],['t1'],
-      ['source-1','company'],['source-1','company'],['source-1','company'],['source-1','company'],['source-1','company'],
     ]);
-    expect(bound.reduce((total,values)=>total+values.length,0)).toBe(13);
+    expect(bound.reduce((total,values)=>total+values.length,0)).toBe(3);
     expect(bodies.every(x=>!String(x).match(/SELECT|FROM inventory_/i))).toBe(true);
   });
 
-  it('plans the manufacturing source image with the original four binds',async()=>{
-    const bodies=stub([]),{db}=fakeDb([{image:'mfg-image'}]);
-    expect(await manufacturingInitialPhysicalStockCountImage(db as never,{companyId:'company',branchId:'branch'},'count-1')).toBe('mfg-image');
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE]);
-    expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
+  it('retired the manufacturing source image export to the native registry',()=>{
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source.ts`,'utf8')).not.toContain('export async function manufacturingInitialPhysicalStockCountImage');
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    expect(rust).toContain('RD_MANUFACTURING_COUNT_SOURCE_IMAGE');
+    expect(rust).toContain('inventory_rd_manufacturing_count_source_image');
+    expect(rust).toContain('(RD_MANUFACTURING_COUNT_SOURCE_IMAGE, 4,');
   });
 
-  it('plans the POS source image with the original four binds',async()=>{
-    const bodies=stub([]),{db}=fakeDb([{image:'pos-image'}]);
-    expect(await posInitialPhysicalStockCountImage(db as never,{companyId:'company',branchId:'branch'},'count-1')).toBe('pos-image');
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_POS_COUNT_SOURCE_IMAGE]);
-    expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
+  it('retired the POS source image export to the native registry',()=>{
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source.ts`,'utf8')).not.toContain('export async function posInitialPhysicalStockCountImage');
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    expect(rust).toContain('INVENTORY_RD_POS_COUNT_SOURCE_IMAGE');
+    expect(rust).toContain('inventory_rd_pos_count_source_image');
+    expect(rust).toContain('(INVENTORY_RD_POS_COUNT_SOURCE_IMAGE, 4,');
   });
 
   it('retired the composed initial-entry clock SQL in all four count families',()=>{
     const sites:[string,string,string][]=[
-      ['initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY','INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW'],
-      ['manufacturing-initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY','INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW'],
-      ['pos-initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY','INVENTORY_RD_INITIAL_ENTRY_POS_NEW'],
-      ['service-initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY','INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW'],
+      ['initial-physical-stock-count.ts','inventory_rd_initial_entry_initial_history','inventory_rd_initial_entry_initial_new'],
+      ['manufacturing-initial-physical-stock-count.ts','inventory_rd_initial_entry_manufacturing_history','inventory_rd_initial_entry_manufacturing_new'],
+      ['pos-initial-physical-stock-count.ts','inventory_rd_initial_entry_pos_history','inventory_rd_initial_entry_pos_new'],
+      ['service-initial-physical-stock-count.ts','inventory_rd_initial_entry_service_history','inventory_rd_initial_entry_service_new'],
     ];
     for(const [file,history,created] of sites){
       const text=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}`,'utf8');
@@ -122,19 +104,18 @@ describe('native Inventory fixed residual reads',()=>{
     for(const kind of sites.flatMap(([,history,created])=>[history,created])) expect(rust,kind).toContain(kind.toLowerCase());
   });
 
-  it('plans the transfer and transit purchase sources with the unchanged five binds',async()=>{
-    const bodies=stub([]),{db}=fakeDb([{id:'t1'}]);
-    await transferPurchaseSource(db as never,actor as never,{kind:'transfer',id:'t1'});
-    await transferPurchaseSource(db as never,actor as never,{kind:'transit',id:'t1'});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE]);
-    for(const body of bodies) expect(body.values).toEqual(['t1','company','branch','branch','branch']);
+  it('retired the transfer purchase source export to the native registry',()=>{
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/transfer-purchases.ts`,'utf8')).not.toContain('export async function transferPurchaseSource');
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    expect(rust).toContain('inventory_rd_transfer_purchase_source');
+    expect(rust).toContain('inventory_rd_transit_purchase_source');
   });
 
   it('plans the commerce lot records read with the three owner binds',async()=>{
     const bodies=stub([]),{db}=fakeDb([{id:'lot-1'}]);
     const result=await commerceEntrypointInventoryFacts(db as never).lotRecords('company','branch');
     expect(result.results).toEqual([{id:'lot-1'}]);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_COMMERCE_LOT_RECORDS]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_commerce_lot_records']);
     expect(bodies.map(x=>x.values)).toEqual([['company','branch','branch']]);
   });
 
@@ -144,7 +125,7 @@ describe('native Inventory fixed residual reads',()=>{
     const source=await qualityDisposalCountSource(db as never,{companyId:'company',branchId:'branch'},'count-1');
     expect(source?.capabilities).toEqual(['sales.orders','inventory.stock-core']);
     expect(source?.witness).toBe(JSON.stringify(row));
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_QUALITY_COUNT_SOURCE]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_quality_count_source']);
     expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
   });
 
@@ -152,7 +133,7 @@ describe('native Inventory fixed residual reads',()=>{
     const bodies=stub([]),{db}=fakeDb([{exists:true}]);
     const scope={companyId:'company',branchId:'branch',departmentId:null,assignmentId:'assignment',userId:'user',role:'role',assignmentVersion:3};
     expect(await salesQualityCountProductEntry(db as never,scope as never,'count-1')).toEqual({capability:'sales.orders',purchasePurpose:'history'});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_QUALITY_PRODUCT_ENTRY]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_quality_product_entry']);
     expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch','assignment','user','role','assignment',3]]);
   });
 
@@ -161,7 +142,7 @@ describe('native Inventory fixed residual reads',()=>{
     const guard=attachmentServiceInventoryFacts(db as never).versionGuard('command-key-1','stock_count','count-1',actor,7,2);
     expect(guard).not.toBeNull();
     await guard!.withContext({db:db as never,companyId:'company'}).run();
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_guard_attachment_owner_counts']);
     expect(bodies.map(x=>x.values)).toEqual([['count-1','company',7]]);
     expect(bodies.map(x=>x.operation)).toEqual(['attachment-owner-2']);
     expect(urls[0]).toContain('/guard-plan');
@@ -174,28 +155,31 @@ describe('native Inventory fixed residual reads',()=>{
     const attachment=readFileSync(`${root}/modules/inventory/server/src/adapters/attachment-read-sources.ts`,'utf8');
     expect(attachment).not.toContain('SELECT jsonb_build_object');
     const quality=readFileSync(`${root}/modules/inventory/server/src/adapters/quality-count-purchases.ts`,'utf8');
-    expect(quality).toContain('INVENTORY_RD_QUALITY_COUNT_SOURCE');
+    expect(quality).toContain("'inventory_rd_quality_count_source'");
     expect(quality).not.toContain('qualityDisposalCountRows}) source WHERE id=?');
     const entry=readFileSync(`${root}/modules/inventory/server/src/adapters/quality-product-entry.ts`,'utf8');
-    expect(entry).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
+    expect(entry).toContain("'inventory_rd_quality_product_entry'");
     expect(entry).not.toContain('purchasedCapabilityPredicate');
     expect(attachment).not.toContain('database.prepare(statement(target))');
     expect(attachment).not.toContain('manufacturingInitialPhysicalStockSourceImages');
-    expect(attachment).toContain('INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE');
+    expect(attachment).toContain('inventory_rd_attachment_manufacturing_count_image');
     const manufacturing=readFileSync(`${root}/modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source.ts`,'utf8');
     expect(manufacturing).not.toContain('initialPhysicalCountImageSql');
-    expect(manufacturing).toContain('INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE');
+    expect(manufacturing).toContain('inventory_rd_manufacturing_count_source_image');
+    const serviceSql=readFileSync(`${root}/modules/inventory/server/src/adapters/service-initial-physical-stock-count-source-sql.ts`,'utf8');
+    expect(serviceSql).not.toContain('serviceInitialPhysicalStockSourceImages');
+    expect(tails).not.toContain('sourceImagesHeadSql');
     const transfer=readFileSync(`${root}/modules/inventory/server/src/adapters/transfer-purchases.ts`,'utf8');
     expect(transfer).not.toContain('FROM inventory_transfers\n  WHERE id=?');
-    expect(transfer).toContain('INVENTORY_RD_TRANSFER_PURCHASE_SOURCE');
+    expect(transfer).toContain('inventory_rd_transfer_purchase_source');
     const commerce=readFileSync(`${root}/modules/inventory/server/src/adapters/commerce-entrypoint-facts.ts`,'utf8');
     expect(commerce).not.toContain('SELECT DISTINCT l.id');
-    expect(commerce).toContain('INVENTORY_RD_COMMERCE_LOT_RECORDS');
+    expect(commerce).toContain("'inventory_rd_commerce_lot_records'");
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
     for(const kind of [
       'inventory_rd_attachment_image_stock_count','inventory_rd_attachment_image_landed_cost','inventory_rd_attachment_image_lot',
       'inventory_rd_attachment_image_transit','inventory_rd_attachment_image_transfer','inventory_rd_attachment_manufacturing_count_image',
-      'inventory_rd_manufacturing_count_source_image','inventory_rd_schema_ready_initial',
+      'inventory_rd_manufacturing_count_source_image','inventory_rd_service_count_source_image','inventory_rd_schema_ready_initial',
       'inventory_rd_schema_ready_manufacturing','inventory_rd_schema_ready_pos','inventory_rd_transfer_purchase_source',
       'inventory_rd_transit_purchase_source','inventory_rd_record_exists_transfer','inventory_rd_record_exists_transit',
       'inventory_rd_record_exists_landed_cost','inventory_rd_commerce_lot_records','inventory_guard_attachment_owner_counts',
@@ -237,24 +221,23 @@ describe('native Inventory caller-unit source locks',()=>{
 
   it('plans the four initial-count source leases with the exact owner kinds',async()=>{
     const bodies=stub(),db=fakeDb();
-    await initialPhysicalStockSourceLeases(db as never);
     await posInitialPhysicalStockSourceLeases(db as never);
     await manufacturingInitialPhysicalStockSourceLeases(db as never);
     await serviceInitialPhysicalStockSourceLeases(db as never);
     expect(bodies.map(body=>body.kind)).toEqual([
-      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,
-      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
-      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,
-      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
+      'inventory_lock_count_source_receipts','inventory_lock_count_source_inventory_ledger',
+      'inventory_lock_count_source_receipts','inventory_lock_count_source_inventory',
+      'inventory_lock_count_source_receipts','inventory_lock_count_source_inventory_ledger',
     ]);
     expect(bodies.every(body=>body.values.length===0)).toBe(true);
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/initial-physical-stock-count-source.ts`,'utf8')).not.toContain('export async function initialPhysicalStockSourceLeases');
   });
 
   it('plans the attachment source leases as fixed native locks',async()=>{
     const bodies=stub(),db=fakeDb();
     await inventoryAttachmentReadSourceLocks(db as never);
     expect(bodies.map(body=>body.kind)).toEqual([
-      INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,
+      'inventory_lock_count_source_receipts','inventory_lock_attachment_read_sources',
     ]);
   });
 

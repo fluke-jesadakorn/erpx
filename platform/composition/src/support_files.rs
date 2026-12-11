@@ -77,7 +77,7 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
 }
 
 /// Same envelope the attachment read client validates. Keep the keys exactly
-/// aligned with `modules/files/server/src/public/native-support-attachments.ts`.
+/// aligned with the retired TS support-attachment context (lane 347).
 fn context(current: &AuthorizedWorkContext) -> Value {
     let selected = current.selection();
     let workspace = selected.workspace();

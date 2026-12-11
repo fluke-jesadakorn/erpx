@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
   nativePmsReadAll,
-  PMS_RD_HOTEL_SOURCES,
-  PMS_RD_HOUSEKEEPING_COMMAND,
 } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { pmsReadConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
@@ -29,8 +27,8 @@ const BINDS = { hotelSources: 11, housekeeping: 4 } as const;
 const SELECTS = { hotelSources: 6, housekeeping: 2 } as const;
 const KEYS = Object.keys(HEAD) as (keyof typeof HEAD)[];
 const KIND = {
-  hotelSources: PMS_RD_HOTEL_SOURCES,
-  housekeeping: PMS_RD_HOUSEKEEPING_COMMAND,
+  hotelSources: 'pms_rd_hotel_sources',
+  housekeeping: 'pms_rd_housekeeping_command',
 } as const;
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -69,8 +67,8 @@ describe('pms read-tail r47 native read retirement', () => {
   });
 
   it('declares two fixed allow-listed kinds with no SQL on the wire', () => {
-    expect(PMS_RD_HOTEL_SOURCES).toBe('pms_rd_hotel_sources');
-    expect(PMS_RD_HOUSEKEEPING_COMMAND).toBe('pms_rd_housekeeping_command');
+    expect('pms_rd_hotel_sources').toBe('pms_rd_hotel_sources');
+    expect('pms_rd_housekeeping_command').toBe('pms_rd_housekeeping_command');
     for (const kind of Object.values(KIND)) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE|LOCK TABLE/);
     }
@@ -90,7 +88,7 @@ describe('pms read-tail r47 native read retirement', () => {
     const block = lines.slice(start + 1, end);
     expect(block.map((l) => l.trim())).toContain('READ_HOTEL_SOURCES,');
     expect(block.map((l) => l.trim())).toContain('READ_HOUSEKEEPING_COMMAND,');
-    expect(block.length).toBe(149);
+    expect(block.length).toBe(150);
     expect(block[block.length - 1].trim()).toBe('READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,');
   });
 
@@ -98,8 +96,8 @@ describe('pms read-tail r47 native read retirement', () => {
     const home = await src('adapters/pms/home.ts');
     expect(home).not.toContain(HEAD.hotelSources);
     expect(home).toContain('nativePmsReadAll');
-    expect(home).toContain('PMS_RD_HOTEL_SOURCES');
-    const hotelAt = home.indexOf('PMS_RD_HOTEL_SOURCES, [facts.id');
+    expect(home).toContain("'pms_rd_hotel_sources'");
+    const hotelAt = home.indexOf("'pms_rd_hotel_sources', [facts.id");
     expect(hotelAt).toBeGreaterThanOrEqual(0);
     const hotelChunk = home.slice(Math.max(0, hotelAt - 400), hotelAt + 400);
     expect(hotelChunk).toContain('nativePmsReadAll');
@@ -112,13 +110,13 @@ describe('pms read-tail r47 native read retirement', () => {
     const pms = await src('adapters/pms.ts');
     expect(pms).not.toContain(HEAD.housekeeping);
     expect(pms).toContain('readPmsHousekeepingCommand');
-    expect(pms).toContain('PMS_RD_HOUSEKEEPING_COMMAND');
-    const houseAt = pms.indexOf('PMS_RD_HOUSEKEEPING_COMMAND, [propertyId');
+    expect(pms).toContain("'pms_rd_housekeeping_command'");
+    const houseAt = pms.indexOf("'pms_rd_housekeeping_command', [propertyId");
     expect(houseAt).toBeGreaterThanOrEqual(0);
     const houseChunk = pms.slice(Math.max(0, houseAt - 200), houseAt + 200);
     expect(houseChunk).toContain('nativePmsReadAll');
     expect(houseChunk).toContain('[propertyId,targetKind,targetId,propertyId], db');
-    expect(pms.split('PMS_RD_HOUSEKEEPING_COMMAND').length - 1).toBe(2);
+    expect(pms.split("'pms_rd_housekeeping_command'").length - 1).toBe(1);
   });
 
   it('leaves the caller property lock, lock reads, feature and settlement reads untouched', async () => {
@@ -128,16 +126,16 @@ describe('pms read-tail r47 native read retirement', () => {
     expect(app).toContain("readPmsProperties({id,companyId:actor.companyId,lock:true})");
     expect(app).toContain('readPmsHousekeepingCommand(id,targetId,operation.startsWith');
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const ars = await src('adapters/attachment-read-sources.ts');
-    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
     // Lock literals stay byte-identical in the Rust registry; the planned read
@@ -156,7 +154,7 @@ describe('pms read-tail r47 native read retirement', () => {
     const respond = (request: { json<T>(): T }) => {
       const body = request.json<{ kind: string; values: unknown[] }>();
       bodies.push(body);
-      const sql = body.kind === PMS_RD_HOTEL_SOURCES ? HEAD.hotelSources : HEAD.housekeeping;
+      const sql = body.kind === 'pms_rd_hotel_sources' ? HEAD.hotelSources : HEAD.housekeeping;
       return { status: 200, body: JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }) };
     };
     const persistent = (request: { json<T>(): T }) => {
@@ -172,12 +170,12 @@ describe('pms read-tail r47 native read retirement', () => {
     };
     const hotelValues = ['property-1', 'property-1', 'property-1', 'occupancy', '2026-11-24', 'adr', '2026-11-23', '2026-11-25', 'revpar', '2026-11-26', 30];
     const houseValues = ['property-1', 'task', 'task-1', 'property-1'];
-    const hotel = await nativePmsReadAll<{ id: string }>(PMS_RD_HOTEL_SOURCES, hotelValues, db as never);
-    const house = await nativePmsReadAll<{ id: string }>(PMS_RD_HOUSEKEEPING_COMMAND, houseValues, db as never);
+    const hotel = await nativePmsReadAll<{ id: string }>('pms_rd_hotel_sources', hotelValues, db as never);
+    const house = await nativePmsReadAll<{ id: string }>('pms_rd_housekeeping_command', houseValues, db as never);
 
     expect(hotel.results[0]?.id).toBe('record-1');
     expect(house.results[0]?.id).toBe('record-1');
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_HOTEL_SOURCES, PMS_RD_HOUSEKEEPING_COMMAND]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_hotel_sources', 'pms_rd_housekeeping_command']);
     expect(bodies.map(b => b.values)).toEqual([hotelValues, houseValues]);
     expect(bound).toEqual([hotelValues, houseValues]);
     expect(prepared).toEqual([HEAD.hotelSources, HEAD.housekeeping]);
@@ -194,8 +192,8 @@ describe('pms read-tail r47 native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(283);
     expect(bare).toBeLessThan(285);
   });

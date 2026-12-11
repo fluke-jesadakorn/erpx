@@ -1,7 +1,7 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
-import { nativeQualityReadSql, RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH, RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT, RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH, RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH, RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT, RD_EXEC_METRIC_QUALITY_HOLDS_MONTH, RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH, RD_EXEC_METRIC_QUALITY_RELEASES_MONTH, RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED, RD_EXEC_METRIC_QUALITY_RELEASES_STATUS } from "./native-quality-read";
+import { nativeQualityReadSql } from "./native-quality-read";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -13,18 +13,18 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const referenceAtOverride: number | null = null;
     if (id === "quality-holds" || id === "quality-releases") {
         const releases = id === "quality-releases";
-        kind = breakdown === "branch" ? releases ? RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH : RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH
-            : breakdown === "month" || releases && breakdown === "default" ? releases ? RD_EXEC_METRIC_QUALITY_RELEASES_MONTH : RD_EXEC_METRIC_QUALITY_HOLDS_MONTH
-                : breakdown === "status" ? releases ? RD_EXEC_METRIC_QUALITY_RELEASES_STATUS : RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT
-                    : releases ? RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED : RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT;
+        kind = breakdown === "branch" ? releases ? "quality_rd_exec_metric_quality_releases_branch" : "quality_rd_exec_metric_quality_holds_branch"
+            : breakdown === "month" || releases && breakdown === "default" ? releases ? "quality_rd_exec_metric_quality_releases_month" : "quality_rd_exec_metric_quality_holds_month"
+                : breakdown === "status" ? releases ? "quality_rd_exec_metric_quality_releases_status" : "quality_rd_exec_metric_quality_holds_default"
+                    : releases ? "quality_rd_exec_metric_quality_releases_released" : "quality_rd_exec_metric_quality_holds_default";
         values = releases
             ? [a.companyId, a.branchId, a.branchId, Date.parse(f.from), Date.parse(f.to) + 86400000]
             : [a.companyId, a.branchId, a.branchId];
     }
     if (id === "inspection-pass-rate") {
-        kind = breakdown === "month" ? RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH
-            : breakdown === "branch" ? RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH
-                : RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT;
+        kind = breakdown === "month" ? "quality_rd_exec_metric_inspection_pass_rate_month"
+            : breakdown === "branch" ? "quality_rd_exec_metric_inspection_pass_rate_branch"
+                : "quality_rd_exec_metric_inspection_pass_rate_default";
         values = [a.companyId, a.branchId, a.branchId, Date.parse(f.from), Date.parse(f.to) + 86400000];
     }
     const planned = await nativeQualityReadSql(kind, values);

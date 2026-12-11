@@ -11,7 +11,7 @@ import { type Row, type Exception } from '@erpx/operations-server/domain/operati
 import { createOperationsExceptionsApplication, type OperationsExceptionsRepository } from '@erpx/operations-server/application/operations-exceptions';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { OperationsExceptionsIdentityAccessFacts } from '@erpx/identity-access-server/public/operations-operations-exceptions-facts';
-import { nativeOperationsReadAll, OPERATIONS_RD_OPERATIONS_QUEUE_POLICIES, OPERATIONS_RD_OPERATIONS_EXCEPTION_EVENTS } from './native-operations-read';
+import { nativeOperationsReadAll } from './native-operations-read';
 import { nativeLane28ExceptionCandidates } from './native-lane-28/client';
 function application() {
     let database!: SqlDatabase;
@@ -25,9 +25,9 @@ function application() {
             );
             return { results: rows as readonly Exception[] as Exception[] };
         },
-        readOperationsWorkspaceCandidatespoliciespeople2(companyId: string) { return nativeOperationsReadAll<Row>(OPERATIONS_RD_OPERATIONS_QUEUE_POLICIES,[companyId],database); },
+        readOperationsWorkspaceCandidatespoliciespeople2(companyId: string) { return nativeOperationsReadAll<Row>('operations_rd_operations_queue_policies',[companyId],database); },
         readOperationsWorkspaceCandidatespoliciespeople3(...args) { return OperationsExceptionsIdentityAccessFacts(database).readOperationsWorkspaceCandidatespoliciespeople3(...args); },
-        readOperationsExceptionDetailEffect(recordId: string) { return nativeOperationsReadAll<Row>(OPERATIONS_RD_OPERATIONS_EXCEPTION_EVENTS,[recordId],database); } };
+        readOperationsExceptionDetailEffect(recordId: string) { return nativeOperationsReadAll<Row>('operations_rd_operations_exception_events',[recordId],database); } };
     return createOperationsExceptionsApplication({ repository, clock: { now: Date.now }, prepare: async (holding) => {
             database = (await nativeHoldingResources(holding)).write;
         }, requirePermission: (actor, permission) => fromNativeSync(() => requirePermission(actor, permission)), visibleSourceRecord: (...args) => fromNative(() => visibleSourceRecord(...args, database)) });

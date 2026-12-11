@@ -8,9 +8,9 @@ import {seedSupportTicket,seedSupportTicketState} from '../../support/helpers/su
 import {seedSupportIncident,seedSupportIncidentState} from '../../support/helpers/support-incident-seed';
 import {getSupportIncident} from '@erpx/support-server/public/support-incident-read';
 import { seedSupportSession } from "../../support/helpers/support-session-seed";
-import { startSupportClock } from "@erpx/support-server/public/rules/support-clock";
+import { addBusinessTime, type BusinessCalendar } from "@erpx/platform-shared-ui/lib/business-time";
 import { seedSupportClock, seedSupportPolicy } from "../../support/helpers/support-sla-seed";
-import { supportAlerts } from "@erpx/support-server/public/support-sla-alerts";
+import { supportAlerts } from "../../support/support-sla-alerts-oracle";
 import { supportPackageObligations } from "@erpx/support-server/public/package-obligations";
 import { ownerPackageObligations, readOwnerPackageObligations, withOwnerPackageObligations } from "@erpx/commercial-server/public/owner-package-obligations";
 import { readPackageObligations } from "@erpx/commercial-server/public/package-obligations";
@@ -31,6 +31,7 @@ beforeEach(async () => {
   }
 });
 afterEach(() => { supportDatabase=undefined;vi.restoreAllMocks();vi.unstubAllEnvs(); });
+const fixtureClock = (snapshot: { calendar: BusinessCalendar; targetMinutes: number; pauseWhileWaiting: boolean }, now: number) => { const remainingMs = snapshot.targetMinutes * 60000; return { snapshot, remainingMs, startedAt: now, dueAt: addBusinessTime(snapshot.calendar, now, remainingMs), state: "running" as const, breachedAt: null }; };
 const input = () => ({ companyId: f.company, packageId: "support", packageVersion: 1, moduleId: "support", now: Date.now() });
 const observe = () => withOwnerPackageObligations(db, input(), tx => supportPackageObligations(db, tx, input()));
 const store = () => packageGrantStore(db, {
@@ -218,7 +219,7 @@ it("detects an undrained SLA breach after ticket closure, then requires the norm
   const policyDefinition = { calendar: { timezone: "UTC", weekdays: [1,2,3,4,5], opensAtMinute: 0, closesAtMinute: 1440, holidays: [] }, targetMinutes: 1, pauseWhileWaiting: true };
   const policy = await seedSupportPolicy(db, f.owner, { name: "Reviewed Support target", policy: policyDefinition });
   const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-21T02:00:00Z"));
-  await seedSupportClock(db, ticket.id, { policyId: policy.id, policyVersion: 2, clock: startSupportClock(policyDefinition, Date.parse("2026-09-21T02:00:00Z")), actorId: f.owner.userId, reason: "Start the reviewed resolution clock" });
+  await seedSupportClock(db, ticket.id, { policyId: policy.id, policyVersion: 2, clock: fixtureClock(policyDefinition, Date.parse("2026-09-21T02:00:00Z")), actorId: f.owner.userId, reason: "Start the reviewed resolution clock" });
   await ticketAction(ticket.id, "start");
   now.mockReturnValue(Date.parse("2026-09-21T02:02:00Z"));
   await ticketAction(ticket.id, "resolve"); await confirm(ticket.id, ticket.orderId);

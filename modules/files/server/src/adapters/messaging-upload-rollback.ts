@@ -3,10 +3,6 @@ import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 import type {FileMetadata,FileStore,SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertNativeLegalRuntimeMutation} from '@erpx/platform-runtime-server/adapters/runtime/native-legal-mutation';
-import {PUBLICATION_EXISTS_SQL} from './read-tail-r29-source-sql';
-import {ATTACHMENT_REFERENCE_HEAD_SQL} from './read-tail-r34-source-sql';
-import {STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL} from './read-tail-r41-source-sql';
-import {UPLOAD_INTENTS_EXISTS_HEAD_SQL} from './read-tail-r44-source-sql';
 
 /** The caller supplies only normal reserve results. Keys eligible for rollback
  * are observed successful create-only puts, never an HTTP supplied object key.

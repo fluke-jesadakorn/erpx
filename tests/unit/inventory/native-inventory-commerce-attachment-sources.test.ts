@@ -1,7 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {commerceAttachmentStockSourceImage} from '../../../modules/inventory/server/src/adapters/commerce-attachment-sources';
-import {INVENTORY_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 describe('native Inventory commerce attachment stock image caller-unit read',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -35,7 +34,7 @@ describe('native Inventory commerce attachment stock image caller-unit read',()=
     }));
     const {db,bound}=fakeDb();
     expect(await commerceAttachmentStockSourceImage(db as never,input)).toBe(image);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_commerce_attachment_stock_image']);
     expect(bodies.map(x=>x.values)).toEqual([['["f1"]','company','["l1"]','["o1","o2"]']]);
     expect(bound).toEqual([['["f1"]','company','["l1"]','["o1","o2"]']]);
   });

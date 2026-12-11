@@ -7,7 +7,7 @@ import { loadPms } from "../../public/pms";
 import { pmsHotelOverview } from "@erpx/pms-server/adapters/pms/home";
 import { pmsRecordDetailFacts } from "@erpx/finance-server/public/pms-record-details-facts";
 import { createPmsRecordDetails, type PmsRecordDetailsRepository } from "@erpx/pms-server/application/record-details";
-import { nativePmsReadFirst, PMS_RD_DOCUMENT_SNAPSHOT, PMS_RD_REFUND_DETAIL_BOOKING, PMS_RD_REFUND_DETAIL_COUNTER } from "../native-pms-read";
+import { nativePmsReadFirst } from "../native-pms-read";
 function repository(db: SqlDatabase): PmsRecordDetailsRepository {
     const financial = pmsRecordDetailFacts(db);
     return {
@@ -15,13 +15,13 @@ function repository(db: SqlDatabase): PmsRecordDetailsRepository {
             id: string;
             companyId: string;
             kind: "booking" | "counter";
-        }) => nativePmsReadFirst<Record<string, string | number | null>>(facts.kind === 'booking' ? PMS_RD_REFUND_DETAIL_BOOKING : PMS_RD_REFUND_DETAIL_COUNTER, [facts.id, facts.companyId], db),
+        }) => nativePmsReadFirst<Record<string, string | number | null>>(facts.kind === 'booking' ? 'pms_rd_refund_detail_booking' : 'pms_rd_refund_detail_counter', [facts.id, facts.companyId], db),
         document: (facts: {
             documentId: string;
         }) => nativePmsReadFirst<{
             property_id: string;
             snapshot_json: string;
-        }>(PMS_RD_DOCUMENT_SNAPSHOT, [facts.documentId], db),
+        }>('pms_rd_document_snapshot', [facts.documentId], db),
         controlRows: facts => financial.controlRows(facts),
         controlBalance: facts => financial.controlBalance(facts), hotel: (actor, id) => loadPms(db, actor, id), hotels: (actor, id) => pmsHotelOverview(db, actor, id)
     };

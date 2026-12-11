@@ -79,9 +79,8 @@ describe('Marketing owner-local campaign read tail', () => {
     for (const source of [hospitality, lastAudit, commercial]) expect(source).not.toMatch(/SELECT /);
     expect(hospitality).toContain('marketingProjectionSourceSql(');
     expect(lastAudit).toContain('marketingProjectionSourceSql(');
-    expect(commercial).toContain('marketingProjectionSourceSql(');
-    expect(commercial).toContain('marketingCampaignProjection');
-    expect(commercial).toContain('marketingCampaignCostProjection');
+    expect(commercial).not.toContain('marketingCampaignProjection');
+    expect(commercial).not.toContain('marketingCampaignCostProjection');
   });
 
   it('keeps one fixed owner predicate for attachment owner version guards', async () => {
@@ -105,8 +104,8 @@ describe('Marketing owner-local campaign read tail', () => {
       expect(consumer).toContain('nativeMarketingGuard');
       expect(consumer).not.toContain('EXISTS(SELECT 1 FROM ${');
     }
-    expect(service).toContain('MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION');
-    expect(operational).toContain('MARKETING_GUARD_ATTACHMENT_ASSET_VERSION');
+    expect(service).toContain('"marketing_guard_attachment_campaign_version"');
+    expect(operational).toContain('"marketing_guard_attachment_asset_version"');
   });
 
   it('keeps one fixed owner projection for the public-submission receipt witness', async () => {
@@ -120,18 +119,18 @@ describe('Marketing owner-local campaign read tail', () => {
     // r44: the witness now renders from the shared point-existence head.
     expect(sources).not.toContain(witness);
     expect(sources).not.toMatch(/SELECT 1 FROM marketing_public_receipts receipt/);
-    expect(sources).toContain('export const publicSubmissionReceiptWitness=marketingPointExistsSql(');
-    expect(sources).toContain("'marketing_public_receipts receipt JOIN ('+crmMarketingCandidateSources+') candidate ON candidate.id=receipt.candidate_id'");
+    expect(sources).not.toContain('publicSubmissionReceiptWitness');
 
     for (const consumer of [purchases, form]) {
       expect(consumer).not.toContain('database.prepare(publicSubmissionReceiptWitness)');
       expect(consumer).not.toContain('database.prepare(`SELECT 1 FROM marketing_public_receipts receipt');
-      expect(consumer).toContain('nativeMarketingReadFirst<unknown>(MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS');
     }
+    expect(form).toContain("nativeMarketingReadFirst<unknown>('marketing-public-submission-receipt-witness'");
+    expect(purchases).not.toContain('MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS');
     // The purchase path guards the replay before and after the command; both
     // must read the same canonical witness inside the caller's transaction.
-    expect(purchases.match(/MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS/g)).toHaveLength(3);
-    expect(form.match(/MARKETING_RD_PUBLIC_SUBMISSION_RECEIPT_WITNESS/g)).toHaveLength(2);
+    expect(purchases).not.toContain('withMarketingPublicSubmission');
+    expect(form.match(/marketing-public-submission-receipt-witness/g)).toHaveLength(1);
   });
 
   it('routes attachment source-witness and image reads through the native owner port', async () => {
@@ -145,10 +144,10 @@ describe('Marketing owner-local campaign read tail', () => {
       expect(consumer).not.toContain('FROM ${table} source WHERE source.id=?');
       expect(consumer).toContain('nativeMarketingReadFirst');
     }
-    expect(purchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_ASSET');
-    expect(purchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN');
-    expect(read).toContain('MARKETING_RD_ATTACHMENT_IMAGE_ASSET');
-    expect(read).toContain('MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN');
+    expect(purchases).toContain("'marketing-attachment-source-asset'");
+    expect(purchases).toContain("'marketing-attachment-source-campaign'");
+    expect(read).toContain("'marketing-attachment-image-asset'");
+    expect(read).toContain("'marketing-attachment-image-campaign'");
   });
 
   it('routes public-form content reads through the native guard and lane-40 owner', async () => {
@@ -158,7 +157,7 @@ describe('Marketing owner-local campaign read tail', () => {
 
     // The presentation assertion now plans the exact content condition on the
     // owner guard port; the content reader is a closed native lane-40 read.
-    expect(form).toContain('MARKETING_GUARD_FORM_CONTENT_EXISTS');
+    expect(form).toContain("'marketing_guard_form_content_exists'");
     expect(form).toContain('readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,');
     expect(form).not.toContain('marketingFormContentSql');
     expect(form).not.toContain("SELECT 1 FROM marketing_assets WHERE id=? AND company_id=? AND kind='content'");
@@ -175,7 +174,7 @@ describe('Marketing owner-local campaign read tail', () => {
     // r56 deleted the TS wrapper: the owner read port owns the exact statement
     // and both consumers now run it on their own Holding transaction.
     for (const consumer of [campaigns]) {
-      expect(consumer).toContain('MARKETING_RD_CAMPAIGN_EXISTS');
+      expect(consumer).toContain("'campaign-exists'");
       expect(consumer).not.toContain('campaign-existence');
       expect(consumer).not.toContain(predicate);
     }
@@ -185,7 +184,7 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(submission).not.toContain('MARKETING_RD_CAMPAIGN_EXISTS');
     expect(submission).not.toContain('campaign-existence');
     expect(submission).not.toContain(predicate);
-    expect(campaigns).toContain('nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)');
+    expect(campaigns).toContain("nativeMarketingPlan('campaign-exists')");
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
     expect(campaigns).toContain('[i.campaignId,a.companyId]');
   });
@@ -211,12 +210,12 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(evidence).not.toContain('executive-evidence-rows');
     expect(evidence).not.toContain('marketingEvidenceCandidateRows');
     expect(evidence).not.toContain('marketingEvidenceEventRows');
-    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
-    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
+    expect(evidence).toContain("'marketing-evidence-search-candidate-open-default'");
+    expect(evidence).toContain("'marketing-evidence-search-event-enforced-query-cursor'");
     expect(workspace).not.toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
     expect(workspace).not.toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
-    expect(workspace).toContain('MARKETING_RD_EVIDENCE_CANDIDATE');
-    expect(workspace).toContain('MARKETING_RD_EVIDENCE_EVENT');
+    expect(workspace).toContain("'marketing-evidence-candidate'");
+    expect(workspace).toContain("'marketing-evidence-event'");
   });
 
   it('routes workspace candidate row reads through the native lane-40 owner', async () => {
@@ -265,29 +264,20 @@ describe('Marketing owner-local campaign read tail', () => {
   it('keeps one fixed owner guard for attachment reviewer checks', async () => {
     const { readFile } = await import('node:fs/promises');
     const base = new URL('../../../modules/marketing/server/src/adapters/', import.meta.url);
-    const helper = await readFile(new URL('attachment-reviewer-guard.ts', base), 'utf8');
+    // Lane 210: the TS reviewer-guard and actor-scope heads are retired;
+    // the Rust guard registry owns the reviewer condition.
+    await expect(readFile(new URL('attachment-reviewer-guard.ts', base), 'utf8')).rejects.toThrow();
+    await expect(readFile(new URL('marketing-actor-scope-sql.ts', base), 'utf8')).rejects.toThrow();
+    await expect(readFile(new URL('marketing-actor-scope-guard.ts', base), 'utf8')).rejects.toThrow();
+    const registry = await readFile(new URL('native_guard.rs', base), 'utf8');
+    expect(registry).toContain('marketing_file_review');
+
     const purchases = await readFile(new URL('attachment-purchases.ts', base), 'utf8');
-
-    // r43 routes the reviewer guard through the shared actor-scope head; the
-    // canonical scope helper and the new head each own exactly one read token.
-    // r49 routes the canonical scope head, r50 the assignment guard head, through the shared renderer (1 -> 0).
-    expect(helper.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(helper).toContain('export const attachmentReviewerGuardSql');
-    expect(helper).toContain("actorScopeAssignmentSql(`(${assignmentReadSql('marketing_file_review','records.review')} OR ${assignmentReadSql('marketing_file_review','commerce.approve')})`,'marketing_file_review',alias ? ` ${alias}` : '')");
-    const scopeHelper = await readFile(new URL('marketing-actor-scope-sql.ts', base), 'utf8');
-    expect(scopeHelper.match(/SELECT/g) ?? []).toHaveLength(0);
-    const headHelper = await readFile(new URL('marketing-actor-scope-guard.ts', base), 'utf8');
-    expect(headHelper.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(headHelper).toContain("from './marketing-actor-scope-sql'");
-    expect(headHelper).toContain('marketingSelectHeadSql(');
-    expect(helper).not.toContain('(SELECT ?::text company_id,?::text branch_id,?::text department_id)');
-    expect(helper).toContain("from './marketing-actor-scope-guard'");
-
     expect(purchases).not.toContain('attachmentReviewerGuardSql');
     expect(purchases).not.toContain('assignmentReadSql("marketing_file_review"');
-    expect(purchases).toContain('MARKETING_RD_ATTACHMENT_REVIEWER');
-    expect(purchases).toContain('MARKETING_GUARD_ATTACHMENT_REVIEWER');
-    expect(purchases).toContain('MARKETING_GUARD_FILE_AUTHORITY');
+    expect(purchases).toContain("'marketing-attachment-reviewer'");
+    expect(purchases).toContain("'marketing_guard_attachment_reviewer'");
+    expect(purchases).toContain("'marketing_guard_file_authority'");
   });
 
   it('keeps one fixed owner predicate for record-scope authority witnesses', async () => {

@@ -13,7 +13,6 @@ import { nativePosOne } from './native-owner-write';
  */
 
 const AUDIT_ACTOR_CHARGE_TO_ROOM = 'pos_audit_actor_charge_to_room';
-const AUDIT_ACTOR_KITCHEN_START = 'pos_audit_actor_kitchen_start';
 
 type ActorFacts = {
   id: string | number | boolean | null;
@@ -24,7 +23,3 @@ export async function nativePosAuditChargeToRoomStatement<T = Record<string, unk
   return nativePosOne<T>(db, '', AUDIT_ACTOR_CHARGE_TO_ROOM, [facts.id]);
 }
 
-/** Actor that started a kitchen fulfillment, by audit record id. */
-export async function nativePosAuditKitchenStartStatement<T = Record<string, unknown>>(db: SqlDatabase, facts: ActorFacts): Promise<T | null> {
-  return nativePosOne<T>(db, '', AUDIT_ACTOR_KITCHEN_START, [facts.id]);
-}

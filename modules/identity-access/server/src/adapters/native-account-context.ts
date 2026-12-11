@@ -14,7 +14,7 @@ function fail(status:number,code:string,message:string):never{throw new ApiError
 const assignment=(a:NativeWorkRoleState['options'][number]):WorkAssignment=>({id:a.id,version:a.version,label:a.label,validUntil:a.validUntil,role:a.role,companyId:a.companyId,branchId:a.branchId,modules:a.modules,scopeKind:a.scopeKind,scopeNodeId:a.scopeNodeId});
 /** Only maps native, session-bound read models into rendering props. It cannot
  * authorize writes; native commands resolve their own current authority. */
-export function nativeAccountReadModel(state:NativeWorkRoleState,session:IdentitySession,incoming:Headers,requested:HoldingWorkspaceScope):AccountAccessContext{
+function nativeAccountReadModel(state:NativeWorkRoleState,session:IdentitySession,incoming:Headers,requested:HoldingWorkspaceScope):AccountAccessContext{
  if(session.session.id!==state.sessionId||session.user.id!==state.userId)fail(409,'WORK_CONTEXT_CHANGED','The current account changed.');
  const base={holdingId:state.holdingId,holdingSlug:requested.holdingSlug,holdingName:state.holdingName,companyId:state.companyId};
  let scope:AccountAccessContext['scope'];
@@ -40,7 +40,7 @@ export function nativeWorkReadModel(state:NativeWorkRoleState,access:AccountAcce
  })};
 }
 /** A UI selection hint only. Rust resolves the actual Company and grants. */
-export async function nativeCompanyHint(incoming:Headers,holdingId:string,requested:HoldingWorkspaceScope,options:WorkspaceResolutionOptions,memory:()=>Promise<string|undefined>,available:()=>Promise<{id:string;slug?:string}[]>){
+async function nativeCompanyHint(incoming:Headers,holdingId:string,requested:HoldingWorkspaceScope,options:WorkspaceResolutionOptions,memory:()=>Promise<string|undefined>,available:()=>Promise<{id:string;slug?:string}[]>){
  if(requested.kind!=='holding')return options.companyId;
  const front=incoming.get('x-erpx-front-company');
  if(front){

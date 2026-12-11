@@ -19,7 +19,8 @@ describe('legal hold-target guard read prefix family (r24)', () => {
     expect(mutation, 'mutation').not.toContain('legalHoldTargetGuardPrefix');
     expect(mutation, 'mutation').toContain('legal_rd_runtime_mutation');
     expect(mutation, 'mutation').toContain('assertNativeLegalRuntimeMutation');
-    expect(service).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
+    expect(service).toContain('legal_guard_hold_sources_preservable');
+    expect(service).not.toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
     expect(service).not.toContain('legalHoldTargetGuardPrefix');
   });
 

@@ -27,13 +27,13 @@ describe('Planning read-tail r10 parameterized resource-calendar point-lookup fa
   test('both former sites are native-owned and keep their own call-site binds', () => {
     const capacity = src('capacity.ts');
     expect(capacity).not.toContain(CAPACITY_CALENDAR);
-    expect(capacity).toContain('PLANNING_RD_CAPACITY_CALENDAR');
-    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>(PLANNING_RD_CAPACITY_CALENDAR, [resourceId, date], db)');
+    expect(capacity).toContain('"capacity.calendar"');
+    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>("capacity.calendar", [resourceId, date], db)');
     expect(capacity).toContain('native-planning-read');
 
     const resources = src('resources-read.ts');
     expect(resources).not.toContain(VERSION_GUARD);
-    expect(resources).toContain('PLANNING_GUARD_CALENDAR_VERSION');
+    expect(resources).toContain('resources.guard-calendar-version');
     expect(resources).toContain('native-planning-read');
   });
 

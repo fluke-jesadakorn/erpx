@@ -40,10 +40,10 @@ describe('Support read-tail r18 replay-proof family', () => {
     });
 
     test('one native owner kind per proof and the bridge carries fixed arity', () => {
-        expect(bridge).toContain("SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY = 'support_rd_ticket_portal_decision_replay'");
-        expect(bridge).toContain("SUPPORT_RD_TICKET_PORTAL_RESPONSE_REPLAY = 'support_rd_ticket_portal_response_replay'");
-        expect(bridge).toContain('[SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY]: 6');
-        expect(bridge).toContain('[SUPPORT_RD_TICKET_PORTAL_RESPONSE_REPLAY]: 5');
+        expect(bridge).not.toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
+        expect(bridge).not.toContain('SUPPORT_RD_TICKET_PORTAL_RESPONSE_REPLAY');
+        expect(bridge).toContain("'support_rd_ticket_portal_decision_replay': 6");
+        expect(bridge).toContain("'support_rd_ticket_portal_response_replay': 5");
     });
 
     test('the TypeScript renderer is deleted and both proofs route natively', () => {
@@ -51,8 +51,8 @@ describe('Support read-tail r18 replay-proof family', () => {
         expect(shared).not.toContain('JOIN command_receipts receipt ON receipt.command_id=');
         expect(portal).not.toContain('portalReplayProofSql');
         expect(portal).not.toMatch(/database\.prepare\(.*command_receipts/);
-        expect(portal).toContain('nativeSupportReadFirst(SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY,[key,bindingId,actor.companyId,actor.userId,action,JSON.stringify(result)],database)');
-        expect(portal).toContain('nativeSupportReadFirst(SUPPORT_RD_TICKET_PORTAL_RESPONSE_REPLAY,[key,bindingId,actor.companyId,actor.userId,JSON.stringify(result)],database)');
+        expect(portal).toContain("nativeSupportReadFirst('support_rd_ticket_portal_decision_replay',[key,bindingId,actor.companyId,actor.userId,action,JSON.stringify(result)],database)");
+        expect(portal).toContain("nativeSupportReadFirst('support_rd_ticket_portal_response_replay',[key,bindingId,actor.companyId,actor.userId,JSON.stringify(result)],database)");
         expect(portal).toContain("if(!ok)throw ticketPortalChanged();");
     });
 
@@ -68,7 +68,7 @@ describe('Support read-tail r18 replay-proof family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(7);
+        expect(total).toBe(3);
         expect(total).toBeLessThan(27);
     });
 });

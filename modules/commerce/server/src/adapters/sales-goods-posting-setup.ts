@@ -1,9 +1,7 @@
-import{salesGoodsPostingFulfillmentSources}from '@erpx/commerce-server/public/sales-goods-posting-sources';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_SALES_GOODS_POSTING_DOCUMENT_STATE } from './native-commerce-read';
+import {nativeCommerceGuard, nativeCommerceReadFirst} from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
-export{salesGoodsPostingFulfillmentSources};
 import 'server-only';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -27,14 +25,14 @@ const operation='commerce.sales-goods-posting-setup.initialize';
 const capabilities=['sales.orders','inventory.stock-core','finance.sales-posting'] as const;
 const columns={chartId:'chart_id',currency:'currency',receivableAccountId:'receivable_account_id',payableAccountId:'payable_account_id',revenueAccountId:'revenue_account_id',inventoryAccountId:'inventory_account_id',clearingAccountId:'clearing_account_id',cogsAccountId:'cogs_account_id',inputTaxAccountId:'input_tax_account_id',outputTaxAccountId:'output_tax_account_id',cashAccountId:'cash_account_id'} as const;
 const fields=Object.keys(columns) as Array<keyof typeof columns>;
-async function current(database:SqlDatabase,companyId:string){return nativeCommerceReadFirst<CommercePostingSetupConfiguration>(RD_POSTING_MAPPING_STATE, [companyId], database);}
+async function current(database:SqlDatabase,companyId:string){return nativeCommerceReadFirst<CommercePostingSetupConfiguration>('commerce_rd_posting_mapping_state', [companyId], database);}
 function mapping(input:SalesGoodsPostingSetupInput):CommercePostingSetupConfiguration{return Object.fromEntries(fields.map(field=>[field,input[field]])) as CommercePostingSetupConfiguration;}
 function sameMapping(a:CommercePostingSetupConfiguration|null,b:CommercePostingSetupConfiguration){return !!a&&fields.every(field=>a[field]===b[field]);}
 /** Native Commerce intent and economics stay separate: an unfulfilled order
  * does not invent prior goods valuation. Original Supply's ANY-history rule
  * is unchanged; this is a distinct Sales owner decision. */
 async function documentState(database:SqlDatabase,companyId:string){
- const row=await nativeCommerceReadFirst<{history:boolean;goods:boolean;image:string}>(RD_SALES_GOODS_POSTING_DOCUMENT_STATE,[companyId],database);
+ const row=await nativeCommerceReadFirst<{history:boolean;goods:boolean;image:string}>('commerce_rd_sales_goods_posting_document_state',[companyId],database);
  if(!row)throw new ApiError(503,'SALES_GOODS_POSTING_SOURCE_UNAVAILABLE','The original Sales posting source is unavailable.');return row;
 }
 function authorityImage(actor:WorkContext){return JSON.stringify([actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);}
@@ -63,7 +61,7 @@ export async function initializeSalesGoodsPostingSetup(actor:WorkContext,raw:unk
  const input=salesGoodsPostingSetupSchema.parse(raw);
  try{return await (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId);const authority=await requireSalesGoodsPostingFinanceAuthority(database,actor);
-  const receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
+  const receipt=await nativeCommerceReadFirst('commerce_rd_posting_receipt',[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`sales-goods-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
   await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
@@ -76,7 +74,7 @@ export async function initializeSalesGoodsPostingSetup(actor:WorkContext,raw:unk
    if(documents.goods)throw new ApiError(409,'SALES_GOODS_POSTING_HISTORY_REQUIRES_REVIEW','Goods economics without their original mapping require owner reconciliation. Initial Sales setup cannot repair them.');
    await validateSalesGoodsPostingFinanceState(database,actor,input,documents.history);
    result=await nativePostingCommit(database,actor,key,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>input[field])],[
-    nativeCommerceGuard(database,key,'sales-goods-posting-absent',RD_GUARD_POSTING_ABSENT,[actor.companyId]),
+    nativeCommerceGuard(database,key,'sales-goods-posting-absent','commerce_rd_guard_posting_absent',[actor.companyId]),
    ]);
   }
   await flushFinanceDeferredEffects(database);

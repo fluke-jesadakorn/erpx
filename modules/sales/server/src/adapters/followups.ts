@@ -1,7 +1,5 @@
 import {followupProjectionScope,followupPurchasedAccess,requireFollowupPurchasedRead,filterFollowupPurchasedWork} from '@erpx/sales-server/adapters/followup-purchases';
-import {nativeSalesPlan,nativeSalesReadAll,SALES_RD_OWNER_NAME_PROJECTION,SALES_RD_FOLLOWUP_EVIDENCE_PREFIX,SALES_RD_FOLLOWUP_EVENTS,SALES_RD_FOLLOWUP_RECIPIENTS,SALES_RD_FOLLOWUP_LIST_TRUE,SALES_RD_FOLLOWUP_LIST_PURCHASE_READ,SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY} from './native-sales-read';
-import { commercialOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/commercial-owner-projection-sources";
-import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
+import {nativeSalesReadAll,nativeSalesReadFirst} from './native-sales-read';
 import 'server-only';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -20,27 +18,26 @@ import {createFollowupApplication,type FollowupRepository} from '@erpx/sales-ser
  * workspace/detail/evidence/Work reads consumed by presenters, Work projection,
  * notifications and executive evidence.
  */
-const scope="o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)";
 const args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];
 /** Owner-local list read: the axum `command-plan` registry owns the exact composed
  * statement for each purchase-scope variant. followupProjectionScope still runs
  * first (shadow-mode purchased-access read and enforced bind tuple unchanged);
  * its empty args select the TRUE variant, otherwise commerce.read selects
  * read/deny exactly as the scope helper does. Only bounded identities cross. */
-async function list(db:SqlDatabase,a:WorkContext,id?:string,orderId?:string){const purchase=await followupProjectionScope(db,a,'c'),kind=purchase.args.length?(hasPermission(a,'commerce.read')?SALES_RD_FOLLOWUP_LIST_PURCHASE_READ:SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY):SALES_RD_FOLLOWUP_LIST_TRUE;return (await nativeSalesReadAll<Row>(kind,[...args(a),...purchase.args,id??null,id??null,orderId??null,orderId??null],db)).results;}
+async function list(db:SqlDatabase,a:WorkContext,id?:string,orderId?:string){const purchase=await followupProjectionScope(db,a,'c'),kind=purchase.args.length?(hasPermission(a,'commerce.read')?'sales_rd_followup_list_purchase_read':'sales_rd_followup_list_purchase_deny'):'sales_rd_followup_list_true';return (await nativeSalesReadAll<Row>(kind,[...args(a),...purchase.args,id??null,id??null,orderId??null,orderId??null],db)).results;}
 
 /** Owner-local recipient read: the axum `command-plan` registry owns the statement;
  * the caller sends only the bounded Company/order identities and runs the planned
  * statement on its already-open unit. No TypeScript SQL mirror remains. */
-async function recipients(db:SqlDatabase,a:WorkContext,orderId:string){return (await nativeSalesReadAll<{id:string;name:string}>(SALES_RD_FOLLOWUP_RECIPIENTS,[a.companyId,a.companyId,orderId,...args(a)],db)).results;}
+async function recipients(db:SqlDatabase,a:WorkContext,orderId:string){return (await nativeSalesReadAll<{id:string;name:string}>('sales_rd_followup_recipients',[a.companyId,a.companyId,orderId,...args(a)],db)).results;}
 function application(a:WorkContext,provided?:SqlDatabase){let resource:Promise<SqlDatabase>|null=provided?Promise.resolve(provided):null;const database=()=>resource??=holdingResources(a.holdingId).then(x=>x.write);return createFollowupApplication({actorId:a.userId,canRead:hasPermission(a,'commerce.read'),canSell:hasPermission(a,'commerce.sales'),canManage:hasPermission(a,'commerce.approve'),authorize:permission=>{requirePermission(a,permission);},clock:{now:()=>Date.now()},repository:async()=>repository(await database(),a)});}
 function repository(write:SqlDatabase,a:WorkContext):FollowupRepository{return {
  rows:(id,orderId)=>list(write,a,id,orderId),
- async evidence(id,from,to,beforeDate){const purchase=await followupProjectionScope(write,a,'c'),ownerName=(await nativeSalesPlan(SALES_RD_OWNER_NAME_PROJECTION,[])).sql,evidencePrefix=(await nativeSalesPlan(SALES_RD_FOLLOWUP_EVIDENCE_PREFIX,[])).sql;return await write.prepare(`${evidencePrefix}customer_followups c
- JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=c.order_id AND o.company_id=c.company_id JOIN (${financeProjectionSources.finance_parties}) p ON p.id=o.party_id AND p.company_id=o.company_id
- WHERE ${scope} AND ${purchase.where} AND c.id=? AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<? LIMIT 1`)
- .bind(...args(a),...purchase.args,id,from,to,beforeDate).first<Row>();},
- recipients:orderId=>recipients(write,a,orderId),history:async id=>(await nativeSalesReadAll<Row>(SALES_RD_FOLLOWUP_EVENTS,[id],write)).results,order:async id=>(await getOrder(a,id,write)).order,
+ /** Owner-local evidence read: the axum `command-plan` registry owns the exact composed
+  * statement for each purchase-scope variant (same selection and binds as `list`).
+  * No TypeScript SQL composition remains. */
+ async evidence(id,from,to,beforeDate){const purchase=await followupProjectionScope(write,a,'c'),kind=purchase.args.length?(hasPermission(a,'commerce.read')?'sales_rd_followup_evidence_purchase_read':'sales_rd_followup_evidence_purchase_deny'):'sales_rd_followup_evidence_true';return nativeSalesReadFirst<Row>(kind,[...args(a),...purchase.args,id,from,to,beforeDate],write);},
+ recipients:orderId=>recipients(write,a,orderId),history:async id=>(await nativeSalesReadAll<Row>('sales_rd_followup_events',[id],write)).results,order:async id=>(await getOrder(a,id,write)).order,
  };}
 async function translated<Result>(action:()=>Promise<Result>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 export function getCustomerFollowup(a:WorkContext,id:string){return translated(async()=>{const db=(await holdingResources(a.holdingId)).write;await requireFollowupPurchasedRead(db,a,{kind:'followup',id});return application(a,db).get(id);});}

@@ -5,7 +5,6 @@ import type { Row } from '@erpx/workflow-server/public/flow-routing-contract';
 import {
   nativeLane14Document,
   nativeLane14Page,
-  nativeLane14ReferenceRows,
 } from './native-lane-14/client';
 
 /**
@@ -39,11 +38,3 @@ export function workflowDocumentPage(
   return nativeLane14Page(companyId, after);
 }
 
-export function workflowReferenceRows(
-  _database: SqlDatabase,
-  kind: 'order',
-  companyId: string,
-): Promise<SqlResult<Row>> {
-  requireOrder(kind);
-  return nativeLane14ReferenceRows(companyId);
-}

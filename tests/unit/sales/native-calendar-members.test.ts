@@ -5,11 +5,6 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  SALES_RD_CALENDAR_JSONB_MEMBER,
-  SALES_RD_CALENDAR_OWNER_MEMBER,
-} from '../../../modules/sales/server/src/adapters/native-sales-read';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const registry = read('native_sales_read_sql.rs');
@@ -28,8 +23,8 @@ function rustSql(constant: string): string {
 }
 
 const families = [
-  ['JSONB', 'SQL_CALENDAR_JSONB_MEMBER', SALES_RD_CALENDAR_JSONB_MEMBER, 47, 'ddb288d52bf8acb52a47bf2eea49610d30b148853bd7fe66f8f3f0891f30a2de'],
-  ['OWNER', 'SQL_CALENDAR_OWNER_MEMBER', SALES_RD_CALENDAR_OWNER_MEMBER, 286, '1b151d5c3b91f97a545426aad55b63b5ff385d010e05867d9c02cab041233751'],
+  ['JSONB', 'SQL_CALENDAR_JSONB_MEMBER', 'sales_rd_calendar_jsonb_member', 47, 'ddb288d52bf8acb52a47bf2eea49610d30b148853bd7fe66f8f3f0891f30a2de'],
+  ['OWNER', 'SQL_CALENDAR_OWNER_MEMBER', 'sales_rd_calendar_owner_member', 286, '1b151d5c3b91f97a545426aad55b63b5ff385d010e05867d9c02cab041233751'],
 ] as const;
 
 describe('native Sales calendar membership fragments', () => {
@@ -45,12 +40,12 @@ describe('native Sales calendar membership fragments', () => {
   });
 
   test('TS facts dispatch the native calendar statement with the fixed expression inlined', () => {
-    expect(transport).toContain(`export const SALES_RD_CALENDAR_JSONB_MEMBER = '${SALES_RD_CALENDAR_JSONB_MEMBER}';`);
-    expect(transport).toContain(`export const SALES_RD_CALENDAR_OWNER_MEMBER = '${SALES_RD_CALENDAR_OWNER_MEMBER}';`);
+    expect(transport).not.toContain('SALES_RD_CALENDAR_JSONB_MEMBER');
+    expect(transport).not.toContain('SALES_RD_CALENDAR_OWNER_MEMBER');
     // The calendar facts read is native-owned now (fragments inlined in the
     // registry); the fragment kinds stay registered for their other callers.
-    expect(facts).toContain('SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ:SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY');
-    expect(facts).toContain('SALES_RD_CALENDAR_FOLLOWUPS_TRUE');
+    expect(facts).toContain("'sales_rd_calendar_followups_purchase_read':'sales_rd_calendar_followups_purchase_deny'");
+    expect(facts).toContain("'sales_rd_calendar_followups_true'");
     expect(facts).toContain('nativeSalesReadAll<{');
     expect(facts).not.toContain('nativeSalesPlan(SALES_RD_CALENDAR_JSONB_MEMBER,[])');
     expect(facts).not.toContain('followupCustomerOrderTailRead(');
@@ -63,13 +58,13 @@ describe('native Sales calendar membership fragments', () => {
     for (const literal of [
       'const orderDeliveryExistsSql=',
       'const commandAuditPrefixSql=',
-      'const allRows=',
       'const factKind=',
       'const scopedSource=',
       'const ecommerceOrderScope=',
-    ]) expect(obligations).toContain(literal);
-    expect(read('followup-purchases.ts')).toContain('const followupExists=');
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows=');
+    expect(read('followup-purchases.ts')).not.toContain('const followupExists=');
     expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });

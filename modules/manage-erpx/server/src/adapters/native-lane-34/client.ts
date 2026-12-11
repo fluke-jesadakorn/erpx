@@ -9,7 +9,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
  * native owner is unavailable or its response is malformed. No fallback query
  * remains in TypeScript.
  */
-export type BetaFeedbackRow = {
+type BetaFeedbackRow = {
   id: string;
   body: string;
   created_at: number;
@@ -234,7 +234,7 @@ export async function nativeBetaFeedback(
  * and fails closed when the owner is unavailable or its reply is malformed.
  * Decryption of an authenticated ciphertext stays in the caller.
  */
-export type EmailReceiptRow = {
+type EmailReceiptRow = {
   delivery_key: string;
   recipient: string;
   subject: string;
@@ -413,7 +413,7 @@ export async function nativeEmailDeliveryReceipt(
  * Company id and validates the returned rows. No SQL or state calculation is
  * performed here, and no fallback query exists.
  */
-export type BetaInvitationRow = {
+type BetaInvitationRow = {
   id: string;
   email: string;
   branch_id: string;

@@ -137,7 +137,7 @@ async function command(
   voiding: boolean,
 ): Promise<Response | undefined> {
   const settings = config();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to confirm the sales invoice.');
   const host = request.headers.get('host');
   const target = settings.holdings.find(
     (holding) => new URL(holding.origin).host === host && holding.holdingSlug === holdingSlug,

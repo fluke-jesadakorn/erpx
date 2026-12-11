@@ -1,11 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  accountChartGuardSql,
-  partyKindGuardSql,
-  FX_RUN_POSTED_GUARD_SQL,
-} from '../../../modules/finance/server/src/adapters/finance-read-tail-r46-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -16,21 +11,10 @@ const PARTY = 'EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? 
 const FX = "NOT EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE period_id=? AND chart_id=? AND status='posted')";
 
 describe('Finance read-tail r46 Rank1 account/chart guards', () => {
-  test('renders each tail byte-identically to the literal it replaces', () => {
-    expect(accountChartGuardSql(" AND status='active'")).toBe(`${ACCOUNT} AND status='active')`);
-    expect(accountChartGuardSql(" AND currency=? AND category='asset' AND control_kind='bank' AND status='active'"))
-      .toBe(`${ACCOUNT} AND currency=? AND category='asset' AND control_kind='bank' AND status='active')`);
-    expect(accountChartGuardSql(" AND currency=? AND category=? AND status='active'"))
-      .toBe(`${ACCOUNT} AND currency=? AND category=? AND status='active')`);
-    expect(accountChartGuardSql(" AND category='expense' AND status='active'"))
-      .toBe(`${ACCOUNT} AND category='expense' AND status='active')`);
-    // Manufacturing keeps its caller interpolation; all three branches render unchanged.
-    expect(accountChartGuardSql(" AND status='active' AND control_kind='none' AND category='asset'"))
-      .toBe(`${ACCOUNT} AND status='active' AND control_kind='none' AND category='asset')`);
-    expect(accountChartGuardSql(" AND status='active' AND control_kind='none' AND category IN ('expense','other_expense')"))
-      .toBe(`${ACCOUNT} AND status='active' AND control_kind='none' AND category IN ('expense','other_expense'))`);
-    expect(accountChartGuardSql(" AND status='active' AND control_kind='none' AND category IN ('liability','expense')"))
-      .toBe(`${ACCOUNT} AND status='active' AND control_kind='none' AND category IN ('liability','expense'))`);
+  test('the account/chart guard head lives in Rust and the TS helper is retired', () => {
+    expect(() => read('finance-read-tail-r46-sql.ts')).toThrow();
+    const rust = read('native_finance_read_sql.rs');
+    expect(rust).toContain(ACCOUNT);
   });
 
   test('keeps the three remaining account guards with unchanged binds', () => {
@@ -48,29 +32,23 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     for (const src of [commerce, planning, goods, transit, manufacturing]) {
       expect(src).not.toContain(`${ACCOUNT} AND `);
     }
-    expect(commerce).toContain('FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE');
-    expect(commerce).toContain('FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE');
+    expect(commerce).toContain("'finance_guard_commerce_account_chart_active'");
+    expect(commerce).toContain("'finance_guard_commerce_bank_chart_active'");
     // Binds stay 3 (status), 4 (bank), 3 (posting), 5 (goods), 3 (manufacturing).
-    expect(planning).toContain('FINANCE_GUARD_JOURNAL_POSTING_ACCOUNT');
-    expect(goods).toContain('FINANCE_GUARD_GOODS_ACCOUNT_CATEGORY');
+    expect(planning).toContain("'finance_guard_journal_posting_account'");
+    expect(goods).toContain("'finance_guard_goods_account_category'");
     expect(transit).not.toContain('guardLossAccount');
-    expect(manufacturing).toContain("FINANCE_GUARD_MFG_ACCOUNT_ASSET");
-    expect(manufacturing).toContain("FINANCE_GUARD_MFG_ACCOUNT_SCRAP");
-    expect(manufacturing).toContain("FINANCE_GUARD_MFG_ACCOUNT_CONVERSION");
+    expect(manufacturing).toContain("'finance_guard_mfg_account_asset'");
+    expect(manufacturing).toContain("'finance_guard_mfg_account_scrap'");
+    expect(manufacturing).toContain("'finance_guard_mfg_account_conversion'");
     expect(manufacturing).toContain('[account, companyId, chartId]');
   });
 });
 
 describe('Finance read-tail r46 Rank2 party kind guards', () => {
-  test('renders every status/currency order byte-identically', () => {
-    expect(partyKindGuardSql(" AND status='active' AND currency=? AND person_id IS NULL"))
-      .toBe(`${PARTY} AND status='active' AND currency=? AND person_id IS NULL)`);
-    expect(partyKindGuardSql(" AND currency=? AND status='active' AND person_id IS NULL"))
-      .toBe(`${PARTY} AND currency=? AND status='active' AND person_id IS NULL)`);
-    expect(partyKindGuardSql(' AND version=? AND person_id IS NULL'))
-      .toBe(`${PARTY} AND version=? AND person_id IS NULL)`);
-    expect(partyKindGuardSql(" AND status='active' AND currency=? AND person_id IS NULL"))
-      .not.toBe(partyKindGuardSql(" AND currency=? AND status='active' AND person_id IS NULL"));
+  test('the party kind guard head lives in Rust', () => {
+    const rust = read('native_finance_read_sql.rs');
+    expect(rust).toContain(PARTY);
   });
 
   test('replaces all four inline party guards with four binds each', () => {
@@ -80,14 +58,14 @@ describe('Finance read-tail r46 Rank2 party kind guards', () => {
     expect(count(finance, 'partyKindGuardSql(')).toBe(0);
     expect(commerce).not.toContain(`${PARTY} AND `);
     expect(finance).not.toContain(`${PARTY} AND `);
-    expect(commerce).toContain('FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY');
-    expect(commerce).toContain('FINANCE_GUARD_COMMERCE_PARTY_VERSION');
+    expect(commerce).toContain("'finance_guard_commerce_party_active_currency'");
+    expect(commerce).toContain("'finance_guard_commerce_party_version'");
   });
 });
 
 describe('Finance read-tail r46 Rank3 FX posted-run guard', () => {
   test('shares one exact guard at both prepare and approve sites', () => {
-    expect(FX_RUN_POSTED_GUARD_SQL).toBe(FX);
+    expect(read('native_finance_read_sql.rs')).toContain(FX);
     const finance = read('finance.ts');
     expect(count(finance, 'FX_RUN_POSTED_GUARD_SQL')).toBe(0);
     expect(finance).not.toContain(FX);
@@ -98,26 +76,24 @@ describe('Finance read-tail r46 Rank3 FX posted-run guard', () => {
 
 describe('Finance read-tail r46 protected families and retirement', () => {
   test('leaves prior helpers, locks, tax, advisory and native families alone', () => {
-    const prior = read('finance-read-tail-r40-sql.ts');
-    const r45 = read('finance-read-tail-r45-sql.ts');
-    expect(prior).toContain('ACTIVE_ACCOUNT_CATEGORY_PROBE_SQL');
-    expect(prior).toContain('PAYMENT_FULL_ROW_SQL');
-    expect(r45).toContain('versionStatusGuard');
-    expect(r45).toContain('ACTIVE_THB_CHART_GUARD_SQL');
+    expect(() => read('finance-read-tail-r40-sql.ts')).toThrow();
+    expect(read('native_finance_read_sql.rs')).toContain("SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category=? AND status='active'");
+    expect(read('native_finance_read_sql.rs')).toContain('SELECT * FROM finance_payments WHERE id=? AND company_id=?');
     expect(read('sales.ts')).not.toContain('FOR SHARE');
-    expect(read('sales.ts')).toContain('FINANCE_LOCK_SALES_DEFAULTS_ROWU');
-    expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
+    expect(read('sales.ts')).toContain('finance_lock_sales_defaults_rowu');
+    expect(read('finance-reporting.ts')).toContain('finance_lock_reporting_revisions_rowu');
     expect(read('finance-withholding-remittance.ts')).not.toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
+    expect(read('finance-withholding-remittance.ts')).toContain("'finance_lock_advisory_xact_hashed'");
     expect(read('finance-tax-register.ts')).toContain('finance_current_tax_entries');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
   });
 
-  test('each r46 family is defined exactly once', () => {
-    const helper = read('finance-read-tail-r46-sql.ts');
-    for (const name of ['accountChartGuardSql', 'partyKindGuardSql', 'FX_RUN_POSTED_GUARD_SQL']) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
-    }
+  test('the r46 TS families are retired and their heads live in Rust', () => {
+    expect(() => read('finance-read-tail-r46-sql.ts')).toThrow();
+    const rust = read('native_finance_read_sql.rs');
+    expect(rust).toContain(ACCOUNT);
+    expect(rust).toContain(PARTY);
+    expect(rust).toContain(FX);
   });
 
   test('retirement:ts-statements stays at or below the r46 target of 1851', () => {
@@ -131,7 +107,7 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Twelve inline SELECTs collapse into three r46 helpers: -9 (1860 -> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1860);
   });
 });

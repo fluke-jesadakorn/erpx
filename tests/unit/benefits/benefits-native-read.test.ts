@@ -20,10 +20,9 @@ vi.mock('@erpx/benefits-ui/public/native-benefits-workspace-page', () => ({
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import {
   benefitsWorkspace,
-  benefitDetail,
   benefitWork,
 } from '@erpx/benefits-server/adapters/benefits-native-read';
-import { benefitsWorkspace as portWorkspace, benefitDetail as portDetail, benefitWork as portWork } from '@erpx/benefits-server/public/benefits-native-read';
+import { benefitsWorkspace as portWorkspace, benefitWork as portWork } from '@erpx/benefits-server/public/benefits-native-read';
 
 const actor = { userId: 'user' } as never;
 const election = (id: string, personId: string, status: string, updatedAt = 20) => ({
@@ -48,27 +47,20 @@ beforeEach(() => {
 describe('Benefits native read delegation', () => {
   it('exposes the native module through the public port', () => {
     expect(portWorkspace).toBe(benefitsWorkspace);
-    expect(portDetail).toBe(benefitDetail);
     expect(portWork).toBe(benefitWork);
   });
 
-  it('delegates the workspace and detail reads with the original arguments', async () => {
+  it('delegates the workspace read with the original arguments', async () => {
     const workspace = data({ plans: [{ id: 'plan' }] });
-    const detail = { election: { id: 'election-1' }, history: [], payroll: null };
     nativeWorkspace.mockResolvedValue(workspace);
-    nativeDetail.mockResolvedValue(detail);
     expect(await benefitsWorkspace(actor, true)).toBe(workspace);
     expect(nativeWorkspace).toHaveBeenCalledWith(actor, true);
-    expect(await benefitDetail(actor, 'election-1')).toBe(detail);
-    expect(nativeDetail).toHaveBeenCalledWith(actor, 'election-1');
   });
 
-  it('does not turn a 403 or 404 workspace or detail error into an empty success', async () => {
+  it('does not turn a 403 or 404 workspace error into an empty success', async () => {
     const error = new ApiError(403, 'PACKAGE_REQUIRED', 'History required.');
     nativeWorkspace.mockRejectedValue(error);
-    nativeDetail.mockRejectedValue(error);
     await expect(benefitsWorkspace(actor)).rejects.toBe(error);
-    await expect(benefitDetail(actor, 'election-1')).rejects.toBe(error);
   });
 });
 
@@ -163,9 +155,10 @@ describe('Benefits native read port carries no TypeScript SQL', () => {
     }
   });
 
-  it('publishes exactly the workspace, detail and work native reads', () => {
+  it('publishes exactly the workspace and work native reads', () => {
     const barrel = source('public/benefits-native-read.ts');
-    for (const name of ['benefitsWorkspace', 'benefitDetail', 'benefitWork']) expect(barrel).toContain(name);
+    for (const name of ['benefitsWorkspace', 'benefitWork']) expect(barrel).toContain(name);
+    expect(barrel).not.toContain('benefitDetail');
     expect(barrel.match(/export\s*\{/g) ?? []).toHaveLength(1);
   });
 });

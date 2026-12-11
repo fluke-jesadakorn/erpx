@@ -8,13 +8,13 @@ import { Readable } from 'node:stream';
  * and offers no fallback. Encryption of sensitive bodies stays in the caller;
  * this client forwards only bounded, already-encrypted facts to the owner unit.
  */
-export type NativeEmailDeliveryConfig = Readonly<{
+type NativeEmailDeliveryConfig = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
 }>;
 
-export type NativeEmailDeliveryInput = Readonly<{
+type NativeEmailDeliveryInput = Readonly<{
   id: string;
   deliveryKey: string;
   recipient: string;
@@ -129,10 +129,6 @@ function directHttp(
     outgoing.write(body);
     outgoing.end();
   });
-}
-
-export function nativeEmailDeliveryAvailable(): boolean {
-  return process.env.ERPX_NATIVE_MANAGE_ERPX_CONFIG !== undefined;
 }
 
 /** Reserve one sandbox email delivery through the native axum command. No SQL

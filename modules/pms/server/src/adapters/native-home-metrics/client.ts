@@ -11,7 +11,7 @@ import { nativeRequest } from "@erpx/platform-runtime-server/public/native-http"
  * the response is malformed. There is no TypeScript fallback and no default
  * Holding: the Company selects exactly one registered target.
  */
-export type NativeHomeMetricsRow = Readonly<{
+type NativeHomeMetricsRow = Readonly<{
   id: string;
   name: string;
   branch_id: string;
@@ -26,7 +26,7 @@ export type NativeHomeMetricsRow = Readonly<{
   departures: number;
 }>;
 
-export type NativeHomeMetricsHolding = Readonly<{
+type NativeHomeMetricsHolding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
@@ -34,13 +34,7 @@ export type NativeHomeMetricsHolding = Readonly<{
   companyId: string;
 }>;
 
-export type NativeHomeMetricsConfig = Readonly<{
-  privateBaseUrl: string;
-  timeoutMs: number;
-  holdings: readonly NativeHomeMetricsHolding[];
-}>;
-
-export type NativeHomeMetricsRequest = Readonly<{
+type NativeHomeMetricsRequest = Readonly<{
   companyId: string;
   branchId?: string | null;
   propertyId?: string | null;
@@ -77,7 +71,7 @@ const slug = (value: unknown): value is string =>
 const hostname = (value: unknown): value is string =>
   text(value, 253) && /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(value);
 
-export function parseNativeHomeMetricsConfig(value: unknown): Settings {
+function parseNativeHomeMetricsConfig(value: unknown): Settings {
   if (
     !record(value) ||
     !text(value.privateBaseUrl, 512) ||
@@ -187,7 +181,7 @@ function validateRows(payload: unknown): readonly NativeHomeMetricsRow[] {
 }
 
 /** Create a client with an injectable transport for contract tests. */
-export function createNativeHomeMetricsClient(
+function createNativeHomeMetricsClient(
   config: unknown,
   fetchImpl: Fetch = (input, init = {}) => nativeRequest(
     typeof input === "string" ? new URL(input) : input,

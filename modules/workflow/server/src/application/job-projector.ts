@@ -1,6 +1,6 @@
 import type {Clock} from '@erpx/platform-shared-server/index';
 import {eventWork,projectionWork,type EventMessage,type ProjectionSource,type ProjectionWork} from '@erpx/workflow-server/domain/job-projector';
-export interface JobProjectorPorts{
+interface JobProjectorPorts{
  knownHolding(id:string):boolean; clock:Clock; production:boolean;
  customerNotificationId(fulfillmentId:string):Promise<string|null>;
  deliverCustomerNotification(id:string):Promise<void>;

@@ -1,6 +1,6 @@
 //! Stable owner exports for the Quality escalation queue read.
 pub use crate::adapters::quality_alert_queue::{
-    read_quality_alert_queue, read_quality_alert_queue_pooled, PgQualityAlertQueue,
+    read_quality_alert_queue, PgQualityAlertQueue,
 };
 pub use crate::application::quality_alert_queue::{
     quality_alert_queue, QualityAlertQueueFuture, QualityAlertQueuePort,

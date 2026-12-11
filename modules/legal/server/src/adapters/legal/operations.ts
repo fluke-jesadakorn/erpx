@@ -19,27 +19,27 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalOperationsApplication,type LegalOperationUnit,type LegalOperationsRepository} from "@erpx/legal-server/application/operations";
 import { legalOperations } from '@erpx/collaboration-server/public/native/native-legal-operations';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_NEXT_DOCUMENT_VERSION,LEGAL_RD_OPS_ACCESSES,LEGAL_RD_OPS_DOCUMENTS,LEGAL_RD_OPS_ENVELOPES,LEGAL_RD_OPS_EVENTS,LEGAL_RD_OPS_FEATURE_HISTORY,LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN,LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN,LEGAL_RD_OPS_PROPOSED_AI,LEGAL_RD_OPS_RETENTION,LEGAL_RD_OPS_REGISTER_ROWS_OPEN,LEGAL_RD_OPS_REGISTER_ROWS_ENF} from '../native-legal-read';
+import {nativeLegalReadAll,nativeLegalReadFirst} from '../native-legal-read';
 /** Exact projection of the native `views` auxiliary read; no view SQL remains in TypeScript. */
 type LegalSavedViewsView={name:string;query:unknown}[];
 function unit(db:SqlDatabase,a:WorkContext,views?:LegalSavedViewsView):LegalOperationUnit{const nativeOps=legalOperations(db,a.companyId,a.userId);let observation:ReturnType<typeof legalReadScope>|undefined;const purchase=()=>observation??=legalReadScope(db,a);const v=visibility(a),writes=new WeakMap<LegalWrite,SqlStatement>();function stage(statement:SqlStatement):LegalWrite{const write:LegalWrite={owner:"legal"};writes.set(write,statement);return write;}function resolve(write:LegalWrite){const statement=writes.get(write);if(!statement)throw new Error("LEGAL_OPERATIONS_REPOSITORY_MISMATCH");return statement;}
 return {
 /** Register-rows fragment census (retire.legal.remaining-misc-sites): 12 fact tables x 2 visibility x (open + enf/mgr x prod/built/eng scheduled) = 168 caller shapes planned by the two OPS fragment templates; unmatched shapes fail closed (500) below. */
-registerRows:async(kind)=>{const purchaseScope=await purchase(),scheduled=scheduledFeaturePredicate('i.company_id','legal'),mgr=!a.branchId&&!a.departmentId&&hasPermission(a,'legal.manage');if(purchaseScope.where==='TRUE')return nativeLegalReadAll<LegalItem>(LEGAL_RD_OPS_REGISTER_ROWS_OPEN,[...v.values,kind,tables[kind],v.sql],db);const tail=mgr?`(${scheduled} OR i.kind IN ('rule','template'))`:`AND ${scheduled}`;if(!purchaseScope.where.endsWith(tail))throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');return nativeLegalReadAll<LegalItem>(LEGAL_RD_OPS_REGISTER_ROWS_ENF,[...v.values,kind,tables[kind],v.sql,mgr?'mgr':'enf',scheduled],db);},
+registerRows:async(kind)=>{const purchaseScope=await purchase(),scheduled=scheduledFeaturePredicate('i.company_id','legal'),mgr=!a.branchId&&!a.departmentId&&hasPermission(a,'legal.manage');if(purchaseScope.where==='TRUE')return nativeLegalReadAll<LegalItem>('legal_rd_ops_register_rows_open',[...v.values,kind,tables[kind],v.sql],db);const tail=mgr?`(${scheduled} OR i.kind IN ('rule','template'))`:`AND ${scheduled}`;if(!purchaseScope.where.endsWith(tail))throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');return nativeLegalReadAll<LegalItem>('legal_rd_ops_register_rows_enf',[...v.values,kind,tables[kind],v.sql,mgr?'mgr':'enf',scheduled],db);},
 async exportRead(facts){return stage(await nativeOps.accessEvent({identifier:facts.identifier,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now}));},
 savedViews:async()=>({results:views??[]}),
 async saveView(facts){return stage(await nativeOps.saveView({companyId:facts.companyId,actorId:facts.actorId,name:facts.name,queryJson:facts.fact3}));},
 async derivedLink(facts){return nativeOps.derivedLink({id:facts.id,id2:facts.id2});},
-envelopes:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_ENVELOPES,[facts.id],db),
-documents:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_DOCUMENTS,[facts.id],db),
-events:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_EVENTS,[facts.id],db),
-accesses:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_ACCESSES,[facts.id],db),
+envelopes:(facts:{id:string;})=>nativeLegalReadAll('legal_rd_ops_envelopes',[facts.id],db),
+documents:(facts:{id:string;})=>nativeLegalReadAll('legal_rd_ops_documents',[facts.id],db),
+events:(facts:{id:string;})=>nativeLegalReadAll('legal_rd_ops_events',[facts.id],db),
+accesses:(facts:{id:string;})=>nativeLegalReadAll('legal_rd_ops_accesses',[facts.id],db),
 async evidenceRead(facts){return (await nativeOps.accessEvent({identifier:facts.identifier,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();},
-featureHistory:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_FEATURE_HISTORY,[facts.id],db),
-retention:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_RETENTION,[facts.id],db),
-holdPreview:async(id)=>{const enforced=!!(await purchase()).purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll(a.role==='legal_requester'?(enforced?LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF:LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN):(enforced?LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF:LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN),[id,...v.values],db);},
-proposedAi:(facts:{proposalId:string;id:string;actorId:string;})=>nativeLegalReadFirst<{ source_version: number; source_hash: string; proposal: string }>(LEGAL_RD_OPS_PROPOSED_AI,[facts.proposalId,facts.id,facts.actorId],db),
-nextDocumentVersion:(facts:{id:string;})=>nativeLegalReadFirst<{ n: number }>(LEGAL_RD_NEXT_DOCUMENT_VERSION,[facts.id],db),
+featureHistory:(facts:{id:string;})=>nativeLegalReadAll('legal_rd_ops_feature_history',[facts.id],db),
+retention:(facts:{id:string;})=>nativeLegalReadAll('legal_rd_ops_retention',[facts.id],db),
+holdPreview:async(id)=>{const enforced=!!(await purchase()).purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll(a.role==='legal_requester'?(enforced?'legal_rd_ops_hold_preview_r_enf':'legal_rd_ops_hold_preview_r_open'):(enforced?'legal_rd_ops_hold_preview_n_enf':'legal_rd_ops_hold_preview_n_open'),[id,...v.values],db);},
+proposedAi:(facts:{proposalId:string;id:string;actorId:string;})=>nativeLegalReadFirst<{ source_version: number; source_hash: string; proposal: string }>('legal_rd_ops_proposed_ai',[facts.proposalId,facts.id,facts.actorId],db),
+nextDocumentVersion:(facts:{id:string;})=>nativeLegalReadFirst<{ n: number }>('legal_rd_next_document_version',[facts.id],db),
 async reviewedAiDocument(facts){return stage(await nativeOps.aiDocument({documentId:facts.documentId,itemId:facts.id,version:facts.next,name:facts.name,checksum:facts.checksum,bytes:facts.bytes,body:facts.body,actorId:facts.actorId,now:facts.now}));},
 async acceptProposal(facts){return stage(await nativeOps.acceptProposal({proposalJson:facts.fact0,proposalId:facts.proposalId}));},
 async advanceItem(facts){return stage(await nativeOps.advanceItem({now:facts.now,id:facts.id}));},

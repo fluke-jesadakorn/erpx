@@ -35,6 +35,16 @@ pub struct EcommerceReadTailR3Sources {
     pub ecommerce_ecommerce_sources_lock: String,
     #[serde(rename = "ecommercePackageSourcesLock")]
     pub ecommerce_package_sources_lock: String,
+    #[serde(rename = "ecommerceListingRead")]
+    pub ecommerce_listing_read: String,
+    #[serde(rename = "ecommerceCartLinesRead")]
+    pub ecommerce_cart_lines_read: String,
+    #[serde(rename = "ecommerceChannelReviewRead")]
+    pub ecommerce_channel_review_read: String,
+    #[serde(rename = "ecommerceListingReviewRead")]
+    pub ecommerce_listing_review_read: String,
+    #[serde(rename = "ecommerceCheckoutDetailRead")]
+    pub ecommerce_checkout_detail_read: String,
 }
 
 static SOURCES: OnceLock<EcommerceReadTailR3Sources> = OnceLock::new();
@@ -72,6 +82,11 @@ pub const LOCK_CHECKOUT: &str = "ecommerce_lock_checkout";
 pub const LOCK_COMMERCE_PRODUCTS: &str = "ecommerce_lock_commerce_products";
 pub const LOCK_ECOMMERCE_SOURCES: &str = "ecommerce_lock_ecommerce_sources";
 pub const LOCK_PACKAGE_SOURCES: &str = "ecommerce_lock_package_sources";
+pub const RD_LISTING: &str = "ecommerce_rd_listing";
+pub const RD_CART_LINES: &str = "ecommerce_rd_cart_lines";
+pub const RD_CHANNEL_REVIEW: &str = "ecommerce_rd_channel_review";
+pub const RD_LISTING_REVIEW: &str = "ecommerce_rd_listing_review";
+pub const RD_CHECKOUT_DETAIL: &str = "ecommerce_rd_checkout_detail";
 
 /// Resolve one allow-listed plan. Unknown or caller-shaped kinds stay
 /// unsupported; the contract carries no dynamic SQL.
@@ -138,6 +153,36 @@ pub fn plan(kind: &str) -> Option<NativePlanStatement> {
             bind_count: 0,
             category: PlanCategory::Lock,
         },
+        RD_LISTING => NativePlanStatement {
+            kind: RD_LISTING,
+            sql: &sources.ecommerce_listing_read,
+            bind_count: 2,
+            category: PlanCategory::Read,
+        },
+        RD_CART_LINES => NativePlanStatement {
+            kind: RD_CART_LINES,
+            sql: &sources.ecommerce_cart_lines_read,
+            bind_count: 1,
+            category: PlanCategory::Read,
+        },
+        RD_CHANNEL_REVIEW => NativePlanStatement {
+            kind: RD_CHANNEL_REVIEW,
+            sql: &sources.ecommerce_channel_review_read,
+            bind_count: 2,
+            category: PlanCategory::Read,
+        },
+        RD_LISTING_REVIEW => NativePlanStatement {
+            kind: RD_LISTING_REVIEW,
+            sql: &sources.ecommerce_listing_review_read,
+            bind_count: 2,
+            category: PlanCategory::Read,
+        },
+        RD_CHECKOUT_DETAIL => NativePlanStatement {
+            kind: RD_CHECKOUT_DETAIL,
+            sql: &sources.ecommerce_checkout_detail_read,
+            bind_count: 6,
+            category: PlanCategory::Read,
+        },
         _ => return None,
     })
 }
@@ -152,7 +197,16 @@ pub fn is_lock(kind: &str) -> bool {
 pub fn is_read(kind: &str) -> bool {
     matches!(
         kind,
-        RD_CART | RD_SOURCE_CHANNEL | RD_SOURCE_LISTING | RD_SOURCE_CART | RD_SOURCE_CHECKOUT
+        RD_CART
+            | RD_SOURCE_CHANNEL
+            | RD_SOURCE_LISTING
+            | RD_SOURCE_CART
+            | RD_SOURCE_CHECKOUT
+            | RD_LISTING
+            | RD_CART_LINES
+            | RD_CHANNEL_REVIEW
+            | RD_LISTING_REVIEW
+            | RD_CHECKOUT_DETAIL
     )
 }
 
@@ -234,6 +288,46 @@ mod tests {
     }
 
     #[test]
+    fn repository_single_row_reads_are_byte_identical() {
+        assert_eq!(
+            fixed(RD_LISTING),
+            "SELECT l.*,c.company_id,c.status channel_status FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=?"
+        );
+        assert_eq!(
+            fixed(RD_CART_LINES),
+            "SELECT * FROM ecommerce_cart_lines WHERE cart_id=? ORDER BY ordinal"
+        );
+        // The channel-review frame keeps its retired double space byte-for-byte.
+        assert_eq!(
+            fixed(RD_CHANNEL_REVIEW),
+            "SELECT x.* FROM ecommerce_channels x  WHERE x.id=? AND x.company_id=?"
+        );
+        assert_eq!(
+            fixed(RD_LISTING_REVIEW),
+            "SELECT x.*,c.company_id FROM ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id WHERE x.id=? AND c.company_id=?"
+        );
+        let detail = fixed(RD_CHECKOUT_DETAIL);
+        assert_eq!(detail.len(), 722);
+        assert!(detail.starts_with(
+            "SELECT x.*,c.channel_id,c.party_id,c.warehouse_id,c.branch_id,c.department_id,o.number,o.state order_state FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (SELECT \"id\",\"company_id\""
+        ));
+        assert!(detail.contains(" FROM commerce_orders) o ON o.id=x.sales_order_id"));
+        assert!(detail.ends_with(&format!("WHERE x.id=? AND {CART_SCOPE}")));
+        for (kind, binds) in [
+            (RD_LISTING, 2),
+            (RD_CART_LINES, 1),
+            (RD_CHANNEL_REVIEW, 2),
+            (RD_LISTING_REVIEW, 2),
+            (RD_CHECKOUT_DETAIL, 6),
+        ] {
+            let statement = plan(kind).expect("closed repository read");
+            assert_eq!(statement.bind_count, binds, "{kind}");
+            assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(statement.category, PlanCategory::Read, "{kind}");
+        }
+    }
+
+    #[test]
     fn bind_counts_match_the_positional_placeholders() {
         for kind in [
             RD_CART,
@@ -246,6 +340,11 @@ mod tests {
             LOCK_COMMERCE_PRODUCTS,
             LOCK_ECOMMERCE_SOURCES,
             LOCK_PACKAGE_SOURCES,
+            RD_LISTING,
+            RD_CART_LINES,
+            RD_CHANNEL_REVIEW,
+            RD_LISTING_REVIEW,
+            RD_CHECKOUT_DETAIL,
         ] {
             let statement = plan(kind).expect("closed kind");
             assert_eq!(statement.sql.matches('?').count(), statement.bind_count, "{kind}");
@@ -272,7 +371,18 @@ mod tests {
                 "{kind}"
             );
         }
-        for kind in [RD_CART, RD_SOURCE_CHANNEL, RD_SOURCE_LISTING, RD_SOURCE_CART, RD_SOURCE_CHECKOUT] {
+        for kind in [
+            RD_CART,
+            RD_SOURCE_CHANNEL,
+            RD_SOURCE_LISTING,
+            RD_SOURCE_CART,
+            RD_SOURCE_CHECKOUT,
+            RD_LISTING,
+            RD_CART_LINES,
+            RD_CHANNEL_REVIEW,
+            RD_LISTING_REVIEW,
+            RD_CHECKOUT_DETAIL,
+        ] {
             let read = plan(kind).expect("closed read");
             assert_eq!(read.category, PlanCategory::Read);
             assert!(is_read(kind));
@@ -307,6 +417,11 @@ mod tests {
             LOCK_COMMERCE_PRODUCTS,
             LOCK_ECOMMERCE_SOURCES,
             LOCK_PACKAGE_SOURCES,
+            RD_LISTING,
+            RD_CART_LINES,
+            RD_CHANNEL_REVIEW,
+            RD_LISTING_REVIEW,
+            RD_CHECKOUT_DETAIL,
         ] {
             assert!(plan(kind).is_some(), "{kind}");
         }
@@ -321,6 +436,11 @@ mod tests {
             "ecommerceCommerceProductsLock",
             "ecommerceEcommerceSourcesLock",
             "ecommercePackageSourcesLock",
+            "ecommerceListingRead",
+            "ecommerceCartLinesRead",
+            "ecommerceChannelReviewRead",
+            "ecommerceListingReviewRead",
+            "ecommerceCheckoutDetailRead",
         ] {
             assert_eq!(
                 ECOMMERCE_READ_TAIL_R3_SOURCES_JSON

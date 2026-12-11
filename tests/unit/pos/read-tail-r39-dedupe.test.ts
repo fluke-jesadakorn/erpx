@@ -36,10 +36,14 @@ const HEAD_RENDERER = 'const allocatedTotalsHeadSql = (): string => ';
 const LEG_RENDERER = 'const posSalesLegSql = (): string => ';
 
 describe('POS read-tail r39 allocated-totals head and evidence sale-leg dedupe', () => {
-  test('fold 1: byte-identical head is authored once in a zero-arg owner-local renderer', () => {
+  test('fold 1 (lane895): allocated head retired to the Rust workspace registry', () => {
     const pos = read('pos.ts');
-    expect(pos).toContain(HEAD_RENDERER + '`' + ALLOCATED_HEAD + '`');
-    expect(occurrences(pos, ALLOCATED_HEAD)).toBe(1);
+    const rust = read('workspace_reads.rs');
+    expect(pos).not.toContain(HEAD_RENDERER + '`' + ALLOCATED_HEAD + '`');
+    expect(occurrences(pos, ALLOCATED_HEAD)).toBe(0);
+    expect(occurrences(rust, 'WITH allocated AS (')).toBe(2);
+    expect(rust).toContain('pos_workspace_allocated_groups');
+    expect(rust).toContain('pos_workspace_allocated_sources');
     expect(binds(ALLOCATED_HEAD)).toBe(1);
     expect(selects(ALLOCATED_HEAD)).toBe(2);
     expect(ALLOCATED_HEAD.endsWith('GROUP BY sale_id)')).toBe(true);
@@ -47,16 +51,12 @@ describe('POS read-tail r39 allocated-totals head and evidence sale-leg dedupe',
     expect(ALLOCATED_HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('fold 1: both sites delegate; resolved SQL keeps 4/9 binds and pms_sources tails', () => {
+  test('fold 1 (lane895): both sites delegate to the native workspace bridges; no pms_sources tail remains in pos.ts', () => {
     const pos = read('pos.ts');
-    expect(occurrences(pos, '${allocatedTotalsHeadSql()}')).toBe(2);
-    const l3 = pos.slice(pos.indexOf('readPosLines3:'), pos.indexOf('readPosRefundPayments2:'));
-    const l4 = pos.slice(pos.indexOf('readPosLines4:'), pos.indexOf('posCustomers:'));
-    expect(l3).toContain('${allocatedTotalsHeadSql()}\n SELECT s.business_date');
-    expect(l4).toContain('${allocatedTotalsHeadSql()}, sources AS (');
-    expect(binds(l3.replace('${allocatedTotalsHeadSql()}', ALLOCATED_HEAD))).toBe(4);
-    expect(binds(l4.replace('${allocatedTotalsHeadSql()}', ALLOCATED_HEAD))).toBe(9);
-    expect(occurrences(pos, '${pmsProjectionSources.pms_sources}')).toBe(3);
+    expect(occurrences(pos, '${allocatedTotalsHeadSql()}')).toBe(0);
+    expect(pos).toContain('nativePosAllocatedGroupsStatement(db, facts)');
+    expect(pos).toContain('nativePosAllocatedSourcesStatement(db, facts)');
+    expect(occurrences(pos, '${pmsProjectionSources.pms_sources}')).toBe(0);
   });
 
   test('fold 2: the byte-identical sale leg is authored once in the native owner (lane 25)', () => {
@@ -76,16 +76,19 @@ describe('POS read-tail r39 allocated-totals head and evidence sale-leg dedupe',
 
   test('protected r38 lock renderer, sale-child registry, PMS fragments, advisory locks and settlement mirrors stay untouched', () => {
     const core = read('pos-core.ts');
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(17);
-    expect(core).toContain('FOR UPDATE OF rp,r');
-    expect(core).toContain("SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))");
-    expect(core).toContain('${pmsProjectionSources.pms_properties}');
-    expect(read('pos.ts')).toContain('${pmsProjectionSources.pms_sources}');
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(0);
+    expect(core).not.toContain('FOR UPDATE OF rp,r');
+    expect(core).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
+    expect(core).not.toContain('${pmsProjectionSources.pms_properties}');
+    expect(core).toContain('nativePosPmsPropertyStatement(db, facts)');
+    expect(read('pos.ts')).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(read('pos.ts')).toContain('nativePosPmsSourceReversalStatement(db, facts)');
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 276)');
   });
 
   test('retirement:ts-statements decreased 179 -> 173 (r42 continues below the r39 BEFORE=179 baseline)', () => {
@@ -98,7 +101,7 @@ describe('POS read-tail r39 allocated-totals head and evidence sale-leg dedupe',
       }
     };
     walk(srcRoot);
-    expect(total).toBe(105);
+    expect(total).toBe(62);
     expect(total).toBeLessThan(179);
   });
 });

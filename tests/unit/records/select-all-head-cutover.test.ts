@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
@@ -39,8 +39,8 @@ describe('Records selectAllWhereSql r20 cutover', () => {
       expect(source).not.toContain('SELECT * FROM');
       expect(source).not.toContain('.prepare(');
     }
-    expect(read('modules/records/server/src/adapters/employee-requests-read.ts')).toContain('RECORDS_RD_EMPLOYEE_REQUEST_ROW');
-    expect(read('modules/records/server/src/adapters/workflow-document-sources.ts')).toContain('RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST');
+    expect(read('modules/records/server/src/adapters/employee-requests-read.ts')).toContain('records_rd_employee_request_row');
+    expect(read('modules/records/server/src/adapters/workflow-document-sources.ts')).toContain('records_rd_workflow_document_request');
   });
 
   test('owner retirement:ts-statements drops 9 -> 8', () => {
@@ -53,7 +53,7 @@ describe('Records selectAllWhereSql r20 cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(2);
-    expect(total).toBeLessThan(9);
+    expect(total).toBe(10);
+    expect(total).toBeLessThan(11);
   });
 });

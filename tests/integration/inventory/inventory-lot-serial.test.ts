@@ -18,14 +18,14 @@ import {saveTransfer,transitionTransfer,transferSchema} from "@erpx/inventory-se
 import {getTransit,transitDetail} from "@erpx/inventory-server/public/inventory-transit";
 import {decideTransitLoss,dispatchTransit,receiveTransit,requestTransitLoss} from "../../support/inventory/legacy-transit-writer";
 import {countDetail,countOptions,countsPage,getCount,saveCount,transitionCount} from "@erpx/inventory-server/public/inventory-counts";
-import {getDomainWork} from "@erpx/work-projection-server/public/domain-work";
+import {getDomainWork} from "@erpx/work-projection-server/adapters/domain-work";
 import {enrichFlowWork} from "@erpx/workflow-server/public/flow-work";
 import {countSourceReadScope} from "@erpx/inventory-server/public/count-record-purchases";
 import {listStaffNotifications} from "@erpx/collaboration-server/public/staff-notifications";
 import {publishInboxEvent,inboxPage} from "@erpx/collaboration-server/public/inbox";
 import {postInvoice} from '@erpx/finance-server/public/finance';
 import {markFinanceJournalPosted} from '../../support/helpers/finance-journal-seed';
-import {journalDetail,ledgerWorkspace} from "@erpx/finance-server/public/ledger";
+import {journalDetail} from "@erpx/finance-server/public/ledger";
 import {financeProductDocumentEntry,financeDocumentPostAccess,financeSourceDocumentReadLocks} from "@erpx/finance-server/public/document-purchases";
 import {financeDocumentFlow,financeDocumentPresentationAccess} from "@erpx/finance-server/public/record-presentation";
 import {bindRecordAttachmentSet,attachmentContent} from "@erpx/files-server/public/attachments/service";
@@ -256,7 +256,6 @@ it('posts a lot-level physical count with a missing lot and a newly found lot',a
   expect(await financeProductDocumentEntry(db,{companyId:f.company,branchId:f.owner.branchId,departmentId:f.owner.departmentId,userId:f.owner.userId,assignmentId:f.owner.assignmentId,assignmentVersion:assignment!.version,role:f.owner.role},{kind:'journal',id:journalId})).toEqual({capability:'finance.inventory-valuation',purchasePurpose:'history'});
   expect(await financeDocumentPresentationAccess(f.owner,'journal',journalId)).toEqual({sourceOnly:true,historyOnly:true});expect(await financeDocumentPostAccess(f.owner,'journal',journalId)).toEqual({canPost:false});expect(await financeDocumentFlow(f.owner,'journal',journalId)).toMatchObject({canAct:false,canManage:false});
   const journalVersion=Number(await db.prepare('SELECT version FROM finance_journals WHERE id=?').bind(journalId).first('version'));
-  await expect(ledgerWorkspace(f.owner,f.chart)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
   const support=await seedAttachmentSet(db,f.owner,{targetType:'finance_journal',targetId:journalId,componentKind:'record',purposeKey:'journal_support',expectedTargetVersion:journalVersion}),binding=key();
   await bindRecordAttachmentSet(db,f.owner,support.setId,journalVersion,binding);expect(await attachmentBindingState(db,support.setId)).toMatchObject({set_state:'bound',link_state:'bound'});
   const objectKey=String(await db.prepare('SELECT object_key FROM attachments WHERE id=?').bind(support.sourceId).first('object_key'));await env.H001_FILES.put(objectKey,'Count source retained',{httpMetadata:{contentType:'application/pdf'}});await db.prepare('UPDATE attachments SET legal_hold=1 WHERE id=?').bind(support.sourceId).run();expect(await (await attachmentContent(db,env.H001_FILES,f.owner,support.linkId,'original')).object.text()).toBe('Count source retained');

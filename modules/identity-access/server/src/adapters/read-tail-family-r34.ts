@@ -4,23 +4,16 @@
  * rendered statement stays byte-identical and every bind stays in place. No
  * lock, write, session authority, native kind or earlier-round helper changes. */
 
-/** Scope-node existence probe used by both workflow-role user queries. */
-export const workflowRoleNodeProbeSql = (
-  from: string,
-  kind: 'branch' | 'department',
-): string => `SELECT 1 ${from} WHERE id=? AND company_id=staff.company_id AND kind='${kind}' AND status='active'`;
-
-/** Node-id subquery used by the IAM scope-filtered reads. The closed union keeps
- * the original WHERE order (and therefore the original bind order) intact. */
-export const iamServiceNodeSubquerySql = (
-  from: string,
-  order: 'branch-first' | 'company-first',
-): string => `SELECT id ${from} WHERE ${order === 'branch-first' ? 'branch_id=? AND company_id=?' : 'company_id=? AND branch_id=?'}`;
+/** Retired in lane 142: workflowRoleNodeProbeSql and iamServiceNodeSubquerySql
+ * lost all production call sites; their heads live in the native control
+ * read-plan registry (control_read_plan.rs). Only iamMemberVersionProbeSql
+ * below remains live. tests/unit/identity_access/read-tail-r34-dedupe.test.ts
+ * holds the byte oracles. */
 
 /** Exact pre-dedupe head shape of each iam_members identity-version probe. Only
  * the server-owned company/user expressions for the interpolated shapes are
  * passed in; all predicate text is selected from this closed union. */
-export type IamMemberVersionProbeShape = 'cast' | 'plain' | 'grant' | 'interp' | 'report';
+type IamMemberVersionProbeShape = 'cast' | 'plain' | 'grant' | 'interp' | 'report';
 export const iamMemberVersionProbeSql = (
   shape: IamMemberVersionProbeShape,
   company: string = '',

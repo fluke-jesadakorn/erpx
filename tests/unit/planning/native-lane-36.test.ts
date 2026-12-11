@@ -6,23 +6,18 @@ const nativeRequestMock = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: nativeRequestMock.request }));
 
 import {
+  nativePlanningLane36Comparison,
+  nativePlanningLane36ExecutiveRecommendation,
+  nativePlanningLane36ExecutiveShortage,
+  nativePlanningLane36Scenario,
+  nativePlanningLane36ScopedRecommendation,
   nativePlanningPlan,
 } from '../../../modules/planning/server/src/adapters/native-lane-36/client';
 import { nativePlanningGuard } from '../../../modules/planning/server/src/adapters/native-planning-read';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION,
-  PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR,
-  PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL,
-  PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,
-  PLANNING_RD_CAPACITY_CALENDAR,
-  PLANNING_RD_CAPACITY_OPERATIONS,
-  PLANNING_RD_PACKAGE_OBLIGATIONS,
-  PLANNING_RD_PURCHASE_SCENARIO_SOURCE,
-  PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP,
   nativePlanningReadAll,
-  nativePlanningSourceSql,
   nativePlanningWrite,
 } from '../../../modules/planning/server/src/adapters/native-planning-read';
 
@@ -88,12 +83,134 @@ describe('Planning r3 native guard plan transport', () => {
     expect(JSON.parse(init.body)).toEqual({ kind: 'resources.guard-resource-version', values: guardValues });
   });
 
+  it('resolves the comparison row only through the owner lane-36 route', async () => {
+    const row = { id: 'cmp-1', version: 3, shortages_json: '[]', required_minutes: 60, feasible_date: '2026-10-04' };
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'comparison', companyId: 'company-acme', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36Comparison('company-acme', 'branch-1', 'cmp-1', 'spec-1'))
+      .resolves.toEqual(row);
+    const [url, init] = nativeRequestMock.request.mock.calls[0];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/api/v1/holdings/acme/planning/lane-36/comparison');
+    expect(parsed.searchParams.get('branch')).toBe('branch-1');
+    expect(parsed.searchParams.get('comparisonScenarioId')).toBe('cmp-1');
+    expect(parsed.searchParams.get('specificationId')).toBe('spec-1');
+    expect(init.method).toBe('GET');
+    expect(init.headers.host).toBe('acme.jesadakorn.com');
+    expect(init.headers['x-erpx-context-company']).toBe('company-acme');
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: null, kind: 'comparison', companyId: 'company-acme', branchId: null }));
+    await expect(nativePlanningLane36Comparison('company-acme', null, 'cmp-1', 'spec-1'))
+      .resolves.toBeNull();
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'comparison', companyId: 'other', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36Comparison('company-acme', 'branch-1', 'cmp-1', 'spec-1'))
+      .rejects.toThrow(/unavailable/);
+  });
+
+  it('resolves the scenario row only through the owner lane-36 route', async () => {
+    const row = { id: 'scn-1', company_id: 'company-acme', branch_id: 'branch-1', warehouse_id: 'wh-1', specification_id: 'spec-1', specification_version: 2, demand_quantity_milli: 5000, due_date: '2026-10-04', capacity_minutes: 480, shortages_json: '[]', status: 'calculated', created_by: 'planner-1', version: 1, created_at: 100, updated_at: 200, context_json: '{}' };
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'scenario', companyId: 'company-acme', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36Scenario('company-acme', 'branch-1', 'scn-1'))
+      .resolves.toEqual(row);
+    const [url, init] = nativeRequestMock.request.mock.calls[0];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/api/v1/holdings/acme/planning/lane-36/scenario');
+    expect(parsed.searchParams.get('branch')).toBe('branch-1');
+    expect(parsed.searchParams.get('id')).toBe('scn-1');
+    expect(init.method).toBe('GET');
+    expect(init.headers.host).toBe('acme.jesadakorn.com');
+    expect(init.headers['x-erpx-context-company']).toBe('company-acme');
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: null, kind: 'scenario', companyId: 'company-acme', branchId: null }));
+    await expect(nativePlanningLane36Scenario('company-acme', null, 'scn-1'))
+      .resolves.toBeNull();
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'scenario', companyId: 'other', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36Scenario('company-acme', 'branch-1', 'scn-1'))
+      .rejects.toThrow(/unavailable/);
+  });
+
+  it('resolves the scoped recommendation row only through the owner lane-36 route', async () => {
+    const row = { id: 'rec-1', scenario_id: 'scn-1', scenario_version: 2, recommended_quantity_milli: 5000, required_minutes: 60, feasible_date: '2026-10-04', status: 'proposed', created_by: 'planner-1', reviewed_by: null, version: 1, created_at: 100, updated_at: 200, company_id: 'company-acme', branch_id: 'branch-1', warehouse_id: 'wh-1', specification_id: 'spec-1', specification_version: 2, context_json: '{}', scenario_created_by: 'planner-1' };
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'scoped-recommendation', companyId: 'company-acme', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ScopedRecommendation('company-acme', 'branch-1', 'rec-1'))
+      .resolves.toEqual(row);
+    const [url, init] = nativeRequestMock.request.mock.calls[0];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/api/v1/holdings/acme/planning/lane-36/scoped-recommendation');
+    expect(parsed.searchParams.get('branch')).toBe('branch-1');
+    expect(parsed.searchParams.get('id')).toBe('rec-1');
+    expect(init.method).toBe('GET');
+    expect(init.headers.host).toBe('acme.jesadakorn.com');
+    expect(init.headers['x-erpx-context-company']).toBe('company-acme');
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: null, kind: 'scoped-recommendation', companyId: 'company-acme', branchId: null }));
+    await expect(nativePlanningLane36ScopedRecommendation('company-acme', null, 'rec-1'))
+      .resolves.toBeNull();
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'scoped-recommendation', companyId: 'other', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ScopedRecommendation('company-acme', 'branch-1', 'rec-1'))
+      .rejects.toThrow(/unavailable/);
+  });
+
+  it('resolves the executive shortage row only through the owner lane-36 route', async () => {
+    const row = { scenario_id: 'scn-1', company_id: 'company-acme', branch_id: 'branch-1', branch_name: 'North', warehouse_id: 'wh-1', warehouse_name: null, specification_id: 'spec-1', specification_name: 'Assembly', output_product_id: 'prod-1', output_product_name: null, specification_version: 2, demand_quantity_milli: '5000', due_date: '2026-10-04', capacity_minutes: '480', scenario_status: 'calculated', scenario_version: 3, scenario_created_at: 100, scenario_updated_at: 200, recommendation_id: 'rec-1', recommendation_status: 'proposed', recommended_quantity_milli: '5000', required_minutes: '60', feasible_date: '2026-10-05', recommendation_version: 1, scenario_version_ref: 2, recommendation_created_at: 300, recommendation_updated_at: 400, shortage_count: '1', shortage_items_json: '[]' };
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'executive-shortage', companyId: 'company-acme', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ExecutiveShortage('company-acme', 'branch-1', 'scn-1', '2026-01-01', '2026-12-31'))
+      .resolves.toEqual(row);
+    const [url, init] = nativeRequestMock.request.mock.calls[0];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/api/v1/holdings/acme/planning/lane-36/executive-shortage');
+    expect(parsed.searchParams.get('branch')).toBe('branch-1');
+    expect(parsed.searchParams.get('id')).toBe('scn-1');
+    expect(parsed.searchParams.get('from')).toBe('2026-01-01');
+    expect(parsed.searchParams.get('to')).toBe('2026-12-31');
+    expect(parsed.searchParams.has('eligibility')).toBe(false);
+    expect(init.method).toBe('GET');
+    expect(init.headers.host).toBe('acme.jesadakorn.com');
+    expect(init.headers['x-erpx-context-company']).toBe('company-acme');
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: null, kind: 'executive-shortage', companyId: 'company-acme', branchId: null }));
+    await expect(nativePlanningLane36ExecutiveShortage('company-acme', null, 'scn-1', '2026-01-01', '2026-12-31'))
+      .resolves.toBeNull();
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'executive-shortage', companyId: 'other', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ExecutiveShortage('company-acme', 'branch-1', 'scn-1', '2026-01-01', '2026-12-31'))
+      .rejects.toThrow(/unavailable/);
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: { ...row, scenario_version_ref: 'x' }, kind: 'executive-shortage', companyId: 'company-acme', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ExecutiveShortage('company-acme', 'branch-1', 'scn-1', '2026-01-01', '2026-12-31'))
+      .rejects.toThrow(/unavailable/);
+  });
+
+  it('resolves the executive recommendation row only through the owner lane-36 route', async () => {
+    const row = { scenario_id: 'scn-1', company_id: 'company-acme', branch_id: 'branch-1', branch_name: 'North', warehouse_id: 'wh-1', warehouse_name: null, specification_id: 'spec-1', specification_name: 'Assembly', output_product_id: 'prod-1', output_product_name: null, specification_version: 2, demand_quantity_milli: '5000', due_date: '2026-10-04', capacity_minutes: '480', scenario_status: 'calculated', scenario_version: 3, scenario_created_at: 100, scenario_updated_at: 200, recommendation_id: 'rec-1', recommendation_status: 'proposed', recommended_quantity_milli: '5000', required_minutes: '60', feasible_date: '2026-10-05', recommendation_version: 1, scenario_version_ref: null, recommendation_created_at: 300, recommendation_updated_at: 400, shortage_count: '1', shortage_items_json: '[]' };
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'executive-recommendation', companyId: 'company-acme', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ExecutiveRecommendation('company-acme', 'branch-1', 'rec-1', '2026-01-01', '2026-12-31', 'capacity'))
+      .resolves.toEqual(row);
+    const [url, init] = nativeRequestMock.request.mock.calls[0];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/api/v1/holdings/acme/planning/lane-36/executive-recommendation');
+    expect(parsed.searchParams.get('branch')).toBe('branch-1');
+    expect(parsed.searchParams.get('id')).toBe('rec-1');
+    expect(parsed.searchParams.get('from')).toBe('2026-01-01');
+    expect(parsed.searchParams.get('to')).toBe('2026-12-31');
+    expect(parsed.searchParams.get('eligibility')).toBe('capacity');
+    expect(init.method).toBe('GET');
+    expect(init.headers.host).toBe('acme.jesadakorn.com');
+    expect(init.headers['x-erpx-context-company']).toBe('company-acme');
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: null, kind: 'executive-recommendation', companyId: 'company-acme', branchId: null }));
+    await expect(nativePlanningLane36ExecutiveRecommendation('company-acme', null, 'rec-1', '2026-01-01', '2026-12-31', 'proposed'))
+      .resolves.toBeNull();
+    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: row, kind: 'executive-recommendation', companyId: 'other', branchId: 'branch-1' }));
+    await expect(nativePlanningLane36ExecutiveRecommendation('company-acme', 'branch-1', 'rec-1', '2026-01-01', '2026-12-31', 'capacity'))
+      .rejects.toThrow(/unavailable/);
+  });
+
   it('resolves the Holding by exact Host only, with no actor branch', () => {
     const client = src('native-lane-36/client.ts');
     expect(client).not.toContain('ScopedActor');
     expect(client).not.toContain('actor?');
     expect(client).not.toContain('WorkContext');
-    expect(client).not.toContain('companyId');
+    // The plan transport carries no named Company scope (binds only); the
+    // lane-36 rows transport below scopes by the Company header the owner
+    // route echoes for parity assertion.
+    const planTransport = client.slice(
+      client.indexOf('export async function nativePlanningPlan'),
+      client.indexOf('export async function nativePlanningLane36Comparison'),
+    );
+    expect(planTransport).not.toContain('companyId');
     expect(client).toContain('async function targetFor(config: Config): Promise<Holding>');
     expect(client).toContain('await targetFor(config)');
   });
@@ -123,20 +240,20 @@ describe('Planning r3 native guard plan transport', () => {
     expect(commands.match(/nativePlanningGuard\(/g)).toHaveLength(5);
     expect(resources.match(/nativePlanningGuard\(/g)).toHaveLength(7);
     for (const kind of [
-      'PLANNING_GUARD_ROUTING_RESOURCE',
-      'PLANNING_GUARD_COMPARISON',
-      'PLANNING_GUARD_UNRELEASED_SCENARIO',
-      'PLANNING_GUARD_INDEPENDENT_RECOMMENDATION',
-      'PLANNING_GUARD_CAPACITY_RESERVATION',
+      'command-sources.guard-routing-resource',
+      'command-sources.guard-comparison',
+      'command-sources.guard-unreleased-scenario',
+      'command-sources.guard-independent-recommendation',
+      'command-sources.guard-capacity-reservation',
     ]) expect(commands).toContain(kind);
     for (const kind of [
-      'PLANNING_GUARD_RESOURCE_VERSION',
-      'PLANNING_GUARD_NO_ACTIVE_ALLOCATION',
-      'PLANNING_GUARD_ACTIVE_RESOURCE_VERSION',
-      'PLANNING_GUARD_CALENDAR_VERSION',
-      'PLANNING_GUARD_RELEASED_CAPACITY',
-      'PLANNING_GUARD_ALLOCATED_RESOURCE_VERSION',
-      'PLANNING_GUARD_ALLOCATED_CALENDAR_VERSION',
+      'resources.guard-resource-version',
+      'resources.guard-no-active-allocation',
+      'resources.guard-active-resource-version',
+      'resources.guard-calendar-version',
+      'resources.guard-released-capacity',
+      'resources.guard-allocated-resource-version',
+      'resources.guard-allocated-calendar-version',
     ]) expect(resources).toContain(kind);
   });
 
@@ -182,14 +299,14 @@ const rustConst = (name: string): string => {
 };
 
 const RUST_KIND: Record<string, string> = {
-  [PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR]: 'RD_ATTACHMENT_SCENARIO_DESCRIPTOR',
-  [PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL]: 'RD_ATTACHMENT_SCENARIO_OPERATIONAL',
-  [PLANNING_RD_CAPACITY_OPERATIONS]: 'RD_CAPACITY_OPERATIONS',
-  [PLANNING_RD_CAPACITY_CALENDAR]: 'RD_CAPACITY_CALENDAR',
-  [PLANNING_RD_CAPACITY_ALLOCATED_MINUTES]: 'RD_CAPACITY_ALLOCATED_MINUTES',
-  [PLANNING_RD_PACKAGE_OBLIGATIONS]: 'RD_PACKAGE_OBLIGATIONS',
-  [PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP]: 'WR_ATTACHMENT_SCENARIO_VERSION_STEP',
-  [PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION]: 'RD_GUARD_ATTACHMENT_SCENARIO_VERSION',
+  'attachments.planning-scenario-descriptor': 'RD_ATTACHMENT_SCENARIO_DESCRIPTOR',
+  'attachments.planning-scenario-operational': 'RD_ATTACHMENT_SCENARIO_OPERATIONAL',
+  'capacity.operations': 'RD_CAPACITY_OPERATIONS',
+  'capacity.calendar': 'RD_CAPACITY_CALENDAR',
+  'capacity.allocated-minutes': 'RD_CAPACITY_ALLOCATED_MINUTES',
+  'package.obligations': 'RD_PACKAGE_OBLIGATIONS',
+  'attachments.planning-scenario-version-step': 'WR_ATTACHMENT_SCENARIO_VERSION_STEP',
+  'attachments.planning-scenario-version-guard': 'RD_GUARD_ATTACHMENT_SCENARIO_VERSION',
 };
 
 const planBinds = (kind: string): string => {
@@ -245,45 +362,50 @@ describe('Planning r3 fixed tail native retirement', () => {
   });
 
   it('keeps the retired bind order in the closed kind set', () => {
-    expect(planBinds(PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR)).toBe('[BindField::RecordId, BindField::CompanyId]');
-    expect(planBinds(PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL)).toBe('[BindField::RecordId, BindField::CompanyId]');
-    expect(planBinds(PLANNING_RD_CAPACITY_OPERATIONS)).toBe('[BindField::SpecificationId, BindField::CompanyId]');
-    expect(planBinds(PLANNING_RD_CAPACITY_CALENDAR)).toBe('[BindField::ResourceId, BindField::WorkDate]');
-    expect(planBinds(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES)).toBe('[BindField::ResourceId, BindField::WorkDate]');
-    expect(planBinds(PLANNING_RD_PACKAGE_OBLIGATIONS)).toBe('[BindField::CompanyId, BindField::Full]');
-    expect(planBinds(PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP)).toBe('[BindField::Now, BindField::RecordId, BindField::Version]');
-    expect(PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION).toBe('attachments.planning-scenario-version-guard');
-    expect(planBinds(PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION)).toBe('[BindField::RecordId, BindField::CompanyId, BindField::Version]');
+    expect(planBinds('attachments.planning-scenario-descriptor')).toBe('[BindField::RecordId, BindField::CompanyId]');
+    expect(planBinds('attachments.planning-scenario-operational')).toBe('[BindField::RecordId, BindField::CompanyId]');
+    expect(planBinds('capacity.operations')).toBe('[BindField::SpecificationId, BindField::CompanyId]');
+    expect(planBinds('capacity.calendar')).toBe('[BindField::ResourceId, BindField::WorkDate]');
+    expect(planBinds('capacity.allocated-minutes')).toBe('[BindField::ResourceId, BindField::WorkDate]');
+    expect(planBinds('package.obligations')).toBe('[BindField::CompanyId, BindField::Full]');
+    expect(planBinds('attachments.planning-scenario-version-step')).toBe('[BindField::Now, BindField::RecordId, BindField::Version]');
+    expect(planBinds('attachments.planning-scenario-version-guard')).toBe('[BindField::RecordId, BindField::CompanyId, BindField::Version]');
   });
 
   it('moves every fixed adapter call site onto owner kinds', () => {
     const capacity = src('capacity.ts');
-    expect(capacity).toContain('nativePlanningReadAll<CapacityOperation>(PLANNING_RD_CAPACITY_OPERATIONS, [specificationId, companyId], db)');
-    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>(PLANNING_RD_CAPACITY_CALENDAR, [resourceId, date], db)');
-    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES, [resourceId, date], db)');
+    expect(capacity).toContain('nativePlanningReadAll<CapacityOperation>("capacity.operations", [specificationId, companyId], db)');
+    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>("capacity.calendar", [resourceId, date], db)');
+    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>("capacity.allocated-minutes", [resourceId, date], db)');
     expect(capacity).not.toMatch(/\.prepare\(|SELECT |planningPackageFactRows|resourceCalendarByKey|planningResourceAllocationRows/);
 
     const packages = src('package-obligations.ts');
-    expect(packages).toContain('nativePlanningReadAll<Record<string,unknown>>(PLANNING_RD_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"],database)');
+    expect(packages).toContain('nativePlanningReadAll<Record<string,unknown>>("package.obligations",[input.companyId,input.packageId==="manufacturing"],database)');
     expect(packages).toContain('planningPurchaseSourceReadLocks(database)');
     expect(packages).not.toMatch(/\.prepare\(|SELECT |planningPackageFactRows/);
 
     const operational = src('attachments-operational-facts.ts');
-    expect(operational).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL');
+    expect(operational).toContain('"attachments.planning-scenario-operational"');
     expect(operational).toContain('[facts.targetId,facts.companyId]');
     expect(operational).not.toMatch(/versionOwners|allowedTargets|planningAttachmentTarget|\.prepare\(/);
 
     const policy = src('attachments-policy-facts.ts');
-    expect(policy).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR');
+    expect(policy).toContain('"attachments.planning-scenario-descriptor"');
     expect(policy).toContain('[facts.targetId,facts.companyId]');
     expect(policy).not.toMatch(/descriptors|planningAttachmentTarget|\.prepare\(/);
 
     const service = src('attachments-service-facts.ts');
-    expect(service).toContain('PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION');
-    expect(service).toContain('PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP');
+    expect(service).toContain('"attachments.planning-scenario-version-guard"');
+    expect(service).toContain('"attachments.planning-scenario-version-step"');
     expect(service).toContain('[targetId, actor.companyId, version]');
     expect(service).toContain('[now, targetId, expectedVersion]');
     expect(service).not.toMatch(/allowedTargets|recordVersionTables|planningAttachmentTarget|\.prepare\(|assertion\(/);
+
+    const bridge = src('native-planning-read.ts');
+    for (const gone of ['PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR', 'PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL', 'PLANNING_RD_CAPACITY_OPERATIONS', 'PLANNING_RD_CAPACITY_CALENDAR', 'PLANNING_RD_CAPACITY_ALLOCATED_MINUTES', 'PLANNING_RD_PACKAGE_OBLIGATIONS', 'PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION', 'PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP']) {
+      expect(bridge).not.toContain(gone);
+      expect([capacity, packages, operational, policy, service].join('\n')).not.toContain(gone);
+    }
   });
 
   it('leaves no TS prepare in the planning adapters', () => {
@@ -313,17 +435,15 @@ describe('Planning r3 fixed tail native retirement', () => {
       .toThrow(/Review the Planning owner read plan./);
     await expect(nativePlanningReadAll('bogus.read', [], {} as never))
       .rejects.toThrow(/Review the Planning owner read plan./);
-    await expect(nativePlanningSourceSql('bogus.read'))
-      .rejects.toThrow(/Review the Planning owner read plan./);
     expect(selectCount(rustConst('SQL_ATTACHMENT_SCENARIO_DESCRIPTOR'))).toBe(1);
     expect(selectCount(rustConst('SQL_CAPACITY_OPERATIONS'))).toBe(1);
   });
 
-  it('resolves a bindless source fragment only through the owner route', async () => {
-    nativeRequestMock.request.mockResolvedValue(ownerReply({ data: { statements: [{ sql: PURCHASE_SCENARIO_SOURCE, values: [] }] } }));
-    await expect(nativePlanningSourceSql(PLANNING_RD_PURCHASE_SCENARIO_SOURCE)).resolves.toBe(PURCHASE_SCENARIO_SOURCE);
-    const [, init] = nativeRequestMock.request.mock.calls[0];
-    expect(JSON.parse(init.body)).toEqual({ kind: 'purchases.planning-scenario-rows', values: [] });
-    expect(PLANNING_RD_PURCHASE_SCENARIO_SOURCE).toBe('purchases.planning-scenario-rows');
+  it('retires the bindless source fragment transport; Rust owns the fragment', () => {
+    expect(src('native-planning-read.ts')).not.toContain('nativePlanningSourceSql');
+    expect(src('native-planning-read.ts')).not.toContain('SOURCE_PLANS');
+    expect(src('native-planning-read.ts')).not.toContain('PLANNING_RD_PURCHASE_SCENARIO_SOURCE');
+    expect(rust).toContain('purchases.planning-scenario-rows');
+    expect(rustConst('SQL_PURCHASE_SCENARIO_SOURCE')).toBe(PURCHASE_SCENARIO_SOURCE);
   });
 });

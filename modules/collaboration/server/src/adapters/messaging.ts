@@ -1,5 +1,4 @@
-import{nativeMessagingReadRepository,messagingRoom}from '@erpx/collaboration-server/adapters/messaging-read';
-export{messagingRoom};
+import{nativeMessagingReadRepository}from '@erpx/collaboration-server/adapters/messaging-read';
 import { activeMessagingPeople } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
 import 'server-only';
 import { z } from 'zod';

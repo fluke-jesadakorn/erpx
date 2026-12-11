@@ -1,7 +1,7 @@
 import { betaEmailBody, verifyBetaEmailReceipt, type BetaEmail, type BetaEmailReceipt } from '@erpx/manage-erpx-server/domain/email';
 import type { Clock, IdentifierSource } from '@erpx/platform-shared-server/index';
 
-export interface BetaEmailPorts {
+interface BetaEmailPorts {
   configuration: { sandbox: boolean; production: boolean; repositoryAvailable: boolean; providerConfigured: boolean };
   clock: Clock;
   identifiers: IdentifierSource;

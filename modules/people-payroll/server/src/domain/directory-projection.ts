@@ -1,32 +1,9 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { HoldingDirectoryNode } from "@erpx/organization-server/public/holding-people-directory";
-export type CompanyRow = {
+type CompanyRow = {
     id: string;
     slug: string;
     display_name: string;
-};
-export type NodeRow = CompanyRow & {
-    company_id: string;
-    kind: HoldingDirectoryNode["kind"];
-    parent_id: string | null;
-    branch_id: string | null;
-};
-export type LevelRow = {
-    id: string;
-    company_id: string;
-    code: string;
-    name: string;
-    level_number: number | null;
-};
-export type PositionRow = {
-    id: string;
-    company_id: string;
-    branch_id: string | null;
-    department_id: string | null;
-    title: string;
-    level_id: string;
-    reports_to_position_id: string | null;
-    is_ceo: number;
 };
 export type PersonRow = {
     person_id: string;

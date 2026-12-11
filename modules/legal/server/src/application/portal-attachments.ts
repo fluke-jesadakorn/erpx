@@ -1,10 +1,10 @@
 import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/application/ports";
 import type {PortalScope,PortalAttachment} from "@erpx/legal-server/domain/portal-attachments";
-export type PortalMediaType="application/pdf" | "image/png" | "image/jpeg" | "image/webp" | "image/heic" | "image/heif" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "text/csv";
+type PortalMediaType="application/pdf" | "image/png" | "image/jpeg" | "image/webp" | "image/heic" | "image/heif" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "text/csv";
 export type PortalAttachmentWrite={owner:"files"};
-export type PortalAttachmentRows<Row>={results:Row[]};
+type PortalAttachmentRows<Row>={results:Row[]};
 export type PortalAttachmentStageScope={sourceId:string;companyId:string;itemId:string;shareId:string;actorId:string;setId:string;linkId:string;uploadId:string;commandId:string;objectKey:string;name:string};
-export type PortalAttachmentStagedSource={object_key:string;checksum_sha256:string;media_type:string;bytes:number;expected_target_version:number|null;scope_matches:number};
+type PortalAttachmentStagedSource={object_key:string;checksum_sha256:string;media_type:string;bytes:number;expected_target_version:number|null;scope_matches:number};
 export type PortalAttachmentRecoverySource=PortalAttachmentStagedSource&{recovery_draft:number;image:string};
 export type PortalAttachmentUnit={
 existing(facts:PortalAttachmentStageScope):Promise<PortalAttachmentStagedSource|null>;
@@ -27,8 +27,8 @@ deniedRead(facts:{fact0:string;companyId:string;attachment_id:string;link_id:str
 batch(writes:PortalAttachmentWrite[]):Promise<unknown>;
 };
 export type PortalAttachmentRepository=PortalAttachmentUnit&{transaction<Result>(work:(unit:PortalAttachmentUnit)=>Promise<Result>):Promise<Result>};
-export type PortalAttachmentPolicy={version:number;classification:"public"|"internal"|"confidential"|"restricted";retentionPolicyKey:string|null;requiredCount:number;maxFiles:number};
-export type PortalAttachmentStorage={put(key:string,bytes:Uint8Array,mediaType:string,checksum:string):Promise<unknown>;head(key:string):Promise<{customMetadata:Record<string,string>}|null>;get(key:string):Promise<{arrayBuffer():Promise<ArrayBuffer>}|null>};
+type PortalAttachmentPolicy={version:number;classification:"public"|"internal"|"confidential"|"restricted";retentionPolicyKey:string|null;requiredCount:number;maxFiles:number};
+type PortalAttachmentStorage={put(key:string,bytes:Uint8Array,mediaType:string,checksum:string):Promise<unknown>;head(key:string):Promise<{customMetadata:Record<string,string>}|null>;get(key:string):Promise<{arrayBuffer():Promise<ArrayBuffer>}|null>};
 export function createPortalAttachmentApplication(ports:{repository:PortalAttachmentRepository;storage:PortalAttachmentStorage;clock:Clock;identifiers:IdentifierSource;hash(bytes:Uint8Array):string;reservationMs:number;readOnly():boolean;uploadsFrozen():boolean;readiness():Promise<[{enabled:boolean;ready:boolean},{ready:boolean}]>;policy():PortalAttachmentPolicy;assertMedia(policy:PortalAttachmentPolicy,mediaType:string,bytes:number):void;detectMedia(bytes:Uint8Array,mediaType:string):PortalMediaType|null;scan(id:string):Promise<string>;error(status:number,code:string,message:string):Error;errorCode(error:unknown):string|null}){
 const PORTAL_PURPOSE="legal_portal_submission";
 const denied=()=>ports.error(503,"FILE_UNAVAILABLE","The private file is temporarily unavailable.");

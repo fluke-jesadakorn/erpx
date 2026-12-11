@@ -135,12 +135,9 @@ async function command(
   path: string,
   validate: (value: unknown, key: string) => Record<string, unknown> | undefined,
   expectedStatus: number,
-  rejectEvidence = false,
-  fallbackOn404 = true,
-  fxFallback = false,
-): Promise<Response | undefined> {
+): Promise<Response> {
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to confirm the supplier bill.');
   const { host, holding } = target(settings, request, holdingSlug);
   if (!holding || !host) return closed(404, 'NOT_FOUND', 'Not found.');
   const origin = request.headers.get('origin');
@@ -156,19 +153,6 @@ async function command(
     body = await nativeFinanceReplyBytes(request.body, limit);
   } catch {
     return closed(413, 'BODY_TOO_LARGE', 'Use a smaller request.');
-  }
-  if (rejectEvidence) {
-    let value: unknown;
-    try {
-      value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
-    } catch {
-      return closed(422, 'INVALID_JSON', 'Use valid JSON.');
-    }
-    const evidence = object(value) ? value.attachmentSetIds : undefined;
-    if (Array.isArray(evidence) && evidence.length > 0) {
-      // Review-evidence binding still belongs to the legacy posting owner.
-      return undefined;
-    }
   }
   let headers: Headers;
   try {
@@ -186,25 +170,12 @@ async function command(
   try {
     const response = await nativeFinanceCommandHttp(url, headers, body, controller.signal);
     if (response.status === 404) {
-      if (fallbackOn404) {
-        void response.body?.cancel().catch(() => undefined);
-        return undefined;
-      }
       const value = await reply(response, commandReplyLimit).catch(() => undefined);
       return value === undefined
         ? closed(404, 'NOT_FOUND', 'Not found.')
         : failure(value, 404);
     }
     const value = await reply(response, commandReplyLimit);
-    if (
-      fxFallback &&
-      (value as { error?: { code?: unknown } })?.error?.code ===
-        'SUPPLIER_BILL_GOODS_FX_UNSUPPORTED'
-    ) {
-      // Foreign-currency Commerce goods keep the retained goods-carrying FX
-      // posting path; only the post command may fall through to that route.
-      return undefined;
-    }
     if (response.status === expectedStatus) {
       const data = validate(value, key);
       if (!data) return closed(502, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to confirm the supplier bill.');
@@ -225,7 +196,7 @@ async function command(
 export async function nativeSupplierBillCreate(
   request: Request,
   holdingSlug: string,
-): Promise<Response | undefined> {
+): Promise<Response> {
   return command(
     request,
     holdingSlug,
@@ -243,7 +214,7 @@ export async function nativeSupplierBillEdit(
   request: Request,
   holdingSlug: string,
   id: string,
-): Promise<Response | undefined> {
+): Promise<Response> {
   if (!id || id.includes('/') || id.includes('\\')) return closed(404, 'NOT_FOUND', 'Supplier bill not found.');
   return command(
     request,
@@ -271,7 +242,7 @@ export async function nativeSupplierBillPost(
   request: Request,
   holdingSlug: string,
   id: string,
-): Promise<Response | undefined> {
+): Promise<Response> {
   if (!id || id.includes('/') || id.includes('\\')) return closed(404, 'NOT_FOUND', 'Supplier bill not found.');
   const response = await command(
     request,
@@ -290,9 +261,6 @@ export async function nativeSupplierBillPost(
       return data;
     },
     200,
-    false,
-    false,
-    true,
   );
   return response;
 }
@@ -334,9 +302,9 @@ export async function nativeSupplierBillDetail(
   actor: NativeJournalPageContext,
   holdingSlug: string,
   id: string,
-): Promise<Response | undefined> {
+): Promise<Response> {
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to read the supplier bill.');
   if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug) {
     return closed(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review.');
   }
@@ -372,7 +340,6 @@ export async function nativeSupplierBillDetail(
     const response = await nativeFinanceCommandHttp(url, headers, new Uint8Array(), controller.signal, 'GET');
     const value = await reply(response, detailReplyLimit);
     if (response.status !== 200) {
-      if (response.status === 404) return undefined;
       return failure(value, response.status);
     }
     if (!validContext(value, actor, branchSlug, departmentSlug)) {
@@ -409,7 +376,7 @@ export async function nativeSupplierBillVoid(
   request: Request,
   holdingSlug: string,
   id: string,
-): Promise<Response | undefined> {
+): Promise<Response> {
   if (!id || id.includes('/') || id.includes('\\')) {
     return closed(404, 'NOT_FOUND', 'Supplier bill not found.');
   }

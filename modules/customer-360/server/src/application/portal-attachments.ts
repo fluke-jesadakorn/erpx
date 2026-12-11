@@ -1,9 +1,9 @@
 import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/application/ports";
 import type { StoredFile } from "@erpx/platform-runtime-server/public/runtime/types";
-import type { CustomerPortalBindingScope, CustomerPortalSessionActor, CustomerSharedFile } from "@erpx/customer-360-server/domain/portal";
+import type { CustomerPortalBindingScope, CustomerPortalSessionActor, CustomerSharedFile } from "@erpx/customer-360-server/application/portal-session";
 
 type SharedPreview = { company_id: string; link_id: string; attachment_id: string; preview_object_key: string; preview_media_type: string };
-export type PortalAttachmentRepository = {
+type PortalAttachmentRepository = {
   binding(actor: Pick<CustomerPortalSessionActor, "userId" | "email">, id: string, now: number): Promise<CustomerPortalBindingScope | null>;
   target(kind: "set" | "link" | "upload", id: string): Promise<string | null>;
   sharedFiles(actor: Pick<CustomerPortalSessionActor, "userId" | "email">, ids: string[], now: number): Promise<{ binding_id: string; link_id: string; label: string }[]>;

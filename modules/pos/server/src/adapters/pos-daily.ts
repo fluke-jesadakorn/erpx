@@ -1,13 +1,12 @@
-import { nativePosOne, nativePosRun } from './native-owner-write';
+import { nativePosRun } from './native-owner-write';
 import { nativePosSaleByIdStatement, nativePosSettingsCurrencyStatement } from './native-pos-core-statement';
 import { nativePosDayClosesStatement, nativePosDaySalesStatement, nativePosDayShiftsStatement, nativePosDayPaymentsStatement, nativePosDayRefundsStatement, nativePosDayRefundPaymentsStatement, nativePosDayStockMovesStatement, nativePosDayFulfillmentsStatement, nativePosDayCashMovementsStatement, nativePosDaySettlementsStatement } from './native-pos-day-report';
 import { nativePosDayPlannerLinesStatement, nativePosDayPlannerPaymentsStatement } from './native-pos-sale-child';
-import { hospitalityOwnerProjectionSources as pmsProjectionSources } from "@erpx/pms-server/public/hospitality-owner-projection-sources";
+import { nativePosDayCloseLockStatement, nativePosPmsSourceStatement } from './native-pos-workspace-reads';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {one} from '@erpx/platform-runtime-server/public/runtime/sql';
 /** Day-close writes are owned by the native axum service; the retained TS
  * planner must never write them. Fail closed rather than fake a durable write. */
 function requireNativeDayClose(): never {
@@ -37,7 +36,7 @@ function unit(db: SqlDatabase): PosDayUnit<SqlStatement> {
         }) => nativePosDayPlannerPaymentsStatement(db, facts.saleId),
         readPmsSources1: (facts: {
             fact0: string;
-        }) => one(db, `SELECT property_id,record_id guest_account_entry_id FROM (${pmsProjectionSources.pms_sources}) pms_sources WHERE source_key=?`, facts.fact0),
+        }) => nativePosPmsSourceStatement(db, facts.fact0),
         writePosSaleDocuments1: (facts: {
             saleId: string;
             company_id: string | number | boolean | null;
@@ -111,7 +110,7 @@ function unit(db: SqlDatabase): PosDayUnit<SqlStatement> {
         writePosDayCloses1: () => requireNativeDayClose(),
         readPosDayCloses2: (facts: {
             id: string;
-        }) => one(db, 'SELECT * FROM pos_day_closes WHERE id=? FOR UPDATE', facts.id),
+        }) => nativePosDayCloseLockStatement(db, facts.id),
         writePosDayCloses2: () => requireNativeDayClose(), batch: effects => db.batch(effects)
     };
 }

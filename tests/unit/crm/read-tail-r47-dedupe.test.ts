@@ -2,13 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { crmClockCteSql } from '../../../modules/crm/server/src/adapters/purchases';
-import { crmOwnedSourceRowSql } from '../../../modules/crm/server/src/adapters/read-tail-r34-sql';
-import { crmSingleKeySourceSql } from '../../../modules/crm/server/src/adapters/read-tail-r37-sql';
-import { crmSelectBodySql } from '../../../modules/crm/server/src/adapters/read-tail-r46-sql';
-import {
-  crmMaterializedScopeSql,
-  crmOwnedListSql,
-} from '../../../modules/crm/server/src/adapters/read-tail-r47-sql';
+import { crmProjectionFromSql, crmSelectBodySql } from '../../../modules/crm/server/src/adapters/read-tail-r46-sql';
+import { crmMaterializedScopeSql } from '../../../modules/crm/server/src/adapters/read-tail-r47-sql';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
 const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'utf8');
@@ -47,12 +42,12 @@ const retired = [
   },
   {
     name: 'r34 owned-source witness list head',
-    rendered: crmOwnedSourceRowSql('witness::text witness', 'OPPORTUNITY_ROWS', 'opportunity', ' AND SCOPE'),
+    rendered: crmProjectionFromSql('witness::text witness', '(OPPORTUNITY_ROWS) opportunity WHERE id=? AND company_id=? AND SCOPE'),
     sql: 'SELECT witness::text witness FROM (OPPORTUNITY_ROWS) opportunity WHERE id=? AND company_id=? AND SCOPE',
   },
   {
     name: 'r37 owned-source single-key list head',
-    rendered: crmSingleKeySourceSql('DISTINCT user_id owner_id', 'ASSIGNMENTS', 'assignments', ' ORDER BY owner_id'),
+    rendered: crmProjectionFromSql('DISTINCT user_id owner_id', '(ASSIGNMENTS) assignments WHERE company_id=? ORDER BY owner_id'),
     sql: 'SELECT DISTINCT user_id owner_id FROM (ASSIGNMENTS) assignments WHERE company_id=? ORDER BY owner_id',
   },
 ] as const;
@@ -67,9 +62,9 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
     const helper = src('read-tail-r47-sql.ts');
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     expect(helper.match(/crmMaterializedScopeSql =/g)).toHaveLength(1);
-    expect(helper.match(/crmOwnedListSql =/g)).toHaveLength(1);
+    expect(helper).not.toContain('crmOwnedListSql');
     expect(crmMaterializedScopeSql('now_ms')).toBe('AS MATERIALIZED(SELECT now_ms)');
-    expect(crmOwnedListSql('id', 'ROWS', 'actual', 'id=? AND company_id=?')).toBe(
+    expect(crmProjectionFromSql('id', '(ROWS) actual WHERE id=? AND company_id=?')).toBe(
       'SELECT id FROM (ROWS) actual WHERE id=? AND company_id=?',
     );
   });
@@ -78,26 +73,18 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
     const p = src('purchases.ts');
     const m = src('marketing-package-obligations.ts');
     const s = src('sales-package-obligations.ts');
-    const r34 = src('read-tail-r34-sql.ts');
     const r37 = src('read-tail-r37-sql.ts');
     expect(p).toContain('read-tail-r47-sql');
     expect(p).toContain('crmMaterializedScopeSql(');
     expect(p).not.toContain('AS MATERIALIZED(SELECT ');
     // The Marketing and Sales package-obligation scans are native owner reads.
-    expect(m).toContain('CRM_RD_MARKETING_PACKAGE_OBLIGATIONS');
-    expect(s).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(m).toContain('crm_rd_marketing_package_obligations');
+    expect(s).toContain('crm_rd_sales_package_obligations');
     expect(m).not.toContain('crmMaterializedScopeSql(');
     expect(s).not.toContain('crmMaterializedScopeSql(');
-    for (const [name, text] of [['r34', r34], ['r37', r37]] as const) {
-      expect(text).toContain("from './read-tail-r47-sql'");
-      expect(text).toContain('crmOwnedListSql(');
-      expect(text).not.toContain('SELECT ${projection} FROM (${source}) ${alias} WHERE ');
-      void name;
-    }
+    expect(r37).not.toContain('crmOwnedListSql(');
+    expect(r37).toContain('crmProjectionFromSql(');
     expect(p).toContain('export const crmClockCteSql=` ${crmMaterializedScopeSql(`${packageClockSql} now_ms`)}`;');
-    expect(r34).toContain('crmOwnedListSql(projection, source, alias, `id=? AND company_id=?${tail}`)');
-    expect(r37).toContain('crmOwnedListSql(projection, source, alias, `company_id=?${tail}`)');
-    expect((r34.match(/SELECT /g) ?? []).length).toBe(0);
     expect((r37.match(/SELECT /g) ?? []).length).toBe(0);
   });
 
@@ -106,9 +93,9 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
     expect(src('read-tail-r44-sql.ts')).toContain('export const crmUnionAllSql = (body: string) => `UNION ALL ${crmSelectBodySql(body)}`');
     expect(src('read-tail-r46-sql.ts')).toContain('crmProjectionFromSql = (projection: string, from: string)');
     expect(src('read-tail-r46-sql.ts')).toContain('crmSelectBodySql(`${projection} FROM ${from}`)');
-    expect(src('purchases.ts')).toContain('crmLeadActivityExists=crmSalesOpportunitySql(');
-    expect(src('sales-package-obligations.ts')).toContain('CRM_LOCK_SALES_PACKAGE_OBLIGATIONS');
-    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
+    expect(src('purchases.ts')).not.toContain('crmLeadActivityExists');
+    expect(src('sales-package-obligations.ts')).toContain('crm_lock_sales_package_obligations');
+    expect(src('purchases.ts')).toContain('crm_rd_command_receipt_exists');
     expect(src('purchases.ts')).toContain('@erpx/pms-server/public/crm-purchase-sources');
     expect(src('marketing-package-obligations.ts')).toContain('@erpx/marketing-server/public/package-obligations');
   });
@@ -123,7 +110,7 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
   });
 
   test('retirement:ts-statements folds the MATERIALIZED head (37 -> 36)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(37);
   });
 });

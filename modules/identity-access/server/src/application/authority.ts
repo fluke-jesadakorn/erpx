@@ -10,7 +10,7 @@ export type IamAuthorityMember = {
     observed_at: number;
     connection_status: string;
 };
-export interface IamAuthorityPorts {
+interface IamAuthorityPorts {
     role(companyId: string, id: string): Promise<RoleRevision | null>;
     member(companyId: string, userId: string): Promise<IamAuthorityMember | null>;
     person(companyId: string, userId: string): Promise<string | null>;
@@ -33,24 +33,6 @@ export function createIamAuthority(ports: IamAuthorityPorts) { return async (com
         throw ports.error(403, 'EMERGENCY_ACCESS_REQUIRED', 'Verify MFA and activate a temporary emergency session in account security.');
     emergencyUntil = Number(elevation.expires_at);
 } const hrAppointment = companyId === 'platform' ? null : await ports.hrAppointment(companyId, userId, ports.now()), permissions = effectiveAuthorityPermissions(roleId, role.permissions, !!hrAppointment); return { personUserIds: [...new Set([userId, ...aliases])], emergencyUntil, roleRevision: role.revision, identityVersion: member?.version ?? 0, permissions, hrAppointmentVersion: hrAppointment?.version, grantablePermissions: role.grantablePermissions, principalId: member?.principal_id ?? `local:${userId}`, personId, freshUntil: member?.login_policy === 'directory' ? Number(member.observed_at) + 300000 : null }; }; }
-export function createPersonIdentityIds(ports: {
-    aliases(companyId: string, ids: readonly string[]): Promise<{
-        user_id: string;
-    }[]>;
-}) { return async (companyId: string, ids: readonly string[]) => { if (!ids.length)
-    return []; return [...new Set([...ids, ...(await ports.aliases(companyId, ids)).map(row => row.user_id)])]; }; }
-export function createCurrentPersonPrincipals(ports: {
-    successors(companyId: string, ids: readonly string[]): Promise<{
-        original_id: string;
-        current_id: string;
-    }[]>;
-}) { return async (companyId: string, ids: readonly string[]) => { if (!ids.length)
-    return new Map<string, string>(); const rows = await ports.successors(companyId, ids), map = new Map(ids.map(id => [id, id])); for (const id of ids) {
-    const matches = rows.filter(row => row.original_id === id);
-    if (matches.length === 1)
-        map.set(id, matches[0].current_id);
-} return map; }; }
-
 export function effectiveAuthorityPermissions(roleId: string, permissions: readonly string[], hasHrAppointment: boolean) {
   const appointment = ["people.read", "people.manage", "leave.policy.manage", "module.people_payroll.read"];
   const base = roleId === "hr_admin" && !hasHrAppointment ? permissions.filter(permission => !appointment.includes(permission)) : [...permissions];

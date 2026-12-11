@@ -3,12 +3,11 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  nativeRuleImpactRead,
-  type NativeRuleImpactActor,
-  type NativeRuleImpactAuthority,
-  type NativeRuleImpactRead,
-} from '../../../modules/legal/server/src/adapters/native-rule-impact/client';
+import { nativeRuleImpactRead } from '../../../modules/legal/server/src/adapters/native-rule-impact/client';
+
+type NativeRuleImpactActor = Parameters<typeof nativeRuleImpactRead>[0];
+type NativeRuleImpactAuthority = Parameters<typeof nativeRuleImpactRead>[1];
+type NativeRuleImpactRead = Awaited<ReturnType<typeof nativeRuleImpactRead>>;
 
 const ENV = 'ERPX_NATIVE_LEGAL_RULE_IMPACT_CONFIG';
 const HOLDINGS = [

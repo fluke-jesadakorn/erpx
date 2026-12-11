@@ -1,11 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
-import { nativeSourceWhere } from '../../../modules/quality/server/src/adapters/native-source-wrapper-sql';
 import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
-import { ecommerceQualitySettlementSources } from '../../../modules/quality/server/src/public/ecommerce-package-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -40,7 +38,7 @@ const kpi = (pattern: RegExp) => {
 
 describe('quality read-tail r35 native wrapper evidence head dedupe', () => {
   test.each(renderings)('source %s is byte-identical to the pre-dedupe rendering', (source, predicate, before, digest) => {
-    const sql = nativeSourceWhere(source, predicate);
+    const sql = evidenceHead('native.*', ` FROM (${source}) native`, ` WHERE ${predicate}`);
     expect(sql).toBe(before);
     expect(sha(sql)).toBe(digest);
     expect(sql).toBe(evidenceHead('native.*', ` FROM (${source}) native`, ` WHERE ${predicate}`));
@@ -48,32 +46,24 @@ describe('quality read-tail r35 native wrapper evidence head dedupe', () => {
     expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('both live settlement readers keep their pre-dedupe digests and carry no binds', () => {
-    expect(sha(ecommerceQualitySettlementSources.returnOrigins)).toBe('6454aa7fa158402e4e8860fd87f96652547caadf9c6624f847b714ce9fac6e8a');
-    expect(sha(ecommerceQualitySettlementSources.returnHoldSources)).toBe('8301ffbd29d6614d11da885da1d3b4a401c44af47f55acdccec18ca9e0aea5e1');
-    for (const sql of [ecommerceQualitySettlementSources.returnOrigins, ecommerceQualitySettlementSources.returnHoldSources]) {
-      expect(sql.startsWith('SELECT native.* FROM (')).toBe(true);
-      expect(sql.match(/\?|\$[0-9]/g)).toBeNull();
-    }
+  test('both retired settlement readers are deleted to the native registry', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/ecommerce-package-sources.ts'))).toBe(false);
+    const native = read('../../../inventory/server/src/adapters/native_command_sql.rs');
+    expect(native).toContain('SQL_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE');
+    expect(native).toContain('quality_disposal_count_rows_sql');
   });
 
-  test('the helper delegates to evidenceHead and owns no inline SELECT', () => {
-    const helper = read('adapters/native-source-wrapper-sql.ts');
-    expect(helper).toContain('import { evidenceHead } from "./inspection-evidence-source-sql";');
-    expect(helper).toContain("evidenceHead('native.*', ` FROM (${source}) native`, ` WHERE ${predicate}`)");
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
+  test('the retired wrapper is deleted and evidenceHead owns no inline SELECT elsewhere', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/native-source-wrapper-sql.ts'))).toBe(false);
     const head = read('adapters/inspection-evidence-source-sql.ts');
     expect(head).toContain('export const evidenceHead = (projection: string, from: string, tail: string) => `SELECT ${projection}${from}${tail}`;');
     expect(head.match(/SELECT /g)).toHaveLength(1);
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('callers and all protected locks are unchanged', () => {
-    const callers = read('adapters/ecommerce-package-sources.ts');
-    expect(callers.match(/nativeSourceWhere\(/g)).toHaveLength(2);
-    expect(callers).not.toContain('SELECT native.* FROM (');
-    expect(callers).toContain("nativeSourceWhere(quality.returnOrigins,`native.kind='customer-return' AND native.owner_id ${qualityIdInSourceSql(commerce.returns, 'returned')}`)");
-    expect(callers).toContain('nativeSourceWhere(quality.returnHoldSources,`native.id IN (${holdIds})`)');
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+    expect(read('adapters/sales-package-sources.ts')).not.toContain('nativeSourceWhere');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(read('adapters/sales-package-sources.ts')).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');

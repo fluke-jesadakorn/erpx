@@ -30,7 +30,7 @@ async function exposed<T>(action: () => Promise<T>) {
         throw error;
     }
 }
-export function pushConfig(): PushConfig | null {
+function pushConfig(): PushConfig | null {
     const { ERPX_PUSH_VAPID_PUBLIC_KEY: publicKey, ERPX_PUSH_VAPID_PRIVATE_KEY: privateKey, ERPX_PUSH_VAPID_SUBJECT: subject, ERPX_PUSH_DATA_KEY: sealedKey } = process.env;
     if (!publicKey || !privateKey || !subject || !sealedKey)
         return null;
@@ -185,4 +185,4 @@ export function removeCurrentPushSession(request: Request, holdingSlug: string) 
     })({ holdingSlug, origin: request.headers.get('origin'), expectedOrigin: requestPublicOrigin(request) }));
 }
 export function drainWebPush(db: SqlDatabase, control: SqlDatabase, now = Date.now(), send: Send = sendWebPush) { return exposed(() => application(db, control, 'owner-system').drainWebPush(now, send)); }
-export { defaultPreferences, quietDelayMs } from '@erpx/collaboration-server/domain/web-push';
+export { quietDelayMs } from '@erpx/collaboration-server/domain/web-push';

@@ -26,9 +26,6 @@ const TS_NATIVE_OWNER: &str =
 const TS_SUPPORT_SOURCES: &str = include_str!(
     "../../../modules/customer-authority/server/src/adapters/portal-support-sources.ts"
 );
-const TS_BINDING_SOURCE: &str = include_str!(
-    "../../../modules/customer-authority/server/src/adapters/portal-binding-source.ts"
-);
 const TS_ACCESS: &str =
     include_str!("../../../modules/customer-authority/server/src/adapters/portal-access.ts");
 const TS_ATTACH: &str = include_str!(
@@ -105,10 +102,13 @@ fn fragments_and_source_leases_match_typescript_and_stay_independent() {
         assert!(plans::plan(name).is_none(), "{name} is not a read plan");
     }
     // Builder-rendered fragments keep their call arms in the TypeScript source.
-    assert!(TS_BINDING_SOURCE.contains("portalBindingOrderCore("));
+    assert!(
+        plans::fragments().any(|name| plans::fragment(name)
+            .is_some_and(|f| f.sql.contains("customer_access_bindings")))
+    );
     assert!(TS_ACCESS.contains("CA_RD_PORTAL_BINDING_LOCK"));
-    assert!(TS_ATTACH.contains("CA_RD_PORTAL_BINDING_FACTS_STAFF"));
-    assert!(TS_ATTACH.contains("CA_GD_PORTAL_BINDING_VERSION"));
+    assert!(TS_ATTACH.contains("customer_authority_rd_portal_binding_facts_staff"));
+    assert!(TS_ATTACH.contains("customer_authority_gd_portal_binding_version"));
     for table in ["responses", "acknowledgements", "closures"] {
         assert!(TS_SUPPORT_SOURCES.contains(&format!("supportSource('{table}')")));
     }

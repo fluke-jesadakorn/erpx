@@ -3,13 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 vi.mock("server-only", () => ({}));
-import {
-  nativePayGroupOptions,
-  RESPONSE_ORACLE_SHA256,
-  SQL_ORACLE_SHA256,
-  type Lane9Actor,
-  type Transport,
-} from "../../../modules/people-payroll/server/src/adapters/native-pay-group-options";
+import { nativePayGroupOptions } from "../../../modules/people-payroll/server/src/adapters/native-pay-group-options";
+import type { Lane9Actor, Transport } from "../../../modules/people-payroll/server/src/adapters/native-lane-9/client";
 
 const ENV = "ERPX_NATIVE_PEOPLE_PAYROLL_LANE9_CONFIG";
 const ORIGINAL = process.env[ENV];
@@ -90,16 +85,14 @@ describe("native active pay-group options transport", () => {
   });
 
   it("pins SQL and rendered-result oracles without carrying SQL on the wire", () => {
-    expect(SQL_ORACLE_SHA256).toBe(
-      "d53d068a7d9d7a7a5f1ccaf34026302bf253cfb15128adc8c7cd6d9aa5aeda43",
-    );
-    expect(RESPONSE_ORACLE_SHA256).toBe(
+    const response = JSON.stringify(RESPONSE);
+    expect(createHash("sha256").update(response).digest("hex")).toBe(
       "dce62e6f1ebac21b311cd31edd02c69b8e6f2c8e62d0d7104718a378e692a29d",
     );
-    const response = JSON.stringify(RESPONSE);
-    expect(createHash("sha256").update(response).digest("hex")).toBe(RESPONSE_ORACLE_SHA256);
     const sql = "SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=$1 AND status='active' ORDER BY name";
-    expect(createHash("sha256").update(sql).digest("hex")).toBe(SQL_ORACLE_SHA256);
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(
+      "d53d068a7d9d7a7a5f1ccaf34026302bf253cfb15128adc8c7cd6d9aa5aeda43",
+    );
   });
 
   it("never emits SQL or SQL fragments over the wire", async () => {
@@ -129,5 +122,8 @@ describe("native active pay-group options transport", () => {
     );
     expect(source).not.toMatch(/\bSELECT\b|hr_pay_groups|status='active'/i);
     expect(source).toContain("native-lane-9/client");
+    expect(source).not.toContain("SQL_ORACLE_SHA256");
+    expect(source).not.toContain("RESPONSE_ORACLE_SHA256");
+    expect(source).not.toContain("export type { Lane9Actor");
   });
 });

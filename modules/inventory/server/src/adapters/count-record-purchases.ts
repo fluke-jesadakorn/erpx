@@ -17,11 +17,11 @@ import {qualityDisposalCountRows} from "@erpx/inventory-server/adapters/quality-
 import {requireCountPurchasedRead} from "@erpx/inventory-server/adapters/count-purchases";
 import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialMarkedExistsSql,sourceRowsExistsSql,nativeRecordExistsSql,branchScopeTupleSql,countAuthorityScopeSql} from './read-tail-sql';
 import {countRecordExists} from './native-scoped-field';
-import {INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,nativeInventoryReadAll} from './native-inventory-read';
+import {nativeInventoryReadAll} from './native-inventory-read';
 
 /** Filter actual physical-count identities before the consumer limit. Other
  * Inventory records, shared Stock facts and durable deliveries retain owners. */
-export function countSourcePurchaseBranches(id:string,company:string,purpose:"history"|"settle-existing",clock:string){
+function countSourcePurchaseBranches(id:string,company:string,purpose:"history"|"settle-existing",clock:string){
  const marked=countInitialMarkedExistsSql(initialPhysicalStockMarkedRows,id),manufacturingMarked=countInitialMarkedExistsSql(manufacturingInitialPhysicalStockMarkedRows,id,'marker');
  const initial=sourceRowsExistsSql(initialPhysicalStockCountSourceRows,'initial_source',id,company,`${['sales.orders','inventory.stock-core','finance.sales-posting'].map(capability=>purchasedCapabilityPredicate('initial_source.company_id',capability,purpose,clock)).join(' AND ')} AND ${['sales','inventory','finance'].map(module=>scheduledFeaturePredicate('initial_source.company_id',module)).join(' AND ')}`);
  const ordinary=`(${purchasedCapabilityPredicate(company,"supply.counts",purpose,clock)} OR EXISTS(SELECT 1 FROM (${qualityDisposalCountRows}) actual_disposal WHERE actual_disposal.id=${id} AND actual_disposal.company_id=${company} AND actual_disposal.kind='customer-return' AND ${purchasedCapabilityPredicate("actual_disposal.company_id","sales.orders",purpose,clock)} AND ${purchasedCapabilityPredicate("actual_disposal.company_id","inventory.stock-core",purpose,clock)}))`;
@@ -77,6 +77,6 @@ export async function initialPhysicalStockCountDestinations(database:SqlDatabase
  const selected=[...new Set(ids)].slice(0,500);if(!selected.length)return {} as Record<string,string>;
  if(actor.departmentId||!hasPermission(actor,'inventory.read'))return {};
  try{await requireQueuedCommandAuthority(database,actor,'inventory.read');}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return {};throw error;}
- const rows=await nativeInventoryReadAll<{id:string;kind:'sales'|'manufacturing'|'pos'|'service'}>(INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,[actor.companyId,JSON.stringify(selected),actor.branchId,actor.branchId],database);
+ const rows=await nativeInventoryReadAll<{id:string;kind:'sales'|'manufacturing'|'pos'|'service'}>('inventory_rd_count_initial_destinations',[actor.companyId,JSON.stringify(selected),actor.branchId,actor.branchId],database);
  return Object.fromEntries(rows.results.map(row=>[row.id,row.kind==='service'?`/services/field-service/settings/initial-stock/${encodeURIComponent(row.id)}`:row.kind==='pos'?`/pos/settings/initial-stock/${encodeURIComponent(row.id)}`:row.kind==='manufacturing'?`/${manufacturingInitialPhysicalStockCountLanding}/${encodeURIComponent(row.id)}`:`/customers-sales/sales/settings/initial-stock/${encodeURIComponent(row.id)}`]));
 }

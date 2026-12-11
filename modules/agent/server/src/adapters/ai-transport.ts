@@ -5,7 +5,7 @@ import { finishAiGatewayRequest, reserveAiGatewayRequest, type AiGatewayScope } 
 
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {createAiTransportApplication} from '@erpx/agent-server/application/transport';
-import {aiBaseUrl as baseUrlPolicy,publicAddress as publicAddressPolicy,type AiEndpoint as Endpoint,type AiMessage} from '@erpx/agent-server/domain/transport';
+import {publicAddress as publicAddressPolicy,type AiEndpoint as Endpoint,type AiMessage} from '@erpx/agent-server/domain/transport';
 export type AiEndpoint=Endpoint<AiGatewayScope>;
 export type {AiMessage} from '@erpx/agent-server/domain/transport';
 const gatewayWire=Symbol('erpx-ai-gateway-transport');
@@ -51,8 +51,6 @@ async function boundedJson(
   }
 }
 type Sealed = { keyId: string; nonce: string; ciphertext: string };
-const encode = (bytes: Uint8Array) =>
-  btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
 const decode = (text: string) =>
   Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 async function credentialKey(env: BetaEnvironment, keyId: string) {
@@ -74,30 +72,6 @@ async function credentialKey(env: BetaEnvironment, keyId: string) {
       "Encrypted credential storage needs deployment configuration.",
     );
   }
-}
-export async function sealAiKey(
-  env: BetaEnvironment,
-  companyId: string,
-  providerId: string,
-  key: string,
-) {
-  const keyId = env.AI_CREDENTIAL_KEY_ID ?? "v1",
-    nonce = crypto.getRandomValues(new Uint8Array(12)),
-    cryptoKey = await credentialKey(env, keyId);
-  const ciphertext = await crypto.subtle.encrypt(
-    {
-      name: "AES-GCM",
-      iv: nonce,
-      additionalData: new TextEncoder().encode(`${companyId}:${providerId}`),
-    },
-    cryptoKey,
-    new TextEncoder().encode(key),
-  );
-  return JSON.stringify({
-    keyId,
-    nonce: encode(nonce),
-    ciphertext: encode(new Uint8Array(ciphertext)),
-  } satisfies Sealed);
 }
 export async function openAiKey(
   env: BetaEnvironment,
@@ -133,8 +107,6 @@ export async function openAiKey(
 function translate(error:unknown):never{if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}
 async function external<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
 const application=createAiTransportApplication<AiGatewayScope>({identifiers:{next:()=>crypto.randomUUID()},gatewayPermitted:endpoint=>Boolean((endpoint as AiEndpoint&{[gatewayWire]?:boolean})[gatewayWire]),approveGateway:endpoint=>Object.assign({...endpoint},{[gatewayWire]:true}),async dns(host,type){const response=await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`,{headers:{Accept:'application/dns-json'},redirect:'error',signal:AbortSignal.timeout(5000)});if(!response.ok)throw new BusinessRuleError(503,'AI_DNS_UNAVAILABLE','The provider hostname could not be verified.');return boundedJson(response,16000) as Promise<{Status?:number;Answer?:{type:number;data:string}[]}>;},async request(url,addresses,headers,body,timeoutMs){const response=await pinnedNodeRequest(url,addresses,headers,body,timeoutMs);return {ok:response.ok,status:response.status,json:limit=>external(()=>boundedJson(response,limit)),cancel:async()=>{await response.body?.cancel();}};},reserve:(scope,provider,model)=>external(()=>reserveAiGatewayRequest(scope,provider,model)),finish:(...args)=>external(()=>finishAiGatewayRequest(...args))});
-export function aiBaseUrl(value:string){try{return baseUrlPolicy(value);}catch(error){return translate(error);}}
 export const publicAddress=publicAddressPolicy;
-export async function providerRequest(endpoint:AiEndpoint,path:'models'|'chat/completions'|'responses'|'messages',body?:unknown,timeoutMs=25000){try{return await application.providerRequest(endpoint,path,body,timeoutMs);}catch(error){return translate(error);}}
 export async function generateProviderJson(endpoint:AiEndpoint,messages:AiMessage[],maxTokens=2000){try{return await application.generateProviderJson(endpoint,messages,maxTokens);}catch(error){return translate(error);}}
 

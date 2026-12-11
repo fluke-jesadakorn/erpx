@@ -2,16 +2,9 @@
 // from the legacy public/social-home barrel so UI consumers survive its retirement.
 export type {
   PostContent,
-  PostPurpose,
-  PostAudience,
-  PostSource,
-  PostDraft,
 } from '@erpx/collaboration-server/domain/social-home';
-export type { PostRow } from '@erpx/collaboration-server/domain/social-source';
 export type {
   HomePost,
-  socialAudienceOptions,
-  socialPresentation,
 } from '@erpx/collaboration-server/adapters/social-home';
 
 import type {

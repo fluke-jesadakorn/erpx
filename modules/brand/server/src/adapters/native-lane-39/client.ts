@@ -245,8 +245,8 @@ const direct: NativeLane39Transport = (url, init) =>
     outgoing.end();
   });
 
-/** Build the lane 39 Brand client. `transport` is injectable for contract tests. */
-export function createLane39BrandClient(
+/** Build the lane 39 Brand client for the retained wrapper. */
+function createLane39BrandClient(
   raw: string | undefined,
   transport: NativeLane39Transport = direct,
 ) {

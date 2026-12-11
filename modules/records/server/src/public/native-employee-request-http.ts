@@ -10,14 +10,10 @@ export {
 export {
   nativeEmployeeRequestOverride,
   type NativeEmployeeRequestOverride,
-  type NativeOverrideActor,
   type NativeOverrideRequest,
 } from "../adapters/native-employee-request-override/client";
 export {
   nativeEmployeeRequestDetailVariant,
-  type DetailVariantOptions,
-  type NativeEmployeeRequestDetailVariant,
-  type NativeUploadPolicy,
 } from "../adapters/native-employee-request-detail/client";
 
 import type { NativeEmployeeRequestDetailVariant } from "../adapters/native-employee-request-detail/client";

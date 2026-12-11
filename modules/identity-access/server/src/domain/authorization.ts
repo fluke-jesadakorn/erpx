@@ -93,15 +93,6 @@ export type WorkAssignment = {
     scopeKind: AssignmentScopeKind;
     scopeNodeId: string | null;
 };
-export type OrganizationNode = {
-    id: string;
-    kind: "company" | "headquarters" | "branch" | "department" | "team";
-    slug: string;
-    display_name: string;
-    parent_id: string | null;
-    company_id: string;
-    branch_id: string | null;
-};
 export type WorkspaceCompany = {
     id: string;
     name: string;
@@ -165,11 +156,6 @@ export type IdentitySession = {
         email: string;
     };
 };
-export type WorkspaceBinding = {
-    id: HoldingId;
-    slug: string;
-    displayName: string;
-};
 export type WorkspaceGrantFact = {
     id: string;
     role: string;
@@ -183,13 +169,4 @@ export type WorkspaceGrantFact = {
     company_name: string;
     scope_name: string | null;
     branch_name: string | null;
-};
-export type WorkspaceNodeFact = {
-    id: string;
-    kind: "branch" | "department";
-    slug: string;
-    display_name: string;
-    parent_id: string | null;
-    branch_id: string | null;
-    branch_slug: string | null;
 };

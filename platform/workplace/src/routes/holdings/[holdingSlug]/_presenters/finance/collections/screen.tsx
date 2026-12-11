@@ -11,7 +11,8 @@ import {
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { ledgerWorkspace } from "@erpx/finance-server/public/ledger";
+import { nativeJournalList } from "@erpx/finance-ui/lib/native-journal-list";
+import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {
   collectionWorkspace,
   cashDueForecast,
@@ -27,9 +28,37 @@ export default async function CollectionsPage({
 }) {
   const actor = await requireWorkContext((await params).holdingSlug),
     base = workspaceBase(publicScope(actor)),
-    query = await searchParams,
-    ledger = await ledgerWorkspace(actor, query.chart),
-    asOf = query.asOf ?? new Date().toISOString().slice(0, 10),
+    query = await searchParams;
+  const nativeActor = actor.authority && actor.iam
+    ? {
+        userId: actor.userId,
+        holdingId: actor.holdingId,
+        holdingSlug: actor.holdingSlug,
+        companyId: actor.companyId,
+        branchId: actor.branchId,
+        departmentId: actor.departmentId,
+        assignmentId: actor.assignmentId,
+        role: actor.role,
+        assignmentScope: actor.assignmentScope,
+        scope:
+          actor.scope.kind === "holding"
+            ? { kind: "holding" as const }
+            : actor.scope.kind === "branch"
+              ? { kind: "branch" as const, branchSlug: actor.scope.branchSlug ?? "" }
+              : {
+                  kind: "department" as const,
+                  branchSlug: actor.scope.branchSlug ?? undefined,
+                  departmentSlug: actor.scope.departmentSlug ?? "",
+                },
+        authority: { revision: actor.authority.revision, assignmentVersion: actor.authority.assignmentVersion },
+        modules: actor.modules,
+        iam: { permissions: actor.iam.permissions },
+      }
+    : undefined;
+  const ledger = await nativeJournalList(nativeActor, actor.holdingSlug, { chart: query.chart });
+  if (!ledger)
+    throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-list service is unavailable.");
+  const asOf = query.asOf ?? new Date().toISOString().slice(0, 10),
     [data, forecast, tools] = await Promise.all([
       collectionWorkspace(actor, asOf, query),
       cashDueForecast(actor, { chartId: String(ledger.chart.id), asOf }),

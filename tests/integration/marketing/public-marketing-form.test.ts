@@ -5,7 +5,7 @@ import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
 import {createMarketingAsset,createMarketingCandidate,changeMarketing,marketingDetail,marketingWorkspace} from "@erpx/marketing-server/public/marketing";
 import {GET,POST} from "@erpx/product-forms-ui/routes/api/public/marketing/[holdingSlug]/[formId]/route";
-import {marketingFormReadiness} from "@erpx/marketing-server/public/marketing-public-form";
+import {marketingFormReadiness} from "@erpx/marketing-server/adapters/public-form";
 import {createAttachmentSet,reserveAttachmentFile,completeAttachmentUpload,drainAttachmentScans,bindRecordAttachmentSet,createAttachmentPublication,approveAttachmentPublication,revokeAttachmentPublication} from "@erpx/files-server/public/attachments/service";
 import {withdrawSeededAttachment} from "../../support/helpers/attachment-v2";
 import {controlAccount} from "../../support/helpers/engineering-workplace-platform-attachment-owners";

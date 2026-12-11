@@ -30,7 +30,7 @@ function statement(db: SqlDatabase, response: Response, body: unknown): SqlState
 
 /** Ask the native Collaboration owner for an authoritative write statement in
  * the current browser WorkContext. The caller executes it in its own unit. */
-export type OwnerWriteFragments = Readonly<{
+type OwnerWriteFragments = Readonly<{
   target?: 'room' | 'team' | 'social_draft';
   // Async fragments (e.g. sourceAccessSql) are awaited at send time below.
   predicate?: string | Promise<string>;

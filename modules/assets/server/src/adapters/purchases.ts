@@ -11,12 +11,12 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assetsPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks} from "@erpx/commercial-server/public/purchase-command-boundary";
 
 import {maintenancePurchaseSourceReadLocks} from "@erpx/maintenance-server/public/purchase-sources";
-import {ASSETS_GD_OWNER_FILE_SOURCE,ASSETS_GD_OWNER_SOURCE,ASSETS_GD_PLAN_OWNER_FILE_SOURCE,ASSETS_GD_PLAN_OWNER_SOURCE,ASSETS_GD_WORK_OWNER_FILE_SOURCE,ASSETS_GD_WORK_OWNER_SOURCE,ASSETS_LK_FINANCE_ASSET,ASSETS_LK_PURCHASE,ASSETS_RD_OWNER_FILE_SOURCE,ASSETS_RD_OWNER_SOURCE,ASSETS_RD_PLAN_OWNER_FILE_SOURCE,ASSETS_RD_PLAN_OWNER_SOURCE,ASSETS_RD_PURCHASE_PERMISSION_READ,ASSETS_RD_PURCHASE_PERMISSION_WRITE,ASSETS_RD_WORK_OWNER_FILE_SOURCE,ASSETS_RD_WORK_OWNER_SOURCE,nativeAssetsGuard,nativeAssetsLock,nativeAssetsReadFirst} from "./native-assets-read";
+import {nativeAssetsGuard,nativeAssetsLock,nativeAssetsReadFirst} from "./native-assets-read";
 
 type Capability="assets.register"|"assets.custody"|"assets.maintenance"|"assets.downtime"|"assets.preventive"|"assets.parts-costs";
-export type Target={kind:"asset"|"work"|"plan";id:string};
-const ownerReadKind=(target:Target,file:boolean)=>target.kind==="asset"?(file?ASSETS_RD_OWNER_FILE_SOURCE:ASSETS_RD_OWNER_SOURCE):target.kind==="plan"?(file?ASSETS_RD_PLAN_OWNER_FILE_SOURCE:ASSETS_RD_PLAN_OWNER_SOURCE):(file?ASSETS_RD_WORK_OWNER_FILE_SOURCE:ASSETS_RD_WORK_OWNER_SOURCE);
-const ownerGuardKind=(target:Target,file:boolean)=>target.kind==="asset"?(file?ASSETS_GD_OWNER_FILE_SOURCE:ASSETS_GD_OWNER_SOURCE):target.kind==="plan"?(file?ASSETS_GD_PLAN_OWNER_FILE_SOURCE:ASSETS_GD_PLAN_OWNER_SOURCE):(file?ASSETS_GD_WORK_OWNER_FILE_SOURCE:ASSETS_GD_WORK_OWNER_SOURCE);
+type Target={kind:"asset"|"work"|"plan";id:string};
+const ownerReadKind=(target:Target,file:boolean)=>target.kind==="asset"?(file?"asset-owner-file-source":"asset-owner-source"):target.kind==="plan"?(file?"maintenance-plan-owner-file-source":"maintenance-plan-owner-source"):(file?"maintenance-work-owner-file-source":"maintenance-work-owner-source");
+const ownerGuardKind=(target:Target,file:boolean)=>target.kind==="asset"?(file?"asset-owner-file-source-guard":"asset-owner-source-guard"):target.kind==="plan"?(file?"maintenance-plan-owner-file-source-guard":"maintenance-plan-owner-source-guard"):(file?"maintenance-work-owner-file-source-guard":"maintenance-work-owner-source-guard");
 export async function assetOwnerSourceImage(database:SqlDatabase,actor:WorkContext,target:Target,file=false){
  const row=await nativeAssetsReadFirst<{image:string}>(ownerReadKind(target,file),{targetId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database);return row?.image??null;
 }
@@ -27,12 +27,12 @@ export async function assetOwnerSourceGuards(database:SqlDatabase,actor:WorkCont
  * original Asset update can deadlock between unrelated Companies. */
 export async function assetOwnerSourceReadLocks(database:SqlDatabase,companyId:string):Promise<SqlStatement[]>{
  const locks=companyPurchaseReadLocks(database,companyId);
- const [purchase,finance]=await Promise.all([nativeAssetsLock(ASSETS_LK_PURCHASE,{},database),nativeAssetsLock(ASSETS_LK_FINANCE_ASSET,{},database)]);
+ const [purchase,finance]=await Promise.all([nativeAssetsLock("asset-lock-purchase",{},database),nativeAssetsLock("asset-lock-finance-asset",{},database)]);
  return [locks[0],purchase,finance,...maintenancePurchaseSourceReadLocks(database),...locks.slice(1)];
 }
 export async function assetCurrentAuthority(database:SqlDatabase,actor:WorkContext,permissions:readonly string[],key:string){
  for(const permission of permissions){
-  const kind=permission==="records.read"?ASSETS_RD_PURCHASE_PERMISSION_READ:permission==="records.write"?ASSETS_RD_PURCHASE_PERMISSION_WRITE:undefined;
+  const kind=permission==="records.read"?"asset-purchase-permission-read":permission==="records.write"?"asset-purchase-permission-write":undefined;
   if(!kind)throw new ApiError(403,"ASSETS_ACCESS_CHANGED","Choose a current authorized Assets or Maintenance work role.");
   const allowed=await nativeAssetsReadFirst<{allowed:boolean}>(kind,{assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId},database);
   if(!allowed?.allowed)throw new ApiError(403,"ASSETS_ACCESS_CHANGED","Choose a current authorized Assets or Maintenance work role.");

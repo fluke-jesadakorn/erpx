@@ -3,7 +3,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { z } from "zod";
-import {nativeCandidatePrivacyCommand,nativeTalentLifecycleAvailable,nativeTalentLifecycleCommand,nativeTalentRequisitionCommand} from "@erpx/talent-ui/public/native-talent-page";
+import {nativeCandidatePrivacyCommand,nativeTalentLifecycleCommand,nativeTalentRequisitionCommand} from "@erpx/talent-ui/public/native-talent-page";
 import { candidatePrivacySchema } from "@erpx/people-payroll-server/public/people-handoffs";
 type C = { params: Promise<{ holdingSlug: string }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -51,11 +51,11 @@ export async function POST(r: Request, c: C) {
     }
     let data;
     const native = await nativeTalentRequisitionCommand(a, i, key);
+    // Lifecycle commands are native-owned: an unconfigured transport
+    // returns undefined here and fails closed with the 503s below.
     const lifecycle = native
       ? undefined
-      : nativeTalentLifecycleAvailable()
-        ? await nativeTalentLifecycleCommand(r, a, (await c.params).holdingSlug, i, key)
-        : undefined;
+      : await nativeTalentLifecycleCommand(r, a, (await c.params).holdingSlug, i, key);
     if (native) data = native;
     else if (lifecycle !== undefined) data = lifecycle;
     else if (typeof i.id === "string") {

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -9,7 +8,6 @@ const src = resolve(root, 'modules/commerce/server/src');
 const commerce = () => readFileSync(resolve(adapters, 'commerce.ts'), 'utf8');
 const native = () => readFileSync(resolve(adapters, 'native-owner-write.ts'), 'utf8');
 const norm = (s: string) => s.replace(/\s+/g, ' ');
-const noop = () => native().match(/export const COMMERCE_OWNER_WRITE_NOOP_SQL = "([^"]+)";/)?.[1] ?? '';
 
 /** Byte-for-byte snapshots of the 17 retired call-site lines at the parent SHA. */
 const HEAD_LINES: string[] = [
@@ -32,33 +30,32 @@ const HEAD_LINES: string[] = [
   "}) => { await nativeOrder('fulfillment.invoice-link', [facts.invoice, facts.fulfillmentId], facts.fulfillmentId, `commerce:owner-write:fulfillment.invoice-link:${facts.fulfillmentId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare('SELECT 1'); },",
 ];
 
-const delegate = (line: string) => line.replace("db.prepare('SELECT 1')", 'db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)');
-
 describe('Commerce read-tail r22 noop-delegation retirement', () => {
-  test('constant byte oracle: noop text is byte-identical to the retired SELECT 1 literal', () => {
-    expect(noop()).toBe('SELECT 1');
-    expect(Buffer.from(noop())).toEqual(Buffer.from('SELECT 1'));
-    expect(createHash('sha256').update(noop(), 'utf8').digest('hex')).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
-    expect(native().match(/export const COMMERCE_OWNER_WRITE_NOOP_SQL = "SELECT 1";/g) ?? []).toHaveLength(1);
+  test('native statement carrier: owner writes carry no SQL text', () => {
+    // The retired noop constant is gone; nativeOwnerStatement delegates the
+    // write to nativeCommerceOwnerWrite and carries no statement text at all.
+    expect(native()).not.toContain('COMMERCE_OWNER_WRITE_NOOP_SQL');
+    expect(native()).toContain('export function nativeOwnerStatement(');
+    expect(native()).toContain('await nativeCommerceOwnerWrite(kind, values, recordId, actorId, idempotencyKey, companyId)');
+    expect(native().match(/SELECT /g) ?? []).toHaveLength(0);
   });
 
-  test('all 17 sites delegate to the constant; zero residual literals', () => {
+  test('all 17 sites delegate through nativeOrderStatement; zero residual literals', () => {
     const s = commerce();
     expect(HEAD_LINES).toHaveLength(17);
-    expect(s.split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
+    expect(s.split('=> nativeOrderStatement(').length - 1).toBe(17);
+    expect(s).not.toContain('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)');
     expect(s).not.toMatch(/db\.prepare\((?:"|')SELECT 1(?:"|')\)/);
-    expect(s.split('await nativeOrder(').length - 1).toBe(17);
-    expect(norm(s)).toContain(norm('import { COMMERCE_OWNER_WRITE_NOOP_SQL, nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";'));
+    expect(s.split('await nativeOrder(').length - 1).toBe(0);
+    expect(norm(s)).toContain(norm('import { nativeCommerceOwnerWrite, nativeOwnerStatement, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";'));
   });
 
-  test('native kinds, positional arrays, keys and return contracts are byte-unchanged', () => {
+  test('native kinds and positional arrays are byte-unchanged', () => {
     const s = commerce();
     for (const before of HEAD_LINES) {
-      const after = delegate(before);
-      expect(before).toContain("db.prepare('SELECT 1')");
-      expect(s).toContain(after);
-      expect(after).toContain('; return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },');
-      expect(after.match(/nativeOrder\('[^']+', \[[^\]]*\]/)).not.toBeNull();
+      const fragment = before.match(/nativeOrder\(('[^']+', \[[^\]]*\])/)?.[1] ?? '';
+      expect(fragment, before.slice(0, 60)).not.toBe('');
+      expect(norm(s)).toContain(norm(`nativeOrderStatement(${fragment}`));
     }
   });
 
@@ -67,9 +64,9 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
     const counts: Record<string, number> = {
       COMMERCE_LOCK_RETURN_UPDATE: 2,
       COMMERCE_FULFILLMENT_ORDER_ID_SQL: 0,
-      COMMERCE_PRODUCT_MASTER_ROWS_SQL: 1,
-      COMMERCE_WAREHOUSE_MASTER_ROWS_SQL: 1,
-      'EXISTS(SELECT 1': 1,
+      COMMERCE_PRODUCT_MASTER_ROWS_SQL: 0,
+      COMMERCE_WAREHOUSE_MASTER_ROWS_SQL: 0,
+      'EXISTS(SELECT 1': 0,
       nativeOrder: 18,
     };
     for (const [token, n] of Object.entries(counts)) expect(s.split(token).length - 1, token).toBe(n);
@@ -85,7 +82,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(210);
+    expect(total).toBe(98);
   });
 });
 
@@ -93,20 +90,21 @@ const families = [
   { file: 'posting-setup.ts', operation: 'commerce.posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
   { file: 'sales-goods-posting-setup.ts', operation: 'commerce.sales-goods-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
   { file: 'pos-posting-setup.ts', operation: 'commerce.pos-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
-  { file: 'manufacturing-posting-setup.ts', operation: 'commerce.manufacturing-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
   { file: 'expense-posting-setup.ts', operation: 'commerce.expense-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
   { file: 'manufacturing-existing-posting-setup.ts', operation: 'commerce.manufacturing-posting-setup.confirm-existing', kind: 'mfg-existing-posting-confirmation', status: 'confirmed-existing' },
 ];
 const readAdapter = (file: string) => readFileSync(resolve(adapters, file), 'utf8');
 
 describe('Commerce posting setup native receipt migration', () => {
-  test('six families have no executeCommand writer or TS receipt fallback', () => {
+  test('five families have no executeCommand writer or TS receipt fallback', () => {
     for (const { file } of families) {
       const source = readAdapter(file);
       expect(source).not.toMatch(/executeCommand/);
       expect(source).not.toMatch(/nativeSettingsWrite|nativeMfgProof/);
       expect(norm(source)).toContain(norm('nativePostingCommit(database,actor,'));
     }
+    expect(readAdapter('manufacturing-posting-setup.ts')).not.toContain('nativePostingCommit(');
+    expect(readAdapter('manufacturing-posting-setup.ts')).not.toContain('commerce.manufacturing-posting-setup.initialize');
   });
 
   test('each family commits its exact operation, result and native owner-write kind', () => {
@@ -118,6 +116,7 @@ describe('Commerce posting setup native receipt migration', () => {
       expect(commit).toContain(norm(`status:'${status}' as const`));
       expect(commit).toContain(norm('actor.companyId,1,{id:actor.companyId'));
     }
+    expect(readFileSync(resolve(adapters, 'native_commerce_read_sql.rs'), 'utf8')).toContain("operation='commerce.manufacturing-posting-setup.initialize'");
   });
 
   test('envelope helper preserves workflow fingerprint, guards and receipt cleanup', () => {
@@ -139,7 +138,8 @@ describe('Commerce posting setup native receipt migration', () => {
 
   test('transport sends the bounded envelope on the owner-write body', () => {
     const source = native();
-    expect(source).toContain('export type CommerceReceiptEnvelope');
+    expect(source).toContain('type CommerceReceiptEnvelope');
+    expect(source).not.toContain('export type CommerceReceiptEnvelope');
     expect(norm(source)).toContain(norm('kind, values, recordId, companyId, ...envelope(receipt),'));
     expect(source).toContain("/^[0-9a-f]{64}$/.test(value.requestHash)");
     expect(source).toContain("typeof value.data.id !== 'string'");

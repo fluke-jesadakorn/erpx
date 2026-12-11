@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ vi.mock('server-only', () => ({}));
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const registry = read('native_sales_read_sql.rs');
-const source = read('followup-source-sql.ts');
+const source = existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts')) ? read('followup-source-sql.ts') : ''; // lane400 retired
 const pricing = read('pricing-purchases.ts');
 const purchases = read('followup-purchases.ts');
 const metric = read('metric-purchases.ts');
@@ -50,10 +50,10 @@ describe('Sales read-tail r28 assignment-authority family retired', () => {
   test('one native authority read per caller replaces the TS generator', () => {
     expect(source).not.toContain('authorityScopeRead');
     expect(source).not.toContain('actorScopeTuple');
-    expect(pricing).toContain('SALES_RD_PRICING_SCOPE_READ');
-    expect(pricing).toContain('SALES_RD_PRICING_SCOPE_SALES');
-    expect(purchases).toContain('SALES_RD_FOLLOWUP_AUTHORITY');
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(pricing).toContain('sales_rd_pricing_scope_read');
+    expect(pricing).toContain('sales_rd_pricing_scope_sales');
+    expect(purchases).toContain("'sales_rd_followup_authority'");
+    expect(metric).toContain("'sales_rd_metric_authority'");
     expect(purchases).not.toContain('assignmentReadSql('); // filter kinds inline it
   });
 
@@ -73,7 +73,8 @@ describe('Sales read-tail r28 assignment-authority family retired', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired with sales commercial projection (-1).
+    expect(total).toBe(1);
     expect(total).toBeLessThan(58);
   });
 });

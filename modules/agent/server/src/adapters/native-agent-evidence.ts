@@ -6,7 +6,7 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
  * validates the exact response before a page renders it. It never mints a
  * session, Holding, Company, role or permission.
  */
-export type NativeAgentPageContext = {
+type NativeAgentPageContext = {
   userId: string;
   holdingId: string;
   holdingSlug: string;
@@ -23,13 +23,13 @@ export type NativeAgentPageContext = {
   iam: { permissions: readonly string[] };
 };
 
-export type NativeAgentEvidenceConfiguration = Readonly<{
+type NativeAgentEvidenceConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
 }>;
 
-export type NativeAgentEvidenceTransport = (
+type NativeAgentEvidenceTransport = (
   method: 'GET',
   url: URL,
   headers: Headers,
@@ -37,7 +37,7 @@ export type NativeAgentEvidenceTransport = (
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export type NativeAgentInvocation = {
+type NativeAgentInvocation = {
   id: string;
   session_id: string;
   turn_id: string;
@@ -53,7 +53,7 @@ export type NativeAgentInvocation = {
   created_at: number;
 } & Record<string, unknown>;
 
-export type NativeAgentSession = {
+type NativeAgentSession = {
   id: string;
   company_id: string;
   user_id: string;

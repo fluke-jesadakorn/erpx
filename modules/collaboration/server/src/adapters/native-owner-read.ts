@@ -9,7 +9,7 @@ export type { NativeOwnerPlan };
 /** Already-computed owner-policy fragments a registered kind splices around
  * its fixed spans (the Work Social purchase CTE prefix and where clause).
  * The native owner validates the shape before splicing; binds stay ordered. */
-export type NativeOwnerReadFragments = Readonly<{ ctePrefix?: string; runtimePredicate?: string }>;
+type NativeOwnerReadFragments = Readonly<{ ctePrefix?: string; runtimePredicate?: string }>;
 
 /** Fetch the fixed statement the native Collaboration owner registered for one
  * closed read kind. No SQL crosses the wire from the caller. */
@@ -48,7 +48,7 @@ export async function nativeOwnerReadFirst<T = Record<string, unknown>>(
 
 type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
-export type NativeCollaborationGuard = SqlStatement & {
+type NativeCollaborationGuard = SqlStatement & {
   readonly __nativeGuard: true;
   withContext(context: GuardContext): NativeCollaborationGuard;
 };

@@ -1,6 +1,6 @@
 import 'server-only';
-import {FINANCE_RD_SALES_POSTING_DEFAULTS,FINANCE_RD_SALES_POSTING_PARTIES,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD,FINANCE_RD_SALES_POSTING_SETUP_PRODUCT_ENTRY,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
-import {nativeFinanceLock,FINANCE_LOCK_WRITER_CHART_ROWX,FINANCE_LOCK_WRITER_ACCOUNT_ROWX,FINANCE_LOCK_WRITER_PERIOD_ROWX,FINANCE_LOCK_WRITER_RATE_ROWX,FINANCE_LOCK_SALES_DEFAULTS_ROWX,FINANCE_LOCK_SALES_DEFAULTS_SRE} from './native-finance-lock';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceLock} from './native-finance-lock';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
@@ -28,7 +28,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 type Kind='chart'|'account'|'period'|'rate'|'defaults'|'decision';
 type Permission='finance.read'|'finance.write'|'finance.approve';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm',defaults:'finance.sales-defaults.prepare',decision:'finance.sales-defaults.decide'} as const;
-const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_ROWX,account:FINANCE_LOCK_WRITER_ACCOUNT_ROWX,period:FINANCE_LOCK_WRITER_PERIOD_ROWX,rate:FINANCE_LOCK_WRITER_RATE_ROWX,defaults:FINANCE_LOCK_SALES_DEFAULTS_ROWX,decision:FINANCE_LOCK_SALES_DEFAULTS_ROWX} as const;
+const writerLocks={chart:'finance_lock_writer_chart_rowx',account:'finance_lock_writer_account_rowx',period:'finance_lock_writer_period_rowx',rate:'finance_lock_writer_rate_rowx',defaults:'finance_lock_sales_defaults_rowx',decision:'finance_lock_sales_defaults_rowx'} as const;
 const capability='finance.sales-posting';
 type Request={contextKey:string;input:unknown;expectedVersion?:0};
 type Native={id:string;source:string};
@@ -38,10 +38,10 @@ type Edition=SalesDefaults&Native&{review_reason:string|null};
 async function references(database:SqlDatabase,actor:WorkContext){
  const [finance,periods,rates,money,defaults]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
-  nativeFinanceReadAll<Period>(FINANCE_RD_POSTING_PREREQ_PERIODS,[actor.companyId],database),
-  nativeFinanceReadAll<Rate>(FINANCE_RD_POSTING_PREREQ_FX_RATES,[actor.companyId],database),
-  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,[actor.companyId,actor.companyId],database),
-  nativeFinanceReadAll<Edition>(FINANCE_RD_SALES_POSTING_DEFAULTS, [actor.companyId], database),
+  nativeFinanceReadAll<Period>('finance_rd_posting_prereq_periods',[actor.companyId],database),
+  nativeFinanceReadAll<Rate>('finance_rd_posting_prereq_fx_rates',[actor.companyId],database),
+  nativeFinanceReadAll<{kind:string;source:string}>('finance_rd_posting_prereq_money_image',[actor.companyId,actor.companyId],database),
+  nativeFinanceReadAll<Edition>('finance_rd_sales_posting_defaults', [actor.companyId], database),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results,defaults:defaults.results};
 }
@@ -58,7 +58,7 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:Permi
 async function owner(actor:WorkContext){const write=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales posting setup requires its owned Holding transaction.');return write;}
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...(await nativeFinanceLock(FINANCE_LOCK_SALES_DEFAULTS_SRE, [], database)),...(kind?await nativeFinanceLock(writerLocks[kind], [], database):[])]);
+ await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...(await nativeFinanceLock('finance_lock_sales_defaults_sre', [], database)),...(kind?await nativeFinanceLock(writerLocks[kind], [], database):[])]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 async function accessFor(database:SqlDatabase,actor:WorkContext,mode:PackageEnforcementMode,strict:boolean,purpose:'history'|'new-work'|'settle-existing'){
@@ -93,7 +93,7 @@ export async function salesDefaultsReferences(actor:WorkContext){
  const mode=await financePackageEnforcementMode();return (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId);const selected=await accessFor(database,actor,mode,false,'history'),current=await authority(database,actor,'finance.read',selected.sales);
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:selected.capability,purpose:'history'});
-  const rows=await references(database,actor),parties=(await nativeFinanceReadAll<{id:string;name:string;kind:string;status:string}>(FINANCE_RD_SALES_POSTING_PARTIES, [actor.companyId], database)).results;
+  const rows=await references(database,actor),parties=(await nativeFinanceReadAll<{id:string;name:string;kind:string;status:string}>('finance_rd_sales_posting_parties', [actor.companyId], database)).results;
   const final=await authority(database,actor,'finance.read',selected.sales);if(authorityImage(current)!==authorityImage(final))throw new ApiError(409,'SALES_POSTING_CONTEXT_CHANGED','The selected Finance authority changed during defaults discovery.');
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:selected.capability,purpose:'history'});
   return {editions:rows.defaults.map(row=>({id:row.id,company_id:row.company_id,chart_id:row.chart_id,currency:row.currency,receivable_account_id:row.receivable_account_id,revenue_account_id:row.revenue_account_id,tax_account_id:row.tax_account_id,status:row.status,version:row.version,reason:row.reason,created_by:row.created_by,reviewed_by:row.reviewed_by,created_at:row.created_at,updated_at:row.updated_at,review_reason:row.review_reason})),options:{charts:rows.chart,accounts:rows.account,parties},usableDefaults:rows.defaults.filter(row=>row.status==='approved'&&usable(rows,row)).map(row=>row.id),issues:rows.defaults.filter(row=>row.status==='approved'&&!usable(rows,row)).map(row=>({currency:row.currency,message:'Restore active receivable, revenue and VAT accounts on the approved ledger, or prepare new sales defaults.'}))};
@@ -130,7 +130,7 @@ export async function withSalesPostingCommand<Result extends {id:string}>(actor:
  const decisionInput=(legacy?request:(request as Request).input) as {action?:string};
  try{return await (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId,kind);
-  const receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:kind==='decision'&&decisionInput.action==='reject'?'settle-existing' as const:'new-work' as const;
+  const receipt=await nativeFinanceReadFirst<{record_id:string}>('finance_rd_posting_receipt_record',[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:kind==='decision'&&decisionInput.action==='reject'?'settle-existing' as const:'new-work' as const;
   const selected=await accessFor(database,actor,mode,!legacy,purpose),current=await authority(database,actor,permission,selected.sales);
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:selected.capability,purpose});
   const guard=`sales-posting:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,guard,{companyId:actor.companyId,capability:selected.capability,purpose});if(boundary)await runPurchaseBoundary(database,boundary.before);
@@ -155,7 +155,7 @@ export async function salesPostingSetupProductEntry(database:SqlDatabase,scope:S
  if(scope.branchId||scope.departmentId||!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  let iam:Awaited<ReturnType<typeof loadIamAuthority>>;try{iam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const access=(await readPurchasedAccesses(database,'enforced',scope.companyId,[capability]))[capability];if(!access.history)return null;
- const current=await nativeFinanceReadFirst<{id:string}>(FINANCE_RD_SALES_POSTING_SETUP_PRODUCT_ENTRY,[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role],database);
+ const current=await nativeFinanceReadFirst<{id:string}>('finance_rd_sales_posting_setup_product_entry',[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role],database);
  return current?{revision:createHash('sha256').update(JSON.stringify([scope.companyId,scope.assignmentId,scope.assignmentVersion,scope.role,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,access.revision])).digest('hex'),purchasePurpose:'history' as const}:null;
 }
 /** Ordinary Sales discovery gets no Finance reference or edition identities. */

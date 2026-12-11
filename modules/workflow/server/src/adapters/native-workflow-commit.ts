@@ -129,7 +129,3 @@ export async function nativeWorkflowCommit<Result>(
   }
 }
 
-/** Whether a native Workflow command transport is configured. */
-export function nativeWorkflowCommitAvailable(): boolean {
-  return process.env.ERPX_NATIVE_WORKFLOW_COMMAND_CONFIG !== undefined;
-}

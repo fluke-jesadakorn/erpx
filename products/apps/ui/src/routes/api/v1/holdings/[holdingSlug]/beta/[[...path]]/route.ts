@@ -8,8 +8,8 @@ import {
   nativeEditUploadCreate,
   nativePublishDraft,
   nativeSaveDraft,
-  nativeSocialAvailable,
 } from '@erpx/collaboration-server/public/native-social-page';
+import { errorResponse } from '@erpx/platform-runtime-server/public/http';
 
 const native=betaHandler('beta');
 type Context={params:Promise<{holdingSlug:string;path?:string[]}>};
@@ -43,13 +43,19 @@ async function nativeSocialBeta(request:Request,holdingSlug:string,path:string[]
 export async function workSocialRequest(request:Request,context:Context){
  const{holdingSlug,path=[]}=await context.params;
  if(productHostForHost(request.headers.get('host'))!=='apps'||!workSocialBetaPathAllowed(path,request.method))return Response.json({error:{code:'NOT_FOUND',message:'Resource unavailable.'}},{status:404,headers});
- if(nativeSocialAvailable()){
+ // Draft, publish and upload shapes are native-owned: a missing native
+ // transport fails closed here instead of falling back to the TS commands.
+ const isUpload=path[0]==='comment-uploads'||path[0]==='post-edit-uploads';
+ try{
   const handled=await nativeSocialBeta(request,holdingSlug,path);
   if(handled)return handled;
+ }catch(error){
+  if(isUpload)return Response.json({error:{code:'NATIVE_SOCIAL_UNAVAILABLE',message:'The native Social upload service is unavailable.'}},{status:503,headers});
+  return errorResponse(error);
  }
  // Comment and post-edit upload drafts are native-only: Files owns the
  // attachment revocation/upload expiry and the TS commands are retired.
- if(path[0]==='comment-uploads'||path[0]==='post-edit-uploads')
+ if(isUpload)
   return Response.json({error:{code:'NATIVE_SOCIAL_UNAVAILABLE',message:'The native Social upload service is unavailable.'}},{status:503,headers});
  // HEAD has GET semantics; the framework removes its response body. The native
  // command dispatcher must never interpret it as a mutation.

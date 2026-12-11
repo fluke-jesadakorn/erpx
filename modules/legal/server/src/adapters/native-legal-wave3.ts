@@ -21,7 +21,7 @@ type Settings = Readonly<{
 }>;
 type Statement = Readonly<{ sql: string; values: unknown[] }>;
 
-export type LegalWave3Scope =
+type LegalWave3Scope =
   | Readonly<{ kind: 'holding'; id: string }>
   | Readonly<{ kind: 'company'; id: string }>
   | Readonly<{ kind: 'system' }>

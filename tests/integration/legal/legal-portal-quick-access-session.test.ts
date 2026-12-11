@@ -17,7 +17,7 @@ import {legalCommand,detail} from '@erpx/legal-server/public/legal/service';
 import {access} from '@erpx/legal-server/public/legal/access';
 import {uploadDocument} from '@erpx/legal-server/public/legal/documents';
 import {createAuth} from '@erpx/identity-access-server/public/auth';
-import {productSignOut} from '@erpx/identity-access-server/public/product-sso';
+import {productSignOut} from '../../support/identity-oracle/product-sso';
 const holding=env.H001_DB,control=env.CONTROL_DB,issuer='https://account-dev-erpx.jesadakorn.com',portal='https://legal-portal-dev-erpx.jesadakorn.com',password='Fictional-Legal-Portal-Fixture-2026!';
 beforeAll(async()=>{await applyMigrations(control,env.CONTROL_TEST_MIGRATIONS);await applyMigrations(holding,env.STAFF_TEST_MIGRATIONS);vi.stubEnv('ERPX_ENVIRONMENT','local');vi.stubEnv('ERPX_PRODUCT_ENVIRONMENT','development');vi.stubEnv('ERPX_PRODUCT_ROUTING','enabled');vi.stubEnv('ERPX_PRODUCT_SSO','enabled');vi.stubEnv('ERPX_LEGAL_PACKAGE_ENFORCEMENT','disabled');});
 afterAll(()=>vi.unstubAllEnvs());

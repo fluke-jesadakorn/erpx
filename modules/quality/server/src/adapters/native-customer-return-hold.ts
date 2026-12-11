@@ -9,8 +9,8 @@ type Settings = Readonly<{
   holdings: ReadonlyArray<Readonly<{ origin: string; holdingSlug: string; holdingId: string }>>;
 }>;
 
-export type HoldStatement = Readonly<{ sql: string; values: unknown[] }>;
-export type CustomerReturnHoldStatements = Readonly<{
+type HoldStatement = Readonly<{ sql: string; values: unknown[] }>;
+type CustomerReturnHoldStatements = Readonly<{
   specGuard: HoldStatement | null;
   hold: HoldStatement;
   notification: HoldStatement;

@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd55AttachmentPresenceV2,
-  ppRd55AttachmentPresenceV1,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r55-sources';
 import { hospitalityOwnerProjectionSources as F } from '@erpx/files-server/public/hospitality-owner-projection-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -78,26 +74,20 @@ const oracles: Row[] = [
 ];
 
 describe('People Payroll read-tail r55 dedupe', () => {
-  test('the two shared builders render six byte-identical, read-only presence probes', () => {
+  test('the Rust registries own six byte-identical, read-only presence probes', () => {
+    const guards = src('native_guard_sql.rs');
+    const reads = src('native_read_sql.rs');
     for (const o of oracles) {
-      expect(o.render(), o.file + ' ' + o.call).toBe(o.literal);
+      const registry = o.literal.startsWith('EXISTS(') ? guards : reads;
+      expect(registry.includes(JSON.stringify(o.literal)) || registry.includes(o.literal), o.file + ' ' + o.call).toBe(true);
       expect((o.literal.match(/\?/g) ?? []).length, o.file + ' bind arity').toBe(1);
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(6);
-    // Exact V2/V1 shapes, owner kinds and media/scalar/json tails are preserved.
-    expect(ppRd55AttachmentPresenceV2('list', false, false, true)).toBe(batchV2);
-    expect(ppRd55AttachmentPresenceV1('list', false, false, true)).toBe(batchV1);
     expect(reqV2).toContain('a.source_state=\'available\' AND l.state=\'bound\'');
     expect(payV2).toContain(`AND a.media_type IN (${MEDIA})`);
     expect(batchV2).toContain('IN(SELECT value FROM erpx_json_each(?))');
     expect(reqV1).not.toContain('attachment_links');
-    // Single V2/V1 pair with one shared json-each fragment (three SELECT
-    // tokens instead of four), no lock or native leakage.
-    const helper = src('pp-read-tail-r55-sources.ts');
-    expect((helper.match(/export const ppRd55/g) ?? []).length).toBe(2);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(3);
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|pg_advisory|nativePpStatement/i);
   });
 
   test('all six callers delegate to the builders and keep no inline copy or bind change', () => {
@@ -113,7 +103,7 @@ describe('People Payroll read-tail r55 dedupe', () => {
     expect(uses('expense-payments.ts', 'ppRd55AttachmentPresenceV2')).toBe(0);
     expect(uses('expense-payments.ts', 'ppRd55AttachmentPresenceV1')).toBe(0);
     for (const name of ['expense-requirements.ts', 'expense-batch-facts.ts', 'expense-payments.ts']) {
-      expect(src(name), name + ' has no foreign r55 symbol').not.toMatch(/ppRd55(?!AttachmentPresenceV2|AttachmentPresenceV1)/);
+      expect(src(name), name + ' has no r55 symbol').not.toMatch(/ppRd55/);
     }
     // The V2/V1 branch and paymentSlipExistsSql wrapper stay at the caller.
     expect(src('expense-payments.ts')).not.toContain('function paymentSlipExistsSql() {');
@@ -128,10 +118,6 @@ describe('People Payroll read-tail r55 dedupe', () => {
     expect(src('expense-payments.ts')).not.toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
     expect(src('expense-payments.ts')).not.toContain("current.owner_type='expense_payment' AND current.owner_id=?");
     expect(src('expense-payments.ts')).toContain('pp_guard_expense_payment_unique_v1');
-    // r49/r51/r52 families stay byte-identical and reusable.
-    expect(src('pp-read-tail-r49-sources.ts')).toContain('export const ppRd49ExpenseClaimReceiptV2');
-    expect(src('pp-read-tail-r52-sources.ts')).toContain('export const ppRd52PaymentImage');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('filesProjectionSources.attachments');
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=1214', () => {

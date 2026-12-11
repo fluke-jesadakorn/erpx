@@ -25,8 +25,8 @@ describe('marketing read-tail r63 can_act selection cutover', () => {
     expect(record.match(/SELECT /g)).toBeNull();
     expect(record).not.toContain("import {marketingSelectHeadSql} from './select-head-sql';");
     expect(record).not.toContain('database.prepare(marketingSelectHeadSql(`marketing_work.id,');
-    expect(record).toContain('MARKETING_RD_WORK_FILTER_TRUE_TRUE');
-    expect(record).toContain('MARKETING_RD_WORK_FILTER_FALSE_FALSE');
+    expect(record).toContain("'marketing-work-filter-true-true'");
+    expect(record).toContain("'marketing-work-filter-false-false'");
     expect(record).toContain('nativeMarketingReadAll<{id:string;can_act:boolean}>(kind,');
     expect(record).toContain('workIds:JSON.stringify(ids)');
   });
@@ -35,15 +35,15 @@ describe('marketing read-tail r63 can_act selection cutover', () => {
     const record = await src('record-purchases.ts');
     // Misc12: the pending-candidate guard is inlined in the owner variants.
     expect(record).not.toContain("marketingSourceRowGuardSql('marketing_lead_candidates native'");
-    expect(record).toContain('MARKETING_RD_RECORD_POINT');
-    expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(record).toContain("'marketing-record-point'");
+    expect(record).toContain("'marketing-source-exists'");
     for (const [name, count] of [
       ['select-head-sql.ts', 1],
       ['read-tail-sql.ts', 0],
-      ['owner-point-read-sql.ts', 0],
       ['marketing-point-exists-sql.ts', 0],
     ] as const)
       expect((await src(name)).match(/SELECT /g) ?? []).toHaveLength(count);
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=7 at 5 after r64', async () => {

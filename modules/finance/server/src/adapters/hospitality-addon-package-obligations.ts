@@ -1,6 +1,6 @@
 import "server-only";
-import {nativeFinanceLock,FINANCE_LOCK_INVOICES_PAYMENTS_SHARE} from './native-finance-lock';
-import {nativeFinanceReadAll,FINANCE_RD_HOSPITALITY_ADDON_POS_RESTAURANT,FINANCE_RD_HOSPITALITY_ADDON_POS_HOTEL,FINANCE_RD_HOSPITALITY_ADDON_PMS_HOTEL,FINANCE_RD_HOSPITALITY_ADDON_PMS_MINIBAR} from './native-finance-read';
+import {nativeFinanceLock} from './native-finance-lock';
+import {nativeFinanceReadAll} from './native-finance-read';
 import { assertPosAddonPackageObligationSources } from "@erpx/pos-server/public/addon-package-obligations";
 import { assertPmsAddonPackageObligationSources } from "@erpx/pms-server/public/addon-package-obligations";
 import { createHash } from "node:crypto";
@@ -12,7 +12,7 @@ type Input={companyId:string;packageId:string;packageVersion:number;moduleId:str
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockHospitalityAddonFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
   const {database,companyId}=packageSettlementSource(owner,lock);
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_INVOICES_PAYMENTS_SHARE, [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_invoices_payments_share', [], database));
   sources.set(database,companyId);
 }
 export async function hospitalityAddonFinancePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
@@ -24,8 +24,8 @@ export async function hospitalityAddonFinancePackageObligations(owner:PostgresDa
   if(pmsSource)assertPmsAddonPackageObligationSources(owner,database,input.companyId,input.packageId);
   // Each query is selected by the exact owner package, not a caller supplied
   // record label. Shared Company clearing balances remain with the base owner.
-  const posKind=posSource?(input.packageId==='pos-restaurant'?FINANCE_RD_HOSPITALITY_ADDON_POS_RESTAURANT:FINANCE_RD_HOSPITALITY_ADDON_POS_HOTEL):null;
-  const pmsKind=pmsSource?(input.packageId==='pos-hotel-charge'?FINANCE_RD_HOSPITALITY_ADDON_PMS_HOTEL:FINANCE_RD_HOSPITALITY_ADDON_PMS_MINIBAR):null;
+  const posKind=posSource?(input.packageId==='pos-restaurant'?'hospitality_addon_pos_restaurant':'hospitality_addon_pos_hotel'):null;
+  const pmsKind=pmsSource?(input.packageId==='pos-hotel-charge'?'hospitality_addon_pms_hotel':'hospitality_addon_pms_minibar'):null;
   const posFacts=posKind?(await nativeFinanceReadAll(posKind,[input.companyId,input.packageId],database)).results:[];
   const pmsFacts=pmsKind?(await nativeFinanceReadAll(pmsKind,[input.companyId,input.packageId],database)).results:[];
   const facts=[...posFacts,...pmsFacts];

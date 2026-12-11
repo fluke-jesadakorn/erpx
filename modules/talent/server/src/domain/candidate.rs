@@ -6,6 +6,13 @@
 //! database, HTTP request, clock or effect: the caller supplies `now` and the
 //! current Company business date.
 pub use super::requisition::TalentActor;
+pub use super::talent_purchase::TalentPurchaseControl;
+
+/// The candidate privacy workspace purchase presentation for
+/// `recruit.candidates`: the same `{newWork, settleExisting, history,
+/// revision}` control the retained TypeScript workspace mapped out of
+/// `readPurchasedAccesses`, resolved by the Commercial purchase port.
+pub type PrivacyPurchase = TalentPurchaseControl;
 use super::requisition::{chars_len, js_trim, normalize_text, valid_date};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
 use serde::{Deserialize, Serialize};
@@ -620,10 +627,34 @@ pub fn require_privacy_view(actor: &TalentActor, now: i64) -> Result<(), Busines
     Ok(())
 }
 
+fn privacy_purchase_json(purchase: &PrivacyPurchase) -> Value {
+    json!({
+        "newWork": purchase.new_work,
+        "settleExisting": purchase.settle_existing,
+        "history": purchase.history,
+        "revision": purchase.revision,
+    })
+}
+
 pub fn privacy_view(
     actor: &TalentActor,
     row: &CandidateRow,
     events: Vec<PrivacyEventRow>,
+) -> Result<Value, BusinessError> {
+    privacy_view_with_purchase(actor, row, events, None)
+}
+
+/// The retained TypeScript workspace also carried the purchased
+/// `recruit.candidates` control beside candidate, actions and history:
+/// present only when a non-disabled (or strict-product) read resolved
+/// it, absent in disabled mode exactly as the retained `purchase:
+/// undefined` serialized. The gate itself (refusing on `history` in
+/// enforced mode) runs in the application layer before this view.
+pub fn privacy_view_with_purchase(
+    actor: &TalentActor,
+    row: &CandidateRow,
+    events: Vec<PrivacyEventRow>,
+    purchase: Option<&PrivacyPurchase>,
 ) -> Result<Value, BusinessError> {
     row.validate_source()?;
     if events.len() > MAX_PRIVACY_EVENTS {
@@ -649,7 +680,7 @@ pub fn privacy_view(
     let can_erase = actor.has(ERASE_PERMISSION);
     let can_withdraw = actor.has(WITHDRAW_PERMISSION);
     let erased = row.status == "erased";
-    Ok(json!({
+    let mut view = json!({
         "candidate": {
             "id": row.id,
             "status": row.status,
@@ -664,5 +695,9 @@ pub fn privacy_view(
             "erase": can_erase && row.status == "withdrawn" && !row.privacy_hold && !row.requested_by_self,
         },
         "history": history,
-    }))
+    });
+    if let Some(purchase) = purchase {
+        view["purchase"] = privacy_purchase_json(purchase);
+    }
+    Ok(view)
 }

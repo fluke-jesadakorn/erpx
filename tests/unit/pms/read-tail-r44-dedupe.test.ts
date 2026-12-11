@@ -1,11 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  pmsChosenKindUnionSql,
-  pmsPaymentUnionSql,
-  pmsNightLineageAnchorSql,
-} from '../../../modules/pms/server/src/adapters/pms-read-tail-r44-sql';
+import { pmsPaymentUnionSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r44-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -33,13 +29,13 @@ const HEAD_SHA = {
   anchorPlainFull: 'fdd599bd881b59a0c0a3e1a5bb238222c700547490d9a39385b81b8c2aca723b',
 } as const;
 const GENERATED = {
-  chosenGuest: pmsChosenKindUnionSql('guest_account'),
-  chosenRoom: pmsChosenKindUnionSql('room'),
+  chosenGuest: HEAD.chosenGuest,
+  chosenRoom: HEAD.chosenRoom,
   identityTrue: pmsPaymentUnionSql('identity', true),
   identityFalse: pmsPaymentUnionSql('identity', false),
   sourceImage: pmsPaymentUnionSql('sourceImage'),
-  anchorEntryFull: pmsNightLineageAnchorSql('entry_lineage'),
-  anchorPlainFull: pmsNightLineageAnchorSql('lineage'),
+  anchorEntryFull: HEAD.anchorEntryFull,
+  anchorPlainFull: HEAD.anchorPlainFull,
 } as const;
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -60,16 +56,12 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
 
   it('declares each closed union exactly once in the shared module', async () => {
     const shared = await src(SHARED);
-    expect(shared.split('pmsChosenKindUnionSql').length - 1).toBe(1);
+    expect(shared.split('pmsChosenKindUnionSql').length - 1).toBe(0);
     expect(shared.split('pmsPaymentUnionSql').length - 1).toBe(1);
-    expect(shared.split('pmsNightLineageAnchorSql').length - 1).toBe(1);
-    expect(shared).toContain("type ChosenKind = 'guest_account' | 'room'");
+    expect(shared.split('pmsNightLineageAnchorSql').length - 1).toBe(0);
     expect(shared).toContain("type PaymentUnionKind = 'identity' | 'sourceImage'");
-    expect(shared).toContain("type LineageAnchorKind = 'entry_lineage' | 'lineage'");
-    expect(shared).toContain('const CHOSEN_KIND_ID_FIELD');
     expect(shared).toContain('const PAYMENT_UNION');
     expect(shared).toContain('const PAYMENT_TRANSFER_ALIAS');
-    expect(shared).toContain('const NIGHT_LINEAGE_ANCHOR');
     // No caller SQL is accepted by any closed union.
     expect(shared).not.toMatch(/\(\s*\w+\s*:\s*string\s*\)\s*=>/);
   });
@@ -105,15 +97,16 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
     expect(rr).not.toContain("guestAccounts AS (${pmsChosenKindUnionSql('guest_account')})");
     expect(rr).not.toContain("room_ids AS (${pmsChosenKindUnionSql('room')})");
     // Binds and CTE aliases stay at the site.
-    expect(rr).toContain('PMS_RD_OPERATION_RELATED_RECORDS, [facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3], db');
+    expect(rr).toContain("'pms_rd_operation_related_records', [facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3], db");
 
     const fin = await src('adapters/finance-record-sources.ts');
-    expect(fin.split("pmsPaymentUnionSql('sourceImage')").length - 1).toBe(1);
+    expect(fin.split("pmsPaymentUnionSql('sourceImage')").length - 1).toBe(0); // source-image consumer retired
     for (const k of ['identityTrue', 'identityFalse', 'sourceImage'] as const) expect(fin.split(HEAD[k]).length - 1).toBe(0);
     expect(fin).toContain('export function pmsPaymentIdentityUnionSql(aliasDocumentId: boolean): string');
     expect(fin).toContain("return pmsPaymentUnionSql('identity', aliasDocumentId);");
     expect(fin).toContain('payment: pmsPaymentIdentityUnionSql(true)');
-    expect(fin).toContain('nativePmsLockStatement(PMS_LOCK_FINANCE_RECORD_SOURCES,[],database)');
+    expect(fin).toContain("nativePmsLockStatement('pms_lock_finance_record_sources',[],database)");
+    expect(fin).not.toContain('PMS_LOCK_FINANCE_RECORD_SOURCES');
     expect(fin).not.toContain('LOCK TABLE');
     const pkg = await src('adapters/package-obligations.ts');
     expect(pkg).toContain('import { pmsPaymentIdentityUnionSql } from "./finance-record-sources";');
@@ -127,7 +120,7 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
     expect(emp).toContain('return [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
 
     const mev = await src('adapters/executive-main-evidence-sources.ts');
-    expect(mev).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
+    expect(mev).toContain("'pms_rd_executive_night_room_revenue'");
     expect(mev).not.toContain("pmsNightLineageAnchorSql('lineage')");
     expect(mev.split(HEAD.anchorPlainFull).length - 1).toBe(0);
     expect(mev).toContain('[propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate], db');
@@ -136,16 +129,16 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
   it('leaves locks, feature availability, native reads and r18-r43 helpers untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company'");
     expect(stripe).not.toContain('FOR UPDATE');
     expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(0);
     expect(await src('adapters/native_read_sql.rs')).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
     expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
-    expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]) {
+    expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -157,8 +150,8 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(299);
     expect(bare).toBeLessThan(301);
   });

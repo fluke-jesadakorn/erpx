@@ -10,7 +10,7 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
  * configured registered Holding: Host, Origin and Holding identity all come
  * from validated configuration, never from caller-supplied strings.
  */
-export type NativeHomeReadCursorConfig = Readonly<{
+type NativeHomeReadCursorConfig = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;

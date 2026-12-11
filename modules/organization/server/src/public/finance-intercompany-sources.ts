@@ -1,1 +1,1 @@
-export {financeIntercompanyActiveCompany,financeIntercompanyAvailableCompanySource} from '@erpx/organization-server/adapters/finance-intercompany-sources';
+export {financeIntercompanyActiveCompany} from '@erpx/organization-server/adapters/finance-intercompany-sources';

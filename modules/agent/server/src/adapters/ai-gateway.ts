@@ -5,9 +5,8 @@ import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {createAiGatewayApplication,type AiGatewayRepository,type AiGatewayReservationRepository} from '@erpx/agent-server/application/gateway';
 import type {AiGatewayFacts,AiPolicyFacts} from '@erpx/agent-server/domain/gateway';
 import {NativeQuotaError,nativeFinishQuota,nativeReserveQuota} from './native-quota-command';
-import {AGENT_RD_AI_GATEWAY_POLICY,AGENT_RD_GATEWAY_RESERVATION_FACTS,nativeAgentReadFirst} from './native-agent-read';
+import {nativeAgentReadFirst} from './native-agent-read';
 import {AGENT_LOCK_GATEWAY_HOLDING,nativeAgentLock} from './native-agent-lock';
-export type {AiGatewayPolicyView} from '@erpx/agent-server/domain/gateway';
 export type AiGatewayScope=AiGatewayFacts&{db:SqlDatabase};
 
 /**
@@ -19,7 +18,7 @@ export type AiGatewayScope=AiGatewayFacts&{db:SqlDatabase};
  * No TypeScript SQL writer and no fallback remain for these two writes.
  */
 function repository(db:SqlDatabase):AiGatewayRepository{
-  const policyQuery=(start:number,end:number)=>nativeAgentReadFirst<AiPolicyFacts>(AGENT_RD_AI_GATEWAY_POLICY,[start,end,start,end,start,end],db);
+  const policyQuery=(start:number,end:number)=>nativeAgentReadFirst<AiPolicyFacts>('ag_rd_ai_gateway_policy',[start,end,start,end,start,end],db);
   const repo:AiGatewayRepository={
     policy:policyQuery,
     async reserve(scope:AiGatewayFacts,provider:string,model:string,now:number,start:number,end:number){
@@ -43,7 +42,7 @@ function repository(db:SqlDatabase):AiGatewayRepository{
       return true;
     },
     async lockHolding(holdingId:string){await nativeAgentLock(AGENT_LOCK_GATEWAY_HOLDING,['ai-gateway:'+holdingId],db).run();},
-    async reservationFacts(scope:AiGatewayFacts){const row=await nativeAgentReadFirst<{scope_valid:boolean;already_reserved:boolean}>(AGENT_RD_GATEWAY_RESERVATION_FACTS,[scope.holdingId,scope.companyId,scope.companyId,scope.requestId],db);return {scopeValid:row!.scope_valid,alreadyReserved:row!.already_reserved};},
+    async reservationFacts(scope:AiGatewayFacts){const row=await nativeAgentReadFirst<{scope_valid:boolean;already_reserved:boolean}>('ag_rd_gateway_reservation_facts',[scope.holdingId,scope.companyId,scope.companyId,scope.requestId],db);return {scopeValid:row!.scope_valid,alreadyReserved:row!.already_reserved};},
   };
   return repo;
 }

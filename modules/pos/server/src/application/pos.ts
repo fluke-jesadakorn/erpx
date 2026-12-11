@@ -7,15 +7,11 @@ import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { ListPage } from "@erpx/work-projection-server/public/list-page";
 import type { PosReceiptSnapshot } from "@erpx/pos-server/public/pos-daily";
 export type PosExecutiveEvidenceMetric = "pos-sales" | "net-pos-sales" | "pos-payment-mix";
-export type PosRows<Row> = {
+type PosRows<Row> = {
     results: Row[];
 };
-export type PosReadEffect = {
+type PosReadEffect = {
     run(): Promise<PosRows<Record<string, unknown>>>;
-};
-export type PosReadAttachmentBinding<Effect> = {
-    guards: Effect[];
-    steps: Effect[];
 };
 export type PosReadUnit<Effect extends PosReadEffect> = {
     hotelLinks(companyId: string, branchId: string | null): Promise<PosRow[]>;

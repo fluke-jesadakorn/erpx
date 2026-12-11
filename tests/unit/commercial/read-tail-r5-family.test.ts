@@ -9,13 +9,12 @@ describe('Commercial read-tail r5 receipt probe retirement', () => {
   test('every receipt/existence probe now names a native owner read kind', () => {
     expect(() => src('commercial-read-tail-r5-sources.ts')).toThrow();
     const grants = src('package-grants.ts');
-    expect(grants).toContain('COMMERCIAL_RD_CHANGE_SET_EXISTS');
-    expect(grants).toContain('COMMERCIAL_RD_GRANT_RECEIPT');
-    expect(grants).toContain('COMMERCIAL_RD_CHANGE_SET_RECEIPT');
+    expect(grants).toContain('package-grants.change-set-exists');
+    expect(grants).toContain('package-grants.grant-receipt');
+    expect(grants).toContain('package-grants.change-set-receipt');
     expect(grants).not.toContain('receiptProbe');
-    const lifecycle = src('company-package-lifecycle.ts');
-    expect(lifecycle).not.toContain('receiptProbe');
-    expect(lifecycle.match(/COMMERCIAL_RD_CHANGE_SET_EXISTS/g)).toHaveLength(3); // 2 calls + import
+    expect(() => src('company-package-lifecycle.ts')).toThrow();
+    expect(domain()).toContain('"package-grants.change-set-exists"');
   });
 
   test('the retired bytes stay in the native plan registry', () => {

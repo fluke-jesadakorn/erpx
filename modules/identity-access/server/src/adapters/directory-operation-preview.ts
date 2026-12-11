@@ -13,7 +13,7 @@ import type { ConnectionRow } from '@erpx/identity-access-server/domain/director
 import type { IdentityLinkFact, LifecycleFact, PositionFact, State } from '@erpx/identity-access-server/domain/directory-operations';
 import type { DirectoryChangeInput } from '@erpx/identity-access-ui/lib/directory-operations';
 import { executeNativeAll, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import {PC_DIRECTORY_AFFECTED_PEOPLE,PC_DIRECTORY_AFFECTED_POSITIONS,PC_DIRECTORY_COMPANY_NAMES,PC_DIRECTORY_IDENTITY_LINKS,PC_DIRECTORY_MEMBERSHIP_CLAIMS,PC_DIRECTORY_PREVIEW_COMPANIES,PC_DIRECTORY_PREVIEW_CONNECTION,PC_DIRECTORY_PREVIEW_LIFECYCLE,PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,PC_DIRECTORY_STATE,PC_DIRECTORY_STATE_LOCK,planIdentityControlRead} from './native-control-read-plan';
+import {planIdentityControlRead} from './native-control-read-plan';
 
 const exec = promisify(execFile);
 
@@ -34,57 +34,57 @@ function readOnly(): never {
 function operationTx(c: PoolClient): OperationTransaction {
   const tx: OperationTransaction = {
     connection: async ({ id, actor }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_CONNECTION, [id, actor.companyId]);
+      const plan = await planIdentityControlRead('pc_directory_preview_connection', [id, actor.companyId]);
       return (await executeNativeQuery<QueryResult<ConnectionRow>>(c, plan)).rows[0] ?? null;
     },
     recordInventory: readOnly,
     lockState: async ({ row }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_STATE_LOCK, [row.id]);
+      const plan = await planIdentityControlRead('pc_directory_state_lock', [row.id]);
       return (await executeNativeQuery<QueryResult<State>>(c, plan)).rows[0] ?? null;
     },
     ownedAttribute: readOnly,
     configureState: readOnly,
     state: async ({ row }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_STATE, [row.id]);
+      const plan = await planIdentityControlRead('pc_directory_state', [row.id]);
       return (await executeNativeQuery<QueryResult<State>>(c, plan)).rows[0] ?? null;
     },
     identityLinks: async ({ row, ids }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_IDENTITY_LINKS, [row.config.authority, JSON.stringify(ids)]);
+      const plan = await planIdentityControlRead('pc_directory_identity_links', [row.config.authority, JSON.stringify(ids)]);
       return (await executeNativeQuery<QueryResult<IdentityLinkFact>>(c, plan)).rows;
     },
     lifecycle: async ({ action, actor, observedNow }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_LIFECYCLE, [action.caseId, actor.companyId, observedNow]);
+      const plan = await planIdentityControlRead('pc_directory_preview_lifecycle', [action.caseId, actor.companyId, observedNow]);
       return (await executeNativeQuery<QueryResult<LifecycleFact>>(c, plan)).rows[0] ?? null;
     },
     verifiedLifecycleAccount: async ({ row, action, actor, lifecycle }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT, [row.id, action.objectId, actor.companyId, lifecycle.person_id]);
+      const plan = await planIdentityControlRead('pc_directory_preview_verified_account', [row.id, action.objectId, actor.companyId, lifecycle.person_id]);
       return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
     },
     relatedConnections: async ({ row }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS, [row.config.authority]);
+      const plan = await planIdentityControlRead('pc_directory_preview_related_connections', [row.config.authority]);
       return (await executeNativeQuery<QueryResult<{ id: string; company_id: string }>>(c, plan)).rows;
     },
     affectedPositions: async ({ relatedConnections, ids }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_AFFECTED_POSITIONS, [JSON.stringify(relatedConnections.map((r) => r.id)), JSON.stringify(ids)]);
+      const plan = await planIdentityControlRead('pc_directory_affected_positions', [JSON.stringify(relatedConnections.map((r) => r.id)), JSON.stringify(ids)]);
       return (await executeNativeQuery<QueryResult<PositionFact>>(c, plan)).rows;
     },
     companyNames: async ({ companyIds }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_COMPANY_NAMES, [JSON.stringify(companyIds)]);
+      const plan = await planIdentityControlRead('pc_directory_company_names', [JSON.stringify(companyIds)]);
       return (await executeNativeQuery<QueryResult<{ id: string; name: string }>>(c, plan)).rows;
     },
     protectedAccount: async ({ i, observedNow, actor }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT, [i.user_id, i.company_id, observedNow, actor.userId]);
+      const plan = await planIdentityControlRead('pc_directory_preview_protected_account', [i.user_id, i.company_id, observedNow, actor.userId]);
       return (await executeNativeQuery<QueryResult<{ protected: boolean; self: boolean }>>(c, plan)).rows[0] ?? null;
     },
     affectedPeople: async ({ identities, positionRows }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_AFFECTED_PEOPLE, [
+      const plan = await planIdentityControlRead('pc_directory_affected_people', [
         JSON.stringify(identities.map((i) => i.user_id).filter(Boolean)),
         JSON.stringify(positionRows.map((p) => p.id)),
       ]);
       return (await executeNativeQuery<QueryResult<{ legal_name: string }>>(c, plan)).rows;
     },
     previewMembershipClaims: async ({ row, action }) => {
-      const plan = await planIdentityControlRead(PC_DIRECTORY_MEMBERSHIP_CLAIMS, [row.id, action.objectId, JSON.stringify(action.memberIds)]);
+      const plan = await planIdentityControlRead('pc_directory_membership_claims', [row.id, action.objectId, JSON.stringify(action.memberIds)]);
       return (await executeNativeQuery<QueryResult<{ member_id: string; source_id: string }>>(c, plan)).rows;
     },
     directCompanyAuthority: readOnly,
@@ -173,7 +173,7 @@ export async function drainDirectoryOperations(db: PostgresDatabase): Promise<vo
       new Error('The native directory-operation worker is not configured.'),
       { code: 'NATIVE_DIRECTORY_OPERATION_WORKER_REQUIRED' },
     );
-  const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_COMPANIES, []);
+  const plan = await planIdentityControlRead('pc_directory_preview_companies', []);
   const companies = await executeNativeAll<{ company_id: string }>(db, plan);
   for (const row of companies.results ?? []) {
     if (!row.company_id) continue;

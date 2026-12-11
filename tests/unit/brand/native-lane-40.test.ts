@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 
 vi.mock("server-only", () => ({}));
 import {
-  createNativeBrandManagementClient,
   nativeBrandManagementBranch,
   nativeBrandManagementCompanyExists,
 } from "../../../modules/brand/server/src/adapters/native-brand-management";
@@ -47,6 +46,19 @@ const adapter = resolve(
 );
 const source = readFileSync(adapter, "utf8");
 
+async function withFetch<T>(transport: NativeLane39Transport, run: () => Promise<T>): Promise<T> {
+  const previous = process.env[LANE39_CONFIG_ENV];
+  process.env[LANE39_CONFIG_ENV] = raw;
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(transport as never);
+  try {
+    return await run();
+  } finally {
+    spy.mockRestore();
+    if (previous === undefined) delete process.env[LANE39_CONFIG_ENV];
+    else process.env[LANE39_CONFIG_ENV] = previous;
+  }
+}
+
 describe("lane 40 Brand native management guard transport", () => {
   it("emits the exact branch target, bind-free body and Company header", async () => {
     const transport: NativeLane39Transport = vi.fn(async (url, init) => {
@@ -61,8 +73,9 @@ describe("lane 40 Brand native management guard transport", () => {
       expect(headers.get("x-erpx-context-company")).toBe("acme-co");
       return json({ branch: { id: "br-1", display_name: "North Branch" } });
     });
-    const client = createNativeBrandManagementClient(raw, transport);
-    const branch = await client.branch(actor, "br-1");
+    const branch = await withFetch(transport, () =>
+      nativeBrandManagementBranch({} as never, actor, "br-1"),
+    );
     expect(branch).toEqual({ id: "br-1", display_name: "North Branch" });
   });
 
@@ -72,26 +85,29 @@ describe("lane 40 Brand native management guard transport", () => {
         ? json({ exists: true })
         : json({ branch: null }),
     );
-    const client = createNativeBrandManagementClient(raw, transport);
-    expect(await client.branch(actor, "br-9")).toBeNull();
-    expect(await client.companyExists(actor, "acme-co")).toBe(true);
+    await withFetch(transport, async () => {
+      expect(await nativeBrandManagementBranch({} as never, actor, "br-9")).toBeNull();
+      expect(await nativeBrandManagementCompanyExists({} as never, actor, "acme-co")).toBe(true);
+    });
   });
 
   it("fails closed on a drifted guard reply", async () => {
     const transport: NativeLane39Transport = vi.fn(async () =>
       json({ branch: { id: "br-1", display_name: "", extra: 1 } }),
     );
-    const client = createNativeBrandManagementClient(raw, transport);
-    await expect(client.branch(actor, "br-1")).rejects.toMatchObject({
-      code: "BRAND_MANAGEMENT_RESPONSE_INVALID",
+    await withFetch(transport, async () => {
+      await expect(nativeBrandManagementBranch({} as never, actor, "br-1")).rejects.toMatchObject({
+        code: "BRAND_MANAGEMENT_RESPONSE_INVALID",
+      });
     });
   });
 
   it("rejects a malformed target before any transport call", async () => {
     const transport = vi.fn(async () => json({ branch: null }));
-    const client = createNativeBrandManagementClient(raw, transport);
-    await expect(client.branch(actor, "bad/id")).rejects.toMatchObject({
-      code: "BRAND_MANAGEMENT_REQUEST_INVALID",
+    await withFetch(transport as never, async () => {
+      await expect(nativeBrandManagementBranch({} as never, actor, "bad/id")).rejects.toMatchObject({
+        code: "BRAND_MANAGEMENT_REQUEST_INVALID",
+      });
     });
     expect(transport).not.toHaveBeenCalled();
   });
@@ -101,6 +117,8 @@ describe("lane 40 Brand native management guard transport", () => {
     expect(source).not.toContain("prepare(");
     expect(source).not.toContain("planBrandRead");
     expect(source).not.toContain("BRAND_RD_MANAGEMENT");
+    expect(source).not.toContain("export function createNativeBrandManagementClient(");
+    expect(source).toContain("function createNativeBrandManagementClient(");
     expect(LANE39_CONFIG_ENV).toBe("ERPX_NATIVE_BRAND_LANE39_CONFIG");
   });
 

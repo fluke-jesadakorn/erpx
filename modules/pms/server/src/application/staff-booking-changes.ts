@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-export type StaffBookingAuthority = {
+type StaffBookingAuthority = {
     actor: WorkContext;
     reservationId: string;
     reason: string;

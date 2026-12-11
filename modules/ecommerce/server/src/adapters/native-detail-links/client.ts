@@ -10,21 +10,21 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * an unmatched Work Context, a transport failure or a drifted reply all fail
  * closed.
  */
-export type NativeLinkRow = Readonly<Record<string, string | number | null>>;
-export type NativeDetailLinks = Readonly<{
+type NativeLinkRow = Readonly<Record<string, string | number | null>>;
+type NativeDetailLinks = Readonly<{
   fulfillmentLinks: readonly NativeLinkRow[];
   returnLinks: readonly NativeLinkRow[];
 }>;
 
-export type DetailLinkHolding = Readonly<{
+type DetailLinkHolding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
 }>;
 
-export type DetailLinkHoldingContext = Pick<WorkContext, "holdingId" | "holdingSlug">;
-export type DetailLinkTransport = (url: URL, init: RequestInit) => Promise<Response>;
+type DetailLinkHoldingContext = Pick<WorkContext, "holdingId" | "holdingSlug">;
+type DetailLinkTransport = (url: URL, init: RequestInit) => Promise<Response>;
 
 type Settings = Readonly<{
   base: string;
@@ -32,7 +32,7 @@ type Settings = Readonly<{
   holdings: readonly DetailLinkHolding[];
 }>;
 
-export const DETAIL_LINKS_CONFIG_ENV = "ERPX_NATIVE_ECOM_DETAIL_LINKS_CONFIG";
+const DETAIL_LINKS_CONFIG_ENV = "ERPX_NATIVE_ECOM_DETAIL_LINKS_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const MAX_ID_LEN = 200;
 const MAX_ROWS = 5000;
@@ -154,12 +154,6 @@ function selectHolding(config: Settings, actor: DetailLinkHoldingContext | undef
   return holding;
 }
 
-export function nativeDetailLinksEcomConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[DETAIL_LINKS_CONFIG_ENV] !== undefined;
-}
-
 function toNativeRow(value: unknown): NativeLinkRow {
   if (
     !record(value) ||
@@ -211,7 +205,7 @@ async function boundedJson(reply: Response, signal: AbortSignal): Promise<unknow
 const direct: DetailLinkTransport = (url, init) => fetch(url, init);
 
 /** Build the detail-link client. `transport` is injectable for tests. */
-export function createDetailLinkEcomClient(
+function createDetailLinkEcomClient(
   raw: string | undefined,
   transport: DetailLinkTransport = direct,
 ) {

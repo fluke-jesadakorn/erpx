@@ -82,7 +82,8 @@ mod tests {
         assert!(!TS_HEAD.contains("UPDATE "));
         assert!(TS_HEAD.contains("heads.selectHead"));
         assert!(TS_HEAD.contains("heads.fromHead"));
-        assert!(TS_HEAD.contains("export const assetSelectProjectionSql"));
+        assert!(TS_HEAD.contains("const assetSelectProjectionSql"));
+        assert!(!TS_HEAD.contains("export const assetSelectProjectionSql"));
         assert!(TS_HEAD.contains("export const assetProjectionFromSql"));
     }
 

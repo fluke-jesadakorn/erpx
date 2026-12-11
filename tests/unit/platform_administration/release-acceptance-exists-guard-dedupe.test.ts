@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 vi.mock('server-only', () => ({}));
 
-import { releaseAcceptanceExistsSql, latestReleaseIdSql, thbCurrencyProbeSql } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
+import { releaseAcceptanceExistsSql, latestReleaseIdSql } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
 
 const srcRoot = resolve(__dirname, '../../../modules/platform-administration/server/src');
 const source = (relative: string) => readFileSync(resolve(srcRoot, relative), 'utf8');
@@ -43,10 +43,10 @@ describe('Platform Administration release-acceptance existence-guard parameteriz
   });
 
   test('locks and the r10 currency-probe helper are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/release-predicate.ts')).toContain('export function thbCurrencyProbeSql');
-    expect(thbCurrencyProbeSql('SRC', 'c.x=1')).toBe('SELECT 1 FROM (SRC) c WHERE c.company_id=scope_company.id AND c.x=1');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/release-predicate.ts')).toContain('function thbCurrencyProbeSql');
+    expect(source('adapters/release-predicate.ts')).not.toContain('export function thbCurrencyProbeSql');
   });
 });
 

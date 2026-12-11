@@ -1,6 +1,6 @@
 import { directoryClaimsEligible } from '@erpx/identity-access-server/domain/auth';
-export type DirectoryAuthFailure = (code: 'FORBIDDEN' | 'UNAUTHORIZED', message: string) => Error;
-export type DirectoryAuthConnection = {
+type DirectoryAuthFailure = (code: 'FORBIDDEN' | 'UNAUTHORIZED', message: string) => Error;
+type DirectoryAuthConnection = {
     id: string;
     status: string;
     config: {

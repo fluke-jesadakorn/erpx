@@ -50,8 +50,8 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
 
   test('attachment-read-sources plans both RFQ and bill source images natively', () => {
     const a = src('attachment-read-sources.ts');
-    expect(a).toContain('PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE');
-    expect(a).toContain('PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE');
+    expect(a).toContain('procurement_rd_attachment_rfq_source_image');
+    expect(a).toContain('procurement_rd_attachment_bill_source_image');
     expect(a).not.toContain('arraySelectBy');
     expect(a).not.toContain('read-tail-r55');
     expect(a).not.toContain('read-tail-r45');
@@ -62,11 +62,10 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
   });
 
   test('no write, lock or cross-owner source was touched', () => {
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
+    expect(src('package-obligations.ts')).toContain('procurement_lock_package_obligation_sources');
+    expect(src('package-obligations.ts')).toContain('procurement_lock_package_obligation_sources');
   });
 
   test('worktree SELECT count is strictly below 75', () => {
@@ -82,6 +81,6 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(75);
-    expect(total).toBe(43); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47); executive/attachment seven-site cut retired four more (47 -> 43).
+    expect(total).toBe(9); // lane 168 retired r20 receiptCount, r19 requestOrderLink/receiptImage, read-tail-sql pointRead/orderedRead/workforce/inList, r25 sourceScopeExists, r21/r22/r51/r31/r54/r53 (22 -> 11); lane 186 retired tableRead (11 -> 10); lane 254 retired r35 quotedFromSource (10 -> 9).
   });
 });

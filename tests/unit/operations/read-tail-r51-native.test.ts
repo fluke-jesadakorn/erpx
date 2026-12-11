@@ -4,10 +4,6 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {
-  OPERATIONS_RD_HANDOVER_RECOVERY_RECEIPT,
-  OPERATIONS_RD_WORKFLOW_DOCUMENT_DETAIL,
-  OPERATIONS_RD_WORKFLOW_DOCUMENT_PAGE,
-  OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,
   nativeOperationsReadFirst,
   nativeOperationsReadAll,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
@@ -19,7 +15,7 @@ const registry = () => src('native_operations_read_sql.rs');
 const plans = [
   {
     id: 'operations_rd_handover_recovery_receipt',
-    ts: OPERATIONS_RD_HANDOVER_RECOVERY_RECEIPT,
+    ts: 'operations_rd_handover_recovery_receipt',
     rust: 'RD_HANDOVER_RECOVERY_RECEIPT',
     binds: 3,
     values: ['key', 'key-publish', 'post-draft-key'],
@@ -31,7 +27,7 @@ const plans = [
   },
   {
     id: 'operations_rd_workflow_document_detail',
-    ts: OPERATIONS_RD_WORKFLOW_DOCUMENT_DETAIL,
+    ts: 'operations_rd_workflow_document_detail',
     rust: 'RD_WORKFLOW_DOCUMENT_DETAIL',
     binds: 2,
     values: ['company', 'task'],
@@ -43,7 +39,7 @@ const plans = [
   },
   {
     id: 'operations_rd_workflow_document_page',
-    ts: OPERATIONS_RD_WORKFLOW_DOCUMENT_PAGE,
+    ts: 'operations_rd_workflow_document_page',
     rust: 'RD_WORKFLOW_DOCUMENT_PAGE',
     binds: 2,
     values: ['company', 'after'],
@@ -55,7 +51,7 @@ const plans = [
   },
   {
     id: 'operations_rd_work_task_replay_receipt',
-    ts: OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,
+    ts: 'operations_rd_work_task_replay_receipt',
     rust: 'RD_WORK_TASK_REPLAY_RECEIPT',
     binds: 3,
     values: ['command-key', 'userId', 'companyId'],

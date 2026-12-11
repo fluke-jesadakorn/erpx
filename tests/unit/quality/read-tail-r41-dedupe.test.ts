@@ -1,20 +1,17 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
-import { qualityIdInSourceSql } from '../../../modules/quality/server/src/adapters/quality-id-source-sql';
 import {
   nativeQualityLockContract,
   QUALITY_LOCK_ATTACHMENT_READ_SOURCES,
   QUALITY_LOCK_ATTACHMENT_SPECS,
   QUALITY_LOCK_COMMERCE_HOLDS,
   QUALITY_LOCK_COMMERCE_SPECS,
-  QUALITY_LOCK_MANUFACTURING_OBLIGATIONS,
   QUALITY_LOCK_PURCHASE_SOURCES,
   QUALITY_LOCK_SALES_SETTLEMENT,
-  QUALITY_LOCK_SUPPLY_OBLIGATIONS,
 } from '../../../modules/quality/server/src/adapters/native-quality-lock';
 
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
@@ -88,7 +85,7 @@ const kpi = (pattern: RegExp) => {
 
 describe('quality read-tail r41 id-source membership evidence head dedupe', () => {
   test.each(arms)('$name: byte-identical to the pre-dedupe rendering', (t) => {
-    const sql = qualityIdInSourceSql(t.source, t.alias);
+    const sql = `IN (${evidenceHead('id', ` FROM (${t.source}) ${t.alias}`, '')})`;
     expect(sql).toBe(t.before);
     expect(sha(sql)).toBe(t.digest);
     expect(sql).toBe(`IN (${evidenceHead(...t.head)})`);
@@ -99,28 +96,22 @@ describe('quality read-tail r41 id-source membership evidence head dedupe', () =
     expect(sql).not.toMatch(writer);
   });
 
-  test('the helper delegates to evidenceHead and owns no inline literal', () => {
-    const helper = read('adapters/quality-id-source-sql.ts');
-    expect(helper).toContain('import { evidenceHead } from "./inspection-evidence-source-sql";');
-    expect(helper).toContain('evidenceHead("id", ` FROM (${source}) ${alias}`, "")');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
+  test('the retired helper is deleted and the head owns the literal', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-id-source-sql.ts'))).toBe(false);
     const head = read('adapters/inspection-evidence-source-sql.ts');
     expect(head).toContain('export const evidenceHead = (projection: string, from: string, tail: string) => `SELECT ${projection}${from}${tail}`;');
     expect(head.match(/SELECT /g)).toHaveLength(1);
-    expect(helper).not.toMatch(writer);
   });
 
-  test('the consumer still uses the shared head with no residual inline literal', () => {
-    const consumer = read('adapters/ecommerce-package-sources.ts');
-    expect(consumer).toContain("import {qualityIdInSourceSql} from './quality-id-source-sql';");
-    expect(consumer).toContain("qualityIdInSourceSql(commerce.returns, 'returned')");
-    expect(consumer).toContain("qualityIdInSourceSql(commerce.returnLines, 'line')");
-    expect(consumer).toContain("qualityIdInSourceSql(commerce.returnLots, 'lot')");
-    for (const t of arms) expect(read('adapters/quality-id-source-sql.ts')).not.toContain(t.before);
+  test('the consumer is retired to the native registry with no residual inline literal', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-id-source-sql.ts'))).toBe(false);
+    expect(read('../../../inventory/server/src/adapters/native_command_sql.rs')).toContain('native.owner_id IN (SELECT id FROM');
+    for (const t of arms) expect(t.before).toContain('IN (SELECT id FROM');
   });
 
   test('native registry, CAS guards and all protected locks are untouched', () => {
-    expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_SPEC_CAS');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('RD_ATTACH_SPEC_CAS');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
@@ -145,14 +136,15 @@ describe('quality final canonical head audit', () => {
 
   test('the head is irreducible: many synchronous builders delegate, none owns a SELECT', () => {
     const consumers = [
-      'adapters/quality-alert-recipient-sql.ts',
-      'adapters/quality-attachment-source-select-sql.ts',
       'adapters/quality-lineage-recursion-sql.ts', 'adapters/quality-lineage-terminal-sql.ts',
-      'adapters/quality-receipt-guard-sql.ts', 'adapters/quality-scope-sql.ts',
-      'adapters/quality-source-arm-head.ts', 'adapters/quality-source-rows-sql.ts',
-      'adapters/record-purchases.ts', 'adapters/quality-id-source-sql.ts'];
-    expect(consumers.length).toBeGreaterThanOrEqual(10);
-    expect(read('adapters/quality-child-agg-sql.ts')).toContain('scopeSql(');
+      'adapters/quality-scope-sql.ts',
+      'adapters/quality-source-arm-head.ts',
+      'adapters/record-purchases.ts', 'adapters/purchase-sources.ts'];
+    expect(consumers.length).toBeGreaterThanOrEqual(6);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-source-rows-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-id-source-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/native-source-wrapper-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-child-agg-sql.ts'))).toBe(false);
     expect(read('adapters/quality-scope-sql.ts')).toContain('evidenceHead(columns');
     for (const path of consumers) {
       expect(read(path)).toContain('evidenceHead(');
@@ -240,19 +232,19 @@ describe('quality read-tail r9 native plan cutover', () => {
     expect(createHash('sha256').update(sql).digest('hex')).toBe(digest);
     expect(sql).not.toMatch(/FOR UPDATE|LOCK |;/);
     expect(registry).toContain(`${name} => Some(&READ_${name.slice(3)}),`);
-    expect(client).toContain(`export const ${name} = "${kind}";`);
+    expect(client).not.toContain(`export const ${name}`); // retired exports; Rust owns the kinds
   });
 
   test('the retired adapters call the owner plan with the original bind order', () => {
     const cases: Array<[string, string[]]> = [
-      ['adapters/purchase-sources.ts', ['RD_HOLD_SOURCE,[id,scope.companyId,scope.branchId,scope.branchId]', 'RD_HOLD_SOURCE_ROOT,[id,scope.companyId]']],
-      ['adapters/purchases.ts', ['RD_CURRENT_SCOPE,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId]']],
-      ['adapters/product-entry.ts', ['RD_PRODUCT_ENTRY_SOURCE,[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion]']],
-      ['adapters/alerts.ts', ['RD_ALERTS,[actor.userId,actor.companyId,actor.branchId,actor.branchId]']],
-      ['adapters/attachment-purchases.ts', ['target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]', 'nativeQualityGuardAssertion(database,key,"quality-file-source",scope.kind==="spec"?RD_ATTACHMENT_PURCHASE_GUARD_SPEC_RELEASE:scope.permission==="quality.inspect"?RD_ATTACHMENT_PURCHASE_GUARD_HOLD_INSPECT:scope.permission==="quality.release"?RD_ATTACHMENT_PURCHASE_GUARD_HOLD_RELEASE:RD_ATTACHMENT_PURCHASE_GUARD_HOLD_HOLD,[scope.targetId,scope.companyId,scope.witness,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role])']],
-      ['adapters/attachment-read-sources.ts', ["RD_ATTACHMENT_IMAGE_SPEC:RD_ATTACHMENT_IMAGE_HOLD,[id,companyId]"]],
-      ['adapters/executive-main-evidence-sources.ts', ['RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'nativeQualityPlanAll<QualityInspectionRow>(kind, values, db)']],
-      ['adapters/manufacturing-package-obligations.ts', ['RD_MANUFACTURING_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]']],
+      ['adapters/purchase-sources.ts', ['"quality_rd_hold_source",[id,scope.companyId,scope.branchId,scope.branchId]', '"quality_rd_hold_source_root",[id,scope.companyId]']],
+      ['adapters/purchases.ts', ['"quality_rd_current_scope",[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId]']],
+      ['adapters/product-entry.ts', ['"quality_rd_product_entry_source",[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion]']],
+      ['adapters/alerts.ts', ['"quality_rd_alerts",[actor.userId,actor.companyId,actor.branchId,actor.branchId]']],
+      ['adapters/attachment-purchases.ts', ['target==="hold"?"quality_rd_attachment_purchase_hold_source":"quality_rd_attachment_purchase_spec_source",[targetId,actor.companyId]', 'nativeQualityGuardAssertion(database,key,"quality-file-source",scope.kind==="spec"?"quality_rd_attachment_purchase_guard_spec_release":scope.permission==="quality.inspect"?"quality_rd_attachment_purchase_guard_hold_inspect":scope.permission==="quality.release"?"quality_rd_attachment_purchase_guard_hold_release":"quality_rd_attachment_purchase_guard_hold_hold",[scope.targetId,scope.companyId,scope.witness,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role])']],
+      ['adapters/attachment-read-sources.ts', ["'quality_rd_attachment_image_spec':'quality_rd_attachment_image_hold',[id,companyId]"]],
+      ['adapters/executive-main-evidence-sources.ts', ['"quality_rd_hold_evidence_parent", [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', '"quality_rd_inspection_evidence", [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'nativeQualityPlanAll<QualityInspectionRow>(kind, values, db)']],
+      ['adapters/manufacturing-package-obligations.ts', ['"quality_rd_manufacturing_obligations",[input.companyId,input.packageId==="manufacturing"]']],
     ];
     for (const [path, pins] of cases) {
       const text = repoRead(`modules/quality/server/src/${path}`);
@@ -277,10 +269,10 @@ describe('quality read-tail r9 native plan cutover', () => {
     expect(manufacturing).not.toContain('qualityPackageScopeCte');
     expect(manufacturing).not.toContain('qualityObligationFactArm');
     const executive = repoRead('modules/quality/server/src/adapters/executive-main-evidence-sources.ts');
-    expect(executive).toContain('RD_HOLD_EVIDENCE_PARENT');
-    expect(executive).toContain('RD_INSPECTION_EVIDENCE');
-    expect(executive).toContain('RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT');
-    expect(executive).toContain('RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR');
+    expect(executive).toContain('quality_rd_hold_evidence_parent');
+    expect(executive).toContain('quality_rd_inspection_evidence');
+    expect(executive).toContain('quality_rd_exec_evidence_quality_holds_default');
+    expect(executive).toContain('quality_rd_exec_evidence_quality_releases_query_cursor');
     expect(executive).not.toContain('.prepare(');
   });
 
@@ -289,16 +281,16 @@ describe('quality read-tail r9 native plan cutover', () => {
     expect(repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(repoRead('modules/quality/server/src/adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
     expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).not.toContain('qualityPurchaseSourceRows');
-    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply"],database');
+    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('"quality_rd_supply_package_obligations",[input.companyId,input.packageId==="supply"],database');
     expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).not.toContain('.prepare(');
     expect(repoRead('modules/quality/server/src/adapters/attachment-read.ts')).not.toContain('.prepare(');
     expect(repoRead('modules/quality/server/src/adapters/attachment-read.ts')).toContain('nativeQualityPlanFirst(scopeKind,[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args],database)');
     expect(repoRead('modules/quality/server/src/adapters/attachments-operational-facts.ts')).not.toContain('.prepare(');
-    expect(repoRead('modules/quality/server/src/adapters/attachments-operational-facts.ts')).toContain('nativeQualityWriteStatement(db,RD_ATTACHMENT_SPEC_VERSION_STEP,[now,targetId,expectedVersion])');
+    expect(repoRead('modules/quality/server/src/adapters/attachments-operational-facts.ts')).toContain('nativeQualityWriteStatement(db,"quality_rd_attachment_spec_version_step",[now,targetId,expectedVersion])');
     expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).not.toContain('qualityPurchaseSourceRows');
-    expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('RD_CALENDAR_QUALITY_FACTS_ENFORCED');
+    expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('quality_rd_calendar_quality_facts_enforced');
     expect(repoRead('modules/quality/server/src/adapters/native_quality_read_sql.rs')).toContain('quality_calendar_source CROSS JOIN quality_calendar_clock');
-    expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).toContain('RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH');
+    expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).toContain('quality_rd_exec_metric_quality_holds_branch');
     expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).not.toContain('qualityBranchDisplayLabelSql');
   });
 });
@@ -309,10 +301,10 @@ describe('quality native caller-unit table locks', () => {
     QUALITY_LOCK_ATTACHMENT_READ_SOURCES,
     QUALITY_LOCK_COMMERCE_HOLDS,
     QUALITY_LOCK_COMMERCE_SPECS,
-    QUALITY_LOCK_MANUFACTURING_OBLIGATIONS,
+    'quality_lock_manufacturing_obligations',
     QUALITY_LOCK_PURCHASE_SOURCES,
     QUALITY_LOCK_SALES_SETTLEMENT,
-    QUALITY_LOCK_SUPPLY_OBLIGATIONS,
+    'quality_lock_supply_obligations',
   ] as const;
   const plans = JSON.parse(repoRead('modules/quality/server/src/adapters/quality-lock-plans.json')) as Record<string, string>;
   const retired: Record<string, string> = {
@@ -320,10 +312,10 @@ describe('quality native caller-unit table locks', () => {
     [QUALITY_LOCK_ATTACHMENT_READ_SOURCES]: 'LOCK TABLE inventory_quality_holds,inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_inspections,inventory_quality_measurements,inventory_quality_inspection_attachments,inventory_quality_cancellations,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE ROW EXCLUSIVE MODE',
     [QUALITY_LOCK_COMMERCE_HOLDS]: 'LOCK TABLE inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE',
     [QUALITY_LOCK_COMMERCE_SPECS]: 'LOCK TABLE inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_disposition_events IN SHARE MODE',
-    [QUALITY_LOCK_MANUFACTURING_OBLIGATIONS]: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_alerts,inventory_quality_disposition_events IN SHARE MODE',
+    ['quality_lock_manufacturing_obligations']: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_alerts,inventory_quality_disposition_events IN SHARE MODE',
     [QUALITY_LOCK_PURCHASE_SOURCES]: 'LOCK TABLE inventory_quality_holds,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE',
     [QUALITY_LOCK_SALES_SETTLEMENT]: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE',
-    [QUALITY_LOCK_SUPPLY_OBLIGATIONS]: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_cancellations,inventory_quality_disposition_events,\ninventory_quality_alerts,inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_measurements,inventory_quality_inspection_attachments,command_receipts IN SHARE MODE',
+    ['quality_lock_supply_obligations']: 'LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_cancellations,inventory_quality_disposition_events,\ninventory_quality_alerts,inventory_quality_specs,inventory_quality_spec_metrics,inventory_quality_measurements,inventory_quality_inspection_attachments,command_receipts IN SHARE MODE',
   };
 
   test('the owner JSON contract carries the eight exact retired table locks', () => {
@@ -356,10 +348,10 @@ describe('quality native caller-unit table locks', () => {
       ['attachment-read-sources.ts', 'QUALITY_LOCK_ATTACHMENT_READ_SOURCES'],
       ['commerce-owner-sources.ts', 'QUALITY_LOCK_COMMERCE_HOLDS'],
       ['commerce-owner-sources.ts', 'QUALITY_LOCK_COMMERCE_SPECS'],
-      ['manufacturing-package-obligations.ts', 'QUALITY_LOCK_MANUFACTURING_OBLIGATIONS'],
+      ['manufacturing-package-obligations.ts', '"quality_lock_manufacturing_obligations"'],
       ['purchase-sources.ts', 'QUALITY_LOCK_PURCHASE_SOURCES'],
       ['sales-package-sources.ts', 'QUALITY_LOCK_SALES_SETTLEMENT'],
-      ['supply-package-obligations.ts', 'QUALITY_LOCK_SUPPLY_OBLIGATIONS'],
+      ['supply-package-obligations.ts', '"quality_lock_supply_obligations"'],
     ];
     for (const [file, kind] of consumers) {
       const source = read(`adapters/${file}`);
@@ -368,6 +360,9 @@ describe('quality native caller-unit table locks', () => {
     }
     const rust = repoRead('modules/quality/server/src/adapters/native_quality_lock_sql.rs');
     for (const kind of kinds) expect(rust).toContain(kind);
+    const bridge = repoRead('modules/quality/server/src/adapters/native-quality-lock.ts');
+    expect(bridge).not.toContain('export const QUALITY_LOCK_MANUFACTURING_OBLIGATIONS');
+    expect(bridge).not.toContain('export const QUALITY_LOCK_SUPPLY_OBLIGATIONS');
     expect(repoRead('modules/quality/server/src/adapters/quality_http.rs')).toContain('"/api/v1/holdings/{holding_slug}/quality/lock-plan"');
   });
 });

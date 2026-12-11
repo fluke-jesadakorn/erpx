@@ -57,7 +57,7 @@ const slug = (value: unknown): value is string =>
 const identifier = (value: unknown): value is string =>
   text(value, 200) && /^[A-Za-z0-9_-]+$/.test(value as string);
 
-export function lane1Settings(): Settings {
+function lane1Settings(): Settings {
   const raw = process.env[LANE_01_CONFIG_KEY];
   if (!raw) return unavailable('LANE_01_READ_CONFIGURATION_REQUIRED');
   let value: unknown;

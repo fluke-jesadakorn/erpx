@@ -25,7 +25,7 @@ import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { sendBetaEmail } from "@erpx/manage-erpx-server/adapters/beta-email";
 import { nativeOwnerWrite } from "./native-owner-write";
 import { betaPolicyPointKind } from "./beta-policy-point-sql";
-import { ME_RD_BETA_AI_USAGE, nativeManageOwnerReadFirst } from "./native-owner-read";
+import { nativeManageOwnerReadFirst } from "./native-owner-read";
 import { nativeBetaFeedback, nativeBetaInvitations } from "./native-lane-34/client";
 import { billingLink } from "@erpx/billing-server/public/beta-billing";
 
@@ -40,7 +40,7 @@ import {betaManagementFacts as owner3} from '@erpx/billing-server/public/beta-ma
 import {betaManagementFacts as owner4} from '@erpx/identity-access-server/public/beta-management-facts';
 async function inward<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
 function repository(db:SqlDatabase,env:RuntimeEnv):BetaApiRepository<SqlStatement>{return {async policy(companyId:string){return nativeManageOwnerReadFirst(betaPolicyPointKind['*'], [companyId], db);},
-async usage(companyId:string,month:string,companyId2:string,month2:string){return nativeManageOwnerReadFirst<Record<string,unknown>>(ME_RD_BETA_AI_USAGE,[companyId,month,companyId2,month2],db);},
+async usage(companyId:string,month:string,companyId2:string,month2:string){return nativeManageOwnerReadFirst<Record<string,unknown>>('manage_rd_beta_ai_usage',[companyId,month,companyId2,month2],db);},
 // Native axum owner owns the company-scoped invitations query and the
 // invitation_state projection. This adapter only transports the named Holding.
 async invitations(companyId:string,holdingSlug:string){return nativeBetaInvitations(companyId,holdingSlug);},

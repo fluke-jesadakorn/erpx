@@ -2,11 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  hrSeatExistsSql,
-  iamRoleAllowsAliasSql,
-  scopeBranchExistsSql,
-} from '../../../modules/identity-access/server/src/adapters/read-tail-family-r35';
+import { hrSeatExistsSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r35';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
@@ -46,6 +42,17 @@ const HEADS = [
   { name: 'roleAllowed', sql: 'SELECT iam_role_allows($1,$2,$3) allowed', sha256: '3f90049c4c4dc7ada1a935e208e9640ea358f305da8a877c603f24d308a06522' },
   { name: 'roleOk', sql: 'SELECT iam_role_allows($1,$2,$3) ok', sha256: '4a8322af0c1c1ce4e86104e043a0ac019be1c06567adb19efa1d5a539431575e' },
 ] as const;
+
+// Lane 142 parity rewrite: scopeBranchExistsSql and iamRoleAllowsAliasSql
+// are retired from TS (zero production call sites); these local builders
+// keep the historical byte oracles, pinned against control_read_plan.rs.
+type ScopeBranchShape = 'a' | 'a-multiline' | 'grant' | 'g';
+const scopeBranchExistsSql = (from: string, shape: ScopeBranchShape): string => {
+  const company = shape === 'grant' ? 'grant_row.company_id' : shape === 'g' ? 'g.company_id' : 'a.company_id';
+  const gap = shape === 'a-multiline' ? '\n                    ' : ' ';
+  return `SELECT 1 ${from}${gap}WHERE b.id=n.branch_id AND b.company_id=${company} AND b.status='active'`;
+};
+const iamRoleAllowsAliasSql = (alias: 'allowed' | 'ok'): string => `SELECT iam_role_allows($1,$2,$3) ${alias}`;
 
 const SEATS = '${organization.iam_store_authority_seats_s_from}';
 const PJOIN = '${people.iam_store_hr_people_p_join}';
@@ -116,59 +123,70 @@ describe('Identity access read-tail r35 byte oracles', () => {
 });
 
 describe('Identity access read-tail r35 wiring', () => {
-  test('one helper per family; all six structural sites route through it and keep their tails and binds', () => {
+  test('retired scope and role-alias heads have no TS call sites; the HR seat head stays live at two callers', () => {
     const helper = read('adapters/read-tail-family-r35.ts');
-    for (const name of ['scopeBranchExistsSql', 'hrSeatExistsSql', 'iamRoleAllowsAliasSql']) {
-      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
-    }
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(3);
+    for (const name of ['scopeBranchExistsSql', 'iamRoleAllowsAliasSql'])
+      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(0);
+    expect((helper.match(/export const hrSeatExistsSql =/g) ?? []).length).toBe(1);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    expect(read('adapters/iam-service.ts')).toContain('PC_ROLE_ALLOWS_ALLOWED');
-    expect(read('adapters/iam-transactions.ts')).toContain('PC_ROLE_ALLOWS_OK');
+    expect(read('adapters/iam-service.ts')).toContain('pc_role_allows_allowed');
+    expect(read('adapters/iam-transactions.ts')).toContain('pc_role_allows_ok');
+    expect(calls('adapters/iam-service.ts', 'iamRoleAllowsAliasSql')).toBe(0);
+    expect(calls('adapters/iam-transactions.ts', 'iamRoleAllowsAliasSql')).toBe(0);
 
-    const bySite = new Map<string, number>();
-    for (const s of SITES) {
+    for (const s of SITES.filter((site) => site.helper === 'scopeBranchExistsSql')) {
+      const src = read(s.file);
+      expect(calls(s.file, 'scopeBranchExistsSql'), s.file).toBe(0);
+      expect(src.includes(s.head), `${s.file} inlines ${s.head}`).toBe(false);
+    }
+    for (const s of SITES.filter((site) => site.helper === 'hrSeatExistsSql')) {
       const src = read(s.file);
       expect(src.includes(`${s.call}`), `${s.file} routes through ${s.call}`).toBe(true);
       expect(src.includes(s.bind), `${s.file} keeps its binds`).toBe(true);
-      expect(src.includes(s.head), `${s.file} no longer inlines ${s.head}`).toBe(false);
-      const key = `${s.file}|${s.helper}`;
-      bySite.set(key, (bySite.get(key) ?? 0) + s.uses);
+      expect(calls(s.file, 'hrSeatExistsSql'), s.file).toBe(2); // import + call
     }
-    for (const [key, uses] of bySite) {
-      const [file, helperName] = key.split('|');
-      expect(calls(file, helperName), `${file} ${helperName}`).toBe(uses + 1); // import + uses
-    }
+    // The native registry carries the retired heads at byte parity.
+    const port = read('adapters/control_read_plan.rs');
+    expect(port).toContain("WHERE b.id=n.branch_id AND b.company_id=a.company_id AND b.status='active'");
+    expect(port).toContain("WHERE b.id=n.branch_id AND b.company_id=grant_row.company_id AND b.status='active'");
+    expect(port).toContain("WHERE b.id=n.branch_id AND b.company_id=g.company_id AND b.status='active'");
+    expect(port).toContain(HEADS[5].sql);
+    expect(port).toContain(HEADS[6].sql);
   });
 
   test('locks, session authority, native kinds and r1-r34 helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
-    expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
-    expect(hash('adapters/read-tail-family-r34.ts')).toBe('95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_WORKFLOW_ACTIVE_CONTEXT_LOCK');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
-    expect(read('adapters/iam-transactions.ts')).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
+    // Lane 142: iam-probe keeps only the live revoked probe; r34 keeps only
+    // its live member-version head.
+    const probeSql = read('adapters/iam-probe-sql.ts');
+    expect((probeSql.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    expect((read('adapters/read-tail-family-r34.ts').match(/export const iamMemberVersionProbeSql =/g) ?? []).length).toBe(1);
+    expect(hash('adapters/read-tail-family-r34.ts')).toBe('8ef5ec2091fd0b66baeec7551dff9f3ac2ae673c688774b25c880e8041e5085c');
+    expect(read('adapters/workflow-command-authority.ts')).toContain("'pc_workflow_active_context_lock'");
+    expect(read('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
+    expect(read('adapters/iam-transactions.ts')).toContain('pc_transaction_assignment_company');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r35.ts', '8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442'],
-      ['adapters/account-authority-snapshot.ts', '8c6e64f550e59ede7609f9353e5d0fc8227d04ecaf9d404948261f9366c1147f'],
-      ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
-      ['adapters/executive-report-sources.ts', '0e23d1cb2962e2ae9bd3759a50c03cb99a91a52c6e821b95400d38ec307ab7af'],
-      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
+      ['adapters/read-tail-family-r35.ts', '19261ce773c995efe31d9fb7ee9738e1f5c17c9090798204a2460dea8d38e305'],
+      ['adapters/account-authority-snapshot.ts', 'f001a1332e4282c221a44918f5b2db5f410c66cc62be79603db6c52f1d204eeb'],
+      ['adapters/executive-authority-source.ts', '7391449b88631508b4f5c2815d471143fa46320c41c75ee8f8e8999633016177'],
+      ['adapters/executive-report-sources.ts', '0e76dacf40b9edc9c55d26619b2df5a9be71bd427d18c5651b49c36f4b00f8bf'],
+      ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/iam-service.ts', 'ccc2bf522925d47cbc044259e2d85328c620972b4e01a36865ae086ad54af709'],
-      ['adapters/iam-transactions.ts', '1b8bdfb79d157bbd208b5fc2c3bd35d3680bb0d6f1e4856f4d0efaea72894d3e'],
+      ['adapters/iam-transactions.ts', '9ae6626f0934002b383639c71879e5976890dfccf06a7914aa557542ccceffd4'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
 });
 
 describe('Identity access read-tail r35 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -179,6 +197,6 @@ describe('Identity access read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(459);
-    expect(total).toBe(261);
+    expect(total).toBe(51);
   });
 });

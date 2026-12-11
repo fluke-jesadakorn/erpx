@@ -41,7 +41,7 @@ describe('Agent read-tail r28 dedupe (BEFORE=43)', () => {
 
   it('latestPrivateSession delegates to the shared head and authors no residual literal', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    expect(gov).toContain('AGENT_RD_LATEST_PRIVATE_SESSION');
+    expect(gov).toContain("'ag_rd_latest_private_session'");
     expect(gov).not.toMatch(/SELECT s\.id,s\.generation,c\.status,c\.expires_at/);
     expect(gov).not.toContain('.bind(companyId,userId,assignmentId,scopeKey,conversationKey)');
   });
@@ -53,7 +53,7 @@ describe('Agent read-tail r28 dedupe (BEFORE=43)', () => {
     expect(gov).not.toContain('agentCompanyListSql');
     expect(gov).not.toContain('agentPoolChildListSql');
     expect(gov).not.toContain('agentCatalogListSql');
-    expect(gov).toContain('AGENT_GUARD_PRIVATE_SESSION');
+    expect(gov).toContain("'ag_guard_private_session'");
     const nativeLocks = await src('adapters/native_lock_sql.rs');
     expect(gov).toContain('AGENT_LOCK_PRIVATE_SESSION');
     expect(gov).toContain('AGENT_LOCK_APPROVED_ASSIGNMENT');
@@ -65,7 +65,7 @@ describe('Agent read-tail r28 dedupe (BEFORE=43)', () => {
     expect(gov).toContain('nativeOwnerWriteNoop');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 43 to 7', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(7);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 43 to 2', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(2);
   });
 });

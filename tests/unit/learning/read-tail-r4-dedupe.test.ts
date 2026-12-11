@@ -25,8 +25,10 @@ describe('Learning read-tail r4 byte-identical completion-evidence family dedupe
     expect(preCompletionColumns).not.toBe(preOverdueColumns);
     const r3 = src('learning-read-sql.ts');
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT a.id,a.version,a.status,a.due_date,a.updated_at,c.title course_title,c.required_for');
-    expect(r3.match(/export const learningNativeSources=/g) ?? []).toHaveLength(1);
-    expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
+    expect(r3.match(/export const learningNativeSources=/g) ?? []).toHaveLength(0);
+    expect(r3.match(/const learningNativeSources=/g) ?? []).toHaveLength(1);
+    expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(0);
+    expect(r3.match(/const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
   });
 
   test('both native evidence call sites are composed, never inlined', () => {
@@ -99,7 +101,7 @@ describe('Learning read-tail r5 parameterized assignment-child family dedupe', (
     const text = src('learning.ts');
     for (const literal of preChildImage) expect(text).not.toContain(literal);
     expect(text).not.toContain('const assignmentChildImage =');
-    expect(text).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
+    expect(text).toContain('learning_rd_assignment_command_witness');
     const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
     const witness = plan['learning_rd_assignment_command_witness'];
     expect(witness).toBeDefined();
@@ -111,9 +113,11 @@ describe('Learning read-tail r5 parameterized assignment-child family dedupe', (
 
   test('r3/r4 helper files and every lock statement stay untouched', () => {
     const r3 = src('learning-read-sql.ts');
-    expect(r3.match(/export const learningNativeSources=/g) ?? []).toHaveLength(1);
+    expect(r3.match(/export const learningNativeSources=/g) ?? []).toHaveLength(0);
+    expect(r3.match(/const learningNativeSources=/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT a.id,a.version,a.status,a.due_date,a.updated_at,c.title course_title,c.required_for');
-    expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
+    expect(r3.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(0);
+    expect(r3.match(/const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(src('learning.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
   });

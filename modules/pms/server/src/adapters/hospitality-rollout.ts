@@ -11,13 +11,13 @@ import { isolatedEngineeringVerification } from "@erpx/platform-administration-s
 import { createPmsRollout, type PmsRolloutRepository, type PmsRolloutRow } from "@erpx/pms-server/application/hospitality-rollout";
 import { productionAccepted } from "@erpx/pms-server/public/hospitality-evidence";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsGuard, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_ROLLOUT_VERSION, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES, PMS_RD_ROLLOUT_LIST, PMS_RD_ROLLOUT_SETUP_READY } from "./native-pms-read";
+import { nativePmsGuard, nativePmsReadAll, nativePmsReadFirst, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES } from "./native-pms-read";
 type Readiness = Record<string, boolean>;
 async function setupReadiness(db: SqlDatabase, companyId: string): Promise<Readiness> {
     const posFacts = pmsRolloutPosFacts(db), financeFacts = pmsRolloutFinanceFacts(db), commerceFacts = pmsRolloutCommerceFacts(db), organizationFacts = pmsRolloutOrganizationFacts(db), legalFacts = pmsRolloutLegalFacts(db);
     const [pos, pms, finance, inventory, organization, commerce, legal] = await Promise.all([
         posFacts.pos(companyId),
-        nativePmsReadFirst<Record<string, unknown>>(PMS_RD_ROLLOUT_SETUP_READY, [companyId], db),
+        nativePmsReadFirst<Record<string, unknown>>('pms_rd_rollout_setup_ready', [companyId], db),
         financeFacts.finance(companyId),
         commerceFacts.inventory(companyId),
         organizationFacts.organization(companyId),
@@ -34,7 +34,7 @@ async function setupReadiness(db: SqlDatabase, companyId: string): Promise<Readi
 
 function repository(write: SqlDatabase): PmsRolloutRepository {
     return {
-        rollouts: companyId => nativePmsReadAll<PmsRolloutRow>(PMS_RD_ROLLOUT_LIST, [companyId], write).then(rows => rows.results),
+        rollouts: companyId => nativePmsReadAll<PmsRolloutRow>('pms_rd_rollout_list', [companyId], write).then(rows => rows.results),
         readiness: companyId => setupReadiness(write, companyId), release: (companyId, id, scope) => companyReleaseStatus(write, companyId, id, scope), engineering: companyId => isolatedEngineeringVerification(write, companyId),
         replay: (actor, key, commandId, input) => replayCommand(write, actor, key, 'feature.rollout.change', commandId, input),
         commit: async (actor, key, input, commandId, nextVersion, now, release, scope) => {
@@ -42,7 +42,7 @@ function repository(write: SqlDatabase): PmsRolloutRepository {
                 nativePmsOwnerWrite(actor.companyId, 'pms_w001', [actor.companyId, input.moduleId, input.state, nextVersion, input.reason, actor.userId, now]),
                 authorityGuard(write, key, actor, 'organization.manage'),
                 ...pmsRolloutReleaseGuards(write, key, actor, release, scope),
-                nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION, key, 'feature-rollout-version', [actor.companyId, input.moduleId, input.expectedVersion]),
+                nativePmsGuard('pms_guard_rollout_version', key, 'feature-rollout-version', [actor.companyId, input.moduleId, input.expectedVersion]),
             ]);
         },
         enabled: (companyId, modules) => nativePmsReadAll<{

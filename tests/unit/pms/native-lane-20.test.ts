@@ -4,19 +4,19 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {
-  nativeLane20Configured,
   propertyReadinessFacts,
   type LaneActor,
-  type PropertyReadiness,
 } from "../../../modules/pms/server/src/adapters/native-lane-20/client";
 import {
   roomSummaryFacts,
-  type RoomSummary,
 } from "../../../modules/pms/server/src/adapters/native-lane-20/room-summary-client";
 import {
   importBatches,
-  type ImportBatchRow,
 } from "../../../modules/pms/server/src/adapters/native-lane-20/import-batch-client";
+
+type PropertyReadiness = NonNullable<Awaited<ReturnType<typeof propertyReadinessFacts>>>;
+type RoomSummary = NonNullable<Awaited<ReturnType<typeof roomSummaryFacts>>>;
+type ImportBatchRow = NonNullable<Awaited<ReturnType<typeof importBatches>>>[number];
 
 const ENV = "ERPX_NATIVE_LANE_20_CONFIG";
 const db = {} as SqlDatabase;
@@ -226,7 +226,6 @@ describe("native PMS lane 20 multi-holding transport", () => {
 
   it("fails closed when the native owner is not configured", async () => {
     delete process.env[ENV];
-    expect(nativeLane20Configured()).toBe(false);
     await expect(propertyReadinessFacts(db, acme, "property-1")).rejects.toMatchObject({
       status: 503,
       code: "PMS_NATIVE_LANE_20_CONFIG_REQUIRED",

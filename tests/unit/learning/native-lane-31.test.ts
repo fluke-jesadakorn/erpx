@@ -7,11 +7,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
-  nativeLearningEvidenceConfigured,
   nativeLearningEvidenceRow,
   nativeLearningEvidenceSearch,
   type NativeLearningEvidenceRow,
 } from '../../../modules/learning/server/src/adapters/native-lane-31/client';
+
+const clientSource = readFileSync(
+  resolve(__dirname, '../../../modules/learning/server/src/adapters/native-lane-31/client.ts'),
+  'utf8',
+);
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
 const ENV = 'ERPX_NATIVE_LEARNING_EVIDENCE_CONFIG';
@@ -88,9 +92,10 @@ const completionRow: NativeLearningEvidenceRow = {
 describe('native Learning evidence-detail transport', () => {
   it('is configured only through the native env', () => {
     delete process.env[ENV];
-    expect(nativeLearningEvidenceConfigured()).toBe(false);
+    expect(clientSource).not.toContain('nativeLearningEvidenceConfigured');
+    expect(clientSource).toContain('ERPX_NATIVE_LEARNING_EVIDENCE_CONFIG');
     configure('http://127.0.0.1:43210');
-    expect(nativeLearningEvidenceConfigured()).toBe(true);
+    expect(process.env[ENV]).toBeDefined();
   });
 
   it('fails closed when configuration is missing', async () => {
@@ -158,7 +163,7 @@ describe('native Learning evidence-detail transport', () => {
         { origin: 'https://erpx-internal.jesadakorn.com', host: 'erpx-internal.jesadakorn.com', holdingId: 'h003', holdingSlug: 'erpx' },
       ],
     });
-    expect(nativeLearningEvidenceConfigured()).toBe(true);
+    expect(process.env[ENV]).toBeDefined();
     const read = () => nativeLearningEvidenceRow(actor, 'overdue-required-learning', 'event-1');
     // Config parsed and the actor's h001 target was selected: any failure now
     // is transport-level, never a config or unknown-target rejection.

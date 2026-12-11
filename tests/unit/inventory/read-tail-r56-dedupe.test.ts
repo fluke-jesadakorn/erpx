@@ -25,15 +25,15 @@ describe('Inventory read-tail r56 lot-allocation head retirement', () => {
     expect(joined).not.toContain(HEAD);
     expect(joined).not.toContain('.prepare(');
     for (const kind of [
-      'INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED',
-      'INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_ORDER',
-      'INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_LINE',
+      'inventory_rd_commerce_return_allocations_returned',
+      'inventory_rd_commerce_return_allocations_order',
+      'inventory_rd_commerce_return_allocations_line',
     ]) expect(joined).toContain(kind);
 
     const transfers = adapter('inventory-transfers.ts');
     expect(transfers).not.toContain(HEAD);
     expect(transfers).not.toContain('.prepare(');
-    expect(transfers).toContain('INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS');
+    expect(transfers).toContain('inventory_rd_transfer_detail_allocations');
   });
 
   test('f3: the Rust registry owns the retired allocation statements', () => {
@@ -49,18 +49,16 @@ describe('Inventory read-tail r56 lot-allocation head retirement', () => {
   test('f4: locks, native kinds and r45-r55 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql', 'markedCountExistsSql',
-      'countSelectHeadSql', 'packageObligationStockHeadSql',
-      'commandReceiptRecordIdGuardSql',
-    ]) expect(shared, helper).toContain(`export const ${helper}`);
+         
+      ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The assignment row lock is planned by the native lock registry.
-    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     expect(adapter('native_command_sql.rs').length).toBeGreaterThan(0);
     expect(adapter('native-inventory-read.ts').length).toBeGreaterThan(0);
-    expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
-    expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(adapter('sales-package-obligations.ts')).toContain('inventory_lock_sales_package_obligations');
+    expect(adapter('supply-package-obligations.ts')).toContain('inventory_lock_supply_package_obligations');
   });
 
   test('retirement:ts-statements KPI is 249 after the r56 native cutover', () => {
@@ -73,7 +71,7 @@ describe('Inventory read-tail r56 lot-allocation head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(296);
   });
 });

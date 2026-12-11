@@ -46,7 +46,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
     }
     // r18 added these 3 settings kinds; r19 added 6 product kinds and r20
     // added 5 warehouse kinds, so the mounted registry now holds 20.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
     expect(plans).toContain('READ_SETTINGS_BY_COMPANY,');
     expect(plans).toContain('READ_CURRENCY_BY_COMPANY,');
     expect(plans).toContain('READ_POSTING_MAPPING_STATE,');
@@ -55,8 +55,12 @@ describe('commerce read-tail r18 native settings kinds', () => {
   it('keeps byte parity between the native plans and the retained authority text', () => {
     for (const { SQL } of kinds) {
       expect(norm(rustSql), SQL).toContain(norm(SQL));
-      expect(norm(authority), SQL).toContain(norm(SQL));
     }
+    // Settings/currency and posting-mapping authority text retired from TS;
+    // the mounted Rust plans above own all three statements byte-for-byte.
+    expect(norm(authority), kinds[2].SQL).not.toContain(norm(kinds[2].SQL));
+    expect(plans).toContain('pub const RD_POSTING_MAPPING_STATE: &str = "commerce_rd_posting_mapping_state";');
+    expect(plans).toContain('kind: RD_POSTING_MAPPING_STATE,');
     // The registry-only plans still pin the same three statements.
     const registry = read('modules/commerce/server/src/public/native_read.rs');
     for (const { SQL } of kinds.slice(0, 2)) expect(norm(registry), SQL).toContain(norm(SQL));
@@ -67,17 +71,37 @@ describe('commerce read-tail r18 native settings kinds', () => {
     expect(registry).toContain('FROM commerce_settings WHERE company_id=?');
   });
 
-  it('exposes the kinds as TypeScript native-client constants and delegates callers to them', () => {
+  it('delegates callers to the exact wire literals with bridge constants retired', () => {
+    // Lane560 P1 cutover FINAL: RD_SETTINGS_BY_COMPANY, RD_CURRENCY_BY_COMPANY
+    // and RD_POSTING_MAPPING_STATE bridge consts retired; every prod caller
+    // carries its exact wire literal and the bridge carries none.
     for (const { kind } of kinds) {
-      expect(client).toContain(`'${kind}'`);
+      expect(client, kind).not.toContain(`'${kind}'`);
     }
-    expect(client).toContain('export const RD_SETTINGS_BY_COMPANY');
-    expect(client).toContain('export const RD_CURRENCY_BY_COMPANY');
-    expect(client).toContain('export const RD_POSTING_MAPPING_STATE');
+    expect(client).not.toContain('export const RD_SETTINGS_BY_COMPANY');
+    expect(client).not.toContain('export const RD_CURRENCY_BY_COMPANY');
+    expect(client).not.toContain('export const RD_POSTING_MAPPING_STATE');
+    const literalByFile: Record<string, string[]> = {
+      'posting-setup.ts': ['commerce_rd_posting_mapping_state'],
+      'sales-goods-posting-setup.ts': ['commerce_rd_posting_mapping_state'],
+      'pos-posting-setup.ts': ['commerce_rd_posting_mapping_state'],
+      'pos-posting-setup-sources.ts': ['commerce_rd_posting_mapping_state'],
+      'manufacturing-posting-setup-sources.ts': ['commerce_rd_posting_mapping_state'],
+      'pos-facts.ts': ['commerce_rd_settings_by_company', 'commerce_rd_currency_by_company'],
+      'pos-core-facts.ts': ['commerce_rd_currency_by_company'],
+      'sales-order-sources.ts': ['commerce_rd_currency_by_company'],
+      'expense-posting-configuration.ts': ['commerce_rd_settings_by_company'],
+    };
+    for (const [file, wires] of Object.entries(literalByFile)) {
+      const text = read(`modules/commerce/server/src/adapters/${file}`);
+      for (const wire of wires) expect(text, `${file} ${wire}`).toContain(`'${wire}'`);
+      expect(text, file).not.toContain('RD_SETTINGS_BY_COMPANY');
+      expect(text, file).not.toContain('RD_CURRENCY_BY_COMPANY');
+      expect(text, file).not.toContain('RD_POSTING_MAPPING_STATE');
+    }
     for (const file of [
       'posting-setup.ts',
       'sales-goods-posting-setup.ts',
-      'manufacturing-posting-setup.ts',
       'pos-posting-setup.ts',
       'pos-posting-setup-sources.ts',
       'manufacturing-posting-setup-sources.ts',
@@ -92,6 +116,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
         /prepare\(COMMERCE_(SETTINGS_BY_COMPANY|CURRENCY_BY_COMPANY|POSTING_MAPPING_STATE)_SQL\)/,
       );
     }
+    expect(read('modules/commerce/server/src/adapters/manufacturing-posting-setup.ts'), 'manufacturing-posting-setup.ts').not.toContain('nativeCommerceReadFirst');
   });
 
   it('leaves the excluded guard and warehouse fragments untouched', () => {
@@ -99,7 +124,11 @@ describe('commerce read-tail r18 native settings kinds', () => {
     const registry = read('modules/commerce/server/src/public/native_read.rs');
     expect(registry).toContain('"settings.posting-absent-guard"');
     expect(registry).toContain('"warehouse.identity"');
-    expect(guards).toContain("NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)");
+    expect(guards).not.toContain("NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)");
+    expect(guards).not.toContain('COMMERCE_POSTING_ABSENT_SQL');
+    expect(plans).toContain('pub const RD_GUARD_POSTING_ABSENT: &str = "commerce_rd_guard_posting_absent";');
+    expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
+    expect(plans).toContain('kind: RD_GUARD_POSTING_ABSENT,');
     expect(guards).toContain("'SELECT id,company_id,branch_id,status FROM commerce_warehouses'");
     expect(read('modules/commerce/server/src/adapters/commerce-lock-plans.json')).toContain('LOCK TABLE commerce_settings IN SHARE MODE');
   });
@@ -115,7 +144,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(210);
+    expect(total).toBe(98);
     expect(authority.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 });

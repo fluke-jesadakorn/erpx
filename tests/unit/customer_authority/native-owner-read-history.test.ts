@@ -2,33 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 vi.mock('server-only', () => ({}));
 import {
-  CA_GD_PORTAL_BINDING_VERSION,
-  CA_RD_ACCESS_EVENTS,
-  CA_RD_ACCESS_IDENTITIES,
-  CA_RD_ACCESS_READS,
-  CA_RD_DUPLICATE_REVIEW_HISTORY,
-  CA_RD_DUPLICATE_REVIEWS_PENDING,
-  CA_RD_IDENTITY_CHANGE_EVENTS_ACTION,
-  CA_RD_IDENTITY_CHANGE_EVENTS_MONTH,
-  CA_RD_IDENTITY_CHANGE_HISTORY,
-  CA_RD_PORTAL_BINDING_LOCK,
-  CA_RD_PORTAL_IDENTITY_EXISTS,
-  CA_RD_PORTAL_INSTALLED,
-  CA_RD_PORTAL_LATEST_RESPONSE,
-  CA_RD_PORTAL_REQUEST_ID,
-  CA_RD_PORTAL_REQUEST_SOURCE,
-  CA_RD_PORTAL_STAFF_BINDING,
-  CA_RD_PORTAL_THREADS,
   nativeCompanyReadAll,
   nativeOwnerExecute,
   nativeOwnerReadAll,
   nativeOwnerReadStatement,
   nativePortalGuard,
-  nativePortalReadStatement,
+  nativePortalReadFirst,
 } from '../../../modules/customer-authority/server/src/adapters/native-owner-read';
 import { readExecutiveMetricProjection } from '../../../modules/customer-authority/server/src/adapters/executive-metric-projections';
-import { portalPurchaseBindingSource } from '../../../modules/customer-authority/server/src/adapters/portal-purchase-binding-source';
-import { assignmentEligibilityExists, assignmentSource } from '../../../modules/customer-authority/server/src/adapters/assignment-eligibility-source';
 import {
   CA_LOCK_COMMAND_LEDGER,
   CA_LOCK_COMPANY_PACKAGE_GRANTS,
@@ -36,8 +17,6 @@ import {
   CA_LOCK_PORTAL_SUPPORT_SOURCES,
   nativeCustomerAuthorityLock,
 } from '../../../modules/customer-authority/server/src/adapters/native-lock-plan';
-import { finalRootOwnerProjectionSources as commerce } from '../../../modules/commerce/server/src/public/final-root-owner-projection-sources';
-import { finalRootOwnerProjectionSources as identity_access } from '../../../modules/identity-access/server/src/public/final-root-owner-projection-sources';
 
 const key = 'ERPX_NATIVE_CUSTOMER_AUTHORITY_READ_CONFIG';
 const config = () => JSON.stringify({
@@ -64,7 +43,7 @@ describe('native Customer Authority change-history owner reads', () => {
         },
       }),
     };
-    const result = await nativeOwnerReadAll(CA_RD_IDENTITY_CHANGE_HISTORY, ['change'], db as never, 'acme');
+    const result = await nativeOwnerReadAll('customer_authority_rd_identity_change_history', ['change'], db as never, 'acme');
     expect(result.results).toEqual([{ version: 1 }]);
     expect(seen).toEqual([{ sql, values: ['change'] }]);
     vi.unstubAllGlobals();
@@ -75,7 +54,7 @@ describe('native Customer Authority change-history owner reads', () => {
     delete process.env[key];
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
     await expect(nativeOwnerReadAll(
-      CA_RD_DUPLICATE_REVIEW_HISTORY,
+      'customer_authority_rd_duplicate_review_history',
       ['review'],
       { prepare: () => { throw new Error('must not prepare'); } } as never,
       'acme',
@@ -83,16 +62,24 @@ describe('native Customer Authority change-history owner reads', () => {
     vi.unstubAllGlobals();
   });
 
-  it('carries the exact owner discriminator for both history kinds', () => {
-    expect(CA_RD_IDENTITY_CHANGE_HISTORY).toBe('customer_authority_rd_identity_change_history');
-    expect(CA_RD_DUPLICATE_REVIEW_HISTORY).toBe('customer_authority_rd_duplicate_review_history');
+  it('carries the exact owner discriminator for both history kinds', async () => {
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    for (const retired of ['CA_RD_IDENTITY_CHANGE_HISTORY', 'CA_RD_DUPLICATE_REVIEW_HISTORY', 'CA_RD_IDENTITY_CHANGE_ROWS', 'CA_RD_DUPLICATE_REVIEW_ROWS', 'CA_RD_PACKAGE_OBLIGATION_FACTS', 'CA_RD_PORTAL_RELEASE_ALLOWED', 'CA_RD_PORTAL_ATTACHMENT_WITNESS', 'CA_RD_PORTAL_PURCHASE_SOURCE', 'CA_RD_PORTAL_BINDING_SCOPE', 'CA_RD_PORTAL_IDENTITY_CURRENT', 'CA_RD_PORTAL_WITHDRAW_LINK']) {
+      expect(bridge, retired).not.toContain(retired);
+    }
+    const identity = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/identity.ts', import.meta.url), 'utf8');
+    expect(identity).toContain("'customer_authority_rd_identity_change_history'");
+    expect(identity).toContain("'customer_authority_rd_identity_change_rows'");
+    const duplicates = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/duplicates.ts', import.meta.url), 'utf8');
+    expect(duplicates).toContain("'customer_authority_rd_duplicate_review_history'");
+    expect(duplicates).toContain("'customer_authority_rd_duplicate_review_rows'");
   });
 
   it('plans customer-access history reads on the caller unit', async () => {
     process.env[key] = config();
     for (const [kind, table] of [
-      [CA_RD_ACCESS_EVENTS, 'customer_access_events'],
-      [CA_RD_ACCESS_READS, 'customer_access_reads'],
+      ['customer_authority_rd_access_events', 'customer_access_events'],
+      ['customer_authority_rd_access_reads', 'customer_access_reads'],
     ] as const) {
       const sql = `SELECT * FROM ${table} WHERE binding_id=?`;
       vi.stubGlobal('fetch', fetchPlan(sql, ['binding']));
@@ -113,9 +100,14 @@ describe('native Customer Authority change-history owner reads', () => {
     delete process.env[key];
   });
 
-  it('carries the exact customer-access history discriminators', () => {
-    expect(CA_RD_ACCESS_EVENTS).toBe('customer_authority_rd_access_events');
-    expect(CA_RD_ACCESS_READS).toBe('customer_authority_rd_access_reads');
+  it('carries the exact customer-access history discriminators in the native owner registry', async () => {
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain('pub const RD_ACCESS_EVENTS: &str = "customer_authority_rd_access_events";');
+    expect(owner).toContain('pub const RD_ACCESS_READS: &str = "customer_authority_rd_access_reads";');
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('CA_RD_ACCESS_EVENTS');
+    expect(bridge).not.toContain('CA_RD_ACCESS_READS');
+    expect(bridge).not.toContain('CA_RD_SALES_REVIEW_COUNTS');
   });
 
   it('plans the bound-identity existence read on the caller unit', async () => {
@@ -131,15 +123,18 @@ describe('native Customer Authority change-history owner reads', () => {
         },
       }),
     };
-    const result = await nativeOwnerReadAll(CA_RD_ACCESS_IDENTITIES, ['binding'], db as never, 'acme');
+    const result = await nativeOwnerReadAll('customer_authority_rd_access_identities', ['binding'], db as never, 'acme');
     expect(result.results).toEqual([{ '1': 1 }]);
     expect(seen).toEqual([{ sql, values: ['binding'] }]);
     vi.unstubAllGlobals();
     delete process.env[key];
   });
 
-  it('carries the exact bound-identity discriminator', () => {
-    expect(CA_RD_ACCESS_IDENTITIES).toBe('customer_authority_rd_access_identities');
+  it('carries the exact bound-identity discriminator', async () => {
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('export const CA_RD_ACCESS_IDENTITIES');
+    const access = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/access.ts', import.meta.url), 'utf8');
+    expect(access).toContain("'customer_authority_rd_access_identities'");
   });
 
   it('plans the pending duplicate-review metric count without executing it', async () => {
@@ -151,7 +146,7 @@ describe('native Customer Authority change-history owner reads', () => {
     ));
     vi.stubGlobal('fetch', fetchMock);
     const statement = await nativeOwnerReadStatement(
-      CA_RD_DUPLICATE_REVIEWS_PENDING, ['company'], 'acme',
+      'customer_authority_rd_duplicate_reviews_pending', ['company'], 'acme',
     );
     expect(statement).toEqual({ sql, values: ['company'] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -162,8 +157,11 @@ describe('native Customer Authority change-history owner reads', () => {
     delete process.env[key];
   });
 
-  it('carries the exact pending duplicate-review metric discriminator', () => {
-    expect(CA_RD_DUPLICATE_REVIEWS_PENDING).toBe('customer_authority_rd_duplicate_reviews_pending');
+  it('carries the exact pending duplicate-review metric discriminator', async () => {
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('CA_RD_DUPLICATE_REVIEWS_PENDING');
+    const projections = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/executive-metric-projections.ts', import.meta.url), 'utf8');
+    expect(projections).toContain("'customer_authority_rd_duplicate_reviews_pending'");
   });
 });
 
@@ -274,15 +272,19 @@ describe('executive identity-change-events metric owner read', () => {
   const monthSql = "SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM customer_identity_change_events e JOIN customer_identity_changes c ON c.id=e.change_id WHERE c.company_id=? AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1";
   const actionSql = "SELECT e.action label,count(*)::text value FROM customer_identity_change_events e JOIN customer_identity_changes c ON c.id=e.change_id WHERE c.company_id=? AND e.created_at>=? AND e.created_at<? GROUP BY 1 ORDER BY 1";
 
-  it('carries the exact identity-change-events breakdown discriminators', () => {
-    expect(CA_RD_IDENTITY_CHANGE_EVENTS_MONTH).toBe('customer_authority_rd_identity_change_events_month');
-    expect(CA_RD_IDENTITY_CHANGE_EVENTS_ACTION).toBe('customer_authority_rd_identity_change_events_action');
+  it('carries the exact identity-change-events breakdown discriminators', async () => {
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('CA_RD_IDENTITY_CHANGE_EVENTS_MONTH');
+    expect(bridge).not.toContain('CA_RD_IDENTITY_CHANGE_EVENTS_ACTION');
+    const projections = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/executive-metric-projections.ts', import.meta.url), 'utf8');
+    expect(projections).toContain("'customer_authority_rd_identity_change_events_month'");
+    expect(projections).toContain("'customer_authority_rd_identity_change_events_action'");
   });
 
   it.each([
-    ['default', CA_RD_IDENTITY_CHANGE_EVENTS_MONTH, monthSql],
-    ['month', CA_RD_IDENTITY_CHANGE_EVENTS_MONTH, monthSql],
-    ['status', CA_RD_IDENTITY_CHANGE_EVENTS_ACTION, actionSql],
+    ['default', 'customer_authority_rd_identity_change_events_month', monthSql],
+    ['month', 'customer_authority_rd_identity_change_events_month', monthSql],
+    ['status', 'customer_authority_rd_identity_change_events_action', actionSql],
   ] as const)('plans the native %s breakdown and executes its exact statement', async (breakdown, kind, nativeSql) => {
     process.env[key] = config();
     const fetchMock = vi.fn(async () => new Response(
@@ -324,15 +326,27 @@ describe('executive identity-change-events metric owner read', () => {
 });
 
 describe('customer authority portal native read port cutover', () => {
-  it('advertises the exact registered portal support/binding read discriminators', () => {
-    expect(CA_RD_PORTAL_INSTALLED).toBe('portal-support.installed');
-    expect(CA_RD_PORTAL_LATEST_RESPONSE).toBe('portal-support.latest-response');
-    expect(CA_RD_PORTAL_REQUEST_SOURCE).toBe('portal-support.request-source');
-    expect(CA_RD_PORTAL_THREADS).toBe('portal-support.threads');
-    expect(CA_RD_PORTAL_REQUEST_ID).toBe('portal-support.request-id');
-    expect(CA_RD_PORTAL_STAFF_BINDING).toBe('portal-support.staff-binding');
-    expect(CA_RD_PORTAL_BINDING_LOCK).toBe('portal-binding.lock');
-    expect(CA_RD_PORTAL_IDENTITY_EXISTS).toBe('portal-binding.identity-exists');
+  it('advertises the exact registered portal support/binding read discriminators in the native owner registry', async () => {
+    const rust = await readFile(new URL('../../../modules/customer-authority/server/src/public/portal_read.rs', import.meta.url), 'utf8');
+    for (const [symbol, kind] of [
+      ['RD_SUPPORT_INSTALLED', 'portal-support.installed'],
+      ['RD_SUPPORT_LATEST_RESPONSE', 'portal-support.latest-response'],
+      ['RD_SUPPORT_REQUEST_SOURCE', 'portal-support.request-source'],
+      ['RD_SUPPORT_THREADS', 'portal-support.threads'],
+      ['RD_SUPPORT_REQUEST_ID', 'portal-support.request-id'],
+      ['RD_SUPPORT_STAFF_BINDING', 'portal-support.staff-binding'],
+      ['RD_BINDING_LOCK', 'portal-binding.lock'],
+      ['RD_BINDING_IDENTITY_EXISTS', 'portal-binding.identity-exists'],
+    ] as const) {
+      expect(rust).toContain(`pub const ${symbol}: &str = "${kind}";`);
+    }
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain('pub const RD_PORTAL_PROJECTION_CORE: &str = "customer_authority_rd_portal_projection_core";');
+    expect(owner).toContain('pub const RD_PORTAL_PROJECTION_CURRENT: &str = "customer_authority_rd_portal_projection_current";');
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    for (const retired of ['CA_RD_PORTAL_INSTALLED', 'CA_RD_PORTAL_LATEST_RESPONSE', 'CA_RD_PORTAL_REQUEST_SOURCE', 'CA_RD_PORTAL_THREADS', 'CA_RD_PORTAL_REQUEST_ID', 'CA_RD_PORTAL_STAFF_BINDING', 'CA_RD_PORTAL_BINDING_LOCK', 'CA_RD_PORTAL_IDENTITY_EXISTS', 'CA_RD_PORTAL_PROJECTION_CORE', 'CA_RD_PORTAL_PROJECTION_CURRENT', 'export async function nativePortalReadStatement', 'export async function nativeCompanyReadStatement']) {
+      expect(bridge, retired).not.toContain(retired);
+    }
   });
 
   it('plans the staff-binding read on the native owner port without a TS literal', async () => {
@@ -344,7 +358,7 @@ describe('customer authority portal native read port cutover', () => {
       { status: 200, headers: { 'content-type': 'application/json' } },
     ));
     vi.stubGlobal('fetch', fetchMock);
-    const statement = await nativeOwnerReadStatement(CA_RD_PORTAL_STAFF_BINDING, values, 'acme');
+    const statement = await nativeOwnerReadStatement('portal-support.staff-binding', values, 'acme');
     expect(statement).toEqual({ sql, values });
     const body = JSON.parse(((fetchMock.mock.calls[0] as unknown as [URL, RequestInit])[1] as RequestInit).body as string);
     expect(body.kind).toBe('portal-support.staff-binding');
@@ -356,7 +370,7 @@ describe('customer authority portal native read port cutover', () => {
   it('fails closed for the portal read when the native service is unconfigured', async () => {
     delete process.env[key];
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
-    await expect(nativeOwnerReadStatement(CA_RD_PORTAL_STAFF_BINDING, ['binding'], 'acme')).rejects.toMatchObject({
+    await expect(nativeOwnerReadStatement('portal-support.staff-binding', ['binding'], 'acme')).rejects.toMatchObject({
       code: 'CUSTOMER_AUTHORITY_NATIVE_READ_UNAVAILABLE', status: 503,
     });
     vi.unstubAllGlobals();
@@ -370,8 +384,11 @@ describe('customer authority portal native read port cutover', () => {
       { status: 200, headers: { 'content-type': 'application/json' } },
     ));
     vi.stubGlobal('fetch', fetchMock);
-    const statement = await nativePortalReadStatement(CA_RD_PORTAL_INSTALLED, []);
-    expect(statement).toEqual({ sql, values: [] });
+    const seen: { sql: string; values: unknown[] }[] = [];
+    const db = { prepare: (plannedSql: string) => ({ bind: (...bindValues: unknown[]) => { seen.push({ sql: plannedSql, values: bindValues }); return { first: async () => ({ installed: true }), all: async () => ({ results: [] }) }; } }) };
+    const row = await nativePortalReadFirst('portal-support.installed', [], db as never);
+    expect(row).toEqual({ installed: true });
+    expect(seen).toEqual([{ sql, values: [] }]);
     const url = (fetchMock.mock.calls[0] as unknown as [URL])[0];
     expect(url.pathname).toBe('/api/v1/holdings/acme/customer-access/command-plan');
     vi.unstubAllGlobals();
@@ -391,7 +408,8 @@ describe('customer authority portal native read port cutover', () => {
       { status: 200, headers: { 'content-type': 'application/json' } },
     ));
     vi.stubGlobal('fetch', fetchMock);
-    await nativePortalReadStatement(CA_RD_PORTAL_INSTALLED, []);
+    const stubDb = { prepare: () => ({ bind: () => ({ first: async () => ({ installed: true }), all: async () => ({ results: [] }) }) }) };
+    await nativePortalReadFirst('portal-support.installed', [], stubDb as never);
     const url = (fetchMock.mock.calls[0] as unknown as [URL])[0];
     expect(url.pathname).toBe('/api/v1/holdings/other/customer-access/command-plan');
     expect(((fetchMock.mock.calls[0] as unknown as [URL, RequestInit])[1] as RequestInit).headers)
@@ -408,12 +426,12 @@ describe('customer authority portal native read port cutover', () => {
     ];
     process.env[key] = JSON.stringify(raw);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
-    await expect(nativePortalReadStatement(CA_RD_PORTAL_INSTALLED, [])).rejects.toMatchObject({
+    await expect(nativePortalReadFirst('portal-support.installed', [], { prepare: () => { throw new Error('must not prepare'); } } as never)).rejects.toMatchObject({
       code: 'CUSTOMER_AUTHORITY_NATIVE_READ_UNAVAILABLE', status: 503,
     });
     (raw as { portalHoldingSlug: string }).portalHoldingSlug = 'missing';
     process.env[key] = JSON.stringify(raw);
-    await expect(nativePortalReadStatement(CA_RD_PORTAL_INSTALLED, [])).rejects.toMatchObject({
+    await expect(nativePortalReadFirst('portal-support.installed', [], { prepare: () => { throw new Error('must not prepare'); } } as never)).rejects.toMatchObject({
       code: 'CUSTOMER_AUTHORITY_NATIVE_READ_UNAVAILABLE', status: 503,
     });
     vi.unstubAllGlobals();
@@ -424,10 +442,14 @@ describe('customer authority portal native read port cutover', () => {
     const sources = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/portal-support-sources.ts', import.meta.url), 'utf8');
     const access = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/portal-access.ts', import.meta.url), 'utf8');
     expect(sources).not.toContain('to_regclass(');
-    expect(sources).toContain('CA_RD_PORTAL_INSTALLED');
-    expect(sources).toContain('nativePortalReadFirst');
+    expect(sources).not.toContain('CA_RD_PORTAL_INSTALLED');
+    expect(sources).not.toContain('nativePortalReadFirst');
+    expect(sources).not.toContain('portalSupportInstalled');
+    expect(sources).toContain('CA_LOCK_PORTAL_SUPPORT_SOURCES');
     expect(access).not.toContain('FOR UPDATE');
-    expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
+    expect(access).toContain("'customer_authority_rd_portal_binding_scope'");
+    expect(access).not.toContain('CA_RD_PORTAL_BINDING_SCOPE');
+    expect(access).not.toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(access).toContain('nativePortalReadFirst');
     expect(access).not.toContain('.prepare(');
   });
@@ -438,7 +460,7 @@ describe('customer authority access-sources native read cutover', () => {
 
   it('retains the workspace source reader and mounts the public root in Axum', async () => {
     const adapter = await readFile(owner('adapters/access.ts'), 'utf8');
-    expect(adapter).toContain('CA_RD_ACCESS_SOURCES');
+    expect(adapter).toContain("'customer_authority_rd_access_sources'");
     const ingress = await readFile(owner('adapters/access_http.rs'), 'utf8');
     expect(ingress).toContain('/api/v1/holdings/{holding_slug}/customer-access/browser-ingress/root');
   });
@@ -461,56 +483,39 @@ describe('customer authority portal attachment binding-current read family', () 
     // One canonical owner read kind; both surfaces plan it through the native
     // transport so the private read and the Files withdraw proof cannot drift.
     for (const source of [proof, read]) {
-      expect(source).toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
+      expect(source).toContain("'customer_authority_rd_portal_identity_current'");
+      expect(source).not.toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
       expect(source).not.toContain('FROM customer_access_bindings binding JOIN');
     }
+    expect(proof).toContain("'customer_authority_rd_portal_withdraw_link'");
+    expect(proof).not.toContain('CA_RD_PORTAL_WITHDRAW_LINK');
     expect(proof).toContain('nativePortalReadFirst');
     expect(read).toContain('nativeOwnerReadFirst');
   });
 });
 
-describe('customer authority assignment-projection existence core dedupe', () => {
-  const helper = () => new URL('../../../modules/customer-authority/server/src/adapters/assignment-eligibility-source.ts', import.meta.url);
-  const access = () => new URL('../../../modules/customer-authority/server/src/adapters/access.ts', import.meta.url);
-  const manager = () => new URL('../../../modules/customer-authority/server/src/adapters/manager-eligibility.ts', import.meta.url);
-
-  it('keeps one assignment-projection existence core shared by access and manager eligibility', async () => {
-    const src = await readFile(helper(), 'utf8');
-    const accessSrc = await readFile(access(), 'utf8');
-    const managerSrc = await readFile(manager(), 'utf8');
-    // One canonical declaration; both readers interpolate their own alias and
-    // predicate so the verified SQL cannot drift while one SELECT is counted.
-    expect(src).toContain("export const assignmentSource = (projection = '1') => `SELECT ${projection} FROM (${identity_accessProjectionSources.assignments})`;");
-    expect(src).toContain('export const assignmentEligibilityExists = (body: string) => `EXISTS(${assignmentSource()} ${body})`;');
-    expect(src.match(/SELECT \$\{projection\} FROM/g)).toHaveLength(1);
-    expect(src.match(/SELECT/g)).toHaveLength(1);
-    expect(accessSrc).toContain('CA_RD_ACCESS_BINDING');
-    expect(accessSrc).toContain('CA_RD_ACCESS_ROWS');
-    expect(accessSrc).not.toContain('actorEligible');
+describe('customer authority assignment-projection existence core retired', () => {
+  it('retired TS eligibility helpers are absent and the native owner plan carries the manager predicate', async () => {
+    const { existsSync } = await import('node:fs');
+    const base = '../../../modules/customer-authority/server/src/adapters/';
+    expect(existsSync(new URL(base + 'assignment-eligibility-source.ts', import.meta.url))).toBe(false);
+    expect(existsSync(new URL(base + 'manager-eligibility.ts', import.meta.url))).toBe(false);
+    const owner = await readFile(new URL(base + 'owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain("iam_role_allows(a.role,a.company_id,'commerce.approve')");
+    expect(owner).toContain("a.scope_kind='holding'");
+    expect(owner).toContain('actor_eligible');
+    const accessSrc = await readFile(new URL(base + 'access.ts', import.meta.url), 'utf8');
+    expect(accessSrc).toContain("'customer_authority_rd_access_binding'");
     expect(accessSrc).not.toContain('assignmentSource(');
-    expect(managerSrc).toContain('assignmentEligibilityExists(`a JOIN (${people_payrollProjectionSources.hr_people}) p ON p.user_id=a.user_id');
-    expect(managerSrc).not.toContain('EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) a JOIN');
-    // The access binding/row reads are native; the manager-only eligibility
-    // core remains the single TypeScript assignment-projection SELECT.
-    expect(accessSrc).not.toContain('SELECT COUNT(DISTINCT m.user_id) FROM (${identity_accessProjectionSources.assignments})');
-  });
-
-  it('reproduces the exact assignment-projection existence SQL for both readers', () => {
-    for (const body of [
-      'm WHERE m.company_id=o.company_id AND m.user_id<>b.created_by AND m.user_id=?',
-      "a JOIN (hr_people) p ON p.user_id=a.user_id WHERE a.company_id=r.company_id AND a.scope_kind='holding' AND a.user_id=?",
-    ]) {
-      expect(assignmentEligibilityExists(body)).toBe(`EXISTS(SELECT 1 FROM (${identity_access.assignments}) ${body})`);
-    }
-    // The reviewers COUNT reuses the same source and renders byte-identically
-    // to the previously inlined projection subquery.
-    expect(assignmentSource('COUNT(DISTINCT m.user_id)')).toBe(`SELECT COUNT(DISTINCT m.user_id) FROM (${identity_access.assignments})`);
   });
 });
 
 describe('customer authority portal binding version guard', () => {
-  it('carries the exact owner discriminator', () => {
-    expect(CA_GD_PORTAL_BINDING_VERSION).toBe('customer_authority_gd_portal_binding_version');
+  it('carries the exact owner discriminator', async () => {
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('CA_GD_PORTAL_BINDING_VERSION');
+    const facts = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/attachments-portal-facts.ts', import.meta.url), 'utf8');
+    expect(facts).toContain("'customer_authority_gd_portal_binding_version'");
   });
 
   it('keeps the fixed binding predicate in the native owner guard registry', async () => {
@@ -523,7 +528,7 @@ describe('customer authority portal binding version guard', () => {
   });
 
   it('defers planning and the Workflow assertion to the caller unit', () => {
-    const guard = nativePortalGuard(CA_GD_PORTAL_BINDING_VERSION, 'key', 'attachment-owner-0', ['target', 'company', 1], {} as never);
+    const guard = nativePortalGuard('customer_authority_gd_portal_binding_version', 'key', 'attachment-owner-0', ['target', 'company', 1], {} as never);
     expect(guard).toMatchObject({ __nativeWrite: true, __nativeGuard: true });
     expect(typeof guard.run).toBe('function');
   });
@@ -540,27 +545,34 @@ describe('customer authority portal release gate dedupe', () => {
     // Company alias from drifting. r28 further shares the outer SELECT template
     // across the aliased read and the wrapped command assertion.
     expect(src.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(src).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
+    expect(src).toContain("'customer_authority_rd_portal_release_allowed'");
+    expect(src).not.toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
     expect(src).toContain('nativePortalReadFirst');
     expect(src).toContain('nativeOwnerReadFirst');
     expect(src).not.toContain('releaseGateRead');
     expect(src).not.toContain('gateSource');
-    const builder = await readFile(shared(), 'utf8');
-    expect(builder).toContain('export const releaseGateRead');
-    expect(builder.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
+    const { existsSync } = await import('node:fs');
+    expect(existsSync(shared())).toBe(false);
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain('SQL_RD_PORTAL_RELEASE_ALLOWED');
   });
 });
 
 describe('customer authority portal support responses source dedupe', () => {
   const sources = () => new URL('../../../modules/customer-authority/server/src/adapters/portal-support-sources.ts', import.meta.url);
-  it('renders the same support-table SQL for every settlement and lateral caller', async () => {
-    const { portalSupportResponsesSource, portalSupportSettlementSources } = await import('../../../modules/customer-authority/server/src/adapters/portal-support-sources');
-    expect(portalSupportResponsesSource).toBe('SELECT * FROM customer_portal_support_responses');
-    expect(portalSupportSettlementSources).toEqual({
-      responses: 'SELECT * FROM customer_portal_support_responses',
-      acknowledgements: 'SELECT * FROM customer_portal_support_acknowledgements',
-      closures: 'SELECT * FROM customer_portal_support_closures',
-    });
+  const portalRead = () => new URL('../../../modules/customer-authority/server/src/public/portal_read.rs', import.meta.url);
+  it('keeps the same support-table SQL in the native portal fragments for every settlement and lateral caller', async () => {
+    const support = await readFile(sources(), 'utf8');
+    expect(support).not.toContain('portalSupportResponsesSource');
+    expect(support).not.toContain('portalSupportSettlementSources');
+    expect(support).not.toContain('supportSource');
+    const rust = await readFile(portalRead(), 'utf8');
+    expect(rust).toContain('pub const RESPONSE_SOURCE_SQL: &str = "SELECT * FROM customer_portal_support_responses";');
+    expect(rust).toContain('const FRAG_SUPPORT_ACK_SOURCE: &str = "SELECT * FROM customer_portal_support_acknowledgements";');
+    expect(rust).toContain('const FRAG_SUPPORT_CLOSURE_SOURCE: &str = "SELECT * FROM customer_portal_support_closures";');
+    for (const name of ['portal-support.response-source', 'portal-support.acknowledgement-source', 'portal-support.closure-source']) {
+      expect(rust).toContain(`name: "${name}"`);
+    }
   });
 });
 
@@ -570,21 +582,28 @@ describe('customer authority portal/access binding source dedupe', () => {
   const facts = () => new URL('../../../modules/customer-authority/server/src/adapters/attachments-portal-facts.ts', import.meta.url);
 
   it('keeps one byte-identical binding core shared by access scope and attachment facts', async () => {
-    const src = await readFile(binding(), 'utf8');
+    await expect(readFile(binding(), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    // Both readers previously carried the same projection/FROM/JOIN core;
+    // the native scope and facts plans keep that exact fragment head (with
+    // and without the leading b.id column) while the purchase predicate is
+    // proved by separate fixed reads.
+    expect(owner).toContain('pub const RD_PORTAL_BINDING_SCOPE: &str = "customer_authority_rd_portal_binding_scope";');
+    expect(owner).toContain('"SELECT b.id,b.company_id,o.branch_id,o.department_id,b.version\\n"');
+    expect(owner).toContain('"SELECT b.company_id,o.branch_id,o.department_id,b.version\\n"');
+    expect(owner).toContain('"    FROM customer_access_bindings b\\n"');
+    expect(owner).toContain('") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id\\n"');
     const accessSrc = await readFile(access(), 'utf8');
     const factsSrc = await readFile(facts(), 'utf8');
-    // Both readers previously carried the same projection/FROM/JOIN core;
-    // one caller-owned column-list parameter keeps each projection while the
-    // shared core drops a duplicate SELECT from the owner KPI.
-    expect(src).toContain("export const portalBindingSource = (columns = '') => portalBindingOrderCore(");
-    expect(src).toContain('commerceProjectionSources.commerce_orders,');
-    expect(src).toContain("from './customer-authority-read-tail-r44-sources'");
-    expect(src.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(accessSrc).toContain('CA_RD_PORTAL_BINDING_SCOPE');
+    expect(accessSrc).toContain("'customer_authority_rd_portal_binding_scope'");
+    expect(accessSrc).not.toContain('CA_RD_PORTAL_BINDING_SCOPE');
     expect(accessSrc).not.toContain('portalBindingSource');
     expect(accessSrc).not.toContain('SELECT b.id,b.company_id,o.branch_id,o.department_id,b.version');
-    expect(factsSrc).toContain('CA_RD_PORTAL_BINDING_FACTS_EXTERNAL');
-    expect(factsSrc).toContain('CA_RD_PORTAL_BINDING_FACTS_STAFF');
+    expect(factsSrc).toContain("'customer_authority_rd_portal_binding_facts_external'");
+    expect(factsSrc).toContain("'customer_authority_rd_portal_binding_facts_staff'");
+    const bridge = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/native-owner-read.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('CA_RD_PORTAL_BINDING_FACTS_EXTERNAL');
+    expect(bridge).not.toContain('CA_RD_PORTAL_BINDING_FACTS_STAFF');
     expect(factsSrc).not.toContain('portalBindingSource');
     expect(factsSrc).not.toContain('SELECT b.company_id,o.branch_id,o.department_id,b.version');
   });
@@ -596,59 +615,66 @@ describe('customer authority portal purchase binding read core dedupe', () => {
   const attach = () => new URL('../../../modules/customer-authority/server/src/adapters/attachment-purchases.ts', import.meta.url);
   const read = () => new URL('../../../modules/customer-authority/server/src/adapters/attachment-read.ts', import.meta.url);
 
-  it('keeps one byte-identical binding/order core shared by purchase source and both attachment witnesses', async () => {
-    const src = await readFile(helper(), 'utf8');
-    expect(src).toContain("export const portalPurchaseBindingSource = (projection: string, kinds = \"'sales','quote'\") => portalBindingOrderCore(");
-    expect(src).toContain('commerce.commerce_orders,');
-    expect(src).toContain("from './customer-authority-read-tail-r44-sources'");
-    expect(src.match(/SELECT/g) ?? []).toHaveLength(0);
+  it('keeps the purchase instances in the native owner after the TypeScript fragment retired', async () => {
+    await expect(readFile(helper(), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain('pub const RD_PORTAL_PURCHASE_SOURCE: &str = "customer_authority_rd_portal_purchase_source";');
+    expect(owner).toContain('pub const RD_PORTAL_PURCHASE_WITNESS_STAFF: &str = "customer_authority_rd_portal_purchase_witness_staff";');
+    expect(owner).toContain('pub const RD_PORTAL_PURCHASE_WITNESS_EXTERNAL: &str = "customer_authority_rd_portal_purchase_witness_external";');
+    expect(owner).toContain('pub const RD_PORTAL_ATTACHMENT_WITNESS: &str = "customer_authority_rd_portal_attachment_witness";');
+    expect(owner).toContain('const SQL_RD_PORTAL_PURCHASE_SOURCE: &str = concat!(');
+    expect(owner).toContain('const SQL_RD_PORTAL_PURCHASE_WITNESS_STAFF: &str = concat!(');
+    expect(owner).toContain('const SQL_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL: &str = concat!(');
+    expect(owner).toContain('const SQL_RD_PORTAL_ATTACHMENT_WITNESS: &str = concat!(');
+    expect(owner).toContain('" FROM customer_access_bindings b JOIN ("');
   });
 
-  it('reproduces the exact portal purchase source SQL', () => {
-    const before = `SELECT b.id,b.company_id,o.branch_id,o.department_id,b.created_by,b.version,o.state source_state,
- jsonb_build_array(b.id,b.company_id,b.order_id,b.customer_id,b.email,o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.state)::text identity,
- jsonb_build_array(to_jsonb(b),o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.state)::text image
- FROM customer_access_bindings b JOIN (${commerce.commerce_orders}) o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('quote','sales') WHERE b.id=? AND b.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)`;
-    const after = `${portalPurchaseBindingSource(`b.id,b.company_id,o.branch_id,o.department_id,b.created_by,b.version,o.state source_state,
- jsonb_build_array(b.id,b.company_id,b.order_id,b.customer_id,b.email,o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.state)::text identity,
- jsonb_build_array(to_jsonb(b),o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.state)::text image`, "'quote','sales'")} WHERE b.id=? AND b.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)`;
-    expect(after).toBe(before);
+  it('pins the exact native portal purchase source SQL', async () => {
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    // Rust whitespace is authority: two-space jsonb continuation lines,
+    // newline before FROM, quote-before-sales kind order and $n binds.
+    expect(owner).toContain('"SELECT b.id,b.company_id,o.branch_id,o.department_id,b.created_by,b.version,o.state source_state,\\n"');
+    expect(owner).toContain('"  jsonb_build_array(b.id,b.company_id,b.order_id,b.customer_id,b.email,o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.state)::text identity,\\n"');
+    expect(owner).toContain('"  jsonb_build_array(to_jsonb(b),o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.state)::text image\\n"');
+    expect(owner).toContain('" FROM customer_access_bindings b JOIN ("');
+    expect(owner).toContain(`") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('quote','sales') WHERE b.id=$1 AND b.company_id=$2 AND ($3::text IS NULL OR o.branch_id=$4) AND ($5::text IS NULL OR o.department_id=$6)"`);
   });
 
-  it('reproduces the exact attachment purchase witness SQL for both scopes', () => {
-    const before = (external: boolean) => `SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state${external?',i.binding_id,i.user_id,i.email,i.bound_at':''})::text
- FROM customer_access_bindings b JOIN (${commerce.commerce_orders}) o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote') ${external?"AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')":''}
- ${external?'JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=? AND i.email=?':''}
- WHERE b.id=? AND b.company_id=? ${external?"AND b.status='approved' AND b.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND b.email=?":'AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)'}`;
-    const after = (external: boolean) => `${portalPurchaseBindingSource(`jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state${external?',i.binding_id,i.user_id,i.email,i.bound_at':''})::text`)} ${external?"AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')":''}
- ${external?'JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=? AND i.email=?':''}
- WHERE b.id=? AND b.company_id=? ${external?"AND b.status='approved' AND b.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND b.email=?":'AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)'}`;
-    for (const external of [true, false]) expect(after(external)).toBe(before(external));
+  it('pins the exact native attachment purchase witness SQL for both scopes', async () => {
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    // Rust adds the witness alias and single-line FROM/JOIN spacing; the
+    // external scope keeps the state, identity-join and approval clauses.
+    expect(owner).toContain(`"SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state)::text witness "`);
+    expect(owner).toContain(`"SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.kind,o.party_id,o.version,o.state,i.binding_id,i.user_id,i.email,i.bound_at)::text witness "`);
+    expect(owner).toContain(`") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote') "`);
+    expect(owner).toContain(`") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled') "`);
+    expect(owner).toContain('" JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=$1 AND i.email=$2 "');
+    expect(owner).toContain('" WHERE b.id=$1 AND b.company_id=$2 AND ($3::text IS NULL OR o.branch_id=$4) AND ($5::text IS NULL OR o.department_id=$6)"');
+    expect(owner).toContain(`" WHERE b.id=$3 AND b.company_id=$4 AND b.status='approved' AND b.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND b.email=$5"`);
   });
 
-  it('reproduces the exact attachment read witness SQL', () => {
-    const before = `SELECT jsonb_build_object('binding',to_jsonb(b),'order',to_jsonb(o),
- 'identities',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.user_id) FROM customer_access_identities i WHERE i.binding_id=b.id))::text image
- FROM customer_access_bindings b JOIN (${commerce.commerce_orders}) o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote')
- WHERE b.id=? AND b.company_id=?`;
-    const after = `${portalPurchaseBindingSource(`jsonb_build_object('binding',to_jsonb(b),'order',to_jsonb(o),
- 'identities',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.user_id) FROM customer_access_identities i WHERE i.binding_id=b.id))::text image`)}
- WHERE b.id=? AND b.company_id=?`;
-    expect(after).toBe(before);
+  it('pins the exact native attachment read witness SQL', async () => {
+    const owner = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/owner_read_sql.rs', import.meta.url), 'utf8');
+    expect(owner).toContain(`"SELECT jsonb_build_object('binding',to_jsonb(b),'order',to_jsonb(o),\\n"`);
+    expect(owner).toContain(`" 'identities',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.user_id) FROM customer_access_identities i WHERE i.binding_id=b.id))::text image\\n"`);
+    expect(owner).toContain(`") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote')\\n"`);
+    expect(owner).toContain('" WHERE b.id=$1 AND b.company_id=$2"');
   });
 
   it('routes the point reads through fixed owner kinds and keeps the assertion core', async () => {
     const portalSrc = await readFile(portal(), 'utf8');
     const attachSrc = await readFile(attach(), 'utf8');
     const readSrc = await readFile(read(), 'utf8');
-    expect(portalSrc).toContain('CA_RD_PORTAL_PURCHASE_SOURCE');
-    expect(attachSrc).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_STAFF');
-    expect(attachSrc).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL');
-    expect(attachSrc).toContain('CA_GD_PORTAL_FILE_SOURCE_STAFF');
-    expect(attachSrc).toContain('CA_GD_PORTAL_FILE_SOURCE_EXTERNAL');
+    expect(portalSrc).toContain("'customer_authority_rd_portal_purchase_source'");
+    expect(portalSrc).not.toContain('CA_RD_PORTAL_PURCHASE_SOURCE');
+    expect(attachSrc).toContain("'customer_authority_rd_portal_purchase_witness_staff'");
+    expect(attachSrc).toContain("'customer_authority_rd_portal_purchase_witness_external'");
+    expect(attachSrc).toContain("'customer_authority_gd_portal_file_source_staff'");
+    expect(attachSrc).toContain("'customer_authority_gd_portal_file_source_external'");
     expect(attachSrc).toContain('nativeOwnerGuard');
     expect(attachSrc).not.toContain('portalPurchaseBindingSource');
-    expect(readSrc).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
+    expect(readSrc).toContain("'customer_authority_rd_portal_attachment_witness'");
+    expect(readSrc).not.toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
     expect(portalSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');
     expect(attachSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');
     expect(readSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');

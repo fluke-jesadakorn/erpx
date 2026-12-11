@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import type {BillingInvoice,BillingView} from "@erpx/billing-ui/lib/billing";
-export type {BillingAccount,Enrollment as BillingEnrollment,BillingPeriod,BillingCost,BillingPlan,BillingInvoice,BillingView} from "@erpx/billing-ui/lib/billing";
+export type {BillingAccount,Enrollment as BillingEnrollment,BillingPeriod,BillingPlan} from "@erpx/billing-ui/lib/billing";
 export type BillingActor = {
   userId: string;
   platform: boolean;
@@ -89,6 +89,5 @@ export type BillingInput = z.infer<typeof billingInput>;
 export type BillingInvoiceRow=BillingInvoice & {holding_id:string;payment_mode:'manual'|'auto';rating_model:string;updated_at:number};
 export type BillingReceipt={id:string;digest:string;result_json:string;created_at:number};
 export type BillingJobRow={id:string;holding_id:string;invoice_id:string;kind:string;state:string;progress_json:string;attempts:number;next_at:number;created_at:number;last_error:string|null};
-export type BillingMeterRow={provider:string;cost_reconciled_at:number|null;funding_source:string;request_status:string;gateway_status:string;cost_status:string;verified_cost_satang:string|number|null};
 export type BillingPriceRow={id:string;effective_month:string;rating_enabled:boolean;seat_terms_status:string};
 export type BillingViewFacts={account:BillingView['account'];enrollment:BillingView['enrollment'];plans:BillingView['plans'];periods:BillingView['periods'];costs:BillingView['costs'];invoices:BillingView['invoices'];audit:BillingView['audit'];jobs:BillingView['jobs'];legacy:BillingView['legacy']};

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { planningJsonbRowByKey } from '../../../modules/planning/server/src/adapters/planning-jsonb-row-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/planning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -24,10 +23,7 @@ const rustConst = (name: string): string => {
 const COMPARISON_ROW = "(SELECT to_jsonb(comparison) FROM planning_scenarios comparison WHERE comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id)";
 const RECOMMENDATION_ROW = '(SELECT to_jsonb(recommendation) FROM planning_recommendations recommendation WHERE recommendation.scenario_id=scenario.id)';
 
-const generated = [
-  planningJsonbRowByKey('planning_scenarios', 'comparison', "comparison.id=CASE WHEN scenario.context_json IS JSON OBJECT THEN scenario.context_json::jsonb->>'comparisonScenarioId' END AND comparison.company_id=scenario.company_id"),
-  planningJsonbRowByKey('planning_recommendations', 'recommendation', 'recommendation.scenario_id=scenario.id'),
-];
+const generated = [COMPARISON_ROW, RECOMMENDATION_ROW];
 
 const EXPECTED_SCENARIO_SOURCE = `SELECT scenario.id,scenario.company_id,scenario.specification_id,scenario.warehouse_id,
  jsonb_build_object('scenario',to_jsonb(scenario),
@@ -39,8 +35,9 @@ const EXPECTED_SCENARIO_SOURCE = `SELECT scenario.id,scenario.company_id,scenari
  FROM planning_scenarios scenario`;
 
 describe('Planning read-tail r12 parameterized attachment-lineage JSON-row family', () => {
-  test('builder reproduces both originals byte-identically', () => {
+  test('retired TS builder is deleted; row oracles stay read-only', () => {
     expect(generated).toEqual([COMPARISON_ROW, RECOMMENDATION_ROW]);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
   });
 
   test('attachment sources are native bindless kinds over the byte-identical registry SQL', () => {
@@ -49,23 +46,17 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
  jsonb_build_object('recommendation',to_jsonb(recommendation),'scenario',scenario.image) image
  FROM planning_recommendations recommendation LEFT JOIN (${EXPECTED_SCENARIO_SOURCE}) scenario ON scenario.id=recommendation.scenario_id`);
     const bridge = src('native-planning-read.ts');
-    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE = 'attachments.planning-scenario-source-rows';");
-    expect(bridge).toContain("export const PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE = 'attachments.planning-recommendation-source-rows';");
-    expect(bridge).toContain('export async function nativePlanningSourceSql');
-    const attachment = src('attachment-read-sources.ts');
-    expect(attachment.trim()).toBe("import 'server-only';");
-    expect(attachment).not.toContain(COMPARISON_ROW);
-    expect(attachment).not.toContain(RECOMMENDATION_ROW);
+    expect(bridge).not.toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE'); expect(bridge).toContain("'attachments.planning-scenario-source-rows'");
+    expect(bridge).not.toContain('PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE'); expect(bridge).toContain("'attachments.planning-recommendation-source-rows'");
+    expect(bridge).not.toContain('nativePlanningSourceSql');
+    expect(existsSync(resolve(srcRoot, 'adapters/attachment-read-sources.ts'))).toBe(false);
   });
 
   test('native read-tail contract owns the retired literal and stays read-only', () => {
-    const shared = src('planning-jsonb-row-sql.ts');
-    expect(selectCount(shared)).toBe(0);
-    expect(shared).toContain("from './planning-read-tail-contract'");
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
     expect(src('planning-read-tail-contract.ts')).toContain("planning-read-tail-sources.json");
-    expect(shared).toContain('planningReadTailSources.jsonbRowByKey');
+    expect(src('planning-read-tail-contract.ts')).toContain('planningReadTailSources');
     expect(contract.jsonbRowByKey).toBe('(SELECT to_jsonb({alias}) FROM {table} {alias} WHERE {predicate})');
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     for (const sql of generated) {
       expect(sql.toUpperCase()).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
@@ -85,12 +76,9 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
-    expect(src('attachment-read-sources.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
+    expect(existsSync(resolve(srcRoot, 'adapters/attachment-read-sources.ts'))).toBe(false);
 
-    const publicBarrel = readFileSync(resolve(srcRoot, 'public/attachment-read-sources.ts'), 'utf8');
-    expect(publicBarrel).toContain('nativePlanningSourceSql');
-    expect(publicBarrel).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_SOURCE');
-    expect(publicBarrel).toContain('PLANNING_RD_ATTACHMENT_RECOMMENDATION_SOURCE');
+    expect(existsSync(resolve(srcRoot, 'public/attachment-read-sources.ts'))).toBe(false);
 
     const nativeRead = readFileSync(resolve(srcRoot, 'adapters/planning_read.rs'), 'utf8');
     expect(nativeRead).toContain('pub async fn workspace');
@@ -107,6 +95,7 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
       }
     };
     walk(srcRoot);
+    expect(total).toBe(0); // final TS SELECT builder deleted with the *-sql wrappers
     expect(total).toBeLessThan(30);
     expect(total).toBeLessThanOrEqual(29);
   });

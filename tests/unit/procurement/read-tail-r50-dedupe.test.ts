@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { billMatchReceiptHead } from '../../../modules/procurement/server/src/adapters/read-tail-r50';
 import { billReceiptBinding, returnedWithoutReplacement } from '../../../modules/procurement/server/src/adapters/read-tail-r23';
@@ -58,7 +58,13 @@ const revert = (s: string) => s
     '`EXISTS(SELECT 1 FROM ${table} ${alias} WHERE ${alias}.id=${id} AND ${alias}.company_id=${company} AND ${where})`',
   )
   .replace(/\$\{billMatchReceiptHead\(inner\)\}/g, HEAD + '${inner}')
-  .replace(/\$\{billMatchReceiptHead\("br"\)\}/g, HEAD + 'br');
+  .replace(/\$\{billMatchReceiptHead\("br"\)\}/g, HEAD + 'br')
+  // Lane 168 retired sourceScopeExists from r25; restore its exact bytes so
+  // the historical BEFORE still reconstructs.
+  .replace(
+    "/** Visible actual source guarded by the owner's company/scope predicate. */",
+    '/** Existence scope for the actual RFQ / supplier-bill source keyed by id. */\nexport const sourceScopeExists = (bill: boolean, where: string) =>\n  `SELECT 1 FROM ${bill ? "procurement_bill_matches" : "procurement_rfqs"} r WHERE r.id=? AND ${where}`;\n/** Visible actual source guarded by the owner\'s company/scope predicate. */',
+  );
 
 describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
   test('the renderer owns exactly one SELECT and emits the byte-identical head', () => {
@@ -101,7 +107,7 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     expect(count(r25, 'billMatchReceiptHead(')).toBe(1);
     // r46 reads capture options natively; the head stays only in the r23/r25 builders.
     expect(count(sb, 'billMatchReceiptHead(')).toBe(0);
-    expect(sb).toContain('PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS');
+    expect(sb).toContain('procurement_rd_supplier_bill_capture_options');
     expect(r23).not.toContain('EXISTS(SELECT 1 FROM procurement_bill_match_receipts ${inner} WHERE');
     expect(r25).not.toContain('NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN');
     expect(sb).not.toContain('SELECT 1 FROM procurement_bill_match_receipts br');
@@ -116,22 +122,16 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
   });
 
   test('witnesses, locks, r47/r48/r49 helpers and LOCK TABLE stay untouched', () => {
-    expect(sha(src('read-tail-r28.ts'))).toBe('d9a93d385847a379c5e470da3add3fd5e504558ec2a1e9c9fb94043efeab94d0');
-    expect(sha(src('read-tail-r31.ts'))).toBe('d6d1fa0a6b3499731d60d8cb9aad71f2f9bfde5f19b77ea354d4016aae432ce1');
-    expect(sha(src('read-tail-r44.ts'))).toBe('f5dc17c41403aded63b04458839a97a5db2ad0025139f88390478638f45239be');
-    expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
-    expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
-    expect(sha(src('package-obligations.ts'))).toBe('c6967bb5026d5aca3281dbc6f9ae2dd17029c86a7ba745007e9366b083859f16');
-    expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
-    expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
-    expect(src('read-tail-r47.ts')).toContain("export { quotedProjection as procurementSettlementFactSelect } from './read-tail-r33';");
-    expect(src('read-tail-r48.ts')).toContain('export const supplierDetailSelect =');
-    expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+    expect(existsSync(adapters('read-tail-r31.ts'))).toBe(false); // lane 168 retired
+    for (const f of ['read-tail-r28.ts', 'read-tail-r44.ts', 'read-tail-r47.ts', 'read-tail-r48.ts'])
+      expect(existsSync(adapters(f))).toBe(false); // lane 147 retired
+    expect(sha(src('package-obligations.ts'))).toBe('7c7bdd74c22cd123c0d7d4c5577a5ec966b9bc8efb48e0262d5704fb5c887a73');
+    expect(src('read-tail-r33.ts')).toContain('export const quotedProjection =');
+    expect(existsSync(adapters('read-tail-sql.ts'))).toBe(false); // lane 168 retired
+    expect(src('package-obligations.ts')).toContain('procurement_lock_package_obligation_sources');
+    expect(src('package-obligations.ts')).toContain('procurement_lock_package_obligation_sources');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is 85 - 4 + 1 = 82, then r51 82 - 2 + 1 = 81', () => {
@@ -147,6 +147,6 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(85);
-    expect(total).toBe(43); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47); executive/attachment seven-site cut retired four more (47 -> 43).
+    expect(total).toBe(9); // lane 168 retired r20 receiptCount, r19 requestOrderLink/receiptImage, read-tail-sql pointRead/orderedRead/workforce/inList, r25 sourceScopeExists, r21/r22/r51/r31/r54/r53 (22 -> 11); lane 186 retired tableRead (11 -> 10); lane 254 retired r35 quotedFromSource (10 -> 9).
   });
 });

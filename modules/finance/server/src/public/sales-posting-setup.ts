@@ -5,4 +5,3 @@ export {prepareSalesPostingDefaults,decideSalesPostingDefaults} from '@erpx/fina
 export {salesPostingChartSchema,salesPostingAccountSchema,salesPostingPeriodSchema,salesPostingRateSchema,salesPostingDefaultsSchema,salesPostingDecisionSchema} from '@erpx/finance-server/domain/sales-posting-setup';
 export type {SalesPostingSetupView,SalesPostingChartInput,SalesPostingAccountInput,SalesPostingPeriodInput,SalesPostingRateInput,SalesPostingDefaultsInput,SalesPostingDecisionInput} from '@erpx/finance-server/domain/sales-posting-setup';
 export type {SalesPostingSetupProductScope} from '@erpx/finance-server/adapters/sales-posting-setup';
-export {salesReceiptReversalPurchase} from '@erpx/finance-server/adapters/sales-payment-reversal';

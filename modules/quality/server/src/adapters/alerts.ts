@@ -6,7 +6,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import { nativeQualityPlanAll,RD_ALERTS } from "./native-quality-read";
+import { nativeQualityPlanAll } from "./native-quality-read";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
 
@@ -19,7 +19,7 @@ import type {QualityAlert as Alert} from '@erpx/quality-server/domain/alerts';
 
 function application(actor:WorkContext,provided?:SqlDatabase){let resource:Promise<SqlDatabase>|null=provided?Promise.resolve(provided):null;return createQualityAlertApplication({departmentScope:Boolean(actor.departmentId),authorizeRead:()=>requirePermission(actor,'quality.read'),can:permission=>hasPermission(actor,permission),repository:async()=>repository(await (resource??=holdingResources(actor.holdingId).then(r=>r.write)),actor)});}
 function repository(write:SqlDatabase,actor:WorkContext):QualityAlertRepository{return {async alerts(){return (
-    await nativeQualityPlanAll<Alert>(RD_ALERTS,[actor.userId,actor.companyId,actor.branchId,actor.branchId],write)
+    await nativeQualityPlanAll<Alert>("quality_rd_alerts",[actor.userId,actor.companyId,actor.branchId,actor.branchId],write)
   ).results;
 }};}
 async function translated<Result>(action:()=>Promise<Result>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}

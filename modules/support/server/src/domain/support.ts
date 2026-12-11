@@ -1,29 +1,9 @@
-import { z } from "zod";
-import { sourceRecordInput } from "@erpx/platform-shared-server/index";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { SupportRow as Row } from "@erpx/support-server/domain/support-facts";
 import type { SupportClock } from "@erpx/support-server/domain/support-clock";
-const reason = z.string().trim().min(3).max(4000), version = z.number().int().positive(), id = z.string().min(1);
-export const supportCreateSchema = z.union([
-    z.object({ kind: z.literal('general'), title: z.string().trim().min(3).max(160), issue: reason }),
-    z.object({ kind: z.literal('source'), source: sourceRecordInput.extend({ kind: z.enum(['pos_sale', 'pms_record', 'asset']), version }), title: z.string().trim().min(3).max(160), issue: reason }),
-    z.object({ orderId: id, sourceVersion: version, title: z.string().trim().min(3).max(160), issue: reason, ownerId: id, dueDate: z.iso.date() }),
-]);
-export const supportChangeSchema = z.discriminatedUnion('action', [
-    z.object({ action: z.enum(['start', 'wait-customer', 'resume', 'resolve', 'reject-resolution', 'reopen', 'cancel']), expectedVersion: version, reason }),
-    z.object({ action: z.literal('reassign'), expectedVersion: version, reason, ownerId: id, dueDate: z.iso.date() }),
-    z.object({ action: z.literal('triage'), expectedVersion: version, reason, ownerId: id, dueDate: z.iso.date() }),
-    z.object({ action: z.literal('confirm-general'), expectedVersion: version, reason }),
-    z.object({ action: z.literal('confirm'), expectedVersion: version, reason, noteId: id, noteVersion: version }),
-    z.object({ action: z.literal('edit-report'), expectedVersion: version, title: z.string().trim().min(3).max(160), issue: reason, reason }),
-    z.object({ action: z.literal('withdraw-report'), expectedVersion: version, reason }),
-    z.object({ action: z.literal('add-information'), expectedVersion: version, reason })
-]);
-export type SupportCreate = z.infer<typeof supportCreateSchema>;
-export type SupportChange = z.infer<typeof supportChangeSchema>;
 export const supportClosed = (status: unknown) => ['closed', 'cancelled'].includes(String(status));
 export function supportWorkItems(a: WorkContext, rows: Row[]): WorkItem[] {
     return rows.map(r => {

@@ -16,50 +16,8 @@ import { nativeOwnerWriteEndpoint, type OwnerWriteConfig } from './native-owner-
  * serializable transaction. Missing configuration or any configured failure
  * fails closed with no TypeScript fallback.
  */
-export const AGENT_RD_POLICY_CANDIDATES = 'ag_rd_policy_candidates';
-export const AGENT_RD_ACTIVE_PRIVATE_SESSION = 'ag_rd_active_private_session';
-export const AGENT_GUARD_PRIVATE_SESSION = 'ag_guard_private_session';
-export const AGENT_GUARD_DEFAULT_POLICY = 'ag_guard_default_policy';
-export const AGENT_GUARD_APPROVED_POLICY = 'ag_guard_approved_policy';
-export const AGENT_RD_LATEST_PRIVATE_SESSION = 'ag_rd_latest_private_session';
-export const AGENT_RD_AI_CONNECTION = 'ag_rd_ai_connection';
-export const AGENT_RD_AI_CONNECTION_REVISION = 'ag_rd_ai_connection_revision';
-export const AGENT_RD_AI_COMPANY_SETTINGS = 'ag_rd_ai_company_settings';
-export const AGENT_RD_HOME_AI_NAME = 'ag_rd_home_ai_name';
-export const AGENT_RD_HOME_NAME_HISTORY_EXISTS = 'ag_rd_home_name_history_exists';
-export const AGENT_RD_AI_CONNECTIONS = 'ag_rd_ai_connections';
-export const AGENT_RD_AI_PROVIDER_USAGE = 'ag_rd_ai_provider_usage';
-export const AGENT_RD_AI_GATEWAY_POLICY = 'ag_rd_ai_gateway_policy';
-export const AGENT_RD_COMMERCIAL_AI_USAGE = 'ag_rd_commercial_ai_usage';
-export const AGENT_RD_COMMERCIAL_EARLIEST_AI_USAGE = 'ag_rd_commercial_earliest_ai_usage';
-export const AGENT_GUARD_AI_SNAPSHOT_SETTINGS = 'ag_guard_ai_snapshot_settings';
-export const AGENT_GUARD_AI_SNAPSHOT_DEPLOYMENT = 'ag_guard_ai_snapshot_deployment';
-export const AGENT_GUARD_AI_SNAPSHOT_BYOK = 'ag_guard_ai_snapshot_byok';
-export const AGENT_RD_WORKSPACE_CONVERSATION_TURNS = 'ag_rd_workspace_conversation_turns';
-export const AGENT_RD_WORKSPACE_TURN = 'ag_rd_workspace_turn';
-export const AGENT_RD_WORKSPACE_TURN_STATE = 'ag_rd_workspace_turn_state';
-export const AGENT_GUARD_ASSISTANT_RATE = 'ag_guard_assistant_rate';
-export const AGENT_RD_GUIDED_INTAKE_PREVIOUS = 'ag_rd_guided_intake_previous';
-export const AGENT_RD_EXECUTIVE_APPROVED_VERSION_ROWS = 'ag_rd_executive_approved_version_rows';
-export const AGENT_RD_EXECUTIVE_INVOCATION_ROWS = 'ag_rd_executive_invocation_rows';
-export const AGENT_RD_EXECUTIVE_APPROVED_VERSION = 'ag_rd_executive_approved_version';
-export const AGENT_RD_EXECUTIVE_INVOCATION = 'ag_rd_executive_invocation';
-export const AGENT_RD_PROVIDER_SOURCE_WITNESS = 'ag_rd_provider_source_witness';
-export const AGENT_RD_RECORDS_AI_QUOTA = 'ag_rd_records_ai_quota';
-export const AGENT_RD_COLLABORATION_AGENT_QUOTA = 'ag_rd_collaboration_agent_quota';
-export const AGENT_GUARD_RECORDS_AI_QUOTA = 'ag_guard_records_ai_quota';
-export const AGENT_GUARD_COLLABORATION_AGENT_QUOTA = 'ag_guard_collaboration_agent_quota';
-export const AGENT_GUARD_COLLABORATION_AI_QUOTA = 'ag_guard_collaboration_ai_quota';
-export const AGENT_GUARD_EXECUTIVE_GENERATION_QUOTA = 'ag_guard_executive_generation_quota';
-export const AGENT_GUARD_GUIDED_INTAKE_QUOTA = 'ag_guard_guided_intake_quota';
-export const AGENT_GUARD_WORKSPACE_ASSISTANT_QUOTA = 'ag_guard_workspace_assistant_quota';
-export const AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA = 'ag_guard_workspace_translation_quota';
-export const AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS = 'ag_rd_exec_metric_approved_versions';
-export const AGENT_RD_EXEC_METRIC_INVOCATION_STATUS = 'ag_rd_exec_metric_invocation_status';
-export const AGENT_RD_EXEC_METRIC_INVOCATION_MONTH = 'ag_rd_exec_metric_invocation_month';
-export const AGENT_RD_GATEWAY_RESERVATION_FACTS = 'ag_rd_gateway_reservation_facts';
 
-export type NativeAgentPlan = Readonly<{ sql: string; values: readonly unknown[] }>;
+type NativeAgentPlan = Readonly<{ sql: string; values: readonly unknown[] }>;
 
 const unavailable = (): never => {
   throw new ApiError(503, 'AGENT_NATIVE_READ_UNAVAILABLE', 'The native Agent read service is unavailable.');

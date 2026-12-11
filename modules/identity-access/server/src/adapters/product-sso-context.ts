@@ -3,7 +3,7 @@ import { productIds, sharedHostKeys } from "@erpx/platform-contracts/product-reg
 import {activeHoldingHosts,holdingRoutingEnabled,holdingAudience} from '@erpx/platform-runtime-ui/lib/holding-hosts';
 const sessionCookieName = "__Host-erpx-product";
 
-export function cookie(headers: Headers, name: string) {
+function cookie(headers: Headers, name: string) {
   const values = headers.get("cookie")?.split(";").map(entry => entry.trim()).filter(entry => entry.startsWith(name + "=")) ?? [];
   if (values.length !== 1) return "";
   try { return decodeURIComponent(values[0].slice(name.length + 1)); } catch { return ""; }

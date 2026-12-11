@@ -1,9 +1,49 @@
 import "server-only";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
-import { handbookList } from "@erpx/platform-runtime-server/public/handbook";
-import { handbookEditorOptions } from "@erpx/platform-runtime-server/public/handbook";
-import { handbookAccess } from "@erpx/platform-runtime-server/public/handbook";
-import { handbookArticle } from "@erpx/platform-runtime-server/public/handbook";
+import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import type { createHandbookService } from "@erpx/collaboration-server/application/handbook";
+import { nativeHandbookReads } from "@erpx/collaboration-ui/lib/native-handbook-page";
+
+type HandbookReads = ReturnType<typeof createHandbookService>;
+type HandbookBound<K extends keyof HandbookReads> = (
+  db: SqlDatabase,
+  ...args: Parameters<HandbookReads[K]>
+) => ReturnType<HandbookReads[K]>;
+
+const handbookAccess: HandbookBound<'handbookAccess'> = async (_db, actor) =>
+  (await nativeHandbookReads(actor, actor.holdingSlug)).handbookAccess(actor);
+
+const handbookEditorOptions: HandbookBound<'handbookEditorOptions'> = async (
+  _db,
+  actor,
+) => (await nativeHandbookReads(actor, actor.holdingSlug)).handbookEditorOptions(actor);
+
+const handbookList: HandbookBound<'handbookList'> = async (
+  _db,
+  actor,
+  query,
+  editing,
+  cursor,
+) => {
+  const read = await (
+    await nativeHandbookReads(actor, actor.holdingSlug)
+  ).handbookList(actor, query, editing, cursor);
+  return { ...read, items: read.articles };
+};
+
+const handbookArticle: HandbookBound<'handbookArticle'> = async (
+  _db,
+  actor,
+  id,
+  editing,
+  revision,
+) =>
+  (await nativeHandbookReads(actor, actor.holdingSlug)).handbookArticle(
+    actor,
+    id,
+    editing,
+    revision,
+  );
 import { nativeInboxSummarySSR } from "@erpx/collaboration-server/public/native-inbox-page";
 import { nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
 import {createHash} from 'node:crypto';

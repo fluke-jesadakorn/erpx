@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -37,21 +41,25 @@ describe('legal read-tail r53 three-key law reads and id+key head consolidation'
   });
 
   it('removes both inline heads from law-corpus and keeps corpus reads and locks intact', async () => {
-    const [corpus, r9, citations] = await Promise.all([
-      src('legal/law-corpus.ts'), src('legal-read-tail-r9-sources.ts'),
+    const [corpus, citations] = await Promise.all([
+      src('legal/law-corpus.ts'),
       src('legal/citations.ts'),
     ]);
     expect(corpus).not.toContain(applicabilitySql);
     expect(corpus).not.toContain('SELECT * FROM ${reviewTables[facts.reviewKind].table} WHERE id=?');
-    expect(corpus).toContain('LEGAL_RD_LAW_APPLICABILITY_POINT');
+    expect(corpus).toContain('legal_rd_law_applicability_point');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_APPLICABILITY_POINT');
     expect(corpus).not.toContain("legalPointByIdKeyAndCompanySql('id,version,state,created_by'");
-    expect(corpus).toContain('LEGAL_RD_LAW_REVIEW');
-    expect(corpus).toContain('LEGAL_RD_LAW_TEXT_REVIEW');
+    expect(corpus).toContain('legal_rd_law_review');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_REVIEW');
+    expect(corpus).toContain('legal_rd_law_text_review');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_TEXT_REVIEW');
     expect(corpus).not.toContain('legalPointByIdKeyAndCompanySql');
     // Corpus SELECT-only reads, assertions, advisory locks and FOR UPDATE OF locks are untouched.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(corpus, 'corpus').not.toContain('legalCorpusSourceCleanHead');
-    expect(corpus).toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
+    expect(corpus).toContain('legal_guard_corpus_source_clean');
+    expect(corpus).not.toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
     expect(corpus).toContain('requireLawApplicabilityCurrent:');
     expect(corpus).toContain('requireLawReviewCurrent:');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
@@ -71,11 +79,7 @@ describe('legal read-tail r53 three-key law reads and id+key head consolidation'
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r27-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r28-sources.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
-    const r9 = await src('legal-read-tail-r9-sources.ts');
-    expect(r9, 'r9').not.toContain('legalDocumentsItemPairSql');
-    expect(r9, 'r9').not.toContain('legalDocumentByIdSql');
-    expect(r9, 'r9').not.toContain('legalFilesAdvisoryLockSql');
-    expect(r9, 'r9').not.toContain('legalCompanyAdvisoryLockSql');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r9-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=178 / AFTER=173', async () => {

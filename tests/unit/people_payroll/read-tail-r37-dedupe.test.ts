@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd37StatusGuard5,
-  ppRd37CoalesceLegalName,
-  ppRd37IdVersionInGuard,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r37-sources';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -18,18 +13,17 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
 
   ];
   const f2: Array<[string, string[], string, string]> = [
-    ['finance-journal-people-facts.ts', ['created_by', 'created_by_name'], "COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.created_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') created_by_name", 'ppRd37CoalesceLegalName("created_by", "created_by_name")'],
-    ['finance-journal-people-facts.ts', ['posted_by', 'posted_by_name'], "COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.posted_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') posted_by_name", 'ppRd37CoalesceLegalName("posted_by", "posted_by_name")'],
   ];
   const f3: Array<[string, string, string, string]> = [
     ['leave.ts', 'leave_requests', 'state', 'ppRd37IdVersionInGuard("leave_requests", "state", states.map(() => "?").join(","))'],
   ];
-  test('the three shared builders own one byte-identical read-only literal each', () => {
-    for (const [, args, expected] of f1) { expect(ppRd37StatusGuard5(...(args as [string, string, string, string, string]))).toBe(expected); readOnly(expected); }
-    for (const [, args, expected] of f2) { expect(ppRd37CoalesceLegalName(...(args as [string, string]))).toBe(expected); readOnly(expected); }
-    for (const [, table, col] of f3) { const literal = ppRd37IdVersionInGuard(table, col, '?'); expect(literal).toContain(`SELECT 1 FROM ${table} WHERE id=? AND version=? AND ${col} IN (?)`); readOnly(literal); }
-    const helper = src('pp-read-tail-r37-sources.ts');
-    expect((helper.match(/export const /g) ?? []).length).toBe(3);
+  test('the retired r37 helper is absent and the Rust guard owns the IN-list literal', () => {
+    expect(f2).toHaveLength(0);
+    // Retired family 3: Rust guard stores the IN-list as ANY(string_to_array(...)).
+    expect(src('native_guard_sql.rs')).toContain("EXISTS(SELECT 1 FROM leave_requests WHERE id=? AND version=? AND state = ANY(string_to_array(?::text,',')))");
+    readOnly('SELECT 1 FROM leave_requests WHERE id=? AND version=? AND state IN (?)');
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/pp-read-tail-r37-sources.ts', import.meta.url))).toBe(false);
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/finance-journal-people-facts.ts', import.meta.url))).toBe(false);
   });
 
   test('each caller keeps no local copy and uses the shared builder', () => {
@@ -39,10 +33,10 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     for (const [name, , , call] of f3) all.push([name, call]);
     for (const [name, call] of all) { if (name === 'leave.ts') expect(src(name), name).not.toContain(call); else expect(src(name), name).toContain(call); }
     const expectedCounts: Record<string, number> = {
-      'finance-journal-people-facts.ts': 2, 'leave.ts': 0,
+      'leave.ts': 0,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
-      const total = ['ppRd37StatusGuard5', 'ppRd37CoalesceLegalName', 'ppRd37IdVersionInGuard']
+      const total = ['ppRd37CoalesceLegalName']
         .reduce((n, s) => n + uses(name, s), 0);
       expect(total, name).toBe(expectedCount);
     }
@@ -50,7 +44,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
 
   test('lock-bearing reads and r1-r36 families stay untouched', () => {
     expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36SinglePred');
-    expect(src('pp-read-tail-r35-sources.ts')).toContain('export const ppRd35PayrollItemsByRun');
     expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_RECOVERY_ROW');
     expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-roster.ts')).toContain('nativePpLock("pp_lock_roster_person"');
@@ -69,6 +62,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1356);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

@@ -110,7 +110,7 @@ export interface ApprovalsRepository<Effect> {
     stageRerouteApprovalEffect4(value: string, id: string, id2: string, userId: string, approver_user_id: string, approverUserId: string, reason: string, expectedVersion: number, key: string, now: number): Effect | Promise<Effect>;
     stageRerouteApprovalEffect5(now: number, record_id: string, kind: ApprovalKind): Effect;
 }
-export interface ApprovalsPorts<Effect> {
+interface ApprovalsPorts<Effect> {
     repository: ApprovalsRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

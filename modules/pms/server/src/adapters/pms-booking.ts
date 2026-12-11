@@ -10,7 +10,6 @@ import { effects as persistPmsEffects, persistPmsRecords } from "../public/pms";
 import {stripeCall} from '@erpx/pos-server/public/stripe-provider';
 import { verifiedStripePaymentTime } from "@erpx/pos-server/public/stripe-payment-time";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { holdingBindingBySlug, holdingResources, runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -18,15 +17,13 @@ import { isTransactionalSqlDatabase, type SqlDatabase, type TransactionalSqlData
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import { createPmsBooking, type PmsBookingUnit, type PmsBookingRepository } from "@erpx/pms-server/application/pms-booking";
-import { publicReservationSchema, type BookingEnv, type BookingPaymentRow, type PaymentAllocation } from "@erpx/pms-server/domain/booking";
-import { processBookingRefund } from "@erpx/pms-server/public/pms-booking-refunds";
+import { type BookingEnv, type BookingPaymentRow } from "@erpx/pms-server/domain/booking";
 import { settleBookingChange, publicChangeQuote, confirmBookingChange } from "@erpx/pms-server/public/pms-booking-changes";
 import { pmsBookingPublications } from "@erpx/files-server/public/pms-booking-publications";
-import { pmsBookingPosFacts } from "@erpx/pos-server/public/pms-booking-facts";
 import { pmsPropertyPurchaseAllowed, pmsPropertyPurchaseFlags, requirePmsPropertyPurchase, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
 import { pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF, PMS_RD_BOOKING_PAYMENT_PENDING, PMS_RD_BOOKING_PAYMENT_REFUNDS, PMS_RD_BOOKING_RECORD_MATCH, PMS_RD_BOOKING_PROPERTY_POINT, PMS_LOCK_PROPERTY_POINT, PMS_LOCK_BOOKING_PAYMENT_BY_ID, PMS_RD_WRITE_CONTEXT, PMS_RD_PUBLIC_BOOKING_HOTELS, PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst } from "./native-pms-read";
 export async function bookingEnv(): Promise<BookingEnv> {
     const env = await runtimeEnv();
     return {
@@ -88,7 +85,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
                 state: Property["state"];
                 version: number;
                 config_json: string;
-            }>(PMS_LOCK_PROPERTY_POINT, [facts.propertyId], db)
+            }>('pms_lock_property_point', [facts.propertyId], db)
             : nativePmsReadFirst<{
                 id: string;
                 company_id: string;
@@ -98,7 +95,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
                 state: Property["state"];
                 version: number;
                 config_json: string;
-            }>(PMS_RD_BOOKING_PROPERTY_POINT, [facts.propertyId], db),
+            }>('pms_rd_booking_property_point', [facts.propertyId], db),
         writePmsProperties1: (facts: {
             version: number;
             fact1: number;
@@ -123,74 +120,27 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             now: number;
             now2: number;
         }) => write('pms_w027', [facts.mailId, facts.id, facts.reservationId, facts.id2, facts.slug, facts.kind, facts.fact6, facts.now, facts.now2]),
-        readPmsBookingReceipts1: (facts: {
-            key: string;
-        }) => nativePmsReadFirst<{
-            body_hash: string;
-            reservation_id: string;
-            response_json: string | null;
-        }>(PMS_RD_BOOKING_RECEIPT_BY_KEY, [facts.key], db),
-        readPosConnections1: facts => pmsBookingPosFacts(db).readPosConnections1(facts),
-        writePmsBookingReceipts1: (facts: {
-            key: string;
-            id: string;
-            digest: string;
-            id2: string;
-            now: number;
-            fact5: string;
-        }) => write('pms_w028', [facts.key, facts.id, facts.digest, facts.id2, facts.now, facts.fact5]),
-        readPosSettings1: facts => pmsBookingPosFacts(db).readPosSettings1(facts),
-        writePmsBookingPayments1: (facts: {
-            attemptId: `${string}-${string}-${string}-${string}-${string}`;
-            id: string;
-            id2: string;
-            companyId: string;
-            slug: string;
-            fact5: string;
-            fact6: boolean;
-            dueNow: number;
-            expiresAt: number;
-            now: number;
-            now2: number;
-            fact11: string;
-            fact12: string;
-            clearing: unknown;
-        }) => write('pms_w029', [facts.attemptId, facts.id, facts.id2, facts.companyId, facts.slug, facts.fact5, facts.fact6, facts.dueNow, facts.expiresAt, facts.now, facts.now2, facts.fact11, facts.fact12, facts.clearing]),
-        writePmsBookingReceipts2: (facts: {
-            key: string;
-            id: string;
-            digest: string;
-            id2: string;
-            now: number;
-            fact5: string;
-        }) => write('pms_w030', [facts.key, facts.id, facts.digest, facts.id2, facts.now, facts.fact5]),
         readPmsBookingPayments1: (facts: {
             id: string;
-        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.id], db),
+        }) => nativePmsReadFirst<BookingPaymentRow>('pms_rd_booking_payment_by_id', [facts.id], db),
         readPmsRecords1: (facts: {
             reservation_id: string;
             property_id: string;
         }) => nativePmsReadFirst<{
             email: string;
-        }>(PMS_RD_BOOKING_GUEST_EMAIL, [facts.reservation_id, facts.property_id], db),
+        }>('pms_rd_booking_guest_email', [facts.reservation_id, facts.property_id], db),
         writePmsBookingPayments2: (facts: {
             id: string;
             url: string;
             fact2: number;
             id2: string;
         }) => write('pms_w031', [facts.id, facts.url, facts.fact2, facts.id2]),
-        readPmsBookingPayments2: (facts: {
-            id: string;
-        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.id], db),
         readPmsBookingReceipts2: (facts: {
             reservation_id: string;
             id: string;
         }) => nativePmsReadFirst<{
             response_json: string;
-        }>(PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, [facts.reservation_id, facts.id], db),
-        readPmsBookingPayments3: (facts: {
-            id: string;
-        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.id], db),
+        }>('pms_rd_booking_receipt_by_attempt', [facts.reservation_id, facts.id], db),
         writePmsBookingPayments3: (facts: {
             paymentIntentId: string;
             now: number;
@@ -202,10 +152,10 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             fact2: number;
             id: string;
         }) => write('pms_w033', [facts.paymentIntentId, facts.providerSucceededAt, facts.fact2, facts.id]),
-        readContext1: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
+        readContext1: () => nativePmsReadFirst('pms_rd_write_context', [], db),
         readPmsBookingPayments4: (facts: {
             id: string;
-        }) => nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_BY_ID, [facts.id], db),
+        }) => nativePmsLockFirst<BookingPaymentRow>('pms_lock_booking_payment_by_id', [facts.id], db),
         writePmsBookingPayments5: (facts: {
             paymentIntentId: string | null;
             providerSucceededAt: number | null;
@@ -239,27 +189,13 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             now: number;
             id: string;
         }) => write('pms_w038', [facts.fact0, facts.fact1, facts.fact2, facts.now, facts.id]),
-        writePmsBookingPayments8: (facts: {
-            now: number;
-            id: string;
-        }) => write('pms_w039', [facts.now, facts.id]),
-        writePmsBookingPayments9: (facts: {
-            fact0: string;
-            now: number;
-            id: string;
-        }) => write('pms_w040', [facts.fact0, facts.now, facts.id]),
-        writePmsBookingRefundRequests2: (facts: {
-            fact0: string;
-            now: number;
-            id: string;
-        }) => write('pms_w041', [facts.fact0, facts.now, facts.id]),
         readPmsBookingTokens1: (facts: {
             fact0: string;
             now: number;
         }) => nativePmsReadFirst<{
             property_id: string;
             reservation_id: string;
-        }>(PMS_RD_BOOKING_TOKEN, [facts.fact0, facts.now], db),
+        }>('pms_rd_booking_token', [facts.fact0, facts.now], db),
         readPmsBookingRefundRequests1: (facts: {
             id: string;
         }) => nativePmsReadAll<{
@@ -267,7 +203,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             amount_minor: number;
             state: string;
             reason: string;
-        }>(PMS_RD_REFUND_BRIEF, [facts.id], db),
+        }>('pms_rd_refund_brief', [facts.id], db),
         readPmsDocuments1: (facts: {
             id: string;
             id2: string;
@@ -276,13 +212,13 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             id: string;
             kind: string;
             created_at: number;
-        }>(PMS_RD_BOOKING_DOCUMENTS, [facts.id, facts.id2, facts.id3], db),
+        }>('pms_rd_booking_documents', [facts.id, facts.id2, facts.id3], db),
         readPmsBookingPayments5: (facts: {
             id: string;
         }) => nativePmsReadFirst<{
             id: string;
             expires_at: number;
-        }>(PMS_RD_CHANGE_PAYMENT_PENDING, [facts.id], db),
+        }>('pms_rd_change_payment_pending', [facts.id], db),
         readPmsBookingLimits1: (facts: {
             fact0: string;
             bucket: number;
@@ -293,7 +229,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             fact2: Array<string>;
             actor: WorkContext;
         }) => nativePmsReadFirst<{ id: string }>(
-            facts.actor.branchId ? PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH : PMS_RD_BOOKING_PROPERTY_SCOPE,
+            facts.actor.branchId ? 'pms_rd_booking_property_scope_branch' : 'pms_rd_booking_property_scope',
             [facts.propertyId, facts.companyId, ...facts.fact2], db),
         writePmsBookingLimits1: (facts: {
             fact0: number;
@@ -336,44 +272,24 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
             data_json: string;
             version: number;
             updated_at: number;
-        }>(facts.search ? PMS_RD_BOOKING_RECORDS_SEARCH : PMS_RD_BOOKING_RECORDS, [facts.propertyId, ...facts.fact1], db).then(result => result.results),
+        }>(facts.search ? 'pms_rd_booking_records_search' : 'pms_rd_booking_records', [facts.propertyId, ...facts.fact1], db).then(result => result.results),
         readPmsProperties3: async () => {
             const mode = await pmsPackageEnforcementMode();
             const hotels = await nativePmsReadAll<{ id: string; name: string; config_json: string }>(
-                mode === "enforced" ? PMS_RD_PUBLIC_BOOKING_HOTELS_ENFORCED : PMS_RD_PUBLIC_BOOKING_HOTELS, [], db).then(result => result.results);
+                mode === "enforced" ? 'pms_rd_public_booking_hotels_enforced' : 'pms_rd_public_booking_hotels', [], db).then(result => result.results);
             if (mode === "shadow") for (const hotel of hotels) await pmsPropertyPurchaseAllowed(db, hotel.id, "new-work");
             return hotels;
         },
         readAttachmentPublications1: () => pmsBookingPublications(db, "SELECT jsonb_array_elements(config_json::jsonb->'booking'->'images')->>'publicationId' FROM pms_properties WHERE config_json::jsonb->'booking'->>'published'='true' UNION SELECT image->>'publicationId' FROM pms_properties CROSS JOIN LATERAL jsonb_array_elements(config_json::jsonb->'booking'->'roomContent') room CROSS JOIN LATERAL jsonb_array_elements(room->'images') image WHERE config_json::jsonb->'booking'->>'published'='true'").approved(),
-        readPmsBookingPayments6: (facts: {
-            fact0: number;
-            fact1: number;
-        }) => nativePmsReadAll<{
-            id: string;
-        }>(PMS_RD_BOOKING_PAYMENT_PENDING, [facts.fact0, facts.fact1], db).then(result => result.results),
-        readPmsBookingPayments7: () => nativePmsReadAll<{
-            id: string;
-        }>(PMS_RD_BOOKING_PAYMENT_REFUNDS, [], db).then(result => result.results),
         readPmsRecords3: (facts: {
             number: string;
             email: string;
         }) => nativePmsReadAll<{
             id: string;
             property_id: string;
-        }>(PMS_RD_BOOKING_RECORD_MATCH, [facts.number, facts.email], db).then(result => result.results),
+        }>('pms_rd_booking_record_match', [facts.number, facts.email], db).then(result => result.results),
         persistPmsRecords: (arg0: Snapshot, arg1: Map<string, string>) => persistPmsRecords(db, arg0, arg1),
-        snapshotMoney: (arg0: {
-            companyId: string;
-        }, arg1: {
-            sourceType: string;
-            sourceId: `${string}-${string}-${string}-${string}-${string}`;
-            amountKind: string;
-            transactionDate: string;
-            currency: string;
-            amountUnits: string;
-        }) => snapshotMoney(db, arg0, arg1),
         persistPmsEffects: (arg0: WorkContext, arg1: Snapshot, arg2: Effects) => persistPmsEffects(db, arg0, arg1, arg2),
-        processBookingRefund: async (incoming: Pick<Headers, 'get'>, holdingId: string, arg0: string, arg1: number) => { await processBookingRefund(requireWhole(whole), incoming, holdingId, arg0, arg1); },
         settleBookingChange: (...args) => settleBookingChange(db, ...args),
         publicChangeQuote: (...args) => publicChangeQuote(requireWhole(whole), ...args),
         confirmBookingChange: (...args) => confirmBookingChange(requireWhole(whole), ...args)
@@ -382,7 +298,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
 function repository(db: TransactionalSqlDatabase, companyId = ''): PmsBookingRepository<SqlStatement> { return { ...unit(db, db, companyId), transaction: (work, purchase) => withPmsPropertyPurchasedTransaction(db, tx => work(unit(tx, db, companyId)), purchase) }; }
 function requireWhole(db: TransactionalSqlDatabase | undefined): TransactionalSqlDatabase { if (!db)
     throw new Error("A booking command requires the original transaction-capable connection"); return db; }
-const application = createPmsBooking<SqlStatement>({ clock: { now: () => Date.now() }, uuid: randomUUID, hash, sign, same, protectMail, unprotectMail, encode: value => Buffer.from(value).toString("base64url"), decode: value => Buffer.from(value, "base64url").toString(), bookingEnv: (...args) => bookingEnv(...args), liveEnabled: () => process.env.PMS_STRIPE_LIVE_ENABLED, require: requirePermission, forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write, undefined, actor.companyId), error: (status, code, message) => new ApiError(status, code, message), isBusinessError: (error): error is ApiError => error instanceof ApiError, stripeCall: (...args) => stripeCall(...args), verifiedStripePaymentTime: (...args) => verifiedStripePaymentTime(...args), sendMail: fetch, timeout: () => AbortSignal.timeout(10000) });
+const application = createPmsBooking<SqlStatement>({ clock: { now: () => Date.now() }, uuid: randomUUID, hash, sign, same, protectMail, unprotectMail, bookingEnv: (...args) => bookingEnv(...args), require: requirePermission, forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write, undefined, actor.companyId), error: (status, code, message) => new ApiError(status, code, message), isBusinessError: (error): error is ApiError => error instanceof ApiError, stripeCall: (...args) => stripeCall(...args), verifiedStripePaymentTime: (...args) => verifiedStripePaymentTime(...args), sendMail: fetch, timeout: () => AbortSignal.timeout(10000) });
 export function bookingSnapshot(db: SqlDatabase, propertyId: string, search?: BookingSearch, lock = false) { return application.bookingSnapshot(unit(db), propertyId, search, lock); }
 export function bookingCatalog(db: SqlDatabase) { return application.bookingCatalog(unit(db)); }
 export function persist(db: SqlDatabase, s: Snapshot, before: Map<string, string>) { return application.persist(unit(db), s, before); }
@@ -390,8 +306,6 @@ export function queueMail(db: SqlDatabase, s: Snapshot, reservationId: string, s
 export function bookingSummary(s: Snapshot, id: string, now: number) { return application.bookingSummary(s, id, now); }
 export function bookingCheckout(db: TransactionalSqlDatabase, slug: string, id: string, env: BookingEnv, now = Date.now()) { return application.bookingCheckout(repository(db), slug, id, env, now); }
 export function bookingPaymentStatus(db: TransactionalSqlDatabase, token: string, env: BookingEnv, now = Date.now()) { return application.bookingPaymentStatus(repository(db), token, env, now); }
-export function reconcileBookingPayment(db: TransactionalSqlDatabase, id: string, env: BookingEnv, now = Date.now()) { return application.reconcileBookingPayment(repository(db), id, env, now); }
-export function drainBookingPayments(db: TransactionalSqlDatabase, env: BookingEnv, incoming: Pick<Headers, 'get'>, holdingId: string, now = Date.now()) { return application.drainBookingPayments(repository(db), env, incoming, holdingId, now); }
 export function authorizedBooking(db: SqlDatabase, token: string, now: number, lock = false) { return application.authorizedBooking(unit(db), token, now, lock); }
 export function manageBooking(db: TransactionalSqlDatabase, token: string, now = Date.now()) { return application.manageBooking(repository(db), token, now); }
 export function cancelPublicReservation(db: TransactionalSqlDatabase, slug: string, token: string, env: BookingEnv, now = Date.now()) { return application.cancelPublicReservation(repository(db), slug, token, env, now); }
@@ -400,6 +314,5 @@ export function bookingRateLimit(db: SqlDatabase, key: string, limit = 30, now =
 export function staffBookingSearch(actor: WorkContext, propertyId: string, operation: "availability" | "quote", input: unknown) { return application.staffBookingSearch(actor, propertyId, operation, input); }
 export function bookingError(error: unknown) { return application.bookingError(error); }
 export function deliverBookingEmails(db: TransactionalSqlDatabase, env: BookingEnv, send: typeof fetch = fetch, now = Date.now()) { return application.deliverBookingEmails(repository(db), env, send, now); }
-export { publicReservationSchema };
-export type { BookingEnv, BookingPaymentRow, PaymentAllocation };
+export type { BookingEnv, BookingPaymentRow };
 export { bookingRefundsForFinance, processBookingRefund, requestBookingRefund } from "@erpx/pms-server/public/pms-booking-refunds";

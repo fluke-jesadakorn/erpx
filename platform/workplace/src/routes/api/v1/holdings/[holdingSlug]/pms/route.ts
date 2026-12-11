@@ -11,6 +11,8 @@ import { measureReadRequest } from "@erpx/platform-runtime-server/public/runtime
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { productHostForHost } from "@erpx/platform-runtime-ui/lib/product-hosts";
 import { pmsProductOperationAllowed } from "@erpx/platform-runtime-ui/lib/product-api-policy";
+import { nativePmsGuestAccountAvailable, nativePmsGuestAccountCommand, nativePmsGuestAccountOperations } from "@erpx/pms-ui/public/native-pms";
+import { canonicalGuestAccount, guestAccountOperation } from "@erpx/identity-access-ui/lib/guest-account-compat";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string }> };
 export async function GET(request: Request, { params }: Context) {
@@ -112,6 +114,57 @@ export async function POST(request: Request, { params }: Context) {
     });
     if (!pmsProductOperationAllowed(productHostForHost(request.headers.get("host")), body?.operation))
       throw new ApiError(404, "NOT_FOUND", "This Hotel action is unavailable on this product.");
+    // Native guest-account cutover (pms_guest_account_router): fail closed when
+    // unconfigured instead of falling back to TS. charge.import_pos stays on
+    // the TS path, which rejects it as internal-only; attachment-bearing and
+    // department/beta commands also stay TS to preserve their exact errors.
+    let canonicalBody: unknown = body;
+    try {
+      canonicalBody = canonicalGuestAccount(body);
+    } catch {
+      canonicalBody = body;
+    }
+    const canonicalRecord =
+      canonicalBody && typeof canonicalBody === "object" && !Array.isArray(canonicalBody)
+        ? (canonicalBody as Record<string, unknown>)
+        : undefined;
+    const operation =
+      typeof canonicalRecord?.operation === "string"
+        ? guestAccountOperation(canonicalRecord.operation)
+        : "";
+    const hasAttachments =
+      Array.isArray(canonicalRecord?.attachmentSetIds) && canonicalRecord.attachmentSetIds.length > 0;
+    if (
+      operation !== "charge.import_pos" &&
+      nativePmsGuestAccountOperations.has(operation) &&
+      !hasAttachments &&
+      !actor.departmentId &&
+      !actor.beta &&
+      canonicalRecord
+    ) {
+      if (!nativePmsGuestAccountAvailable())
+        throw new ApiError(
+          503,
+          "NATIVE_PMS_UNAVAILABLE",
+          "The native Hotel guest account service is unavailable.",
+        );
+      let data;
+      try {
+        data = await nativePmsGuestAccountCommand(request, actor, holdingSlug, canonicalRecord, key);
+      } catch (error) {
+        const failure = nativePmsFailure(error);
+        throw failure ? new ApiError(failure.status, failure.code, failure.message) : error;
+      }
+      if (!data)
+        throw new ApiError(
+          503,
+          "NATIVE_PMS_UNAVAILABLE",
+          "The native Hotel guest account service is unavailable.",
+        );
+      return Response.json(canonicalDestinationLinks({ data }), {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     const { write } = await holdingResources(actor.holdingId);
     if (!isTransactionalSqlDatabase(write))
       throw new Error("POSTGRES_REQUIRED");

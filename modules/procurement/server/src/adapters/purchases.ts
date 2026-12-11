@@ -1,5 +1,5 @@
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/public/owner-source-locks";
-import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_SOURCE_PURCHASE,PROCUREMENT_LOCK_SOURCE_RFQ,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE,PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,PROCUREMENT_RD_SOURCE_FENCE_RFQ,PROCUREMENT_RD_SOURCE_PURCHASE,PROCUREMENT_RD_SOURCE_RFQ} from "./native-procurement-read";
+import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst} from "./native-procurement-read";
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -18,9 +18,9 @@ type Target={kind:"rfq"|"purchase";id:string};
 type Source={id:string;company_id:string;branch_id:string|null;department_id:string|null;image:string};
 type Command={key:string;operation:string;purpose:CapabilityPurpose;permissions:readonly string[];target:Target;creating?:boolean};
 const capability="supply.purchasing";
-const sourceKind=(target:Target,lock:boolean)=>target.kind==="rfq"?(lock?PROCUREMENT_LOCK_SOURCE_RFQ:PROCUREMENT_RD_SOURCE_RFQ):(lock?PROCUREMENT_LOCK_SOURCE_PURCHASE:PROCUREMENT_RD_SOURCE_PURCHASE);
-const fenceKind=(target:Target)=>target.kind==="rfq"?PROCUREMENT_RD_SOURCE_FENCE_RFQ:PROCUREMENT_RD_SOURCE_FENCE_PURCHASE;
-const scopeProbeKinds:Record<string,string>={"commerce.read":PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ,"commerce.purchase":PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,"commerce.approve":PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE};
+const sourceKind=(target:Target,lock:boolean)=>target.kind==="rfq"?(lock?'procurement_lock_source_rfq':'procurement_rd_source_rfq'):(lock?'procurement_lock_source_purchase':'procurement_rd_source_purchase');
+const fenceKind=(target:Target)=>target.kind==="rfq"?'procurement_rd_source_fence_rfq':'procurement_rd_source_fence_purchase';
+const scopeProbeKinds:Record<string,string>={"commerce.read":'procurement_rd_purchase_scope_commerce_read',"commerce.purchase":'procurement_rd_purchase_scope_commerce_purchase',"commerce.approve":'procurement_rd_purchase_scope_commerce_approve'};
 
 async function source(database:SqlDatabase,actor:WorkContext,target:Target,lock=false):Promise<Source|null>{
  const kind=sourceKind(target,lock);
@@ -66,7 +66,7 @@ export async function withProcurementPurchasedCommand<Result>(actor:WorkContext,
  try{return await owner.transaction(async database=>{
   const companyLocks=companyPurchaseReadLocks(database,actor.companyId);
   await database.batch([companyLocks[0],...commerceCompleteOwnerSourceReadLocks(database),...companyLocks.slice(1)]);
-  const receipt=await nativeProcurementReadFirst(PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,[command.key,command.operation,actor.userId,actor.companyId],database);
+  const receipt=await nativeProcurementReadFirst('procurement_rd_command_receipt_replay',[command.key,command.operation,actor.userId,actor.companyId],database);
   const scope={companyId:actor.companyId,capability,purpose:receipt?"history" as const:command.purpose};
   await checkPurchasedCapability(database,mode,scope);
   const before=await source(database,actor,command.target,true);
@@ -97,7 +97,7 @@ export async function prepareRfqPurchaseHandoff(database:SqlDatabase,actor:WorkC
  deferCommerceOwnerCheck(database,actor,async()=>{
   await current(database,actor,["commerce.read","commerce.purchase"],before,boundaryKey);
   try{const observed=await runPurchaseBoundary(database,[
-   nativeProcurementGuard(database,boundaryKey,"rfq-handoff-source",PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,[rfqId,orderId,JSON.stringify({record:expected,lines:sourceImage.lines,offers:sourceImage.offers,offerLines:sourceImage.offerLines})]),
+   nativeProcurementGuard(database,boundaryKey,"rfq-handoff-source",'procurement_rd_rfq_handoff_source_guard',[rfqId,orderId,JSON.stringify({record:expected,lines:sourceImage.lines,offers:sourceImage.offers,offerLines:sourceImage.offerLines})]),
    ...boundary.after,clearWorkflowCommandAssertions(database, boundaryKey)
   ]);boundary.observe?.(observed);}catch(error){throw sourceFailure(error)??error;}
  });

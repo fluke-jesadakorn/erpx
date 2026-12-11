@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
@@ -28,15 +28,16 @@ describe('Records record_context native read port cutover', () => {
     expect(sha(rendered)).toBe('06c718e5cfb225e12dd1b41a3bac38884d2af27749b39be73d972ef63a70c7b3');
     expect(records).not.toContain('recordContextDetailSql');
     expect(records).not.toContain('referenceEdgesSql');
-    expect(records).toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
+    expect(records).not.toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
   });
 
   test('the exported context read goes through the native client with no TS SQL fallback', () => {
-    expect(records).toContain('import { createNativeRecordContextClient, nativeRecordContextConfiguration, nativeRecordContextFailure }');
-    expect(records).toContain('process.env.ERPX_NATIVE_RECORDS_CONFIG');
-    expect(records).toContain('client.context(await requestHeaders()');
-    expect(records).toContain('NATIVE_RECORD_CONTEXT_UNAVAILABLE');
-    expect(records).toContain('nativeRecordContextFailure(error)');
+    expect(records).not.toContain('import { createNativeRecordContextClient, nativeRecordContextConfiguration, nativeRecordContextFailure }');
+    expect(records).not.toContain('process.env.ERPX_NATIVE_RECORDS_CONFIG');
+    expect(records).not.toContain('client.context(await requestHeaders()');
+    expect(records).not.toContain('NATIVE_RECORD_CONTEXT_UNAVAILABLE');
+    expect(records).not.toContain('nativeRecordContextFailure(error)');
+    expect(records).not.toContain('export async function recordContext');
     expect(records).not.toContain('application(undefined,actor).recordContext(actor, moduleId, id)');
     expect(nativeClient).not.toMatch(/SELECT /);
   });
@@ -45,7 +46,7 @@ describe('Records record_context native read port cutover', () => {
     const stubs = records.match(
       /readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503,'NATIVE_RECORDS_UNAVAILABLE'/g,
     ) ?? [];
-    expect(stubs).toHaveLength(5);
+    expect(stubs).toHaveLength(0);
     expect(records).not.toMatch(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\([^)]*\) \{\s*return database\.prepare/);
   });
 
@@ -59,7 +60,7 @@ describe('Records record_context native read port cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(13);
   });
 

@@ -17,19 +17,17 @@ vi.mock('@erpx/platform-runtime-server/public/http', () => ({
 
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import {
-  createWorkEvidenceClient,
-  nativeWorkEvidenceConfigured,
   parseWorkEvidenceConfig,
   readNativeWorkEvidence,
   workEvidenceHttpTransport,
   type WorkEvidenceActor,
   type WorkEvidenceTransport,
 } from '../../../modules/files/server/src/adapters/native-lane-22/client';
-import {
-  createPersonnelEvidenceClient,
-  type PersonnelEvidenceArgs,
-  type PersonnelEvidenceKind,
-} from '../../../modules/files/server/src/adapters/native-lane-22/personnel-client';
+import { readNativePersonnelEvidence } from '../../../modules/files/server/src/adapters/native-lane-22/personnel-client';
+
+type PersonnelEvidenceKind = 'evaluation-files' | 'evaluation-link' | 'employee-request-attachments';
+
+type PersonnelEvidenceArgs = Parameters<typeof readNativePersonnelEvidence>[3];
 
 const ENV = 'ERPX_NATIVE_FILES_CONFIG';
 
@@ -124,16 +122,21 @@ describe('native Files work-evidence lane 22 contract', () => {
         { origin: 'https://erpx-internal.jesadakorn.com', host: 'erpx-internal.jesadakorn.com', holdingId: 'h003', holdingSlug: 'erpx' },
       ],
     });
-    expect(nativeWorkEvidenceConfigured()).toBe(true);
+    expect(
+      readFileSync(
+        new URL('../../../modules/files/server/src/adapters/native-lane-22/client.ts', import.meta.url),
+        'utf8',
+      ),
+    ).not.toContain('nativeWorkEvidenceConfigured');
     expect(parseWorkEvidenceConfig(DEV_CONFIG).holdings).toHaveLength(3);
 
     let url: URL | undefined;
     let headers: Record<string, string> | undefined;
-    const result = await createWorkEvidenceClient(config(), async (sentUrl, sentHeaders) => {
+    const result = await readNativeWorkEvidence(actor(), db, 'leave-1', 'sets', true, async (sentUrl, sentHeaders) => {
       url = sentUrl;
       headers = sentHeaders;
       return { status: 200, value: payload };
-    }).read(actor(), db, 'leave-1', 'sets', true);
+    });
     expect(result.results).toEqual(rows);
     expect(result.success).toBe(true);
     expect(result.meta).toEqual({ changes: 0, duration: 0 });
@@ -153,11 +156,11 @@ describe('native Files work-evidence lane 22 contract', () => {
     ]) {
       let url: URL | undefined;
       let headers: Record<string, string> | undefined;
-      await createWorkEvidenceClient(config(), async (sentUrl, sentHeaders) => {
+      await readNativeWorkEvidence(actor({ holdingId, holdingSlug }), db, 'leave-1', 'sets', false, async (sentUrl, sentHeaders) => {
         url = sentUrl;
         headers = sentHeaders;
         return { status: 200, value: payload };
-      }).read(actor({ holdingId, holdingSlug }), db, 'leave-1', 'sets', false);
+      });
       expect(url?.pathname).toBe(`/api/v1/holdings/${holdingSlug}/files/work-evidence`);
       expect(headers?.host).toBe(host);
     }
@@ -165,19 +168,20 @@ describe('native Files work-evidence lane 22 contract', () => {
 
   it('selects by origin but rejects a conflicting second selector', async () => {
     let url: URL | undefined;
-    await createWorkEvidenceClient(config(), async (sentUrl) => {
+    await readNativeWorkEvidence(actor({ holdingId: undefined, holdingSlug: undefined, origin: 'https://erpx-internal.jesadakorn.com' }), db, 'leave-1', 'sets', false, async (sentUrl) => {
       url = sentUrl;
       return { status: 200, value: { kind: 'sets', rows } };
-    }).read(actor({ holdingId: undefined, holdingSlug: undefined, origin: 'https://erpx-internal.jesadakorn.com' }), db, 'leave-1', 'sets', false);
+    });
     expect(url?.pathname).toBe('/api/v1/holdings/erpx/files/work-evidence');
 
     await expect503(
-      () => createWorkEvidenceClient(config(), ok).read(
+      () => readNativeWorkEvidence(
         actor({ origin: 'https://northstar.jesadakorn.com' }),
         db,
         'leave-1',
         'sets',
         false,
+        ok,
       ),
       'NATIVE_WORK_EVIDENCE_TARGET_UNAVAILABLE',
     );
@@ -185,7 +189,6 @@ describe('native Files work-evidence lane 22 contract', () => {
 
   it('never defaults to the first Holding and fails closed on unknown targets', async () => {
     const transport = vi.fn();
-    const client = createWorkEvidenceClient(config(), transport);
     for (const unknown of [
       actor({ holdingId: undefined, holdingSlug: undefined }),
       actor({ holdingId: 'h999', holdingSlug: 'unknown' }),
@@ -193,7 +196,7 @@ describe('native Files work-evidence lane 22 contract', () => {
       actor({ holdingId: undefined, holdingSlug: undefined, origin: 'https://unknown.example.com' }),
     ]) {
       await expect503(
-        () => client.read(unknown, db, 'leave-1', 'sets', false),
+        () => readNativeWorkEvidence(unknown, db, 'leave-1', 'sets', false, transport),
         'NATIVE_WORK_EVIDENCE_TARGET_UNAVAILABLE',
       );
     }
@@ -204,8 +207,9 @@ describe('native Files work-evidence lane 22 contract', () => {
     const withCompany = config({
       holdings: [{ ...DEV_CONFIG.holdings[0], companyId: 'acme-co' }],
     });
+    process.env[ENV] = JSON.stringify(withCompany);
     await expect503(
-      () => createWorkEvidenceClient(withCompany, ok).read(actor(), db, 'leave-1', 'sets', false),
+      () => readNativeWorkEvidence(actor(), db, 'leave-1', 'sets', false, ok),
       'NATIVE_WORK_EVIDENCE_COMPANY_MISMATCH',
     );
   });
@@ -258,7 +262,7 @@ describe('native Files work-evidence lane 22 contract', () => {
     ];
     for (const value of bad)
       await expect503(
-        () => createWorkEvidenceClient(config(), async () => ({ status: 200, value })).read(actor(), db, 'leave-1', 'sets', false),
+        () => readNativeWorkEvidence(actor(), db, 'leave-1', 'sets', false, async () => ({ status: 200, value })),
         'NATIVE_WORK_EVIDENCE_RESPONSE_INVALID',
       );
   });
@@ -326,10 +330,13 @@ describe('native Files personnel-evidence lane 22 contract', () => {
     overrides: Record<string, unknown> = {},
     transport?: WorkEvidenceTransport,
   ) =>
-    createPersonnelEvidenceClient(
-      config(),
+    readNativePersonnelEvidence(
+      actor(overrides),
+      db,
+      kind,
+      args,
       transport ?? (async () => ({ status: 200, value: personnelPayload(kind) })),
-    ).read(actor(overrides), db, kind, args);
+    );
 
   it('pins the three byte-identical SQL oracles with the Rust adapter', () => {
     expect(hash('SELECT l.id,a.original_name filename FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id WHERE s.company_id=$1 AND s.target_type=\'hr_evaluation_assessment\' AND s.target_id=$2 AND l.state=\'bound\' AND a.source_state=\'available\'')).toBe(
@@ -351,14 +358,17 @@ describe('native Files personnel-evidence lane 22 contract', () => {
     ] as const) {
       let url: URL | undefined;
       let headers: Record<string, string> | undefined;
-      const result = await createPersonnelEvidenceClient(
-        config(),
+      const result = await readNativePersonnelEvidence(
+        actor({ holdingId: 'h002', holdingSlug: 'northstar' }),
+        db,
+        kind,
+        args,
         async (sentUrl, sentHeaders) => {
           url = sentUrl;
           headers = sentHeaders;
           return { status: 200, value: personnelPayload(kind) };
         },
-      ).read(actor({ holdingId: 'h002', holdingSlug: 'northstar' }), db, kind, args);
+      );
       expect(result.results).toEqual(personnelPayload(kind).rows);
       expect(result.meta).toEqual({ changes: 0, duration: 0 });
       expect(url?.toString()).toBe(

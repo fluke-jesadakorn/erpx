@@ -9,10 +9,8 @@ export const QUALITY_LOCK_ATTACHMENT_SPECS = "quality_lock_attachment_specs";
 export const QUALITY_LOCK_ATTACHMENT_READ_SOURCES = "quality_lock_attachment_read_sources";
 export const QUALITY_LOCK_COMMERCE_HOLDS = "quality_lock_commerce_holds";
 export const QUALITY_LOCK_COMMERCE_SPECS = "quality_lock_commerce_specs";
-export const QUALITY_LOCK_MANUFACTURING_OBLIGATIONS = "quality_lock_manufacturing_obligations";
 export const QUALITY_LOCK_PURCHASE_SOURCES = "quality_lock_purchase_sources";
 export const QUALITY_LOCK_SALES_SETTLEMENT = "quality_lock_sales_settlement";
-export const QUALITY_LOCK_SUPPLY_OBLIGATIONS = "quality_lock_supply_obligations";
 
 const plans = lockPlans as Readonly<Record<string,string>>;
 

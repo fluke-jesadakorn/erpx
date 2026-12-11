@@ -17,7 +17,7 @@ type Config = Readonly<{
   timeoutMs: number;
 }>;
 
-export const NATIVE_LANE14_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_CONFIG';
+const NATIVE_LANE14_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_CONFIG';
 
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
@@ -30,13 +30,6 @@ const unavailable = (code = UNAVAILABLE): never => {
 };
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
-
-/** Selector presence only; an absent configuration never probes the service. */
-export function nativeLane14Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[NATIVE_LANE14_CONFIG_ENV] !== undefined;
-}
 
 function config(): Config {
   const raw = process.env[NATIVE_LANE14_CONFIG_ENV];
@@ -138,7 +131,7 @@ function get(url: URL, headers: Record<string, string>, timeoutMs: number): Prom
 }
 
 /** Pinned projection of `commerce_orders`; the Rust owner list is authoritative. */
-export const LANE14_COLUMNS = [
+const LANE14_COLUMNS = [
   'id', 'company_id', 'branch_id', 'department_id', 'kind', 'number', 'party_id',
   'warehouse_id', 'currency', 'order_date', 'due_date', 'note', 'state',
   'subtotal_minor', 'tax_minor', 'source_id', 'version', 'created_by', 'approved_by',
@@ -146,7 +139,7 @@ export const LANE14_COLUMNS = [
   'discount_approval_required', 'discount_approved_by', 'discount_approved_at',
 ] as const;
 
-export type CommerceLane14Row = Record<string, string | number | null>;
+type CommerceLane14Row = Record<string, string | number | null>;
 
 const validId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 200 &&
@@ -171,7 +164,7 @@ function result<T extends CommerceLane14Row>(rows: T[]): SqlResult<T> {
 }
 
 async function read(
-  route: 'workflow-document' | 'workflow-document-page' | 'workflow-reference-rows',
+  route: 'workflow-document' | 'workflow-document-page',
   companyId: string,
   recordId: string | undefined,
 ): Promise<{ status: number; value: unknown }> {
@@ -233,15 +226,5 @@ export async function nativeLane14Page(
   const response = await read('workflow-document-page', companyId, after);
   if (response.status !== 200) return failure(response.status, response.value);
   if (!record(response.value) || !isRows(response.value.rows, 100)) return unavailable(RESPONSE_INVALID);
-  return result(response.value.rows);
-}
-
-/** Company-scoped reference rows; mirrors the retired `.all()` envelope. */
-export async function nativeLane14ReferenceRows(
-  companyId: string,
-): Promise<SqlResult<CommerceLane14Row>> {
-  const response = await read('workflow-reference-rows', companyId, undefined);
-  if (response.status !== 200) return failure(response.status, response.value);
-  if (!record(response.value) || !isRows(response.value.rows, 10_000)) return unavailable(RESPONSE_INVALID);
   return result(response.value.rows);
 }

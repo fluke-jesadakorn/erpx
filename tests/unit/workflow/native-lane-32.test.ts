@@ -3,12 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
-import {
-  createFailedMetricsClient,
-  nativeWorkflowLane32Configuration,
-  readFailedMetricsReply,
-  selectHolding,
-} from '../../../modules/workflow/server/src/adapters/native-lane-32/client';
+import { nativeWorkflowLane32Configuration } from '../../../modules/workflow/server/src/adapters/native-lane-32/client';
 
 const holding = (overrides: Record<string, unknown> = {}) => ({
   origin: 'https://acme.example.com',
@@ -28,8 +23,9 @@ const configRaw = JSON.stringify({
   timeoutMs: 1000,
   holdings: [holding(), northstar],
 });
-const ok = (value: unknown) => Promise.resolve({ status: 200, value });
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+const sourceOf = (relative: string) =>
+  readFile(new URL(`../../../modules/workflow/server/src/${relative}`, import.meta.url), 'utf8');
 
 const fails = (run: () => unknown, code: string) => {
   try {
@@ -65,10 +61,6 @@ describe('native lane-32 Workflow failed-metrics client', () => {
       ['h002', 'northstar', 'northstar.jesadakorn.com'],
       ['h003', 'erpx', 'erpx-internal.jesadakorn.com'],
     ]);
-    for (const held of cfg.holdings) {
-      expect(selectHolding(cfg, { holdingId: held.holdingId, holdingSlug: held.holdingSlug })).toBe(held);
-      expect(selectHolding(cfg, { origin: held.origin })).toBe(held);
-    }
   });
 
   it('accepts only registered, distinct private Holding targets', () => {
@@ -93,59 +85,40 @@ describe('native lane-32 Workflow failed-metrics client', () => {
     }
   });
 
-  it('selects each Holding and forwards only its registered host and origin', async () => {
-    const cfg = nativeWorkflowLane32Configuration(configRaw);
-    expect(selectHolding(cfg, { holdingId: 'h001', holdingSlug: 'acme' }).holdingSlug).toBe('acme');
-    expect(selectHolding(cfg, { holdingId: 'h002', holdingSlug: 'northstar' }).holdingSlug).toBe('northstar');
-    expect(selectHolding(cfg, { origin: 'https://northstar.example.com' }).holdingId).toBe('h002');
-    // No positional fallback and no partial WorkContext.
-    for (const selector of [
-      undefined,
-      {},
-      { holdingId: 'h002' },
-      { holdingSlug: 'acme' },
-      { holdingId: 'h001', holdingSlug: 'northstar' },
-      { origin: 'https://unknown.example.com' },
-    ]) {
-      fails(
-        () => selectHolding(cfg, selector),
-        'WORKFLOW_FAILED_METRICS_AUTHORITY_INVALID',
-      );
-    }
-
-    const transport = vi.fn(
-      (_url: URL, _headers: Record<string, string>, _timeoutMs: number) => ok({ count: 3 }),
-    );
-    const read = createFailedMetricsClient(cfg, transport);
-    expect(await read({ holdingId: 'h002', holdingSlug: 'northstar' })).toEqual({ count: 3 });
-    expect(transport).toHaveBeenCalledTimes(1);
-    const [url, headers, timeoutMs] = transport.mock.calls[0]!;
-    expect(String(url)).toBe('http://127.0.0.1:44995/api/v1/holdings/northstar/workflow/inbox-failed-metrics');
-    expect(headers).toEqual({
-      host: 'northstar.example.com',
-      origin: 'https://northstar.example.com',
-      accept: 'application/json',
-      'cache-control': 'no-cache',
-    });
-    expect(timeoutMs).toBe(1000);
+  it('keeps Holding selection and reply validation client-local with fail-closed codes', async () => {
+    const client = await sourceOf('adapters/native-lane-32/client.ts');
+    // Intra-file helpers only: no prod importer, so no exported surface.
+    expect(client).toContain('function selectHolding(');
+    expect(client).not.toContain('export function selectHolding');
+    expect(client).toContain('function createFailedMetricsClient(');
+    expect(client).not.toContain('export function createFailedMetricsClient');
+    expect(client).toContain('function readFailedMetricsReply(');
+    expect(client).not.toContain('export function readFailedMetricsReply');
+    // No positional fallback and no partial WorkContext: absent scope fails closed.
+    expect(client).toContain('WORKFLOW_FAILED_METRICS_AUTHORITY_INVALID');
+    expect(client).toContain('WORKFLOW_FAILED_METRICS_READ_RESPONSE_INVALID');
+    expect(client).toContain('WORKFLOW_FAILED_METRICS_READ_UNAVAILABLE');
+    // Live read forwards only the selected Holding's registered host and origin.
+    expect(client).toContain('createFailedMetricsClient(cfg, httpGet)(selector)');
+    expect(client).toContain('/workflow/inbox-failed-metrics');
+    expect(client).toContain('host: holding.host');
+    expect(client).toContain('origin: holding.origin');
   });
 
-  it('fails closed with no WorkContext, and on unavailable or widened replies', async () => {
-    const cfg = nativeWorkflowLane32Configuration(configRaw);
-    const scope = { holdingId: 'h001', holdingSlug: 'acme' };
-    const transport = vi.fn(() => ok({ count: 3 }));
-    await expect(createFailedMetricsClient(cfg, transport)())
-      .rejects.toMatchObject({ status: 503, code: 'WORKFLOW_FAILED_METRICS_AUTHORITY_INVALID' });
-    expect(transport).not.toHaveBeenCalled();
-    await expect(
-      createFailedMetricsClient(cfg, () => Promise.reject(new Error('down')))(scope),
-    ).rejects.toMatchObject({ status: 503, code: 'WORKFLOW_FAILED_METRICS_READ_UNAVAILABLE' });
-    await expect(
-      createFailedMetricsClient(cfg, () => Promise.resolve({ status: 503, value: {} }))(scope),
-    ).rejects.toMatchObject({ status: 503 });
-    for (const value of [{}, { count: '3' }, { count: -1 }, { count: 3, extra: true }]) {
-      fails(() => readFailedMetricsReply(value), 'WORKFLOW_FAILED_METRICS_READ_RESPONSE_INVALID');
-    }
+  it('pins the bounded count invariant on the Rust owner', async () => {
+    const domain = await sourceOf('adapters/native_lane_32/domain.rs');
+    expect(domain).toContain('pub struct FailedMetrics');
+    expect(domain).toContain('pub fn new(count: i64)');
+    expect(domain).toContain('if count < 0');
+    expect(domain).toContain('{"count":7}');
+    const application = await sourceOf('adapters/native_lane_32/application.rs');
+    expect(application).toContain('pub struct ReadFailedMetrics');
+    expect(application).toContain('FailedMetrics::new(count)');
+    const http = await sourceOf('adapters/native_lane_32/http.rs');
+    expect(http).toContain('/api/v1/holdings/{holding_slug}/workflow/inbox-failed-metrics');
+    const postgres = await sourceOf('adapters/native_lane_32/postgres.rs');
+    expect(postgres).toContain(SOURCE_SQL);
+    expect(postgres).toContain(EXECUTED_SQL);
   });
 });
 

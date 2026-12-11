@@ -191,7 +191,7 @@ describe('native POS sale-child detail read bridge', () => {
     const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
     expect(registry).toContain('assert_eq!(KINDS.len(), 13)');
     expect(registry).toContain('assert_eq!(EXPECTED.len(), 13)');
-    expect(owner).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 276)');
     expect(owner).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     for (const item of cases) {
       expect(registry).toContain(`"${item.sql}"`);
@@ -206,17 +206,22 @@ describe('native POS sale-child detail read bridge', () => {
     const pos = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos.ts', import.meta.url), 'utf8');
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     const daily = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-daily.ts', import.meta.url), 'utf8');
-    expect(daily).toContain('${pmsProjectionSources.pms_sources}');
-    expect(daily).toContain('SELECT * FROM pos_day_closes WHERE id=? FOR UPDATE');
-    expect(pos).toContain('${pmsProjectionSources.pms_sources}');
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect(core).toContain("SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))");
+    expect(daily).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(daily).toContain('nativePosPmsSourceStatement(db, facts.fact0)');
+    expect(daily).not.toContain('SELECT * FROM pos_day_closes WHERE id=? FOR UPDATE');
+    expect(daily).toContain('nativePosDayCloseLockStatement(db, facts.id)');
+    expect(pos).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(pos).toContain('nativePosPmsSourceReversalStatement(db, facts)');
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect(core).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
     expect(core).not.toContain("SELECT rp.id FROM pos_refund_payments rp JOIN pos_payments p ON p.id=rp.payment_id WHERE p.sale_id=? AND rp.state<>'succeeded'");
     expect(core).toContain('nativePosChildTailRefundPaymentStatement');
     expect(pos).not.toContain('SELECT snapshot_json::text FROM pos_sale_documents WHERE sale_id=? AND company_id=?');
     expect(pos).toContain('nativePosKeyedSaleDocumentStatement');
     expect(core).not.toContain('SELECT sale_id FROM pos_room_charge_reversals WHERE sale_id=?');
     expect(core).toContain('nativePosKeyedReversalBySaleStatement');
-    expect(core).toContain('SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE');
+    expect(core).not.toContain('SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosReversalRequestLockStatement');
   });
 });

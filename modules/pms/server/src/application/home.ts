@@ -3,10 +3,10 @@ import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { taskView, type TaskRow, type PmsHomeView, type PmsHotelOverview } from "@erpx/pms-server/domain/home";
-export type PmsHomeRows<Row> = {
+type PmsHomeRows<Row> = {
     results: Row[];
 };
-export type PmsHomePost = Awaited<ReturnType<typeof import("@erpx/collaboration-server/public/social-home").postView>>;
+type PmsHomePost = Awaited<ReturnType<typeof import("@erpx/collaboration-server/public/social-home").postView>>;
 export type PmsTaskPageOptions = {
     propertyId?: string;
     mine?: boolean;

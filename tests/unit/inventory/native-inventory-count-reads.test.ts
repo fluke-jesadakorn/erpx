@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
 import {readScopedCount} from '../../../modules/inventory/server/src/adapters/inventory-counts';
-import {INVENTORY_RD_COUNT_DECISIONS,INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_SCOPED,nativeInventoryReadAll,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+import {nativeInventoryReadAll,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
 const actor={companyId:'company',branchId:'b1'} as never;
@@ -47,7 +47,7 @@ describe('native Inventory count repository reads',()=>{
     }));
     const row={id:'count-1',status:'draft'},{db,bound}=fakeDb([row]);
     expect(await readScopedCount(db as never,actor,'count-1')).toEqual(row);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_COUNT_SCOPED]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_count_scoped']);
     expect(bodies.map(x=>x.values)).toEqual([['count-1','company','b1','b1']]);
     expect(bound).toEqual([['count-1','company','b1','b1']]);
   });
@@ -59,7 +59,7 @@ describe('native Inventory count repository reads',()=>{
   });
 
   it('plans every closed count-history list and probe variant with the three original binds',async()=>{
-    const lists=[INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE];
+    const lists=['inventory_rd_count_history_list_contextless','inventory_rd_count_history_list_enforced_current','inventory_rd_count_history_list_plain_current','inventory_rd_count_history_list_enforced_stale','inventory_rd_count_history_list_plain_stale'];
     for(const kind of lists){
       const bodies=stub(),{db,bound}=fakeDb([{id:'count-1'}]);
       expect((await nativeInventoryReadAll(kind,['company','b1','b2'],db as never)).results).toEqual([{id:'count-1'}]);
@@ -67,7 +67,7 @@ describe('native Inventory count repository reads',()=>{
       expect(bodies.map(x=>x.values)).toEqual([['company','b1','b2']]);
       expect(bound).toEqual([['company','b1','b2']]);
     }
-    const probes=[INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_STALE,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE];
+    const probes=['inventory_rd_count_history_probe_enforced_current','inventory_rd_count_history_probe_plain_current','inventory_rd_count_history_probe_enforced_stale','inventory_rd_count_history_probe_plain_stale'];
     for(const kind of probes){
       const bodies=stub(),{db,bound}=fakeDb([{exists:true}]);
       expect(await nativeInventoryReadFirst(kind,['company','b1','b2'],db as never)).toEqual({exists:true});
@@ -79,8 +79,8 @@ describe('native Inventory count repository reads',()=>{
 
   it('plans the closed count-record destination array with one JSON bind',async()=>{
     const bodies=stub(),{db,bound}=fakeDb([{id:'count-1',kind:'pos'}]);
-    expect((await nativeInventoryReadAll(INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,['company','["count-1"]','b1','b2'],db as never)).results).toEqual([{id:'count-1',kind:'pos'}]);
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_COUNT_INITIAL_DESTINATIONS]);
+    expect((await nativeInventoryReadAll('inventory_rd_count_initial_destinations',['company','["count-1"]','b1','b2'],db as never)).results).toEqual([{id:'count-1',kind:'pos'}]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_count_initial_destinations']);
     expect(bodies.map(x=>x.values)).toEqual([['company','["count-1"]','b1','b2']]);
     expect(bound).toEqual([['company','["count-1"]','b1','b2']]);
   });
@@ -89,15 +89,17 @@ describe('native Inventory count repository reads',()=>{
     const source=readFileSync(`${root}/modules/inventory/server/src/adapters/inventory-counts.ts`,'utf8');
     expect(source).not.toContain('decisionActorRowsSql');
     expect(source).not.toContain('countLineStockHeadSql');
-    expect(source).toContain('INVENTORY_RD_COUNT_SCOPED');
-    expect(source).toContain('INVENTORY_RD_COUNT_LINES');
-    expect(source).toContain('INVENTORY_RD_COUNT_DECISIONS');
-    expect(source).toContain('INVENTORY_RD_COUNT_HISTORY_LIST_');
-    expect(source).toContain('INVENTORY_RD_COUNT_HISTORY_PROBE_');
+    expect(source).toContain('inventory_rd_count_scoped');
+    expect(source).toContain('inventory_rd_count_lines');
+    expect(source).toContain('inventory_rd_count_decisions');
+    expect(source).toContain('inventory_rd_count_history_list_');
+    expect(source).toContain('inventory_rd_count_history_probe_');
+    expect(source).toContain('inventory_rd_count_history_page_enforced_current');
+    expect(source).not.toContain('countSelectHeadSql');
     expect(source).not.toContain('FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ${where}');
     const destinations=readFileSync(`${root}/modules/inventory/server/src/adapters/count-record-purchases.ts`,'utf8');
-    expect(destinations).toContain('INVENTORY_RD_COUNT_INITIAL_DESTINATIONS');
+    expect(destinations).toContain("'inventory_rd_count_initial_destinations'");
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
-    for(const kind of [INVENTORY_RD_COUNT_SCOPED,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_DECISIONS,INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT,INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,INVENTORY_RD_COUNT_INITIAL_DESTINATIONS]) expect(rust).toContain(kind);
+    for(const kind of ['inventory_rd_count_scoped','inventory_rd_count_lines','inventory_rd_count_decisions','inventory_rd_count_history_list_enforced_current','inventory_rd_count_history_probe_plain_stale','inventory_rd_count_history_page_enforced_current','inventory_rd_count_history_page_plain_stale','inventory_rd_count_initial_destinations']) expect(rust).toContain(kind);
   });
 });

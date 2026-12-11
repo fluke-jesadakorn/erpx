@@ -31,7 +31,7 @@ export interface SelfServiceRepository {
         timezone: string;
     } | null>;
 }
-export interface SelfServicePorts<Effect> {
+interface SelfServicePorts<Effect> {
     repository: SelfServiceRepository;
     clock: Clock;
     identifiers: IdentifierSource;

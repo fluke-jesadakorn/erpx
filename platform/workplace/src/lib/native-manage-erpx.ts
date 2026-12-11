@@ -39,14 +39,15 @@ export async function nativeManageErpxOnboardingView(
   incoming: Pick<Headers, 'get'>,
   userId: string,
   signal?: AbortSignal,
-): Promise<NativeManageErpxOnboardingView | undefined> {
+): Promise<NativeManageErpxOnboardingView> {
   let native;
   try {
     native = client();
   } catch (error) {
     return unavailable(error);
   }
-  if (!native) return undefined;
+  if (!native)
+    return unavailable(new NativeManageErpxError('NATIVE_MANAGE_ERPX_CONFIGURATION_INVALID'));
   try {
     return await native.onboardingView(incoming, userId, signal);
   } catch (error) {
@@ -57,7 +58,7 @@ export async function nativeManageErpxOnboardingView(
 export async function nativeManageErpxOnboardingViewForPage(
   userId: string,
   signal?: AbortSignal,
-): Promise<NativeManageErpxOnboardingView | undefined> {
+): Promise<NativeManageErpxOnboardingView> {
   return nativeManageErpxOnboardingView(await headers(), userId, signal);
 }
 
@@ -68,14 +69,15 @@ export async function nativeManageErpxOnboardingCommand(
   incoming: Pick<Headers, 'get'>,
   payload: unknown,
   signal?: AbortSignal,
-): Promise<NativeManageErpxOnboardingReceipt | undefined> {
+): Promise<NativeManageErpxOnboardingReceipt> {
   let native;
   try {
     native = client();
   } catch (error) {
     return unavailable(error);
   }
-  if (!native) return undefined;
+  if (!native)
+    return unavailable(new NativeManageErpxError('NATIVE_MANAGE_ERPX_CONFIGURATION_INVALID'));
   try {
     return await native.onboardingCommand(incoming, payload, signal);
   } catch (error) {

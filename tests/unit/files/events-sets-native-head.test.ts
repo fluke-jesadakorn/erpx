@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_EVENTS_WHERE_HEAD_SQL,
-  ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r45-source-sql';
+const ATTACHMENT_EVENTS_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentEventsWhere'];
+const ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentSetsStarWhere'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -35,11 +33,7 @@ describe('Files event/set heads are native-owned', () => {
   });
 
   test('no statement token remains in the TypeScript helper', () => {
-    const helper = src('adapters/read-tail-r45-source-sql.ts');
-    for (const token of ['SELECT', 'INSERT', 'DELETE', 'UPDATE ']) expect(helper).not.toContain(token);
-    expect(helper).toContain('events-sets-head-sources.json');
-    expect(helper).not.toContain('prepare(');
-    expect(helper).not.toContain('.bind(');
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r45-source-sql.ts'))).toBe(false);
   });
 
   test('the head bytes live in the Rust contract and native port', () => {
@@ -74,9 +68,9 @@ describe('Files event/set heads are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(192);
     expect(total).toBeLessThan(193);
   });

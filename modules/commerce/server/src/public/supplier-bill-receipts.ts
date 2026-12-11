@@ -1,1 +1,1 @@
-export { stageSupplierBillReceiptVersion, stageSupplierBillReceiptLinks } from "@erpx/commerce-server/adapters/supplier-bill-receipts";
+export { stageSupplierBillReceiptLinks } from "@erpx/commerce-server/adapters/supplier-bill-receipts";

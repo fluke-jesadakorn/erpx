@@ -5,8 +5,6 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { SALES_RD_FOLLOWUP_ORDERS } from '../../../modules/sales/server/src/adapters/native-sales-read';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const registry = read('native_sales_read_sql.rs');
@@ -32,20 +30,19 @@ describe('native Sales followup orders source', () => {
     );
     expect((sql.match(/\?/g) ?? []).length).toBe(0);
     expect(sql).toContain("actual.kind IN ('quote','sales')");
-    expect(registry).toContain(`"${SALES_RD_FOLLOWUP_ORDERS}"`);
+    expect(registry).toContain('"sales_rd_followup_orders"');
     expect(registry).toContain('bind_count: 0,');
     expect(sql.toUpperCase()).not.toMatch(/INSERT|UPDATE |DELETE|LOCK TABLE/);
   });
 
   test('TS composes the owner-planned source with no SQL mirror', () => {
-    expect(transport).toContain(`export const SALES_RD_FOLLOWUP_ORDERS = '${SALES_RD_FOLLOWUP_ORDERS}';`);
-    expect(purchases).toContain('const followupOrders=async()=>(await nativeSalesPlan(SALES_RD_FOLLOWUP_ORDERS,[])).sql;');
-    expect(purchases).toContain('export const followupPurchaseRows=async()=');
-    // The follow-up filter read is native-owned now; followupPurchaseRows
-    // (retained export) is the sole remaining followupOrders caller.
-    expect((purchases.match(/await followupOrders\(\)/g) ?? []).length).toBe(1);
+    expect(transport).not.toContain('SALES_RD_FOLLOWUP_ORDERS');
+    expect(purchases).not.toContain('followupOrders');
+    expect(purchases).not.toContain('followupPurchaseRows');
+    // The follow-up filter read is native-owned now; both TS composers retired.
+    expect((purchases.match(/await followupOrders\(\)/g) ?? []).length).toBe(0);
     expect((purchases.match(/await followupPurchaseRows\(\)/g) ?? []).length).toBe(0);
-    expect(purchases).toContain('SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_SALES');
+    expect(purchases).toContain("'sales_rd_followup_filter_purchase_read_sales'");
     expect(purchases).not.toContain('const orders=`SELECT');
     expect(purchases).not.toContain('crmCommerceOrderSources');
     expect(purchases).not.toContain('crmFinanceCustomerSources');
@@ -55,14 +52,14 @@ describe('native Sales followup orders source', () => {
     for (const literal of [
       'const orderDeliveryExistsSql=',
       'const commandAuditPrefixSql=',
-      'const allRows=',
       'const factKind=',
       'const scopedSource=',
       'const ecommerceOrderScope=',
-    ]) expect(obligations).toContain(literal);
-    expect(purchases).toContain('const followupExists=');
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows=');
+    expect(purchases).not.toContain('const followupExists=');
     expect(purchases.match(/LOCK TABLE/g) ?? []).toHaveLength(0);
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });

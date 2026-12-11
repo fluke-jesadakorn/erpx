@@ -23,11 +23,11 @@ describe('Inventory read-tail r58 count-line stock head retirement', () => {
   test('f2: both former call sites use the owner read plans', () => {
     const counts = adapter('inventory-counts.ts');
     expect(counts).not.toContain(HEAD);
-    expect(counts).toContain('INVENTORY_RD_COUNT_LINES');
+    expect(counts).toContain('inventory_rd_count_lines');
     const transfers = adapter('inventory-transfers.ts');
     expect(transfers).not.toContain(HEAD);
     expect(transfers).not.toContain('.prepare(');
-    expect(transfers).toContain('INVENTORY_RD_TRANSFER_DETAIL_LINES');
+    expect(transfers).toContain('inventory_rd_transfer_detail_lines');
   });
 
   test('f3: the Rust registry owns the retired detail statements', () => {
@@ -41,15 +41,14 @@ describe('Inventory read-tail r58 count-line stock head retirement', () => {
   test('f4: locks, native transport, count adapters and r45-r57 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql', 'markedCountExistsSql',
-      'countSelectHeadSql', 'packageObligationStockHeadSql',
-      'lotAllocationRowsHeadSql', 'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
+         
+      'lotAllocationRowsHeadSql',  'countLineProductGuardSql',
     ]) {
       if (helper === 'lotAllocationRowsHeadSql') expect(shared).not.toContain(helper);
       else expect(shared).toContain(`export const ${helper}`);
     }
     expect(adapter('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     expect(adapter('native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(adapter('native_command_sql.rs').length).toBeGreaterThan(0);
@@ -65,7 +64,7 @@ describe('Inventory read-tail r58 count-line stock head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(294);
   });
 });

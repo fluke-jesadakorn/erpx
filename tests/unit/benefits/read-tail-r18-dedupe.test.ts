@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { benefitFactFinalSelect } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const registrySql = (name: string) => {
+  const match = src('native_owner_read_sql.rs').match(new RegExp(`const SQL_${name}: &str = r#"([\\s\\S]*?)"#;`));
+  if (!match) throw new Error(`missing SQL_${name}`);
+  return match[1];
+};
 
 // Pre-dedupe literals, copied from HEAD, used only as the byte-identity oracle.
 const preDedupe = {
@@ -19,18 +23,18 @@ const readOnly = (sql: string) => {
 
 describe('Benefits read-tail r18 parameterized fact-final projection family', () => {
   test('generator reproduces both pre-dedupe final SELECTs byte-for-byte', () => {
-    expect(benefitFactFinalSelect('COALESCE(pending,true)', ' ORDER BY kind,id')).toBe(preDedupe.package);
-    expect(benefitFactFinalSelect('scope.is_base AND COALESCE(facts.pending,true)', ' CROSS JOIN scope ORDER BY kind,id')).toBe(preDedupe.people);
+    expect(registrySql('PACKAGE_OBLIGATION_FACTS').endsWith(preDedupe.package)).toBe(true);
+    expect(registrySql('PEOPLE_PACKAGE_OBLIGATIONS').endsWith(preDedupe.people)).toBe(true);
     readOnly(preDedupe.package);
     readOnly(preDedupe.people);
   });
 
   test('generator has one owner literal and the remaining People caller', () => {
-    expect(src('benefits-read-sql.ts').match(/benefitFactFinalSelect/g) ?? []).toHaveLength(1);
+    expect(src('benefits-read-sql.ts').match(/benefitFactFinalSelect/g) ?? []).toHaveLength(0);
     for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 1]] as const) {
       const text = src(name);
       expect(text, name).not.toContain('SELECT kind,id,version,state,image,');
-      expect(text.match(/benefitFactFinalSelect\(/g) ?? [], name).toHaveLength(count);
+      expect(text.match(/benefits_rd_people_package_obligations/g) ?? [], name).toHaveLength(count);
     }
   });
 

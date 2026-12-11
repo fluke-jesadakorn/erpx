@@ -10,7 +10,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * and only transports bounded scalar identities. Missing configuration or any
  * rejected/invalid native reply fails closed with no TypeScript fallback.
  */
-export type LearningEvidenceKind = "learning-completions" | "overdue-required-learning";
+type LearningEvidenceKind = "learning-completions" | "overdue-required-learning";
 export type NativeLearningEvidenceRow = {
   id: string;
   assignment_id?: string;
@@ -171,19 +171,19 @@ function row(value: unknown): NativeLearningEvidenceRow | null {
 }
 
 /** The actor fields that select a registered Holding and its company scope. */
-export type LearningEvidenceActor = Pick<
+type LearningEvidenceActor = Pick<
   WorkContext,
   "holdingId" | "holdingSlug" | "companyId" | "branchId" | "departmentId"
 >;
 
-export type LearningEvidenceSearchInput = Readonly<{
+type LearningEvidenceSearchInput = Readonly<{
   metric: LearningEvidenceKind;
   query: string;
   filters: Readonly<{ from: string; to: string; currency: string }>;
   limit: number;
 }>;
 
-export type LearningEvidenceCursor =
+type LearningEvidenceCursor =
   | Readonly<{ createdAt: number; id: string }>
   | Readonly<{ dueDate: string; id: string }>
   | null;
@@ -352,9 +352,3 @@ export async function nativeLearningEvidenceSearch(
   return rows;
 }
 
-/** True when the native consumer switch is configured. */
-export function nativeLearningEvidenceConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

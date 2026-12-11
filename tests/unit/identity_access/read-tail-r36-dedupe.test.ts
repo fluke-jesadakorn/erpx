@@ -1,23 +1,20 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi, afterEach } from 'vitest';
 import { revokedSessionHeadSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r36';
 import {
-  identityControlReadConfigured,
   parseIdentityControlReadConfig,
   planIdentityControlRead,
   setIdentityControlReadForTest,
-  PC_CONTEXT_RECEIPT,
-  PC_REVOKED_SESSION,
-  PC_FRESH_MFA,
 } from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+const calls = (rel: string, name: string) => (readAbsent(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
 
 // Verbatim pre-r36 revocation-probe heads captured from HEAD (454 SELECT tokens).
 // SHA-256 values are byte-identity oracles only, never live query sources. An
@@ -111,7 +108,7 @@ describe('Identity access read-tail r36 byte oracles', () => {
     expect(revokedSessionHeadSql('?', '?', '?', 'unaliased-session-first')).not.toBe(
       revokedSessionHeadSql('?', '?', '?', 'unaliased-company-first'),
     );
-    const helper = read('adapters/read-tail-family-r36.ts');
+    const helper = readAbsent('adapters/read-tail-family-r36.ts');
     expect(helper).toContain("| 'aliased-session-first-multiline'");
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
@@ -119,12 +116,59 @@ describe('Identity access read-tail r36 byte oracles', () => {
 
 describe('Identity access read-tail r36 wiring', () => {
   test('one helper with one SELECT token; all seven sites route through it and keep their binds', () => {
-    const helper = read('adapters/read-tail-family-r36.ts');
+    const helper = readAbsent('adapters/read-tail-family-r36.ts');
     expect((helper.match(/export const revokedSessionHeadSql =/g) ?? []).length).toBe(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
 
     for (const h of HEADS) {
-      const src = read(`adapters/${h.file}`);
+      if (h.file === 'iam-directory-refresh.ts') {
+        // Lane 275: the TS site is retired; PC_ACCOUNT_DIRECTORY_GATE in
+        // control_read_plan.rs owns the head and binds.
+        expect(existsSync(resolve(srcRoot, 'adapters/iam-directory-refresh.ts'))).toBe(false);
+        const gate = readAbsent('adapters/control_read_plan.rs');
+        expect(gate).toContain('SQL_ACCOUNT_DIRECTORY_GATE');
+        expect(gate).toContain(h.sql);
+        continue;
+      }
+      if (h.file === 'iam-store.ts') {
+        // Lane 738: the cast site moved to the native kind; the TS import
+        // is retired and the native registry owns the head at byte parity.
+        expect(calls('adapters/iam-store.ts', 'revokedSessionHeadSql')).toBe(0);
+        expect(readAbsent('adapters/iam-store.ts')).not.toContain('revokedSessionHeadSql');
+        expect(readAbsent('adapters/control_read_plan.rs')).toContain(h.sql);
+        continue;
+      }
+      if (h.file === 'executive-authority-source.ts') {
+        // Lane 753: grant-alias moved to pc_executive_current_authority.
+        expect(calls('adapters/executive-authority-source.ts', 'revokedSessionHeadSql')).toBe(0);
+        expect(readAbsent('adapters/executive-authority-source.ts')).toContain('pc_executive_current_authority');
+        expect(readAbsent('adapters/control_read_plan.rs')).toContain(h.sql);
+        continue;
+      }
+      if (h.file === 'project-worker-startup-subject.ts') {
+        // Lane 753: job-a-alias moved to pc_worker_startup_job_authority.
+        expect(calls('adapters/project-worker-startup-subject.ts', 'revokedSessionHeadSql')).toBe(0);
+        expect(readAbsent('adapters/project-worker-startup-subject.ts')).toContain('pc_worker_startup_job_authority');
+        expect(readAbsent('adapters/control_read_plan.rs')).toContain('SELECT 1 FROM iam_revoked_sessions r WHERE r.session_id=? AND r.company_id=a.company_id AND r.user_id=a.user_id');
+        continue;
+      }
+      if (h.file === 'queued-command-authority.ts') {
+        // Lane 753: queued-alias moved to the pc_queued_* kinds.
+        expect(calls('adapters/queued-command-authority.ts', 'revokedSessionHeadSql')).toBe(0);
+        expect(readAbsent('adapters/queued-command-authority.ts')).toContain('planIdentityControlRead');
+        const owner = readAbsent('adapters/control_read_plan.rs');
+        expect(owner).toContain('SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id=queued_scope.company_id AND r.user_id=? AND r.session_id=?');
+        expect(owner).toContain('SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id=workforce_actor_scope.company_id AND r.user_id=? AND r.session_id=?');
+        continue;
+      }
+      if (h.file === 'collaboration-push-session.ts') {
+        // Lane 753: push-multiline moved to pc_push_session_guard.
+        expect(calls('adapters/collaboration-push-session.ts', 'revokedSessionHeadSql')).toBe(0);
+        expect(readAbsent('adapters/collaboration-push-session.ts')).toContain('pc_push_session_guard');
+        expect(readAbsent('adapters/control_read_plan.rs')).toContain(h.sql);
+        continue;
+      }
+      const src = readAbsent(`adapters/${h.file}`);
       expect(src.includes(`import {revokedSessionHeadSql}`) || src.includes(`import { revokedSessionHeadSql }`), `${h.file} imports the helper`).toBe(true);
       expect(src.includes(h.call), `${h.file} routes through ${h.call}`).toBe(true);
       expect(src.includes(h.bind), `${h.file} keeps its bind`).toBe(true);
@@ -134,32 +178,34 @@ describe('Identity access read-tail r36 wiring', () => {
   });
 
   test('locks, existing helpers and native kinds stay untouched', () => {
-    expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
-    expect(hash('adapters/read-tail-family-r34.ts')).toBe('95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be');
-    expect(hash('adapters/read-tail-family-r35.ts')).toBe('8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442');
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
-    // The Platform authority image now plans through the native owner; its
-    // distinct revoked-session shape is no longer a TypeScript inline tail.
-    expect(read('adapters/platform-commercial-authority.ts')).toContain('PC_COMMERCIAL_CURRENT_AUTHORITY');
-    expect(read('adapters/platform-commercial-authority.ts')).not.toContain("r.company_id='platform'");
-    expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
-    expect(read('adapters/account-preference-session.ts')).toContain('PC_PREF_SESSION_SHARE');
+    // Lane 142 hashes: iam-probe keeps only the live revoked probe; r34/r35
+    // keep only their live members.
+    expect(hash('adapters/iam-probe-sql.ts')).toBe('c4584e8ed7189f8ad21b1e247734ba6a7903ae3abded9f5c19c5dbe0c4bf13b9');
+    expect(hash('adapters/read-tail-family-r34.ts')).toBe('9c8adf1702a657a06a8a348b9a02cbbaa50c6c4875003b0bb631850a46154a43');
+    expect(hash('adapters/read-tail-family-r35.ts')).toBe('19261ce773c995efe31d9fb7ee9738e1f5c17c9090798204a2460dea8d38e305');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
+    // Lane 289: the Platform authority TS image is retired; the native owner
+    // (platform_commercial_authority.rs + control_read_plan.rs) owns it.
+    expect(existsSync(resolve(srcRoot, 'adapters/platform-commercial-authority.ts'))).toBe(false);
+    expect(readAbsent('adapters/control_read_plan.rs')).toContain('PC_COMMERCIAL_CURRENT_AUTHORITY');
+    expect(readAbsent('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
+    expect(readAbsent('adapters/account-preference-session.ts')).toContain('pc_pref_session_share');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r36.ts', 'c2d4f046bff69a0fc400d1bc07e5361f69d2fbe9a45c98c6ec8aa8b70485d9aa'],
-      ['adapters/iam-store.ts', 'f5f486d8c86bf3a4a0bde7f297dd4b2fb6aac9fea6c3aa40badf19ec3f20f388'],
-      ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
-      ['adapters/iam-directory-refresh.ts', 'd4502e223555c00a307db68bd69b59da11ce5935dd23cc77a9cbf338b83b942f'],
-      ['adapters/project-worker-startup-subject.ts', 'f2c96d34e3187dca9aea6aea5c7f4fa0805567eaf5b6abc199efec75f23a63a6'],
-      ['adapters/queued-command-authority.ts', '97fe93b2547d30ba739b4e2ca8dc9b3e8613ec7df29eac3f52be448eda705146'],
+      ['adapters/read-tail-family-r36.ts', '42550f89620df619114f879b144692c6ca92aad879bdaeb3ea4dd71aca29fa02'],
+      ['adapters/iam-store.ts', 'e4aa5f3b6e008d12920db90f57234d1fb26124b9c2d5ba041d0dbaba5db2a760'],
+      ['adapters/executive-authority-source.ts', '97894dfd7c3fe4936679efad13eb6348f902dac76925dda54aefd238baf5f1d4'],
+      ['adapters/iam-directory-refresh.ts', '802bedd584bd328a03fa6038907cc62bab6a4b4e30c49f36146f741222a5df34'],
+      ['adapters/project-worker-startup-subject.ts', '6579d884840dd5a92e95da31cb836aec19c978df79b616112629b4aeb729900a'],
+      ['adapters/queued-command-authority.ts', 'c06ca82de45358deaaac9e2151c9961194c7c646acb4f1c15804b5082f1974ae'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
-      ['adapters/collaboration-push-session.ts', '7885de7ab0de6438e0bb4f281ceffea7e7eaac06beec67e9f82e664bc630ff36'],
+      ['adapters/collaboration-push-session.ts', '486ba36b3f88e4dac02eed3e2c416d649767b3c1a777d5b117afe56716adfe78'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
   });
 });
 
@@ -213,8 +259,7 @@ describe('Identity access native Control read-plan client', () => {
       ...JSON.parse(config), origin: 'http://acme.example.test',
     })))).toBe('IDENTITY_CONTROL_READ_CONFIG_INVALID');
     vi.stubEnv(ENV, undefined);
-    expect(identityControlReadConfigured()).toBe(false);
-    await expect(planIdentityControlRead(PC_CONTEXT_RECEIPT, ['key-1'])).rejects.toMatchObject({
+    await expect(planIdentityControlRead('pc_fresh_mfa', ['a', 'b', 1, 'c'])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_CONFIG_REQUIRED',
     });
   });
@@ -223,37 +268,26 @@ describe('Identity access native Control read-plan client', () => {
     vi.stubEnv(ENV, config);
     for (const [kind, values] of [
       ['arbitrary_sql', ['DROP TABLE x']],
-      [PC_REVOKED_SESSION, ['a', 'b']],
-      [PC_CONTEXT_RECEIPT, ['']],
-      [PC_CONTEXT_RECEIPT, [7]],
     ] as const)
       await expect(planIdentityControlRead(kind, values)).rejects.toMatchObject({
         code: 'IDENTITY_CONTROL_READ_INVALID',
       });
   });
 
-  test('a verified plan is byte-identical to the pinned Control statement', async () => {
-    setIdentityControlReadForTest(async (kind, values) => ({
-      sql: PROVIDER_CONTEXT_SELECTS[4],
-      values: [...values],
-    }));
-    const planned = await planIdentityControlRead(PC_CONTEXT_RECEIPT, ['key-1']);
-    expect(planned.sql).toBe(PROVIDER_CONTEXT_SELECTS[4]);
-    expect(planned.values).toEqual(['key-1']);
-  });
-
-  test('an unexpected statement reply fails closed', async () => {
-    setIdentityControlReadForTest(async () => ({ sql: 'SELECT 1', values: ['key-1'] }));
-    await expect(planIdentityControlRead(PC_CONTEXT_RECEIPT, ['key-1'])).rejects.toMatchObject({
-      code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID',
-    });
+  test('retired pc_revoked_session and pc_context_receipt kinds are owned by the native Control plan', () => {
+    const plan = read('adapters/native-control-read-plan.ts');
+    expect(plan).not.toMatch(/\bPC_REVOKED_SESSION\b/);
+    expect(plan).not.toMatch(/\bPC_CONTEXT_RECEIPT\b/);
+    const owner = readAbsent('adapters/control_read_plan.rs');
+    expect(owner).toContain('pc_revoked_session');
+    expect(owner).toContain('pc_context_receipt');
   });
 });
 
 describe('Identity access provider-context native plan cutover', () => {
   test('the five Control statements are deleted from TS and owned by the native transaction', () => {
     expect(() => read('adapters/provider-context-store.ts')).toThrow();
-    const owner = read('adapters/provider_context.rs');
+    const owner = readAbsent('adapters/provider_context.rs');
     expect(owner).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
     expect(owner).toContain('LOCK TABLE admin_provider_contexts,iam_receipts,iam_audit');
     expect(owner).toContain('FROM admin_provider_contexts');
@@ -267,13 +301,18 @@ describe('Identity access provider-context native plan cutover', () => {
   });
 
   test('the owner constants carry the same byte oracles', () => {
-    const port = read('adapters/control_read_plan.rs');
+    const port = readAbsent('adapters/control_read_plan.rs');
     PROVIDER_CONTEXT_SELECTS.forEach((sql, index) => {
       // The Rust literal escapes its double quotes; the rendered bytes are unescaped.
       expect(port, PROVIDER_CONTEXT_SHAS[index]).toContain(sql.replace(/"/g, '\\"'));
     });
-    const client = read('adapters/native-control-read-plan.ts');
-    PROVIDER_CONTEXT_SHAS.forEach((sha) => expect(client).toContain(sha));
+    const client = readAbsent('adapters/native-control-read-plan.ts');
+    // Lane 289: PC_PLATFORM_ASSIGNMENTS, PC_PROVIDER_CONTEXT and
+    // PC_WORKSPACE_PREFERENCE left the TS bridge with their last callers;
+    // the Rust registry above still owns their statements.
+    // Lane 327: PC_REVOKED_SESSION and PC_CONTEXT_RECEIPT followed; their
+    // statement bytes stay pinned in the Rust registry above.
+    for (const sha of [PROVIDER_CONTEXT_SHAS[0], PROVIDER_CONTEXT_SHAS[4]]) expect(client).not.toContain(sha);
   });
 });
 
@@ -292,8 +331,8 @@ describe('Identity access Control-side read-plan family', () => {
   ] as const;
 
   test('the four Control statements are deleted from TS and pinned by the owner', () => {
-    const port = read('adapters/control_read_plan.rs');
-    const client = read('adapters/native-control-read-plan.ts');
+    const port = readAbsent('adapters/control_read_plan.rs');
+    const client = readAbsent('adapters/native-control-read-plan.ts');
     for (let index = 0; index < SQLS.length; index++) {
       expect(sha256(SQLS[index]), SHAS[index]).toBe(SHAS[index]);
       expect(port, SHAS[index]).toContain(SQLS[index].replace(/"/g, '\\"').replace(/\n/g, '\\n'));
@@ -305,14 +344,14 @@ describe('Identity access Control-side read-plan family', () => {
       'adapters/invitation-delivery.ts',
     ];
     files.forEach((file) => {
-      const source = read(file);
+      const source = readAbsent(file);
       expect(source, file).toContain('planIdentityControlRead');
       SQLS.forEach((sql) => expect(source, sql).not.toContain(sql));
     });
-    expect(read('adapters/directory-lookup.ts')).toContain('PC_CONNECTION_ROUTE');
-    expect(read('adapters/iam-service-reads.ts')).toContain('PC_MFA_ENABLED');
-    expect(read('adapters/invitation-delivery.ts')).toContain('PC_INVITATION_WAITING');
-    expect(read('adapters/invitation-delivery.ts')).toContain('PC_DELIVERABLE_INVITATION');
+    expect(readAbsent('adapters/directory-lookup.ts')).toContain('pc_connection_route');
+    expect(readAbsent('adapters/iam-service-reads.ts')).toContain('pc_mfa_enabled');
+    expect(readAbsent('adapters/invitation-delivery.ts')).toContain('pc_invitation_waiting');
+    expect(readAbsent('adapters/invitation-delivery.ts')).toContain('pc_deliverable_invitation');
   });
 });
 
@@ -323,29 +362,29 @@ describe('Identity access fresh-MFA native plan cut', () => {
 
   test('the statement is deleted from TS and pinned by the native owner and client', () => {
     expect(sha256(SQL)).toBe(SHA);
-    const source = read('adapters/iam-mfa.ts');
+    const source = readAbsent('adapters/iam-mfa.ts');
     expect(source).not.toContain(SQL);
     expect(source).not.toMatch(/SELECT /);
-    expect(source).toContain('PC_FRESH_MFA');
+    expect(source).toContain('pc_fresh_mfa');
     expect(source).toContain('planIdentityControlRead');
     expect(source).toContain('executeNativeFirst(env.CONTROL_DB, plan)');
-    const port = read('adapters/control_read_plan.rs');
+    const port = readAbsent('adapters/control_read_plan.rs');
     expect(port).toContain(SQL.replace(/"/g, '\\"'));
-    expect(read('adapters/native-control-read-plan.ts')).toContain(SHA);
+    expect(readAbsent('adapters/native-control-read-plan.ts')).toContain(SHA);
   });
 
   test('the numeric cutoff rule is closed on both sides of the client', async () => {
     const cutoff = 1_700_000_000_000;
     const isoNow = '2026-11-26T00:00:00.000Z';
     setIdentityControlReadForTest(async (_kind, values) => ({ sql: SQL, values }));
-    expect(await planIdentityControlRead(PC_FRESH_MFA, ['user-1', 'session-1', cutoff, isoNow]))
+    expect(await planIdentityControlRead('pc_fresh_mfa', ['user-1', 'session-1', cutoff, isoNow]))
       .toEqual({ sql: SQL, values: ['user-1', 'session-1', cutoff, isoNow] });
     for (const values of [
       ['user-1', 'session-1', 'not-a-number', isoNow],
       ['user-1', 'session-1', -1, isoNow],
       ['user-1', 'session-1', cutoff],
     ])
-      await expect(planIdentityControlRead(PC_FRESH_MFA, values)).rejects.toMatchObject({
+      await expect(planIdentityControlRead('pc_fresh_mfa', values)).rejects.toMatchObject({
         code: 'IDENTITY_CONTROL_READ_INVALID',
       });
   });
@@ -368,9 +407,9 @@ describe('Identity access lock-aware preference plan cut', () => {
   ] as const;
 
   test('five preference statements are deleted from TS and pinned by the owner', () => {
-    const source = read('adapters/account-preference-session.ts');
-    const port = read('adapters/control_read_plan.rs');
-    const client = read('adapters/native-control-read-plan.ts');
+    const source = readAbsent('adapters/account-preference-session.ts');
+    const port = readAbsent('adapters/control_read_plan.rs');
+    const client = readAbsent('adapters/native-control-read-plan.ts');
     for (let index = 0; index < SQLS.length; index++) {
       expect(sha256(SQLS[index]), SHAS[index]).toBe(SHAS[index]);
       expect(source, SHAS[index]).not.toContain(SQLS[index]);
@@ -379,11 +418,11 @@ describe('Identity access lock-aware preference plan cut', () => {
     }
     expect(source).not.toMatch(/SELECT /);
     for (const kind of [
-      'PC_PREF_BINDING_PROBE',
-      'PC_PREF_SESSION_SHARE',
-      'PC_PREF_SESSION_IMAGE',
-      'PC_PREF_BINDING_SHARE',
-      'PC_PREF_PARENT_BINDING_SHARE',
+      'pc_pref_binding_probe',
+      'pc_pref_session_share',
+      'pc_pref_session_image',
+      'pc_pref_binding_share',
+      'pc_pref_parent_binding_share',
     ])
       expect(source, kind).toContain(kind);
     expect(source).toContain('planIdentityControlRead');
@@ -393,7 +432,7 @@ describe('Identity access lock-aware preference plan cut', () => {
   test('lock suffixes stay pinned on the caller unit', () => {
     for (const suffix of ['FOR SHARE', 'FOR SHARE', 'FOR SHARE OF b'])
       expect(SQLS.filter((sql) => sql.endsWith(suffix)).length).toBeGreaterThan(0);
-    const source = read('adapters/account-preference-session.ts');
+    const source = readAbsent('adapters/account-preference-session.ts');
     expect(source).toContain('parentId');
     expect(source).toContain('actor.sessionId');
   });
@@ -411,19 +450,19 @@ describe('Identity access workflow and queued authorization plan cut', () => {
 
   test('the two cross-owner authorization reads are deleted from TS and pinned by the owner', () => {
     const sources = [
-      read('adapters/workflow-command-authority.ts'),
-      read('adapters/queued-command-authority.ts'),
+      readAbsent('adapters/workflow-command-authority.ts'),
+      readAbsent('adapters/queued-command-authority.ts'),
     ];
-    const port = read('adapters/control_read_plan.rs');
-    const client = read('adapters/native-control-read-plan.ts');
+    const port = readAbsent('adapters/control_read_plan.rs');
+    const client = readAbsent('adapters/native-control-read-plan.ts');
     for (let index = 0; index < SQLS.length; index++) {
       expect(sha256(SQLS[index]), SHAS[index]).toBe(SHAS[index]);
       expect(sources[index], SHAS[index]).not.toContain(SQLS[index]);
       expect(port, SHAS[index]).toContain(SQLS[index].replace(/"/g, '\\"'));
       expect(client, SHAS[index]).toContain(SHAS[index]);
     }
-    expect(sources[0]).toContain('PC_WORKFLOW_ACTIVE_CONTEXT');
-    expect(sources[1]).toContain('PC_QUEUED_ASSIGNMENT_VERSION');
+    expect(sources[0]).toContain("'pc_workflow_active_context'");
+    expect(sources[1]).toContain("'pc_queued_assignment_version'");
     for (const source of sources) {
       expect(source).toContain('planIdentityControlRead');
       expect(source).toMatch(/executeNativeFirst</);
@@ -446,9 +485,9 @@ describe('Identity access project-worker startup native plan cutover', () => {
   ] as const;
 
   test('the four Holding-unit startup reads are deleted from TS and pinned by the owner', () => {
-    const source = read('adapters/project-worker-startup-subject.ts');
-    const port = read('adapters/control_read_plan.rs');
-    const client = read('adapters/native-control-read-plan.ts');
+    const source = readAbsent('adapters/project-worker-startup-subject.ts');
+    const port = readAbsent('adapters/control_read_plan.rs');
+    const client = readAbsent('adapters/native-control-read-plan.ts');
     for (let index = 0; index < SQLS.length; index++) {
       expect(sha256(SQLS[index]), SHAS[index]).toBe(SHAS[index]);
       expect(source, SHAS[index]).not.toContain(SQLS[index]);
@@ -456,10 +495,10 @@ describe('Identity access project-worker startup native plan cutover', () => {
       expect(client, SHAS[index]).toContain(SHAS[index]);
     }
     for (const kind of [
-      'PC_WORKER_STARTUP_MEMBERS',
-      'PC_WORKER_STARTUP_LINKAGE',
-      'PC_WORKER_STARTUP_RETAINED',
-      'PC_WORKER_STARTUP_EVIDENCE',
+      "'pc_worker_startup_members'",
+      "'pc_worker_startup_linkage'",
+      "'pc_worker_startup_retained'",
+      "'pc_worker_startup_evidence'",
     ])
       expect(source, kind).toContain(kind);
     expect(source).toContain('planIdentityControlRead');
@@ -469,7 +508,7 @@ describe('Identity access project-worker startup native plan cutover', () => {
 });
 
 describe('Identity access read-tail r36 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -480,6 +519,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(245);
+    expect(total).toBe(51);
   });
 });

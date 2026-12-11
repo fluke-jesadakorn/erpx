@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { ppRd30Exists4Guard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r30-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -10,9 +9,9 @@ const readOnly = (literal: string) => {
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol, 'g')) ?? []).length;
 
 describe('People Payroll read-tail r30 parameterized family dedupe', () => {
-  test('canonical builder owns the exact read-only EXISTS guard', () => {
-    const guard = ppRd30Exists4Guard('hr_evaluation_definitions', 'id', 'company_id', 'kind', 'version');
-    expect(guard).toBe('EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND company_id=? AND kind=? AND version=?)');
+  test('canonical guard is owned by the Rust guard registry', () => {
+    const guard = 'EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND company_id=? AND kind=? AND version=?)';
+    expect(src('native_guard_sql.rs')).toContain(`condition: ${JSON.stringify(guard)},`);
     readOnly(guard);
   });
 
@@ -36,7 +35,7 @@ describe('People Payroll read-tail r30 parameterized family dedupe', () => {
     expect(uses('people-evaluation.ts', 'ppRd30Exists4Guard\\(')).toBe(0);
     expect(uses('payroll-statutory.ts', 'ppRd30Exists4Guard\\(')).toBe(0);
     expect(uses('people-payroll.ts', 'ppRd30Exists4Guard\\(')).toBe(0);
-    // people-lifecycle.ts keeps the builder only as an unused import.
+    // people-lifecycle.ts keeps no builder import.
     expect(src('people-lifecycle.ts').split('\n').filter(l => !/^import\s/.test(l) && l.includes('ppRd30Exists4Guard'))).toHaveLength(0);
     expect(src('people-evaluation.ts')).toContain('nativePpGuard("pp_guard_eval_def_kind_version"');
     expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_PROFILE_VERSION');
@@ -45,13 +44,7 @@ describe('People Payroll read-tail r30 parameterized family dedupe', () => {
     expect(src('people-lifecycle.ts')).toContain('nativePpGuard("pp_guard_lifecycle_position_package"');
   });
 
-  test('the shared module declares the read fragment exactly once', () => {
-    const s = src('pp-read-tail-r30-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(1);
-    expect(s.includes('EXISTS(SELECT 1 FROM ${table} WHERE ${c1}=? AND ${c2}=? AND ${c3}=? AND ${c4}=?)')).toBe(true);
-  });
-
-  test('all five r30 families render byte-identically from the shared builder', () => {
+  test('all five r30 families are owned byte-identically by the Rust guard registry', () => {
     const families: Array<[string, string, string, string, string, string]> = [
       ['hr_evaluation_definitions', 'id', 'company_id', 'kind', 'version', 'EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND company_id=? AND kind=? AND version=?)'],
       ['hr_thai_payroll_profiles', 'id', 'company_id', 'status', 'version', 'EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND status=? AND version=?)'],
@@ -59,10 +52,10 @@ describe('People Payroll read-tail r30 parameterized family dedupe', () => {
       ['hr_engagements', 'id', 'company_id', 'pay_group_id', 'currency', 'EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND pay_group_id=? AND currency=?)'],
       ['people_position_packages', 'company_id', 'position_id', 'package_id', 'revision', 'EXISTS(SELECT 1 FROM people_position_packages WHERE company_id=? AND position_id=? AND package_id=? AND revision=?)'],
     ];
-    for (const [table, c1, c2, c3, c4, expected] of families) {
-      const rendered = ppRd30Exists4Guard(table, c1, c2, c3, c4);
-      expect(rendered).toBe(expected);
-      readOnly(rendered);
+    const guards = src('native_guard_sql.rs');
+    for (const [, , , , , expected] of families) {
+      expect(guards).toContain(`condition: ${JSON.stringify(expected)},`);
+      readOnly(expected);
     }
   });
 

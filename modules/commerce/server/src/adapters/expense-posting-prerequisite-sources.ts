@@ -10,14 +10,14 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {posStartupCommerceReadLocks} from '@erpx/commerce-server/adapters/pos-posting-setup-sources';
 import {manufacturingPostingDocumentState} from '@erpx/commerce-server/adapters/sales-goods-posting-setup';
 import type {CommercePostingSetupConfiguration} from '@erpx/commerce-server/domain/posting-setup';
-import {nativeCommerceReadFirst,RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE} from './native-commerce-read';
+import {nativeCommerceReadFirst} from './native-commerce-read';
 
 export function expensePostingPrerequisiteSourceLocks(database:SqlDatabase){return [...posStartupCommerceReadLocks(database),...manufacturingPostingInventorySourceLocks(database),...manufacturingPostingSourceReadLocks(database),...expensePostingSetupSourceLocks(database),...expensePostingFinanceReadLocks(database)];}
 /** Company economic identity stays private and independent of the one newly
  * created Finance reference. A receipt is never a substitute for these rows. */
 export async function expensePostingPrerequisiteSources(database:SqlDatabase,actor:WorkContext){
  const [row,documents,inventory,production,expense,finance]=await Promise.all([
-  nativeCommerceReadFirst<{source:string}>(RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE,[actor.companyId],database),
+  nativeCommerceReadFirst<{source:string}>('commerce_rd_expense_prerequisite_settings_source',[actor.companyId],database),
   manufacturingPostingDocumentState(database,actor.companyId),manufacturingPostingInventoryState(database,actor.companyId),manufacturingPostingSourceState(database,actor.companyId),expensePostingSetupSources(database,actor.companyId),expensePostingFinanceState(database,actor),
  ]);
  const raw=row?JSON.parse(row.source) as Record<string,unknown>:null;

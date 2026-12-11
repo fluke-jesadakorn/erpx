@@ -5,7 +5,6 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 
 import {
-  selectOneFromWhereSql,
   releaseTableExistsSql,
   derivedSourceExistsSql,
   latestReleaseIdSql,
@@ -27,8 +26,7 @@ const preLatestQualified = '(SELECT latest.id FROM company_release_acceptances l
 
 describe('Platform Administration EXISTS-head and latest-id parameterized fold', () => {
   test('one owner-local one-row head renders byte-identically for both EXISTS families', () => {
-    expect(selectOneFromWhereSql('t', 'x=1')).toBe('SELECT 1 FROM t WHERE x=1');
-    expect(selectOneFromWhereSql('t', 'x=1', '\n  ')).toBe('SELECT 1 FROM t\n  WHERE x=1');
+    expect(releaseTableExistsSql('t', 'x=1')).toBe('EXISTS(SELECT 1 FROM t WHERE x=1)');
     expect(releaseTableExistsSql(rev, 'company_id=? AND revision=?')).toBe(preConfiguration);
     expect(releaseTableExistsSql('t', 'x=1', '\n  ')).toBe('EXISTS(SELECT 1 FROM t\n  WHERE x=1)');
     expect(derivedSourceExistsSql('SRC', 'a', 'a.id=?')).toBe(preDerived);
@@ -50,7 +48,8 @@ describe('Platform Administration EXISTS-head and latest-id parameterized fold',
 
   test('the two former heads each survive once and both callers compose them', () => {
     const predicate = source('adapters/release-predicate.ts');
-    expect(predicate.match(/export function selectOneFromWhereSql/g)).toHaveLength(1);
+    expect(predicate.match(/function selectOneFromWhereSql/g)).toHaveLength(1);
+    expect(predicate.match(/export function selectOneFromWhereSql/g)).toBeNull();
     expect(predicate).toContain('platformReadHeads.selectOneFromWhere');
     expect(predicate.split('`SELECT 1 FROM ${from}${gap}WHERE ${where}`').length - 1).toBe(0);
     expect(predicate).toContain('return `EXISTS(${selectOneFromWhereSql(from, where, gap)})`;');
@@ -62,13 +61,14 @@ describe('Platform Administration EXISTS-head and latest-id parameterized fold',
 
   test('locks, native reads and earlier families are untouched', () => {
     const predicate = source('adapters/release-predicate.ts');
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
     expect(source('adapters/engineering-verification.ts')).toContain('/*erpx-native-engineering-fence*/');
     expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('readNativeReleaseChildImage(actor,id)');
     expect(predicate).toContain('export function releaseAcceptanceRowSql');
-    expect(predicate).toContain('export function projectionSourceHeadSql');
+    expect(predicate).toContain('function projectionSourceHeadSql');
+    expect(predicate).not.toContain('export function projectionSourceHeadSql');
     expect(predicate).toContain('export function releaseCurrencyPredicate');
   });
 
@@ -82,7 +82,7 @@ describe('Platform Administration EXISTS-head and latest-id parameterized fold',
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
     expect(total).toBeLessThan(23);
   });
 });

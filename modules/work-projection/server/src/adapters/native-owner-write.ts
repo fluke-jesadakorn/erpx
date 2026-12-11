@@ -10,7 +10,7 @@ import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/
  * outbox ledger in one Rust transaction. No SQL, no JSON SQL mirror and no
  * fallback exist here: a missing transport or invalid reply fails closed.
  */
-export type OwnerWriteConfig = Readonly<{
+type OwnerWriteConfig = Readonly<{
   privateBaseUrl: string;
   holdingSlug: string;
   holdingId: string;
@@ -18,14 +18,14 @@ export type OwnerWriteConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export type OwnerWriteOptions = Readonly<{
+type OwnerWriteOptions = Readonly<{
   /** Control-side route (default: caller-bound Holding route). */
   control?: boolean;
   companyId?: string;
   now?: number;
 }>;
 
-export class NativeOwnerWriteError extends Error {
+class NativeOwnerWriteError extends Error {
   readonly status?: number;
   constructor(code: string, status?: number) {
     super('The native Work owner write could not be completed.');

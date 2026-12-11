@@ -6,7 +6,7 @@ import { headers } from 'next/headers';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { posPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
-import { nativeSupportReadAll, SUPPORT_RD_TICKET_SOURCE_POS_IDS, SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED, SUPPORT_RD_TICKET_SOURCE_PMS_IDS, SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED } from "@erpx/support-server/adapters/native-support-read";
+import { nativeSupportReadAll } from "@erpx/support-server/adapters/native-support-read";
 
 /** Owned asset source facts for aggregate readers. The native Assets register
  * route (`erpx_server_assets::public::asset_http`) is the mounted contract: it
@@ -119,16 +119,6 @@ async function nativeAssetSourceIds(actor: WorkContext): Promise<{ sql: string; 
         : { sql: 'NULL', bindings: [] };
 }
 
-/** Aggregate readers must apply the same source authority as ticket detail. */
-export async function supportTicketSourceReadPredicate(actor: WorkContext, alias = "t") {
-  const source = `${alias}.source_record_json::jsonb`, definitions = [
-    ["pos_sale", await posSources(actor)], ["asset", await nativeAssetSourceIds(actor)], ["pms_record", await readablePmsSourceIds(actor)],
-  ] as const;
-  return { sql: `(${alias}.source_record_json IS NULL OR ${definitions.map(([kind, projection]) =>
-    `(${source}->>'kind'='${kind}' AND ${source}->>'id' IN (${projection.sql}))`).join(" OR ")})`,
-    bindings: definitions.flatMap(([, projection]) => projection.bindings) };
-}
-
 /** Resolve the same three source authorities to scalar id sets for owner-planned
  * aggregate reads. The POS and PMS projections are planned by their registered
  * native kinds (each keyed on the same gate and package-enforcement factor its
@@ -142,13 +132,13 @@ export async function supportTicketSourceIdSets(actor: WorkContext, db: SqlDatab
   const posIds = async (): Promise<string[]> => {
     if (pos.sql === 'NULL' || pos.sql.includes('WHERE FALSE')) return [];
     const kind = (await posPackageEnforcementMode()) === 'enforced'
-      ? SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED : SUPPORT_RD_TICKET_SOURCE_POS_IDS;
+      ? 'support_rd_ticket_source_pos_ids_enforced' : 'support_rd_ticket_source_pos_ids';
     const result = await nativeSupportReadAll<{ id: string }>(kind, pos.bindings, db);
     return result.results.map(row => String(row.id));
   };
   const pmsIds = async (): Promise<string[]> => {
     if (pms.sql === 'NULL' || pms.sql.includes('WHERE FALSE')) return [];
-    const kind = pms.enforced ? SUPPORT_RD_TICKET_SOURCE_PMS_IDS_ENFORCED : SUPPORT_RD_TICKET_SOURCE_PMS_IDS;
+    const kind = pms.enforced ? 'support_rd_ticket_source_pms_ids_enforced' : 'support_rd_ticket_source_pms_ids';
     const result = await nativeSupportReadAll<{ id: string }>(kind, pms.bindings, db);
     return result.results.map(row => String(row.id));
   };

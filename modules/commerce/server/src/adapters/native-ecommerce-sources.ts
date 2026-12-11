@@ -81,7 +81,7 @@ function config(): NativeConfig {
   };
 }
 
-export class NativeCommerceEcommerceSourcesError extends Error {
+class NativeCommerceEcommerceSourcesError extends Error {
   readonly code: string;
   readonly status: number;
   constructor(code: string, status: number, message: string) {

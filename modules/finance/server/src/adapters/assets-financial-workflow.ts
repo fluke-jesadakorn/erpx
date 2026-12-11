@@ -1,4 +1,4 @@
-import {nativeFinanceReadFirst,FINANCE_RD_ACCOUNT_CHART_ID} from './native-finance-read';
+import {nativeFinanceReadFirst} from './native-finance-read';
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -26,7 +26,7 @@ export async function assetsFinancialWorkspace(actor:WorkContext,assetId?:string
   let detail:AssetsFinancialWorkspace['detail']=null;
   if(data.detail){
    const a:Asset=data.detail.asset,source=await assetsFinancialOriginalSource(database,actor,a.id);
-   const chartId=await nativeFinanceReadFirst<string>(FINANCE_RD_ACCOUNT_CHART_ID,[a.account_id,actor.companyId],database);if(!chartId)throw new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The original Asset chart identity is unavailable.');
+   const chartId=await nativeFinanceReadFirst<string>('finance_rd_account_chart_id',[a.account_id,actor.companyId],database);if(!chartId)throw new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The original Asset chart identity is unavailable.');
    detail={asset:{...summary({...a}),chartId,accountId:a.account_id,depreciationAccountId:a.depreciation_account_id,depreciationExpenseAccountId:a.depreciation_expense_account_id,residualMinor:Number(a.residual_minor),usefulLifeMonths:Number(a.useful_life_months),inServiceDate:a.in_service_date,accumulatedDepreciationMinor:Number(a.accumulated_depreciation_minor),activationJournalId:a.activation_journal_id,
     canEdit:a.status==='draft'&&canWrite&&access['assets.register'].newWork&&access['finance.asset-recognition'].newWork,canCancel:a.status==='draft'&&canWrite&&recognition,canRecognize:a.status==='draft'&&!a.activation_journal_id&&!!a.depreciation_account_id&&!!a.depreciation_expense_account_id&&canApprove&&recognition&&!samePerson(current,a.created_by),canPrepareDisposal:a.status==='in_service'&&!!a.activation_journal_id&&canWrite&&disposal&&!data.detail.disposals.some(row=>row.status==='draft')},
     disposals:data.detail.disposals.map(row=>({id:String(row.id),assetId:a.id,status:String(row.status),version:Number(row.version),assetVersion:Number(row.asset_version),entryDate:String(row.entry_date).slice(0,10),proceedsMinor:Number(row.proceeds_minor),journalId:typeof row.journal_id==='string'?row.journal_id:null,canPost:row.status==='draft'&&Number(row.asset_version)===a.version&&canApprove&&disposal&&!samePerson(current,row.created_by),canCancel:row.status==='draft'&&Number(row.asset_version)===a.version&&canWrite&&disposal})),

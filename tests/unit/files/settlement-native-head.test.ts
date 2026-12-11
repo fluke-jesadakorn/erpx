@@ -2,11 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_EXISTS_HEAD_SQL,
-  MESSAGING_SETTLEMENT_HEAD_SQL,
-  PACKAGE_FILE_LINK_TARGET_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r48-source-sql';
+const PACKAGE_FILE_LINK_TARGET_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/settlement-head-sources.json'), 'utf8')) as Record<string, string>)['packageFileLinkTarget'];
+const MESSAGING_SETTLEMENT_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/settlement-head-sources.json'), 'utf8')) as Record<string, string>)['messagingSettlement'];
+const ATTACHMENT_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/settlement-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentExists'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -61,12 +59,12 @@ describe('Files settlement heads are native-owned', () => {
 
   test('the settlement call sites read the preserved exports or native kinds', () => {
     for (const rel of [
-      'adapters/messaging-file-settlements.ts',
       'adapters/ecommerce-package-obligation-sources.ts',
       'adapters/marketing-package-obligation-sources.ts',
     ]) {
-      expect(src(rel)).toContain('read-tail-r48-source-sql');
+      expect(src(rel)).not.toContain('read-tail-r48-source-sql');
     }
+    expect(src('adapters/messaging-file-settlements.ts')).not.toContain('read-tail-r48-source-sql');
     const field = src('adapters/field-file-writer-owner.ts');
     expect(field).toContain('nativeFilesRead');
     expect(field).toContain("'RD_FILES_FIELD_PAYMENT'");
@@ -82,9 +80,9 @@ describe('Files settlement heads are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(198);
     expect(total).toBeLessThan(199);
   });

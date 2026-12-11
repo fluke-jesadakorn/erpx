@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import type { PortalActor } from "@erpx/legal-server/public/legal/portal";
+import type { PortalActor } from "@erpx/legal-server/domain/portal";
 import { applyMigrations, env } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { access } from "@erpx/legal-server/public/legal/access";
@@ -32,7 +32,7 @@ vi.mock("@erpx/legal-server/public/legal/portal", async original => ({
 // separate legal-portal-download-session suite uses actual credential/SSO APIs.
 vi.mock("@erpx/legal-server/public/portal-download-request", () => ({
   legalPortalDownloadRequest: async (_slug: string, shareId: string) => {
-    const {portalDownload} = await import("@erpx/legal-server/public/legal/portal");
+    const {portalDownload} = await import("@erpx/legal-server/adapters/legal/portal");
     return portalDownload(env.H001_DB, env.H001_FILES, session.portal!, shareId);
   },
 }));
@@ -197,7 +197,7 @@ it("legalPortalRead keeps an expired share unavailable and rolls the buffered at
 });
 
 it("legalPortalRead refuses a borrowed snapshot before private storage or audit access", async () => {
-  const {portalDownload: read} = await import("@erpx/legal-server/public/legal/portal");
+  const {portalDownload: read} = await import("@erpx/legal-server/adapters/legal/portal");
   const actor = {userId:"borrowed-external",email:"borrowed@example.test",sessionId:"normal-authenticated-request-fixture"};
   const spy = vi.spyOn(env.H001_FILES,"get");
   try {

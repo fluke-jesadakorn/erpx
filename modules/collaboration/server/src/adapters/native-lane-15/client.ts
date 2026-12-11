@@ -25,22 +25,22 @@ type Holding = {
   holdingId: string;
   companyId?: string;
 };
-export type HoldingActor = Pick<WorkContext, 'holdingId' | 'holdingSlug'> & {
+type HoldingActor = Pick<WorkContext, 'holdingId' | 'holdingSlug'> & {
   companyId?: string;
 };
 type Settings = { privateBaseUrl: string; timeoutMs: number; holdings: Holding[] };
 
-export const NATIVE_COLLABORATION_LANE15_CONFIG_ENV = 'ERPX_NATIVE_COLLABORATION_LANE15_CONFIG';
+const NATIVE_COLLABORATION_LANE15_CONFIG_ENV = 'ERPX_NATIVE_COLLABORATION_LANE15_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-export type PostDraft = {
+type PostDraft = {
   id: string; body: string; branch_id: string | null; department_id: string | null;
   audience_kind: string | null; audience_id: string | null; participants_json: string;
   sources_json: string; purpose: string; version: number; mentions_json: string;
   content_json: string | null; rich_content_json: string | null;
 };
-export type PostReport = { id: string; reason: string; post_id: string; state: string };
-export type TaskOrigin = { task_id: string };
+type PostReport = { id: string; reason: string; post_id: string; state: string };
+type TaskOrigin = { task_id: string };
 
 const fail = (status: number, code: string, message = 'The native Collaboration beta-facts read is unavailable.'): never => {
   throw new ApiError(status, code, message);
@@ -124,12 +124,6 @@ function settings(raw: string): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Selector presence only; an absent configuration never probes the service. */
-export function nativeCollaborationLane15Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[NATIVE_COLLABORATION_LANE15_CONFIG_ENV] !== undefined;
-}
 
 /** Resolve the target by the caller's WorkContext identity only. No first or
  * host-default entry: exactly one configured holding must match both ids. */

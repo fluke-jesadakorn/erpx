@@ -1,5 +1,5 @@
 import {assetMetricSource} from "@erpx/assets-server/public/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -7,7 +7,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT, MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT, MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH, MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT, MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT, MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH, MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT, MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT, MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH, MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT, MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT, MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH, MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT, MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT, nativeMaintenancePlan } from './native-maintenance-plan';
+import { nativeMaintenancePlan } from './native-maintenance-plan';
 /** Native executive metric projection. The owner registry resolves each closed
  * (metric, source-mode, collapsed-breakdown) kind to the exact statement the
  * retired TypeScript composition rendered; this module composes no SQL. The
@@ -22,37 +22,37 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     if (id === "open-work-orders" || id === "blocked-maintenance") {
         kind = id === "open-work-orders"
             ? source.args.length === 3
-                ? breakdown === "branch" ? MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH
-                    : breakdown === "department" ? MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT
-                        : MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT
+                ? breakdown === "branch" ? "maintenance_rd_exec_metric_open_work_orders_enforced_branch"
+                    : breakdown === "department" ? "maintenance_rd_exec_metric_open_work_orders_enforced_department"
+                        : "maintenance_rd_exec_metric_open_work_orders_enforced_default"
                 : source.args.length === 0
-                    ? breakdown === "branch" ? MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH
-                        : breakdown === "department" ? MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT
-                            : MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT
+                    ? breakdown === "branch" ? "maintenance_rd_exec_metric_open_work_orders_open_branch"
+                        : breakdown === "department" ? "maintenance_rd_exec_metric_open_work_orders_open_department"
+                            : "maintenance_rd_exec_metric_open_work_orders_open_default"
                     : ''
             : source.args.length === 3
-                ? breakdown === "branch" ? MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH
-                    : breakdown === "department" ? MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT
-                        : MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT
+                ? breakdown === "branch" ? "maintenance_rd_exec_metric_blocked_maintenance_enforced_branch"
+                    : breakdown === "department" ? "maintenance_rd_exec_metric_blocked_maintenance_enforced_department"
+                        : "maintenance_rd_exec_metric_blocked_maintenance_enforced_default"
                 : source.args.length === 0
-                    ? breakdown === "branch" ? MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH
-                        : breakdown === "department" ? MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT
-                            : MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT
+                    ? breakdown === "branch" ? "maintenance_rd_exec_metric_blocked_maintenance_open_branch"
+                        : breakdown === "department" ? "maintenance_rd_exec_metric_blocked_maintenance_open_department"
+                            : "maintenance_rd_exec_metric_blocked_maintenance_open_default"
                     : '';
         values = [...source.args,...scopeArgs];
     }
     if (id === "asset-downtime") {
         const from = Date.parse(`${f.from}T00:00:00.000Z`), to = Date.parse(f.to) + 86400000;
         kind = source.args.length === 3
-            ? breakdown === "asset" ? MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET
-                : breakdown === "branch" ? MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH
-                    : breakdown === "department" ? MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT
-                        : MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT
+            ? breakdown === "asset" ? "maintenance_rd_exec_metric_asset_downtime_enforced_asset"
+                : breakdown === "branch" ? "maintenance_rd_exec_metric_asset_downtime_enforced_branch"
+                    : breakdown === "department" ? "maintenance_rd_exec_metric_asset_downtime_enforced_department"
+                        : "maintenance_rd_exec_metric_asset_downtime_enforced_default"
             : source.args.length === 0
-                ? breakdown === "asset" ? MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET
-                    : breakdown === "branch" ? MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH
-                        : breakdown === "department" ? MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT
-                            : MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT
+                ? breakdown === "asset" ? "maintenance_rd_exec_metric_asset_downtime_open_asset"
+                    : breakdown === "branch" ? "maintenance_rd_exec_metric_asset_downtime_open_branch"
+                        : breakdown === "department" ? "maintenance_rd_exec_metric_asset_downtime_open_department"
+                            : "maintenance_rd_exec_metric_asset_downtime_open_default"
                 : '';
         values = [from, to,...source.args, ...scopeArgs, to, from];
     }

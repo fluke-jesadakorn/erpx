@@ -98,7 +98,7 @@ export interface EmployeeRequestsRepository<Effect> {
         })[];
     }>;
 }
-export interface EmployeeRequestsPorts<Effect> {
+interface EmployeeRequestsPorts<Effect> {
     repository: EmployeeRequestsRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;
@@ -330,8 +330,8 @@ const{requestAccess,getEmployeeRequest,requestAttachments,employeeRequestDetail,
     return { requestVersionGuard, requestOwn, canOverrideEmployeeRequest, readRequestForOverride, getEmployeeRequest, requestAttachments, employeeRequestDetail, listEmployeeRequests, employeeRequestWork, employeeRequestUpload, prepareRequestOrderHandoff, requestQuotationSource, previewEmployeeRequest };
 }
 
-export type RequestOverrideReadPorts<Effect>={repository:Pick<EmployeeRequestsRepository<Effect>,'readReadRequestForOverrideRow'>;canOverrideStaffStep:EmployeeRequestsPorts<Effect>['canOverrideStaffStep']};
-export function createRequestOverrideRead<Effect>(ports:RequestOverrideReadPorts<Effect>){const r=ports.repository;async function canOverrideEmployeeRequest(actor: Pick<WorkContext, "companyId" | "userId" | "role" | "assignmentId">, row: EmployeeRequest) {
+type RequestOverrideReadPorts<Effect>={repository:Pick<EmployeeRequestsRepository<Effect>,'readReadRequestForOverrideRow'>;canOverrideStaffStep:EmployeeRequestsPorts<Effect>['canOverrideStaffStep']};
+function createRequestOverrideRead<Effect>(ports:RequestOverrideReadPorts<Effect>){const r=ports.repository;async function canOverrideEmployeeRequest(actor: Pick<WorkContext, "companyId" | "userId" | "role" | "assignmentId">, row: EmployeeRequest) {
         const saved = JSON.parse(row.approval_json) as SavedApproval, step = saved.route?.steps[saved.currentStep ?? 0];
         if (row.state !== "awaiting_approval" || step?.stage !== "department_approval")
             return false;
@@ -345,7 +345,7 @@ async function readRequestForOverride(companyId: string, id: string) {
         return row;
     }return{canOverrideEmployeeRequest,readRequestForOverride};}
 
-export type createEmployeeRequestReadPorts<Effect>=Pick<EmployeeRequestsPorts<Effect>,"canOverrideStaffStep"|"departmentStepEligible"|"inServiceWorkspace"|"serviceMember"|"serviceOwner"|"teamHandlers"|"spendingStepCandidates"|"resourceRequestRoute">&{repository:Pick<EmployeeRequestsRepository<Effect>,"readReadRequestForOverrideRow"|"readReadEmployeeRequestRow"|"readRequestAttachmentsEffect"|"readEmployeeRequestDetailEvents"|"readEmployeeRequestDetailTeam"|"readEmployeeRequestDetailChildren">};
+type createEmployeeRequestReadPorts<Effect>=Pick<EmployeeRequestsPorts<Effect>,"canOverrideStaffStep"|"departmentStepEligible"|"inServiceWorkspace"|"serviceMember"|"serviceOwner"|"teamHandlers"|"spendingStepCandidates"|"resourceRequestRoute">&{repository:Pick<EmployeeRequestsRepository<Effect>,"readReadRequestForOverrideRow"|"readReadEmployeeRequestRow"|"readRequestAttachmentsEffect"|"readEmployeeRequestDetailEvents"|"readEmployeeRequestDetailTeam"|"readEmployeeRequestDetailChildren">};
 export function createEmployeeRequestRead<Effect>(ports:createEmployeeRequestReadPorts<Effect>){const r=ports.repository;const{canOverrideEmployeeRequest}=createRequestOverrideRead(ports);
 async function requestAccess(actor: WorkContext, row: EmployeeRequest, override = false) {
         const saved = JSON.parse(row.approval_json) as SavedApproval;

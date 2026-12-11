@@ -5,8 +5,8 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeFinanceReadFirst,FINANCE_RD_COMMAND_RECEIPT_EXISTS} from './native-finance-read';
-import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_ASSIGNMENTS_ACTOR_ROWS,FINANCE_LOCK_PAYMENTS_ROWX,FINANCE_LOCK_CHARTS_ROWX,FINANCE_LOCK_PERIODS_ROWX,FINANCE_LOCK_COMPANY_FX_RATES_ROWX} from './native-finance-lock';
+import {nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceLock,nativeFinanceLockEffect} from './native-finance-lock';
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -29,7 +29,7 @@ export async function requireFinanceCurrentAuthority(database: SqlDatabase, acto
   requirePermission(actor, "finance.read");
   const check = async (transaction: SqlDatabase) => {
     const now = Date.now();
-    const row = await nativeFinanceLockEffect(FINANCE_LOCK_ASSIGNMENTS_ACTOR_ROWS, [actor.assignmentId,actor.userId,actor.role,actor.companyId,now,now,actor.branchId,actor.branchId], transaction).first();
+    const row = await nativeFinanceLockEffect('finance_lock_assignments_actor_rows', [actor.assignmentId,actor.userId,actor.role,actor.companyId,now,now,actor.branchId,actor.branchId], transaction).first();
     if (!row) throw new ApiError(403, "FINANCE_ACCESS_CHANGED", "Choose a current Finance assignment.");
     const { statements } = await resolveNativeEffects(
       [...workContextGuards(transaction, actor, key), ...iamMutationGuards(transaction, actor, key),
@@ -101,23 +101,23 @@ export async function withFinancePurchasedCommand<Result>(actor: WorkContext, co
       // A source reader takes payment SHARE before receipt writer leases; taking
       // payment RX only after inserting its receipt would invert that order.
       if (!ownedTransaction && command.operation === "finance.payment.create") {
-        await transaction.batch([companyPurchaseReadLocks(transaction, actor.companyId)[0], ...(await nativeFinanceLock(FINANCE_LOCK_PAYMENTS_ROWX, [], transaction))]);
+        await transaction.batch([companyPurchaseReadLocks(transaction, actor.companyId)[0], ...(await nativeFinanceLock('finance_lock_payments_rowx', [], transaction))]);
       }
       // Chart/account writers must wait before the Company advisory SELECT.
       // Commerce takes its reference SHARE leases before that same advisory;
       // taking the writer lease afterwards would invert the two lock orders.
       if (command.sharedConfiguration && ["finance.chart.create", "finance.account.create", "finance.account.import", "finance.account.active", "finance.account.inactive"].includes(command.operation)) {
-        await transaction.batch([companyPurchaseReadLocks(transaction, actor.companyId)[0], ...(await nativeFinanceLock(FINANCE_LOCK_CHARTS_ROWX, [], transaction))]);
+        await transaction.batch([companyPurchaseReadLocks(transaction, actor.companyId)[0], ...(await nativeFinanceLock('finance_lock_charts_rowx', [], transaction))]);
       }
       if (command.sharedConfiguration && ["finance.period.create", "money.rate.confirm"].includes(command.operation)) {
-        await transaction.batch([companyPurchaseReadLocks(transaction, actor.companyId)[0], ...(await nativeFinanceLock(command.operation==="finance.period.create"?FINANCE_LOCK_PERIODS_ROWX:FINANCE_LOCK_COMPANY_FX_RATES_ROWX, [], transaction))]);
+        await transaction.batch([companyPurchaseReadLocks(transaction, actor.companyId)[0], ...(await nativeFinanceLock(command.operation==="finance.period.create"?'finance_lock_periods_rowx':'finance_lock_company_fx_rates_rowx', [], transaction))]);
       }
       // Source identities are read before locks; the original owner retains its
       // version/source guards. Acquire every Company fence in one stable order.
       const sourcePurchases = await command.companyPurchases?.(transaction) ?? [];
       const companies = [...new Set([actor.companyId, ...sourcePurchases.map(scope => scope.companyId)])].sort();
       await transaction.batch(companies.flatMap(company => companyPurchaseReadLocks(transaction, company)));
-      const receipt = await nativeFinanceReadFirst(FINANCE_RD_COMMAND_RECEIPT_EXISTS,[command.key,command.operation,actor.userId,actor.companyId],transaction);
+      const receipt = await nativeFinanceReadFirst('finance_rd_command_receipt_exists',[command.key,command.operation,actor.userId,actor.companyId],transaction);
       const purpose = receipt ? "history" as const : command.purpose;
       let capability = command.capability ?? "finance.accounting";
       if (command.sharedConfiguration || command.alternativeCapabilities?.length) {

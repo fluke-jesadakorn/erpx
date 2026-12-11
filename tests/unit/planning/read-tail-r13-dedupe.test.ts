@@ -33,7 +33,7 @@ describe('Planning read-tail r13 parameterized package-fact branch family', () =
   test('the fixed package statement is a native kind; the builders stay byte oracles', () => {
     const current = src('package-obligations.ts');
     expect(current).toContain('nativePlanningReadAll');
-    expect(current).toContain('PLANNING_RD_PACKAGE_OBLIGATIONS');
+    expect(current).toContain('"package.obligations"');
     expect(current).toContain('[input.companyId,input.packageId==="manufacturing"]');
     expect(current).not.toContain('planningPackageFactRows(');
     for (const call of CALL_EXPRS) expect(current).not.toContain(call);
@@ -57,7 +57,7 @@ describe('Planning read-tail r13 parameterized package-fact branch family', () =
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
-    expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');

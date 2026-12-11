@@ -7,8 +7,6 @@ import {
   controlPlaneReadConfigured,
   parseControlPlaneConfig,
   planRuntimeControlPlane,
-  RD_MIGRATION_RECEIPTS,
-  RD_MIGRATION_CHECKSUM,
 } from '../../../platform/runtime/server/src/adapters/native-runtime-control-plane';
 import {
   executiveReportRevisionsSql,
@@ -65,8 +63,8 @@ describe('runtime r18 catalog-presence family cut over to the native port', () =
 
   test('migrations.ts plans both probes and inlines neither', () => {
     const migrations = src('runtime/migrations.ts');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_RECEIPT_TABLE_PRESENT)');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_COVERAGE_PROCEDURE_PRESENT)');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_receipt_table_present')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_coverage_procedure_present')");
     for (const probe of probes) expect(migrations, probe[1]).not.toContain(probe[1]);
     expect(migrations).toContain(".first<boolean>('present')");
     expect(migrations).toContain('.rows[0].present');
@@ -90,10 +88,10 @@ describe('runtime r18 catalog-presence family cut over to the native port', () =
 
   test('session locks and unrelated read families are untouched', () => {
     const migrations = src('runtime/migrations.ts');
-    expect(migrations).toContain("planRuntimeControlPlane(RD_MIGRATION_LOCK)");
-    expect(migrations).toContain("planRuntimeControlPlane(RD_MIGRATION_UNLOCK)");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     const postgres = src('runtime/postgres.ts');
-    expect(postgres).toContain("planRuntimeControlPlane(RD_OBJECT_LOCK,[lock])");
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_object_lock',[lock])");
     const contract = tails();
     for (const [key, table] of [
       ['holdingBindings', 'holding_bindings'],
@@ -155,6 +153,7 @@ describe('native runtime control-plane read client', () => {
   test('emits no SQL and plans only registered kinds', () => {
     const client = src('native-runtime-control-plane.ts');
     expect(client).not.toMatch(/SELECT\s/i);
+    expect(client).not.toContain('export const RD_');
     const ingress = rust('adapters/control_plane_read_port.rs');
     for (const kind of [
       'runtime_rd_migration_receipts',
@@ -185,23 +184,23 @@ describe('native runtime control-plane read client', () => {
   test('plans pass through owner SQL and binds byte-for-byte', async () => {
     const sql = 'SELECT checksum FROM erpx_migrations WHERE name=$1';
     reply({ data: { sql, values: ['a.sql'] } });
-    expect(await planRuntimeControlPlane(RD_MIGRATION_CHECKSUM, ['a.sql'], env())).toEqual({
+    expect(await planRuntimeControlPlane('runtime_rd_migration_checksum', ['a.sql'], env())).toEqual({
       sql,
       values: ['a.sql'],
     });
     expect(observed.url).toBe('/api/v1/holdings/acme/runtime/control-plane-read-port');
     expect(observed.host).toBe('acme.jesadakorn.com');
-    expect(observed.body).toBe(JSON.stringify({ kind: RD_MIGRATION_CHECKSUM, values: ['a.sql'] }));
+    expect(observed.body).toBe(JSON.stringify({ kind: 'runtime_rd_migration_checksum', values: ['a.sql'] }));
   });
 
   test('rejects unknown kinds, arity mismatch and malformed replies', async () => {
     await expect(planRuntimeControlPlane('SELECT 1', [], env())).rejects.toMatchObject({ status: 503, code: "RUNTIME_CONTROL_PLANE_READ_INVALID" });
     reply({ data: { sql: 'SELECT 1', values: [] } });
-    await expect(planRuntimeControlPlane(RD_MIGRATION_CHECKSUM, ['a.sql'], env())).rejects.toMatchObject({ status: 503, code: "NATIVE_RUNTIME_CONTROL_PLANE_RESPONSE_INVALID" });
+    await expect(planRuntimeControlPlane('runtime_rd_migration_checksum', ['a.sql'], env())).rejects.toMatchObject({ status: 503, code: "NATIVE_RUNTIME_CONTROL_PLANE_RESPONSE_INVALID" });
     reply({ data: { sql: 'UPDATE x SET y=1', values: [] } });
-    await expect(planRuntimeControlPlane(RD_MIGRATION_RECEIPTS, [], env())).rejects.toMatchObject({ status: 503, code: "NATIVE_RUNTIME_CONTROL_PLANE_RESPONSE_INVALID" });
+    await expect(planRuntimeControlPlane('runtime_rd_migration_receipts', [], env())).rejects.toMatchObject({ status: 503, code: "NATIVE_RUNTIME_CONTROL_PLANE_RESPONSE_INVALID" });
     reply({}, 503);
-    await expect(planRuntimeControlPlane(RD_MIGRATION_RECEIPTS, [], env())).rejects.toMatchObject({ status: 503, code: "RUNTIME_CONTROL_PLANE_READ_FAILED" });
+    await expect(planRuntimeControlPlane('runtime_rd_migration_receipts', [], env())).rejects.toMatchObject({ status: 503, code: "RUNTIME_CONTROL_PLANE_READ_FAILED" });
   });
 });
 
@@ -220,7 +219,7 @@ describe('runtime UTC-date read family cut over to the native port', () => {
   test('crm-evidence.ts plans the read and keeps no literal', () => {
     const crm = src('executive/crm-evidence.ts');
     expect(crm).not.toContain(utcSql);
-    expect(crm).toContain('planRuntimeControlPlane(RD_UTC_DATE)');
+    expect(crm).toContain("planRuntimeControlPlane('runtime_rd_utc_date')");
     expect(crm).toContain('database.prepare(plan.sql).bind(...plan.values).first<{');
     expect(crm).toContain('utc_date: string;');
     const client = src('native-runtime-control-plane.ts');
@@ -254,7 +253,7 @@ describe('runtime session-health read family cut over to the native port', () =>
   test('postgres.ts plans the read on the caller client and keeps no literal', () => {
     const postgres = src('runtime/postgres.ts');
     expect(postgres).not.toContain(healthSql);
-    expect(postgres).toContain('planRuntimeControlPlane(RD_RUNTIME_HEALTH)');
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_runtime_health')");
     expect(postgres).toContain('client.query<{value:string}>(healthPlan.sql,[...healthPlan.values])');
     expect(postgres).toContain("if(!priorTimeout)throw new Error('OBJECT_LOCK_TIMEOUT_UNAVAILABLE')");
     expect(src('native-runtime-control-plane.ts')).toContain('runtime_rd_runtime_health');
@@ -293,8 +292,8 @@ describe('runtime object advisory-lock family cut over to the native planner', (
   test('postgres.ts plans every object lock and inlines none', () => {
     const postgres = src('runtime/postgres.ts');
     for (const sql of [lockSql, unlockSql, xactSql]) expect(postgres).not.toContain(sql);
-    for (const kind of ['RD_OBJECT_LOCK', 'RD_OBJECT_UNLOCK', 'RD_OBJECT_XACT_LOCK'])
-      expect(postgres).toContain(`planRuntimeControlPlane(${kind}`);
+    for (const kind of ['runtime_rd_object_lock', 'runtime_rd_object_unlock', 'runtime_rd_object_xact_lock'])
+      expect(postgres).toContain(`planRuntimeControlPlane('${kind}'`);
     expect(postgres).toContain('client.query(lockPlan.sql,[...lockPlan.values])');
     expect(postgres).toContain('client.query<{released:boolean}>(unlockPlan.sql,[...unlockPlan.values])');
     expect(postgres).toContain('this.pool.query(plan.sql,[...plan.values])');
@@ -336,8 +335,8 @@ describe('runtime pair-key transaction lock family cut over to the native planne
   test('postgres.ts plans both pair statements and inlines neither', () => {
     const postgres = src('runtime/postgres.ts');
     for (const sql of [pairLockSql, pairUnlockSql]) expect(postgres).not.toContain(sql);
-    expect(postgres).toContain('planRuntimeControlPlane(RD_PAIR_LOCK,[lock.namespace,lock.key])');
-    expect(postgres).toContain('planRuntimeControlPlane(RD_PAIR_UNLOCK,[lock!.namespace,lock!.key])');
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_pair_lock',[lock.namespace,lock.key])");
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_pair_unlock',[lock!.namespace,lock!.key])");
     expect(postgres).toContain('client.query(plan.sql,[...plan.values]);locked=true');
     expect(postgres).toContain('client.query(plan.sql,[...plan.values]);');
     const client = src('native-runtime-control-plane.ts');
@@ -378,8 +377,8 @@ describe('runtime migration advisory-lock family cut over to the native planner'
     const migrations = src('runtime/migrations.ts');
     for (const sql of [lockSql, unlockSql]) expect(migrations).not.toContain(sql);
     expect(migrations).toContain('async function migrationLock(client: PoolClient)');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_LOCK)');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_UNLOCK)');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     expect(migrations).toContain('await migrationLock(client);');
     expect(migrations).toContain('await migrationUnlock(client).catch(() => {}); client.release();');
     const client = src('native-runtime-control-plane.ts');
@@ -419,8 +418,8 @@ describe('runtime lock-timeout session family cut over to the native planner', (
   test('postgres.ts plans both session settings on the pinned client and inlines neither', () => {
     const postgres = src('runtime/postgres.ts');
     for (const sql of [setSql, restoreSql]) expect(postgres).not.toContain(sql);
-    expect(postgres).toContain('planRuntimeControlPlane(RD_LOCK_TIMEOUT_SET)');
-    expect(postgres).toContain('planRuntimeControlPlane(RD_LOCK_TIMEOUT_RESTORE,[priorTimeout])');
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_lock_timeout_set')");
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_lock_timeout_restore',[priorTimeout])");
     expect(postgres).toContain('client.query(timeoutPlan.sql,[...timeoutPlan.values])');
     expect(postgres).toContain('client.query(restorePlan.sql,[...restorePlan.values])');
     expect(postgres).toContain('}catch{discard=true;}');
@@ -438,7 +437,7 @@ describe('runtime lock-timeout session family cut over to the native planner', (
     expect(observed.body).toBe(
       JSON.stringify({ kind: 'runtime_rd_lock_timeout_restore', values: ['5s'] }),
     );
-    expect(src('runtime/postgres.ts')).toContain('planRuntimeControlPlane(RD_RUNTIME_HEALTH)');
+    expect(src('runtime/postgres.ts')).toContain("planRuntimeControlPlane('runtime_rd_runtime_health')");
   });
 });
 

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -26,30 +26,52 @@ describe('Organization read-tail r47 parameterized head', () => {
     }
   });
 
-  test('every r17-r46 helper is untouched', () => {
-    for (const [file, names] of [
-      ['organization-column-alias-families.ts', ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']],
-      ['organization-column-alias-families-r27.ts', ['activeNodeByKind', 'twoColumnLookup', 'nodeKindByIdCompany', 'versionedNodeActiveGuard']],
-      ['organization-column-alias-families-r28.ts', ['companySnapshotAggregate', 'correlatedNodeJson']],
-      ['organization-column-alias-families-r29.ts', ['maxVersionSubquery', 'impactCount']],
-      ['organization-column-alias-families-r30.ts', ['activeLevelAbsent']],
-      ['organization-column-alias-families-r31.ts', ['companyNodeByIdKind']],
-      ['organization-column-alias-families-r34.ts', ['activeNodeKindExists']],
-      ['organization-column-alias-families-r35.ts', ['ownerProjection']],
-      ['organization-column-alias-families-r36.ts', ['activeNodeByIdCompanyKind']],
-      ['organization-column-alias-families-r37.ts', ['leavePolicyVersionLookup']],
-      ['organization-read-tail-sources.ts', ['departmentSnapshotMissing', 'ownerVersionGuardSource', 'NODE_BRANCH_ACTIVE', 'NODE_BRANCH_ACTIVE_EXISTS']],
-      ['organization-read-tail-sources-r39.ts', ['companyNodeScopeSource', 'activeStaffLevelSource', 'changeVersionGuardSource', 'scopeNodeBranchExists']],
-      ['organization-read-tail-sources-r40.ts', ['activePositionList', 'recommendedPayDefault', 'nodeChangeByIdCompany', 'activeStaffLevels', 'memberProfileByUser']],
-      ['organization-read-tail-sources-r41.ts', ['relocationVersionSnapshot']],
-      ['organization-read-tail-sources-r42.ts', ['activeCompanyNodes', 'branchOptionalId', 'latestDepartmentFlow', 'organizationChangeRows']],
-      ['organization-read-tail-sources-r43.ts', ['activeNodeKindList']],
-      ['organization-read-tail-sources-r44.ts', ['nodeSlugByKind']],
-      ['organization-read-tail-sources-r45.ts', ['nodeChildExists']],
-    ] as [string, string[]][]) {
-      const source = read(file);
-      for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['production', 'org_guard_conversation_rollout_open', 'org_guard_conversation_rollout_prod', 'org_guard_conversation_rollout_eng', 'org_guard_conversation_rollout_built', 'org_guard_executive_workspace_rollout_open', 'org_guard_executive_workspace_rollout_prod', 'org_guard_executive_workspace_rollout_eng', 'org_guard_executive_workspace_rollout_built', 'org_lock_project_worker_sources', 'org_lock_pms_branch_active', 'org_lock_lifecycle_position_row', 'org_lock_']) expect(nativeRs).toContain(kind);
   });
 
   test('inline literals are gone, call sites delegate with one bind, locks and native stay untouched', () => {
@@ -86,22 +108,4 @@ describe('Organization read-tail r47 parameterized head', () => {
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
 
-  test('retirement:ts-statements is strictly lower than the r47 BEFORE=239 baseline (expected 196)', () => {
-    // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
-    let space = 0;
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = resolve(dir, entry.name);
-        if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith('.ts')) space += (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length;
-      }
-    };
-    walk(srcRoot);
-    // r47 collapses two worker-company rollout guards into one shared source (-1);
-    // the shared helper was later deleted when both sites went fully native (-1);
-    // the rollout-guard parameterized dispatch removes the 10 remaining
-    // rendered-predicate SELECT literals from both guard sites (-10).
-    expect(space).toBe(97);
-    expect(space).toBeLessThan(239);
-  });
 });

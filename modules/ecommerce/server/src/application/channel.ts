@@ -1,7 +1,7 @@
 import { channelSchema, type ChannelCommand } from "@erpx/ecommerce-server/domain/channel";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 
-export type ChannelRepository = {
+type ChannelRepository = {
   replay(command: ChannelCommand): Promise<Record<string, unknown> | null>;
   create(command: ChannelCommand, createdAt: number): Promise<Record<string, unknown>>;
 };

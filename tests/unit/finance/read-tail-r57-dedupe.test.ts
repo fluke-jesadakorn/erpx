@@ -3,8 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
-  finPartyIdNameByCompanySql, finPeriodIdByCompanySql,
-  finPartiesAllByCompanySql, finPeriodProbeByCompanySql,
+  finPartyIdNameByCompanySql,
 } from '../../../modules/finance/server/src/adapters/finance-read-tail-r57-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
@@ -15,14 +14,13 @@ const norm = (src: string) => src.replace(/\s+/g, ' ');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 type Helper = 'finPartyIdNameByCompanySql' | 'finPeriodIdByCompanySql'
-  | 'finPartiesAllByCompanySql' | 'finPeriodProbeByCompanySql';
+  | 'finPeriodProbeByCompanySql';
 type Case = { file: string; helper: Helper; tail: string; call: string; expected: string; sha: string; label: string };
 
 // Independent head map: the closed builders must render head + raw tail exactly.
 const HEADS: Record<Helper, string> = {
   finPartyIdNameByCompanySql: 'SELECT id,name FROM finance_parties WHERE company_id=?',
   finPeriodIdByCompanySql: 'SELECT id FROM finance_periods WHERE company_id=?',
-  finPartiesAllByCompanySql: 'SELECT * FROM finance_parties WHERE company_id=?',
   finPeriodProbeByCompanySql: 'SELECT 1 FROM finance_periods WHERE company_id=?',
 };
 
@@ -33,39 +31,16 @@ const CASES: Case[] = [
   { file: "pos-daily-facts.ts", helper: 'finPartyIdNameByCompanySql', tail: " AND kind='customer' AND status='active'\n  AND (lower(trim(name))=lower(?) OR (?<>'' AND regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=?)\n   OR (?<>'' AND lower(notification_email)=lower(?))) LIMIT 1",
     call: "finPartyIdNameByCompanySql(` AND kind='customer' AND status='active'\n  AND (lower(trim(name))=lower(?) OR (?<>'' AND regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=?)\n   OR (?<>'' AND lower(notification_email)=lower(?))) LIMIT 1`)", expected: "SELECT id,name FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active'\n  AND (lower(trim(name))=lower(?) OR (?<>'' AND regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=?)\n   OR (?<>'' AND lower(notification_email)=lower(?))) LIMIT 1",
     sha: 'aeb49101b785ecf0c0c4130a3577e7e4c6c851e00e81948597316f779caaa24f', label: "pos daily fuzzy customer" },
-  { file: "finance-ai.ts", helper: 'finPeriodIdByCompanySql', tail: " AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3",
-    call: "finPeriodIdByCompanySql(\" AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3\")", expected: "SELECT id FROM finance_periods WHERE company_id=? AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3",
-    sha: '0849eaec2b96bb6c903e9041f220856298c15b1f58edf4aad0fce883ffe2fa16', label: "finance-ai proposal period scan" },
-  { file: "manufacturing-accounting-sources.ts", helper: 'finPeriodIdByCompanySql', tail: " AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1",
-    call: "finPeriodIdByCompanySql(\" AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1\")", expected: "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=? ORDER BY start_date DESC,id LIMIT 1",
-    sha: '4003bff6529aa02ba7aa584b94f536f48300d8b56de332146f08f14809657342', label: "manufacturing posting period" },
-  { file: "finance-invoice-read.ts", helper: 'finPartiesAllByCompanySql', tail: " AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
-    call: "finPartiesAllByCompanySql(\" AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name\")", expected: "SELECT * FROM finance_parties WHERE company_id=? AND status='active' AND kind IN ('customer','supplier') AND person_id IS NULL ORDER BY name",
-    sha: 'a7bba5f638140cfa05c01746516f0e8e8f3d7236777b2d2d848d3b8a0283abd4', label: "invoice-read workspace parties" },
-  { file: "record-presentation.ts", helper: 'finPartiesAllByCompanySql', tail: " AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id",
-    call: "finPartiesAllByCompanySql(` AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id`)", expected: "SELECT * FROM finance_parties WHERE company_id=? AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id",
-    sha: '03fe9035cfeb8db436ffa28cb3d50d643014219976d2d8479ade8a9e7103a44a', label: "record-presentation invoice parties" },
-  { file: "finance-starter.ts", helper: 'finPeriodProbeByCompanySql', tail: " AND start_date<=? AND end_date>=?",
-    call: "finPeriodProbeByCompanySql(' AND start_date<=? AND end_date>=?')", expected: "SELECT 1 FROM finance_periods WHERE company_id=? AND start_date<=? AND end_date>=?",
-    sha: 'a9614765c92d2a128b7a82fe8e9dea4941bc5d928f5bca00ddce9a2f120cc530', label: "finance-starter overlapping period (bind end,start)" },
-  { file: "journal-planning.ts", helper: 'finPeriodProbeByCompanySql', tail: " AND state IN ('closed','closing') AND ? BETWEEN start_date AND end_date LIMIT 1",
-    call: "finPeriodProbeByCompanySql(\" AND state IN ('closed','closing') AND ? BETWEEN start_date AND end_date LIMIT 1\")", expected: "SELECT 1 FROM finance_periods WHERE company_id=? AND state IN ('closed','closing') AND ? BETWEEN start_date AND end_date LIMIT 1",
-    sha: '972b71b146181c887c46c1b53e4acf0323bf870483ec58d163031bc5e83e92b0', label: "journal-planning covered period probe" },
 ];
 
-const render = (cs: Case) => ({
-  finPartyIdNameByCompanySql: () => finPartyIdNameByCompanySql(cs.tail),
-  finPeriodIdByCompanySql: () => finPeriodIdByCompanySql(cs.tail),
-  finPartiesAllByCompanySql: () => finPartiesAllByCompanySql(cs.tail),
-  finPeriodProbeByCompanySql: () => finPeriodProbeByCompanySql(cs.tail),
-})[cs.helper]();
+const render = (cs: Case) => finPartyIdNameByCompanySql(cs.tail);
 
 // Reconstructed independently of the helper bodies: the closed byte oracle.
 const oracle = (cs: Case) => HEADS[cs.helper] + cs.tail;
 
 describe('Finance read-tail r57 closed read-tail renderers', () => {
-  test('all 8 retained TS sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(8);
+  test('all 2 retained TS sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(2);
     for (const cs of CASES) {
       const got = render(cs);
       expect(got).toBe(cs.expected);
@@ -74,17 +49,13 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
       expect(got.startsWith(HEADS[cs.helper])).toBe(true);
       expect(got.slice(HEADS[cs.helper].length)).toBe(cs.tail);
     }
-    // The 8 retained sites span four byte-identical head families.
+    // The 2 retained sites span one byte-identical head family.
     expect(CASES.filter(c => c.helper === 'finPartyIdNameByCompanySql')).toHaveLength(2);
-    expect(CASES.filter(c => c.helper === 'finPeriodIdByCompanySql')).toHaveLength(2);
-    expect(CASES.filter(c => c.helper === 'finPartiesAllByCompanySql')).toHaveLength(2);
-    expect(CASES.filter(c => c.helper === 'finPeriodProbeByCompanySql')).toHaveLength(2);
-    expect(new Set(CASES.map(c => c.expected.split('?')[0])).size).toBe(4);
-    expect(new Set(CASES.map(c => c.sha)).size).toBe(8);
+    expect(new Set(CASES.map(c => c.expected.split('?')[0])).size).toBe(1);
+    expect(new Set(CASES.map(c => c.sha)).size).toBe(2);
     expect(finPartyIdNameByCompanySql('')).toBe(HEADS.finPartyIdNameByCompanySql);
-    expect(finPeriodIdByCompanySql('')).toBe(HEADS.finPeriodIdByCompanySql);
-    expect(finPartiesAllByCompanySql('')).toBe(HEADS.finPartiesAllByCompanySql);
-    expect(finPeriodProbeByCompanySql('')).toBe(HEADS.finPeriodProbeByCompanySql);
+    const helper57 = read('finance-read-tail-r57-sql.ts');
+    for (const name of ['finPeriodIdByCompanySql', 'finPeriodProbeByCompanySql']) expect(helper57).not.toContain('export const ' + name + ' =');
   });
 
   test('callers delegate with unchanged tails, binds and lock clauses', () => {
@@ -103,10 +74,11 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     const starter = read('finance-starter.ts');
     expect(starter).not.toContain("finPeriodProbeByCompanySql(' AND start_date<=? AND end_date>=?')");
     expect(starter).not.toContain('.bind(actor.companyId, end, start)');
-    expect(starter).toContain('FINANCE_GUARD_STARTER_CHART_ABSENT');
+    expect(starter).toContain("nativeFinanceGuard('finance_guard_starter_chart_absent'");
+    expect(starter).not.toContain('FINANCE_GUARD_STARTER_CHART_ABSENT');
     // Finance-books keeps its advisory lock; commerce-facts keeps its FOR UPDATE writer.
-    expect(read('finance-books.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
-    expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
+    expect(read('finance-books.ts')).toContain('finance_lock_advisory_xact_hashed');
+    expect(read('commerce-facts.ts')).toContain('finance_lock_invoice_rowu');
     // The AI scan tail keeps its native NOT EXISTS proposal guard inline.
     expect(read('finance-ai.ts')).not.toContain('NOT EXISTS(SELECT 1 FROM finance_ai_proposals p');
     expect(read('record-presentation.ts')).toContain('detail.invoice.status==="draft"&&detail.invoice.source_type==="standalone"');
@@ -122,9 +94,6 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     expect(calls('commerce-facts.ts', 'finPeriodIdByCompanySql')).toBe(0);
     expect(calls('finance-ai.ts', 'finPeriodIdByCompanySql')).toBe(0);
     expect(calls('manufacturing-accounting-sources.ts', 'finPeriodIdByCompanySql')).toBe(0);
-    expect(calls('commerce-facts.ts', 'finPartiesAllByCompanySql')).toBe(0);
-    expect(calls('finance-invoice-read.ts', 'finPartiesAllByCompanySql')).toBe(0);
-    expect(calls('record-presentation.ts', 'finPartiesAllByCompanySql')).toBe(0);
     // finance-books cut over natively; its TS probe call site is gone.
     expect(calls('finance-books.ts', 'finPeriodProbeByCompanySql')).toBe(0);
     expect(calls('finance-starter.ts', 'finPeriodProbeByCompanySql')).toBe(0);
@@ -134,36 +103,32 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
 
 describe('Finance read-tail r57 protected families and retirement', () => {
   test('r15-r56 helpers, native plans, locks and other families stay untouched', () => {
-    const r54 = read('finance-read-tail-r54-sql.ts');
-    expect(count(r54, 'SELECT ')).toBe(2);
-    expect(r54).toContain('`SELECT to_jsonb(${alias})::text image FROM ${table} ${alias} WHERE ${tail}`');
-    const r55 = read('finance-read-tail-r55-sql.ts');
-    expect(count(r55, 'SELECT ')).toBe(2);
-    expect(r55).toContain('`SELECT count(*) FROM ${table} WHERE company_id=?${tail}`');
-    const r56 = read('finance-read-tail-r56-sql.ts');
-    expect(count(r56, 'SELECT ')).toBe(3);
-    expect(r56).toContain('`EXISTS(SELECT 1 FROM finance_bank_transactions t');
-    expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
+    const rust = read('native_finance_read_sql.rs');
+    expect(rust).toContain('::text image FROM');
+    expect(() => read('finance-read-tail-r54-sql.ts')).toThrow();
+    expect(() => read('finance-read-tail-r55-sql.ts')).toThrow();
+    expect(rust).toContain('SELECT count(*) FROM finance_invoices WHERE company_id=?');
+    expect(() => read('finance-read-tail-r56-sql.ts')).toThrow();
+    expect(rust).toContain('EXISTS(SELECT 1 FROM finance_bank_transactions t');
+    expect(read('supplier-payment-money.ts')).toContain('finance_lock_command_receipts_sre');
     expect(read('payroll-other-remittance-facts.ts')).not.toContain('LOCK TABLE finance_charts IN SHARE MODE');
-    expect(read('payroll-other-remittance-facts.ts')).toContain('FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE');
-    expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
+    expect(read('payroll-other-remittance-facts.ts')).toContain("'finance_lock_payroll_other_charts_share'");
+    expect(read('native-finance-read.ts')).not.toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = [...new Set(CASES.map(c => c.file))].sort();
     expect(imported).toEqual([
-      'ecommerce-customers.ts', 'finance-ai.ts',
-      'finance-invoice-read.ts', 'finance-starter.ts', 'journal-planning.ts',
-      'manufacturing-accounting-sources.ts',
-      'pos-daily-facts.ts', 'record-presentation.ts',
+      'ecommerce-customers.ts', 'pos-daily-facts.ts',
     ]);
     for (const file of imported) expect(file.startsWith('native-')).toBe(false);
   });
 
   test('each r57 helper is defined exactly once', () => {
     const helper = read('finance-read-tail-r57-sql.ts');
-    for (const name of ['finPartyIdNameByCompanySql', 'finPeriodIdByCompanySql',
+    expect(count(helper, 'export const finPartyIdNameByCompanySql =')).toBe(1);
+    for (const name of ['finPeriodIdByCompanySql',
       'finPartiesAllByCompanySql', 'finPeriodProbeByCompanySql']) {
-      expect(count(helper, 'export const ' + name + ' =')).toBe(1);
+      expect(count(helper, 'export const ' + name + ' =')).toBe(0);
     }
-    expect(count(helper, 'SELECT ')).toBe(4);
+    expect(count(helper, 'SELECT ')).toBe(1);
   });
 
   test('retirement:ts-statements pins the current owner target of 1394', () => {
@@ -177,9 +142,9 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 12 head literals collapse into four helpers (-12 literals, +4 declarations: 1718 -> 1710); r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703.
-    expect(CASES).toHaveLength(8);
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(CASES).toHaveLength(2);
+    expect(total).toBe(130);
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1718);
   });
 });

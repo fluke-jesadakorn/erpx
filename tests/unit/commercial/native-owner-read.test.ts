@@ -2,27 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import {
-  nativeCommercialOwnerRead,
-  COMMERCIAL_RD_PRINCIPAL_EVENTS,
-  COMMERCIAL_RD_USAGE_METER,
-  COMMERCIAL_RD_USAGE_SNAPSHOT,
-  COMMERCIAL_RD_USAGE_SEAT,
-  COMMERCIAL_RD_PACKAGE_KEY,
-  COMMERCIAL_RD_REVISION_ANCHOR,
-  COMMERCIAL_RD_GRANT_HISTORY,
-  COMMERCIAL_RD_GRANT_CURRENT,
-  COMMERCIAL_RD_GRANT_RECEIPT,
-  COMMERCIAL_RD_CHANGE_SET_EXISTS,
-  COMMERCIAL_RD_CHANGE_SET_RECEIPT,
-  COMMERCIAL_RD_COMPANY_GRANTS,
-  COMMERCIAL_RD_COMPANY_GRANTS_SHARE,
-  COMMERCIAL_RD_PRINCIPAL_COVERAGE,
-  COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK,
-  COMMERCIAL_RD_HISTORY_MONTHS,
-  COMMERCIAL_RD_SEAT_SNAPSHOT,
-  COMMERCIAL_RD_SEAT_SUMMARY_ROWS,
-} from '../../../modules/commercial/server/src/adapters/native-owner-read';
+import { nativeCommercialOwnerRead } from '../../../modules/commercial/server/src/adapters/native-owner-read';
 
 describe('native Commercial owner-read client', () => {
   const envKeys = [
@@ -62,7 +42,7 @@ describe('native Commercial owner-read client', () => {
         headers: { 'content-type': 'application/json' },
       });
     }));
-    for (const kind of [COMMERCIAL_RD_USAGE_SNAPSHOT, COMMERCIAL_RD_USAGE_METER, COMMERCIAL_RD_USAGE_SEAT, COMMERCIAL_RD_PRINCIPAL_EVENTS]) {
+    for (const kind of ['usage.snapshot', 'usage.meter', 'usage.seat', 'principal.events']) {
       expect(await nativeCommercialOwnerRead(kind)).toBe(snapshotSql);
     }
     expect(kinds).toEqual(['usage.snapshot', 'usage.meter', 'usage.seat', 'principal.events']);
@@ -81,7 +61,7 @@ describe('native Commercial owner-read client', () => {
         headers: { 'content-type': 'application/json' },
       });
     }));
-    for (const kind of [COMMERCIAL_RD_PACKAGE_KEY, COMMERCIAL_RD_REVISION_ANCHOR])
+    for (const kind of ['package-grants.package-key', 'package-grants.revision-anchor'])
       expect(await nativeCommercialOwnerRead(kind)).toBe(lockSql);
     expect(kinds).toEqual(['package-grants.package-key', 'package-grants.revision-anchor']);
     expect(paths.every((path) => path.includes('/commercial/owner-read'))).toBe(true);
@@ -91,8 +71,8 @@ describe('native Commercial owner-read client', () => {
     expect(owner).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(owner).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
     const caller = src('adapters/package-grants.ts');
-    expect(caller).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
-    expect(caller).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(caller).toContain("nativeCommercialOwnerRead('package-grants.package-key')");
+    expect(caller).toContain("nativeCommercialOwnerRead('package-grants.revision-anchor')");
     expect(caller).toContain('.bind(`commercial.package:${key}`)');
     expect(caller).toContain('.bind(companyId).first()');
   });
@@ -100,11 +80,12 @@ describe('native Commercial owner-read client', () => {
   it('moves every projection read shell into the native owner contract', () => {
     const projection = readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/adapters/projection.ts'), 'utf8');
     for (const kind of [
-      'COMMERCIAL_RD_PRINCIPAL_COVERAGE',
-      'COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK',
-      'COMMERCIAL_RD_HISTORY_MONTHS',
+      'projection.principal-coverage',
+      'projection.snapshot-header-lock',
+      'projection.history-months',
     ]) expect(projection).toContain(kind);
-    expect(projection).toContain('plans.fragments.principalEvents');
+    expect(projection).toContain('projection.principal-events-eval');
+    expect(projection).not.toContain('plans.fragments.principalEvents');
     expect(projection).not.toMatch(/SELECT\s/);
   });
 
@@ -117,22 +98,25 @@ describe('native Commercial owner-read client', () => {
         headers: { 'content-type': 'application/json' },
       });
     }));
+    const ownerRs = readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/domain/owner_read.rs'), 'utf8');
+    expect(ownerRs).toContain('pub const GRANT_HISTORY: &str = "package-grants.history-rights";');
+    expect(readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/adapters/native-owner-read.ts'), 'utf8')).not.toContain('export const COMMERCIAL_RD_GRANT_HISTORY');
+    expect(readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/adapters/native-owner-read.ts'), 'utf8')).not.toContain('export const COMMERCIAL_RD_SEAT_SNAPSHOT');
+    expect(readFileSync(resolve(__dirname, '../../../modules/commercial/server/src/adapters/native-owner-read.ts'), 'utf8')).not.toContain('export const COMMERCIAL_RD_SEAT_SUMMARY_ROWS');
     for (const kind of [
-      COMMERCIAL_RD_GRANT_HISTORY,
-      COMMERCIAL_RD_GRANT_CURRENT,
-      COMMERCIAL_RD_GRANT_RECEIPT,
-      COMMERCIAL_RD_CHANGE_SET_EXISTS,
-      COMMERCIAL_RD_CHANGE_SET_RECEIPT,
-      COMMERCIAL_RD_COMPANY_GRANTS,
-      COMMERCIAL_RD_COMPANY_GRANTS_SHARE,
-      COMMERCIAL_RD_PRINCIPAL_COVERAGE,
-      COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK,
-      COMMERCIAL_RD_HISTORY_MONTHS,
-      COMMERCIAL_RD_SEAT_SNAPSHOT,
-      COMMERCIAL_RD_SEAT_SUMMARY_ROWS,
+      'package-grants.current-grant',
+      'package-grants.grant-receipt',
+      'package-grants.change-set-exists',
+      'package-grants.change-set-receipt',
+      'package-grants.company-grants',
+      'package-grants.company-grants-for-share',
+      'projection.principal-coverage',
+      'projection.snapshot-header-lock',
+      'projection.history-months',
+      'projection.seat-snapshot',
+      'projection.seat-summary-rows',
     ]) expect(await nativeCommercialOwnerRead(kind)).toBe(snapshotSql);
     expect(kinds).toEqual([
-      'package-grants.history-rights',
       'package-grants.current-grant',
       'package-grants.grant-receipt',
       'package-grants.change-set-exists',
@@ -151,19 +135,19 @@ describe('native Commercial owner-read client', () => {
     delete process.env[envKey];
     for (const key of ['ERPX_NATIVE_COMMERCIAL_CONFIG', 'ERPX_NATIVE_BILLING_CONFIG', 'ERPX_NATIVE_COMMERCIAL_OWNER_WRITE_CONFIG']) delete process.env[key];
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
-    await expect(nativeCommercialOwnerRead(COMMERCIAL_RD_USAGE_METER))
+    await expect(nativeCommercialOwnerRead('usage.meter'))
       .rejects.toMatchObject({ code: 'COMMERCIAL_OWNER_READ_UNAVAILABLE', status: 503 });
   });
 
   it('fails closed on a non-SELECT or unavailable owner response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
-    await expect(nativeCommercialOwnerRead(COMMERCIAL_RD_USAGE_SNAPSHOT))
+    await expect(nativeCommercialOwnerRead('usage.snapshot'))
       .rejects.toMatchObject({ status: 503 });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { sql: 'DELETE FROM billing_usage_meters' } }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
     })));
-    await expect(nativeCommercialOwnerRead(COMMERCIAL_RD_USAGE_SEAT))
+    await expect(nativeCommercialOwnerRead('usage.seat'))
       .rejects.toMatchObject({ code: 'COMMERCIAL_OWNER_READ_RESPONSE_INVALID' });
   });
 });

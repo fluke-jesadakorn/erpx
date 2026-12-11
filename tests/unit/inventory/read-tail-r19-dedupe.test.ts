@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { stockMoveSumSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -25,16 +24,13 @@ const expected = [
 
 describe('Inventory read-tail r19 parameterized aggregate-family dedupe', () => {
   test('canonical helper renders byte-identical SQL and stays read-only', () => {
-    expect(stockMoveSumSql('move.quantity_milli', stockMoves, deliveryWhere)).toBe(expected[0]);
-    expect(stockMoveSumSql('move.value_minor', stockMoves, deliveryWhere)).toBe(expected[1]);
-    expect(stockMoveSumSql('move.quantity_milli', returnStockMoves, returnWhere)).toBe(expected[2]);
-    expect(stockMoveSumSql('move.value_minor', returnStockMoves, returnWhere)).toBe(expected[3]);
+    expect(src('read-tail-sql.ts')).not.toContain('export const stockMoveSumSql'); // retired to INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_* plans
     for (const sql of expected) readOnly(sql);
   });
 
   test('r19 helper literal is defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('COALESCE((SELECT sum(${metric}) FROM (${moves}) move WHERE ${where}),0)')).toHaveLength(2);
+    expect(shared).not.toContain('COALESCE((SELECT sum(${metric}) FROM (${moves}) move WHERE ${where}),0)');
   });
 
   test('settlement-move SUM is composed, never inlined, in the sales adapter', () => {
@@ -42,8 +38,8 @@ describe('Inventory read-tail r19 parameterized aggregate-family dedupe', () => 
     expect(text).not.toContain('COALESCE((SELECT sum(move.quantity_milli) FROM (${sales.stockMoves}) move WHERE ');
     expect(text).not.toContain('COALESCE((SELECT sum(move.value_minor) FROM (${sales.returnStockMoves}) move WHERE ');
     expect(text.match(/stockMoveSumSql\(/g) ?? []).toHaveLength(0);
-    expect(text).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
-    expect(text).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE');
+    expect(text).toContain('inventory_rd_sales_package_obligations_sales');
+    expect(text).toContain('inventory_rd_sales_package_obligations_ecommerce');
   });
 
   test('retirement:ts-statements stays strictly below the r19 BEFORE=402 baseline', () => {

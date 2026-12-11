@@ -12,7 +12,7 @@ import {access} from '@erpx/legal-server/adapters/legal/access';
 import {legalCompanyCapabilityReady} from '@erpx/legal-server/adapters/legal/runtime-gate';
 import {legalPurchaseClockExistsSql} from './legal-read-tail-r29-sources';
 import {nativeLegalLock,LEGAL_LOCK_QUEUED_AI,LEGAL_LOCK_QUEUED_PROCESSING} from './native-legal-lock';
-import {nativeLegalReadFirst,LEGAL_RD_QUEUED_JOB_AI,LEGAL_RD_QUEUED_JOB_PROCESSING,LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD} from './native-legal-read';
+import {nativeLegalReadFirst} from './native-legal-read';
 /** Actual owner item alias only; no caller label can select a capability. */
 export async function legalQueuedPurchasePredicate(database:SqlDatabase,alias:string,kind:'ai'|'documents'|'invitations'|'feature'|'operations'){
  if(await legalPackageEnforcementMode()!=='enforced')return 'TRUE';
@@ -21,10 +21,10 @@ export async function legalQueuedPurchasePredicate(database:SqlDatabase,alias:st
 }
 type JobTable='legal_ai_proposals'|'legal_processing_jobs';
 type QueuedSource={item_id:string;company_id:string;actor_json:string;image:string;document_id:string|null;checksum:string|null};
-async function job(database:SqlDatabase,table:JobTable,id:string){const kind=table==='legal_processing_jobs'?LEGAL_RD_QUEUED_JOB_PROCESSING:LEGAL_RD_QUEUED_JOB_AI;return nativeLegalReadFirst<QueuedSource>(kind,[id],database);}
+async function job(database:SqlDatabase,table:JobTable,id:string){const kind=table==='legal_processing_jobs'?'legal_rd_queued_job_processing':'legal_rd_queued_job_ai';return nativeLegalReadFirst<QueuedSource>(kind,[id],database);}
 async function processingSourceCurrent(database:SqlDatabase,source:QueuedSource){
  if(!source.document_id)return;
- if(!await nativeLegalReadFirst<Record<string,unknown>>(LEGAL_RD_QUEUED_PROCESSING_SOURCE_GUARD,[source.document_id,source.item_id,source.checksum],database))throw new ApiError(409,'LEGAL_JOB_CHANGED','The original queued document source changed.');
+ if(!await nativeLegalReadFirst<Record<string,unknown>>('legal_rd_queued_processing_source_guard',[source.document_id,source.item_id,source.checksum],database))throw new ApiError(409,'LEGAL_JOB_CHANGED','The original queued document source changed.');
 }
 /** Provider inference stays outside this short owner transaction. Its publication
  * rechecks the queued source, current assignment, purchases and final effects. */

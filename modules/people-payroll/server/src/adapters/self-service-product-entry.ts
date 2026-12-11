@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_BASE, PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_HR } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
@@ -16,7 +16,7 @@ export async function workforceProductSelfServiceEntry(database:SqlDatabase,scop
  try{
   const iam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId),actor:StaffActor={userId:scope.userId,assignmentId:scope.assignmentId,role:scope.role,companyId:scope.companyId,branchId:scope.branchId,departmentId:scope.departmentId,iam};
   const current=currentAssignmentReadScope(actor,'workforce_actor_scope');
-  const scopeKind=current.args.length===16?PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_BASE:current.args.length===20?PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_HR:null;
+  const scopeKind=current.args.length===16?'people_payroll_rd_self_service_entry_scope_base':current.args.length===20?'people_payroll_rd_self_service_entry_scope_hr':null;
   if(!scopeKind)throw new ApiError(503,'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE','The native People Payroll read service is unavailable.');
   if(!(await nativePeoplePayrollReadAll<Record<string,unknown>>(scopeKind,[scope.companyId,scope.branchId,scope.departmentId,...current.args,scope.assignmentId,scope.assignmentVersion,scope.sessionId??null,scope.companyId,scope.userId],database)).results[0])return null;
   if(target.kind==='leave-record'||target.kind==='overtime-record'){

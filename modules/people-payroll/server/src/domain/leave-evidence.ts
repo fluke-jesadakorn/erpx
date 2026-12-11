@@ -13,7 +13,7 @@ export type LeaveEvidencePolicy = {
   privacy: "requester_approvers_hr";
   note: string;
 };
-export const leaveEvidencePolicySchema = z.object({
+const leaveEvidencePolicySchema = z.object({
   required: z.boolean(),
   minimumUnits: z.number().nullable(),
   purposeKey: z.enum(leaveEvidencePurposes).nullable(),

@@ -38,10 +38,10 @@ export const dailyPlanSaveSchema = z.object({
 });
 
 export type DailyPlanSave = z.infer<typeof dailyPlanSaveSchema>;
-export type DailyPlanReference = Pick<DailyPlanSave["items"][number], "type" | "id" | "variant">;
+type DailyPlanReference = Pick<DailyPlanSave["items"][number], "type" | "id" | "variant">;
 export type StoredItem = DailyPlanReference & Pick<DailyPlanSave["items"][number], "startMinute" | "plannedMinutes">;
 export type PlanRow = { items_json: string; version: number };
-export type DailyPlanWork = Pick<WorkItem,
+type DailyPlanWork = Pick<WorkItem,
   "type" | "id" | "title" | "detail" | "href" | "status" | "queue" | "dueAt" | "updatedAt" | "nextAction"
 > & { variant: "record" | "override" };
 export type DailyPlanView = {
@@ -58,7 +58,7 @@ export function dailyPlanReferenceKey(reference: DailyPlanReference) {
   return JSON.stringify([reference.type, reference.id, reference.variant]);
 }
 
-export function visibleWork(item: WorkItem): DailyPlanWork {
+function visibleWork(item: WorkItem): DailyPlanWork {
   return {
     type: item.type,
     id: item.id,

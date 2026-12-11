@@ -2,8 +2,6 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import {
   nativeProjectHandoffProject,
   nativeProjectHandoffWork,
-  nativeProjectHandoffs,
-  type NativeHandoffRow,
   type NativeHandoffWorkRow,
   type ProjectActualsActor,
 } from './native-lane-27/client';
@@ -16,13 +14,6 @@ import {
 export function projectStructureSources(db: SqlDatabase, caller: ProjectActualsActor) {
     void db; // retained repository signature; no SQL is issued here
     return {
-        /** Graph actuals are owned by the mounted native Projects graph read;
-         * there is no TypeScript SQL reader. Kept only to satisfy the shared
-         * repository port used by the retained handoff reads. */
-        async graphActuals() { throw new Error('PROJECT_GRAPH_NATIVE_ONLY'); },
-        async handoffs(companyId: string, id: string): Promise<{ results: NativeHandoffRow[] }> {
-            return { results: await nativeProjectHandoffs({ ...caller, companyId }, id) };
-        },
         async handoffProject(id: string, companyId: string) {
             return nativeProjectHandoffProject({ ...caller, companyId }, id);
         },

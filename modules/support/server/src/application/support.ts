@@ -6,7 +6,7 @@ import type { AuthorizedSourceRecord } from "@erpx/records-server/public/source-
 import { supportClosed, supportWorkItems } from "@erpx/support-server/domain/support";
 import { type SupportClock } from "@erpx/support-server/domain/support-clock";
 function supportRead(ports: Pick<SupportCommandPorts, "authorize">, a: WorkContext) { ports.authorize(a, hasPermission(a, "support.read") ? "support.read" : "records.read"); }
-export interface SupportReadPorts {
+interface SupportReadPorts {
     authorize: SupportCommandPorts["authorize"];
     error: SupportCommandPorts["error"];
     ticket(a: WorkContext, id: string): Promise<SupportRow | null>;
@@ -15,13 +15,6 @@ export interface SupportReadPorts {
 export function createGetSupportTicket(ports: SupportReadPorts) { return async (a: WorkContext, id: string) => { supportRead(ports, a); const r = await ports.ticket(a, id); if (!r)
     throw ports.error(hasPermission(a, 'support.read') ? 404 : 403, 'SUPPORT_TICKET_NOT_FOUND', 'Ticket not found in this scope.'); if (!await ports.sourceVisible(a, r))
     throw ports.error(404, 'SUPPORT_TICKET_NOT_FOUND', 'Ticket source is unavailable in this scope.'); return r; }; }
-export function createSupportWorkspace(ports: Pick<SupportCommandPorts, "authorize"> & {
-    tickets(a: WorkContext): Promise<SupportRow[]>;
-    sourceVisible(a: WorkContext, r: SupportRow): Promise<boolean>;
-    orderSources(a: WorkContext): Promise<SupportRow[]>;
-}) { return async (a: WorkContext) => { supportRead(ports, a); const rows = await ports.tickets(a), items: SupportRow[] = []; for (const row of rows)
-    if (await ports.sourceVisible(a, row))
-        items.push(row); const sources = hasPermission(a, 'support.create') && hasPermission(a, 'commerce.read') ? await ports.orderSources(a) : []; return { items, sources, canCreate: hasPermission(a, 'records.write'), canCreateOrder: hasPermission(a, 'support.create') && hasPermission(a, 'commerce.read'), ownReportsOnly: !hasPermission(a, 'support.read') }; }; }
 export function createSupportDetail(ports: {
     ticket(a: WorkContext, id: string): Promise<SupportRow>;
     now(): number;

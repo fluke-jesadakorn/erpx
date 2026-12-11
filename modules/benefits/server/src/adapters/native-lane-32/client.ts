@@ -9,10 +9,10 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
  * accepts no SQL from a caller and has no TypeScript fallback. A missing,
  * malformed or failing native owner fails closed with ApiError(503, ...).
  */
-export const NATIVE_BENEFITS_LANE32_CONFIG = 'ERPX_NATIVE_BENEFITS_LANE32_CONFIG';
+const NATIVE_BENEFITS_LANE32_CONFIG = 'ERPX_NATIVE_BENEFITS_LANE32_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-export type NativeBenefitsLane32Config = Readonly<{
+type NativeBenefitsLane32Config = Readonly<{
   base: string;
   host: string;
   holdingSlug: string;
@@ -21,14 +21,14 @@ export type NativeBenefitsLane32Config = Readonly<{
   companyId?: string;
 }>;
 
-export type PayrollInputArgs = Readonly<{
+type PayrollInputArgs = Readonly<{
   engagementId: string;
   currency: string;
   periodEnd: string;
   periodStart: string;
 }>;
 
-export type PayrollInputRow = Readonly<{
+type PayrollInputRow = Readonly<{
   id: string;
   plan_name: string;
   employee_deduction_minor: number;
@@ -51,7 +51,7 @@ const text = (value: unknown, max: number): value is string =>
   typeof value === 'string' && new TextEncoder().encode(value).length <= max;
 
 /** Strict private configuration. Only loopback, non-reserved ports are trusted. */
-export function nativeBenefitsLane32Configuration(
+function nativeBenefitsLane32Configuration(
   raw: string | undefined,
 ): NativeBenefitsLane32Config {
   if (!raw) return unavailable('BENEFIT_PAYROLL_INPUT_READ_UNAVAILABLE', 'The native Benefits payroll-input service is not configured.');
@@ -177,7 +177,7 @@ function valid(value: unknown): value is PayrollInputRow {
 }
 
 /** Strictly validate the native reply; any deviation fails closed. */
-export function readBenefitPayrollInputsReply(value: unknown): PayrollInputRow[] {
+function readBenefitPayrollInputsReply(value: unknown): PayrollInputRow[] {
   if (
     !record(value) ||
     Object.keys(value).length !== 1 ||
@@ -189,7 +189,7 @@ export function readBenefitPayrollInputsReply(value: unknown): PayrollInputRow[]
 }
 
 /** Injectable client used by the contract test and the owner adapters. */
-export function createBenefitPayrollInputsClient(
+function createBenefitPayrollInputsClient(
   cfg: NativeBenefitsLane32Config,
   transport: Transport,
 ) {

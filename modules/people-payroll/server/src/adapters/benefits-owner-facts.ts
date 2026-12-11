@@ -4,17 +4,9 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {benefitActivePerson, benefitReadImage, benefitSourceWitness} from './pp-read-tail-r69-native';
 import {nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE} from './pp-lock-tail-r68-native';
-export function activeBenefitPerson(db:SqlDatabase,companyId:string,userId:string){return benefitActivePerson<{id:string;engagement_id:string;branch_id:string|null;department_id:string|null}>(db,companyId,userId);}
-export const benefitElectionEmployeeName=()=>"SELECT legal_name FROM hr_people WHERE id=e.person_id";
-export const benefitDependentParticipants=()=>"JOIN hr_people p ON p.id=d.person_id AND p.company_id=d.company_id LEFT JOIN LATERAL (SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON true";
-export const benefitElectionParticipants=()=>"JOIN hr_people p ON p.id=x.person_id AND p.company_id=x.company_id JOIN hr_engagements e ON e.id=x.engagement_id AND e.company_id=x.company_id";
-
 /** Benefits leases these included worker references before the first command
  * snapshot. It does not require a separate People-directory purchase. */
 export function benefitPeopleSourceLocks(database:SqlDatabase){return [nativePpLock(PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE,[]).withContext({db:database})];}
-export async function benefitPeopleSourceWitness(database:SqlDatabase,companyId:string,personId:string){
- return benefitSourceWitness(database,companyId,personId);
-}
 
 /** Closed minimal relations for the original Benefits sensitive-file policy. */
 export const benefitAttachmentPeopleSources={

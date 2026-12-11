@@ -4,7 +4,7 @@ import { compilePreferences } from "@erpx/platform-shared-ui/lib/windows-prefere
 import { createDirectoryPolicy, directoryActionTargets } from '@erpx/identity-access-server/domain/directory-provider';
 import type { DirectorySecret, ProviderConnection } from '@erpx/identity-access-server/domain/providers';
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
-export interface AutomationProviderPorts {
+interface AutomationProviderPorts {
     error: IdentityError;
     secret(connection: ProviderConnection): Promise<DirectorySecret>;
     windowsInventory(connection: ProviderConnection): Promise<unknown>;

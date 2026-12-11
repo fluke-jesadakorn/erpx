@@ -90,7 +90,7 @@ export class NativeEcommerceWave2Error extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export type EcommerceWriteContext = Readonly<{
+type EcommerceWriteContext = Readonly<{
   userId: string;
   companyId: string;
   assignmentId?: string;

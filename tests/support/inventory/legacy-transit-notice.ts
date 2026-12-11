@@ -11,12 +11,12 @@
  */
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { inventoryReadProjection } from '@erpx/inventory-server/public/inventory-read-projections';
-import { inventoryNotificationAudience } from '@erpx/identity-access-server/public/inventory-authority-projections';
+const transitReaders = "JOIN assignments a ON a.company_id=d.company_id AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id IN (d.source_branch_id,d.target_branch_id))) AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'inventory.read')";
 
 export function inventoryTransitSources(db: SqlDatabase) {
   return {
     async prepareTransitNotice(key: string, id: string) {
-      return db.prepare(`INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT DISTINCT ?||'-'||a.user_id,d.company_id,a.user_id,'inventory_transit',d.id,d.version,'Transport handoff updated: inspect dispatch, receipt and discrepancy evidence',d.updated_at ${inventoryReadProjection.transitNotificationSource} ${inventoryNotificationAudience.transitReaders} WHERE d.id=? ON CONFLICT DO NOTHING`)
+      return db.prepare(`INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT DISTINCT ?||'-'||a.user_id,d.company_id,a.user_id,'inventory_transit',d.id,d.version,'Transport handoff updated: inspect dispatch, receipt and discrepancy evidence',d.updated_at ${inventoryReadProjection.transitNotificationSource} ${transitReaders} WHERE d.id=? ON CONFLICT DO NOTHING`)
         .bind(key, id);
     },
   };

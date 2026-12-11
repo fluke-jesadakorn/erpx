@@ -3,7 +3,7 @@ import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { Work, MaintenanceDowntimeEvidenceRow } from "@erpx/maintenance-server/domain/work";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 
-export type DowntimeQuery = { from: number; to: number; query: string; limit: number; cursor?: { endedAt: number; id: string }; recordId?: string };
+type DowntimeQuery = { from: number; to: number; query: string; limit: number; cursor?: { endedAt: number; id: string }; recordId?: string };
 export type MaintenanceRepository = {
   items(): Promise<Work[]>; assets(): Promise<Row[]>; nodes?(): Promise<Row[]>;
   spares(branchId: string): Promise<Awaited<ReturnType<typeof import("@erpx/inventory-server/public/inventory-consumption").availableServiceSpares>>>;

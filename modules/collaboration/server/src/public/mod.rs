@@ -69,6 +69,18 @@ pub mod task_source_origin {
     };
 }
 
+/// Rust port of the read-tail `social_purchase_actor` SQL fragments
+/// (lane 827); successors compose these instead of the TS builders.
+pub mod read_tail_sql {
+    pub use crate::adapters::read_tail_sql::{
+        queued_social_reply_actor_exists, project_purchase_source_absent, social_comment_head,
+        social_follow_post_exists, social_pms_source_fact_exists, social_post_revisions_file_agg,
+        social_post_source_pms_guard, social_purchase_actor_cte, social_purchase_actor_exists,
+        social_purchase_actor_feature, social_task_origin_guard, workforce_actor_scope_exists,
+        SOCIAL_TASK_ORIGIN_POST_EXISTS,
+    };
+}
+
 /// Native Collaboration published-post source policy port.
 pub mod social_source_policy {
     pub use crate::adapters::social_source_policy::{

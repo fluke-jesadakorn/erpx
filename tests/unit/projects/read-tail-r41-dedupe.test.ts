@@ -58,7 +58,7 @@ describe('Projects read-tail r41 closed clock head family', () => {
     expect(collab).not.toContain("import {clockNowMsHead} from './read-tail-r41';");
     expect(collab).not.toContain('const projectAudienceClock =');
     expect(src('native_read_sql.rs')).toContain(audienceCte);
-    expect(collab).toContain('PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_ENG');
+    expect(collab).toContain('projects_rd_social_audience_options_enf_eng');
     expect(collab).not.toContain('packageClockSql');
     expect(collab).not.toContain('MATERIALIZED(SELECT ');
     // Reconstruct the former inline literal from the shared head + unchanged frame.
@@ -70,13 +70,13 @@ describe('Projects read-tail r41 closed clock head family', () => {
 
   test('locks, native SQL and cross-owner projections are excluded and unchanged', () => {
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(st).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(st).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).not.toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
     const po = src('package-obligations.ts');
-    expect(po).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
-    expect(src('people-evaluation-facts.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
+    expect(po).toContain('projects_lock_package_obligations');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
+    expect(src('people-evaluation-facts.ts')).toContain('projects_lock_project_members_share_exclusive');
     const fr = src('final-root-owner-projection-sources.ts');
     expect(fr).toContain('const quotedProjection = (columns: string, relation: string) => selectProjectionFrom(columns, relation);');
     expect(fr).not.toContain('read-tail-r41');
@@ -94,11 +94,9 @@ describe('Projects read-tail r41 closed clock head family', () => {
       }
     };
     walk(srcRoot);
-    // r40 left 74. Two byte-identical clock heads (one in the lock-free CTE
-    // helper, one inline in the collaboration audience CTE) delegate to one
-    // closed universal head: 74-2+1 = 73. Cross-owner final-root projections,
-    // locks and native SQL keep their own literals and are not folded.
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    // Lane 238 retired the scheduled alert remainder with the native reads:
+    // only the package-obligations row-source prefix SELECT remains in TS.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(74);
   });
 });

@@ -26,7 +26,7 @@ export type NativePeopleRelationshipsConfiguration = Readonly<{
   timeoutMs: number;
 }>;
 
-export type NativePeopleRelationshipsTransport = (
+type NativePeopleRelationshipsTransport = (
   method: 'POST',
   url: URL,
   headers: Headers,
@@ -34,7 +34,7 @@ export type NativePeopleRelationshipsTransport = (
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export class NativePeopleRelationshipsError extends Error {
+class NativePeopleRelationshipsError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {

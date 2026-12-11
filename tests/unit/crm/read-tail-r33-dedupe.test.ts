@@ -57,25 +57,17 @@ describe('crm read-tail r33 byte-identical clocked-source SELECT-head family', (
 
   test('leaves locks, command receipts, native kinds and r8-r32 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics.ts'), rp = src('record-purchases.ts');
-    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
-    expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
+    expect(purchases).toContain('crm_lock_purchase_sources');
+    expect(purchases).toContain('crm_rd_command_receipt_exists');
+    expect(purchases).not.toContain('crmCaseEventReceiptWitnessSql');
     expect(rp).not.toContain('crmWorkLeadOwnerProbeSql');
-    expect(rp).toContain('CRM_RD_ANALYTICS_WORK_FILTER');
+    expect(rp).toContain('crm_rd_analytics_work_filter');
     expect(rp).toContain('crmAssignmentScopeExistsSql');
-    expect(analytics).toContain('CRM_RD_ANALYTICS_EVENTS');
-    expect(analytics).toContain('CRM_RD_ANALYTICS_QUALIFICATION_EVENTS');
+    expect(analytics).toContain('crm_rd_analytics_events');
+    expect(analytics).toContain('crm_rd_analytics_qualification_events');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
-      ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
-      ['read-tail-r26-sql.ts', 'export const crmGuestLinkReservationSourceSql'],
-      ['read-tail-r27-sql.ts', 'const crmOpportunityOwnerAnchor ='],
-      ['read-tail-r28-sql.ts', 'export const crmCaseEventReadSql'],
-      ['read-tail-r29-sql.ts', 'const crmAccountReadAnchor ='],
-      ['read-tail-r30-sql.ts', 'export const crmCurrentScopeAllowedSql'],
-      ['read-tail-r31-sql.ts', 'export const crmRevenueJournalHeadSql'],
-      ['read-tail-r32-sql.ts', 'export const crmCommerceOrderReadSql'],
     ] as const) expect(src(file)).toContain(token);
   });
 
@@ -93,7 +85,7 @@ describe('crm read-tail r33 byte-identical clocked-source SELECT-head family', (
   });
 
   test('retirement:ts-statements folds the clocked-source EXISTS head (27 -> 26)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(120);
   });
 });

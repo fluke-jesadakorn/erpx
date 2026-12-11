@@ -48,14 +48,14 @@ describe('marketing read-tail r57 command-receipt guard cutover', () => {
     const purchases = await src('purchases.ts');
     expect(purchases.match(/SELECT /g)).toBeNull();
     expect(purchases).not.toContain("SELECT 1 FROM command_receipts WHERE command_id=?");
-    expect(purchases).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(purchases).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(purchases).toContain('{commandId:command.key,operation:command.operation,recordId:command.target.id,actorId:actor.userId,companyId:actor.companyId},database)');
   });
 
   it('registers the closed kind and its five ordered scope fields on the transport', async () => {
     const transport = await src('native-marketing-read.ts');
-    expect(transport).toContain("export const MARKETING_RD_COMMAND_RECEIPT_PRIOR = 'command-receipt-prior';");
-    expect(transport).toContain('MARKETING_RD_COMMAND_RECEIPT_PRIOR,');
+    expect(transport).not.toContain('MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(transport).toContain("'command-receipt-prior',");
     for (const field of ['commandId?: string', 'operation?: string', 'recordId?: string', 'actorId?: string'])
       expect(transport).toContain(field);
     expect(transport).toContain('scope.commandId, scope.operation, scope.recordId, scope.actorId');
@@ -63,8 +63,8 @@ describe('marketing read-tail r57 command-receipt guard cutover', () => {
 
   it('leaves the shared point-existence head and purchase locks intact', async () => {
     expect((await src('marketing-point-exists-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(await src('purchases.ts')).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('purchases.ts')).toContain("nativeMarketingLock('marketing-lock-purchase'");
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
   });
 
   it('retirement:ts-statements is BEFORE=13 -> AFTER=12', async () => {

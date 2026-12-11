@@ -139,6 +139,36 @@ pub async fn read_overdue_point(
     }
 }
 
+// ---- Executive metric projection family (wave 3) ------------------------------
+
+use super::domain::{
+    METRIC_ROW_KEYS, MetricProjectionInput, unavailable_metric, validate_metric_projection,
+};
+
+/// Owner reader port for the two Billing-owned executive metric projections.
+/// SQL execution stays in the PostgreSQL adapter; this layer owns validation.
+pub trait BillingMetricRead: Send + Sync {
+    fn metric_projection<'a>(
+        &'a self,
+        holding: &'a str,
+        input: &'a MetricProjectionInput,
+    ) -> Lane38Future<'a, Vec<Value>>;
+}
+
+pub async fn read_metric_projection(
+    reader: &dyn BillingMetricRead,
+    holding: &str,
+    input: &MetricProjectionInput,
+) -> Result<Value, BusinessError> {
+    scope(holding)?;
+    validate_metric_projection(input)?;
+    let rows = reader.metric_projection(holding, input).await?;
+    if !rows.iter().all(|row| exact_row(row, &METRIC_ROW_KEYS)) {
+        return Err(unavailable_metric());
+    }
+    Ok(json!({ "rows": rows }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

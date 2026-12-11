@@ -3,7 +3,7 @@ import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ManufacturingCostEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { nativeManufacturingReadAll, type NativeManufacturingReadScope, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_ENFORCED, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_ENFORCED, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR_ENFORCED, MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED, MANUFACTURING_RD_EXECUTIVE_COST_READ, MANUFACTURING_RD_EXECUTIVE_COST_READ_ENFORCED } from './native-manufacturing-read';
+import { nativeManufacturingReadAll, type NativeManufacturingReadScope } from './native-manufacturing-read';
 async function manufacturingCostEvidenceRows(db: SqlDatabase, actor: WorkContext, filters: {
     from: string;
     to: string;
@@ -13,9 +13,9 @@ async function manufacturingCostEvidenceRows(db: SqlDatabase, actor: WorkContext
     id: string;
 } | undefined, limit = 25, recordId?: string) {
     const purchased = await manufacturingMetricSource(db, actor, "production-cost"), enforced = purchased.args.length > 0;
-    const kind = recordId ? (enforced ? MANUFACTURING_RD_EXECUTIVE_COST_READ_ENFORCED : MANUFACTURING_RD_EXECUTIVE_COST_READ)
-        : query ? (cursor ? (enforced ? MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED : MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR) : (enforced ? MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_ENFORCED : MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY))
-        : cursor ? (enforced ? MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR_ENFORCED : MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR) : (enforced ? MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_ENFORCED : MANUFACTURING_RD_EXECUTIVE_COST_SEARCH);
+    const kind = recordId ? (enforced ? 'executive-cost-read-enforced' : 'executive-cost-read')
+        : query ? (cursor ? (enforced ? 'executive-cost-search-query-cursor-enforced' : 'executive-cost-search-query-cursor') : (enforced ? 'executive-cost-search-query-enforced' : 'executive-cost-search-query'))
+        : cursor ? (enforced ? 'executive-cost-search-cursor-enforced' : 'executive-cost-search-cursor') : (enforced ? 'executive-cost-search-enforced' : 'executive-cost-search');
     const scope: NativeManufacturingReadScope = {
         companyId: actor.companyId,
         branchId: actor.branchId ?? undefined,

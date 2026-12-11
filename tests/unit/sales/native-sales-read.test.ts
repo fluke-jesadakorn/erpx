@@ -4,10 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
-  SALES_RD_NOTIFICATION_ATTEMPT,
-  SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED,
-  SALES_RD_PRICE_LIST_ACTIVE,
-  SALES_RD_PRICE_LIST_ITEMS_ACTIVE,
   nativeSalesReadAll,
   nativeSalesReadFirst,
 } from '../../../modules/sales/server/src/adapters/native-sales-read';
@@ -88,14 +84,14 @@ describe('native Sales command-plan read transport', () => {
   it('fails closed when the native owner transport is not configured', async () => {
     delete process.env.ERPX_NATIVE_SALES_DOCUMENTS_CONFIG;
     await expect(
-      nativeSalesReadAll(SALES_RD_PRICE_LIST_ACTIVE, [company], database([])),
+      nativeSalesReadAll('sales_rd_price_list_active', [company], database([])),
     ).rejects.toMatchObject({ code: 'SALES_NATIVE_READ_UNAVAILABLE', status: 503 });
   });
 
   it('fails closed on a malformed native owner transport configuration', async () => {
     process.env.ERPX_NATIVE_SALES_DOCUMENTS_CONFIG = config('http://127.0.0.1:3100');
     await expect(
-      nativeSalesReadAll(SALES_RD_PRICE_LIST_ACTIVE, [company], database([])),
+      nativeSalesReadAll('sales_rd_price_list_active', [company], database([])),
     ).rejects.toBeInstanceOf(Error);
   });
 
@@ -110,10 +106,10 @@ describe('native Sales command-plan read transport', () => {
     const calls: Call[] = [];
     const row = { id: 'list' };
     await expect(
-      nativeSalesReadAll(SALES_RD_PRICE_LIST_ACTIVE, [company], database(calls, row)),
+      nativeSalesReadAll('sales_rd_price_list_active', [company], database(calls, row)),
     ).resolves.toMatchObject({ results: [row] });
     expect(JSON.parse(request!.body)).toMatchObject({
-      kind: SALES_RD_PRICE_LIST_ACTIVE,
+      kind: 'sales_rd_price_list_active',
       values: [company],
     });
     expect(request!.headers).toMatchObject({
@@ -135,7 +131,7 @@ describe('native Sales command-plan read transport', () => {
     process.env.ERPX_NATIVE_SALES_DOCUMENTS_CONFIG = config(base);
     const calls: Call[] = [];
     await expect(
-      nativeSalesReadFirst(SALES_RD_PRICE_LIST_ITEMS_ACTIVE, [company], database(calls)),
+      nativeSalesReadFirst('sales_rd_price_list_items_active', [company], database(calls)),
     ).resolves.toEqual({ one: 1 });
     // The owner-planned statement is prepared on the caller unit and run by batch.
     expect(calls).toEqual([{ sql, values: [company], first: false }]);
@@ -151,10 +147,10 @@ describe('native Sales command-plan read transport', () => {
     process.env.ERPX_NATIVE_SALES_DOCUMENTS_CONFIG = config(base);
     const calls: Call[] = [];
     await expect(
-      nativeSalesReadFirst(SALES_RD_NOTIFICATION_ATTEMPT, ['notice', company, 2], database(calls)),
+      nativeSalesReadFirst('sales_rd_notification_attempt', ['notice', company, 2], database(calls)),
     ).resolves.toEqual({ one: 1 });
     expect(JSON.parse(request!.body)).toMatchObject({
-      kind: SALES_RD_NOTIFICATION_ATTEMPT,
+      kind: 'sales_rd_notification_attempt',
       values: ['notice', company, 2],
     });
     expect(calls).toEqual([{ sql, values: ['notice', company, 2], first: false }]);
@@ -171,13 +167,13 @@ describe('native Sales command-plan read transport', () => {
     const calls: Call[] = [];
     await expect(
       nativeSalesReadFirst<{ installed: boolean }>(
-        SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED,
+        'sales_rd_notification_reconciliation_installed',
         [],
         database(calls, { installed: true }),
       ),
     ).resolves.toEqual({ installed: true });
     expect(JSON.parse(request!.body)).toMatchObject({
-      kind: SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED,
+      kind: 'sales_rd_notification_reconciliation_installed',
       values: [],
     });
     expect(calls).toEqual([{ sql, values: [], first: false }]);
@@ -187,7 +183,7 @@ describe('native Sales command-plan read transport', () => {
     const base = await listen(() => ({ status: 200, value: { data: { statements: [] } } }));
     process.env.ERPX_NATIVE_SALES_DOCUMENTS_CONFIG = config(base);
     await expect(
-      nativeSalesReadAll(SALES_RD_PRICE_LIST_ACTIVE, [company], database([])),
+      nativeSalesReadAll('sales_rd_price_list_active', [company], database([])),
     ).rejects.toMatchObject({ code: 'SALES_NATIVE_READ_UNAVAILABLE', status: 503 });
   });
 });

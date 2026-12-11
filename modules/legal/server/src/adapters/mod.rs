@@ -53,6 +53,7 @@ pub(crate) mod legal_read_tail_r39;
 pub(crate) mod legal_read_tail_r42;
 pub(crate) mod legal_read_tail_r44;
 pub(crate) mod legal_read_tail_r48;
+pub(crate) mod legal_read_tail_r29;
 pub(crate) mod legal_record_sources;
 pub(crate) mod legal_runtime_gate_sources;
 pub(crate) mod legal_service_sources;

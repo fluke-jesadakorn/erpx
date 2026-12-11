@@ -12,7 +12,7 @@ import type { NavigationContext } from "@erpx/work-projection-ui/lib/workplace-n
 import { destinationProduct, product, type ProductId } from "@erpx/commercial-server/public/rules/product-registry";
 import { productEntryCapability } from "@erpx/commercial-server/public/rules/product-entry-capability";
 
-export type ProductLandingContext = Pick<NavigationContext, "role" | "permissions" | "scopeKind" | "beta"> & {
+type ProductLandingContext = Pick<NavigationContext, "role" | "permissions" | "scopeKind" | "beta"> & {
   modules: readonly string[];
   readyModules: readonly string[];
   capabilities: readonly string[];

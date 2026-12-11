@@ -1,1 +1,1 @@
-export {isPmsAttachmentReadTarget,pmsAttachmentReadSourceLocks,pmsAttachmentReadSourceImage,type PmsAttachmentReadTarget} from '@erpx/pms-server/adapters/attachment-read-sources';
+export {isPmsAttachmentReadTarget,pmsAttachmentReadSourceLocks,pmsAttachmentReadSourceImage} from '@erpx/pms-server/adapters/attachment-read-sources';

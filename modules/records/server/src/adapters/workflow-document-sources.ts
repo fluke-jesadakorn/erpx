@@ -3,14 +3,10 @@ import type {Row} from '@erpx/workflow-server/public/flow-routing-contract';
 import {
   nativeRecordsReadAll,
   nativeRecordsReadFirst,
-  RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_RECORD,
-  RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_REQUEST,
-  RECORDS_RD_WORKFLOW_DOCUMENT_RECORD,
-  RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST,
 } from './native-records-read';
 const kinds={
-  request:{row:RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST,page:RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_REQUEST},
-  record:{row:RECORDS_RD_WORKFLOW_DOCUMENT_RECORD,page:RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_RECORD},
+  request:{row:'records_rd_workflow_document_request',page:'records_rd_workflow_document_page_request'},
+  record:{row:'records_rd_workflow_document_record',page:'records_rd_workflow_document_page_record'},
 } as const;
 /** Native owner plans for the Records workflow-document reads. The kind selects
  * the exact fixed statement; the caller's unit and `[company_id,id]` bind are

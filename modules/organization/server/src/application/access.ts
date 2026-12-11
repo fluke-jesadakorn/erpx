@@ -2,7 +2,7 @@ import type { OrganizationAccessData } from "@erpx/organization-ui/lib/organizat
 import type { Clock } from "@erpx/platform-shared-server/index";
 import { assertOrganizationAccess, projectOrganizationAccess, type OrganizationAccessActor, type OrganizationAccessSnapshot } from "@erpx/organization-server/domain/access";
 
-export interface OrganizationAccessRepository {
+interface OrganizationAccessRepository {
   roster(): Promise<Pick<OrganizationAccessSnapshot, "people" | "positions">>;
   nodes(): Promise<OrganizationAccessData["nodes"]>;
   levels(): Promise<OrganizationAccessData["levels"]>;

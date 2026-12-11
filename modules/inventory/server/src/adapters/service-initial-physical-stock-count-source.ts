@@ -1,5 +1,5 @@
 import 'server-only';
-import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
+import {nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
 import {serviceInitialCountExists,nativeServiceCountPersistedMarker} from './native-service-count-source';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
@@ -12,13 +12,13 @@ import {type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {holdingResources} from '@erpx/platform-runtime-server/public/runtime';
 import {serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockMarker} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
-export {serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockMarker,serviceInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockMarkedRows,type ServiceInitialPhysicalStockProof} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
+export {serviceInitialPhysicalStockCapabilities} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
 /** Routing hint only: current authorization and full source evidence are rechecked by Rust. */
 export async function serviceCountWriterOwner(actor:WorkContext,id:string):Promise<'service'|'other'>{
  const database=(await holdingResources(actor.holdingId)).write;
  return serviceCountWriterOwnerInDatabase(database,actor,id);
 }
-export async function serviceCountWriterOwnerInDatabase(database:SqlDatabase,actor:WorkContext,id:string):Promise<'service'|'other'>{
+async function serviceCountWriterOwnerInDatabase(database:SqlDatabase,actor:WorkContext,id:string):Promise<'service'|'other'>{
  const marked=await serviceCountPersistedMarker(database,id);
  if(!marked)return 'other';
  const native=await serviceInitialCountExists(database,id,actor.companyId);
@@ -30,10 +30,10 @@ export async function serviceCountWriterOwnerInDatabase(database:SqlDatabase,act
 export async function serviceCountPersistedMarker(database:SqlDatabase,id:string):Promise<boolean>{
  return nativeServiceCountPersistedMarker(database,id);
 }
-export async function serviceInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst(INVENTORY_RD_COUNT_MARKED_EXISTS,[serviceInitialPhysicalStockMarker,id],database));}
-export async function serviceInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>(INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF,[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
-export async function serviceInitialPhysicalStockSourceLeases(database:SqlDatabase){const receipts=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,[],database),inventory=await nativeInventoryLock(INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,[],database);return [...receipts,...inventory,...serviceInitialPhysicalStockCommerceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
-export async function requireServiceInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
+export async function serviceInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst('inventory_rd_count_marked_exists',[serviceInitialPhysicalStockMarker,id],database));}
+export async function serviceInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>('inventory_rd_service_count_source_proof',[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
+export async function serviceInitialPhysicalStockSourceLeases(database:SqlDatabase){const receipts=await nativeInventoryLock('inventory_lock_count_source_receipts',[],database),inventory=await nativeInventoryLock('inventory_lock_count_source_inventory_ledger',[],database);return [...receipts,...inventory,...serviceInitialPhysicalStockCommerceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
+async function requireServiceInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
  if(actor.departmentId)throw new ApiError(403,'INVENTORY_SCOPE_REQUIRED','Use a current Company or Branch Stock assignment.');
  requirePermission(actor,'inventory.read');requirePermission(actor,permission);
  const current=await requireQueuedCommandAuthority(database,actor,permission);requirePermission(current,'inventory.read');

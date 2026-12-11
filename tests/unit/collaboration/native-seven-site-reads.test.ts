@@ -13,7 +13,15 @@ import { actorScope } from '../../../modules/collaboration/server/src/adapters/w
 import { scheduledFeaturePredicate } from '../../../modules/pms/server/src/public/feature-availability';
 import { socialPostScope, sourceAccessSql } from '../../../modules/collaboration/server/src/public/social-source-policy';
 import { workSocialNativePostPredicate } from '../../../modules/collaboration/server/src/adapters/work-social-source';
-import { jsonbTextIds, socialHandoverAckJoin, socialPostRecipientExists, socialPostRevisionsAgg, workSocialCommentsAgg, workSocialPostsAgg, workSocialSourcesAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 149 retired the TS fragment generators; the literals below are the
+// exact retired renderings, pinned against the Rust planner plan bytes.
+const workSocialPostsAgg = '(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM posts p)';
+const workSocialCommentsAgg = (tail: string) => `(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM social_comments c ${tail})`;
+const workSocialSourcesAgg = '(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.post_id,s.ordinal) FROM social_post_sources s JOIN posts p ON p.id=s.post_id)';
+const socialPostRevisionsAgg = (tail: string) => `(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r ${tail})`;
+const socialPostRecipientExists = (tail: string) => `EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND ${tail})`;
+const socialHandoverAckJoin = (projection: string, tail: string) => `SELECT ${projection} FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version${tail}`;
+const jsonbTextIds = '(SELECT jsonb_array_elements_text(?::jsonb))';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const adapters = resolve(root, 'adapters');
@@ -120,6 +128,7 @@ describe('work-task purchase source native read', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { statements: [{ sql: opsSql, values: [] }] } }), { status: 200 })));
     const expectedSql = `WITH origins AS(SELECT * FROM social_task_origins WHERE task_id=?),ids AS(SELECT post_id id FROM origins UNION SELECT ?::text WHERE ?::text IS NOT NULL),posts AS(SELECT p.* FROM social_posts p JOIN ids ON ids.id=p.id WHERE p.company_id=?)\n SELECT COALESCE((SELECT bool_or(${await workSocialNativePostPredicate('p')}) FROM posts p),false) work_social,\n jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image,\n (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.post_id),'[]'::jsonb)::text FROM origins o) origin_image`;
     expect(sha(expectedSql)).toBe('c0c363b42056c838ef53310185079eefbc123d87e9e50db359f51bdb26f2a774');
+    expect(planner).toContain(`jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image`);
     const bodies: Body[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
@@ -172,6 +181,10 @@ describe('handover receipts native read', () => {
     await expect(readableHandoverReceipts(db, selectedActor as never, ['post-1'])).resolves.toEqual([row]);
     expect(bodies[0]).toMatchObject({ kind: 'readable_handover_receipts', ctePrefix: '', runtimePredicate: 'TRUE' });
     expect(sha(calls.sql ?? '')).toBe('ab10d44ad7f43d9a905e87339bb19107559685369b204d79eda0d13819499108');
+    expect(planner).toContain('recipient = "EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)"');
+    expect(planner).toContain('ack_one = "SELECT 1 FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND ack.user_id=? AND recipient.user_id<>p.author_id"');
+    expect(planner).toContain('ack_count = "SELECT count(*)::int FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version AND recipient.user_id<>p.author_id"');
+    expect(planner).toContain('p.id IN(SELECT jsonb_array_elements_text(?::jsonb))');
     const values = JSON.parse(bodies[0].valuesJson ?? '[]') as unknown[];
     expect(values.slice(0, 5)).toEqual(['user-1', 'user-1', '["post-1"]', 'company-1', 'user-1']);
     expect(values.slice(7)).toEqual(['assign-1']);

@@ -1,13 +1,12 @@
 import {describe,expect,test} from "vitest";
-import {createQueuePolicyApplication,type QueuePolicyPorts} from "@erpx/operations-server/application/queue-policy";
 import {createAssetApplication,type AssetPorts} from "@erpx/marketing-server/application/asset";
 import {formRequiresConsent} from "@erpx/marketing-server/domain/asset";
-import {nextOccurrence,wallClock} from "@erpx/maintenance-server/domain/recurrence";
 import {createMarketingApplication,type MarketingRepository,type MarketingMutation} from "@erpx/marketing-server/application/marketing";
 import {createMarketingCampaignApplication} from "@erpx/marketing-server/application/campaigns";
-import {createMarketingPresentationApplication,type MarketingPresentationPorts} from "@erpx/marketing-server/application/public-form";
+import {createMarketingPresentationApplication} from "@erpx/marketing-server/application/public-form";
+type MarketingPresentationPorts = Parameters<typeof createMarketingPresentationApplication>[0];
 
-type Command=Parameters<QueuePolicyPorts["persist"]>[0]|Parameters<AssetPorts["persist"]>[0];
+type Command=Parameters<AssetPorts["persist"]>[0];
 function fixture(){const commands:Command[]=[],calls:string[]=[];const ports={clock:{now:()=>42},branchId:"actor-branch" as string|null,departmentId:"actor-department" as string|null,companyScope:true,async authorize(){calls.push("authorize");},validatePresentation(){calls.push("presentation");},async replay():Promise<{id:string;version:number;status:string}|null>{calls.push("replay");return null;},async persist(command:Command):Promise<{id:string;version:number;status:string}>{commands.push(command);return {id:command.id,version:1,status:"draft"};}};return {ports,calls,commands};}
 
 describe("remaining business owners use semantic ports",()=>{
@@ -17,10 +16,12 @@ describe("remaining business owners use semantic ports",()=>{
  // agreement application is retired with its producer. Customer Authority
  // duplicate requests now run through the native owner (`customer_duplicate`
  // request cases), so only the retained semantic ports below remain.
- test("Operations normalizes only the persisted catalogue, retaining command fingerprint input",async()=>{
-  const f=fixture(),input={area:"safety",name:"Safety response",sourceKinds:["asset","staff_task","asset"],targetMinutes:60};
-  await createQueuePolicyApplication(f.ports)(input,"key");expect(f.commands[0]).toMatchObject({id:"queue-policy-key",operation:"operations.policy.draft",sourceKinds:["asset","staff_task"],input,now:42});
-  await expect(createQueuePolicyApplication(f.ports)({...input,sourceKinds:["unknown"]},"other")).rejects.toThrow();expect(f.commands).toHaveLength(1);
+ test("Operations queue policy is Rust-owned (operations_commands queue_policy)",async()=>{
+  const {readFileSync,existsSync}=await import("node:fs");
+  const rs=readFileSync(new URL('../../../modules/operations/server/src/application/operations_commands.rs',import.meta.url),'utf8');
+  expect(rs).toContain('queue_policy_record_id');
+  expect(rs).toContain('operations.policy.draft');
+  expect(existsSync(new URL('../../../modules/operations/server/src/application/queue-policy.ts',import.meta.url))).toBe(false);
  });
  test("Marketing validates presentation then explicit consent before replay",async()=>{
   const f=fixture(),input={kind:"form",name:"Contact form",configuration:{consentRequired:false},preview:{}};
@@ -28,21 +29,15 @@ describe("remaining business owners use semantic ports",()=>{
   await createAssetApplication(f.ports)({...input,configuration:{consentRequired:true}},"key");expect(f.commands[0]).toMatchObject({id:"marketing-form-key",operation:"marketing.asset.create",now:42,result:{status:"draft",version:1}});
   expect(formRequiresConsent('{"consentRequired":true}')).toBe(true);expect(formRequiresConsent("invalid")).toBe(false);expect(formRequiresConsent({consentRequired:"true"})).toBe(false);
  });
- test("revoked authority and lost-response replay cannot persist another owner command",async()=>{
-  const f=fixture();f.ports.authorize=async()=>{throw new Error("revoked");};
-  await expect(createQueuePolicyApplication(f.ports)({area:"safety",name:"Safety response",sourceKinds:["asset"],targetMinutes:60},"key")).rejects.toThrow("revoked");expect(f.commands).toEqual([]);
-  f.ports.authorize=async()=>{};f.ports.replay=async()=>({id:"original-policy",status:"draft",version:1});
-  expect(await createQueuePolicyApplication(f.ports)({area:"safety",name:"Safety response",sourceKinds:["asset"],targetMinutes:60},"key")).toMatchObject({id:"original-policy"});expect(f.commands).toEqual([]);
- });
 });
 
-describe("Maintenance wall-clock recurrence",()=>{
- test("retains wall-clock definition while resolving a DST gap to the next valid minute",()=>{
-  expect(nextOccurrence("2026-03-07T02:30","America/New_York",1)).toEqual({local:"2026-03-08T02:30",resolvedLocal:"2026-03-08T03:00",at:Date.parse("2026-03-08T07:00:00Z")});
- });
- test("selects the first instant in a DST fold and keeps fixed-zone cadence",()=>{
-  expect(nextOccurrence("2026-10-31T01:30","America/New_York",1)).toEqual({local:"2026-11-01T01:30",resolvedLocal:"2026-11-01T01:30",at:Date.parse("2026-11-01T05:30:00Z")});
-  expect(wallClock(Date.parse("2026-10-05T00:00:00Z"),"Asia/Bangkok")).toBe("2026-10-05T07:00");
+describe("Maintenance wall-clock recurrence is Rust-owned",()=>{
+ test("retires the TS recurrence module; the Rust recurrence port owns DST resolution",()=>{
+  const ts=readFileSync(new URL('../../../modules/maintenance/server/src/domain/recurrence.ts',import.meta.url),'utf8');
+  expect(ts.trim()).toBe('export {};');
+  expect(ts).not.toContain('nextOccurrence');
+  const rs=readFileSync(new URL('../../../modules/maintenance/server/src/domain/recurrence.rs',import.meta.url),'utf8');
+  expect(rs).toContain('pub struct NextOccurrence');
  });
 });
 
@@ -126,7 +121,7 @@ describe("Marketing public form projection",()=>{
  });
 });
 
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 describe('Public Marketing submission TS application is retired (native owner)',()=>{
  test('application and adapter public-submission modules are deleted; the native public-submission route owns submission',()=>{
   expect(existsSync(new URL('../../../modules/marketing/server/src/application/public-submission.ts',import.meta.url))).toBe(false);

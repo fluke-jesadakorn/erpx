@@ -8,9 +8,9 @@ import { hasPermission } from '@erpx/identity-access-ui/lib/permissions';
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
 import { nativeTalentReadAll, nativeTalentReadFirst } from '../adapters/native-talent-read';
 import { talentPurchaseControls } from './purchases';
-import type { TalentRow } from '../domain/talent';
+type TalentRow = Record<string, string | number | null>;
 
-export type TalentDetailView = {
+type TalentDetailView = {
   application: TalentRow;
   history: TalentRow[];
   proposal: TalentRow | null;

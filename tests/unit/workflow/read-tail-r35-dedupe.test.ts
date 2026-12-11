@@ -2,7 +2,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { jsonEachApproverPoolSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { fragments, fill } from '../../../modules/workflow/server/src/adapters/read-fragments';
+const jsonEachApproverPoolSql = (poolExpr: string) => fill(fragments.jsonEach, { expr: `COALESCE(${poolExpr},'[]')` });
 import { participantSql } from '../../../modules/workflow/server/src/adapters/approval-participant-projection';
 import { nativeApprovalPlanningPorts } from '../../../modules/workflow/server/src/adapters/approval-planning';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -53,7 +54,8 @@ describe('approver-pool erpx_json_each generator family (r35)', () => {
       readFile(new URL('../../../modules/workflow/server/src/adapters/approval-planning.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/approval-participant-projection.ts', import.meta.url), 'utf8'),
     ]);
-    expect(shared.match(/export const jsonEachApproverPoolSql/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const jsonEachApproverPoolSql/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const jsonEachApproverPoolSql =/g) ?? []).toHaveLength(1);
     expect(planning).not.toContain("erpx_json_each(COALESCE(approver_pool_json");
     expect(planning).toContain("approverUnionProjectionSql('plain')");
     expect(participant).not.toContain("erpx_json_each(COALESCE(ast.approver_pool_json");

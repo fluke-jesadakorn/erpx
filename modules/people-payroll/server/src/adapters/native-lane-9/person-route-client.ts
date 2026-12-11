@@ -46,7 +46,7 @@ function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boo
   return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 
-export async function directRoute(
+async function directRoute(
   url: URL,
   headers: Headers,
   init: { body: string; signal: AbortSignal },
@@ -61,8 +61,8 @@ export async function directRoute(
   });
 }
 
-export type RoutePerson = Readonly<{ user_id: string; legal_name: string }>;
-export type RouteResult = Readonly<{ results: readonly RoutePerson[] }>;
+type RoutePerson = Readonly<{ user_id: string; legal_name: string }>;
+type RouteResult = Readonly<{ results: readonly RoutePerson[] }>;
 
 /**
  * Native replacement of `routePeople` in `adapters/work-review-facts.ts`.

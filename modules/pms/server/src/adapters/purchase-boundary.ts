@@ -8,9 +8,9 @@ import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runti
 import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, runPurchaseBoundary, purchaseCommandFailure,
   pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { pmsCommandPurchases } from "@erpx/pms-server/domain/package-commands";
-import { nativePmsReadFirst, PMS_RD_COMMAND_RECEIPT } from "./native-pms-read";
+import { nativePmsReadFirst } from "./native-pms-read";
 
-export type PmsPurchaseCommand = { actor: WorkContext; operation: string; input: unknown; key: string };
+type PmsPurchaseCommand = { actor: WorkContext; operation: string; input: unknown; key: string };
 /** Staff and durable Night Audit share this adapter. Keep the original Property
  * session lock, indexed reads and pipelined transaction options. */
 export async function withPmsPurchasedCommand<Result>(owner: TransactionalSqlDatabase, command: PmsPurchaseCommand,
@@ -21,7 +21,7 @@ export async function withPmsPurchasedCommand<Result>(owner: TransactionalSqlDat
   try {
     return await owner.transaction(async transaction => {
       await transaction.batch(companyPurchaseReadLocks(transaction, actor.companyId));
-      const replay = !!await nativePmsReadFirst(PMS_RD_COMMAND_RECEIPT, [key, `pms.${operation}`, actor.userId, actor.companyId], transaction);
+      const replay = !!await nativePmsReadFirst("pms_rd_command_receipt", [key, `pms.${operation}`, actor.userId, actor.companyId], transaction);
       const scopes = pmsCommandPurchases(operation, input).map(scope => ({ companyId: actor.companyId, ...scope, ...(replay ? { purpose: "history" as const } : {}) }));
       const boundaries = scopes.map((scope, index) => purchaseCommandBoundary(transaction, mode, `${key}:pms-purchase:${index}`, scope)!);
       for (const scope of scopes) await checkPurchasedCapability(transaction, mode, scope);

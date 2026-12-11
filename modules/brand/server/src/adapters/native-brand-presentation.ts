@@ -450,7 +450,7 @@ function translate(error: unknown): never {
   );
 }
 
-export function createNativeBrandPresentationClient(
+function createNativeBrandPresentationClient(
   raw: string,
   transport: typeof direct = direct,
 ) {

@@ -8,14 +8,12 @@ import { nativePosEvidenceDetail } from './native-lane-25/detail-client';
 import { nativePosDayCloses } from './native-lane-25/day-closes-client';
 import { roomChargeReversalWork } from "@erpx/pos-server/adapters/room-charge-reversal-queue";
 import { posGuestAccountInterface } from "@erpx/pms-server/public/pos-guest-account-interface";
-import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
-import { hospitalityOwnerProjectionSources as pmsProjectionSources } from "@erpx/pms-server/public/hospitality-owner-projection-sources";
+import { nativePosAllocatedGroupsStatement, nativePosAllocatedSourcesStatement, nativePosKitchenLinesStatement, nativePosPmsSourceReversalStatement, nativePosRegisterCatalogListStatement, nativePosSalesPagePlan } from './native-pos-workspace-reads';
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import 'server-only';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import {all,one} from '@erpx/platform-runtime-server/public/runtime/sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { readPurchasedAccesses, posPackageEnforcementMode, type PurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -29,14 +27,6 @@ import { PosReadCommerceFacts } from "@erpx/commerce-server/public/pos-facts";
 import { PosReadInventoryFacts } from "@erpx/inventory-server/public/pos-facts";
 import { PosReadFinanceFacts } from "@erpx/finance-server/public/pos-facts";
 import { PosReadOrganizationFacts } from "@erpx/organization-server/public/pos-facts";
-const allocatedTotalsHeadSql = (): string => `WITH allocated AS (
- SELECT l.*,f.state fulfillment_state,
- ROUND(f.cost_minor::numeric*SUM(l.quantity_milli) OVER(PARTITION BY f.id ORDER BY l.id)/f.quantity_milli)
- -ROUND(f.cost_minor::numeric*(SUM(l.quantity_milli) OVER(PARTITION BY f.id ORDER BY l.id)-l.quantity_milli)/f.quantity_milli) cost_share
- FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE f.company_id=?
- ), totals AS (SELECT sale_id,SUM(refunded_minor) refunds_minor,SUM(refunded_tax_minor) refunded_tax_minor,
- SUM(CASE WHEN fulfillment_state='delivered' THEN cost_share ELSE 0 END-returned_cost_minor) cost_minor FROM allocated GROUP BY sale_id)`;
-
 function unit(db: SqlDatabase, actor: WorkContext): PosReadUnit<SqlStatement> {
     return {
         hotelLinks: (company,branch) => posGuestAccountInterface(db).hotels(company,branch),
@@ -66,10 +56,7 @@ function unit(db: SqlDatabase, actor: WorkContext): PosReadUnit<SqlStatement> {
             fact3: boolean;
             branch3: string | null;
             branch4: string | null;
-        }) => all(db, `SELECT p.*,c.barcode,c.category,COALESCE(c.kind,'stock') kind,COALESCE(c.station,'Kitchen') station,COALESCE(c.recipe_json,'[]') recipe_json,COALESCE(c.modifiers_json,'[]') modifiers_json,COALESCE(c.tax_inclusive,false) tax_inclusive,COALESCE(c.version,0) catalog_version,c.enabled,c.image_id,
-   COALESCE((SELECT json_agg(rc.register_id ORDER BY rc.register_id)::text FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=p.id AND rc.enabled=true AND r.active=true AND (?::text IS NULL OR r.branch_id=?)),'[]') register_ids_json
-   FROM (${commerceProjectionSources.commerce_products}) p LEFT JOIN pos_catalog c ON c.product_id=p.id AND c.company_id=p.company_id WHERE p.company_id=? AND p.status='active'
-   AND (?=true OR c.enabled=true AND EXISTS(SELECT 1 FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=p.id AND rc.enabled=true AND r.active=true AND (?::text IS NULL OR r.branch_id=?))) ORDER BY p.name`, facts.branch, facts.branch2, facts.company, facts.fact3, facts.branch3, facts.branch4),
+        }) => nativePosRegisterCatalogListStatement(db, facts),
         readCommerceWarehouses1: facts => PosReadCommerceFacts(db).readCommerceWarehouses1(facts),
         readPosPayments1: (facts: {
             company: string;
@@ -93,7 +80,7 @@ function unit(db: SqlDatabase, actor: WorkContext): PosReadUnit<SqlStatement> {
             company: string;
             branch: string | null;
             branch2: string | null;
-        }) => all(db, `SELECT f.*,p.name product_name,(SELECT l.modifiers_json FROM pos_lines l WHERE l.fulfillment_id=f.id LIMIT 1) modifiers_json,(SELECT string_agg(DISTINCT s.number, ', ') FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.fulfillment_id=f.id) sale_numbers FROM pos_fulfillments f JOIN (${commerceProjectionSources.commerce_products}) p ON p.id=f.product_id WHERE f.company_id=? AND (?::text IS NULL OR f.branch_id=?) AND f.kind='recipe' AND f.state NOT IN ('delivered','cancelled') ORDER BY f.created_at`, facts.company, facts.branch, facts.branch2),
+        }) => nativePosKitchenLinesStatement(db, facts),
         readPosRefunds1: (facts: {
             company: string;
             branch: string | null;
@@ -120,7 +107,7 @@ function unit(db: SqlDatabase, actor: WorkContext): PosReadUnit<SqlStatement> {
             fact1: string;
             company: string;
             branch_id: string | number | boolean | null;
-        }) => one(db, `SELECT ps.property_id,ps.record_id guest_account_entry_id,p.version property_version,r.reversal_entry_id,r.reason reversal_reason,r.reversed_at FROM (${pmsProjectionSources.pms_sources}) ps JOIN (${pmsProjectionSources.pms_properties}) p ON p.id=ps.property_id LEFT JOIN pos_room_charge_reversals r ON r.sale_id=? WHERE ps.source_key=? AND p.company_id=? AND p.branch_id=?`, facts.id, facts.fact1, facts.company, facts.branch_id),
+        }) => nativePosPmsSourceReversalStatement(db, facts),
         readPosConnections1: (facts: {
             company: string;
         }) => nativePosConnectionsRowStatement(db, facts.company),
@@ -133,12 +120,7 @@ function unit(db: SqlDatabase, actor: WorkContext): PosReadUnit<SqlStatement> {
             company2: string;
             branch: string | null;
             branch2: string | null;
-        }) => all(db, `${allocatedTotalsHeadSql()}
- SELECT s.business_date,s.branch_id,s.register_id,s.shift_id,s.currency,COUNT(*) bills,SUM(s.subtotal_minor) subtotal_minor,SUM(s.tax_minor) tax_minor,
- SUM(s.discount_minor) discount_minor,SUM(s.total_minor) total_minor,SUM(t.refunds_minor) refunds_minor,
- SUM(t.cost_minor) cost_minor,SUM(s.subtotal_minor-t.refunds_minor+t.refunded_tax_minor-t.cost_minor) gross_profit_minor
- FROM pos_sales s JOIN totals t ON t.sale_id=s.id WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.state='completed' AND NOT EXISTS(SELECT 1 FROM (${pmsProjectionSources.pms_sources}) ps WHERE ps.source_key='pos:'||s.id||':'||s.id)
- GROUP BY s.business_date,s.branch_id,s.register_id,s.shift_id,s.currency ORDER BY s.business_date DESC LIMIT 90`, facts.company, facts.company2, facts.branch, facts.branch2),
+        }) => nativePosAllocatedGroupsStatement(db, facts),
         readPosRefundPayments2: (facts: {
             company: string;
             branch: string | null;
@@ -234,25 +216,20 @@ function unit(db: SqlDatabase, actor: WorkContext): PosReadUnit<SqlStatement> {
             shiftId: string;
             currency: string;
             fact8: number;
-        }) => all(db, `${allocatedTotalsHeadSql()}, sources AS (
- SELECT s.*,t.refunds_minor,t.cost_minor,s.subtotal_minor-t.refunds_minor+t.refunded_tax_minor-t.cost_minor gross_profit_minor
- FROM pos_sales s JOIN totals t ON t.sale_id=s.id WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.state='completed'
- AND NOT EXISTS(SELECT 1 FROM (${pmsProjectionSources.pms_sources}) ps WHERE ps.source_key='pos:'||s.id||':'||s.id)
- AND s.business_date=? AND s.register_id=? AND s.shift_id=? AND s.currency=?
- ) SELECT *,SUM(total_minor) OVER() group_total_minor,COUNT(*) OVER() group_count FROM sources ORDER BY created_at DESC,id LIMIT 31 OFFSET ?`, facts.companyId, facts.companyId2, facts.branchId, facts.branchId2, facts.businessDate, facts.registerId, facts.shiftId, facts.currency, facts.fact8),
+        }) => nativePosAllocatedSourcesStatement(db, facts),
         posCustomers: (arg0: WorkContext) => posCustomers(db, arg0),
         salesPage: (facts: {
             company: string;
             branch: string | null;
             historyQuery: string;
             cursor?: string;
-        }) => readListPage<import("@erpx/pos-server/public/pos-core").PosRow & {
+        }) => nativePosSalesPagePlan(facts.company, facts).then(planned => readListPage<import("@erpx/pos-server/public/pos-core").PosRow & {
             id: string;
             page_key: string;
         }>(db, {
-            sql: "SELECT s.*,r.name register_name,s.created_at::text page_key FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?='' OR s.number ILIKE ?)",
-            args: [facts.company, facts.branch, facts.branch, facts.historyQuery.slice(0, 100), `%${facts.historyQuery.slice(0, 100)}%`], cursor: facts.cursor, descending: true, scope: [facts.company, facts.branch, 'pos-history', facts.historyQuery],
-        }), batch: effects => db.batch(effects)
+            sql: planned.sql,
+            args: planned.values, cursor: facts.cursor, descending: true, scope: [facts.company, facts.branch, 'pos-history', facts.historyQuery],
+        })), batch: effects => db.batch(effects)
     };
 }
 const application = createPosRead<SqlStatement>({ clock: { now: () => Date.now() }, uuid: randomUUID, hash: value => createHash("sha256").update(value).digest("hex"), environment: key => process.env[key], require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write, actor) });

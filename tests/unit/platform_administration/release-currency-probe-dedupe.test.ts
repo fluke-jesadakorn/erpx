@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 vi.mock('server-only', () => ({}));
 
-import { releaseCurrencyPredicate, thbCurrencyProbeSql } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
+import { releaseCurrencyPredicate } from '../../../modules/platform-administration/server/src/adapters/release-predicate';
 import { platformOwnerProjectionSources as financePlatformSources } from '../../../modules/finance/server/src/public/platform-owner-projection-sources';
 import { platformOwnerProjectionSources as commercePlatformSources } from '../../../modules/commerce/server/src/public/platform-owner-projection-sources';
 import { platformOwnerProjectionSources as posPlatformSources } from '../../../modules/pos/server/src/public/platform-owner-projection-sources';
@@ -24,11 +24,13 @@ const preCurrencyPredicate = (companyExpression: string) => `(SELECT NOT EXISTS(
     FROM (SELECT ${companyExpression}::text AS id) scope_company)`;
 
 describe('Platform Administration release-currency parameterized-family dedupe (r10)', () => {
-  test('the shared probe renders byte-identical SQL and stays read-only', () => {
-    expect(thbCurrencyProbeSql('SRC', "c.base_currency<>'THB'"))
-      .toBe("SELECT 1 FROM (SRC) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB'");
-    expect(thbCurrencyProbeSql('SRC', 'c.x=1')).toContain('SELECT ');
-    expect(thbCurrencyProbeSql('SRC', 'c.x=1')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('the shared probe is owner-local and byte-identical through the currency predicate', () => {
+    const text = source('adapters/release-predicate.ts');
+    expect(text).toContain("return projectionSourceHeadSql('1', source, 'c', `c.company_id=scope_company.id AND ${condition}`)");
+    expect(text).toContain('function thbCurrencyProbeSql');
+    expect(text).not.toContain('export function thbCurrencyProbeSql');
+    expect(releaseCurrencyPredicate('?')).toContain("SELECT 1 FROM (SELECT");
+    expect(releaseCurrencyPredicate('?')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('releaseCurrencyPredicate renders byte-identical to the pre-dedupe literal', () => {
@@ -39,7 +41,8 @@ describe('Platform Administration release-currency parameterized-family dedupe (
 
   test('the probe body survives once in the helper and every family caller is composed', () => {
     const text = source('adapters/release-predicate.ts');
-    expect(text.match(/export function thbCurrencyProbeSql/g)).toHaveLength(1);
+    expect(text.match(/function thbCurrencyProbeSql/g)).toHaveLength(1);
+    expect(text.match(/export function thbCurrencyProbeSql/g)).toBeNull();
     expect(text.split('c.company_id=scope_company.id').length - 1).toBe(1);
     for (const call of [
       'thbCurrencyProbeSql(financePlatformSources.finance_charts,',

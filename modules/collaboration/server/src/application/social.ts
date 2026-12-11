@@ -1,7 +1,7 @@
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FeedFilter, SocialPost } from '@erpx/collaboration-server/domain/social';
 type Row = Record<string, unknown>;
-export interface SocialPorts {
+interface SocialPorts {
     feed(actor: WorkContext, filter: FeedFilter): Promise<{
         rows: Row[];
         comments: {

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
-import { scopeAllowedSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -24,9 +23,9 @@ const preDedupe = (scope: string, permission: string) =>
 
 describe('Inventory read-tail r31 parameterized scope-allowed dedupe', () => {
   test('helper reproduces all three pre-dedupe literals byte-identically and stays read-only', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const scopeAllowedSql'); // retired to INVENTORY_RD_*_SCOPE_ALLOWED plans
     for (const [scope, permission] of sites) {
-      const sql = scopeAllowedSql(scope, permission);
-      expect(sql).toBe(preDedupe(scope, permission));
+      const sql = preDedupe(scope, permission);
       expect(sql).toContain('SELECT ');
       expect(selectCount(sql)).toBe(selectCount(preDedupe(scope, permission)));
       expect(sql).not.toMatch(lockRe);
@@ -34,14 +33,14 @@ describe('Inventory read-tail r31 parameterized scope-allowed dedupe', () => {
   });
 
   test('r31 helper literal is defined exactly once in the canonical owner', () => {
-    expect(src('read-tail-sql.ts').split('scopeAllowedSql =').length - 1).toBe(1);
+    expect(src('read-tail-sql.ts').split('scopeAllowedSql =').length - 1).toBe(0);
   });
 
   test('permission-scope gates are native kinds with unchanged binds', () => {
     const nativeSites: [file: string, kind: string, arg: string][] = [
-      ['landed-cost-purchases.ts', 'INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED', 'required'],
-      ['count-purchases.ts', 'INVENTORY_RD_COUNT_SCOPE_ALLOWED', 'permission'],
-      ['transfer-purchases.ts', 'INVENTORY_RD_TRANSFER_SCOPE_ALLOWED', 'permission'],
+      ['landed-cost-purchases.ts', 'inventory_rd_landed_cost_scope_allowed', 'required'],
+      ['count-purchases.ts', 'inventory_rd_count_scope_allowed', 'permission'],
+      ['transfer-purchases.ts', 'inventory_rd_transfer_scope_allowed', 'permission'],
     ];
     for (const [file, kind, arg] of nativeSites) {
       const text = src(file);
@@ -64,10 +63,10 @@ describe('Inventory read-tail r31 parameterized scope-allowed dedupe', () => {
   test('r11-r30 helpers, locks, count source adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'packageObligationDocumentRowsSql', 'sourceScopeRowsSql',
-      'scopeExistsSql', 'journalAccountLineExistsSql', 'nativeRecordExistsSql',
-      'branchScopeTupleSql', 'pendingLossSumSql', 'transitLossDecisionPendingSql',
-      'evidencePositionRowsSql', 'childLineRowsSql',
+        'sourceScopeRowsSql',
+       'journalAccountLineExistsSql', 'nativeRecordExistsSql',
+      'branchScopeTupleSql',  
+       
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

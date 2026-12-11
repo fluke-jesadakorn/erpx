@@ -1,5 +1,5 @@
 import { PP_LOCK_TABLE_TALENT_PACKAGE, ppLockRows } from './pp-lock-tail-r68-native';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_TALENT_PACKAGE_OBLIGATIONS } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 import "server-only";
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -13,6 +13,6 @@ export async function lockTalentPeoplePackageObligationSources(owner:PostgresDat
  * Later People onboarding and compensation review remain with the HR owner. */
 export async function talentPeoplePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
  owner.assertActiveTransaction(database);if(sources.get(database)!==input.companyId)throw Error("TALENT_PEOPLE_PACKAGE_OBLIGATION_SOURCE_REQUIRED");assertTalentPackageObligationSources(owner,database,input.companyId);if(input.moduleId!=="people_payroll"||input.packageId!=="recruit"||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error("TALENT_PEOPLE_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
- const facts=(await nativePeoplePayrollReadAll<{kind:string;id:string;version:number;state:string;pending:boolean}>(PEOPLE_PAYROLL_RD_TALENT_PACKAGE_OBLIGATIONS,[input.companyId],database)).results;
+ const facts=(await nativePeoplePayrollReadAll<{kind:string;id:string;version:number;state:string;pending:boolean}>('people_payroll_rd_talent_package_obligations',[input.companyId],database)).results;
  return {companyId:input.companyId,packageId:input.packageId,moduleId:"people_payroll",observedAt:input.now,revision:createHash("sha256").update(JSON.stringify({companyId:input.companyId,packageVersion:input.packageVersion,facts})).digest("hex"),outstanding:facts.filter(fact=>fact.pending).length};
 }

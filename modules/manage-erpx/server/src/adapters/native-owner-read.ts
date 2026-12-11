@@ -4,26 +4,6 @@ import { executeNativeFirst, executeNativeQuery, nativeStatement } from '@erpx/p
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
-/** Closed beta_policy point-read kinds resolved by the mounted owner
- * `/manage/command-plan` route. The SQL lives only in the Rust registry. */
-export const ME_RD_BETA_POLICY_POINT_ALL = 'manage_rd_beta_policy_point_all';
-export const ME_RD_BETA_POLICY_POINT_MEMBER = 'manage_rd_beta_policy_point_member_limit';
-export const ME_RD_BETA_POLICY_POINT_BRANCH = 'manage_rd_beta_policy_point_branch_limit';
-export const ME_RD_BETA_POLICY_POINT_STORAGE = 'manage_rd_beta_policy_point_storage';
-export const ME_RD_BETA_BOOTSTRAP_BINDING = 'manage_rd_beta_bootstrap_binding';
-export const ME_RD_BETA_BOOTSTRAP_SCOPE = 'manage_rd_beta_bootstrap_scope';
-export const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER =
-  'manage_rd_company_provisioning_attachment_owner';
-export const ME_RD_BETA_TEAM_CAPACITY = 'manage_rd_beta_team_capacity';
-export const ME_RD_BETA_AI_USAGE = 'manage_rd_beta_ai_usage';
-export const ME_LK_BETA_POLICY_SHARE = 'manage_lock_beta_policy_share';
-export const ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE =
-  'manage_lock_company_provisioning_share_row_exclusive';
-export const ME_GD_INVITATION_OPEN = 'manage_guard_invitation_open';
-export const ME_GD_COMPANY_PROVISIONING_VERSION = 'manage_guard_company_provisioning_version';
-export const ME_GD_BETA_MEMBER_CAPACITY = 'manage_guard_beta_member_capacity';
-export const ME_GD_BETA_BRANCH_CAPACITY = 'manage_guard_beta_branch_capacity';
-
 /**
  * Strict owner transport for the mounted native Manage ERPX `command-plan`
  * read route. The axum owner plans the exact statement for a registered read
@@ -40,7 +20,7 @@ type NativeConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export class NativeManageOwnerReadError extends Error {
+class NativeManageOwnerReadError extends Error {
   readonly status?: number;
   constructor(code: string, status?: number) {
     super('The native Manage ERPX owner read could not be completed.');
@@ -315,43 +295,39 @@ export function nativeManageGuardAssertion(
 
 /** Closed point-by-key read kinds resolved by the mounted owner plan route.
  * The byte-identical statements live only in the Rust registry. */
-export const ME_RD_SLOT_ACTIVE = 'manage_rd_slot_active';
-export const ME_RD_SLOT_OWNER = 'manage_rd_slot_owner';
-export const ME_RD_INVITATION_BY_TOKEN = 'manage_rd_invitation_by_token';
-export const ME_RD_INVITATION_ACCEPTED_USER = 'manage_rd_invitation_accepted_user';
-export const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE =
+const ME_RD_SLOT_ACTIVE = 'manage_rd_slot_active';
+const ME_RD_SLOT_OWNER = 'manage_rd_slot_owner';
+const ME_RD_INVITATION_BY_TOKEN = 'manage_rd_invitation_by_token';
+const ME_RD_INVITATION_ACCEPTED_USER = 'manage_rd_invitation_accepted_user';
+const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE =
   'manage_rd_company_provisioning_attachment_image';
-export const ME_RD_ATTACHMENT_CURRENT_PLAIN = 'manage_rd_attachment_current_plain';
-export const ME_RD_ATTACHMENT_CURRENT_HR = 'manage_rd_attachment_current_hr';
-export const ME_RD_ATTACHMENT_CURRENT_AUTHORITY = 'manage_rd_attachment_current_authority';
-export const ME_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'manage_rd_attachment_current_authority_hr';
 
 /** Closed kind-to-bind-count map. No unregistered kind reaches the owner. */
 const BIND_COUNTS = new Map<string, number>([
-  [ME_RD_BETA_POLICY_POINT_ALL, 1],
-  [ME_RD_BETA_POLICY_POINT_MEMBER, 1],
-  [ME_RD_BETA_POLICY_POINT_BRANCH, 1],
-  [ME_RD_BETA_POLICY_POINT_STORAGE, 1],
-  [ME_RD_BETA_BOOTSTRAP_BINDING, 0],
-  [ME_RD_BETA_BOOTSTRAP_SCOPE, 1],
-  [ME_RD_COMPANY_PROVISIONING_ATTACHMENT_OWNER, 2],
+  ['manage_rd_beta_policy_point_all', 1],
+  ['manage_rd_beta_policy_point_member_limit', 1],
+  ['manage_rd_beta_policy_point_branch_limit', 1],
+  ['manage_rd_beta_policy_point_storage', 1],
+  ['manage_rd_beta_bootstrap_binding', 0],
+  ['manage_rd_beta_bootstrap_scope', 1],
+  ['manage_rd_company_provisioning_attachment_owner', 2],
   [ME_RD_SLOT_ACTIVE, 1],
   [ME_RD_SLOT_OWNER, 1],
   [ME_RD_INVITATION_BY_TOKEN, 1],
   [ME_RD_INVITATION_ACCEPTED_USER, 1],
   [ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, 2],
-  [ME_RD_BETA_TEAM_CAPACITY, 2],
-  [ME_RD_BETA_AI_USAGE, 4],
-  [ME_LK_BETA_POLICY_SHARE, 0],
-  [ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE, 0],
-  [ME_GD_INVITATION_OPEN, 3],
-  [ME_GD_COMPANY_PROVISIONING_VERSION, 3],
-  [ME_GD_BETA_MEMBER_CAPACITY, 2],
-  [ME_GD_BETA_BRANCH_CAPACITY, 2],
-  [ME_RD_ATTACHMENT_CURRENT_PLAIN, 19],
-  [ME_RD_ATTACHMENT_CURRENT_HR, 23],
-  [ME_RD_ATTACHMENT_CURRENT_AUTHORITY, 25],
-  [ME_RD_ATTACHMENT_CURRENT_AUTHORITY_HR, 29],
+  ['manage_rd_beta_team_capacity', 2],
+  ['manage_rd_beta_ai_usage', 4],
+  ['manage_lock_beta_policy_share', 0],
+  ['manage_lock_company_provisioning_share_row_exclusive', 0],
+  ['manage_guard_invitation_open', 3],
+  ['manage_guard_company_provisioning_version', 3],
+  ['manage_guard_beta_member_capacity', 2],
+  ['manage_guard_beta_branch_capacity', 2],
+  ['manage_rd_attachment_current_plain', 19],
+  ['manage_rd_attachment_current_hr', 23],
+  ['manage_rd_attachment_current_authority', 25],
+  ['manage_rd_attachment_current_authority_hr', 29],
 ]);
 
 const identifier = (value: unknown): value is string =>

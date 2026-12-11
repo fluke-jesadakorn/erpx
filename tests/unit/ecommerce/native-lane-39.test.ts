@@ -1,15 +1,21 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
 vi.mock("server-only", () => ({}));
-import {
-  createLane39EcomClient,
-  nativeLane39EcomConfigured,
-  type Lane39HoldingContext,
-  type NativeLane39Transport,
-} from "../../../modules/ecommerce/server/src/adapters/native-lane-39/client";
+import { nativeWorkspaceLists } from "../../../modules/ecommerce/server/src/adapters/native-lane-39/client";
+
+const ENV = "ERPX_NATIVE_ECOM_LANE39_CONFIG";
+type Transport = (url: URL, init: RequestInit) => Promise<Response>;
+const install = (transport: Transport, config: string = raw) => {
+  process.env[ENV] = config;
+  vi.stubGlobal("fetch", transport);
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env[ENV];
+});
 
 /** Exact dev value for ERPX_NATIVE_ECOM_LANE39_CONFIG (1..64 holdings). */
 export const DEV_CONFIG = {
@@ -38,9 +44,9 @@ export const DEV_CONFIG = {
 } as const;
 
 const raw = JSON.stringify(DEV_CONFIG);
-const acme: Lane39HoldingContext = { holdingId: "h001", holdingSlug: "acme" };
-const northstar: Lane39HoldingContext = { holdingId: "h002", holdingSlug: "northstar" };
-const erpx: Lane39HoldingContext = { holdingId: "h003", holdingSlug: "erpx" };
+const acme = { holdingId: "h001", holdingSlug: "acme" };
+const northstar = { holdingId: "h002", holdingSlug: "northstar" };
+const erpx = { holdingId: "h003", holdingSlug: "erpx" };
 const scope = { companyId: "co-1", branchId: "branch-1", departmentId: null };
 
 const channel = {
@@ -60,7 +66,7 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
 
 describe("lane 39 Ecommerce native workspace-list transport", () => {
   it("selects the exact WorkContext holding and forwards Company/Branch scopes", async () => {
-    const transport: NativeLane39Transport = vi.fn(async (url, init) => {
+    const transport = vi.fn(async (url: URL, init: RequestInit) => {
       expect(url.toString()).toBe(
         "http://127.0.0.1:3198/api/v1/holdings/acme/ecommerce/lane39-workspace-lists",
       );
@@ -73,7 +79,8 @@ describe("lane 39 Ecommerce native workspace-list transport", () => {
       expect(headers.get("x-erpx-workspace-department")).toBeNull();
       return ok(lists);
     });
-    expect(await createLane39EcomClient(raw, transport).workspaceLists(scope, acme)).toEqual(lists);
+    install(transport);
+    expect(await nativeWorkspaceLists(scope, acme)).toEqual(lists);
   });
 
   it("routes the other two registered holdings by holdingId + holdingSlug", async () => {
@@ -81,22 +88,23 @@ describe("lane 39 Ecommerce native workspace-list transport", () => {
       [northstar, "northstar", "northstar.jesadakorn.com"],
       [erpx, "erpx", "erpx-internal.jesadakorn.com"],
     ] as const) {
-      const transport: NativeLane39Transport = vi.fn(async (url, init) => {
+      const transport = vi.fn(async (url: URL, init: RequestInit) => {
         expect(url.toString()).toBe(
           `http://127.0.0.1:3198/api/v1/holdings/${slug}/ecommerce/lane39-workspace-lists`,
         );
         expect((init.headers as Headers).get("host")).toBe(host);
         return ok(lists);
       });
-      expect(await createLane39EcomClient(raw, transport).workspaceLists(scope, actor)).toEqual(lists);
+      install(transport);
+      expect(await nativeWorkspaceLists(scope, actor)).toEqual(lists);
     }
   });
 
   it("never falls back to the first holding for an unmatched or absent WorkContext", async () => {
-    const transport: NativeLane39Transport = vi.fn(async () => ok(lists));
-    const client = createLane39EcomClient(raw, transport);
+    const transport = vi.fn(async () => ok(lists));
+    install(transport);
     for (const actor of [undefined, { holdingId: "h404", holdingSlug: "acme" }, { holdingId: "h001", holdingSlug: "northstar" }]) {
-      await expect(client.workspaceLists(scope, actor)).rejects.toMatchObject({
+      await expect(nativeWorkspaceLists(scope, actor)).rejects.toMatchObject({
         status: 503,
         code: "ECOMMERCE_WORKSPACE_LIST_TARGET_UNAVAILABLE",
       });
@@ -111,8 +119,8 @@ describe("lane 39 Ecommerce native workspace-list transport", () => {
       { ...lists, channels: "not-an-array" },
     ];
     for (const body of bad) {
-      const client = createLane39EcomClient(raw, vi.fn(async () => ok(body)));
-      await expect(client.workspaceLists(scope, acme)).rejects.toMatchObject({
+      install(vi.fn(async () => ok(body)));
+      await expect(nativeWorkspaceLists(scope, acme)).rejects.toMatchObject({
         status: 503,
         code: "ECOMMERCE_WORKSPACE_LIST_RESPONSE_INVALID",
       });
@@ -120,48 +128,49 @@ describe("lane 39 Ecommerce native workspace-list transport", () => {
   });
 
   it("fails closed when unconfigured, unreachable, rejected, or malformed", async () => {
-    expect(nativeLane39EcomConfigured({})).toBe(false);
-    expect(() => createLane39EcomClient(undefined, vi.fn())).toThrowError(
-      expect.objectContaining({ status: 503, code: "ECOMMERCE_WORKSPACE_LIST_UNAVAILABLE" }),
+    const clientSrc = readFileSync(
+      resolve(process.cwd(), "modules/ecommerce/server/src/adapters/native-lane-39/client.ts"),
+      "utf8",
     );
-    const unreachable = createLane39EcomClient(raw, vi.fn(async () => { throw new Error("offline"); }));
-    await expect(unreachable.workspaceLists(scope, acme)).rejects.toMatchObject({
+    expect(clientSrc).not.toContain("nativeLane39EcomConfigured");
+    expect(clientSrc).not.toContain("export const LANE39_ECOM_CONFIG_ENV");
+    delete process.env[ENV];
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toMatchObject({
       status: 503, code: "ECOMMERCE_WORKSPACE_LIST_UNAVAILABLE",
     });
-    const rejected = createLane39EcomClient(
-      raw,
+    install(vi.fn(async () => { throw new Error("offline"); }));
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toMatchObject({
+      status: 503, code: "ECOMMERCE_WORKSPACE_LIST_UNAVAILABLE",
+    });
+    install(
       vi.fn(async () =>
         new Response(JSON.stringify({ error: { code: "ECOMMERCE_WORKSPACE_LIST_REQUEST_INVALID", message: "bounded scope" } }), {
           status: 422, headers: { "content-type": "application/json" },
         }),
       ),
     );
-    await expect(rejected.workspaceLists(scope, acme)).rejects.toMatchObject({
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toMatchObject({
       status: 422, code: "ECOMMERCE_WORKSPACE_LIST_REQUEST_INVALID",
     });
-    const malformed = createLane39EcomClient(
-      raw,
-      vi.fn(async () => new Response("not json", { status: 200, headers: { "content-type": "application/json" } })),
-    );
-    await expect(malformed.workspaceLists(scope, acme)).rejects.toMatchObject({
+    install(vi.fn(async () => new Response("not json", { status: 200, headers: { "content-type": "application/json" } })));
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toMatchObject({
       status: 503, code: "ECOMMERCE_WORKSPACE_LIST_RESPONSE_INVALID",
     });
   });
 
-  it("rejects 0 or 65 holdings and duplicate targets", () => {
-    expect(() => createLane39EcomClient(JSON.stringify({ ...DEV_CONFIG, holdings: [] }), vi.fn())).toThrow();
-    expect(() =>
-      createLane39EcomClient(
-        JSON.stringify({ ...DEV_CONFIG, holdings: Array.from({ length: 65 }, () => DEV_CONFIG.holdings[0]) }),
-        vi.fn(),
-      ),
-    ).toThrow();
-    expect(() =>
-      createLane39EcomClient(
-        JSON.stringify({ ...DEV_CONFIG, holdings: [DEV_CONFIG.holdings[0], DEV_CONFIG.holdings[0]] }),
-        vi.fn(),
-      ),
-    ).toThrow();
+  it("rejects 0 or 65 holdings and duplicate targets", async () => {
+    install(vi.fn(async () => ok(lists)), JSON.stringify({ ...DEV_CONFIG, holdings: [] }));
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toThrow();
+    install(
+      vi.fn(async () => ok(lists)),
+      JSON.stringify({ ...DEV_CONFIG, holdings: Array.from({ length: 65 }, () => DEV_CONFIG.holdings[0]) }),
+    );
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toThrow();
+    install(
+      vi.fn(async () => ok(lists)),
+      JSON.stringify({ ...DEV_CONFIG, holdings: [DEV_CONFIG.holdings[0], DEV_CONFIG.holdings[0]] }),
+    );
+    await expect(nativeWorkspaceLists(scope, acme)).rejects.toThrow();
   });
 
   it("pins the final owner SELECT KPI: ecommerce 0, brand 0", () => {

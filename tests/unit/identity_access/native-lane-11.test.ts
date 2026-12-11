@@ -10,9 +10,7 @@ import {
   nativePrincipals,
   nativeDirectoryConfig,
   nativeRole,
-  nativeRoles,
   nativeRoleIds,
-  nativeLane11Configured,
   setNativeLane11ForTest,
   type NativeLane11Actor,
 } from "../../../modules/identity-access/server/src/adapters/native-lane-11/client";
@@ -233,7 +231,6 @@ it("prefers the WorkContext actor over the legacy Company", async () => {
 
 it("fails closed without configuration, on malformed replies and on native rejections", async () => {
   vi.stubEnv("ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG", undefined);
-  expect(nativeLane11Configured({})).toBe(false);
   await expect(nativeIdentityIds(actor, ["user"])).rejects.toMatchObject({ status: 503 });
   // Without a WorkContext the transport fails closed instead of defaulting.
   await expect(personIdentityIds({} as never, "acme:co", ["user"])).rejects.toMatchObject({ status: 503 });
@@ -327,18 +324,11 @@ it("reads published roles from the WorkContext-selected Holding", async () => {
   expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({});
 });
 
-it("reads a bounded role list and the published role ids, failing closed on bad replies", async () => {
+it("reads the published role ids, failing closed on bad replies", async () => {
   vi.stubEnv("ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG", config());
   const fetchMock = stubTransport({ roles: [rolePayload, rolePayload], ids: ["employee"] });
-  expect(await nativeRoles(actor, ["employee", "employee"])).toEqual([rolePayload]);
-  expect(fetchMock.mock.calls[0][0]).toBe(
-    "http://127.0.0.1:3198/api/v1/holdings/acme/identity-access/roles",
-  );
-  expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({
-    ids: ["employee", "employee"],
-  });
   expect(await nativeRoleIds(actor)).toEqual(["employee"]);
-  expect(fetchMock.mock.calls[1][0]).toBe(
+  expect(fetchMock.mock.calls[0][0]).toBe(
     "http://127.0.0.1:3198/api/v1/holdings/acme/identity-access/role-ids",
   );
 

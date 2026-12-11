@@ -13,7 +13,7 @@ import {nativeExecutedCopiesRead,nativeLane26Scope,type NativeExecutedCopyRead} 
 import type {ExecutedCopy} from "@erpx/legal-server/domain/model";
 import {createExecutedCopyApplication,type ExecutedCopySource} from "@erpx/legal-server/application/executed-copies";
 import { legalExecutedCopies } from '@erpx/collaboration-server/public/native/native-legal-executed-copies';
-import {nativeLegalGuard,LEGAL_GUARD_EXECUTED_CURRENT,LEGAL_GUARD_MEMBER_PRESENT} from '../native-legal-read';
+import {nativeLegalGuard} from '../native-legal-read';
 function application(db:SqlDatabase,a:WorkContext){
  const nativeExec=legalExecutedCopies(db,a.companyId,a.userId);
  const scope=nativeLane26Scope(a),reads=new Map<string,Promise<NativeExecutedCopyRead>>(),reviewsByCopy=new Map<string,Record<string,unknown>[]>();
@@ -30,9 +30,9 @@ function application(db:SqlDatabase,a:WorkContext){
    return nativeLegalCommandCommit(db,a,key,"legal.executed.review",x,item.id,item.version+1,{id:item.id,version:item.version+1,state,executedCopyId:e.id,executedCopyState:x.decision==="confirm"?"confirmed":"changes_required"},[
      ...guards(db,a,item.id,item.version,key),
      personGuard(db,a,key,a.userId,item,"legal.approve"),
-     nativeLegalGuard(LEGAL_GUARD_MEMBER_PRESENT,key,"legal-executed-reviewer",[item.id,a.userId],db),
+     nativeLegalGuard('legal_guard_member_present',key,"legal-executed-reviewer",[item.id,a.userId],db),
      ...authors.map((author,i)=>assertion(db,key,`legal-executed-independent-${i}`,"NOT iam_same_person(?,?,?)",[a.userId,author,a.companyId])),
-     nativeLegalGuard(LEGAL_GUARD_EXECUTED_CURRENT,key,"legal-executed-current",[e.id,e.version,e.document_id,e.approved_document_id,item.id,e.approved_cycle],db),
+     nativeLegalGuard('legal_guard_executed_current',key,"legal-executed-current",[e.id,e.version,e.document_id,e.approved_document_id,item.id,e.approved_cycle],db),
      await nativeExec.review({ key, executedCopyId: e.id, itemVersion: item.version, decision: x.decision, checks: JSON.stringify(x.checks), reason: x.reason, now }),
      await nativeExec.copyState({ state: x.decision==="confirm"?"confirmed":"changes_required", reviewedBy: x.decision==="confirm"?a.userId:null, reviewedAt: x.decision==="confirm"?now:null, id: e.id }),
      await nativeExec.advanceContract({ state, now, itemId: item.id }),

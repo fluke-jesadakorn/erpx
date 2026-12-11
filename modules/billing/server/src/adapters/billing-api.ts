@@ -21,7 +21,7 @@ import {billingHoldingFacts} from '@erpx/platform-runtime-server/public/billing-
 import {nativeBillingAvailable,nativeBillingCostCommand,nativeBillingInvoiceCommand,nativeBillingWorkspace,nativeEvidenceAccessEvent} from '@erpx/billing-server/public/native-billing-page';
 import {nativeBillingOwnerQuery} from '@erpx/billing-server/adapters/native-billing-owner-write';
 /** Owner-local Billing API reads and evidence retention, bound to native fixed SQL. */
-export function billingApiRepository(database:()=>PostgresDatabase,platform:boolean):BillingApiRepository{return {platformAccounts:()=>billingHoldingFacts(database().pool).platformAccounts(),
+function billingApiRepository(database:()=>PostgresDatabase,platform:boolean):BillingApiRepository{return {platformAccounts:()=>billingHoldingFacts(database().pool).platformAccounts(),
 holdingSlug:v0=>billingHoldingFacts(database().pool).holdingSlug(v0),
 scopedEvidence:(v0,v1)=>nativeBillingOwnerQuery(database().pool,'evidence_scoped_read',[v0,v1]),
 deniedUnavailable:(v0,v1,v2,v3,v4)=>nativeEvidenceAccessEvent({holdingId:v2,actorId:v3,platform,eventId:v0,evidenceId:v1,outcome:'denied',reason:v4}),

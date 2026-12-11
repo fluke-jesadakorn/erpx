@@ -4,7 +4,7 @@ import {platformOwnerProjectionSources} from '@erpx/people-payroll-server/public
 const people_payrollPlatformSources=platformOwnerProjectionSources;
 /** The original Roster gap query serves both the owner workspace and the
  * notification predicate. The second mode has one closed source alias only. */
-export function rosterCoverageGapSql(mode:'parameters'|'notification'='parameters'){
+export function rosterCoverageGapSql(mode:'notification'='notification'){
  const sql=`SELECT p.id person_id,p.legal_name,e.id engagement_id,?::date::text week_start
     FROM (${people_payrollPlatformSources.hr_people}) p JOIN (${people_payrollPlatformSources.hr_engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id
     JOIN organization_positions pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1 AND pos.roster_required=1
@@ -26,7 +26,6 @@ export function rosterCoverageGapSql(mode:'parameters'|'notification'='parameter
       AND NOT EXISTS (SELECT 1 FROM (${people_payrollPlatformSources.people_roster_assignments}) a JOIN (${people_payrollPlatformSources.people_roster_shifts}) s ON s.id=a.shift_id AND s.state='active'
         JOIN (${people_payrollPlatformSources.people_roster_weeks}) w ON w.id=s.week_id WHERE w.company_id=e.company_id AND w.department_id=e.department_id AND w.week_start=?::date
         AND a.engagement_id=e.id AND a.state='assigned') ORDER BY p.legal_name,p.id`;
- if(mode==='parameters')return sql;
  const fields=['roster_source.week_start','roster_source.company_id','roster_source.department_id',...Array<string>(5).fill('roster_source.week_start')];let index=0;
  return sql.replace(/\?/g,()=>fields[index++]);
 }

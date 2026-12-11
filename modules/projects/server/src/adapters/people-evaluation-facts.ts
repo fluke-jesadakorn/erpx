@@ -3,10 +3,10 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {Row} from '@erpx/people-payroll-server/public/people-evaluation-contract';
-import {nativeProjectLockStatement, nativeProjectReadAll, nativeProjectReadFirst, PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_FINANCE, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_NONE, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_OPEN, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS_FINANCE, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_FINANCE, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_NONE, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_RECORDS, PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_RECORDS_FINANCE} from './native-projects-read';
+import {nativeProjectLockStatement, nativeProjectReadAll, nativeProjectReadFirst} from './native-projects-read';
 const evaluationProjectReadScope=async(database:SqlDatabase,actor:WorkContext,kind:'project'|'task')=>(await import('@erpx/projects-server/public/evaluation-source-policy')).evaluationProjectReadScope(database,actor,kind);
 export const peopleEvaluationProjectTaskReadScope=(database:SqlDatabase,actor:WorkContext)=>evaluationProjectReadScope(database,actor,'task');
-export function peopleEvaluationProjectSourceLocks(database:SqlDatabase){return [nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,[],database)];}
+export function peopleEvaluationProjectSourceLocks(database:SqlDatabase){return [nativeProjectLockStatement('projects_lock_project_members_share_exclusive',[],database)];}
 /** Census-picked native kind: an unenforced scope is the literal `TRUE`
  * sentinel with no scope binds; an enforced scope carries the five viewer
  * binds and its two permission literals select among the four enforced
@@ -14,8 +14,8 @@ export function peopleEvaluationProjectSourceLocks(database:SqlDatabase){return 
  * The scope call above is unchanged, so its shadow-mode read and bind order
  * are preserved exactly; only the retired template fill moves to Rust. */
 const pickKind=(actor:WorkContext,scope:{where:string},kinds:readonly string[])=>scope.where==='TRUE'?kinds[0]!:hasPermission(actor,'records.read')?(hasPermission(actor,'finance.read')?kinds[1]!:kinds[2]!):(hasPermission(actor,'finance.read')?kinds[3]!:kinds[4]!);
-const imageKinds=[PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_OPEN,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS_FINANCE,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_FINANCE,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_NONE] as const;
-const rowKinds=[PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_RECORDS_FINANCE,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_RECORDS,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_FINANCE,PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_NONE] as const;
+const imageKinds=['projects_rd_people_evaluation_project_image_open','projects_rd_people_evaluation_project_image_records_finance','projects_rd_people_evaluation_project_image_records','projects_rd_people_evaluation_project_image_finance','projects_rd_people_evaluation_project_image_none'] as const;
+const rowKinds=['projects_rd_people_evaluation_project_rows_open','projects_rd_people_evaluation_project_rows_records_finance','projects_rd_people_evaluation_project_rows_records','projects_rd_people_evaluation_project_rows_finance','projects_rd_people_evaluation_project_rows_none'] as const;
 export async function peopleEvaluationProjectSourceImage(database:SqlDatabase,actor:WorkContext){
  const scope=await evaluationProjectReadScope(database,actor,'project');return (await nativeProjectReadFirst<{image:string}>(pickKind(actor,scope,imageKinds),[...scope.args,actor.companyId,actor.companyId],database))?.image??null;
 }

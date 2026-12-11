@@ -1,4 +1,4 @@
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_RECORD_CLAIM_ID,PEOPLE_PAYROLL_RD_EXPENSE_RECORD_PREFLIGHT,PEOPLE_PAYROLL_RD_EXPENSE_RECORD_CANDIDATES,PEOPLE_PAYROLL_RD_EXPENSE_RECORD_AUTHORITY_PROBE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {PP_LOCK_TABLE_EXPENSE_RECORD, ppLockRows} from './pp-lock-tail-r68-native';
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import 'server-only';
@@ -29,7 +29,7 @@ export async function expenseSourceReadScope(database:SqlDatabase,actor:WorkCont
 export async function requireExpenseWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
  if(await peoplePackageEnforcementMode()==='disabled')return;
  // Keep the input IDs bound, not interpolated into the source proof.
- const row=await nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_RECORD_CLAIM_ID,[id,actor.companyId],database).then(result=>result.results[0]?.id??null);
+ const row=await nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_expense_record_claim_id',[id,actor.companyId],database).then(result=>result.results[0]?.id??null);
  if(!row)return;
  await requireExpensePurchasedHistory(database,actor);
  const {expenseFromDatabase}=await import('@erpx/people-payroll-server/public/expense-read');await expenseFromDatabase(database,actor,row);
@@ -49,7 +49,7 @@ export async function withExpenseWorkspaceRecordRead<Result>(database:SqlDatabas
  // This is query-shape preflight, never authority. If there is no current
  // Expense record the ordinary path stays unchanged; the SQL scope still
  // denies a newly appearing actual Expense source without an owned witness.
- if(!await nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_EXPENSE_RECORD_PREFLIGHT,[actor.companyId],database).then(result=>result.results[0]??null))return run(database);
+ if(!await nativePeoplePayrollReadAll('people_payroll_rd_expense_record_preflight',[actor.companyId],database).then(result=>result.results[0]??null))return run(database);
  const owner=(await holdingResources(actor.holdingId)).write;
  if(!isTransactionalSqlDatabase(owner)||database!==owner)throw new ApiError(503,'EXPENSE_TRANSACTION_REQUIRED','Expense record visibility requires its complete Holding read transaction.');
  return owner.transaction(async transaction=>{
@@ -59,7 +59,7 @@ export async function withExpenseWorkspaceRecordRead<Result>(database:SqlDatabas
   await ppLockRows(PP_LOCK_TABLE_EXPENSE_RECORD, [], transaction, actor.companyId);
   await lockQueuedCommandAuthority(transaction);
   await transaction.batch(companyPurchaseReadLocks(transaction,actor.companyId).slice(1));
-  const actorImage=recordActor(actor),readCandidates=()=>nativePeoplePayrollReadAll<RecordCandidate>(PEOPLE_PAYROLL_RD_EXPENSE_RECORD_CANDIDATES,[actor.companyId],transaction);
+  const actorImage=recordActor(actor),readCandidates=()=>nativePeoplePayrollReadAll<RecordCandidate>('people_payroll_rd_expense_record_candidates',[actor.companyId],transaction);
   const access=await readPurchasedAccess(transaction,mode,{companyId:actor.companyId,capability:'people.expenses'});
   const authorityImage=access.history?await expenseCurrentAuthorityImage(transaction,actor):null,routingAuthority=access.history?await expenseAuthoritySnapshot(transaction,actor.companyId):null;
   const {expenseVisibleRecordIds}=await import('@erpx/people-payroll-server/public/expense-read'),initial=(await readCandidates()).results,expenseIds=[...new Set(initial.map(row=>row.expense_id))];
@@ -70,7 +70,7 @@ export async function withExpenseWorkspaceRecordRead<Result>(database:SqlDatabas
    const result=await run(transaction);
    await flushFinanceDeferredEffects(transaction);
    if(recordActor(actor)!==actorImage||authorityImage!==null&&await expenseCurrentAuthorityImage(transaction,actor)!==authorityImage)throw new ApiError(403,'EXPENSE_ACCESS_CHANGED','The original Expense record reader changed.');
-   if(routingAuthority&&!await nativePeoplePayrollReadAll<{unchanged:boolean}>(PEOPLE_PAYROLL_RD_EXPENSE_RECORD_AUTHORITY_PROBE,[...routingAuthority.args],transaction).then(result=>result.results[0]?.unchanged??null))throw new ApiError(403,'EXPENSE_ACCESS_CHANGED','The native Expense routing authority changed.');
+   if(routingAuthority&&!await nativePeoplePayrollReadAll<{unchanged:boolean}>('people_payroll_rd_expense_record_authority_probe',[...routingAuthority.args],transaction).then(result=>result.results[0]?.unchanged??null))throw new ApiError(403,'EXPENSE_ACCESS_CHANGED','The native Expense routing authority changed.');
    if(JSON.stringify((await readCandidates()).results)!==sourceImage)throw new ApiError(409,'EXPENSE_RECORD_SOURCE_CHANGED','The native Expense record source changed before the read completed.');
    const currentVisible=access.history?await expenseVisibleRecordIds(transaction,actor,expenseIds,true):new Set<string>();
    if(JSON.stringify([...currentVisible].sort())!==JSON.stringify([...visible].sort()))throw new ApiError(409,'EXPENSE_RECORD_SOURCE_CHANGED','The original Expense visibility changed before the read completed.');

@@ -1,7 +1,7 @@
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {commercePostingSetupSchema,type CommercePostingSetupInput,type CommercePostingSetupConfiguration,type CommercePostingSetupResult} from '@erpx/commerce-server/domain/posting-setup';
 
-export interface CommercePostingSetupPorts {
+interface CommercePostingSetupPorts {
  replay(input:CommercePostingSetupInput,key:string):Promise<CommercePostingSetupResult|null>;
  current():Promise<CommercePostingSetupConfiguration|null>;
  contextKey():Promise<string>;

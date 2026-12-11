@@ -5,9 +5,4 @@
  * statement in its supplied transaction with its own binds, and no result is
  * cached here. Advisory locks, row locks, native writes and every r1-r33
  * helper are left untouched. */
-
-/** Common read-only EXISTS projection prefix over attachments. The trailing
- * predicate and remaining EXISTS branches stay at each call site, so every
- * rendered statement is byte-identical to its original literal. */
-export const ATTACHMENT_REFERENCE_HEAD_SQL =
-  'SELECT 1 WHERE EXISTS(SELECT 1 FROM attachments WHERE ';
+/** Lane620: the former export from this module is retired; no exports remain. */

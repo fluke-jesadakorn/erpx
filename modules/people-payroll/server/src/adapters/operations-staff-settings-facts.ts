@@ -2,7 +2,7 @@ import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections}
 import { nativePeopleBatchC } from '@erpx/collaboration-server/public/native/native-people-batch-c';
 const organizationFinalSources=organizationFinalOwnerProjections();
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_STAFF_SETTINGS_LEVELS,PEOPLE_PAYROLL_RD_STAFF_SETTINGS_SAVE_EFFECT,PEOPLE_PAYROLL_RD_STAFF_SETTINGS_ENGAGEMENT} from "./native-people-payroll-read";
+import {nativePeoplePayrollReadAll} from "./native-people-payroll-read";
 import {nativePpGuard} from "@erpx/people-payroll-server/adapters/native-people-payroll-command";
 import {PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION} from "./pp-read-tail-r69-native";
 export function StaffSettingsPeoplePayrollFacts(database: SqlDatabase) {
@@ -14,9 +14,9 @@ export function StaffSettingsPeoplePayrollFacts(database: SqlDatabase) {
                 person_id: string | null;
                 version: number | null;
                 head_name: string;
-            }>(PEOPLE_PAYROLL_RD_STAFF_SETTINGS_LEVELS,[companyId],database);
+            }>('people_payroll_rd_staff_settings_levels',[companyId],database);
         },
-        readSaveLevelEffect(id: string, id2: string) { return nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_STAFF_SETTINGS_SAVE_EFFECT,[id,id2],database).then(result=>result.results.length?result.results[0]:null); },
+        readSaveLevelEffect(id: string, id2: string) { return nativePeoplePayrollReadAll('people_payroll_rd_staff_settings_save_effect',[id,id2],database).then(result=>result.results.length?result.results[0]:null); },
         readAssignLevelEngagement(id: string, companyId: string) {
             return nativePeoplePayrollReadAll<{
                 person_id: string;
@@ -28,7 +28,7 @@ export function StaffSettingsPeoplePayrollFacts(database: SqlDatabase) {
                 currency: string;
                 branch_id: string | null;
                 department_id: string | null;
-            }>(PEOPLE_PAYROLL_RD_STAFF_SETTINGS_ENGAGEMENT,[id,companyId],database).then(result=>result.results.length?result.results[0]:null);
+            }>('people_payroll_rd_staff_settings_engagement',[id,companyId],database).then(result=>result.results.length?result.results[0]:null);
         },
         guard11(key: string, value: "engagement-version", id: string, companyId: string, expectedVersion: number) {
             return nativePpGuard(PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION, key, value, [id, companyId, expectedVersion]);

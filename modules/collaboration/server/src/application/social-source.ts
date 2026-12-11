@@ -13,7 +13,7 @@ export interface SocialSourceRepository<Effect> {
         }[];
     }>;
 }
-export interface SocialSourcePorts<Effect> {
+interface SocialSourcePorts<Effect> {
     repository: SocialSourceRepository<Effect>;
     clock: Clock;
     sha256(value: string): Promise<string>;

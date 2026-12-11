@@ -31,6 +31,11 @@ use erpx_agent_server::public::{
 use erpx_files_server::public::native_r3_media_commands::{
     CommandTarget, media_commands_router_for_holdings,
 };
+use erpx_files_server::public::native_r3_profile_media::{
+    HeaderProfileMediaAuthority, MinioProfileMediaFileStore, PgProfileMediaRowStore,
+    ProfileMediaFileStore, ProfileMediaTarget,
+};
+use erpx_platform_shared_server::public::HoldingId;
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use std::{
     collections::BTreeSet,
@@ -213,6 +218,41 @@ pub fn mount(
     )
     .map_err(|_| MEDIA_ERROR)?;
 
+    // Profile-media byte read: mount per Holding only when every Holding's
+    // MinIO store constructs from env; otherwise leave unmounted so boot
+    // never fails on this slice (TS route keeps serving until its rewire).
+    let mut profile_media = Router::new();
+    let mut profile_media_ready = true;
+    for (index, spec) in specs.iter().enumerate() {
+        let holding = &config.holdings[index];
+        let Ok(holding_id) = HoldingId::new(holding.registration.holding_id.clone()) else {
+            profile_media_ready = false;
+            break;
+        };
+        let Ok(files) = MinioProfileMediaFileStore::from_env(config.environment(), &holding_id)
+        else {
+            profile_media_ready = false;
+            break;
+        };
+        let files: Arc<dyn ProfileMediaFileStore> = Arc::new(files);
+        let Ok(holding_router) = erpx_files_server::public::native_r3_profile_media::router(
+            vec![ProfileMediaTarget {
+                host: spec.host.clone(),
+                holding_slug: spec.slug.clone(),
+            }],
+            Arc::new(HeaderProfileMediaAuthority),
+            Arc::new(PgProfileMediaRowStore::new(pools[index + 1].clone())),
+            files,
+        ) else {
+            profile_media_ready = false;
+            break;
+        };
+        profile_media = profile_media.merge(holding_router);
+    }
+    if !profile_media_ready {
+        profile_media = Router::new();
+    }
+
     let registered = registered_assistant_specs();
     if registered.is_empty() {
         return Err(BACKEND_UNAVAILABLE);
@@ -221,7 +261,7 @@ pub fn mount(
     let assistant =
         assistant_get_router_for_holdings(registered.into_iter().map(Into::into).collect())
             .map_err(|_| ASSISTANT_ERROR)?;
-    Ok(router.merge(commands).merge(assistant))
+    Ok(router.merge(commands).merge(assistant).merge(profile_media))
 }
 
 #[cfg(test)]

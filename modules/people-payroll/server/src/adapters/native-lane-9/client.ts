@@ -24,14 +24,14 @@ export const SQL_ORACLE_SHA256 = "944d4be0677435e95c0f3fe456038c9f217c5ec2c49906
 /** SHA-256 of the pinned non-null native response payload. */
 export const RESPONSE_ORACLE_SHA256 = "5ef5ac117da385b5f86d249033449b7fff1483f9317ef0378804a993b595b81c";
 
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
   companyId?: string;
 }>;
-export type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
+type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 /** The caller's trusted Holding identity. Both ids must match a registered target. */
 export type Lane9Actor = Pick<WorkContext, "holdingId" | "holdingSlug"> &
   Partial<Pick<WorkContext, "companyId">>;

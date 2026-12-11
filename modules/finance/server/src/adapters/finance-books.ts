@@ -1,6 +1,6 @@
-import {nativeFinanceLockEffect,FINANCE_LOCK_BOOK_RULES_ROWU,FINANCE_LOCK_ADVISORY_XACT_HASHED} from './native-finance-lock';
+import {nativeFinanceLockEffect} from './native-finance-lock';
 import { withFinancePurchasedRead, withFinancePurchasedCommand, withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
-import { FINANCE_RD_BOOK_OPENING_BALANCES, FINANCE_RD_BOOK_SOURCE_POSTED_SINCE, FINANCE_RD_BOOK_SECONDARY_RULE_ACTIVE, FINANCE_RD_BOOK_POSTED_CHART, FINANCE_RD_BOOK_WORKSPACE_RULES, FINANCE_RD_BOOK_WORKSPACE_MAPPINGS, FINANCE_RD_BOOK_WORKSPACE_DEFINITIONS, FINANCE_RD_BOOK_WORKSPACE_VALUES, FINANCE_RD_BOOK_ACTIVE_CHARTS, FINANCE_RD_BOOK_WORKSPACE_ACCOUNTS, FINANCE_RD_BOOK_CHART_PAIR, FINANCE_RD_BOOK_CHAIN, FINANCE_RD_BOOK_PRIMARY_CHART_BY_RULE, FINANCE_RD_BOOK_OPEN_PERIOD, FINANCE_RD_BOOK_ACCOUNTS, FINANCE_RD_BOOK_MAPPING_CHANGED, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst } from './native-finance-read';
 import { nativeFinanceBooks } from '@erpx/collaboration-server/public/native/native-finance-books';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -29,7 +29,7 @@ async function opening(
   date: string,
 ) {
   return (
-    await nativeFinanceReadAll<OpeningRow>(FINANCE_RD_BOOK_OPENING_BALANCES, [company, chart, date], db)
+    await nativeFinanceReadAll<OpeningRow>('finance_rd_book_opening_balances', [company, chart, date], db)
   ).results;
 }
 async function commandReplay<Result=Record<string,unknown>>(
@@ -51,7 +51,7 @@ async function commandReplay<Result=Record<string,unknown>>(
       )
     : null;
 }
-function nativeBookReview(db:SqlDatabase):BookReviewRepository{return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),opening:(companyId,chartId,date)=>opening(db,companyId,chartId,date),rule:async(actor,id)=>nativeFinanceLockEffect(FINANCE_LOCK_BOOK_RULES_ROWU, [id, actor.companyId], db)
+function nativeBookReview(db:SqlDatabase):BookReviewRepository{return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),opening:(companyId,chartId,date)=>opening(db,companyId,chartId,date),rule:async(actor,id)=>nativeFinanceLockEffect('finance_lock_book_rules_rowu', [id, actor.companyId], db)
       .first<{
         status: string;
         version: number;
@@ -63,10 +63,10 @@ function nativeBookReview(db:SqlDatabase):BookReviewRepository{return {replay:(a
         opening_period_id: string;
         prepared_by: string;
       }>(),
-lockPrimary:async(chartId)=>nativeFinanceLockEffect(FINANCE_LOCK_ADVISORY_XACT_HASHED,[`finance-book-${chartId}`],db).run(),
-sourcePostedSince:async(chartId,effectiveDate)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_SOURCE_POSTED_SINCE,[chartId,effectiveDate],db),
-alreadyActive:async(chartId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_SECONDARY_RULE_ACTIVE,[chartId],db),
-targetPosted:async(chartId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_POSTED_CHART,[chartId],db),
+lockPrimary:async(chartId)=>nativeFinanceLockEffect('finance_lock_advisory_xact_hashed',[`finance-book-${chartId}`],db).run(),
+sourcePostedSince:async(chartId,effectiveDate)=>nativeFinanceReadFirst<object>('finance_rd_book_source_posted_since',[chartId,effectiveDate],db),
+alreadyActive:async(chartId)=>nativeFinanceReadFirst<object>('finance_rd_book_secondary_rule_active',[chartId],db),
+targetPosted:async(chartId)=>nativeFinanceReadFirst<object>('finance_rd_book_posted_chart',[chartId],db),
 decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,rule,now,rows,createOpening}=facts;const steps=[];if(action==='approve'){
       steps.push(
         nativeFinanceGuard('finance_guard_period_open_dates', key, "opening-period", [
@@ -107,13 +107,13 @@ decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,rule,now,rows,
     );}}}
 function nativeBooks(provided?:SqlDatabase){let write:SqlDatabase;return createFinanceBooks({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,ready:async actor=>{write=provided??(await holdingResources(actor.holdingId)).write},now:Date.now,id:()=>crypto.randomUUID(),hash:sha256,commandReplay:<Result>(actor:WorkContext,key:string,op:string,input:unknown)=>commandReplay<Result>(write,actor,key,op,input),moneyScale:(companyId,currency)=>requireFinanceMoneyScale(write,companyId,currency),opening:(companyId,chartId,date)=>opening(write,companyId,chartId,date),reviewTransaction:async(actor,run)=>{if(provided)return run(nativeBookReview(provided));if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Book approval requires PostgreSQL transactions.');return financeTransaction(write,db=>run(nativeBookReview(db)))},workspace:async(actor)=>{  const [definitions, values, rules, mappings, charts, accounts, periods] =
     await Promise.all([
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_BOOK_WORKSPACE_DEFINITIONS, [actor.companyId], write),
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_BOOK_WORKSPACE_VALUES, [actor.companyId], write),
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_BOOK_WORKSPACE_RULES, [actor.companyId], write),
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_BOOK_WORKSPACE_MAPPINGS, [actor.companyId], write),
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_BOOK_ACTIVE_CHARTS, [actor.companyId], write),
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_BOOK_WORKSPACE_ACCOUNTS, [actor.companyId], write),
-      nativeFinanceReadAll<Record<string,unknown>>(FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_book_workspace_definitions', [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_book_workspace_values', [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_book_workspace_rules', [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_book_workspace_mappings', [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_book_active_charts', [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_book_workspace_accounts', [actor.companyId], write),
+      nativeFinanceReadAll<Record<string,unknown>>('finance_rd_contract_workspace_periods', [actor.companyId], write),
     ]);
   return {
     definitions: definitions.results,
@@ -125,11 +125,11 @@ function nativeBooks(provided?:SqlDatabase){let write:SqlDatabase;return createF
     periods: periods.results,
   };},
 dimensionCommit:async(facts)=>{const {actor,input,key,op,id,now,valueIds}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "active", version: 1 }, 'collab_books_dimension', [id, actor.companyId, input.code, input.name, input.required ? 1 : 0, actor.userId, now, input.values.length, ...input.values.flatMap((v, index) => [valueIds[index], id, actor.companyId, v.code, v.name, now])]);},
-charts:async(actor,primaryChartId,secondaryChartId)=>(await nativeFinanceReadAll<{ id: string; base_currency: string }>(FINANCE_RD_BOOK_CHART_PAIR,[actor.companyId,primaryChartId,secondaryChartId],write)).results,
-chain:async(actor,primaryChartId,secondaryChartId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_CHAIN,[actor.companyId,primaryChartId,secondaryChartId],write),
-existingRule:async(secondaryChartId)=>nativeFinanceReadFirst<{ primary_chart_id: string }>(FINANCE_RD_BOOK_PRIMARY_CHART_BY_RULE,[secondaryChartId],write),
-targetPosted:async(secondaryChartId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_POSTED_CHART,[secondaryChartId],write),
-openingPeriod:async(actor,periodId,effectiveDate)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_OPEN_PERIOD,[actor.companyId,periodId,effectiveDate,effectiveDate],write),
+charts:async(actor,primaryChartId,secondaryChartId)=>(await nativeFinanceReadAll<{ id: string; base_currency: string }>('finance_rd_book_chart_pair',[actor.companyId,primaryChartId,secondaryChartId],write)).results,
+chain:async(actor,primaryChartId,secondaryChartId)=>nativeFinanceReadFirst<object>('finance_rd_book_chain',[actor.companyId,primaryChartId,secondaryChartId],write),
+existingRule:async(secondaryChartId)=>nativeFinanceReadFirst<{ primary_chart_id: string }>('finance_rd_book_primary_chart_by_rule',[secondaryChartId],write),
+targetPosted:async(secondaryChartId)=>nativeFinanceReadFirst<object>('finance_rd_book_posted_chart',[secondaryChartId],write),
+openingPeriod:async(actor,periodId,effectiveDate)=>nativeFinanceReadFirst<object>('finance_rd_book_open_period',[actor.companyId,periodId,effectiveDate,effectiveDate],write),
 accounts:async(actor,primaryChartId,secondaryChartId)=>(await nativeFinanceReadAll<{
         id: string;
         chart_id: string;
@@ -137,8 +137,8 @@ accounts:async(actor,primaryChartId,secondaryChartId)=>(await nativeFinanceReadA
         control_kind: string;
         currency: string | null;
         status: string;
-      }>(FINANCE_RD_BOOK_ACCOUNTS,[actor.companyId,primaryChartId,secondaryChartId],write)).results,
-mappingChanged:async(secondaryChartId,primaryAccountId,secondaryAccountId)=>nativeFinanceReadFirst<object>(FINANCE_RD_BOOK_MAPPING_CHANGED,[secondaryChartId,primaryAccountId,secondaryAccountId],write),
+      }>('finance_rd_book_accounts',[actor.companyId,primaryChartId,secondaryChartId],write)).results,
+mappingChanged:async(secondaryChartId,primaryAccountId,secondaryAccountId)=>nativeFinanceReadFirst<object>('finance_rd_book_mapping_changed',[secondaryChartId,primaryAccountId,secondaryAccountId],write),
 prepareCommit:async(facts)=>{const {actor,input,key,op,id,now,openingHash,rows}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, openingHash, opening: rows }, 'collab_books_rule', [id, actor.companyId, input.primaryChartId, input.secondaryChartId, input.effectiveDate, actor.userId, input.reason, JSON.stringify(rows), openingHash, input.openingPeriodId, now, input.mappings.length, ...input.mappings.flatMap((m) => [id, m.primaryAccountId, m.secondaryAccountId])]);}})}
 export const financeBookWorkspace=(actor:WorkContext,provided?:SqlDatabase)=>provided?nativeBooks(provided).financeBookWorkspace(actor):withFinancePurchasedRead(actor,db=>nativeBooks(db).financeBookWorkspace(actor));
 export const createFinanceDimension=(actor:WorkContext,input:z.infer<typeof dimensionSchema>,key:string)=>withFinanceConfigurationCommand(actor,{key,operation:"finance.dimension.create",purpose:"new-work"},tx=>nativeBooks(tx).createFinanceDimension(actor,input,key));

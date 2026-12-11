@@ -8,14 +8,6 @@ import {selectProjectionFrom} from './read-tail-r40';
  * trailing predicates, binds, result types and lock clauses; no SQL comes
  * from an external caller. */
 
-/** staff_tasks point head. `fromAlias` adds the optional FROM alias and
- * `keyPrefix` adds its matching qualifier on the two key columns. The lock
- * suffix stays at each caller. */
-export const staffTaskPointHead = (
-  columns: string,
-  fromAlias = '',
-  keyPrefix = '',
-) => `${selectProjectionFrom(columns, `staff_tasks${fromAlias ? ` ${fromAlias}` : ''}`)} WHERE ${keyPrefix}id=? AND ${keyPrefix}company_id=?`;
 
 /** staff_projects by-reference head. `refId` and `refCompany` are closed
  * column references; `whereGap`/`andGap` reproduce the original whitespace

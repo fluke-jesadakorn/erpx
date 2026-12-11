@@ -27,13 +27,13 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
   test('both former sites are native-owned and keep their own call-site binds', () => {
     const capacity = src('capacity.ts');
     expect(capacity).not.toContain(CAPACITY_MINUTES);
-    expect(capacity).toContain('PLANNING_RD_CAPACITY_ALLOCATED_MINUTES');
-    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES, [resourceId, date], db)');
+    expect(capacity).toContain('"capacity.allocated-minutes"');
+    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>("capacity.allocated-minutes", [resourceId, date], db)');
     expect(capacity).toContain('native-planning-read');
 
     const resources = src('resources-read.ts');
     expect(resources).not.toContain(ACTIVE_ALLOCATION_GUARD);
-    expect(resources).toContain('PLANNING_GUARD_NO_ACTIVE_ALLOCATION');
+    expect(resources).toContain('resources.guard-no-active-allocation');
     expect(resources).toContain('guardNoActiveAllocation');
     expect(resources).toContain('native-planning-read');
   });

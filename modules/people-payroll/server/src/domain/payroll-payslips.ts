@@ -3,7 +3,7 @@ export type PayslipItem={id:string;engagement_id:string;person_id:string;recipie
 export type PayslipSnapshot={schema:"payroll.payslip.v1";company:{id:string;name:string};employee:{personId:string;engagementId:string;name:string;jobTitle:string};run:{id:string;revision:number;version:number;mode:string;periodStart:string;periodEnd:string;payDate:string;currency:string;inputDigest:string;journalId:string;issuedAt:number};grossMinor:number;deductionsMinor:number;employerCostMinor:number;netMinor:number;input:Row;result:Row;statutory:boolean;sourceDigest:string};
 export type Slip=Row&{id:string;run_id:string;person_id:string;recipient_user_id:string|null;snapshot_json:string;export_html:string;export_sha256:string;issued_at:number};
 export const issuePayslipSchema=z.object({expectedVersion:z.number().int().positive(),reason:z.string().trim().min(10).max(2000)}).strict();
-export function escaped(value:unknown){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]!));}
+function escaped(value:unknown){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]!));}
 export function render(snapshot:PayslipSnapshot){
  const explanation=(snapshot.result.explanation??{}) as Row,components=Array.isArray(explanation.components)?explanation.components as Row[]:[],money=(n:unknown)=>`${escaped(snapshot.run.currency)} ${minorToDecimal(Number(n??0))}`;
  const componentRows=components.filter(item=>item.includedInTotals!==false).map(item=>`<tr><td>${escaped(item.label)}</td><td>${escaped(item.kind)}</td><td class="amount">${money(item.amountMinor)}</td></tr>`).join("");

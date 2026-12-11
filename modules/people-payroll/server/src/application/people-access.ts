@@ -5,7 +5,7 @@ import type { IamActor } from '@erpx/identity-access-server/public/iam-context';
 
 import type {iamOverview} from '@erpx/identity-access-server/public/iam-service-reads';
 import type { AccessEntry } from '@erpx/people-payroll-server/domain/people-access';
-export interface PeopleAccessPorts {
+interface PeopleAccessPorts {
     clock: Clock;
     authorize(actor: IamActor, permission: string): unknown;
     overview(actor: IamActor): ReturnType<typeof iamOverview>;

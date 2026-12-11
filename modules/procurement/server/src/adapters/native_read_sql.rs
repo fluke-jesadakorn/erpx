@@ -127,20 +127,6 @@ const READ_REQUEST_ORDER_LINK: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
-/// Native successor of the TypeScript `supplier-bills` price-variance read.
-/// The owner plans this literal; the caller executes it on its open unit with
-/// the same `[matchId]` bind. It reads back matched-bill lines written by the
-/// mounted command-plan statements.
-pub const RD_BILL_MATCH_VARIANCE: &str = "procurement_rd_bill_match_variance";
-const SQL_BILL_MATCH_VARIANCE: &str =
-    "SELECT id FROM procurement_bill_match_lines WHERE match_id=? AND subtotal_minor<>expected_subtotal_minor LIMIT 1";
-const READ_BILL_MATCH_VARIANCE: NativeReadStatement = NativeReadStatement {
-    kind: RD_BILL_MATCH_VARIANCE,
-    sql: SQL_BILL_MATCH_VARIANCE,
-    bind_count: 1,
-    scope: "holding",
-};
-
 /// Native successor of the TypeScript `supplier-bills` `receiptHistory` read.
 /// The owner plans this literal; the caller executes it on its open unit with
 /// the same `[fulfillmentId]` bind.
@@ -560,40 +546,6 @@ const READ_RFQ_SUPPLIER: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
-/// Native successor of the TypeScript `supplier-bills` configuration read. The
-/// caller binds `[companyId]`.
-pub const RD_SUPPLIER_BILL_SETTINGS: &str = "procurement_rd_supplier_bill_settings";
-const SQL_SUPPLIER_BILL_SETTINGS: &str = r#"SELECT * FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=?"#;
-const READ_SUPPLIER_BILL_SETTINGS: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_SETTINGS,
-    sql: SQL_SUPPLIER_BILL_SETTINGS,
-    bind_count: 1,
-    scope: "holding",
-};
-
-/// Native successor of the TypeScript `supplier-bills` posting-lines read. The
-/// caller binds `[journalId]`.
-pub const RD_SUPPLIER_BILL_POSTINGS: &str = "procurement_rd_supplier_bill_postings";
-const SQL_SUPPLIER_BILL_POSTINGS: &str = r#"SELECT * FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) finance_journal_lines WHERE journal_id=? ORDER BY ordinal"#;
-const READ_SUPPLIER_BILL_POSTINGS: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_POSTINGS,
-    sql: SQL_SUPPLIER_BILL_POSTINGS,
-    bind_count: 1,
-    scope: "holding",
-};
-
-/// Native successor of the TypeScript `supplier-bills` variance-account read.
-/// The caller binds `[accountId, companyId, chartId]`.
-pub const RD_SUPPLIER_BILL_VARIANCE_ACCOUNT: &str =
-    "procurement_rd_supplier_bill_variance_account";
-const SQL_SUPPLIER_BILL_VARIANCE_ACCOUNT: &str = r#"SELECT a.id FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active'"#;
-const READ_SUPPLIER_BILL_VARIANCE_ACCOUNT: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,
-    sql: SQL_SUPPLIER_BILL_VARIANCE_ACCOUNT,
-    bind_count: 3,
-    scope: "holding",
-};
-
 /// Native successor of the TypeScript `supplier-bills` detail receipt read. The
 /// caller binds `[matchId]`.
 pub const RD_SUPPLIER_BILL_DETAIL_RECEIPTS: &str =
@@ -668,18 +620,6 @@ const READ_SUPPLIER_BILL_POST_GUARD: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
-/// Native successor of the TypeScript `supplier-bills` bill-review guard. The
-/// caller binds `[id, expectedVersion, status, companyId, branchId, branchId,
-/// departmentId, departmentId]`.
-pub const RD_SUPPLIER_BILL_REVIEW_GUARD: &str = "procurement_rd_supplier_bill_review_guard";
-const SQL_SUPPLIER_BILL_REVIEW_GUARD: &str = "EXISTS(SELECT 1 FROM procurement_bill_matches m WHERE m.id=? AND m.version=? AND m.status=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?))";
-const READ_SUPPLIER_BILL_REVIEW_GUARD: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_REVIEW_GUARD,
-    sql: SQL_SUPPLIER_BILL_REVIEW_GUARD,
-    bind_count: 8,
-    scope: "holding",
-};
-
 /// Native successor of the TypeScript `supplier-bills` staged-receipt guard.
 /// The caller binds `[receiptId, billId]`.
 pub const RD_SUPPLIER_BILL_RECEIPT_GUARD: &str = "procurement_rd_supplier_bill_receipt_guard";
@@ -692,40 +632,6 @@ const READ_SUPPLIER_BILL_RECEIPT_GUARD: NativeReadStatement = NativeReadStatemen
     kind: RD_SUPPLIER_BILL_RECEIPT_GUARD,
     sql: SQL_SUPPLIER_BILL_RECEIPT_GUARD,
     bind_count: 2,
-    scope: "holding",
-};
-
-/// Native successor of the TypeScript `supplier-bills` capture receipt guard.
-/// The caller binds `[fulfillmentId, orderId, fulfillmentVersion]`.
-pub const RD_SUPPLIER_BILL_CAPTURE_GUARD: &str = "procurement_rd_supplier_bill_capture_guard";
-const SQL_SUPPLIER_BILL_CAPTURE_GUARD: &str = concat!(
-    "EXISTS(SELECT 1 FROM (",
-    "SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\" FROM commerce_fulfillments",
-    ") f JOIN (",
-    "SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals",
-    ") j ON j.id=f.journal_id WHERE f.id=? AND f.order_id=? AND f.version=? AND f.invoice_id IS NULL AND j.status='posted')",
-);
-const READ_SUPPLIER_BILL_CAPTURE_GUARD: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_CAPTURE_GUARD,
-    sql: SQL_SUPPLIER_BILL_CAPTURE_GUARD,
-    bind_count: 3,
-    scope: "holding",
-};
-
-/// Native successor of the TypeScript `supplier-bills` variance-account guard.
-/// The caller binds `[accountId, companyId, chartId]`.
-pub const RD_SUPPLIER_BILL_VARIANCE_GUARD: &str = "procurement_rd_supplier_bill_variance_guard";
-const SQL_SUPPLIER_BILL_VARIANCE_GUARD: &str = concat!(
-    "EXISTS(SELECT 1 FROM (",
-    "SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts",
-    ") a JOIN (",
-    "SELECT \"id\",\"company_id\",\"name\",\"base_currency\",\"accounting_basis\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\" FROM finance_charts",
-    ") c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active')",
-);
-const READ_SUPPLIER_BILL_VARIANCE_GUARD: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_VARIANCE_GUARD,
-    sql: SQL_SUPPLIER_BILL_VARIANCE_GUARD,
-    bind_count: 3,
     scope: "holding",
 };
 
@@ -1189,17 +1095,6 @@ const READ_SUPPLIER_BILL_EXPENSE_ACCOUNTS: NativeReadStatement = NativeReadState
     kind: RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
     sql: SQL_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
     bind_count: 2,
-    scope: "holding",
-};
-
-/// Supplier-bill capture receipt source with posted journal status.
-pub const RD_SUPPLIER_BILL_RECEIPT: &str = "procurement_rd_supplier_bill_receipt";
-const SQL_SUPPLIER_BILL_RECEIPT: &str =
-    r#"SELECT f.*,j.status journal_status,j.currency journal_currency,j.chart_id journal_chart_id FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f LEFT JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE f.id=?"#;
-const READ_SUPPLIER_BILL_RECEIPT: NativeReadStatement = NativeReadStatement {
-    kind: RD_SUPPLIER_BILL_RECEIPT,
-    sql: SQL_SUPPLIER_BILL_RECEIPT,
-    bind_count: 1,
     scope: "holding",
 };
 
@@ -1868,7 +1763,6 @@ const READS: &[NativeReadStatement] = &[
     READ_ACTIVE_QUOTATION_COUNT,
     READ_REQUEST_ALLOCATIONS,
     READ_REQUEST_ORDER_LINK,
-    READ_BILL_MATCH_VARIANCE,
     READ_BILL_MATCH_RECEIPT_HISTORY,
     READ_INVOICE_POLICY_MATCHING_REQUIRED,
     READ_RECORD_BILL_MATCH_EXISTS,
@@ -1901,19 +1795,13 @@ const READS: &[NativeReadStatement] = &[
     READ_RFQ_WAREHOUSE,
     READ_RFQ_PRODUCT,
     READ_RFQ_SUPPLIER,
-    READ_SUPPLIER_BILL_SETTINGS,
-    READ_SUPPLIER_BILL_POSTINGS,
-    READ_SUPPLIER_BILL_VARIANCE_ACCOUNT,
     READ_SUPPLIER_BILL_DETAIL_RECEIPTS,
     READ_PROGRESS_ORDERS,
     READ_PROGRESS_QUANTITIES,
     READ_PROGRESS_RECEIPTS,
     READ_SUPPLIER_BILL_HANDOFF_GUARD,
     READ_SUPPLIER_BILL_POST_GUARD,
-    READ_SUPPLIER_BILL_REVIEW_GUARD,
     READ_SUPPLIER_BILL_RECEIPT_GUARD,
-    READ_SUPPLIER_BILL_CAPTURE_GUARD,
-    READ_SUPPLIER_BILL_VARIANCE_GUARD,
     READ_RFQ_VERSION_GUARD,
     READ_RFQ_CURRENCY_GUARD,
     READ_RFQ_WAREHOUSE_GUARD,
@@ -1945,7 +1833,6 @@ const READS: &[NativeReadStatement] = &[
     READ_SUPPLIER_BILL_CAPTURE_OPTIONS,
     READ_SUPPLIER_BILL_DETAIL_LINES,
     READ_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
-    READ_SUPPLIER_BILL_RECEIPT,
     READ_SUPPLIER_BILL_WORK_ELIGIBLE,
     READ_PROMISE_ORDER,
     READ_PROMISE_DETAIL_LINES,
@@ -2059,7 +1946,6 @@ mod tests {
         assert!(is_read(RD_ACTIVE_QUOTATION_COUNT));
         assert!(is_read(RD_REQUEST_ALLOCATIONS));
         assert!(is_read(RD_REQUEST_ORDER_LINK));
-        assert!(is_read(RD_BILL_MATCH_VARIANCE));
         assert!(is_read(RD_BILL_MATCH_RECEIPT_HISTORY));
         assert!(is_read(RD_INVOICE_POLICY_MATCHING_REQUIRED));
         assert!(is_read(RD_RECORD_BILL_MATCH_EXISTS));
@@ -2092,19 +1978,13 @@ mod tests {
         assert!(is_read(RD_RFQ_WAREHOUSE));
         assert!(is_read(RD_RFQ_PRODUCT));
         assert!(is_read(RD_RFQ_SUPPLIER));
-        assert!(is_read(RD_SUPPLIER_BILL_SETTINGS));
-        assert!(is_read(RD_SUPPLIER_BILL_POSTINGS));
-        assert!(is_read(RD_SUPPLIER_BILL_VARIANCE_ACCOUNT));
         assert!(is_read(RD_SUPPLIER_BILL_DETAIL_RECEIPTS));
         assert!(is_read(RD_PROGRESS_ORDERS));
         assert!(is_read(RD_PROGRESS_QUANTITIES));
         assert!(is_read(RD_PROGRESS_RECEIPTS));
         assert!(is_read(RD_SUPPLIER_BILL_HANDOFF_GUARD));
         assert!(is_read(RD_SUPPLIER_BILL_POST_GUARD));
-        assert!(is_read(RD_SUPPLIER_BILL_REVIEW_GUARD));
         assert!(is_read(RD_SUPPLIER_BILL_RECEIPT_GUARD));
-        assert!(is_read(RD_SUPPLIER_BILL_CAPTURE_GUARD));
-        assert!(is_read(RD_SUPPLIER_BILL_VARIANCE_GUARD));
         assert!(is_read(RD_RFQ_VERSION_GUARD));
         assert!(is_read(RD_RFQ_CURRENCY_GUARD));
         assert!(is_read(RD_RFQ_WAREHOUSE_GUARD));
@@ -2136,7 +2016,6 @@ mod tests {
         assert!(is_read(RD_SUPPLIER_BILL_CAPTURE_OPTIONS));
         assert!(is_read(RD_SUPPLIER_BILL_DETAIL_LINES));
         assert!(is_read(RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS));
-        assert!(is_read(RD_SUPPLIER_BILL_RECEIPT));
         assert!(is_read(RD_SUPPLIER_BILL_WORK_ELIGIBLE));
         assert!(is_read(RD_PROMISE_ORDER));
         assert!(is_read(RD_PROMISE_DETAIL_LINES));
@@ -2183,11 +2062,6 @@ mod tests {
                 RD_REQUEST_ORDER_LINK,
                 2usize,
                 "procurement_request_orders",
-            ),
-            (
-                RD_BILL_MATCH_VARIANCE,
-                1usize,
-                "procurement_bill_match_lines",
             ),
             (
                 RD_BILL_MATCH_RECEIPT_HISTORY,
@@ -2284,13 +2158,6 @@ mod tests {
             (RD_RFQ_WAREHOUSE, 4usize, "commerce_warehouses"),
             (RD_RFQ_PRODUCT, 2usize, "commerce_products"),
             (RD_RFQ_SUPPLIER, 3usize, "finance_parties"),
-            (RD_SUPPLIER_BILL_SETTINGS, 1usize, "commerce_settings"),
-            (RD_SUPPLIER_BILL_POSTINGS, 1usize, "finance_journal_lines"),
-            (
-                RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,
-                3usize,
-                "finance_accounts",
-            ),
             (
                 RD_SUPPLIER_BILL_DETAIL_RECEIPTS,
                 1usize,
@@ -2385,20 +2252,6 @@ mod tests {
         assert_eq!(read.sql.matches('?').count(), 2);
         assert_eq!(read.scope, "holding");
         assert!(is_read(RD_REQUEST_ORDER_LINK));
-        assert!(!is_read("procurement_stmt_1"));
-    }
-
-    #[test]
-    fn bill_match_variance_plan_matches_retired_typescript_literal() {
-        let read = read_statement(RD_BILL_MATCH_VARIANCE).expect("read kind");
-        assert_eq!(
-            read.sql,
-            "SELECT id FROM procurement_bill_match_lines WHERE match_id=? AND subtotal_minor<>expected_subtotal_minor LIMIT 1"
-        );
-        assert_eq!(read.bind_count, 1);
-        assert_eq!(read.sql.matches('?').count(), 1);
-        assert_eq!(read.scope, "holding");
-        assert!(is_read(RD_BILL_MATCH_VARIANCE));
         assert!(!is_read("procurement_stmt_1"));
     }
 
@@ -2734,9 +2587,6 @@ mod tests {
             (RD_RFQ_WAREHOUSE, 4usize, r#"SELECT * FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)"#),
             (RD_RFQ_PRODUCT, 2usize, r#"SELECT * FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) commerce_products WHERE id=? AND company_id=? AND status='active'"#),
             (RD_RFQ_SUPPLIER, 3usize, r#"SELECT * FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?"#),
-            (RD_SUPPLIER_BILL_SETTINGS, 1usize, r#"SELECT * FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=?"#),
-            (RD_SUPPLIER_BILL_POSTINGS, 1usize, r#"SELECT * FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) finance_journal_lines WHERE journal_id=? ORDER BY ordinal"#),
-            (RD_SUPPLIER_BILL_VARIANCE_ACCOUNT, 3usize, r#"SELECT a.id FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active'"#),
             (RD_SUPPLIER_BILL_DETAIL_RECEIPTS, 1usize, r#"SELECT br.*,f.number receipt_number,f.fulfillment_date,f.version current_version,f.invoice_id,o.id order_id,o.number order_number
       FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id
       JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id
@@ -2769,24 +2619,9 @@ mod tests {
                 "EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND version=? AND status='invoiced' AND invoice_id=?)",
             ),
             (
-                RD_SUPPLIER_BILL_REVIEW_GUARD,
-                8usize,
-                "EXISTS(SELECT 1 FROM procurement_bill_matches m WHERE m.id=? AND m.version=? AND m.status=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?))",
-            ),
-            (
                 RD_SUPPLIER_BILL_RECEIPT_GUARD,
                 2usize,
                 r#"EXISTS(SELECT 1 FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id WHERE br.id=? AND br.match_id=? AND br.active=TRUE AND f.version=br.captured_version AND f.invoice_id IS NULL)"#,
-            ),
-            (
-                RD_SUPPLIER_BILL_CAPTURE_GUARD,
-                3usize,
-                r#"EXISTS(SELECT 1 FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE f.id=? AND f.order_id=? AND f.version=? AND f.invoice_id IS NULL AND j.status='posted')"#,
-            ),
-            (
-                RD_SUPPLIER_BILL_VARIANCE_GUARD,
-                3usize,
-                r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active')"#,
             ),
             (
                 RD_RFQ_VERSION_GUARD,
@@ -3061,11 +2896,6 @@ mod tests {
                 RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,
                 2usize,
                 r#"SELECT a.id,a.code,a.name FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active' ORDER BY a.code"#,
-            ),
-            (
-                RD_SUPPLIER_BILL_RECEIPT,
-                1usize,
-                r#"SELECT f.*,j.status journal_status,j.currency journal_currency,j.chart_id journal_chart_id FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f LEFT JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE f.id=?"#,
             ),
             (
                 RD_SUPPLIER_BILL_WORK_ELIGIBLE,

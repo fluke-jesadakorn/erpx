@@ -112,10 +112,7 @@ import {
   nativeOwnerReadFirst,
   nativeOwnerReadPlan,
 } from '../../../modules/collaboration/server/src/adapters/native-owner-read';
-import {
-  nativeCollaborationCommit,
-  runGuardEffects,
-} from '../../../modules/collaboration/server/src/adapters/native-command-commit';
+import { nativeCollaborationCommit } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import { planSql } from '../../support/collaboration/native-plan';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
@@ -168,7 +165,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(284);
   });
 });
@@ -436,24 +433,40 @@ describe('nativeCollaborationCommit guard flush on the caller unit', () => {
 
   it('resolves thenable effects and gives marker guards the caller database through withContext', async () => {
     const caller = guardFx.db('caller');
-    await runGuardEffects(asDb(caller), effects([
-      Promise.resolve(guardFx.lazy(caller, 'thenable-lazy')),
-      guardFx.marker('foreign-marker'),
-    ]), actor, 'guard-flush-key-1');
+    await nativeCollaborationCommit(
+      asDb(caller), actor, 'guard-flush-key-1', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },
+      effects([
+        Promise.resolve(guardFx.lazy(caller, 'thenable-lazy')),
+        // Marker guard without the owner-write flag, so the commit keeps it
+        // in the guard family (where withContext receives the caller db).
+        { ...guardFx.marker('foreign-marker'), __collabWrite: false },
+      ]),
+    );
     expect(guardFx.state.order).toEqual([
+      'lazy:work-context-lazy@caller',
+      'lazy:iam-lazy@caller',
+      'marker:assignment-marker@caller',
       'lazy:thenable-lazy@caller',
       'marker:foreign-marker@caller',
+      'native:collab_ledger_noop',
+      'clear-assertions',
     ]);
   });
 
   it('still refuses a real statement prepared on another database and never reaches the native command', async () => {
     const caller = guardFx.db('caller');
     const foreign = guardFx.db('foreign');
-    await expect(runGuardEffects(asDb(caller), effects([
-      foreign.prepare('foreign-sql'),
-      guardFx.lazy(caller, 'after-foreign'),
-    ]), actor, 'guard-flush-key-1')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
-    expect(guardFx.state.order).toEqual([]);
+    await expect(nativeCollaborationCommit(
+      asDb(caller), actor, 'guard-flush-key-1', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },
+      effects([foreign.prepare('foreign-sql'), guardFx.lazy(caller, 'after-foreign')]),
+    )).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    // Only the commit's own prepended guards ran; the foreign statement
+    // refused at batch time and the guard after it never ran.
+    expect(guardFx.state.order).toEqual([
+      'lazy:work-context-lazy@caller',
+      'lazy:iam-lazy@caller',
+      'marker:assignment-marker@caller',
+    ]);
 
     await expect(nativeCollaborationCommit(
       asDb(caller), actor, 'guard-flush-key-2', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },

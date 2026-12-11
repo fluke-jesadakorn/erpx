@@ -4,9 +4,8 @@ import { holdingResources } from "../../../../../../../../../../../platform/runt
 import { errorResponse, ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { inboxPage, sendNotice, changeInboxState } from "@erpx/collaboration-server/public/inbox";
-import {messagingPeople} from '@erpx/collaboration-server/public/messaging';
-import {nativeInboxAvailable, nativeInboxNotice, nativeInboxNotices, nativeInboxNotifications, nativeInboxPeople, nativeInboxSummary} from "@erpx/collaboration-server/public/native-inbox-page";
+import { sendNotice, changeInboxState } from "@erpx/collaboration-server/public/inbox";
+import {nativeInboxNotice, nativeInboxNotices, nativeInboxNotifications, nativeInboxPeople, nativeInboxSummary} from "@erpx/collaboration-server/public/native-inbox-page";
 
 export const dynamic = "force-dynamic";
 type Context={params:Promise<{holdingSlug:string;path?:string[]}>};
@@ -20,15 +19,9 @@ export async function GET(request:Request,context:Context){
     if(path[0]==="notices"&&path.length===2)return response(await nativeInboxNotice(request,actor,path[1]));
     if(path.length===1&&path[0]==="summary")return response(await nativeInboxSummary(request,actor));
     const q=new URL(request.url).searchParams;
-    if(path.length===1&&path[0]==="notifications"&&nativeInboxAvailable())
+    if(path.length===1&&path[0]==="notifications")
       return response(await nativeInboxNotifications(request,actor,q));
-    const {write}=await holdingResources(actor.holdingId);
-    if(path.length===1&&path[0]==="notifications")return response(await inboxPage(write,actor,{
-      view:q.get("view")??undefined,category:q.get("category")??undefined,
-      search:q.get("search")??undefined,cursor:q.get("cursor")??undefined,
-      limit:q.has("limit")?Number(q.get("limit")):undefined,
-    }));
-    if(path.length===1&&path[0]==="people")return response(nativeInboxAvailable()?await nativeInboxPeople(request,actor,q.get("q")??""):await messagingPeople(write,actor,q.get("q")??""));
+    if(path.length===1&&path[0]==="people")return response(await nativeInboxPeople(request,actor,q.get("q")??""));
     throw new ApiError(404,"INBOX_RESOURCE_NOT_FOUND","Inbox resource not found.");
   }catch(error){return errorResponse(error);}
 }

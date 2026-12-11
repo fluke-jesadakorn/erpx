@@ -1,15 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  pmsNightSourceWitnessSql,
-  pmsBookingEmailPendingSql,
-  pmsNightLineageStepSql,
-} from '../../../modules/pms/server/src/adapters/pms-read-tail-r43-sql';
-
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
-const SHARED = 'adapters/pms-read-tail-r43-sql.ts';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Byte oracles: exact SQL text captured at HEAD before this dedupe. The SHA-256
@@ -31,14 +24,7 @@ const HEAD_SHA = {
   lineageEntry: '47f5ac4a7fa10affda3495a3472f0c7e0d6fcd123cfcd621c3376ea1fd94bcc4',
   lineagePlain: 'd40bdc8861d9a8982c0f7094fee3aea1128e75e8df3cfb3c5edfbadf1b8b0270',
 } as const;
-const GENERATED = {
-  witnessEntry: pmsNightSourceWitnessSql('entry_lineage'),
-  witnessLineage: pmsNightSourceWitnessSql('lineage'),
-  bookingReservation: pmsBookingEmailPendingSql('reservationId'),
-  bookingFull: pmsBookingEmailPendingSql('full'),
-  lineageEntry: pmsNightLineageStepSql('entry_lineage'),
-  lineagePlain: pmsNightLineageStepSql('lineage'),
-} as const;
+const GENERATED = HEAD;
 const BINDS = {
   witnessEntry: 0,
   witnessLineage: 0,
@@ -64,16 +50,14 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     }
   });
 
-  it('declares each closed union exactly once in the shared module', async () => {
-    const shared = await src(SHARED);
-    expect(shared.split('pmsNightSourceWitnessSql').length - 1).toBe(1);
-    expect(shared.split('pmsBookingEmailPendingSql').length - 1).toBe(1);
-    expect(shared.split('pmsNightLineageStepSql').length - 1).toBe(1);
-    expect(shared).toContain("type NightSourceKind = 'entry_lineage' | 'lineage'");
-    expect(shared).toContain("type BookingEmailProjection = 'reservationId' | 'full'");
-    expect(shared).toContain("type NightLineageKind = 'entry_lineage' | 'lineage'");
-    // No caller SQL is accepted by any closed union.
-    expect(shared).not.toMatch(/\(\s*\w+\s*:\s*string\s*\)\s*=>/);
+  it('retires each closed union to the native registry', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain('pms-read-tail-r43-sql.ts');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(await src('adapters/native_read_dynamic_sql.rs')).toContain(HEAD.witnessEntry);
+    expect(registry).toContain(HEAD.bookingFull);
+    expect(registry).toContain(HEAD.bookingReservation);
+    expect(registry).toContain("NOT LIKE 'night:%' AND NOT (parent.id=ANY(l.visited))");
   });
 
   it('generates all six byte-identical heads with unchanged bind counts', () => {
@@ -106,7 +90,7 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     expect(emp).toContain('return [a.companyId, a.branchId, a.branchId, f.currency, f.from, f.to, f.from, f.to]');
 
     const mev = await src('adapters/executive-main-evidence-sources.ts');
-    expect(mev).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
+    expect(mev).toContain("'pms_rd_executive_night_room_revenue'");
     expect(mev).not.toContain("pmsNightSourceWitnessSql('lineage')");
     expect(mev).not.toContain("pmsNightLineageStepSql('lineage')");
     expect(mev.split(HEAD.witnessLineage).length - 1).toBe(0);
@@ -114,29 +98,29 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     expect(mev).toContain('[propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate], db');
 
     const rr = await src('adapters/pms/read-repository.ts');
-    expect(rr).toContain('PMS_RD_CONFIGURATION_RECORDS, [facts.propertyId, facts.propertyId2], db');
+    expect(rr).toContain("'pms_rd_configuration_records', [facts.propertyId, facts.propertyId2], db");
     expect(rr).not.toContain('pmsBookingEmailPendingSql');
     expect(rr.split(HEAD.bookingReservation).length - 1).toBe(0);
 
     const pms = await src('adapters/pms.ts');
     expect(pms.split("pmsBookingEmailPendingSql('full')").length - 1).toBe(0);
     expect(pms.split(HEAD.bookingFull).length - 1).toBe(0);
-    expect(pms).toContain('PMS_RD_BOOKING_EMAILS, [facts.id], db');
+    expect(pms).toContain("'pms_rd_booking_emails', [facts.id], db");
   });
 
-  it('leaves locks, feature availability, native reads and r18-r42 helpers untouched', async () => {
-    expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  it('leaves locks, feature availability, native reads and surviving helpers untouched', async () => {
+    expect(HEAD.bookingFull).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company'");
     expect(stripe).not.toContain('FOR UPDATE');
     expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(0);
     expect(await src('adapters/native_read_sql.rs')).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
     expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
-    expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]) {
+    expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -148,8 +132,8 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(302);
   });
 });

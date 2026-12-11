@@ -1,20 +1,7 @@
 import { z } from "zod";
 
-export const intakeIntentSchema = z.enum(["purchase", "expense", "leave", "task", "post", "unknown"]);
+const intakeIntentSchema = z.enum(["purchase", "expense", "leave", "task", "post", "unknown"]);
 export type IntakeIntent = z.infer<typeof intakeIntentSchema>;
-
-export const guidedIntakeInputSchema = z.object({
-  message: z.string().trim().min(3).max(4000),
-  contextPath: z.string().min(1).max(1500).default("/home"),
-});
-
-/** The model may propose text, but never routes, permissions, policy, or commands. */
-export const guidedIntakeModelSchema = z.object({
-  intent: intakeIntentSchema,
-  summary: z.string().trim().min(1).max(600),
-  draft: z.record(z.string(), z.string().max(3000)).default({}),
-  sourceIds: z.array(z.string().max(180)).max(10).default([]),
-});
 
 export const intakeFields: Record<Exclude<IntakeIntent, "unknown">, readonly string[]> = {
   purchase: ["title", "description", "itemName", "quantity", "location", "neededDate"],

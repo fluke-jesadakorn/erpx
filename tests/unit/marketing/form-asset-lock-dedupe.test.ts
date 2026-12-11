@@ -9,7 +9,7 @@ describe('marketing FOR SHARE form-asset lock native read family', () => {
     await expect(readFile(adapter('form-asset-lock-sql.ts'), 'utf8')).rejects.toThrow();
     const form = await readFile(adapter('public-form.ts'), 'utf8');
     const submission = await readFile(adapter('public-submission.ts'), 'utf8');
-    expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(form).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(submission).toContain('submitNativeMarketingPublicSubmission');
     expect(form).not.toContain('FOR SHARE');
     expect(submission).not.toContain('FOR SHARE');
@@ -17,17 +17,26 @@ describe('marketing FOR SHARE form-asset lock native read family', () => {
     expect(submission).not.toMatch(/AND version=\? AND status='active' FOR SHARE/);
   });
 
-  it('registers both closed lock kinds on the native transport', async () => {
+  it('registers the form-content lock on the transport and the versioned lock in Rust', async () => {
     const transport = await readFile(adapter('native-marketing-read.ts'), 'utf8');
-    expect(transport).toContain("export const MARKETING_LK_FORM_CONTENT = 'marketing-lock-form-content';");
-    expect(transport).toContain("export const MARKETING_LK_FORM_VERSIONED = 'marketing-lock-form-versioned';");
-    expect(transport).toContain('  MARKETING_LK_FORM_CONTENT,\n  MARKETING_LK_FORM_VERSIONED,');
+    expect(transport).not.toContain('MARKETING_LK_FORM_CONTENT');
+    expect(transport).toContain("'marketing-lock-form-content',");
+    // Lane 331: the versioned lock kind retired from the TS transport; the
+    // Rust registry owns its wire value.
+    expect(transport).not.toContain('MARKETING_LK_FORM_VERSIONED');
+    expect(transport).not.toContain('marketing-lock-form-versioned');
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('pub const LK_FORM_VERSIONED: &str = "marketing-lock-form-versioned";');
+    expect(registry).toContain('pub const RD_FORM_LOCK_VERSIONED: &str = "form-asset-lock-versioned";');
   });
 
   it('preserves the form lock bind order and delegates submission to the native route', async () => {
     const form = await readFile(adapter('public-form.ts'), 'utf8');
     const submission = await readFile(adapter('public-submission.ts'), 'utf8');
-    expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT,{assetId:refs.contentAssetId,companyId},db)');
+    expect(form).toContain("nativeMarketingLock('marketing-lock-form-content',{assetId:refs.contentAssetId,companyId},db)");
     expect(submission).toContain('submitNativeMarketingPublicSubmission({');
   });
 });

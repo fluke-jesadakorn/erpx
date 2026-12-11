@@ -7,8 +7,8 @@ import { lockSystemEvidenceTarget, advanceSystemEvidenceTarget } from "@erpx/ide
 import { transactionDatabase, type PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
-import { createSystemEvidenceApplication } from "@erpx/platform-administration-server/application/system-evidence";
-import type { SystemEvidenceTarget } from "@erpx/platform-administration-server/domain/system-evidence";
+import { createSystemEvidenceApplication } from "../application/system-evidence";
+import type { SystemEvidenceTarget } from "../domain/system-evidence";
 
 function bindSystemEvidence(db: PostgresDatabase, work: WorkContext, targetType: SystemEvidenceTarget, id: string, raw: unknown, key: string) {
   // Actor conversion is deferred until the application has parsed the evidence.

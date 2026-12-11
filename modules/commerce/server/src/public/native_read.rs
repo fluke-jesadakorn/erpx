@@ -574,16 +574,61 @@ mod tests {
 
     #[test]
     fn byte_parity_with_retained_typescript_statements() {
+        // Retained TS authority text (live literals): the page reads in
+        // commerce-pages.ts and the warehouse identity source in
+        // guarded-source-dedupe-sql.ts. All other authority text was
+        // retired by the wave14 deletions (settings-dedupe-sql.ts is now a
+        // comment stub; guard/product statement texts were deleted), so
+        // those statements are pinned to normalized oracle literals: any
+        // Rust SQL drift still fails this test byte-for-byte modulo
+        // whitespace (via `norm`).
+        const RETAINED_TS: &[&str] = &[
+            RD_PRODUCT_PAGE_ROWS,
+            RD_WAREHOUSE_PAGE_ROWS,
+            RD_WAREHOUSE_IDENTITY,
+        ];
+        const RETIRED_ORACLES: &[(&str, &str)] = &[
+            (RD_PRODUCT_MASTER_ROWS, "SELECT*FROMcommerce_productsWHEREcompany_id=?ORDERBYsku"),
+            (RD_PRODUCT_ACTIVE, "SELECT*FROMcommerce_productsWHEREid=?ANDcompany_id=?ANDstatus='active'"),
+            (RD_PRODUCT_COMPANY_ACTIVE_GUARD, "EXISTS(SELECT1FROMcommerce_productsWHEREid=?ANDcompany_id=?ANDstatus='active')"),
+            (RD_PRODUCT_ACTIVE_OPTIONS, "SELECTid,nameFROMcommerce_productsWHEREcompany_id=?ANDstatus='active'ORDERBYname"),
+            (RD_PRODUCT_MASTER_DETAIL, "SELECT*FROMcommerce_productsWHEREid=?ANDcompany_id=?"),
+            (RD_PRODUCT_POINT, "SELECTidFROMcommerce_productsWHEREid=?ANDcompany_id=?ANDstatus='active'"),
+            (RD_WAREHOUSE_MASTER_ROWS, "SELECT*FROMcommerce_warehousesWHEREcompany_id=?AND(?::textISNULLORbranch_id=?)ORDERBYname"),
+            (RD_WAREHOUSE_ACTIVE, "SELECT*FROMcommerce_warehousesWHEREid=?ANDcompany_id=?ANDstatus='active'AND(?::textISNULLORbranch_id=?)"),
+            (RD_WAREHOUSES_ACTIVE, "SELECTid,name,branch_idFROMcommerce_warehousesWHEREcompany_id=?ANDstatus='active'AND(?::textISNULLORbranch_id=?)ORDERBYname"),
+            (RD_WAREHOUSE_BRANCH_ACTIVE, "SELECTid,nameFROMcommerce_warehousesWHEREcompany_id=?ANDbranch_id=?ANDstatus='active'"),
+            (RD_SETTINGS_BY_COMPANY, "SELECT*FROMcommerce_settingsWHEREcompany_id=?"),
+            (RD_CURRENCY_BY_COMPANY, "SELECTcurrencyFROMcommerce_settingsWHEREcompany_id=?"),
+            (RD_POSTING_MAPPING_STATE, "SELECTchart_id\"chartId\",currency,receivable_account_id\"receivableAccountId\",payable_account_id\"payableAccountId\",revenue_account_id\"revenueAccountId\",inventory_account_id\"inventoryAccountId\",clearing_account_id\"clearingAccountId\",cogs_account_id\"cogsAccountId\",input_tax_account_id\"inputTaxAccountId\",output_tax_account_id\"outputTaxAccountId\",cash_account_id\"cashAccountId\"FROMcommerce_settingsWHEREcompany_id=?"),
+            (RD_POSTING_ABSENT_GUARD, "NOTEXISTS(SELECT1FROMcommerce_settingsWHEREcompany_id=?)"),
+        ];
         for entry in PLANS {
-            assert!(
-                norm(source(entry.kind)).contains(&norm(entry.sql)),
-                "{}: exact SQL missing from its TypeScript authority",
-                entry.kind
-            );
+            if RETAINED_TS.contains(&entry.kind) {
+                assert!(
+                    norm(source(entry.kind)).contains(&norm(entry.sql)),
+                    "{}: exact SQL missing from its TypeScript authority",
+                    entry.kind
+                );
+            } else {
+                let oracle = RETIRED_ORACLES
+                    .iter()
+                    .find(|(kind, _)| *kind == entry.kind)
+                    .map(|(_, oracle)| *oracle)
+                    .unwrap_or_else(|| panic!("no retired oracle for {}", entry.kind));
+                assert_eq!(
+                    norm(entry.sql),
+                    oracle,
+                    "{}: SQL drifted from its retired TypeScript authority",
+                    entry.kind
+                );
+            }
         }
-        // r18: these three settings reads now delegate to the mounted native
-        // `commerce_rd_*` kinds. settings-dedupe-sql.ts keeps only their
-        // normalized authority text and the single company_id bind position.
+        // r18: these three settings reads delegate to the mounted native
+        // `commerce_rd_*` kinds. Their TS authority text is retired
+        // (settings-dedupe-sql.ts is a comment stub kept for include_str!);
+        // statement bytes are pinned by RETIRED_ORACLES above and the
+        // single company_id bind position stays pinned here.
         for kind in [
             RD_SETTINGS_BY_COMPANY,
             RD_CURRENCY_BY_COMPANY,
@@ -591,18 +636,12 @@ mod tests {
         ] {
             let entry = plan(kind).expect("retained settings authority");
             assert_eq!(source(kind), TS_SETTINGS, "{kind} authority source");
-            assert!(
-                norm(TS_SETTINGS).contains(&norm(entry.sql)),
-                "{kind}: authority text missing from settings-dedupe-sql.ts"
-            );
             assert_eq!(entry.binds, &[BindField::CompanyId], "{kind} company scope");
         }
-        // r19: these six product-config reads now delegate to the mounted
-        // native `commerce_rd_product_*` kinds. Each TypeScript authority file
-        // keeps the normalized statement text; a tab after SELECT keeps the
-        // retired executable token out of the TypeScript read tail. The
-        // assertion guard (`product.company-active-guard`) and the row-lock /
-        // advisory writes stay in the retained authority and are not migrated.
+        // r19: these six product-config reads delegate to the mounted
+        // native `commerce_rd_product_*` kinds. PAGE_ROWS keeps its live TS
+        // containment check; the other five statement texts are retired
+        // and pinned by RETIRED_ORACLES above. Bind scopes stay pinned.
         for (kind, source_text) in [
             (RD_PRODUCT_PAGE_ROWS, TS_PAGES),
             (RD_PRODUCT_MASTER_ROWS, TS_UNIT),
@@ -613,10 +652,12 @@ mod tests {
         ] {
             let entry = plan(kind).expect("retained product authority");
             assert_eq!(source(kind), source_text, "{kind} authority source");
-            assert!(
-                norm(source_text).contains(&norm(entry.sql)),
-                "{kind}: authority text missing from retained TypeScript source"
-            );
+            if kind == RD_PRODUCT_PAGE_ROWS {
+                assert!(
+                    norm(source_text).contains(&norm(entry.sql)),
+                    "{kind}: authority text missing from retained TypeScript source"
+                );
+            }
             assert!(
                 entry.binds == &[BindField::CompanyId]
                     || entry.binds == &[BindField::RecordId, BindField::CompanyId],

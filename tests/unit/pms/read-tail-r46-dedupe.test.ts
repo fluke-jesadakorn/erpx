@@ -54,34 +54,35 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
     for (const head of RETIRED_HEADS) expect(rust).toContain(head);
     for (const kind of RETIRED_KINDS) expect(rust).toContain('pub const ' + kind + ':');
     const bridge = await src('adapters/native-pms-read.ts');
-    for (const kind of RETIRED_KINDS) expect(bridge).toContain('export const ' + kind + ' =');
+    for (const kind of [RETIRED_KINDS[0], RETIRED_KINDS[2]]) expect(bridge).not.toContain('export const ' + kind + ' =');
+    expect(bridge).not.toContain('export const ' + RETIRED_KINDS[1] + ' =');
     const consumers = [
-      ['adapters/pms-booking-refunds.ts', 'PMS_RD_REFUND_REQUEST_ALLOCATIONS'],
-      ['adapters/pms-stripe.ts', 'PMS_RD_STRIPE_PAYMENT_KEY'],
-      ['adapters/property-purchase-boundary.ts', 'PMS_RD_PROPERTY_SCOPE'],
-      ['adapters/pms-booking.ts', 'PMS_RD_BOOKING_TOKEN'],
+      ['adapters/pms-booking-refunds.ts', "'pms_rd_refund_request_allocations'"],
+      ['adapters/pms-stripe.ts', "'pms_rd_stripe_payment_key'"],
+      ['adapters/property-purchase-boundary.ts', "'pms_rd_property_scope'"],
+      ['adapters/pms-booking.ts', "'pms_rd_booking_token'"],
     ] as const;
     for (const [file, kind] of consumers) expect(await src(file)).toContain(kind);
   });
 
   it('leaves lock reads, feature/native reads and r18-r45 helpers untouched', async () => {
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(1);
-    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, [facts.paymentId, facts.companyId], db)').length - 1).toBe(1);
+    expect(stripe.split("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)").length - 1).toBe(1);
+    expect(stripe.split("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company', [facts.paymentId, facts.companyId], db)").length - 1).toBe(1);
     expect(stripe).not.toContain('FOR UPDATE');
     const pp = await src('adapters/property-purchase-boundary.ts');
-    expect(pp).toContain('nativePmsLockFirst<{ company_id: string; branch_id: string }>(PMS_LOCK_PROPERTY_KEY_SHARE, [input.propertyId], transaction)');
+    expect(pp).toContain("nativePmsLockFirst<{ company_id: string; branch_id: string }>('pms_lock_property_key_share', [input.propertyId], transaction)");
     expect(pp).not.toContain('FOR KEY SHARE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const rust = await src('adapters/native_read_sql.rs');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
     expect(rust).toContain('SELECT company_id,branch_id FROM pms_properties WHERE id=? FOR KEY SHARE');
     expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]) {
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -93,8 +94,8 @@ describe('pms read-tail r46 retirement after the native point-read cut', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(220);
   });
 });

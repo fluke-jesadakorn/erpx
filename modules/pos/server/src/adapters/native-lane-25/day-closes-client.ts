@@ -16,7 +16,7 @@ type DayClosesActor = Readonly<{
   companyId: string;
   branchId?: string | null;
 }>;
-export type NativePosDayClosesRow = Readonly<Record<string, string | null>>;
+type NativePosDayClosesRow = Readonly<Record<string, string | null>>;
 
 const ENV = "ERPX_NATIVE_POS_LANE25_CONFIG";
 const KEYS = [

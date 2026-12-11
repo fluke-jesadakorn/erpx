@@ -10,6 +10,7 @@ pub(crate) mod audit_reads;
 pub(crate) mod sale_child_reads;
 pub(crate) mod child_tail_reads;
 pub(crate) mod list_reads;
+pub(crate) mod workspace_reads;
 pub(crate) mod pos_work;
 pub(crate) mod hotel_reads;
 pub(crate) mod stripe_reads;

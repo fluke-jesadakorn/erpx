@@ -354,7 +354,7 @@ export type PosStripeUnit = {
         arg0: string;
     }): Promise<PosRow | null>;
     reconcileCounter(paymentId: string): Promise<unknown>;
-    reconcileBooking(paymentId: string): Promise<unknown>;
+    reconcileBooking(holdingId: string, paymentId: string): Promise<unknown>;
     refundCounter(paymentId: string): Promise<unknown>;
     refundBooking(holdingId: string, paymentId: string): Promise<unknown>;
 };
@@ -617,7 +617,7 @@ export function createPosStripe(ports: {
                     throw new Error('PMS_PROVIDER_BOOKING_MISMATCH');
                 if (type === 'payment_intent.succeeded' && event.provider_created_at)
                     await db.writePmsBookingPayments1({ provider_created_at: event.provider_created_at, bookingId: bookingId });
-                await db.reconcileBooking(bookingId);
+                await db.reconcileBooking(holdingId, bookingId);
             }
             const pid = (obj.metadata as Record<string, string> | undefined)?.pos_payment_id;
             if (pid && (holdingId === 'h004' || holdingId === 'h001')) fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);

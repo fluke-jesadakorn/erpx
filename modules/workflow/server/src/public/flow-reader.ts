@@ -1,1 +1,1 @@
-export {createNativeFlowReader,type FlowReadOwner}from '@erpx/workflow-server/adapters/flow-reader';
+export {createNativeFlowReader}from '@erpx/workflow-server/adapters/flow-reader';

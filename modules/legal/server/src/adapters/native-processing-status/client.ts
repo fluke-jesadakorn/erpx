@@ -18,17 +18,17 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type NativeProcessingStatusActor = Readonly<{
+type NativeProcessingStatusActor = Readonly<{
   holdingId: string;
   holdingSlug: string;
   companyId: string;
 }>;
 
-export type NativeProcessingStatusAuthority = Readonly<{
+type NativeProcessingStatusAuthority = Readonly<{
   itemAccessible: boolean;
 }>;
 
-export type NativeProcessingStatusRead = Readonly<{
+type NativeProcessingStatusRead = Readonly<{
   id: string;
   item_id: string;
   document_id: string;

@@ -10,7 +10,7 @@ export type PlatformDeadLetter = {
   lastError: string | null;
   deadLetterAt: number;
 };
-export type PlatformHoldingOperation = {
+type PlatformHoldingOperation = {
   id: string;
   slug: string;
   displayName: string;
@@ -42,7 +42,7 @@ export type PlatformOperationsSummary = {
     claimedEvents: number;
   };
 };
-export type PlatformProvisioningRow = {
+type PlatformProvisioningRow = {
   id: string;
   holdingId: string;
   slug: string;

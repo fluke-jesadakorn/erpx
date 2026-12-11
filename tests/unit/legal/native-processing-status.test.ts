@@ -3,12 +3,11 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  nativeProcessingStatusRead,
-  type NativeProcessingStatusActor,
-  type NativeProcessingStatusAuthority,
-  type NativeProcessingStatusRead,
-} from '../../../modules/legal/server/src/adapters/native-processing-status/client';
+import { nativeProcessingStatusRead } from '../../../modules/legal/server/src/adapters/native-processing-status/client';
+
+type NativeProcessingStatusActor = Parameters<typeof nativeProcessingStatusRead>[0];
+type NativeProcessingStatusAuthority = Parameters<typeof nativeProcessingStatusRead>[1];
+type NativeProcessingStatusRead = Awaited<ReturnType<typeof nativeProcessingStatusRead>>;
 
 const ENV = 'ERPX_NATIVE_LEGAL_PROCESSING_STATUS_CONFIG';
 const HOLDINGS = [

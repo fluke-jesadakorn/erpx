@@ -5,15 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  nativeLane35HoldingsConfigured,
-  readNativeAttachmentOwnerScope,
-  selectHolding,
-  validateOwnerScope,
-  type HoldingsConfig,
-  type Transport,
-} from '../../../modules/records/server/src/adapters/native-lane-35/multi-holding-client';
-import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { readNativeAttachmentOwnerScope } from '../../../modules/records/server/src/adapters/native-lane-35/multi-holding-client';
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
@@ -34,7 +26,7 @@ const before = {
 
 const golden = { companyId: 'acme', branchId: 'b1', departmentId: null, version: 7 };
 
-const config: HoldingsConfig = {
+const config = {
   privateBaseUrl: 'http://127.0.0.1:44992',
   timeoutMs: 1000,
   holdings: [
@@ -68,7 +60,7 @@ const reply = (scope: unknown, status = 200): Response =>
     headers: { 'content-type': 'application/json' },
   });
 
-const transport = (seen: string[]): Transport => async (url, headers, body) => {
+const transport = (seen: string[]) => async (url: URL, headers: Record<string, string>, body: string) => {
   seen.push(`${url.origin}${url.pathname}|${headers.host}|${body}`);
   return reply(golden);
 };
@@ -78,7 +70,8 @@ describe('wave 2 oracles and KPI pins', () => {
     expect(sha(before.renderedSql)).toBe(before.renderedSqlSha);
     expect(sha(JSON.stringify(golden))).toBe(before.resultSha);
     expect(before.renderedSql.match(/SELECT/g)).toHaveLength(1);
-    expect(validateOwnerScope(golden)).toEqual(golden);
+    // Lane 323: validateOwnerScope is internal; acceptance is pinned through
+    // the exported reader below.
   });
 
   test('KPI before/after pins are exact and strictly lower for records', () => {
@@ -115,16 +108,21 @@ describe('wave 2 oracles and KPI pins', () => {
 describe('multi-holding transport', () => {
   const northstar = { holdingId: 'h002', holdingSlug: 'northstar' };
 
-  test('selects strictly by WorkContext identity or an explicit registered origin', () => {
-    expect(selectHolding(config, northstar).holdingSlug).toBe('northstar');
-    expect(
-      selectHolding(config, undefined, 'https://erpx-internal.jesadakorn.com').holdingSlug,
-    ).toBe('erpx');
-    // No positional fallback: a half-matched identity and an absent selector fail closed.
-    expect(() => selectHolding(config, { holdingId: 'h001', holdingSlug: 'northstar' })).toThrowError(ApiError);
-    expect(() => selectHolding(config, { holdingId: 'h999', holdingSlug: 'acme' })).toThrowError(ApiError);
-    expect(() => selectHolding(config, undefined, 'https://unknown.example.test')).toThrowError(ApiError);
-    expect(() => selectHolding(config)).toThrowError(ApiError);
+  test('selects strictly by WorkContext identity or an explicit registered origin', async () => {
+    // Lane 323: selectHolding is internal; positive routing is pinned below
+    // and non-selection fails closed with no transport call.
+    process.env.ERPX_NATIVE_RECORDS_LANE35_HOLDINGS_CONFIG = env;
+    const seen: string[] = [];
+    await expect(readNativeAttachmentOwnerScope('employee_request', 'r1', { holdingId: 'h001', holdingSlug: 'northstar' }, undefined, transport(seen))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_OWNER_SCOPE_UNAVAILABLE' });
+    await expect(readNativeAttachmentOwnerScope('employee_request', 'r1', { holdingId: 'h999', holdingSlug: 'acme' }, undefined, transport(seen))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_OWNER_SCOPE_UNAVAILABLE' });
+    await expect(readNativeAttachmentOwnerScope('employee_request', 'r1', undefined, 'https://unknown.example.test', transport(seen))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_OWNER_SCOPE_UNAVAILABLE' });
+    await expect(readNativeAttachmentOwnerScope('employee_request', 'r1', undefined, undefined, transport(seen))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_OWNER_SCOPE_UNAVAILABLE' });
+    expect(seen).toHaveLength(0);
+    const source = read('modules/records/server/src/adapters/native-lane-35/multi-holding-client.ts');
+    expect(source).not.toContain('export function selectHolding');
+    expect(source).not.toContain('export function validateOwnerScope');
+    expect(source).not.toContain('export type HoldingsConfig');
+    expect(source).not.toContain('export type Transport');
   });
 
   test('routes to the WorkContext Holding with its own host', async () => {
@@ -141,7 +139,6 @@ describe('multi-holding transport', () => {
     expect(seen[0]).toBe(
       'http://127.0.0.1:44992/api/v1/holdings/northstar/records/native-lane-35/attachment-owner-scope|northstar.jesadakorn.com|{"kind":"employee_request","id":"r1"}',
     );
-    expect(nativeLane35HoldingsConfigured()).toBe(true);
   });
 
   test('fails closed without any holding identity even when the transport exists', async () => {

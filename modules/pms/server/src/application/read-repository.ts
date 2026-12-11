@@ -1,7 +1,7 @@
 import { plusDays, type Kind, type PmsRecord } from "@erpx/pms-server/domain/pms-model";
 import type { PmsReadSelection } from "@erpx/pms-ui/lib/pms-read-selection";
 import type { PmsSetupFacts } from "@erpx/pms-ui/lib/pms-read";
-export type PmsReadRows<Row> = {
+type PmsReadRows<Row> = {
     results: Row[];
 };
 export type PmsRoomSummary = {total:number;active:number;dirty:number;clean:number;inspected:number;dnd:number;occupied:number};

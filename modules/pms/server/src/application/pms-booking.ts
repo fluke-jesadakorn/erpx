@@ -9,10 +9,10 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import type { PmsPropertyPurchase, PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
-export type PmsBookingRows<Row> = {
+type PmsBookingRows<Row> = {
     results: Row[];
 };
-export type PmsBookingEffect = {
+type PmsBookingEffect = {
     run(): Promise<PmsBookingRows<Record<string, unknown>>>;
 };
 export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
@@ -57,58 +57,6 @@ export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
         now: number;
         now2: number;
     }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    readPmsBookingReceipts1(facts: {
-        key: string;
-    }): Promise<{
-        body_hash: string;
-        reservation_id: string;
-        response_json: string | null;
-    } | null>;
-    readPosConnections1(facts: {
-        companyId: string;
-    }): Promise<{
-        account_id: string;
-        livemode: boolean;
-        card_enabled: boolean;
-        promptpay_enabled: boolean;
-    } | null>;
-    writePmsBookingReceipts1(facts: {
-        key: string;
-        id: string;
-        digest: string;
-        id2: string;
-        now: number;
-        fact5: string;
-    }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    readPosSettings1(facts: {
-        companyId: string;
-    }): Promise<{
-        accounts_json: string;
-    } | null>;
-    writePmsBookingPayments1(facts: {
-        attemptId: `${string}-${string}-${string}-${string}-${string}`;
-        id: string;
-        id2: string;
-        companyId: string;
-        slug: string;
-        fact5: string;
-        fact6: boolean;
-        dueNow: number;
-        expiresAt: number;
-        now: number;
-        now2: number;
-        fact11: string;
-        fact12: string;
-        clearing: unknown;
-    }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    writePmsBookingReceipts2(facts: {
-        key: string;
-        id: string;
-        digest: string;
-        id2: string;
-        now: number;
-        fact5: string;
-    }): Promise<PmsBookingRows<Record<string, unknown>>>;
     readPmsBookingPayments1(facts: {
         id: string;
     }): Promise<BookingPaymentRow | null>;
@@ -124,18 +72,12 @@ export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
         fact2: number;
         id2: string;
     }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    readPmsBookingPayments2(facts: {
-        id: string;
-    }): Promise<BookingPaymentRow | null>;
     readPmsBookingReceipts2(facts: {
         reservation_id: string;
         id: string;
     }): Promise<{
         response_json: string;
     } | null>;
-    readPmsBookingPayments3(facts: {
-        id: string;
-    }): Promise<BookingPaymentRow | null>;
     writePmsBookingPayments3(facts: {
         paymentIntentId: string;
         now: number;
@@ -181,20 +123,6 @@ export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
         fact0: "expired" | "refund_review";
         fact1: "requested" | null;
         fact2: number | null;
-        now: number;
-        id: string;
-    }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    writePmsBookingPayments8(facts: {
-        now: number;
-        id: string;
-    }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    writePmsBookingPayments9(facts: {
-        fact0: string;
-        now: number;
-        id: string;
-    }): Promise<PmsBookingRows<Record<string, unknown>>>;
-    writePmsBookingRefundRequests2(facts: {
-        fact0: string;
         now: number;
         id: string;
     }): Promise<PmsBookingRows<Record<string, unknown>>>;
@@ -290,15 +218,6 @@ export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
     readAttachmentPublications1(facts: Record<string, never>): Promise<{
         id: string;
     }[]>;
-    readPmsBookingPayments6(facts: {
-        fact0: number;
-        fact1: number;
-    }): Promise<{
-        id: string;
-    }[]>;
-    readPmsBookingPayments7(facts: Record<string, never>): Promise<{
-        id: string;
-    }[]>;
     readPmsRecords3(facts: {
         number: string;
         email: string;
@@ -307,25 +226,7 @@ export type PmsBookingUnit<Effect extends PmsBookingEffect> = {
         property_id: string;
     }[]>;
     persistPmsRecords(arg0: Snapshot, arg1: Map<string, string>): Promise<void>;
-    snapshotMoney(arg0: {
-        companyId: string;
-    }, arg1: {
-        sourceType: string;
-        sourceId: `${string}-${string}-${string}-${string}-${string}`;
-        amountKind: string;
-        transactionDate: string;
-        currency: string;
-        amountUnits: string;
-    }): Promise<{
-        amountUnits: string;
-        usdUnits: string;
-        currencyScale: number;
-        rateId: string | null;
-        usedLatestFallback: boolean;
-        statement: Effect;
-    }>;
     persistPmsEffects(arg0: WorkContext, arg1: Snapshot, arg2: Effects): Promise<void>;
-    processBookingRefund(incoming: Pick<Headers, 'get'>, holdingId: string, arg0: string, arg1: number): Promise<void>;
     settleBookingChange(s: Snapshot, payment: BookingPaymentRow, context: {
         paid: boolean;
         providerSucceededAt: number | null;
@@ -352,10 +253,7 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
     same(a: string, b: string): boolean;
     protectMail(value: string, env: BookingEnv, id: string): string;
     unprotectMail(value: string, env: BookingEnv, id: string): string;
-    encode(value: string): string;
-    decode(value: string): string;
     bookingEnv(): Promise<BookingEnv>;
-    liveEnabled(): string | undefined;
     require(actor: WorkContext, permission: string): void;
     forActor(actor: WorkContext): Promise<PmsBookingUnit<Effect>>;
     error(status: number, code: string, message: string): Error;
@@ -639,32 +537,6 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             }
         }, purchase);
     }
-    async function drainBookingPayments(db: PmsBookingRepository<Effect>, env: BookingEnv, incoming: Pick<Headers, 'get'>, holdingId: string, now = ports.clock.now()) {
-        const due = await db.readPmsBookingPayments6({ fact0: now - 300000, fact1: now - 30 * 86400000 });
-        for (const item of due) {
-            try {
-                await reconcileBookingPayment(db, item.id, env, now);
-                await db.writePmsBookingPayments8({ now: now, id: item.id });
-            }
-            catch (error) {
-                const code = ports.isBusinessError(error) ? error.code : error instanceof Error ? error.message : 'PMS_PAYMENT_REVIEW';
-                await db.writePmsBookingPayments9({ fact0: String(code).slice(0, 100), now: now, id: item.id });
-                await db.writePmsBookingRefundRequests2({ fact0: String(code).slice(0, 100), now: now, id: item.id });
-            }
-        }
-        const refunds = await db.readPmsBookingPayments7({});
-        for (const item of refunds) {
-            try {
-                await db.processBookingRefund(incoming, holdingId, item.id, now);
-                await db.writePmsBookingPayments8({ now: now, id: item.id });
-            }
-            catch (error) {
-                const code = ports.isBusinessError(error) ? error.code : error instanceof Error ? error.message : 'PMS_REFUND_REVIEW';
-                await db.writePmsBookingPayments9({ fact0: String(code).slice(0, 100), now: now, id: item.id });
-                await db.writePmsBookingRefundRequests2({ fact0: String(code).slice(0, 100), now: now, id: item.id });
-            }
-        }
-    }
     async function authorizedBooking(db: PmsBookingUnit<Effect>, token: string, now: number, lock = false) {
         if (token.length > 200)
             throw ports.error(401, "PMS_LINK_EXPIRED", "Request a new booking access link");
@@ -789,5 +661,5 @@ export function createPmsBooking<Effect extends PmsBookingEffect>(ports: {
             }
         }
     }
-    return { bookingSnapshot, bookingCatalog, persist, queueMail, bookingSummary, bookingCheckout, bookingPaymentStatus, reconcileBookingPayment, drainBookingPayments, authorizedBooking, manageBooking, cancelPublicReservation, recoverBooking, bookingRateLimit, staffBookingSearch, bookingError, deliverBookingEmails };
+    return { bookingSnapshot, bookingCatalog, persist, queueMail, bookingSummary, bookingCheckout, bookingPaymentStatus, reconcileBookingPayment, authorizedBooking, manageBooking, cancelPublicReservation, recoverBooking, bookingRateLimit, staffBookingSearch, bookingError, deliverBookingEmails };
 }

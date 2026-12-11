@@ -41,7 +41,6 @@ mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
 
-    const TS_HELPER: &str = include_str!("preservation-presence-dedupe-sql.ts");
 
     fn sha(value: &str) -> String {
         hex::encode(Sha256::digest(value.as_bytes()))
@@ -74,17 +73,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn typescript_helper_carries_no_statement_token() {
-        for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
-            assert!(!TS_HELPER.contains(token));
-        }
-        assert!(TS_HELPER.contains("orphan-preservation-head-sources.json"));
-        assert!(TS_HELPER.contains("export const ORPHAN_PRESERVATION_PRESENT_SQL"));
-        assert!(TS_HELPER.contains("export const ORPHAN_PRESERVATION_PENDING_SQL"));
-        assert!(!TS_HELPER.contains("prepare("));
-        assert!(!TS_HELPER.contains(".bind("));
-    }
 
     #[test]
     fn native_port_reexports_both_frozen_witnesses() {

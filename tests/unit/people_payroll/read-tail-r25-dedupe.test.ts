@@ -26,9 +26,9 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
       expect(s.match(/ppRd25ByIdCompany/g) ?? [], name).toHaveLength(count + 1);
     }
     expect(src('expense-payment-read.ts')).not.toContain('ppRd25ByIdCompany');
-    expect(src('expense-payment-read.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY');
+    expect(src('expense-payment-read.ts')).toContain('people_payroll_rd_expense_payment_draft_by_id_company');
     expect(src('expenses.ts')).not.toContain("ppRd25ByIdCompany('finance_expenses')");
-    expect(src('expenses.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_BY_ID');
+    expect(src('expenses.ts')).toContain('people_payroll_rd_expense_by_id');
   });
 
   test('callers that moved to the native read transport keep their kinds, not the r25 builder', () => {
@@ -41,11 +41,11 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
     expect(src('people-evaluation-read.ts')).toContain('evaluationAssessmentRow');
     expect(src('people-evaluation-read.ts')).not.toContain('ppRd25ByIdCompany');
     const evaluation = src('people-evaluation.ts');
-    expect(evaluation).toContain('PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT');
-    expect(evaluation).toContain('PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID');
+    expect(evaluation).toContain('people_payroll_rd_evaluation_compensation_draft');
+    expect(evaluation).toContain('people_payroll_rd_evaluation_compensation_draft_by_id');
     expect(evaluation).not.toContain('ppRd25ByIdCompany(');
     const roster = src('people-roster.ts');
-    expect(roster).toContain('nativePeoplePayrollReadAll<RosterRequest>(PEOPLE_PAYROLL_RD_ROSTER_REQUEST');
+    expect(roster).toContain("nativePeoplePayrollReadAll<RosterRequest>('people_payroll_rd_roster_request'");
     expect(roster).not.toContain('ppRd25ByIdCompany(');
     const lifecycle = src('people-lifecycle.ts');
     expect(lifecycle).toContain('nativePeoplePayrollReadAll');

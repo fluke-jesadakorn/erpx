@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import "server-only";
@@ -25,9 +25,20 @@ const PAYLOAD = { raw: [{ label: "open", value: "3" }], values: ["co-1", null, n
 const reply = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 
-const { createExecMetricEcomClient } = await import(
+const { nativeExecutiveMetric } = await import(
   "../../../modules/ecommerce/server/src/adapters/native-exec-metric/client"
 );
+
+const ENV = "ERPX_NATIVE_ECOM_EXEC_METRIC_CONFIG";
+type Transport = (url: URL, init: RequestInit) => Promise<Response>;
+const install = (transport: Transport, config: string = CONFIG) => {
+  process.env[ENV] = config;
+  vi.stubGlobal("fetch", transport);
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env[ENV];
+});
 
 describe("native Ecommerce executive metric transport", () => {
   test("sends only routing facts and decodes the scalar rows and binds", async () => {
@@ -36,8 +47,8 @@ describe("native Ecommerce executive metric transport", () => {
       seen = { url, init };
       return reply(PAYLOAD);
     });
-    const client = createExecMetricEcomClient(CONFIG, transport);
-    const snapshot = await client.projection(REQUEST, ACTOR);
+    install(transport);
+    const snapshot = await nativeExecutiveMetric(REQUEST, ACTOR);
     expect(snapshot).toEqual({ raw: PAYLOAD.raw, values: PAYLOAD.values });
     expect(seen!.url.pathname).toBe("/api/v1/holdings/acme/ecommerce/native-exec-metric/projection");
     expect(seen!.url.origin).toBe("http://127.0.0.1:44777");
@@ -53,11 +64,11 @@ describe("native Ecommerce executive metric transport", () => {
 
   test("forwards the optional Branch and Department selectors", async () => {
     let headers = new Headers();
-    const client = createExecMetricEcomClient(CONFIG, async (_url, init) => {
+    install(async (_url, init) => {
       headers = init.headers as Headers;
       return reply(PAYLOAD);
     });
-    await client.projection({ ...REQUEST, branchId: "b-1", departmentId: "d-1" }, ACTOR);
+    await nativeExecutiveMetric({ ...REQUEST, branchId: "b-1", departmentId: "d-1" }, ACTOR);
     expect(headers.get("x-erpx-workspace-branch")).toBe("b-1");
     expect(headers.get("x-erpx-workspace-department")).toBe("d-1");
   });
@@ -67,37 +78,43 @@ describe("native Ecommerce executive metric transport", () => {
       { ...PAYLOAD, sql: "SELECT 1" },
       { ...PAYLOAD, values: Array.from({ length: 17 }, () => null) },
     ]) {
-      const client = createExecMetricEcomClient(CONFIG, async () => reply(drifted));
-      await expect(client.projection(REQUEST, ACTOR)).rejects.toThrow();
+      install(async () => reply(drifted));
+      await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toThrow();
     }
-    const extra = createExecMetricEcomClient(CONFIG, async () =>
-      reply({ ...PAYLOAD, raw: [{ label: "open", value: "3", extra: 1 }] }),
-    );
-    await expect(extra.projection(REQUEST, ACTOR)).rejects.toThrow();
-    const extraKey = createExecMetricEcomClient(CONFIG, async () => reply({ ...PAYLOAD, injected: true }));
-    await expect(extraKey.projection(REQUEST, ACTOR)).rejects.toThrow();
+    install(async () => reply({ ...PAYLOAD, raw: [{ label: "open", value: "3", extra: 1 }] }));
+    await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toThrow();
+    install(async () => reply({ ...PAYLOAD, injected: true }));
+    await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toThrow();
   });
 
   test("fails closed on missing config, reserved ports, unknown metric and unmatched Holding", async () => {
-    expect(() => createExecMetricEcomClient(undefined)).toThrow();
-    expect(() =>
-      createExecMetricEcomClient(CONFIG.replace("44777", "3100")),
-    ).toThrow();
-    const client = createExecMetricEcomClient(CONFIG, async () => reply(PAYLOAD));
-    await expect(client.projection({ ...REQUEST, metric: "receivables" }, ACTOR)).rejects.toThrow();
-    await expect(client.projection(REQUEST, { holdingId: "other", holdingSlug: "acme" })).rejects.toThrow();
+    delete process.env[ENV];
+    await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toThrow();
+    install(async () => reply(PAYLOAD), CONFIG.replace("44777", "3100"));
+    await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toThrow();
+    install(async () => reply(PAYLOAD));
+    await expect(nativeExecutiveMetric({ ...REQUEST, metric: "receivables" }, ACTOR)).rejects.toThrow();
+    await expect(nativeExecutiveMetric(REQUEST, { holdingId: "other", holdingSlug: "acme" })).rejects.toThrow();
+    const clientSrc = readFileSync(
+      resolve(process.cwd(), "modules/ecommerce/server/src/adapters/native-exec-metric/client.ts"),
+      "utf8",
+    );
+    expect(clientSrc).not.toContain("nativeEcomExecMetricConfigured");
+    expect(clientSrc).not.toContain("export const EXEC_METRIC_CONFIG_ENV");
+    expect(clientSrc).not.toContain("ExecMetricKind");
+    expect(clientSrc).not.toContain("safeInt");
   });
 
   test("maps owner 4xx errors and 5xx transport failures", async () => {
-    const rejected = createExecMetricEcomClient(CONFIG, async () =>
+    install(async () =>
       reply({ error: { code: "ECOMMERCE_EXEC_METRIC_REQUEST_INVALID", message: "bad scope" } }, 422),
     );
-    await expect(rejected.projection(REQUEST, ACTOR)).rejects.toMatchObject({
+    await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toMatchObject({
       status: 422,
       code: "ECOMMERCE_EXEC_METRIC_REQUEST_INVALID",
     });
-    const down = createExecMetricEcomClient(CONFIG, async () => reply({}, 503));
-    await expect(down.projection(REQUEST, ACTOR)).rejects.toMatchObject({ status: 503 });
+    install(async () => reply({}, 503));
+    await expect(nativeExecutiveMetric(REQUEST, ACTOR)).rejects.toMatchObject({ status: 503 });
   });
 });
 

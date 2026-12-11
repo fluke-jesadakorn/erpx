@@ -51,6 +51,7 @@ pub(crate) mod private_file_denial;
 
 pub(crate) mod people_access;
 pub(crate) mod people_grants;
+pub(crate) mod people_snapshot;
 
 pub(crate) mod user_management;
 

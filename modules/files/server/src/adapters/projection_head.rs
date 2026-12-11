@@ -88,19 +88,16 @@ mod tests {
     }
 
     #[test]
-    fn typescript_helpers_carry_no_statement_token() {
-        for helper in [
-            include_str!("read-tail-r50-source-sql.ts"),
-            include_str!("read-tail-r52-source-sql.ts"),
-            include_str!("read-tail-r53-source-sql.ts"),
-        ] {
-            for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
-                assert!(!helper.contains(token));
-            }
-            assert!(helper.contains("projection-head-sources.json"));
-            assert!(!helper.contains("prepare("));
-            assert!(!helper.contains(".bind("));
+    fn native_port_carries_no_statement_token() {
+        // Successor of the deleted r50/r52/r53 TS helpers: the Rust native
+        // port is the live text, so pin it instead of the retired TS shims.
+        let port = include_str!("../public/projection_head.rs");
+        for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
+            assert!(!port.contains(token));
         }
+        assert!(port.contains("PROJECTION_HEAD_SOURCES_JSON"));
+        assert!(!port.contains("prepare("));
+        assert!(!port.contains(".bind("));
     }
 
     #[test]

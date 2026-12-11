@@ -5,21 +5,21 @@ import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/re
 import type {StaffActor} from '@erpx/operations-server/domain/staff-policy';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeOperationsGuard,nativeOperationsReadFirst,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE,OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_BASE,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR,OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_HR} from './native-operations-read';
+import {nativeOperationsGuard,nativeOperationsReadFirst} from './native-operations-read';
 /** Viewer-clock CTE/head rendering is Rust-owned (kind
  *  operations_rd_work_projection_viewer_clock_head); no TS twin remains. */
 /** Canonical task scope projection shared by Operations owner reads. */
 export const OPERATIONS_TASK_SCOPE_SQL = '(SELECT t.company_id,t.branch_id,t.department_id)';
 /** Canonical bound actor-scope input projection shared by Operations owner reads. */
-export const OPERATIONS_ACTOR_SCOPE_INPUT_SQL = '(SELECT ?::text company_id,?::text branch_id,?::text department_id)';
+const OPERATIONS_ACTOR_SCOPE_INPUT_SQL = '(SELECT ?::text company_id,?::text branch_id,?::text department_id)';
 
 /** Closed current-workforce scope witness kinds keyed by the scope helper's
  *  bind count: base, authority, HR appointment, or both. */
 const WORKFORCE_ACTOR_SCOPE_KINDS = new Map<number,string>([
-  [16, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_BASE],
-  [22, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY],
-  [20, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_HR],
-  [26, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR],
+  [16, 'operations_rd_workforce_actor_scope_base'],
+  [22, 'operations_rd_workforce_actor_scope_authority'],
+  [20, 'operations_rd_workforce_actor_scope_hr'],
+  [26, 'operations_rd_workforce_actor_scope_authority_hr'],
 ]);
 
 /** Evaluate the current original workforce scope through the native owner plan
@@ -32,10 +32,10 @@ export async function nativeWorkforceActorScopeExists(database:SqlDatabase,actor
 }
 
 const WORKFORCE_ACTOR_SCOPE_FEATURE_KINDS = new Map<number,string>([
-  [16, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE],
-  [22, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY],
-  [20, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR],
-  [26, OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR],
+  [16, 'operations_rd_workforce_actor_scope_feature_base'],
+  [22, 'operations_rd_workforce_actor_scope_feature_authority'],
+  [20, 'operations_rd_workforce_actor_scope_feature_hr'],
+  [26, 'operations_rd_workforce_actor_scope_feature_authority_hr'],
 ]);
 
 /** Evaluate the current workforce scope with the fixed Operations feature
@@ -47,10 +47,10 @@ export async function nativeWorkforceActorScopeFeatureExists(database:SqlDatabas
 }
 
 const WORKFORCE_ACTOR_SCOPE_GUARD_KINDS = new Map<number,string>([
-  [16, OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_BASE],
-  [22, OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY],
-  [20, OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_HR],
-  [26, OPERATIONS_RD_GUARD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR],
+  [16, 'operations_rd_guard_workforce_actor_scope_base'],
+  [22, 'operations_rd_guard_workforce_actor_scope_authority'],
+  [20, 'operations_rd_guard_workforce_actor_scope_hr'],
+  [26, 'operations_rd_guard_workforce_actor_scope_authority_hr'],
 ]);
 
 /** Prepare the closed current-workforce guard (with the Operations feature

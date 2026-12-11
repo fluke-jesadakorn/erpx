@@ -1,1 +1,1 @@
-export {socialReplyEngineeringLock} from '@erpx/platform-administration-server/adapters/collaboration-reply-rollout';
+export {socialReplyEngineeringLock} from '../adapters/collaboration-reply-rollout';

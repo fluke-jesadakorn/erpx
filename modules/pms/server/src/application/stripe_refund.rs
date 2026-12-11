@@ -826,9 +826,9 @@ mod tests {
     #[tokio::test]
     async fn permission_precedes_reads_and_accounting_writes_nothing() {
         let mut repo = fake(r#"{"onlineAccounting":{"approvedBy":"finance"}}"#);
-        let mut actor = actor();
-        actor.permissions.clear();
-        let error = approve_stripe_refund(&mut repo, &AllowGuard, &actor, &[], &facts(), 20).await.unwrap_err();
+        let mut denied_actor = actor();
+        denied_actor.permissions.clear();
+        let error = approve_stripe_refund(&mut repo, &AllowGuard, &denied_actor, &[], &facts(), 20).await.unwrap_err();
         assert_eq!(error.code, "PMS_APPROVAL_REQUIRED");
         assert_eq!(repo.reads, 0);
 

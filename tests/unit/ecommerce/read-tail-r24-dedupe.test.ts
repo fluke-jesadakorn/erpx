@@ -59,17 +59,17 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
   });
 
   test('F2: readSource routes the one remaining site through the shared ordered-list frame', () => {
-    expect(src).toContain("const readSource = ecommerceOrderedList.bind(null, '*');");
-    expect((src.match(/const readSource = /g) ?? []).length).toBe(1);
-    // Lane 39 and native detail links retired the channel and fulfillment-link
-    // sites; cart lines remain the one readSource caller. The cart and checkout
-    // locks moved to the native r3 plan, leaving readSource, checkout detail and
-    // review as the ordered-list call expressions.
-    expect((src.match(/readSource\(/g) ?? []).length).toBe(1);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(2);
+    // Lane 918 retired the readSource binding and its last cart-lines caller
+    // to the RD_CART_LINES r3 plan kind; the bound frame rebuilds below stay
+    // as byte oracles for the shared helper's other callers.
+    expect(src).not.toContain("const readSource = ecommerceOrderedList.bind(null, '*');");
+    expect((src.match(/const readSource = /g) ?? []).length).toBe(0);
+    expect((src.match(/readSource\(/g) ?? []).length).toBe(0);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(0);
     expect(src).not.toContain('const readSource = (table: string, scope: string');
     expect(src).not.toContain('readSource("ecommerce_channels", "company_id=?", "updated_at DESC")');
-    expect(src).toContain('readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")');
+    expect(src).not.toContain('readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")');
+    expect(src).toContain('ecommerceNativeRead(write, RD_CART_LINES, [id])');
     expect(src).not.toContain('readSource("ecommerce_fulfillment_links", "checkout_id=?")');
     expect(src).toContain('fulfillmentLinks: async id => (await nativeDetailLinks(id, a)).fulfillmentLinks');
     const readSource = ecommerceOrderedList.bind(null, '*');
@@ -111,10 +111,11 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     for (const token of [
       'ecommerceSelectOne', 'ecommerceModuleAssignment', 'ecommerceRowProbe', 'ecommerceScopeRow',
       'ecommerceReleaseGate', 'ecommerceExistsGuard', 'ecommerceOrderedList',
-      'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence',
+      'ecommerceListingChannelRow', 'ecommerceListingEvidence',
     ]) {
       expect(shared).toContain(`export const ${token} =`);
     }
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");

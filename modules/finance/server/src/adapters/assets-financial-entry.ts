@@ -4,7 +4,7 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {nativeFinanceReadFirst,FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY} from './native-finance-read';
+import {nativeFinanceReadFirst} from './native-finance-read';
 export type AssetsFinancialProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string;beta?:boolean};
 /** Exact Assets financial workspace/record only, before Work role selection.
  * No general Finance, Asset discovery or acting context is manufactured. */
@@ -13,6 +13,6 @@ export async function assetsFinancialProductEntry(database:SqlDatabase,scope:Ass
  let iam:Awaited<ReturnType<typeof loadIamAuthority>>;try{iam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const caps=['assets.register','finance.asset-recognition','finance.asset-disposal'] as const,access=await readPurchasedAccesses(database,'enforced',scope.companyId,caps);
  if(!access['assets.register'].history||!access['finance.asset-recognition'].history&&!access['finance.asset-disposal'].history)return null;
- const current=await nativeFinanceReadFirst(FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY,[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,target.assetId??null,target.assetId??null],database);
+ const current=await nativeFinanceReadFirst('finance_rd_assets_financial_product_entry',[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,target.assetId??null,target.assetId??null],database);
  return current?{revision:createHash('sha256').update(JSON.stringify([scope.companyId,target.assetId??null,scope.assignmentId,scope.assignmentVersion,scope.role,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,...caps.map(cap=>access[cap].revision)])).digest('hex'),purchasePurpose:'history' as const}:null;
 }

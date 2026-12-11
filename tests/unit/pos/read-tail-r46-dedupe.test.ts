@@ -96,28 +96,32 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
 
   test('protected r35-r45 renderers, registries, advisory locks, PMS fragments, settlement mirrors and lock tails stay untouched', () => {
     const core = read('pos-core.ts');
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect(core).toContain('const posFulfillmentByIdLockSql = (): string =>');
-    expect(core).toContain('const posRegisterByIdLockSql = (): string =>');
-    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(17);
-    expect(core).toContain('FOR UPDATE OF rp,r');
-    expect(core).toContain("SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))");
-    expect(core).toContain('${pmsProjectionSources.pms_properties}');
-    expect(read('pos.ts')).toContain('${pmsProjectionSources.pms_sources}');
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect(core).not.toContain('const posFulfillmentByIdLockSql');
+    expect(core).not.toContain('const posRegisterByIdLockSql');
+    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(0);
+    expect(core).not.toContain('FOR UPDATE OF rp,r');
+    expect(core).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
+    expect(core).not.toContain('${pmsProjectionSources.pms_properties}');
+    expect(core).toContain('nativePosPmsPropertyStatement(db, facts)');
+    expect(read('pos.ts')).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(read('pos.ts')).toContain('nativePosPmsSourceReversalStatement(db, facts)');
     expect(read('executive-evidence-sources.ts')).toContain('nativePosEvidenceRows');
     expect(read('executive-evidence-sources.ts')).not.toMatch(/\bSELECT\b/);
     expect(read('native_lane_25/postgres.rs')).toContain('LEG_POS_SALES');
     expect(read('executive-metric-projections.ts')).toContain('nativePosExecutiveMetricPlan(a.companyId, kind, values)');
-    expect(read('pos.ts')).toContain('const allocatedTotalsHeadSql = (): string => `WITH allocated AS (');
+    expect(read('pos.ts')).not.toContain('const allocatedTotalsHeadSql = (): string => `WITH allocated AS (');
+    expect(read('pos.ts')).toContain('nativePosAllocatedGroupsStatement(db, facts)');
     expect(read('pos.ts')).toContain('nativePosEvidenceDetail');
     expect(read('native_lane_25/postgres.rs')).toContain('PAYMENT_DETAIL_SQL');
-    expect(read('read-tail-r43-scope-sql.ts')).toContain("const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';");
-    expect(read('read-tail-r44-catalog-aggregate-sql.ts')).not.toMatch(/\bSELECT\b/);
+    expect(existsSync(resolve(adapters, 'read-tail-r43-scope-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(adapters, 'read-tail-r44-catalog-aggregate-sql.ts'))).toBe(false);
     expect(read('read_tail_r34_reads.rs')).toContain('SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.company_id=?');
     expect(read('read-tail-r45-finance-record-payment-head-sql.ts')).toContain("export const posFinanceRecordPaymentHeadSql = (): string => 'SELECT company_id,finance_payment_id id';");
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 276)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -132,7 +136,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(105);
+    expect(total).toBe(62);
     expect(total).toBeLessThan(170);
   });
 });

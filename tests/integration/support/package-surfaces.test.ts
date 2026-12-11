@@ -5,8 +5,8 @@ import { crmDetail, createCRMLead, getCRMLead } from "@erpx/crm-server/public/cr
 import { createHash } from "node:crypto";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { changeCRMIdentity } from "@erpx/crm-server/public/crm-identities";
-import { readExecutiveMetricProjection } from "@erpx/support-server/public/executive-metric-projections";
-import { executiveMainEvidenceSources as supportMetricEvidence } from "@erpx/support-server/public/executive-main-evidence-sources";
+import { readSupportExecutiveMetricProjection as readExecutiveMetricProjection } from "@erpx/platform-runtime-server/adapters/executive/metrics";
+import { supportExecutiveMainEvidenceSources as supportMetricEvidence } from "@erpx/platform-runtime-server/adapters/executive/evidence";
 import { metricCatalogFor, queryMetric } from "@erpx/platform-runtime-server/public/executive/metrics";
 import { pmsCommand, loadPms } from "@erpx/pms-server/public/pms";
 import { readablePmsSource, readablePmsSourceIds } from "@erpx/pms-server/public/pms/source";
@@ -25,16 +25,39 @@ import type { CompanyPackageGrant } from "@erpx/commercial-server/public/package
 import { attachmentPolicy, authorizeAttachmentTarget } from "@erpx/files-server/public/attachments/policy";
 import { createAttachmentSet } from "@erpx/files-server/public/attachments/service";
 import {saveMaster,saveOrder,orderSchema} from '@erpx/commerce-server/public/commerce';
-import { startSupportClock } from "@erpx/support-server/public/rules/support-clock";
 import { seedSupportClock, seedSupportPolicy } from "../../support/helpers/support-sla-seed";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { POST as reserveFile } from "@erpx/platform-workplace/routes/api/v1/holdings/[holdingSlug]/uploads/route";
 import { PUT as uploadFile } from "@erpx/platform-workplace/routes/api/v1/holdings/[holdingSlug]/uploads/[id]/content/route";
 import { GET as downloadFile } from "@erpx/platform-workplace/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route";
 import { holdingResources } from "@erpx/platform-runtime-server/public/runtime";
-import { salesCustomersAccess, customerSummaries, customerWorkspaceProfile } from "@erpx/sales-server/public/sales-customers";
+import { salesCustomersAccess, customerWorkspaceProfile } from "@erpx/sales-server/public/sales-customers";
+import { customerSummaries } from "../../support/sales-customer-summaries-oracle";
 import { calendarSupportSupportFacts } from "@erpx/support-server/public/calendar-support-facts";
-import { executiveMainEvidenceSources, type CustomerActivityTransport } from "@erpx/customer-360-server/public/executive-main-evidence-sources";
+import { executiveMainEvidenceSources } from "@erpx/customer-360-server/public/executive-main-evidence-sources";
+import type { CustomerActivityItem } from "@erpx/customer-360-server/public/customer-timeline";
+// Local mirror of the retired CustomerActivityTransport port (lane 255):
+// the native executive customer-activity owner keeps it internal.
+type CustomerActivityTransport = Readonly<{
+    search: (
+        incoming: Pick<Headers, "get">,
+        actor: WorkContext,
+        input: {
+            from: number;
+            to: number;
+            query: string;
+            limit: number;
+            cursorAt?: number;
+            cursorId?: string;
+        },
+    ) => Promise<CustomerActivityItem[]>;
+    read: (
+        incoming: Pick<Headers, "get">,
+        actor: WorkContext,
+        recordId: string,
+        filters: { from: number; to: number },
+    ) => Promise<CustomerActivityItem | null>;
+}>;
 
 // Owner rows the native Assets register command persists; the TypeScript writer
 // is retired and the native Rust suites own command behavior.

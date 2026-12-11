@@ -6,14 +6,9 @@ import { describe, expect, test, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
-  nativeLane35Configured,
   readNativeWorkReportCandidates,
   readNativeWorkReportEvents,
-  validateCandidates,
-  validateEvents,
-  type NativeLane35Transport,
 } from '../../../modules/records/server/src/adapters/native-lane-35/client';
-import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
@@ -61,7 +56,7 @@ const config = JSON.stringify({
 const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ data }), { status, headers: { 'content-type': 'application/json' } });
 
-const transport = (data: unknown): NativeLane35Transport => async (url, headers, body) => {
+const transport = (data: unknown) => async (url: URL, headers: Record<string, string>, body: string) => {
   expect(url.pathname).toBe('/api/v1/holdings/acme/records/native-lane-35/work-report');
   expect(headers.host).toBe('acme.jesadakorn.com');
   expect(headers['x-erpx-context-company']).toBe('acme');
@@ -80,8 +75,8 @@ describe('native lane 35 SQL and result oracles', () => {
   test('golden result shapes are stable', () => {
     expect(sha(JSON.stringify(goldenCandidates))).toBe(before.candidatesResultSha);
     expect(sha(JSON.stringify(goldenEvents))).toBe(before.eventsResultSha);
-    expect(validateCandidates(goldenCandidates)).toEqual(goldenCandidates);
-    expect(validateEvents(goldenEvents)).toEqual(goldenEvents);
+    // Lane 323: validateCandidates/validateEvents are internal; golden-row
+    // acceptance is pinned through the exported readers below.
   });
 
   test('replaced TypeScript adapters retain no SQL and delegate to the native client', () => {
@@ -101,7 +96,6 @@ describe('native lane 35 strict transport', () => {
     process.env.ERPX_NATIVE_RECORDS_LANE35_OWNER_READ_CONFIG = config;
     const rows = await readNativeWorkReportCandidates('acme', transport({ candidates: goldenCandidates }));
     expect(rows).toEqual(goldenCandidates);
-    expect(nativeLane35Configured()).toBe(true);
   });
 
   test('reads the events envelope through the exact owner route', async () => {
@@ -118,11 +112,17 @@ describe('native lane 35 strict transport', () => {
     expect(rows).toEqual(goldenEvents);
   });
 
-  test('rejects a malformed row instead of forwarding it', () => {
+  test('rejects a malformed row instead of forwarding it', async () => {
+    process.env.ERPX_NATIVE_RECORDS_LANE35_OWNER_READ_CONFIG = config;
     const bad = [{ ...goldenCandidates[0], kind: 'event' }];
-    expect(() => validateCandidates(bad)).toThrowError(ApiError);
-    expect(() => validateCandidates([{ ...goldenCandidates[0], extra: 1 }])).toThrowError(ApiError);
-    expect(() => validateEvents([{ ...goldenEvents[0], at: 'now' }])).toThrowError(ApiError);
+    await expect(readNativeWorkReportCandidates('acme', transport({ candidates: bad }))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_WORK_REPORT_UNAVAILABLE' });
+    await expect(readNativeWorkReportCandidates('acme', transport({ candidates: [{ ...goldenCandidates[0], extra: 1 }] }))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_WORK_REPORT_UNAVAILABLE' });
+    await expect(readNativeWorkReportEvents('acme', '["r1"]', async () => reply({ events: [{ ...goldenEvents[0], at: 'now' }] }))).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_WORK_REPORT_UNAVAILABLE' });
+    const client = read('modules/records/server/src/adapters/native-lane-35/client.ts');
+    expect(client).not.toContain('export function validateCandidates');
+    expect(client).not.toContain('export function validateEvents');
+    expect(client).not.toContain('export type NativeLane35Transport');
+    expect(read('modules/records/server/src/adapters/native_lane_35/domain.rs')).toContain('pub fn project_candidates');
   });
 
   test('fails closed on missing configuration', async () => {

@@ -4,13 +4,13 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import {
   ecommerceExistsGuard,
-  ecommerceListingFrame,
+  ecommerceListingChannelRow,
+  ecommerceListingEvidence,
   ecommerceModuleAssignment,
   ecommerceOrderedList,
   ecommerceReleaseGate,
   ecommerceScalar,
   ecommerceSelectOne,
-  ecommerceSourceIdentity,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
 import { ecommerceAttachmentVersionStep } from '../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r32-sources';
@@ -81,11 +81,12 @@ describe('Ecommerce read-tail r31 head-token retirement', () => {
     expect(ecommerceReleaseGate(scope, assignmentReadSql('ecommerce_file_scope', 'commerce.sales'))).toBe(preR31.releaseGate_default);
     expect(ecommerceOrderedList('*', 't', 'x=?')).toBe(preR31.orderedList_where);
     expect(ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')).toBe(preR31.orderedList_lock);
-    expect(ecommerceListingFrame(image)).toBe(preR31.listingFrame_image);
-    expect(ecommerceListingFrame(image, { withProduct: false })).toBe(preR31.listingFrame_image_noProduct);
-    expect(ecommerceListingFrame(witness, { l: 'listing', c: 'channel', p: 'product' })).toBe(preR31.listingFrame_witness);
-    expect(ecommerceListingFrame('l.*,c.company_id,c.status channel_status', { withProduct: false })).toBe(preR31.listingFrame_channelRow);
-    expect(ecommerceSourceIdentity('COL', 'FROM', 'c')).toBe(preR31.sourceIdentity);
+    expect(ecommerceListingEvidence(image)).toBe(preR31.listingFrame_image);
+    expect(ecommerceListingChannelRow(image)).toBe(preR31.listingFrame_image_noProduct);
+    expect(ecommerceListingEvidence(witness, 'listing', 'channel', 'product')).toBe(preR31.listingFrame_witness);
+    expect(ecommerceListingChannelRow('l.*,c.company_id,c.status channel_status')).toBe(preR31.listingFrame_channelRow);
+    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe(preR31.sourceIdentity);
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     expect(ecommerceNativeOrderRoots).toBe(preR31.nativeOrderRoots);
     expect(ecommerceModuleAssignment()).toBe(preR31.moduleAssignment_bare);
     expect(ecommerceExistsGuard('t', 'x=?')).toBe('EXISTS(SELECT 1 FROM t WHERE x=?)');

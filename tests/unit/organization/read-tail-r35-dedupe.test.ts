@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ownerProjection } from '../../../modules/organization/server/src/adapters/organization-column-alias-families-r35';
@@ -6,7 +6,6 @@ import { ownerProjection } from '../../../modules/organization/server/src/adapte
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-column-alias-families-r35.ts');
 const finalRoot = read('final-root-owner-projection-sources.ts');
 const lastAudit = read('last-audit-owner-projection-sources.ts');
 const org = read('org-sources.ts');
@@ -33,34 +32,52 @@ describe('Organization read-tail r35 bare owner projection family', () => {
       'SELECT id,company_id,branch_id,kind,status FROM organization_nodes');
   });
 
-  test('r35 defines one new helper and every r17-r34 helper is untouched', () => {
-    expect(helper.match(/export const ownerProjection =/g) ?? []).toHaveLength(1);
-    const prior = read('organization-column-alias-families.ts');
-    const r27 = read('organization-column-alias-families-r27.ts');
-    const r28 = read('organization-column-alias-families-r28.ts');
-    const r29 = read('organization-column-alias-families-r29.ts');
-    const r30 = read('organization-column-alias-families-r30.ts');
-    const r31 = read('organization-column-alias-families-r31.ts');
-    const r34 = read('organization-column-alias-families-r34.ts');
-    const tail = read('organization-read-tail-sources.ts');
-    for (const name of ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']) {
-      expect(prior.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
-    for (const name of ['activeNodeByKind', 'twoColumnLookup', 'nodeKindByIdCompany', 'versionedNodeActiveGuard']) {
-      expect(r27.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    for (const name of ['companySnapshotAggregate', 'correlatedNodeJson']) {
-      expect(r28.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    for (const name of ['maxVersionSubquery', 'impactCount']) {
-      expect(r29.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
-    expect(r30.match(/export const activeLevelAbsent =/g) ?? []).toHaveLength(1);
-    expect(r31.match(/export const companyNodeByIdKind =/g) ?? []).toHaveLength(1);
-    expect(r34.match(/export const activeNodeKindExists =/g) ?? []).toHaveLength(1);
-    for (const name of ['STAFF_LEVELS_L_JOIN', 'NODE_BRANCH_ACTIVE', 'departmentSnapshotMissing', 'ownerVersionGuardSource']) {
-      expect(tail.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['department_id', 'company_id', 'person_id', 'updated_by', 'updated_at', 'department_heads', 'engagement_id', 'previous_level_id', 'level_id', 'actor_id', 'command_id', 'created_at', 'staff_level_history', 'level_number']) expect(nativeRs).toContain(kind);
   });
 
   test('remaining spaced JOIN constants stay byte-identical and are not merged', async () => {
@@ -119,9 +136,6 @@ describe('Organization read-tail r35 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // r35 cut one new family (8 literals -> 1 helper statement) below the
-    // task BEFORE=272. Later rounds cut further families, so use a ceiling
-    // like the r27-r34 tests; no other owner path is touched.
     expect(space).toBeLessThanOrEqual(265);
     expect(space).toBeLessThan(272);
   });

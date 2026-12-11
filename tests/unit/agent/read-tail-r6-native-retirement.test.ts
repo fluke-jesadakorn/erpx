@@ -9,7 +9,6 @@ import { audit } from '../../../scripts/testing/ts-sql-execution-audit';
 import {
   isNativeOwnerWriteNoop,
   nativeOwnerWriteNoop,
-  nativeOwnerWriteNoopSql,
 } from '../../../modules/agent/server/src/adapters/native-owner-write';
 
 const srcRoot = resolve(__dirname, '../../../modules/agent/server/src');
@@ -43,7 +42,8 @@ describe('Agent read-tail r6 native retirement', () => {
 
     const noop = nativeOwnerWriteNoop(db);
 
-    expect(nativeOwnerWriteNoopSql).toBe('SELECT 1');
+    expect(read('native-owner-write.ts')).not.toContain('export const nativeOwnerWriteNoopSql');
+    expect(read('native-owner-write.ts')).toContain('const nativeOwnerWriteNoopSql = "SELECT 1";');
     expect(calls).toEqual([{ sql: 'SELECT 1', values: [] }]);
     expect(isNativeOwnerWriteNoop(noop)).toBe(true);
   });
@@ -58,10 +58,10 @@ describe('Agent read-tail r6 native retirement', () => {
   it('pins the retired residuals as owner-planned kinds (misc12)', () => {
     const gateway = read('ai-gateway.ts');
     const metric = read('executive-metric-projections.ts');
-    expect(gateway).toContain('AGENT_RD_GATEWAY_RESERVATION_FACTS');
+    expect(gateway).toContain("'ag_rd_gateway_reservation_facts'");
     expect(gateway).toContain('nativeAgentReadFirst');
     expect(gateway).not.toContain('scopeFence');
-    expect(metric).toContain('AGENT_RD_EXEC_METRIC_INVOCATION_STATUS');
+    expect(metric).toContain("'ag_rd_exec_metric_invocation_status'");
     expect(metric).toContain('nativeAgentReadPlan(kind, values)');
     expect(metric).toContain('executeNativeAll');
     expect(metric).not.toContain('sourceDb.prepare(sql)');

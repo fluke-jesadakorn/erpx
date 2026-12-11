@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { attachmentSourceProofExistsSql, sourceRowsExistsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
+import { sourceRowsExistsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -21,8 +21,6 @@ describe('Inventory read-tail r21 parameterized EXISTS-family dedupe', () => {
   test('canonical helpers render byte-identical read-only SQL', () => {
     expect(sourceRowsExistsSql('<rows>', 'initial_source', 'id', 'company', '<preds>')).toBe(
       expectedSourceRows('<rows>', 'initial_source', 'id', 'company', '<preds>'));
-    expect(attachmentSourceProofExistsSql('<rows>', 'service_source', '<modules>')).toBe(
-      expectedSourceProof('<rows>', 'service_source', '<modules>'));
     for (const sql of [
       expectedSourceRows('<rows>', 'initial_source', 'id', 'company', '<preds>'),
       expectedSourceProof('<rows>', 'service_source', '<modules>'),
@@ -32,7 +30,7 @@ describe('Inventory read-tail r21 parameterized EXISTS-family dedupe', () => {
   test('r21 helper literals are defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
     expect(shared.split('sourceRowsExistsSql =')).toHaveLength(2);
-    expect(shared.split('attachmentSourceProofExistsSql =')).toHaveLength(2);
+    expect(shared).not.toContain('export const attachmentSourceProofExistsSql'); // retired to INVENTORY_GUARD_COUNT_FILE_* kinds
   });
 
   test('count-source EXISTS guards are composed, never inlined, in count-record-purchases', () => {
@@ -46,12 +44,14 @@ describe('Inventory read-tail r21 parameterized EXISTS-family dedupe', () => {
     const text = src('count-attachment-purchases.ts');
     expect(text).not.toContain('initial_source WHERE initial_source.id=?');
     expect(text).not.toContain('manufacturing_source WHERE manufacturing_source.id=?');
-    expect(text.match(/countFileSourceGuardKind\(/g) ?? []).toHaveLength(4);
-    for (const source of ["'initial'", "'service'", "'pos'", "'manufacturing'"]) {
-      expect(text, source).toContain(`countFileSourceGuardKind(${source})`);
+    expect(text.match(/inventory_guard_count_file_(initial|service|pos|manufacturing)_source_(dev|prod)/g) ?? []).toHaveLength(8);
+    expect(text.match(/process\.env\.NODE_ENV === 'production'/g) ?? []).toHaveLength(4);
+    for (const source of ['initial', 'service', 'pos', 'manufacturing']) {
+      expect(text, source).toContain(`'inventory_guard_count_file_${source}_source_prod'`);
+      expect(text, source).toContain(`'inventory_guard_count_file_${source}_source_dev'`);
     }
-    expect(text).toContain('INVENTORY_GUARD_COUNT_FILE_OWNER');
-    expect(text).toContain('INVENTORY_GUARD_COUNT_AUTHORITY');
+    expect(text).toContain("'inventory_guard_count_file_owner'");
+    expect(text).toContain("'inventory_guard_count_authority'");
     const rust = src('native_command_sql.rs');
     for (const kind of [
       'inventory_guard_count_file_initial_source_dev',

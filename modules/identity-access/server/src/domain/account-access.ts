@@ -15,13 +15,8 @@ export const grantSchema = z
     message: "IT administrators require company scope.",
     path: ["scope"],
 });
-export const acceptInvitationSchema = z.object({
-    token: z.string().min(32).max(128),
-    password: z.string().min(1).max(128),
-});
 export type PersonFact = Record<string, string | number | null>;
 export type PersonGrant = z.infer<typeof grantSchema>;
-export type InvitationAcceptance = z.infer<typeof acceptInvitationSchema>;
 export function assertGrantScope(actor: WorkContext, input: PersonGrant, person: PersonFact, error: IdentityError) {
     if ((actor.assignmentScope === "branch" && input.scope === "holding") || (actor.assignmentScope === "department" && input.scope !== "department"))
         throw error(403, "GRANT_SCOPE_FORBIDDEN", "The role must stay within your HR assignment scope.");

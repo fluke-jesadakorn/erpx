@@ -1,12 +1,11 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {manufacturingLockStatement,MANUFACTURING_LOCK_PLANNING_SOURCES,MANUFACTURING_LOCK_SOURCES} from './native-manufacturing-read';
+import {manufacturingLockStatement} from './native-manufacturing-read';
 const manufacturingSumSelect=(column:string,tail:string)=>`(SELECT sum(${column})${tail})`;
-/** Text-only full owner posting select shared by the immutable posting identity
- * and its accounting-profile variant. Both emit the identical FROM/JOIN/WHERE
- * body and differ only in the leading projection columns, so one parameterized
- * emitter replaces the inline template and its string replace. Each caller
- * still prepares its own statement on its own transaction; nothing is cached or
+/** Text-only full owner posting select for the immutable posting identity.
+ * The former accounting-profile (`posting`) variant had no prod consumer
+ * (lane170 census: finance splices only `journal`) and was deleted; the
+ * parameterized emitter now has this sole caller. Nothing is cached or
  * executed here and it stays outside the RD_* read registry. */
 const manufacturingJournalSelect=(columns:string)=>`SELECT ${columns} FROM manufacturing_order_postings posting
  JOIN manufacturing_orders production ON production.id=posting.order_id AND production.company_id=posting.company_id AND production.version>=posting.source_order_version
@@ -22,7 +21,7 @@ const manufacturingJournalSelect=(columns:string)=>`SELECT ${columns} FROM manuf
  AND ${manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")}=posting.amount_minor AND ${manufacturingSumSelect("credit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")}=posting.amount_minor
  AND ${manufacturingSumSelect("amount_minor"," FROM manufacturing_cost_movements movement WHERE movement.company_id=posting.company_id AND movement.order_id=production.id AND movement.source_type='production_event' AND movement.source_id=event.id AND movement.journal_id=journal.id")}=posting.amount_minor`;
 const journal=manufacturingJournalSelect("posting.company_id,posting.journal_id id");
-export const manufacturingFinanceRecordSources={journal,posting:manufacturingJournalSelect("posting.id posting_id,posting.company_id,posting.journal_id id")} as const;
+export const manufacturingFinanceRecordSources={journal} as const;
 /** Named relation leases precede the first source snapshot in the complete
  * Finance/Files transaction, including an initially absent posting relation. */
-export function manufacturingFinanceSourceReadLocks(database:SqlDatabase){return [manufacturingLockStatement(MANUFACTURING_LOCK_PLANNING_SOURCES,[],database),manufacturingLockStatement(MANUFACTURING_LOCK_SOURCES,[],database)];}
+export function manufacturingFinanceSourceReadLocks(database:SqlDatabase){return [manufacturingLockStatement("manufacturing_lock_planning_sources",[],database),manufacturingLockStatement("manufacturing_lock_sources",[],database)];}

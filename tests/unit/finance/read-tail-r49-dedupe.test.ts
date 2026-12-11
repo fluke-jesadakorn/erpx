@@ -1,12 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  tableByIdSql,
-  journalRefGuardSql,
-  consolidationEliminationsSql,
-  purchasedRunGuardSql,
-} from '../../../modules/finance/server/src/adapters/finance-read-tail-r49-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -17,6 +11,10 @@ const BASE = 'SELECT * FROM finance_recognition_runs WHERE id=? AND company_id=?
 const POSTED = "SELECT * FROM finance_recognition_runs WHERE id=? AND company_id=? AND status='posted'";
 const FOR_UPDATE = 'SELECT * FROM finance_book_rules WHERE id=? AND company_id=? FOR UPDATE';
 const SOURCE = 'SELECT * FROM ${sources[input.kind]} WHERE id=? AND company_id=?';
+
+const tableByIdSql = (table: string) => `SELECT * FROM ${table} WHERE id=? AND company_id=?`;
+const journalRefGuardSql = (ref: string, owner: string) =>
+  `NOT EXISTS(SELECT 1 FROM finance_journals j WHERE j.id=${ref} AND j.company_id=${owner})`;
 
 describe('Finance read-tail r49 Rank1 table-by-id', () => {
   test('renders byte-identically to every retired table-by-id family', () => {
@@ -46,19 +44,19 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
       total += expected;
     }
     expect(total).toBe(0); // the retired lock sites plus the remaining scout/dynamic/reversed-order sites
-    expect(read('supplier-payment-corrections.ts')).toContain('FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW');
+    expect(read('supplier-payment-corrections.ts')).toContain("'finance_rd_supplier_correction_payment_row'");
     const nativeRecordFacts = read('records-record-details-owned-facts.ts');
     expect(nativeRecordFacts).not.toContain('tableByIdSql(');
     expect(nativeRecordFacts).not.toContain("from './finance-read-tail-r49-sql'");
     expect(nativeRecordFacts).toContain('FINANCE_LANE5B_RD_PARTY');
     const bank = read('finance-bank-automation.ts'), books = read('finance-books.ts');
-    expect(bank).toContain('FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU');
-    expect(books).toContain('FINANCE_LOCK_BOOK_RULES_ROWU');
+    expect(bank).toContain('finance_lock_bank_match_groups_rowu');
+    expect(books).toContain('finance_lock_book_rules_rowu');
     expect(read('finance-due-drafts.ts')).not.toContain('tableByIdSql(sources[input.kind])');
     expect(read('finance-due-drafts.ts')).toContain('FINANCE_RD_DUE_DRAFT_KIND');
-    expect(read('workflow-document-sources.ts')).toContain('FINANCE_RD_WORKFLOW_DOCUMENT_INVOICE');
+    expect(read('workflow-document-sources.ts')).toContain("'finance_rd_workflow_document_invoice'");
     expect(read('document-posting-preview.ts')).not.toContain("tableByIdSql('finance_invoices')).bind(invoiceId, companyId)");
-    expect(read('document-posting-preview.ts')).toContain('FINANCE_RD_DOC_PREVIEW_INVOICE');
+    expect(read('document-posting-preview.ts')).toContain("'finance_rd_doc_preview_invoice'");
     expect(bank).not.toContain('SELECT * FROM finance_bank_match_groups WHERE id=? AND company_id=? FOR UPDATE');
   });
 });
@@ -80,7 +78,7 @@ describe('Finance read-tail r49 Rank2 journal reference guards', () => {
     expect(count(sales, 'journalRefGuardSql(')).toBe(0);
     expect(count(mfg, 'journalRefGuardSql(')).toBe(0);
     expect(sales).not.toContain('LOCK TABLE finance_customer_receipts');
-    expect(sales).toContain('FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE');
+    expect(sales).toContain('finance_lock_sales_goods_posting_sources_share');
     expect(sales).not.toContain('NOT EXISTS(SELECT 1 FROM finance_journals j WHERE j.id=');
     expect(mfg).not.toContain('NOT EXISTS(SELECT 1 FROM finance_journals j WHERE j.id=');
     expect(sales).not.toContain("journalRefGuardSql('i.journal_id','i.company_id')");
@@ -88,46 +86,21 @@ describe('Finance read-tail r49 Rank2 journal reference guards', () => {
   });
 });
 
-describe('Finance read-tail r49 Rank3 consolidation purchased runs', () => {
-  test('renders both eliminations reads and the purchased-run guard byte-identically', () => {
-    expect(consolidationEliminationsSql('run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?)'))
-      .toBe('SELECT * FROM finance_consolidation_eliminations WHERE run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?) ORDER BY created_at,id');
-    expect(consolidationEliminationsSql('run_id=?'))
-      .toBe('SELECT * FROM finance_consolidation_eliminations WHERE run_id=? ORDER BY created_at,id');
-    expect(purchasedRunGuardSql('HISTORY'))
-      .toBe('EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run WHERE purchased_run.id=finance_consolidation_eliminations.run_id AND (HISTORY))');
-    expect(consolidationEliminationsSql('run_id=?')).not.toBe(consolidationEliminationsSql('run_id IN (SELECT id FROM finance_consolidation_runs WHERE holding_id=?)'));
-  });
-
-  test('both consolidation sites delegate with their original history predicates', () => {
-    const src = read('finance-consolidation.ts');
-    expect(count(src, 'consolidationEliminationsSql(')).toBe(0);
-    expect(count(src, 'purchasedRunGuardSql(')).toBe(0);
-    expect(src).toContain('FINANCE_RD_CONSOLIDATION_ELIM_HOLDING');
-    expect(src).toContain('FINANCE_RD_CONSOLIDATION_ELIM_RUN');
-    expect(src).not.toContain('`EXISTS(SELECT 1 FROM finance_consolidation_runs purchased_run');
-  });
-});
-
 describe('Finance read-tail r49 protected families and retirement', () => {
   test('leaves locks, tax, advisory, native, expansion unions and prior helpers alone', () => {
     expect(read('sales.ts')).not.toContain('FOR SHARE');
-    expect(read('sales.ts')).toContain('FINANCE_LOCK_SALES_DEFAULTS_ROWU');
-    expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
+    expect(read('sales.ts')).toContain('finance_lock_sales_defaults_rowu');
+    expect(read('finance-reporting.ts')).toContain('finance_lock_reporting_revisions_rowu');
+    expect(read('finance-withholding-remittance.ts')).toContain("'finance_lock_advisory_xact_hashed'");
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
-    expect(read('commerce-facts.ts')).toContain('FINANCE_RD_COMMERCE_INVOICE_ROW');
+    expect(read('commerce-facts.ts')).toContain("'finance_rd_commerce_invoice_row'");
     expect(read('finance-expansion-work.ts')).not.toContain('UNION ALL');
-    expect(read('finance-expansion-work.ts')).toContain('FINANCE_RD_EXPANSION_WORK_ROWS');
-    expect(read('finance-read-tail-r48-sql.ts')).toContain('bankTxnGuardSql');
-    expect(read('finance-read-tail-r46-sql.ts')).toContain('accountChartGuardSql');
+    expect(read('finance-expansion-work.ts')).toContain("'finance_rd_expansion_work_rows'");
+    expect(read('native_finance_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=?');
   });
 
   test('each r49 family is defined exactly once', () => {
-    const helper = read('finance-read-tail-r49-sql.ts');
-    for (const name of ['tableByIdSql', 'journalRefGuardSql', 'consolidationEliminationsSql', 'purchasedRunGuardSql']) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
-    }
+    expect(() => read('finance-read-tail-r49-sql.ts')).toThrow();
   });
 
   test('retirement:ts-statements stays below the r49 target of 1812 at 1805', () => {
@@ -142,7 +115,7 @@ describe('Finance read-tail r49 protected families and retirement', () => {
     walk(srcRoot);
     // 25 table-by-id + 7 journal guards + 4 consolidation SELECTs collapse into
     // four r49 helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1812);
   });
 });

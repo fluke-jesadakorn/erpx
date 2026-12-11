@@ -1,12 +1,12 @@
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeProcurementStatement } from '@erpx/procurement-ui/public/native/native-procurement-command';
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT,PROCUREMENT_RD_REQUEST_ALLOCATIONS,PROCUREMENT_RD_REQUEST_ORDER_LINK,PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION,PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst} from "./native-procurement-read";
 export function EmployeeRequestsProcurementOwnedFacts(database: SqlDatabase) {
     /** Owner-native active-quotation count. The statement is planned by the
      * Procurement command-plan (`RD_ACTIVE_QUOTATION_COUNT`) and executed on
      * the caller's open unit; this module carries no SQL for these reads. */
     const activeQuotationCount = (requestId: string): Promise<Record<string, unknown> | null> =>
-        nativeProcurementReadFirst<{ n: number }>(PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT, [requestId], database)
+        nativeProcurementReadFirst<{ n: number }>('procurement_rd_active_quotation_count', [requestId], database)
             // The consumer port declares the scalar `.first('n')` shape as a
             // Record; keep that port type and the original scalar runtime value.
             .then(row => (row?.n ?? null) as unknown as Record<string, unknown> | null);
@@ -14,22 +14,22 @@ export function EmployeeRequestsProcurementOwnedFacts(database: SqlDatabase) {
      * Procurement command-plan (`RD_REQUEST_ALLOCATIONS`) and executed on the
      * caller's open unit; this module carries no SQL for these reads. */
     const requestAllocations = (requestId: string): Promise<SqlResult<{ ordinal: number; allocated_milli: number }>> =>
-        nativeProcurementReadAll<{ ordinal: number; allocated_milli: number }>(PROCUREMENT_RD_REQUEST_ALLOCATIONS, [requestId], database);
+        nativeProcurementReadAll<{ ordinal: number; allocated_milli: number }>('procurement_rd_request_allocations', [requestId], database);
     /** Owner-native request-order link. The statement is planned by the
      * Procurement command-plan (`RD_REQUEST_ORDER_LINK`) and executed on the
      * caller's open unit; this module carries no SQL for these reads. */
     const requestOrderLink = <T>(requestId: string, orderId: string): Promise<T | null> =>
-        nativeProcurementReadFirst<T>(PROCUREMENT_RD_REQUEST_ORDER_LINK, [requestId, orderId], database);
+        nativeProcurementReadFirst<T>('procurement_rd_request_order_link', [requestId, orderId], database);
     /** Owner-native ordered-quotation lookup. The statement is planned by the
      * Procurement command-plan (`RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION`) and
      * executed on the caller's open unit; this module carries no SQL. */
     const orderedQuotation = (requestId: string, purchaseOrderId: string): Promise<{ id: string; order_id: string | null } | null> =>
-        nativeProcurementReadFirst<{ id: string; order_id: string | null }>(PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION, [requestId, purchaseOrderId], database);
+        nativeProcurementReadFirst<{ id: string; order_id: string | null }>('procurement_rd_employee_request_ordered_quotation', [requestId, purchaseOrderId], database);
     /** Owner-native approved handoff-quotation lookup. The statement is planned
      * by the Procurement command-plan (`RD_HANDOFF_APPROVED_QUOTATION`) and
      * executed on the caller's open unit; this module carries no SQL. */
     const handoffApprovedQuotation = (requestId: string, rfqId: string): Promise<{ id: string } | null> =>
-        nativeProcurementReadFirst<{ id: string }>(PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION, [requestId, rfqId], database);
+        nativeProcurementReadFirst<{ id: string }>('procurement_rd_handoff_approved_quotation', [requestId, rfqId], database);
     return { readActOnEmployeeRequestAllocations(id: string) { return requestAllocations(id); },
         readActOnEmployeeRequestQuotationCount(id: string) { return activeQuotationCount(id); },
         readActOnEmployeeRequestQuotation(id: string, purchaseOrderId: string) { return orderedQuotation(id, purchaseOrderId); },

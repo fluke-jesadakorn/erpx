@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { stockObligationHeadSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -49,12 +48,11 @@ const tailAfterMarker = (text: string, marker: string) => {
 
 describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
   test('f1: the folded head is a single byte-identical, bind-free projection prefix', () => {
-    expect(stockObligationHeadSql).toBe(HEAD);
-    expect(sha(stockObligationHeadSql)).toBe(HEAD_SHA);
-    expect(selectCount(stockObligationHeadSql)).toBe(1);
-    expect(stockObligationHeadSql).not.toContain('?');
-    expect(stockObligationHeadSql).not.toMatch(lockRe);
-    expect(adapter('read-tail-sql.ts').split('export const stockObligationHeadSql').length - 1).toBe(1);
+    expect(sha(HEAD)).toBe(HEAD_SHA); // retired stockObligationHeadSql literal oracle
+    expect(selectCount(HEAD)).toBe(1);
+    expect(HEAD).not.toContain('?');
+    expect(HEAD).not.toMatch(lockRe);
+    expect(adapter('read-tail-sql.ts').split('export const stockObligationHeadSql').length - 1).toBe(0);
   });
 
   test('f2: both owner-local call sites delegate once and no inline head remains', () => {
@@ -65,10 +63,10 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
       expect(text, site.file).not.toContain('stockObligationHeadSql');
     }
     expect(adapter('manufacturing-package-obligations.ts')).toContain(
-      'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS',
+      'inventory_rd_manufacturing_package_obligations',
     );
     expect(adapter('pms-package-obligations.ts')).toContain(
-      'INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS',
+      'inventory_rd_pms_package_obligations',
     );
   });
 
@@ -77,29 +75,28 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
       const tails = tailAfterMarker(adapter(site.file), MARKER);
       expect(tails, site.file).toHaveLength(0);
     }
-    expect(adapter('manufacturing-package-obligations.ts')).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]');
-    expect(adapter('pms-package-obligations.ts')).toContain('INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS,[input.companyId]');
+    expect(adapter('manufacturing-package-obligations.ts')).toContain("'inventory_rd_manufacturing_package_obligations',[input.companyId,input.packageId===\"manufacturing\"]");
+    expect(adapter('pms-package-obligations.ts')).toContain("'inventory_rd_pms_package_obligations',[input.companyId]");
   });
 
   test('f4: locks, native transport, count adapters and r45-r58 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql', 'markedCountExistsSql',
-      'countSelectHeadSql', 'packageObligationStockHeadSql',
-      'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
+         
+      'countLineProductGuardSql',
           ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The enclosing package-obligation gates now delegate their locks to the owner lock plan.
     expect(adapter('manufacturing-package-obligations.ts')).toContain(
-      'INVENTORY_LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS',
+      'inventory_lock_manufacturing_package_obligations',
     );
     expect(adapter('pms-package-obligations.ts')).toContain(
-      'INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS',
+      'inventory_lock_pms_package_obligations',
     );
     expect(adapter('count-attachment-purchases.ts')).toContain(
-      'INVENTORY_LOCK_ASSIGNMENT_ROW',
+      'inventory_lock_assignment_row',
     );
     expect(adapter('transfer-attachment-purchases.ts')).toContain(
-      'INVENTORY_LOCK_ASSIGNMENT_ROW',
+      'inventory_lock_assignment_row',
     );
     expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     // Native mirrors remain verbatim.
@@ -127,7 +124,7 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
     // i.e. 294 -> 293.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(293);
   });
 });

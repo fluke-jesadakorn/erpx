@@ -30,12 +30,17 @@ describe('legal read-tail r35 item-scoped ordered-list family', () => {
       src('legal/service.ts'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r35-sources.ts'))).toBe(false);
-    expect(operations).toContain('LEGAL_RD_OPS_DOCUMENTS');
-    expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
-    expect(operations).toContain('LEGAL_RD_OPS_RETENTION');
+    expect(operations).toContain('legal_rd_ops_documents');
+    expect(operations).not.toContain('LEGAL_RD_OPS_DOCUMENTS');
+    expect(operations).toContain('legal_rd_ops_accesses');
+    expect(operations).not.toContain('LEGAL_RD_OPS_ACCESSES');
+    expect(operations).toContain('legal_rd_ops_retention');
+    expect(operations).not.toContain('LEGAL_RD_OPS_RETENTION');
     expect(operations).not.toContain('legalItemOrderedSql');
-    expect(service).toContain('LEGAL_RD_SERVICE_DOCUMENTS');
-    expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
+    expect(service).toContain('legal_rd_service_documents');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_DOCUMENTS');
+    expect(service).toContain('legal_rd_service_shares');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_SHARES');
     expect(service).not.toContain('legalItemOrderedSql');
     for (const [c, t, o, l] of members) {
       const inline = `SELECT ${c} FROM ${t} WHERE item_id=? ORDER BY ${o}${l === undefined ? '' : ` LIMIT ${l}`}`;
@@ -57,21 +62,15 @@ describe('legal read-tail r35 item-scoped ordered-list family', () => {
   });
 
   it('leaves the r9/r15/r16/r18-r34 families untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',
-      'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',
-      'legal-read-tail-r25-sources.ts',
+    const names = [      'legal-read-tail-r29-sources.ts',
       'legal-read-tail-r29-sources.ts',
-      'legal-read-tail-r32-sources.ts',];
+];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-      'legalItemSelectSql',
-      'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [      'legalPurchaseClockCteSql',
       'legalPurchaseClockExistsSql',
-      'legalPointByIdSql',];
+];
     for (const symbol of symbols) {
-      expect(texts.slice(0, 6).join('\n')).toContain(`export const ${symbol}`);
+      expect(texts.slice(0, 5).join('\n')).toContain(`export const ${symbol}`);
     }
   });
 

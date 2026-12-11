@@ -56,7 +56,7 @@ export function createNativeServicePaymentCommands(raw:string,transport:typeof n
     if(!object(d)||Object.keys(d).sort().join(',')!==expectedKeys||d.id!==id.toWellFormed()||!['rust','legacy'].includes(String(d.runtime))||allowPath&&!['field','generic'].includes(String(d.path)))return closed(502,'NATIVE_FINANCE_RESPONSE_INVALID');
     native ||= d.runtime==='rust';if(allowPath&&d.runtime==='rust')createPath=d.path==='generic'?'generic':'field';
    }
-   if(!native)return undefined;
+   if(!native)return closed(503,'NATIVE_FINANCE_UNAVAILABLE');
    if(selected.kind==='export'||selected.kind==='decision'&&!['approve','release','confirm'].includes(selected.action??''))return closed(503,'NATIVE_SERVICE_PAYMENT_ACTION_UNAVAILABLE','This payment action is currently unavailable. Your draft is retained.');
    let body:Uint8Array;try{body=await nativeFinanceReplyBytes(request.body,limit);}catch(error){if(error instanceof Error&&error.message==='BODY_LIMIT')return closed(413,'BODY_TOO_LARGE','Use a smaller request.');throw error;}
    const key=request.headers.get('idempotency-key');headers.set('content-type','application/json');if(key!==null)headers.set('idempotency-key',key);

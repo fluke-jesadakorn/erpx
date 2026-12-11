@@ -46,14 +46,14 @@ describe('Benefits read-tail r20 parameterized owner existence-guard family', ()
     const sensitive = src('attachments-sensitive-facts.ts');
     expect(sensitive).not.toContain('EXISTS(SELECT 1 FROM ${table} WHERE id=?');
     expect(sensitive.match(/benefitOwnerExistsGuard\(/g) ?? []).toHaveLength(0);
-    expect(sensitive).toContain('GUARD_ATTACHMENT_PLAN_VERSION');
-    expect(sensitive).toContain('GUARD_ATTACHMENT_DEPENDENT_VERSION');
-    expect(sensitive).toContain('GUARD_ATTACHMENT_ELECTION_VERSION');
+    expect(sensitive).toContain('benefits_guard_attachment_plan_version');
+    expect(sensitive).toContain('benefits_guard_attachment_dependent_version');
+    expect(sensitive).toContain('benefits_guard_attachment_election_version');
     const payroll = src('payroll-source-facts.ts');
     expect(payroll).not.toContain("EXISTS(SELECT 1 FROM benefit_payroll_inputs WHERE id=?");
     expect(payroll.match(/benefitOwnerExistsGuard\(/g) ?? []).toHaveLength(0);
-    expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_COUNT,key,value,[engagement_id,currency,period_end,period_start,length])');
-    expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_ROW,key,value,[id,engagement_id,employee_deduction_minor,employer_cost_minor])');
+    expect(payroll).toContain('nativeBenefitGuard(database,"benefits_guard_payroll_input_count",key,value,[engagement_id,currency,period_end,period_start,length])');
+    expect(payroll).toContain('nativeBenefitGuard(database,"benefits_guard_payroll_input_row",key,value,[id,engagement_id,employee_deduction_minor,employer_cost_minor])');
     expect(payroll).not.toContain('assertion(');
   });
 

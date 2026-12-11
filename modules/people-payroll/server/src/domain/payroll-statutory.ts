@@ -1,7 +1,7 @@
 import {z} from 'zod';import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import {thaiPayroll2026Pack,thaiPayrollAdapterId} from "@erpx/people-payroll-ui/lib/thai-payroll-pack";import {calculateThaiPayroll,ThaiPayrollRuleError,type ThaiPayrollCalculation} from "@erpx/people-payroll-ui/lib/thai-payroll-rules";import {minorToDecimal} from "@erpx/finance-ui/lib/finance-money";import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 export type PayrollStatutoryRun = { id:string;company_id:string;pay_group_id:string;country_pack_id?:string|null;period_start:string;period_end:string;pay_date?:string;currency:string;mode?:string;adjustment_of_run_id?:string|null };
 export type PackRow = { id:string;country_code:string;version:string;status:string;rules_json:string;adapter_id:string|null;source_digest:string|null;record_version:number };
-export const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const thaiPayrollProfileSchema = z.object({
   engagementId: z.string().min(1), expectedEngagementVersion:z.number().int().positive(),
   taxYear:z.number().int().min(2000).max(2200), effectiveFrom:z.string().date(), effectiveTo:z.string().date(),

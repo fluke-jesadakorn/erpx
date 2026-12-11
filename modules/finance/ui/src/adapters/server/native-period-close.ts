@@ -124,7 +124,7 @@ export async function nativePeriodClose(
     return closed(404, 'NOT_FOUND', 'Period not found.');
   }
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to confirm the period close.');
   const { host, holding } = target(settings, request, holdingSlug);
   if (!holding || !host) return closed(404, 'NOT_FOUND', 'Not found.');
   const origin = request.headers.get('origin');
@@ -230,7 +230,7 @@ export async function nativePeriodCloseWorkspace(
   id: string,
 ): Promise<Response | undefined> {
   const settings = configuration();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to read the period close.');
   if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug) {
     return closed(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review.');
   }
@@ -274,7 +274,7 @@ export async function nativePeriodCloseWorkspace(
     );
     if (response.status === 404) {
       void response.body?.cancel().catch(() => undefined);
-      return undefined;
+      return closed(404, 'NOT_FOUND', 'Period not found.');
     }
     const value = await reply(response, replyLimit);
     if (response.status !== 200) return failure(value, response.status);

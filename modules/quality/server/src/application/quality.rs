@@ -5,8 +5,8 @@
 //! retained decision order and the Qualified error codes. It never mints IAM,
 //! purchase or Workflow authority.
 use crate::domain::quality::{
-    CancellationAction, CancellationPlan, HoldStatus, InspectionResult, QualityDecision,
-    QualityHoldFacts, QualityMetric, evaluate_measurements, next_action,
+    CancellationAction, HoldStatus, InspectionResult, QualityDecision,
+    QualityHoldFacts, QualityMetric, next_action,
     quality_decision_with_same_person,
     validate_reason,
 };
@@ -861,23 +861,4 @@ pub fn cancel_quality_hold<'a, R: QualityCancellationRepository>(
     })
 }
 
-// Re-export the pure plan helper for adapters and tests that hold the locked
-// row directly.
-pub use crate::domain::quality::plan_cancellation as plan_quality_cancellation;
 
-pub fn plan_for_locked_hold(
-    hold: &QualityHold,
-    actor_id: &str,
-    action: CancellationAction,
-    expected_version: i64,
-) -> Result<CancellationPlan, BusinessError> {
-    plan_quality_cancellation(&hold.facts(), actor_id, action, expected_version)
-}
-
-pub fn evaluate_inspection(
-    metrics: &[QualityMetric],
-    measurements: &[crate::domain::quality::MeasurementInput],
-    requested: Option<InspectionResult>,
-) -> Result<crate::domain::quality::MeasurementEvaluation, BusinessError> {
-    evaluate_measurements(metrics, measurements, requested)
-}

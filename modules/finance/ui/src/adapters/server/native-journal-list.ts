@@ -208,7 +208,7 @@ export async function nativeJournalList(
   query: {chart?: string; status?: string; cursor?: string},
 ): Promise<NativeJournalList | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_JOURNAL_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
   return createNativeJournalListReader(raw)(await headers(), actor, holdingSlug, query);
 }

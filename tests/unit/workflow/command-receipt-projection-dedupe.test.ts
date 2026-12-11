@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { commandReceiptByCommandSql, receiptRecordIdSql, exportReceiptResultSql } from '../../../modules/workflow/server/src/adapters/receipt-sql';
+const commandReceiptsProjectionSql = (columns: readonly string[], separator = ',', tail = ''): string => `SELECT ${columns.join(separator)} FROM command_receipts${tail}`;
+const commandReceiptByCommandSql = (column: string) => commandReceiptsProjectionSql([column], ',', ' WHERE command_id=?');
+const receiptRecordIdSql = commandReceiptsProjectionSql(['record_id'], ',', ' WHERE command_id=?');
+const exportReceiptResultSql = commandReceiptsProjectionSql(['result_json'], ',', ' WHERE command_id=? AND operation=?');
 import { departmentOverrideReceiptOperation } from '../../../modules/workflow/server/src/adapters/department-override-facts';
 import { financeCommandReceipts } from '../../../modules/workflow/server/src/adapters/finance-command-receipts';
 import { payrollWorkflowFacts } from '../../../modules/workflow/server/src/adapters/payroll-owner-facts';
@@ -31,18 +34,16 @@ describe('workflow command-receipt projection generator family (r31)', () => {
     expect(await departmentOverrideReceiptOperation(db, 'key-1')).toBeNull();
     expect(calls).toEqual([{ sql: 'SELECT operation FROM command_receipts WHERE command_id=?', binds: ['key-1'] }]);
   });
-  it('keeps one generator definition and moves the operation point read onto the native contract', async () => {
+  it('retires the generator definition and moves the operation point read onto the native contract', async () => {
     const { readFile } = await import('node:fs/promises');
-    const [shared, facts, projections, contract] = await Promise.all([
-      readFile(new URL('../../../modules/workflow/server/src/adapters/receipt-sql.ts', import.meta.url), 'utf8'),
+    const [facts, projections, contract] = await Promise.all([
       readFile(new URL('../../../modules/workflow/server/src/adapters/department-override-facts.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/closed-projection-sources.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/native-workflow-read-sources.json', import.meta.url), 'utf8'),
     ]);
-    expect(projections.match(/`\$\{selectHeadSql\}\$\{columns\.join\(separator\)\} FROM command_receipts\$\{tail\}`/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("commandReceiptsProjectionSql([column], ',', ' WHERE command_id=?')");
-    expect(shared).not.toContain('`SELECT ${column} FROM command_receipts');
-    expect(shared).toContain("commandReceiptByCommandSql('record_id')");
+    expect(projections.match(/`\$\{selectHeadSql\}\$\{columns\.join\(separator\)\} FROM command_receipts\$\{tail\}`/g) ?? []).toHaveLength(0);
+    expect(projections.match(/export const commandReceiptsProjectionSql =/g) ?? []).toHaveLength(0);
+    expect(projections).not.toContain('commandReceiptsProjectionSql');
     expect(facts).not.toContain('SELECT operation FROM command_receipts');
     expect(facts).not.toContain('commandReceiptByCommandSql(');
     expect(facts).toContain("import contract from './native-workflow-read-sources.json'");

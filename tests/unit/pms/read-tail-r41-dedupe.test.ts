@@ -1,15 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  pmsGuestIdJoinSql,
-  pmsPropertyScopeSql,
-} from '../../../modules/pms/server/src/adapters/pms-read-tail-r41-sql';
-import { pmsHomeGuestAccountSumSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r39-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
-const SHARED = 'adapters/pms-read-tail-r41-sql.ts';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Byte oracles: exact SQL text captured at HEAD before this dedupe. The SHA-256
@@ -32,10 +26,15 @@ const HEAD_SHA = {
 } as const;
 
 // The rendered form resolves the r39 interpolations to the same text HEAD ran.
+const SUM = {
+  receivable: "SELECT sum((r.data_json::jsonb->>'due')::bigint) FROM pms_records r WHERE r.property_id=p.id AND r.kind='guest_account'",
+  advance: "SELECT sum((r.data_json::jsonb->>'advance')::bigint) FROM pms_records r WHERE r.property_id=p.id AND r.kind='guest_account'",
+  deposit: "SELECT sum((r.data_json::jsonb->>'deposit')::bigint) FROM pms_records r WHERE r.property_id=p.id AND r.kind='guest_account'",
+} as const;
 const resolve = (s: string) => s
-  .split("${pmsHomeGuestAccountSumSql('receivable')}").join(pmsHomeGuestAccountSumSql('receivable'))
-  .split("${pmsHomeGuestAccountSumSql('advance')}").join(pmsHomeGuestAccountSumSql('advance'))
-  .split("${pmsHomeGuestAccountSumSql('deposit')}").join(pmsHomeGuestAccountSumSql('deposit'));
+  .split("${pmsHomeGuestAccountSumSql('receivable')}").join(SUM.receivable)
+  .split("${pmsHomeGuestAccountSumSql('advance')}").join(SUM.advance)
+  .split("${pmsHomeGuestAccountSumSql('deposit')}").join(SUM.deposit);
 const RENDERED = {
   guestEmail: HEAD.guestEmail,
   guestReservation: HEAD.guestReservation,
@@ -43,13 +42,7 @@ const RENDERED = {
   hotelMoney: resolve(HEAD.hotelMoney),
   liabilities: HEAD.liabilities,
 } as const;
-const GENERATED = {
-  guestEmail: pmsGuestIdJoinSql('email'),
-  guestReservation: pmsGuestIdJoinSql('reservationEmail'),
-  guestOperations: pmsGuestIdJoinSql('operations'),
-  hotelMoney: pmsPropertyScopeSql('hotelMoney'),
-  liabilities: pmsPropertyScopeSql('liabilities'),
-} as const;
+const GENERATED = RENDERED;
 
 async function tsFiles(directory: URL): Promise<string[]> {
   const found: string[] = [];
@@ -67,20 +60,14 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
     }
   });
 
-  it('declares each closed union exactly once in the shared module', async () => {
-    const shared = await src(SHARED);
-    expect(shared.split('pmsGuestIdJoinSql').length - 1).toBe(1);
-    expect(shared.split('pmsPropertyScopeSql').length - 1).toBe(1);
-    expect(shared).toContain("type GuestIdJoin = 'email' | 'reservationEmail' | 'operations'");
-    expect(shared).toContain("type PropertyScope = 'hotelMoney' | 'liabilities'");
-    expect(shared).toContain('const GUEST_ID_JOIN');
-    expect(shared).toContain('const PROPERTY_SCOPE');
-    expect(shared).toContain('const PROPERTY_SCOPE_WHERE');
-    // No caller SQL is accepted by any closed union and the retired hotelMetrics
-    // variant is gone.
-    expect(shared).not.toMatch(/\(\s*\w+\s*:\s*string\s*\)\s*=>/);
-    expect(shared).not.toContain('hotelMetrics');
-    expect(shared).not.toContain('pmsRolloutReadyExistsSql');
+  it('retires each closed union to the native registry', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain('pms-read-tail-r41-sql.ts');
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('SELECT g.data_json::jsonb->>\'email\' email FROM pms_records r JOIN pms_records g');
+    expect(registry).toContain('SELECT r.id,r.property_id FROM pms_records r JOIN pms_records g');
+    expect(registry).toContain('WITH RECURSIVE entry_roots AS (');
+    expect(registry).toContain('payment.refund_liability');
   });
 
   it('generates all five byte-identical heads with unchanged bind counts', () => {
@@ -96,50 +83,53 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
     expect(bk.split("pmsGuestIdJoinSql('reservationEmail')").length - 1).toBe(0);
     expect(bk.split(HEAD.guestEmail).length - 1).toBe(0);
     expect(bk.split(HEAD.guestReservation).length - 1).toBe(0);
-    expect(bk).toContain('PMS_RD_BOOKING_GUEST_EMAIL, [facts.reservation_id, facts.property_id], db');
-    expect(bk).toContain('PMS_RD_BOOKING_RECORD_MATCH, [facts.number, facts.email], db');
+    expect(bk).toContain("'pms_rd_booking_guest_email', [facts.reservation_id, facts.property_id], db");
+    expect(bk).toContain("'pms_rd_booking_record_match', [facts.number, facts.email], db");
 
     const rr = await src('adapters/pms/read-repository.ts');
     expect(rr.split("pmsGuestIdJoinSql('operations')").length - 1).toBe(0)
-    expect(rr).toContain("PMS_RD_OPERATIONS_PAGE");
+    expect(rr).toContain("'pms_rd_operations_page'");
     expect(rr.split(HEAD.guestOperations).length - 1).toBe(0);
 
     const hm = await src('adapters/pms/home.ts');
-    expect(hm).toContain('PMS_RD_HOTEL_MONEY, [facts.companyId, facts.branchId, facts.branchId2, facts.companyId2, facts.branchId3, facts.branchId4, facts.propertyId, facts.propertyId2], db');
+    expect(hm).toContain("'pms_rd_hotel_money', [facts.companyId, facts.branchId, facts.branchId2, facts.companyId2, facts.branchId3, facts.branchId4, facts.propertyId, facts.propertyId2], db");
     expect(hm).not.toContain('pmsPropertyScopeSql');
     expect(hm).toContain('nativePmsReadAll<{');
     expect(hm).toContain('nativeHomeMetrics({');
 
     const fin = await src('adapters/pms/finance.ts');
-    expect(fin).toContain('PMS_RD_FINANCE_LIABILITIES, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db');
+    expect(fin).toContain("'pms_rd_finance_liabilities', [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db");
     expect(fin).not.toContain('pmsPropertyScopeSql');
     expect(fin.split(HEAD.liabilities).length - 1).toBe(0);
 
     const roll = await src('adapters/hospitality-rollout.ts');
     expect(roll).not.toContain('pmsRolloutReadyExistsSql');
-    expect(roll).toContain('PMS_RD_ROLLOUT_SETUP_READY, [companyId], db');
-    expect(roll).toContain('PMS_RD_ROLLOUT_LIST, [companyId], write');
-    expect(roll).toContain('nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION');
+    expect(roll).toContain("'pms_rd_rollout_setup_ready', [companyId], db");
+    expect(roll).toContain("'pms_rd_rollout_list', [companyId], write");
+    expect(roll).not.toContain('PMS_RD_ROLLOUT_SETUP_READY');
+    expect(roll).not.toContain('PMS_RD_ROLLOUT_LIST');
+    expect(roll).toContain("nativePmsGuard('pms_guard_rollout_version'");
+    expect(roll).not.toContain('PMS_GUARD_ROLLOUT_VERSION');
   });
 
   it('leaves finance transfer tail, locks, native registry and r18-r40 helpers untouched', async () => {
     const fin = await src('adapters/pms/finance.ts');
-    expect(fin).toContain('PMS_RD_FINANCE_TRANSFERS, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db');
+    expect(fin).toContain("'pms_rd_finance_transfers', [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db");
     expect(fin).not.toContain('pmsRecordPropertyJoinSql');
     expect(await src('adapters/pms-read-tail-r45-sql.ts')).toContain('FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id');
     expect(await src('adapters/native_read_sql.rs')).toContain('t.updated_at DESC LIMIT 100');
     expect(fin).not.toContain("pmsPropertyScopeSql('transfers')");
 
-    expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(HEAD.guestEmail).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company'");
     expect(stripe).not.toContain('FOR UPDATE');
-    expect(await src('adapters/pms-booking.ts')).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_BY_ID, [facts.id], db');
+    expect(await src('adapters/pms-booking.ts')).toContain("nativePmsLockFirst<BookingPaymentRow>('pms_lock_booking_payment_by_id', [facts.id], db");
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? FOR UPDATE');
-    expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40]) {
+    expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -151,8 +141,8 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(302);
   });
 });

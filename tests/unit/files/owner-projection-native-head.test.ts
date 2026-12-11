@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   ATTACHMENT_LINKS_OWNER_PROJECTION_SQL,
@@ -66,14 +66,20 @@ describe('Files owner projections are native-owned', () => {
 
   test('the projection consumers still read the same three exports', () => {
     for (const rel of [
-      'adapters/final-root-owner-projection-sources.ts',
       'adapters/hospitality-owner-projection-sources.ts',
-      'adapters/commerce-final-owner-projection-sources.ts',
-      'adapters/last-audit-owner-projection-sources.ts',
     ]) {
       expect(src(rel)).toContain('from "./owner-projection-dedupe-sql"');
     }
-    expect(src('adapters/finance-owned-snapshot-sources.ts')).toContain('from "./owner-projection-dedupe-sql"');
+    for (const rel of [
+      'adapters/final-root-owner-projection-sources.ts',
+      'public/final-root-owner-projection-sources.ts',
+      'adapters/commerce-final-owner-projection-sources.ts',
+      'adapters/last-audit-owner-projection-sources.ts',
+      'adapters/finance-owned-snapshot-sources.ts',
+      'public/commerce-final-owner-projection-sources.ts',
+      'public/last-audit-owner-projection-sources.ts',
+      'public/finance-owned-snapshot-sources.ts',
+    ]) expect(existsSync(resolve(srcRoot, rel))).toBe(false);
   });
 
   test('retirement:ts-statements is 57, strictly below the owner-projection BEFORE=210 baseline', () => {
@@ -84,9 +90,9 @@ describe('Files owner projections are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(210);
     expect(total).toBeLessThan(211);
   });

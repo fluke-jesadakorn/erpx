@@ -4,7 +4,11 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -53,12 +57,9 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     }
   });
 
-  it('keeps no r26 definition and r32 the id-point renderer', async () => {
+  it('keeps no r26 definition and no TS r32 id-point renderer', async () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r26-sources.ts'))).toBe(false);
-    const r32 = await src('legal-read-tail-r32-sources.ts');
-    expect(r32.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r32.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
-    expect(r32).toContain("from './legal-read-tail-r36-sources'");
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r32-sources.ts'))).toBe(false);
   });
 
   it('keeps the three callers and their bind order unchanged, locks/native untouched', async () => {
@@ -66,9 +67,10 @@ describe('legal read-tail r64 version-exists head reuse', () => {
       src('legal/governance.ts'), src('legal/trust.ts'), src('legal/retention.ts'),
       src('legal/access.ts'),
     ]);
-    expect(governance).toContain('LEGAL_GUARD_AUTHORITY_VERSION');
-    expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
-    expect(retention).toContain('LEGAL_GUARD_RETENTION_POLICY_VERSION');
+    expect(governance).toContain('legal_guard_authority_version');
+    expect(governance).not.toContain('LEGAL_GUARD_AUTHORITY_VERSION');
+    expect(trust).toContain('legal_guard_trust_version'); expect(trust).not.toContain('LEGAL_GUARD_TRUST_VERSION');
+    expect(retention).toContain('legal_guard_retention_policy_version'); expect(retention).not.toContain('LEGAL_GUARD_RETENTION_POLICY_VERSION');
     for (const file of [governance, trust, retention]) {
       expect(file).not.toContain('legalVersionExistsSql');
       expect(file).not.toMatch(/EXISTS\(SELECT 1 FROM legal_\w+ WHERE id=\? AND version=\?\)/);
@@ -94,6 +96,6 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(135);
     expect(total).toBeLessThanOrEqual(134);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

@@ -9,7 +9,7 @@ import {
     type NativeCustomerActivityError,
 } from "./native-executive-customer-activity";
 
-export type CustomerActivityTransport = Readonly<{
+type CustomerActivityTransport = Readonly<{
     search: (
         incoming: Pick<Headers, "get">,
         actor: WorkContext,

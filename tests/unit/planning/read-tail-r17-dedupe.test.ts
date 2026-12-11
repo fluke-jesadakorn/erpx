@@ -54,9 +54,9 @@ describe('Planning read-tail r17 parameterized projection/FROM head', () => {
 
   test('executive projection builders are retired and the call sites are native-owned', () => {
     const current = src('production-command-sources-read.ts');
-    expect(current).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_EXECUTIVE_SHORTAGE,[recordId,companyId,branchId,branchId,from,to],db)'); // executive-shortage single row is RD-transport native-owned
+    expect(current).toContain('nativePlanningLane36ExecutiveShortage(companyId,branchId,recordId,from,to)'); // executive-shortage single row is lane-36 native-owned
     expect(current).not.toContain('nativeExecutiveShortage(');
-    expect(current).toContain('nativePlanningReadFirst<Row>(eligibilityKind==="proposed"?PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED:PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY,[recordId,companyId,branchId,branchId,from,to],db)'); // executive-recommendation single row is RD-transport native-owned
+    expect(current).toContain('nativePlanningLane36ExecutiveRecommendation(companyId,branchId,recordId,from,to,eligibilityKind)'); // executive-recommendation single row is lane-36 native-owned
     expect(current).not.toContain('nativeExecutiveRecommendation(');
     expect(current).not.toContain(NEW_SHORTAGE_DECL);
     expect(current).not.toContain(NEW_PROJECTION_DECL);
@@ -84,18 +84,18 @@ describe('Planning read-tail r17 parameterized projection/FROM head', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
-    expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
-    expect(src('planning-jsonb-agg-sql.ts')).toContain('planningJsonbAggOrdered');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
-    expect(src('planning-image-source-sql.ts')).toContain('planningSourceRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
     const read = src('production-command-sources-read.ts');
-    expect(read).toContain('PLANNING_RD_SCENARIOS');
-    expect(read).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)'); // scenario single row is RD-transport native-owned
+    expect(read).toContain('command-sources.scenarios');
+    expect(read).toContain('nativePlanningLane36Scenario(companyId,branchId,id)'); // scenario single row is lane-36 native-owned
     expect(read).not.toContain('nativeScenario(');
     expect(read).toContain('nativePlanningGuard(');
     expect(read).not.toContain('LOCK TABLE');

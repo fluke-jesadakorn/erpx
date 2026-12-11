@@ -13,7 +13,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
  * pool. The target is selected from the caller's WorkContext; an unknown or
  * ambiguous target never falls back to a default Holding.
  */
-export type PropertyReadiness = Readonly<{
+type PropertyReadiness = Readonly<{
   hasRoomTypes: boolean;
   hasActiveRooms: boolean;
   hasActiveRates: boolean;
@@ -38,8 +38,8 @@ type Holding = Readonly<{
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
 /** Shared multi-Holding config/selection surface for native lane 20 clients. */
-export type Lane20Config = Config;
-export type Lane20Holding = Holding;
+type Lane20Config = Config;
+type Lane20Holding = Holding;
 export function nativeLane20Config(): Lane20Config {
   return config();
 }
@@ -274,9 +274,3 @@ export async function propertyReadinessFacts(
   };
 }
 
-/** True when the owner consumer switch is configured. */
-export function nativeLane20Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

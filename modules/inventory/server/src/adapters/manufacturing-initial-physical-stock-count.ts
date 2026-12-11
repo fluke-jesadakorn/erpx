@@ -1,5 +1,5 @@
 import 'server-only';
-import {INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY,INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW,nativeInventoryReadFirst} from './native-inventory-read';
+import {nativeInventoryReadFirst} from './native-inventory-read';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
@@ -16,16 +16,14 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {resolveFlow,assignFlowPrimary} from '@erpx/workflow-server/public/flow-routing';
 import {requireFlowAccess} from '@erpx/workflow-server/public/flow-access';
-import {replayCommand} from '@erpx/workflow-server/public/commands';
-import {readCountDetail,readScopedCount,transitionCount} from '@erpx/inventory-server/adapters/inventory-counts';
+import {readCountDetail} from '@erpx/inventory-server/adapters/inventory-counts';
 import {manufacturingInitialPhysicalStockCapabilities,manufacturingInitialPhysicalStockCountSource,withManufacturingInitialPhysicalStockCountUnit,type ManufacturingInitialPhysicalStockProof} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source';
 import {canPrepareCounts,canEditCount,canReviewCount} from '@erpx/inventory-server/domain/counts';
-import {manufacturingInitialPhysicalStockCountSchema,manufacturingInitialPhysicalStockCountActionSchema,manufacturingInitialPhysicalStockCountSelectionSchema,manufacturingInitialPhysicalStockCountFlowSchema,type ManufacturingInitialPhysicalStockCountView,type ManufacturingInitialPhysicalStockCountRecord} from '@erpx/inventory-server/domain/manufacturing-initial-physical-stock-count';
+import {manufacturingInitialPhysicalStockCountSchema,manufacturingInitialPhysicalStockCountSelectionSchema,manufacturingInitialPhysicalStockCountFlowSchema,type ManufacturingInitialPhysicalStockCountView,type ManufacturingInitialPhysicalStockCountRecord} from '@erpx/inventory-server/domain/manufacturing-initial-physical-stock-count';
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const authorityImage=(actor:WorkContext)=>[actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam?.queuedAssignmentVersion,actor.iam?.identityVersion,actor.iam?.roleRevision,actor.iam?.hrAppointmentVersion];
 function empty(actor:WorkContext,reason:ManufacturingInitialPhysicalStockCountView['unavailableReason']):ManufacturingInitialPhysicalStockCountView{return {companyId:actor.companyId,available:false,currency:null,documentCurrency:null,contextKey:null,unavailableReason:reason,canPrepare:false,canCreateWarehouse:false,canCreateProduct:false,selection:{warehouseId:null,productId:null,countDate:null},readiness:{schemaAvailable:false,postingConfigured:false,varianceAccountAvailable:false,postingPeriodAvailable:false},warehouses:[],branches:[],products:[],record:null};}
 async function owner(actor:WorkContext){return (await holdingResources(actor.holdingId)).write;}
-async function schema(database:SqlDatabase){if(!await schemaReady(database,'manufacturing'))throw new ApiError(503,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SCHEMA_REQUIRED','Install the reviewed Initial Physical Stock Count schema before using this command.');}
 async function history(database:SqlDatabase,companyId:string,warehouseId:string,productId:string,except:string|null=null){
  return await manufacturingInitialPhysicalStockHistory(database,companyId,warehouseId,productId)||await stockHistoryExists(database,warehouseId,productId,except);
 }
@@ -68,20 +66,6 @@ export async function manufacturingInitialPhysicalStockCountWorkspace(actor:Work
   return base;
  });
 }
-export async function prepareManufacturingInitialPhysicalStockCount(actor:WorkContext,raw:unknown,key:string){
- const input=manufacturingInitialPhysicalStockCountSchema.parse(raw),id=`count-${key}`,productId=input.input.lines[0].productId;
- return withManufacturingInitialPhysicalStockCountUnit(await owner(actor),actor,{key,operation:'inventory.count.create',purpose:'new-work',permission:'inventory.prepare'},async(database,_source,replay,current,finalGuard)=>{
-  await schema(database);
-  if(replay){await manufacturingInitialPhysicalStockCountSource(database,actor,id).then(source=>{if(!source)throw new ApiError(404,'COUNT_NOT_FOUND','The original Initial Physical Stock Count is unavailable.');});const result=await replayCommand<Record<string,unknown>>(database,actor,key,'inventory.count.create',id,input);if(!result)throw new ApiError(409,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_CONTEXT_CHANGED','The original create receipt changed.');const {_manufacturingInitialPhysicalStockCount:proof,...publicResult}=result;void proof;return publicResult as {id:string;status:string;version:number};}
-  const source=await selectionSource(database,current,input.input.warehouseId,productId,input.input.countDate);assertSelection(source);
-  if(input.contextKey!==context(current,input.input.warehouseId,productId,input.input.countDate,source.image))throw new ApiError(409,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_CONTEXT_CHANGED','The original selected item, warehouse, posting references or Stock assignment changed.');
-  const config=source.finance.config!,proof:ManufacturingInitialPhysicalStockProof={kind:'manufacturing-initial-physical-stock-count',countId:id,companyId:actor.companyId,warehouseId:input.input.warehouseId,branchId:String(source.masters!.warehouse.branch_id),productId,countCommandId:key,manufacturingSetupCommandId:String(source.goods!.manufacturing_setup_command_id),manufacturingSetupRequestHash:String(source.goods!.manufacturing_setup_request_hash),chartId:String(config.chart_id),inventoryAccountId:String(config.inventory_account_id),varianceAccountId:String(config.variance_account_id),currency:String(config.currency)};
-  // The draft, receipt and immutable source row are owned by the native
-  // create/seed command; this retained adapter no longer writes.
-  void proof;void finalGuard;void database;void source;void history;
-  throw new ApiError(503,'NATIVE_INVENTORY_COUNT_REQUIRED','The native stock Count seed command is required.');
- });
-}
 /** Capture the exact Manufacturing first-count source proof for the native
  * create/seed command. It performs no write. */
 export async function manufacturingInitialPhysicalStockSeed(actor:WorkContext,raw:unknown,key:string){
@@ -91,22 +75,13 @@ export async function manufacturingInitialPhysicalStockSeed(actor:WorkContext,ra
  const config=source.finance.config!,proof:ManufacturingInitialPhysicalStockProof={kind:'manufacturing-initial-physical-stock-count',countId:id,companyId:actor.companyId,warehouseId:input.input.warehouseId,branchId:String(source.masters!.warehouse.branch_id),productId,countCommandId:key,manufacturingSetupCommandId:String(source.goods!.manufacturing_setup_command_id),manufacturingSetupRequestHash:String(source.goods!.manufacturing_setup_request_hash),chartId:String(config.chart_id),inventoryAccountId:String(config.inventory_account_id),varianceAccountId:String(config.variance_account_id),currency:String(config.currency)};
  return {input:input.input,seed:{kind:'manufacturing' as const,proof}};
 }
-export async function transitionManufacturingInitialPhysicalStockCount(actor:WorkContext,id:string,action:import("@erpx/inventory-server/domain/manufacturing-initial-physical-stock-count").ManufacturingInitialPhysicalStockCountAction,raw:unknown,key:string){
- const input=manufacturingInitialPhysicalStockCountActionSchema.parse(raw);if(!['submit','approve','post','reject','cancel'].includes(action))throw new ApiError(404,'COUNT_ACTION_NOT_FOUND','Unknown Count action.');
- return withManufacturingInitialPhysicalStockCountUnit(await owner(actor),actor,{key,operation:`inventory.count.${action}`,id,purpose:action==='submit'?'new-work':'settle-existing',permission:['approve','post','reject'].includes(action)?'inventory.approve':'inventory.prepare'},async(database,source,replay,_current,finalGuard)=>{
-  const before=await readScopedCount(database,actor,id),finance=!replay&&action==='post'?await initialPhysicalStockCountFinanceSource(database,actor.companyId,String(before.count_date)):null;
-  if(finance){const proof=JSON.parse(source!) as ManufacturingInitialPhysicalStockProof,config=finance.config;if(!config||String(config.chart_id)!==proof.chartId||String(config.inventory_account_id)!==proof.inventoryAccountId||String(config.variance_account_id)!==proof.varianceAccountId||String(config.currency)!==proof.currency)throw new ApiError(409,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','Posting must retain the original captured Count chart, inventory, variance and currency.');}
-  const result=await transitionCount();
-  if(finance)finalGuard(async()=>{if(finance.image!==(await initialPhysicalStockCountFinanceSource(database,actor.companyId,String(before.count_date))).image)throw new ApiError(409,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','The original Count posting references changed.');});return result;
- });
-}
 export async function manufacturingInitialPhysicalStockCountFlow(actor:WorkContext,id:string){return withManufacturingInitialPhysicalStockCountUnit(await owner(actor),actor,{key:`manufacturing-initial-stock-flow:${randomUUID()}`,operation:'flow.read',id,purpose:'history',readOnly:true},async database=>{await requireFlowAccess(actor,'stock_count',id,database);return resolveFlow(database,actor,'stock_count',id);});}
 export async function assignManufacturingInitialPhysicalStockCountFlow(actor:WorkContext,id:string,raw:unknown,key:string){const input=manufacturingInitialPhysicalStockCountFlowSchema.parse(raw);return withManufacturingInitialPhysicalStockCountUnit(await owner(actor),actor,{key,operation:'flow.assign',id,purpose:'settle-existing',flowStep:input.stepKey,saveDefault:input.saveDefault},async database=>{await requireFlowAccess(actor,'stock_count',id,database);return assignFlowPrimary(database,actor,'stock_count',id,input,key);});}
-export type ManufacturingInitialPhysicalStockCountProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string};
+type ManufacturingInitialPhysicalStockCountProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string};
 export async function manufacturingInitialPhysicalStockCountProductEntry(database:SqlDatabase,scope:ManufacturingInitialPhysicalStockCountProductScope,target:{countId?:string}){
  if(scope.departmentId||!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  try{await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const count=target.countId?await manufacturingInitialPhysicalStockCountSource(database,scope,target.countId):null;if(target.countId&&!count)return null;
- const result=await nativeInventoryReadFirst<{id:string}>(target.countId?INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY:INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW,[scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,...(target.countId?[]:[scope.assignmentId,scope.userId,scope.role])],database);
+ const result=await nativeInventoryReadFirst<{id:string}>(target.countId?'inventory_rd_initial_entry_manufacturing_history':'inventory_rd_initial_entry_manufacturing_new',[scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,...(target.countId?[]:[scope.assignmentId,scope.userId,scope.role])],database);
  return result?{capability:'inventory.stock-core' as const,purchasePurpose:'history' as const}:null;
 }

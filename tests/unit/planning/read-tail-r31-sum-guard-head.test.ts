@@ -30,7 +30,7 @@ describe('Planning r31 allocated-minutes sum head retirement', () => {
   test('the replaced SELECT literal is deleted; the TS wrapper is deleted', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-guard-sql.ts'))).toBe(false);
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-guard-sql.ts');
-    for (const [name, kind] of [['resources-read.ts', 'PLANNING_GUARD_RELEASED_CAPACITY'], ['production-command-sources-read.ts', 'PLANNING_GUARD_CAPACITY_RESERVATION']] as const)
+    for (const [name, kind] of [['resources-read.ts', 'resources.guard-released-capacity'], ['production-command-sources-read.ts', 'command-sources.guard-capacity-reservation']] as const)
       expect(src(name)).toContain(kind);
   });
 

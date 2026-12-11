@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT_RECORD } from './native-commerce-read';
+import {nativeCommerceGuard, nativeCommerceReadFirst} from './native-commerce-read';
 import { COMMERCE_LOCK_RECEIPTS_WRITER, COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLock } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -31,7 +31,7 @@ const operation='commerce.pos-posting-setup.initialize',capabilities=['pos.sales
 const columns={chartId:'chart_id',currency:'currency',receivableAccountId:'receivable_account_id',payableAccountId:'payable_account_id',revenueAccountId:'revenue_account_id',inventoryAccountId:'inventory_account_id',clearingAccountId:'clearing_account_id',cogsAccountId:'cogs_account_id',inputTaxAccountId:'input_tax_account_id',outputTaxAccountId:'output_tax_account_id',cashAccountId:'cash_account_id'} as const;
 const fields=Object.keys(columns) as Array<keyof typeof columns>;
 function mapping(input:PosPostingSetupInput):CommercePostingSetupConfiguration{return Object.fromEntries(fields.map(field=>[field,input[field]])) as CommercePostingSetupConfiguration;}
-async function current(database:SqlDatabase,companyId:string){return nativeCommerceReadFirst<CommercePostingSetupConfiguration>(RD_POSTING_MAPPING_STATE, [companyId], database);}
+async function current(database:SqlDatabase,companyId:string){return nativeCommerceReadFirst<CommercePostingSetupConfiguration>('commerce_rd_posting_mapping_state', [companyId], database);}
 function authorityImage(actor:WorkContext){return JSON.stringify([actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);}
 async function owner(actor:WorkContext){const database=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(database))throw new ApiError(503,'TRANSACTION_REQUIRED','POS posting setup requires the original owned Holding transaction.');return database;}
 async function leases(database:SqlDatabase,companyId:string,write=false){
@@ -65,7 +65,7 @@ export async function posPostingSetup(actor:WorkContext):Promise<PosPostingSetup
 export async function initializePosPostingSetup(actor:WorkContext,raw:unknown,key:string):Promise<PosPostingSetupResult>{
  const input=posPostingSetupSchema.parse(raw);
  try{return await (await owner(actor)).transaction(async database=>{
-  await leases(database,actor.companyId,true);const authority=await requirePosStartupFinanceAuthority(database,actor),receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
+  await leases(database,actor.companyId,true);const authority=await requirePosStartupFinanceAuthority(database,actor),receipt=await nativeCommerceReadFirst('commerce_rd_posting_receipt_record',[key,operation,actor.companyId,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`pos-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
   await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));const configuration=await current(database,actor.companyId),before=await sources(database,actor);let applied=false;
@@ -75,7 +75,7 @@ export async function initializePosPostingSetup(actor:WorkContext,raw:unknown,ke
    validate:body=>validatePosStartupFinanceState(database,actor,body,before.documents.history).then(()=>undefined),
    commit:async(body,command)=>{applied=true;
    return nativePostingCommit(database,actor,command,operation,body,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>body[field])],[
-    nativeCommerceGuard(database,command,'pos-posting-absent',RD_GUARD_POSTING_ABSENT,[actor.companyId]),
+    nativeCommerceGuard(database,command,'pos-posting-absent','commerce_rd_guard_posting_absent',[actor.companyId]),
    ]);},
   });
   const result=await run(input,key);

@@ -1,1 +1,1 @@
-export {financeAttachmentCapability,financeAttachmentPurchaseScopes,authorizeFinanceAttachmentPurchase,financeAttachmentCommandBoundary,financeAttachmentSourceReadLocks,type FinanceAttachmentPurchase} from "@erpx/finance-server/adapters/attachment-purchases";
+export {financeAttachmentPurchaseScopes,authorizeFinanceAttachmentPurchase,financeAttachmentCommandBoundary,financeAttachmentSourceReadLocks,type FinanceAttachmentPurchase} from "@erpx/finance-server/adapters/attachment-purchases";

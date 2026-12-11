@@ -1,6 +1,4 @@
-import {nativeFinanceLockEffect,nativeFinanceReadAll,FINANCE_RD_SALES_GOODS_SETTINGS_IMAGE,FINANCE_RD_SALES_GOODS_POSTING_HISTORY} from './native-finance-read';
-import {FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE} from './native-finance-lock';
-import { journalRefGuardSql } from './finance-read-tail-r49-sql';
+import {nativeFinanceLockEffect,nativeFinanceReadAll} from './native-finance-read';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -21,13 +19,13 @@ export async function requireSalesGoodsPostingFinanceAuthority(database:SqlDatab
 }
 /** Financial source images stay inside the owner. No chart/account permission
  * or package is inferred from a caller's source label. */
-export function salesGoodsPostingFinanceSourceLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE,[],database)];}
+export function salesGoodsPostingFinanceSourceLocks(database:SqlDatabase){return [nativeFinanceLockEffect('finance_lock_sales_goods_posting_sources_share',[],database)];}
 export async function salesGoodsPostingFinanceState(database:SqlDatabase,actor:WorkContext){
  const [references,approved,money,history]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
   approvedSalesPostingDefaults(database,actor.companyId),
-  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_SALES_GOODS_SETTINGS_IMAGE,[actor.companyId,actor.companyId,actor.companyId],database),
-  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_SALES_GOODS_POSTING_HISTORY,[actor.companyId],database),
+  nativeFinanceReadAll<{kind:string;source:string}>('finance_rd_sales_goods_settings_image',[actor.companyId,actor.companyId,actor.companyId],database),
+  nativeFinanceReadAll<{kind:string;source:string}>('finance_rd_sales_goods_posting_history',[actor.companyId],database),
  ]);
  const {defaults,expectedSalesDefaults,service}=approved;
  return {references,defaults,expectedSalesDefaults,service,retainedFinancialImage:JSON.stringify([approved.editions.map(row=>row.source),history.results]),historyInvalid:history.results.some(row=>row.kind==='integrity'&&Object.values(JSON.parse(row.source) as Record<string,boolean>).some(Boolean)),defaultsBlocked:approved.defaultsBlocked,image:JSON.stringify([references.image,approved.editions.map(row=>row.source),money.results,history.results])};

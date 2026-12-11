@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { ppRd54RunEvidenceGuard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r54-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -69,9 +68,10 @@ const migrated: Array<[string, string, string, string, string]> = [
 ];
 
 describe('People Payroll read-tail r54 dedupe', () => {
-  test('the shared builder renders four byte-identical, read-only, EXISTS-only guards', () => {
+  test('the Rust guard registry owns four byte-identical, read-only, EXISTS-only guards', () => {
+    const guards = src('native_guard_sql.rs');
     for (const o of oracles) {
-      expect(ppRd54RunEvidenceGuard(...o.tail), o.file + ' ' + o.guard).toBe(o.literal);
+      expect(guards, o.file + ' ' + o.guard).toContain(`condition: "${o.literal}"`);
       expect((o.literal.match(/\?/g) ?? []).length, o.guard + ' bind arity').toBe(o.binds.length);
       readOnly(o.literal);
     }
@@ -83,11 +83,6 @@ describe('People Payroll read-tail r54 dedupe', () => {
     expect(g23).not.toContain("('draft','calculating','failed','preview')");
     expect(g147).toContain('input_digest IS NOT NULL)');
     expect(g174).toContain("status IN ('preview','in_review','approved'))");
-    // Single canonical builder, single SELECT, no lock or native leakage.
-    const helper = src('pp-read-tail-r54-sources.ts');
-    expect((helper.match(/export const ppRd54/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|pg_advisory|nativePpStatement/i);
   });
 
   test('all four callers name a native guard kind and keep no inline copy or bind change', () => {
@@ -103,16 +98,17 @@ describe('People Payroll read-tail r54 dedupe', () => {
     expect(uses('people-payroll.ts', 'ppRd54RunEvidenceGuard')).toBe(0);
     expect(uses('payroll-adjustments.ts', 'ppRd54RunEvidenceGuard')).toBe(0);
     for (const name of ['people-payroll.ts', 'payroll-adjustments.ts']) {
-      expect(src(name), name + ' has no foreign r54 symbol').not.toMatch(/ppRd54(?!RunEvidenceGuard)/);
+      expect(src(name), name + ' has no r54 symbol').not.toMatch(/ppRd54/);
     }
   });
 
   test('r21/r24/r37 guards, locks and native sources stay byte-identical and untouched', () => {
-    expect(src('pp-read-tail-r21-sources.ts')).toContain("`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND status='${status}' AND version=?)`");
-    expect(src('pp-read-tail-r21-sources.ts')).toContain("`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND version=? AND status='${status}')`");
-    expect(src('pp-read-tail-r24-sources.ts')).toContain('EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status=\'approved\' AND version=? AND revision=? AND input_digest=?)');
-    expect(src('pp-read-tail-r37-sources.ts')).toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND ${c2}=? AND status=\'${status}\' AND ${c4}=? AND ${c5}=?)`');
-    expect(src('pp-read-tail-r37-sources.ts')).toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND version=? AND ${col} IN (${placeholders}))`');
+    expect(src('pp-read-tail-r21-sources.ts')).not.toContain('ppRd21IdCompanyStatusVersionGuard');
+    expect(src('pp-read-tail-r21-sources.ts')).not.toContain('ppRd21IdVersionStatusGuard');
+    expect(src('pp-read-tail-r24-sources.ts')).not.toContain('PP_RD24_APPROVED_RUN_EVIDENCE_GUARD');
+    expect(src('native_guard_sql.rs')).toContain('EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status=\'approved\' AND version=? AND revision=? AND input_digest=?)');
+    expect(src('pp-read-tail-r37-sources.ts')).not.toContain('ppRd37StatusGuard5');
+    expect(src('pp-read-tail-r37-sources.ts')).not.toContain('ppRd37IdVersionInGuard');
     // The r67 native cutover retired the r37 recovery-status family: r37 keeps no copy and
     // native_guard_sql.rs owns the parameterized recovery review guard instead.
     expect(src('pp-read-tail-r37-sources.ts')).not.toContain('hr_payroll_recoveries');
@@ -137,6 +133,6 @@ describe('People Payroll read-tail r54 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1217);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

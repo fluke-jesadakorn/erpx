@@ -72,8 +72,8 @@ describe('quality read-tail r33 UNION arm head dedupe', () => {
     expect(records).not.toContain('quality-source-union-sql');
     expect(existsSync(resolve(srcRoot, 'adapters/quality-source-union-sql.ts'))).toBe(false);
     expect(records).toContain('args:[actor.branchId,actor.branchId,actor.assignmentId,actor.userId,actor.role]');
-    expect(records).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)');
-    expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst("quality_rd_hold_exists",[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst("quality_rd_spec_exists",[id],holding)');
   });
 
   test('retirement:ts-statements is strictly lower than the BEFORE=29 baseline', () => {

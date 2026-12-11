@@ -6,8 +6,16 @@ vi.mock('../../../modules/pms/server/src/adapters/metric-purchases', () => ({
   requirePmsMetricPurchase: vi.fn(async () => {}),
   pmsMetricHistoryAccess: vi.fn(),
 }));
-import { executiveMetricValues } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
-import { pmsExecutiveMetricLabelHeadSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r51-sql';
+const nativeReadCapture = vi.hoisted(() => ({ kind: '', values: [] as unknown[] }));
+vi.mock('../../../modules/pms/server/src/adapters/native-pms-read', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../modules/pms/server/src/adapters/native-pms-read')>()),
+  nativePmsReadAll: async (kind: string, values: unknown[]) => {
+    nativeReadCapture.kind = kind;
+    nativeReadCapture.values = values;
+    return { results: [] };
+  },
+}));
+import { readExecutiveMetricProjection } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -44,7 +52,6 @@ const CASES = {
 } as const;
 const KINDS = Object.keys(ORACLES) as (keyof typeof ORACLES)[];
 
-const SHARED = 'adapters/pms-read-tail-r51-sql.ts';
 const SITE = 'adapters/executive-metric-projections.ts';
 async function tsFiles(directory: URL): Promise<string[]> {
   const found: string[] = [];
@@ -59,31 +66,24 @@ const names = (text: string, name: string) => text.split(name).length - 1;
 
 async function rendered(id: string) {
   const filters = { from: '2026-01-01', to: '2026-01-31', currency: 'THB' };
-  const binds = executiveMetricValues({ companyId: 'company-1', branchId: 'branch-1' } as never, id as never, filters as never);
+  await readExecutiveMetricProjection({} as never, { companyId: 'company-1', branchId: 'branch-1' } as never, id as never, filters as never, 'default' as never);
+  const binds = id === 'hotel-rooms' ? nativeReadCapture.values : nativeReadCapture.values.slice(1);
   return { binds };
 }
 
 describe('pms read-tail r51 executive metric label head dedupe', () => {
-  it('pins the exact HEAD bytes of the shared label head', () => {
+  it('pins the exact HEAD bytes of the retired label head', async () => {
     expect(sha256(HEAD)).toBe(HEAD_SHA);
-    expect(pmsExecutiveMetricLabelHeadSql('x')).toBe(HEAD.replace('${label}', 'x'));
+    const dynamic = await src('adapters/native_read_dynamic_sql.rs');
+    expect(dynamic).toContain(' label,');
+    expect(dynamic).toContain("'Unassigned branch'");
   });
 
-  it('declares one owner-local renderer with no caller SQL or write seam', async () => {
-    const shared = await src(SHARED);
-    expect(names(shared, 'pmsExecutiveMetricLabelHeadSql')).toBe(1);
-    expect(shared.split(HEAD).length - 1, 'renderer adds one head').toBe(1);
-    expect(shared.split('SELECT ').length - 1, 'renderer adds one SELECT token').toBe(1);
-    expect(shared).toContain('(label: string): string =>');
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-  });
-
-  it('recomposes the head byte-identically with zero head binds', () => {
-    for (const label of ["'Hotel occupancy'", 'p.name', 'substring(n.business_date,1,7)']) {
-      expect(pmsExecutiveMetricLabelHeadSql(label), label).toBe(`SELECT ${label} label,`);
-      expect((pmsExecutiveMetricLabelHeadSql(label).match(/\?/g) ?? []).length, label).toBe(0);
-      expect(pmsExecutiveMetricLabelHeadSql(label).split('SELECT ').length - 1, label).toBe(1);
-    }
+  it('retires the owner-local renderer file', async () => {
+    const all = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(all).not.toContain('pms-read-tail-r51-sql.ts');
+    expect(HEAD.replace('${label}', 'x')).toBe('SELECT x label,');
+    expect(HEAD).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
   it('binds byte-identically for all three folded sites', async () => {
@@ -109,28 +109,28 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
 
   it('leaves native registry, r47-r50 helpers and prior helpers untouched; lock kinds migrated to the native registry', async () => {
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(164);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
     // Lock ownership moved to the native registry: TS call sites bind lock kinds
     // while the retired literals stay byte-identical in native_read_sql.rs.
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command'");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout'");
     expect(fa).not.toContain('FOR SHARE');
     const attach = await src('adapters/attachment-read-sources.ts');
-    expect(attach).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES');
+    expect(attach).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources'");
     expect(attach).not.toContain('LOCK TABLE');
     expect(rust).toContain('FOR UPDATE OF p');
     expect(rust).toContain('FOR SHARE');
     expect(rust).toContain('LOCK TABLE');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50]) {
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
     for (const n of [49, 50]) {
@@ -145,8 +145,8 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

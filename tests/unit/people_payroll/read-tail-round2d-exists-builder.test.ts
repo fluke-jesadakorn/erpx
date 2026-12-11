@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { ppRdRound2dExistsById } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-round2d-sources';
 import { ppRd57PeopleIdGuard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r57-sources';
-import { ppRd64TimeEntryIdGuard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r64-sources';
 
 const src = (name: string) => readFileSync(
   new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8',
@@ -13,7 +12,7 @@ describe('People Payroll round-2d cross-builder id-exists family', () => {
     expect(ppRdRound2dExistsById('hr_people', '')).toBe('EXISTS(SELECT 1 FROM hr_people WHERE id=?)');
     expect(ppRdRound2dExistsById('hr_time_entries', '')).toBe('EXISTS(SELECT 1 FROM hr_time_entries WHERE id=?)');
     expect(ppRd57PeopleIdGuard(' AND version=?')).toBe('EXISTS(SELECT 1 FROM hr_people WHERE id=? AND version=?)');
-    expect(ppRd64TimeEntryIdGuard(" AND state='draft'")).toBe("EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND state='draft')");
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/pp-read-tail-r64-sources.ts', import.meta.url))).toBe(false);
     for (const sql of [
       ppRdRound2dExistsById('hr_people', ' AND version=?'),
       ppRdRound2dExistsById('hr_time_entries', " AND state='draft'"),
@@ -23,14 +22,14 @@ describe('People Payroll round-2d cross-builder id-exists family', () => {
   });
 
   test('both former owner-local heads are gone and delegate to the canonical module', () => {
-    for (const name of ['pp-read-tail-r57-sources.ts', 'pp-read-tail-r64-sources.ts']) {
+    for (const name of ['pp-read-tail-r57-sources.ts']) {
       const helper = src(name);
       expect(helper).toContain("from './pp-read-tail-round2d-sources'");
       expect(helper).toContain('ppRdRound2dExistsById(');
       expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     }
     expect(src('pp-read-tail-r57-sources.ts')).toContain("ppRdRound2dExistsById('hr_people', tail)");
-    expect(src('pp-read-tail-r64-sources.ts')).toContain("ppRdRound2dExistsById('hr_time_entries', tail)");
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/pp-read-tail-r64-sources.ts', import.meta.url))).toBe(false);
     const canonical = src('pp-read-tail-round2d-sources.ts');
     expect((canonical.match(/export const /g) ?? []).length).toBe(1);
     expect((canonical.match(/SELECT /g) ?? []).length).toBe(1);

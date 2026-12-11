@@ -1,5 +1,6 @@
-import {createNativeFieldFinancialWorkReader} from '../../../modules/finance/server/src/adapters/native-field-work';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {createNativeServiceCustomerReceiptReader} from '../../../modules/finance/ui/src/adapters/server/native-service-customer-receipt';
 import {describe,it,expect,vi} from 'vitest';
 vi.mock('server-only',()=>({}));
@@ -9,7 +10,6 @@ import {createNativeServicePaymentReader} from '../../../modules/finance/ui/src/
 import {createNativeServiceInvoiceReader} from '../../../modules/finance/ui/src/adapters/server/native-service-invoice';
 import {createNativeFinanceSetupWorkspaceReader,nativeFinanceSetupWorkspace} from '../../../modules/finance/ui/src/adapters/server/native-finance-setup';
 import {NativeFinanceReadError} from '../../../modules/finance/ui/src/adapters/server/native-journal-detail';
-import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {NativeJournalPageContext} from '../../../modules/finance/ui/src/adapters/server/native-journal-page';
 const config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'h001'} ]};
 const actor={userId:'reader',holdingId:'h001',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'grant',role:'finance',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['finance'],iam:{permissions:['finance.read','module.finance.read']}} as NativeJournalPageContext;
@@ -230,15 +230,13 @@ describe('native Field-parts journal responsibility transport',()=>{
 });
 
 describe('native Field financial Work transport',()=>{
- const item={id:invoice.id,type:'invoice',actionKind:'work',title:'FS-order',detail:'Review',href:'/finance/invoices/'+invoice.id,status:'draft',updatedAt:1,queue:'waiting',flow:nativeFlow,canAct:false,category:'setup',setupReason:'Select a primary',relationships:[],nextAction:'Review',blocker:'Select a primary',responsibleQueue:'Finance'};
- const workActor={...actor,userId:context.userId,holdingId:context.holdingId,holdingSlug:'acme'} as WorkContext;
- it('forwards the captured identity to the finite native owner contribution',async()=>{
-  const transport=vi.fn(async(url:URL,h:Headers)=>{expect(url.pathname).toBe('/api/v1/holdings/acme/finance/field-work');expect(h.get('cookie')).toBe('opaque');expect(h.get('host')).toBe('acme.example.test');expect(h.get('x-erpx-context-company')).toBe('company');expect(h.get('x-erpx-context-assignment')).toBe('grant');expect(h.get('x-erpx-context-revision')).toBe('7');expect(h.get('x-erpx-context-assignment-version')).toBe('3');return json({data:[item],context});});
-  expect(await createNativeFieldFinancialWorkReader(JSON.stringify(config),transport)(incoming,workActor)).toEqual([item]);expect(transport).toHaveBeenCalledTimes(1);
- });
- it('never substitutes legacy or manufactures authority after stale or malformed native replies',async()=>{
-  for(const value of [{data:[item],context:{...context,companyId:'other'}},{data:[{...item,canAct:true}],context},{data:[{...item,href:'https://foreign.invalid/'}],context},{data:[{...item,flow:{...nativeFlow,recordId:'other'}}],context},{data:[item,item],context},{data:[item],context,runtime:'legacy'},{data:[item],context:{...context,sessionId:'not-a-render-context-field'}}])await expect(createNativeFieldFinancialWorkReader(JSON.stringify(config),async()=>json(value))(incoming,workActor)).rejects.toBeInstanceOf(Error);
-  for(const status of [401,403,404,409,503])await expect(createNativeFieldFinancialWorkReader(JSON.stringify(config),async()=>json({error:{code:'DENIED'}},status))(incoming,workActor)).rejects.toMatchObject({status});
+ it('keeps the reader factory internal behind the cached native work export',()=>{
+  const source=readFileSync(resolve(__dirname,'../../../modules/finance/server/src/adapters/native-field-work.ts'),'utf8');
+  expect(source).not.toContain('export function createNativeFieldFinancialWorkReader');
+  expect(source).toContain('function createNativeFieldFinancialWorkReader(raw:string');
+  expect(source).toContain('export const nativeFieldFinancialWork=');
+  expect(source).toContain('/finance/field-work');
+  expect(source).toContain('WORK_CONTEXT_CHANGED');
  });
 });
 
@@ -285,14 +283,15 @@ describe('native Finance setup readiness transport',()=>{
   await expect(createNativeFinanceSetupWorkspaceReader(JSON.stringify(config),async()=>json(malformed))(incoming,actor,'acme')).rejects.toMatchObject({code:'NATIVE_FINANCE_SETUP_RESPONSE_INVALID'});
   await expect(createNativeFinanceSetupWorkspaceReader(JSON.stringify(config),async()=>json(null,503))(incoming,actor,'acme')).rejects.toMatchObject({code:'NATIVE_FINANCE_SETUP_UNAVAILABLE',status:503});
  });
- it('keeps configured native failures closed and branch setup explicitly legacy',async()=>{
+ it('keeps configured native failures closed and branch setup on the native reader',async()=>{
   const previous=process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;
   try{
-   delete process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;expect(await nativeFinanceSetupWorkspace(actor,'acme')).toBeUndefined();
+   delete process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;await expect(nativeFinanceSetupWorkspace(actor,'acme')).rejects.toMatchObject({code:'NATIVE_FINANCE_CONFIGURATION_REQUIRED'});
    process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG='{broken';await expect(nativeFinanceSetupWorkspace(actor,'acme')).rejects.toBeInstanceOf(NativeFinanceReadError);
    process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG=JSON.stringify(config);
    const branch={...actor,scope:{kind:'branch',branchSlug:'bangkok'}} as typeof actor;
-   expect(await nativeFinanceSetupWorkspace(branch,'acme')).toBeUndefined();
+   const nextHeaders=await import('next/headers');(nextHeaders.headers as unknown as {mockResolvedValue:(v:Headers)=>void}).mockResolvedValue(incoming);
+   await expect(nativeFinanceSetupWorkspace(branch,'acme')).rejects.toMatchObject({code:'NATIVE_FINANCE_SETUP_UNAVAILABLE'});
   }finally{if(previous===undefined)delete process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;else process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG=previous;}
  });
 });

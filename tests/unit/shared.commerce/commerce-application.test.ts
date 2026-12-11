@@ -1,8 +1,32 @@
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {afterEach,expect,it,vi} from "vitest";
 import {createCommerceApplication,type CommerceUnit} from "@erpx/commerce-server/application/commerce";
-import {createCommerceDeliveryApplication,type CommerceDeliveryUnit} from "@erpx/commerce-server/application/commerce-delivery-evidence";
-import {createCommerceGoodsApplication,type CommerceGoodsUnit,type CommerceJournal} from "@erpx/commerce-server/application/commerce-goods-accounting";
+import {createCommerceGoodsApplication,type CommerceGoodsUnit} from "@erpx/commerce-server/application/commerce-goods-accounting";
+import type {FunctionalFxEvidence} from "@erpx/finance-server/public/commerce-journal-contracts";
+type CommerceJournal<Effect> = {
+    steps: Effect[];
+    guards: Effect[];
+    preparedLines: Array<{
+        debit: number;
+        credit: number;
+        baseDebit: number;
+        baseCredit: number;
+        accountId: string;
+        description?: string;
+        dimensions?: Record<string, string>;
+    }>;
+    preparedFxEvidence: FunctionalFxEvidence | null;
+    result: {
+        id: string;
+        number: string;
+        status: "draft" | "posted";
+        version: number;
+        debit: string;
+        credit: string;
+        fxRateMicros: number;
+        baseCurrency: string;
+    };
+};
 import {createCommerceReturnsApplication,type CommerceReturnsUnit} from "@erpx/commerce-server/application/commerce-return-accounting";
 import {createBillingTestFinanceApplication,type BillingTestFinanceUnit} from "@erpx/commerce-server/application/billing-test-finance";
 import {fulfillmentSchema,orderSchema,settlementSchema} from "@erpx/commerce-server/domain/commerce";
@@ -19,9 +43,7 @@ it("Commerce delivery evidence defaults remain explicit immutable collections",(
 it("Commerce settlement requires a positive source version and reviewed reference",()=>{expect(settlementSchema.safeParse({expectedVersion:0,date:"2026-10-05",amount:"1.00",reference:"x"}).success).toBe(false);});
 it("Commerce revoked read authority stops before resolving resources",async()=>{const app=createCommerceApplication<string>({...application(repository<CommerceUnit<string>>({})),require:()=>{throw error(403,"REVOKED","revoked");}});await expect(app.getOrder(actor,"order")).rejects.toMatchObject({code:"REVOKED"});});
 it("Commerce missing order retains its Company Branch Department query scope",async()=>{const read=vi.fn(async()=>null),app=createCommerceApplication<string>(application(repository<CommerceUnit<string>>({readCommerceOrders1:read})));await expect(app.getOrder(actor,"order")).rejects.toMatchObject({code:"ORDER_NOT_FOUND"});expect(read).toHaveBeenCalledWith({id:"order",fact1:["company","branch","branch","department","department"]});});
-it("Commerce delivery preparation requires current warehouse permission before reading evidence",async()=>{const app=createCommerceDeliveryApplication<string>({...application(repository<CommerceDeliveryUnit<string>>({})),require:()=>{throw error(403,"REVOKED","revoked");}});await expect(app.deliveryEvidenceGuard(repository<CommerceDeliveryUnit<string>>({}),actor,"order",3,"command")).rejects.toMatchObject({code:"REVOKED"});});
-it("Commerce evidence cannot consume a newer order version",async()=>{const unit=repository<CommerceDeliveryUnit<string>>({readCommerceOrders1:async()=>({version:4})});await expect(createCommerceDeliveryApplication<string>(application(unit)).deliveryEvidenceGuard(unit,actor,"order",3,"command")).rejects.toMatchObject({code:"VERSION_CONFLICT"});});
-it("Commerce delivery prepares a scoped commit-time guard after matching the source version",async()=>{const guard=vi.fn(()=>"effect"),unit=repository<CommerceDeliveryUnit<string>>({readCommerceOrders1:async()=>({version:3}),guardRule1:guard});expect((await createCommerceDeliveryApplication<string>(application(unit)).deliveryEvidenceGuard(unit,actor,"order",3,"command")).guards).toEqual(["effect"]);expect(guard).toHaveBeenCalledWith({key:"command",guardId:"delivery-evidence-order",values:["order","company",3,"branch","branch","department","department"]});});
+it("Commerce delivery application is retired (no TS factory remains)",async()=>{const {existsSync}=await import('node:fs');expect(existsSync(new URL("../../../modules/commerce/server/src/application/commerce-delivery-evidence.ts",import.meta.url))).toBe(false);});
 const returns=createCommerceReturnsApplication<string>(application(repository<CommerceReturnsUnit<string>>({})));
 it("Commerce fully outstanding return uses its original credit carrying without a refund",()=>{expect(returns.returnCompletionValues({totalMinor:100,baseCreditMinor:333,outstandingMinor:100,baseOutstandingMinor:340})).toEqual({creditedMinor:100,refundMinor:0,baseCreditedMinor:340,baseRefundMinor:0,realizedFxMinor:7});});
 it("Commerce partial outstanding return retains the final carrying cent and realized FX",()=>{expect(returns.returnCompletionValues({totalMinor:100,baseCreditMinor:333,outstandingMinor:30,baseOutstandingMinor:105})).toEqual({creditedMinor:30,refundMinor:70,baseCreditedMinor:105,baseRefundMinor:233,realizedFxMinor:5});});

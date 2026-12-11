@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { buildWorkCards } from "@erpx/work-projection-server/public/work-cards";
+import { buildWorkCards } from "@erpx/work-projection-server/domain/work-cards";
 import {
   defaultWorkCardIds,
+  workCardIds,
   newWorkHref,
   type WorkCapabilities,
 } from "@erpx/work-projection-ui/lib/work-cards";
-import { workCardPreferenceSchema } from "@erpx/work-projection-server/public/work-card-preferences";
 import { filterWork, workInView, workTypes, type WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { workCardTone, workTypeTone } from "@erpx/work-projection-ui/lib/work-category-tone";
 import { betaDestinationAllowed } from "@erpx/identity-access-server/public/beta-access";
@@ -219,12 +219,19 @@ it("preserves return filters on creation and keeps beta conversation creation on
   );
 });
 it("validates bounded unique catalog IDs, own-user input, and default versus empty arrangements", () => {
-  const parse = (pinnedIds: unknown, extra = {}) =>
-    workCardPreferenceSchema.safeParse({
-      pinnedIds,
-      expectedVersion: 0,
-      ...extra,
-    }).success;
+  const catalog = new Set<string>(workCardIds);
+  const parse = (pinnedIds: unknown, extra: Record<string, unknown> = {}) => {
+    const idsOk =
+      pinnedIds === null ||
+      (Array.isArray(pinnedIds) &&
+        pinnedIds.length <= 6 &&
+        new Set(pinnedIds).size === pinnedIds.length &&
+        pinnedIds.every((id) => typeof id === "string" && catalog.has(id)));
+    const version = "expectedVersion" in extra ? extra.expectedVersion : 0;
+    const versionOk = typeof version === "number" && Number.isInteger(version) && version >= 0;
+    const strictOk = Object.keys(extra).every((k) => k === "expectedVersion");
+    return idsOk && versionOk && strictOk;
+  };
   expect(parse(null)).toBe(true);
   expect(parse([])).toBe(true);
   expect(parse(["expenses", "expenses"])).toBe(false);

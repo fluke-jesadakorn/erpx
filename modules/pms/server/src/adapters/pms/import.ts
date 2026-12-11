@@ -11,7 +11,7 @@ import { createPmsImport, type Batch, type PmsImportUnit, type PmsImportReposito
 import { pmsImportFinanceFacts } from "@erpx/finance-server/public/pms-import-facts";
 import { nativePmsConfiguration, nativePmsImportCommand, NativePmsError } from "@erpx/pms-ui/public/native-pms";
 import { importBatches } from "../native-lane-20/import-batch-client";
-import { nativePmsLockFirst, PMS_LOCK_IMPORT_BATCH } from "../native-pms-read";
+import { nativePmsLockFirst } from "../native-pms-read";
 
 /**
  * Cutover-import write authority is native. The retained write facts are
@@ -80,7 +80,7 @@ function unit(db: SqlDatabase, actor: WorkContext, key = ""): PmsImportUnit<SqlS
         batch: (facts: {
             batchId: string;
             companyId: string;
-        }) => nativePmsLockFirst<Batch>(PMS_LOCK_IMPORT_BATCH, [facts.batchId, facts.companyId], db),
+        }) => nativePmsLockFirst<Batch>('pms_lock_import_batch', [facts.batchId, facts.companyId], db),
         customer: facts => finance.customer(facts),
         openingJournal: facts => finance.openingJournal(facts),
         openingInvoice: facts => finance.openingInvoice(facts),
@@ -118,7 +118,6 @@ function repository(db: TransactionalSqlDatabase, actor: WorkContext, key = ""):
     return { ...unit(db, actor, key), transaction: work => db.transaction(tx => work(unit(tx, actor, key))) };
 }
 const application = createPmsImport<SqlStatement>({ clock: { now: () => Date.now() }, hash: value => createHash("sha256").update(value).digest("hex"), require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), isBusinessError: (error): error is ApiError => error instanceof ApiError });
-export const pmsImportDecisionSchema = application.pmsImportDecisionSchema;
 export function pmsImportBatches(db: SqlDatabase, actor: WorkContext, propertyId: string) { return application.pmsImportBatches(unit(db, actor), actor, propertyId); }
 export function previewPmsImport(db: TransactionalSqlDatabase, actor: WorkContext, raw: unknown, key: string) { return application.previewPmsImport(repository(db, actor, key), actor, raw, key); }
 export function approvePmsImport(db: TransactionalSqlDatabase, actor: WorkContext, raw: unknown, key: string) { return application.approvePmsImport(repository(db, actor, key), actor, raw, key); }

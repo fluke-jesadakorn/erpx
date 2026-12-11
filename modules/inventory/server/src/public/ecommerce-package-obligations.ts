@@ -1,1 +1,1 @@
-export {lockEcommerceInventoryPackageObligationSources,ecommerceInventoryPackageObligations,ecommerceInventorySettlementSources} from '@erpx/inventory-server/adapters/ecommerce-package-obligations';
+export {lockEcommerceInventoryPackageObligationSources,ecommerceInventoryPackageObligations} from '@erpx/inventory-server/adapters/ecommerce-package-obligations';

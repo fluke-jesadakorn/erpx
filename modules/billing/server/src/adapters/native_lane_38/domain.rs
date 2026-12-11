@@ -233,6 +233,87 @@ pub fn validate_overdue_point(input: &OverduePointInput) -> Result<(), BusinessE
     Ok(())
 }
 
+// ---- Executive metric projection family (wave 3) --------------------------
+//
+// The two Billing-owned executive metrics. The owner maps the retained
+// metric id + breakdown to the same allow-listed owner-write kinds the
+// retired TypeScript plan transport selected, executes them owner-locally
+// and returns `{label, value}` rows; no statement text crosses the wire.
+
+use crate::domain::billing_owner_write::{
+    BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT,
+    BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_PLAN,
+    BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_STATUS,
+    BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_DEFAULT, BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_MONTH,
+    BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_STATUS,
+};
+
+pub const METRIC_ROW_KEYS: [&str; 2] = ["label", "value"];
+
+pub fn invalid_metric() -> BusinessError {
+    BusinessError::invalid(
+        "NATIVE_LANE_38_BILLING_METRIC_REQUEST_INVALID",
+        "Use one bounded Billing executive metric projection.",
+    )
+}
+
+pub fn unavailable_metric() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "NATIVE_LANE_38_BILLING_METRIC_UNAVAILABLE",
+        "The native Billing executive metric service is unavailable.",
+    )
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MetricProjectionInput {
+    pub metric_id: String,
+    pub breakdown: String,
+    /// Epoch milliseconds already parsed by the caller, matching Date.parse.
+    /// Required for `overdue-invoices`; absent (null) for `active-subscriptions`.
+    pub from_ms: Option<i64>,
+    pub to_exclusive_ms: Option<i64>,
+    pub now: i64,
+}
+
+/// Retained breakdown mapping: `status`/`plan` (active) and `month`/`status`
+/// (overdue) select their kind; every other breakdown falls to the default
+/// kind, exactly as the retired TypeScript selection did.
+pub fn metric_kind(metric_id: &str, breakdown: &str) -> Option<&'static str> {
+    Some(match metric_id {
+        "active-subscriptions" => match breakdown {
+            "status" => BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_STATUS,
+            "plan" => BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_PLAN,
+            _ => BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT,
+        },
+        "overdue-invoices" => match breakdown {
+            "month" => BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_MONTH,
+            "status" => BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_STATUS,
+            _ => BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_DEFAULT,
+        },
+        _ => return None,
+    })
+}
+
+pub fn validate_metric_projection(input: &MetricProjectionInput) -> Result<(), BusinessError> {
+    let window_ok = match input.metric_id.as_str() {
+        "active-subscriptions" => input.from_ms.is_none() && input.to_exclusive_ms.is_none(),
+        "overdue-invoices" => {
+            matches!((input.from_ms, input.to_exclusive_ms), (Some(from), Some(to)) if from > 0 && to > 0)
+        }
+        _ => false,
+    };
+    if input.breakdown.len() > 40
+        || input.now <= 0
+        || !window_ok
+        || metric_kind(&input.metric_id, &input.breakdown).is_none()
+    {
+        return Err(invalid_metric());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,5 +441,91 @@ mod tests {
         let overdue = json!({"id":"i","kind":"main","status":"open","total_satang":"1","due_at":2,"updated_at":3,"month":"2026-01"});
         assert!(exact_row(&overdue, &OVERDUE_ROW_KEYS));
         assert!(!exact_row(&json!({"id":"i"}), &OVERDUE_ROW_KEYS));
+    }
+
+    #[test]
+    fn native_lane_38_metric_kind_mapping_matches_retained_selection() {
+        assert_eq!(
+            metric_kind("active-subscriptions", "status"),
+            Some(BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_STATUS)
+        );
+        assert_eq!(
+            metric_kind("active-subscriptions", "plan"),
+            Some(BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_PLAN)
+        );
+        assert_eq!(
+            metric_kind("active-subscriptions", "default"),
+            Some(BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT)
+        );
+        assert_eq!(
+            metric_kind("active-subscriptions", "month"),
+            Some(BILLING_RD_EXEC_METRIC_ACTIVE_SUBSCRIPTIONS_DEFAULT)
+        );
+        assert_eq!(
+            metric_kind("overdue-invoices", "month"),
+            Some(BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_MONTH)
+        );
+        assert_eq!(
+            metric_kind("overdue-invoices", "status"),
+            Some(BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_STATUS)
+        );
+        assert_eq!(
+            metric_kind("overdue-invoices", "plan"),
+            Some(BILLING_RD_EXEC_METRIC_OVERDUE_INVOICES_DEFAULT)
+        );
+        assert_eq!(metric_kind("receivables", "status"), None);
+    }
+
+    #[test]
+    fn native_lane_38_metric_inputs_are_bounded() {
+        let base = MetricProjectionInput {
+            metric_id: "active-subscriptions".to_owned(),
+            breakdown: "status".to_owned(),
+            from_ms: None,
+            to_exclusive_ms: None,
+            now: 1_000,
+        };
+        assert!(validate_metric_projection(&base).is_ok());
+        assert!(
+            validate_metric_projection(&MetricProjectionInput {
+                from_ms: Some(1),
+                ..base.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            validate_metric_projection(&MetricProjectionInput {
+                metric_id: "overdue-invoices".to_owned(),
+                breakdown: "month".to_owned(),
+                from_ms: Some(1_000),
+                to_exclusive_ms: Some(2_000),
+                ..base.clone()
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_metric_projection(&MetricProjectionInput {
+                metric_id: "overdue-invoices".to_owned(),
+                from_ms: None,
+                to_exclusive_ms: Some(2_000),
+                ..base.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            validate_metric_projection(&MetricProjectionInput {
+                metric_id: "receivables".to_owned(),
+                ..base.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            validate_metric_projection(&MetricProjectionInput {
+                breakdown: "x".repeat(41),
+                ..base.clone()
+            })
+            .is_err()
+        );
+        assert!(validate_metric_projection(&MetricProjectionInput { now: 0, ..base }).is_err());
     }
 }

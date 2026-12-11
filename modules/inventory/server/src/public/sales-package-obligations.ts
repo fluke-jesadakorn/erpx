@@ -1,1 +1,1 @@
-export {salesInventoryPackageObligations,lockSalesInventoryPackageObligationSources,assertSalesInventoryPackageObligationSources,salesInventorySettlementSources} from '@erpx/inventory-server/adapters/sales-package-obligations';
+export {salesInventoryPackageObligations,lockSalesInventoryPackageObligationSources,assertSalesInventoryPackageObligationSources} from '@erpx/inventory-server/adapters/sales-package-obligations';

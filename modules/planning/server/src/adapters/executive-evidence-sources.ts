@@ -207,5 +207,3 @@ export function nativePlanningEvidenceSources(_database?: unknown) {
     },
   };
 }
-
-export type NativePlanningEvidenceRow = EvidenceRow;

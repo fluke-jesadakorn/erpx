@@ -6,5 +6,3 @@
  * assertion guard `pendingCorrectionsSql` is intentionally not touched.
  */
 export const ACCOUNT_SELECT_PREFIX = "SELECT id FROM finance_accounts WHERE ";
-export const INVOICE_EXISTS_PREFIX = "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=?";
-export const JOURNAL_SELECT_PREFIX = "SELECT 1 FROM finance_journal";

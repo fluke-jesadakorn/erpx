@@ -6,7 +6,7 @@ import { assertPmsPackageObligationSources } from "@erpx/pms-server/adapters/pac
 import { assertPosAddonPackageObligationSources, posAddonPackageSettlementSources as pos } from "@erpx/pos-server/public/addon-package-obligations";
 import { pmsSettlementSourceKeySql } from "./pms-read-tail-r49-sql";
 import { pmsSettledProjectionHeadSql } from "./pms-read-tail-r50-sql";
-import { nativePmsReadAll, PMS_RD_ADDON_PACKAGE_FACTS_LINEN, PMS_RD_ADDON_PACKAGE_FACTS_POS } from "./native-pms-read";
+import { nativePmsReadAll } from "./native-pms-read";
 
 type Input = { companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number };
 /** PMS owns the source-key/entry relationship and the guest-account settlement
@@ -80,7 +80,7 @@ export async function pmsAddonPackageObligations(owner:PostgresDatabase,database
   assertPmsAddonPackageObligationSources(owner,database,input.companyId,input.packageId);
   if(input.moduleId!=='pms'||!['pos-hotel-charge','pms-minibar-linen'].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)
     throw new Error('PMS_ADDON_PACKAGE_OBLIGATION_SCOPE_REQUIRED');
-  const facts=(await nativePmsReadAll(input.packageId==='pos-hotel-charge'?PMS_RD_ADDON_PACKAGE_FACTS_POS:PMS_RD_ADDON_PACKAGE_FACTS_LINEN,[input.companyId,input.packageId],database)).results;
+  const facts=(await nativePmsReadAll(input.packageId==='pos-hotel-charge'?'pms_rd_addon_package_facts_pos':'pms_rd_addon_package_facts_linen',[input.companyId,input.packageId],database)).results;
   return {companyId:input.companyId,packageId:input.packageId,moduleId:'pms',observedAt:input.now,
     revision:createHash('sha256').update(JSON.stringify({companyId:input.companyId,packageId:input.packageId,packageVersion:input.packageVersion,facts})).digest('hex'),outstanding:facts.length};
 }

@@ -29,11 +29,11 @@ describe('Inventory read-tail r23 child-line ownership guards', () => {
     expect(shared).not.toContain('childLineOwnerExistsSql');
     const text = src('attachment-read-sources.ts');
     for (const kind of [
-      'INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT',
-      'INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST',
-      'INVENTORY_RD_ATTACHMENT_IMAGE_LOT',
-      'INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT',
-      'INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER',
+      'inventory_rd_attachment_image_stock_count',
+      'inventory_rd_attachment_image_landed_cost',
+      'inventory_rd_attachment_image_lot',
+      'inventory_rd_attachment_image_transit',
+      'inventory_rd_attachment_image_transfer',
     ]) expect(text).toContain(kind);
   });
 

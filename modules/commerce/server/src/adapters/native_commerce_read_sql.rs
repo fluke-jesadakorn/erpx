@@ -400,6 +400,192 @@ const READ_SUPPLY_SETTLEMENT_LINES: NativeCommerceReadStatement = NativeCommerce
     bind_count: 0,
 };
 
+/// Native authority for the Sales package settlement source fragments
+/// (formerly the sync `salesCommerceSettlementSources` map). Cross-owner
+/// package witnesses embed them in composite statements, so they stay
+/// outside `STATEMENTS` on the validated zero-bind fragment channel;
+/// TypeScript plans each kind instead of embedding the literal.
+pub const RD_SALES_PACKAGE_ORDERS: &str = "commerce_rd_sales_package_orders";
+const SQL_SALES_PACKAGE_ORDERS: &str =
+    "SELECT * FROM commerce_orders WHERE kind IN ('quote','sales')";
+const READ_SALES_PACKAGE_ORDERS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_ORDERS,
+    sql: SQL_SALES_PACKAGE_ORDERS,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_DELIVERIES: &str = "commerce_rd_sales_package_deliveries";
+const SQL_SALES_PACKAGE_DELIVERIES: &str = "SELECT delivery.*,parent.company_id,parent.branch_id,parent.department_id,parent.party_id,parent.kind order_kind,parent.currency order_currency,parent.warehouse_id FROM commerce_fulfillments delivery JOIN commerce_orders parent ON parent.id=delivery.order_id WHERE parent.kind='sales'";
+const READ_SALES_PACKAGE_DELIVERIES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_DELIVERIES,
+    sql: SQL_SALES_PACKAGE_DELIVERIES,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_DELIVERY_LINES: &str = "commerce_rd_sales_package_delivery_lines";
+const SQL_SALES_PACKAGE_DELIVERY_LINES: &str = "SELECT line.*,delivery.order_id,original.product_id FROM commerce_fulfillment_lines line JOIN commerce_fulfillments delivery ON delivery.id=line.fulfillment_id JOIN commerce_orders parent ON parent.id=delivery.order_id LEFT JOIN commerce_order_lines original ON original.id=line.order_line_id WHERE parent.kind='sales'";
+const READ_SALES_PACKAGE_DELIVERY_LINES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SALES_PACKAGE_DELIVERY_LINES,
+        sql: SQL_SALES_PACKAGE_DELIVERY_LINES,
+        bind_count: 0,
+    };
+pub const RD_SALES_PACKAGE_RETURNS: &str = "commerce_rd_sales_package_returns";
+const SQL_SALES_PACKAGE_RETURNS: &str = "SELECT returned.*,parent.company_id source_company,parent.branch_id source_branch,parent.department_id source_department,parent.kind order_kind,parent.party_id,parent.warehouse_id,parent.currency order_currency FROM commerce_returns returned LEFT JOIN commerce_orders parent ON parent.id=returned.order_id WHERE returned.kind='customer_return' OR parent.kind='sales'";
+const READ_SALES_PACKAGE_RETURNS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_RETURNS,
+    sql: SQL_SALES_PACKAGE_RETURNS,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_RETURN_LINES: &str = "commerce_rd_sales_package_return_lines";
+const SQL_SALES_PACKAGE_RETURN_LINES: &str = "SELECT line.* FROM commerce_return_lines line JOIN commerce_returns returned ON returned.id=line.return_id LEFT JOIN commerce_orders parent ON parent.id=returned.order_id WHERE returned.kind='customer_return' OR parent.kind='sales'";
+const READ_SALES_PACKAGE_RETURN_LINES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SALES_PACKAGE_RETURN_LINES,
+        sql: SQL_SALES_PACKAGE_RETURN_LINES,
+        bind_count: 0,
+    };
+pub const RD_SALES_PACKAGE_RETURN_LOTS: &str = "commerce_rd_sales_package_return_lots";
+const SQL_SALES_PACKAGE_RETURN_LOTS: &str = "SELECT allocation.* FROM commerce_return_lot_allocations allocation JOIN commerce_return_lines line ON line.id=allocation.return_line_id JOIN commerce_returns returned ON returned.id=line.return_id LEFT JOIN commerce_orders parent ON parent.id=returned.order_id WHERE returned.kind='customer_return' OR parent.kind='sales'";
+const READ_SALES_PACKAGE_RETURN_LOTS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_RETURN_LOTS,
+    sql: SQL_SALES_PACKAGE_RETURN_LOTS,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_GOODS_VALUATIONS: &str = "commerce_rd_sales_package_goods_valuations";
+const SQL_SALES_PACKAGE_GOODS_VALUATIONS: &str = "SELECT valuation.*,parent.company_id source_company FROM commerce_goods_valuations valuation JOIN commerce_fulfillments delivery ON delivery.id=valuation.fulfillment_id JOIN commerce_orders parent ON parent.id=delivery.order_id WHERE parent.kind='sales'";
+const READ_SALES_PACKAGE_GOODS_VALUATIONS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SALES_PACKAGE_GOODS_VALUATIONS,
+        sql: SQL_SALES_PACKAGE_GOODS_VALUATIONS,
+        bind_count: 0,
+    };
+pub const RD_SALES_PACKAGE_INVOICE_CARRYING: &str = "commerce_rd_sales_package_invoice_carrying";
+const SQL_SALES_PACKAGE_INVOICE_CARRYING: &str = "SELECT carrying.*,parent.company_id source_company FROM commerce_invoice_goods_carrying carrying JOIN commerce_fulfillments delivery ON delivery.invoice_id=carrying.invoice_id JOIN commerce_orders parent ON parent.id=delivery.order_id WHERE parent.kind='sales'";
+const READ_SALES_PACKAGE_INVOICE_CARRYING: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SALES_PACKAGE_INVOICE_CARRYING,
+        sql: SQL_SALES_PACKAGE_INVOICE_CARRYING,
+        bind_count: 0,
+    };
+pub const RD_SALES_PACKAGE_WAREHOUSES: &str = "commerce_rd_sales_package_warehouses";
+const SQL_SALES_PACKAGE_WAREHOUSES: &str =
+    "SELECT id,company_id,branch_id,status FROM commerce_warehouses";
+const READ_SALES_PACKAGE_WAREHOUSES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_WAREHOUSES,
+    sql: SQL_SALES_PACKAGE_WAREHOUSES,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_PRODUCTS: &str = "commerce_rd_sales_package_products";
+const SQL_SALES_PACKAGE_PRODUCTS: &str =
+    "SELECT id,company_id,item_type,tracking_mode,status FROM commerce_products";
+const READ_SALES_PACKAGE_PRODUCTS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_PRODUCTS,
+    sql: SQL_SALES_PACKAGE_PRODUCTS,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_STOCK: &str = "commerce_rd_sales_package_stock";
+const SQL_SALES_PACKAGE_STOCK: &str = "SELECT * FROM commerce_stock";
+const READ_SALES_PACKAGE_STOCK: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_STOCK,
+    sql: SQL_SALES_PACKAGE_STOCK,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_STOCK_MOVES: &str = "commerce_rd_sales_package_stock_moves";
+const SQL_SALES_PACKAGE_STOCK_MOVES: &str = "SELECT * FROM commerce_stock_moves";
+const READ_SALES_PACKAGE_STOCK_MOVES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SALES_PACKAGE_STOCK_MOVES,
+    sql: SQL_SALES_PACKAGE_STOCK_MOVES,
+    bind_count: 0,
+};
+pub const RD_SALES_PACKAGE_RETURN_STOCK_MOVES: &str = "commerce_rd_sales_package_return_stock_moves";
+const SQL_SALES_PACKAGE_RETURN_STOCK_MOVES: &str = "SELECT * FROM commerce_return_stock_moves";
+const READ_SALES_PACKAGE_RETURN_STOCK_MOVES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SALES_PACKAGE_RETURN_STOCK_MOVES,
+        sql: SQL_SALES_PACKAGE_RETURN_STOCK_MOVES,
+        bind_count: 0,
+    };
+
+/// Native authority for the Supply package settlement source fragments
+/// (formerly the sync `supplyCommerceSettlementSources` map). Cross-owner
+/// package witnesses embed them in composite statements, so they stay
+/// outside `STATEMENTS` on the validated zero-bind fragment channel;
+/// TypeScript plans each kind instead of embedding the literal.
+pub const RD_SUPPLY_PACKAGE_ORDERS: &str = "commerce_rd_supply_package_orders";
+const SQL_SUPPLY_PACKAGE_ORDERS: &str =
+    "SELECT * FROM commerce_orders WHERE kind='purchase'";
+const READ_SUPPLY_PACKAGE_ORDERS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SUPPLY_PACKAGE_ORDERS,
+    sql: SQL_SUPPLY_PACKAGE_ORDERS,
+    bind_count: 0,
+};
+pub const RD_SUPPLY_PACKAGE_GOODS_VALUATIONS: &str =
+    "commerce_rd_supply_package_goods_valuations";
+const SQL_SUPPLY_PACKAGE_GOODS_VALUATIONS: &str = "SELECT * FROM commerce_goods_valuations";
+const READ_SUPPLY_PACKAGE_GOODS_VALUATIONS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SUPPLY_PACKAGE_GOODS_VALUATIONS,
+        sql: SQL_SUPPLY_PACKAGE_GOODS_VALUATIONS,
+        bind_count: 0,
+    };
+pub const RD_SUPPLY_PACKAGE_INVOICE_CARRYING: &str =
+    "commerce_rd_supply_package_invoice_carrying";
+const SQL_SUPPLY_PACKAGE_INVOICE_CARRYING: &str =
+    "SELECT * FROM commerce_invoice_goods_carrying";
+const READ_SUPPLY_PACKAGE_INVOICE_CARRYING: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SUPPLY_PACKAGE_INVOICE_CARRYING,
+        sql: SQL_SUPPLY_PACKAGE_INVOICE_CARRYING,
+        bind_count: 0,
+    };
+pub const RD_SUPPLY_PACKAGE_RECEIPTS: &str = "commerce_rd_supply_package_receipts";
+const SQL_SUPPLY_PACKAGE_RECEIPTS: &str = "SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase'";
+const READ_SUPPLY_PACKAGE_RECEIPTS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SUPPLY_PACKAGE_RECEIPTS,
+    sql: SQL_SUPPLY_PACKAGE_RECEIPTS,
+    bind_count: 0,
+};
+pub const RD_SUPPLY_PACKAGE_RECEIPT_LINES: &str = "commerce_rd_supply_package_receipt_lines";
+const SQL_SUPPLY_PACKAGE_RECEIPT_LINES: &str = "SELECT line.* FROM commerce_fulfillment_lines line JOIN commerce_fulfillments receipt ON receipt.id=line.fulfillment_id JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase'";
+const READ_SUPPLY_PACKAGE_RECEIPT_LINES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SUPPLY_PACKAGE_RECEIPT_LINES,
+        sql: SQL_SUPPLY_PACKAGE_RECEIPT_LINES,
+        bind_count: 0,
+    };
+pub const RD_SUPPLY_PACKAGE_RETURNS: &str = "commerce_rd_supply_package_returns";
+const SQL_SUPPLY_PACKAGE_RETURNS: &str = "SELECT returned.* FROM commerce_returns returned JOIN commerce_orders parent ON parent.id=returned.order_id AND parent.company_id=returned.company_id WHERE parent.kind='purchase' AND returned.kind='supplier_return'";
+const READ_SUPPLY_PACKAGE_RETURNS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SUPPLY_PACKAGE_RETURNS,
+    sql: SQL_SUPPLY_PACKAGE_RETURNS,
+    bind_count: 0,
+};
+pub const RD_SUPPLY_PACKAGE_RETURN_LINES: &str = "commerce_rd_supply_package_return_lines";
+const SQL_SUPPLY_PACKAGE_RETURN_LINES: &str = "SELECT line.* FROM commerce_return_lines line JOIN commerce_returns returned ON returned.id=line.return_id JOIN commerce_orders parent ON parent.id=returned.order_id AND parent.company_id=returned.company_id WHERE parent.kind='purchase' AND returned.kind='supplier_return'";
+const READ_SUPPLY_PACKAGE_RETURN_LINES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SUPPLY_PACKAGE_RETURN_LINES,
+        sql: SQL_SUPPLY_PACKAGE_RETURN_LINES,
+        bind_count: 0,
+    };
+pub const RD_SUPPLY_PACKAGE_WAREHOUSES: &str = "commerce_rd_supply_package_warehouses";
+const SQL_SUPPLY_PACKAGE_WAREHOUSES: &str =
+    "SELECT id,company_id,branch_id,status FROM commerce_warehouses";
+const READ_SUPPLY_PACKAGE_WAREHOUSES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SUPPLY_PACKAGE_WAREHOUSES,
+        sql: SQL_SUPPLY_PACKAGE_WAREHOUSES,
+        bind_count: 0,
+    };
+pub const RD_SUPPLY_PACKAGE_PRODUCTS: &str = "commerce_rd_supply_package_products";
+const SQL_SUPPLY_PACKAGE_PRODUCTS: &str =
+    "SELECT id,company_id,status,item_type,tracking_mode FROM commerce_products";
+const READ_SUPPLY_PACKAGE_PRODUCTS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_SUPPLY_PACKAGE_PRODUCTS,
+        sql: SQL_SUPPLY_PACKAGE_PRODUCTS,
+        bind_count: 0,
+    };
+
 /// Native authority for the four inline Inventory/executive projection
 /// fragments in `inventory-executive-owner-projections.ts`. Cross-owner
 /// packages embed them in composite statements, so they stay outside the
@@ -451,6 +637,28 @@ const READ_PROJECTION_RETURN_LOT_ALLOCATIONS: NativeCommerceReadStatement =
 pub const SOURCE_FRAGMENTS: &[NativeCommerceReadStatement] = &[
     READ_SALES_SETTLEMENT_LINES,
     READ_SUPPLY_SETTLEMENT_LINES,
+    READ_SALES_PACKAGE_ORDERS,
+    READ_SALES_PACKAGE_DELIVERIES,
+    READ_SALES_PACKAGE_DELIVERY_LINES,
+    READ_SALES_PACKAGE_RETURNS,
+    READ_SALES_PACKAGE_RETURN_LINES,
+    READ_SALES_PACKAGE_RETURN_LOTS,
+    READ_SALES_PACKAGE_GOODS_VALUATIONS,
+    READ_SALES_PACKAGE_INVOICE_CARRYING,
+    READ_SALES_PACKAGE_WAREHOUSES,
+    READ_SALES_PACKAGE_PRODUCTS,
+    READ_SALES_PACKAGE_STOCK,
+    READ_SALES_PACKAGE_STOCK_MOVES,
+    READ_SALES_PACKAGE_RETURN_STOCK_MOVES,
+    READ_SUPPLY_PACKAGE_ORDERS,
+    READ_SUPPLY_PACKAGE_GOODS_VALUATIONS,
+    READ_SUPPLY_PACKAGE_INVOICE_CARRYING,
+    READ_SUPPLY_PACKAGE_RECEIPTS,
+    READ_SUPPLY_PACKAGE_RECEIPT_LINES,
+    READ_SUPPLY_PACKAGE_RETURNS,
+    READ_SUPPLY_PACKAGE_RETURN_LINES,
+    READ_SUPPLY_PACKAGE_WAREHOUSES,
+    READ_SUPPLY_PACKAGE_PRODUCTS,
     READ_PROJECTION_ORDER_LINES,
     READ_PROJECTION_PRODUCTS,
     READ_PROJECTION_RETURN_LINES,
@@ -860,6 +1068,18 @@ const READ_POS_WAREHOUSES_ALL: NativeCommerceReadStatement = NativeCommerceReadS
     kind: RD_POS_WAREHOUSES_ALL,
     sql: SQL_POS_WAREHOUSES_ALL,
     bind_count: 3,
+};
+
+/// Native successor of the POS warehouse point read. The caller binds
+/// `[warehouse_id]`; company and branch scoping stay with the caller,
+/// byte-exact with the retired literal.
+pub const RD_POS_WAREHOUSE_BY_ID_ACTIVE: &str = "commerce_rd_pos_warehouse_by_id_active";
+const SQL_POS_WAREHOUSE_BY_ID_ACTIVE: &str =
+    "SELECT * FROM commerce_warehouses WHERE id=? AND status='active'";
+const READ_POS_WAREHOUSE_BY_ID_ACTIVE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POS_WAREHOUSE_BY_ID_ACTIVE,
+    sql: SQL_POS_WAREHOUSE_BY_ID_ACTIVE,
+    bind_count: 1,
 };
 
 /// Native successor of the existing Manufacturing posting confirmation-image
@@ -1596,6 +1816,15 @@ const READ_SALES_DELIVERY_NOTIFICATION_FACTS: NativeCommerceReadStatement = Nati
 pub const RD_COMMERCE_ORDERS_PAGE: &str = "commerce_rd_commerce_orders_page";
 const SQL_RD_COMMERCE_ORDERS_PAGE: &str = r#"SELECT o.*,p.name party_name FROM commerce_orders o JOIN finance_parties p ON p.id=o.party_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (o.kind = ANY(string_to_array(?::text,','))) ORDER BY o.created_at DESC LIMIT 250"#;
 const READ_COMMERCE_ORDERS_PAGE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_COMMERCE_ORDERS_PAGE, sql: SQL_RD_COMMERCE_ORDERS_PAGE, bind_count: 6 };
+
+/// Native successor of the Commerce pages orders list read. The caller binds
+/// `[company_id, branch_id, branch_id, department_id, department_id, kind,
+/// search, search, status, status, start_date, start_date, end_date,
+/// end_date]`; the bare `finance_parties` join stays byte-exact with the
+/// retired literal (see `RD_COMMERCE_ORDERS_PAGE`).
+pub const RD_ORDERS_PAGE_ROWS: &str = "commerce_rd_orders_page_rows";
+const SQL_ORDERS_PAGE_ROWS: &str = r#"SELECT o.*,p.name party_name,o.created_at::text page_key FROM commerce_orders o JOIN finance_parties p ON p.id=o.party_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind=? AND (?='' OR strpos(lower(o.number||' '||p.name||' '||o.state),lower(?))>0) AND (?='' OR o.state=?) AND (?='' OR o.order_date>=?) AND (?='' OR o.order_date<=?)"#;
+const READ_ORDERS_PAGE_ROWS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ORDERS_PAGE_ROWS, sql: SQL_ORDERS_PAGE_ROWS, bind_count: 14 };
 
 /// Native successor of the employee-request order link read.
 pub const RD_EMPLOYEE_REQUEST_ORDER: &str = "commerce_rd_employee_request_order";
@@ -2910,6 +3139,7 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_GUARD_REFUND_FOREIGN_CREDIT,
     READ_SERVICE_REFUND_CASH_OWNER_SHAPE,
     READ_POS_WAREHOUSES_ALL,
+    READ_POS_WAREHOUSE_BY_ID_ACTIVE,
     READ_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,
     READ_SALES_NOTIFICATION_LINES,
     READ_PURCHASE_CONTROL_ORDER,
@@ -3048,6 +3278,7 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_SALES_ORDER_WORK_ROWS,
     READ_SALES_DELIVERY_NOTIFICATION_FACTS,
     READ_COMMERCE_ORDERS_PAGE,
+    READ_ORDERS_PAGE_ROWS,
     READ_EMPLOYEE_REQUEST_ORDER,
     READ_SERVICE_PARTS_POSTING_ENTRY,
     READ_SALES_GOODS_POSTING_DOCUMENT_STATE,
@@ -4184,6 +4415,12 @@ mod tests {
             ),
             (RD_POS_WAREHOUSES_ALL, SQL_POS_WAREHOUSES_ALL, 3usize),
             (
+                RD_POS_WAREHOUSE_BY_ID_ACTIVE,
+                SQL_POS_WAREHOUSE_BY_ID_ACTIVE,
+                1usize,
+            ),
+            (RD_ORDERS_PAGE_ROWS, SQL_ORDERS_PAGE_ROWS, 14usize),
+            (
                 RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,
                 SQL_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,
                 1usize,
@@ -4423,7 +4660,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 237);
+        assert_eq!(STATEMENTS.len(), 239);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -4812,6 +5049,34 @@ mod tests {
         assert!(!plan.sql.contains(';'));
     }
 
+    /// The POS warehouse point read keeps its single-bind exact literal; no
+    /// company or branch predicate is added by the planner.
+    #[test]
+    fn pos_warehouse_by_id_active_keeps_its_exact_literal() {
+        let plan = read_statement(RD_POS_WAREHOUSE_BY_ID_ACTIVE).expect("pos warehouse point");
+        assert_eq!(
+            plan.sql,
+            "SELECT * FROM commerce_warehouses WHERE id=? AND status='active'"
+        );
+        assert_eq!(plan.bind_count, 1);
+        assert_eq!(plan.sql.matches('?').count(), 1);
+        assert!(!plan.sql.contains(';'));
+    }
+
+    /// The Commerce pages orders list keeps its fourteen binds in scope,
+    /// kind, search, state and date order and the bare party join.
+    #[test]
+    fn orders_page_rows_keeps_its_exact_literal() {
+        let plan = read_statement(RD_ORDERS_PAGE_ROWS).expect("orders page rows");
+        assert_eq!(
+            plan.sql,
+            "SELECT o.*,p.name party_name,o.created_at::text page_key FROM commerce_orders o JOIN finance_parties p ON p.id=o.party_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind=? AND (?='' OR strpos(lower(o.number||' '||p.name||' '||o.state),lower(?))>0) AND (?='' OR o.state=?) AND (?='' OR o.order_date>=?) AND (?='' OR o.order_date<=?)"
+        );
+        assert_eq!(plan.bind_count, 14);
+        assert_eq!(plan.sql.matches('?').count(), 14);
+        assert!(!plan.sql.contains(';'));
+    }
+
     /// Transit guard predicates keep their byte-exact EXISTS text and three
     /// bind positions for the workflow assertion.
     #[test]
@@ -4952,8 +5217,99 @@ mod tests {
             assert_eq!(routed.sql, statement.sql);
             assert_eq!(routed.bind_count, 0);
         }
-        assert_eq!(SOURCE_FRAGMENTS.len(), 6);
+        assert_eq!(SOURCE_FRAGMENTS.len(), 28);
         assert!(source_fragment("commerce_rd_unknown").is_none());
+    }
+
+    /// Sales-package fragments keep the retired sync-map literals byte-for-byte.
+    #[test]
+    fn sales_package_source_fragments_keep_their_exact_literals() {
+        for (kind, sql) in [
+            (RD_SALES_PACKAGE_ORDERS, SQL_SALES_PACKAGE_ORDERS),
+            (RD_SALES_PACKAGE_DELIVERIES, SQL_SALES_PACKAGE_DELIVERIES),
+            (RD_SALES_PACKAGE_DELIVERY_LINES, SQL_SALES_PACKAGE_DELIVERY_LINES),
+            (RD_SALES_PACKAGE_RETURNS, SQL_SALES_PACKAGE_RETURNS),
+            (RD_SALES_PACKAGE_RETURN_LINES, SQL_SALES_PACKAGE_RETURN_LINES),
+            (RD_SALES_PACKAGE_RETURN_LOTS, SQL_SALES_PACKAGE_RETURN_LOTS),
+            (RD_SALES_PACKAGE_GOODS_VALUATIONS, SQL_SALES_PACKAGE_GOODS_VALUATIONS),
+            (RD_SALES_PACKAGE_INVOICE_CARRYING, SQL_SALES_PACKAGE_INVOICE_CARRYING),
+            (RD_SALES_PACKAGE_WAREHOUSES, SQL_SALES_PACKAGE_WAREHOUSES),
+            (RD_SALES_PACKAGE_PRODUCTS, SQL_SALES_PACKAGE_PRODUCTS),
+            (RD_SALES_PACKAGE_STOCK, SQL_SALES_PACKAGE_STOCK),
+            (RD_SALES_PACKAGE_STOCK_MOVES, SQL_SALES_PACKAGE_STOCK_MOVES),
+            (
+                RD_SALES_PACKAGE_RETURN_STOCK_MOVES,
+                SQL_SALES_PACKAGE_RETURN_STOCK_MOVES,
+            ),
+        ] {
+            let fragment = source_fragment(kind).expect("sales package fragment");
+            assert_eq!(fragment.sql, sql, "{kind}");
+            assert_eq!(fragment.bind_count, 0, "{kind}");
+            assert!(sql.starts_with("SELECT "), "{kind}");
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains('?'), "{kind}");
+            let routed = read_statement(kind).expect("fragment route");
+            assert_eq!(routed.sql, sql, "{kind}");
+            assert_eq!(routed.bind_count, 0, "{kind}");
+        }
+        assert_eq!(
+            SQL_SALES_PACKAGE_ORDERS,
+            "SELECT * FROM commerce_orders WHERE kind IN ('quote','sales')"
+        );
+        assert_eq!(
+            SQL_SALES_PACKAGE_WAREHOUSES,
+            "SELECT id,company_id,branch_id,status FROM commerce_warehouses"
+        );
+    }
+
+    /// Supply-package fragments keep the retired sync-map literals byte-for-byte.
+    #[test]
+    fn supply_package_source_fragments_keep_their_exact_literals() {
+        for (kind, sql) in [
+            (RD_SUPPLY_PACKAGE_ORDERS, SQL_SUPPLY_PACKAGE_ORDERS),
+            (
+                RD_SUPPLY_PACKAGE_GOODS_VALUATIONS,
+                SQL_SUPPLY_PACKAGE_GOODS_VALUATIONS,
+            ),
+            (
+                RD_SUPPLY_PACKAGE_INVOICE_CARRYING,
+                SQL_SUPPLY_PACKAGE_INVOICE_CARRYING,
+            ),
+            (RD_SUPPLY_PACKAGE_RECEIPTS, SQL_SUPPLY_PACKAGE_RECEIPTS),
+            (
+                RD_SUPPLY_PACKAGE_RECEIPT_LINES,
+                SQL_SUPPLY_PACKAGE_RECEIPT_LINES,
+            ),
+            (RD_SUPPLY_PACKAGE_RETURNS, SQL_SUPPLY_PACKAGE_RETURNS),
+            (
+                RD_SUPPLY_PACKAGE_RETURN_LINES,
+                SQL_SUPPLY_PACKAGE_RETURN_LINES,
+            ),
+            (RD_SUPPLY_PACKAGE_WAREHOUSES, SQL_SUPPLY_PACKAGE_WAREHOUSES),
+            (RD_SUPPLY_PACKAGE_PRODUCTS, SQL_SUPPLY_PACKAGE_PRODUCTS),
+        ] {
+            let fragment = source_fragment(kind).expect("supply package fragment");
+            assert_eq!(fragment.sql, sql, "{kind}");
+            assert_eq!(fragment.bind_count, 0, "{kind}");
+            assert!(sql.starts_with("SELECT "), "{kind}");
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains('?'), "{kind}");
+            let routed = read_statement(kind).expect("fragment route");
+            assert_eq!(routed.sql, sql, "{kind}");
+            assert_eq!(routed.bind_count, 0, "{kind}");
+        }
+        assert_eq!(
+            SQL_SUPPLY_PACKAGE_ORDERS,
+            "SELECT * FROM commerce_orders WHERE kind='purchase'"
+        );
+        assert_eq!(
+            SQL_SUPPLY_PACKAGE_PRODUCTS,
+            "SELECT id,company_id,status,item_type,tracking_mode FROM commerce_products"
+        );
+        assert_eq!(
+            SQL_SUPPLY_PACKAGE_WAREHOUSES,
+            "SELECT id,company_id,branch_id,status FROM commerce_warehouses"
+        );
     }
 
     /// The four inline Inventory/executive projection fragments are owned
@@ -5432,7 +5788,7 @@ mod tests {
             assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
             assert!(!statement.sql.contains(';'), "{kind}");
         }
-        assert_eq!(STATEMENTS.len(), 237);
+        assert_eq!(STATEMENTS.len(), 239);
     }
     /// The commerce fix wave attachment version-step writes keep their exact
     /// literals (census `.scratch/dev/render/comfix-census.ts`) in the

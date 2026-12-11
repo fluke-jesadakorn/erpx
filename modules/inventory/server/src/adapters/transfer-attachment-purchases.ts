@@ -11,13 +11,13 @@ import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finan
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {requireTransferPurchasedRead,type TransferPurchaseTarget} from "@erpx/inventory-server/adapters/transfer-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE,INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE,INVENTORY_GUARD_TRANSFER_FILE_OWNER,INVENTORY_GUARD_TRANSIT_FILE_OWNER,INVENTORY_GUARD_TRANSFER_AUTHORITY,INVENTORY_GUARD_TRANSIT_AUTHORITY,INVENTORY_LOCK_ASSIGNMENT_ROW,INVENTORY_LOCK_TRANSFER_ATTACHMENT_TRANSFER,INVENTORY_LOCK_TRANSFER_ATTACHMENT_TRANSIT,nativeInventoryGuard,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
+import {nativeInventoryGuard,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
 export type TransferAttachmentPurchase={companyId:string;capability:"supply.transfers";purpose:CapabilityPurpose;actor:WorkContext;target:TransferPurchaseTarget;witness:string};
 const kind=(type:string)=>type==="stock_transfer"||type==="inventory_transfer"?"transfer":type==="inventory_transit"?"transit":null;
-const imageKind=(target:TransferPurchaseTarget)=>target.kind==="transfer"?INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE:INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE;
-const ownerGuard=(target:TransferPurchaseTarget)=>target.kind==="transfer"?INVENTORY_GUARD_TRANSFER_FILE_OWNER:INVENTORY_GUARD_TRANSIT_FILE_OWNER;
-const rowLock=(target:TransferPurchaseTarget)=>target.kind==="transfer"?INVENTORY_LOCK_TRANSFER_ATTACHMENT_TRANSFER:INVENTORY_LOCK_TRANSFER_ATTACHMENT_TRANSIT;
-const authorityGuard=(target:TransferPurchaseTarget)=>target.kind==="transfer"?INVENTORY_GUARD_TRANSFER_AUTHORITY:INVENTORY_GUARD_TRANSIT_AUTHORITY;
+const imageKind=(target:TransferPurchaseTarget)=>target.kind==="transfer"?'inventory_rd_transfer_attachment_image':'inventory_rd_transit_attachment_image';
+const ownerGuard=(target:TransferPurchaseTarget)=>target.kind==="transfer"?'inventory_guard_transfer_file_owner':'inventory_guard_transit_file_owner';
+const rowLock=(target:TransferPurchaseTarget)=>target.kind==="transfer"?'inventory_lock_transfer_attachment_transfer':'inventory_lock_transfer_attachment_transit';
+const authorityGuard=(target:TransferPurchaseTarget)=>target.kind==="transfer"?'inventory_guard_transfer_authority':'inventory_guard_transit_authority';
 export async function transferAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,id:string):Promise<TransferAttachmentPurchase|null>{
  const targetKind=kind(policy.targetType);if(!targetKind||await commercePackageEnforcementMode()==="disabled")return null;
  const target:TransferPurchaseTarget={kind:targetKind,id};
@@ -40,7 +40,7 @@ export async function transferAttachmentCommandBoundary(database:SqlDatabase,sco
    const key=`transfer-file-${phase}:${randomUUID()}`,actor=scope.actor;
    statements.push(
     ...(await nativeInventoryLock(rowLock(scope.target),[scope.target.id,scope.companyId],database)),
-    ...(await nativeInventoryLock(INVENTORY_LOCK_ASSIGNMENT_ROW,[actor.assignmentId,scope.companyId],database)),
+    ...(await nativeInventoryLock('inventory_lock_assignment_row',[actor.assignmentId,scope.companyId],database)),
     ...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
     nativeInventoryGuard(ownerGuard(scope.target),key,"transfer-file-owner",[scope.target.id,scope.companyId,scope.witness]),
     nativeInventoryGuard(authorityGuard(scope.target),key,"transfer-file-authority",[scope.target.id,scope.target.id,scope.companyId,actor.branchId,actor.branchId,actor.departmentId,...Array.from({length:4},()=>[actor.assignmentId,actor.userId,actor.role]).flat()]),clearWorkflowCommandAssertions(database, key),

@@ -31,12 +31,9 @@ describe('marketing read-tail r66 point-existence head cutover', () => {
     expect(head.match(/SELECT /g)).toBeNull();
     expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
     expect(head).toContain("marketingSelectHeadSql('1', ` FROM${gap}${source} WHERE ${where}`)");
-    for (const name of [
-      'crm-purchase-sources.ts',
-      'attachment-owner-version-guard.ts',
-      'package-obligations.ts',
-    ])
-      expect(await src(name)).toContain('marketingPointExistsSql(');
+    expect(await src('attachment-owner-version-guard.ts')).toContain('marketingPointExistsSql(');
+    expect(await src('crm-purchase-sources.ts')).not.toContain('marketingPointExistsSql(');
+    expect(await src('package-obligations.ts')).not.toContain('marketingPointExistsSql(');
     // The private attachment reader left this family: its actor-scope witness
     // and image snapshot are planned on the owner native ports, so it composes
     // no local selection head.
@@ -44,7 +41,7 @@ describe('marketing read-tail r66 point-existence head cutover', () => {
     expect(attachment).not.toContain('marketingPointExistsSql(');
     expect(attachment).toContain('(await identityAccessWorkforceActorScope(database,actor)).first()');
     expect(attachment).toContain('nativeMarketingReadFirst<{image:string}>(target===');
-    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
   });
 
   it('retirement:ts-statements is BEFORE=4 -> AFTER=3', async () => {

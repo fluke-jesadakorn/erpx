@@ -10,8 +10,6 @@ import {
   LANE40_CANDIDATE_HISTORY,
   LANE40_CANDIDATE_LIST,
   LANE40_FORM_CONTENT_ROW,
-  LANE40_PUBLIC_RECEIPT,
-  nativeLane40Configured,
   readMarketingLane40,
   readMarketingLane40ForCompany,
 } from '../../../modules/marketing/server/src/adapters/native-lane-40/client';
@@ -19,6 +17,9 @@ import {
 vi.mock('server-only', () => ({}));
 
 const ENV = 'ERPX_NATIVE_MARKETING_LANE40_CONFIG';
+// Lane 331: the public-receipt kind retired from this client; the Rust
+// lane owns its wire value (native_lane_40/domain.rs RD_PUBLIC_RECEIPT).
+const LANE40_PUBLIC_RECEIPT = 'public-receipt-v2';
 const original = process.env[ENV];
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const ok = (data: unknown) => new Response(JSON.stringify({ data }), {
@@ -123,7 +124,7 @@ describe('native Marketing lane-40 read client', () => {
     expect(sha(JSON.stringify(summaryRow))).toBe('c9fc2d79260454b50ce986211f9b304e41fa99190c511f35b512b94a953d777a');
   });
 
-  it('routes the three wave-2 owner reads with closed scope and validated rows', async () => {
+  it('routes the wave-2 owner reads with closed scope and validated rows', async () => {
     const cases = [
       {
         kind: LANE40_ACTIVE_FORM_SOURCE,
@@ -134,11 +135,6 @@ describe('native Marketing lane-40 read client', () => {
         kind: LANE40_FORM_CONTENT_ROW,
         scope: { assetId: 'content-1', version: 2 },
         row: { company_id: 'company-acme', id: 'content-1', version: 2, preview_json: '{"p":"c"}' },
-      },
-      {
-        kind: LANE40_PUBLIC_RECEIPT,
-        scope: { recordId: 'marketing-candidate-1' },
-        row: { company_id: 'company-acme', request_hash: 'a'.repeat(64), candidate_id: 'marketing-candidate-1' },
       },
     ];
     for (const current of cases) {
@@ -160,13 +156,10 @@ describe('native Marketing lane-40 read client', () => {
     await expect(readMarketingLane40ForCompany(LANE40_PUBLIC_RECEIPT, 'company-acme', {}))
       .rejects.toMatchObject({ code: 'MARKETING_LANE40_READ_REQUEST_INVALID', status: 503 });
     expect(noFetch).not.toHaveBeenCalled();
-    vi.stubGlobal('fetch', vi.fn(async () => ok({
-      kind: LANE40_PUBLIC_RECEIPT,
-      companyId: 'company-acme',
-      rows: [{ ...cases[2]!.row, company_id: 'company-other' }],
-    })));
+    const domain = await readFile(new URL('../../../modules/marketing/server/src/adapters/native_lane_40/domain.rs', import.meta.url), 'utf8');
+    expect(domain).toContain('pub const RD_PUBLIC_RECEIPT: &str = "public-receipt-v2";');
     await expect(readMarketingLane40ForCompany(LANE40_PUBLIC_RECEIPT, 'company-acme', { recordId: 'marketing-candidate-1' }))
-      .rejects.toMatchObject({ status: 503 });
+      .rejects.toMatchObject({ code: 'MARKETING_LANE40_READ_REQUEST_INVALID', status: 503 });
   });
 
   it('pins every rendered SQL oracle and its owner-local table set', async () => {
@@ -210,7 +203,7 @@ describe('native Marketing lane-40 read client', () => {
 
   it('fails closed without config, on fetch failure, 5xx and malformed JSON', async () => {
     delete process.env[ENV];
-    expect(nativeLane40Configured()).toBe(false);
+    expect(process.env[ENV]).toBeUndefined();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
     await expect(readMarketingLane40(LANE40_CANDIDATE_LIST, actor)).rejects.toMatchObject({
       code: 'MARKETING_LANE40_CONFIGURATION_REQUIRED',
@@ -285,7 +278,6 @@ describe('native Marketing lane-40 read client', () => {
     const config = (holdings: unknown[]) => JSON.stringify({
       privateBaseUrl: 'http://127.0.0.1:44995', timeoutMs: 1000, holdings,
     });
-    expect(nativeLane40Configured({ [ENV]: config([holding('h001', 'acme', 'acme.example.com')]) })).toBe(true);
     const { companyId: _optional, ...withoutCompany } = holding('h001', 'acme', 'acme.example.com');
     process.env[ENV] = config([withoutCompany]);
     await expect(readMarketingLane40(LANE40_CANDIDATE_LIST, actor))

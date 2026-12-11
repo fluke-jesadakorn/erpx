@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { jsonbAggImageHead, scopeRow } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+const scopeRow = (columns: string) => `(SELECT ${columns})`;
+const jsonbAggImageHead = (alias: string) => `SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id)`;
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -38,16 +39,16 @@ describe('Learning read-tail r16 jsonb_agg image head', () => {
 
   test('the native contract pins the retired images and the course head stays shared', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const jsonbAggImageHead =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const jsonbAggImageHead =/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('jsonbAggImageHead');
     expect(shared).not.toContain(preCourseImage);
-    expect(shared).toContain('(${jsonbAggImageHead(\'c\')} FROM learning_courses c WHERE c.company_id=?)');
 
     expect(plan['learning_rd_benefit_eligibility_witness']).toContain(preRevocationImage);
     expect(plan['learning_rd_learner_reference_assignments']).toContain('SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) image FROM (SELECT "id", "user_id", "role"');
     expect(plan['learning_rd_learner_reference_assignments'].endsWith('WHERE x.company_id=? AND x.user_id=?')).toBe(true);
     expect(src('benefit-source-facts.ts').match(/jsonbAggImageHead\(/g) ?? []).toHaveLength(0);
     expect(src('learning.ts').match(/jsonbAggImageHead\(/g) ?? []).toHaveLength(0);
-    expect(src('learning.ts')).toContain('LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS');
+    expect(src('learning.ts')).toContain('learning_rd_learner_reference_assignments');
   });
 });
 
@@ -61,11 +62,13 @@ describe('Learning read-tail r16 scope row', () => {
 
   test('family is defined once and composed at three callers with binds unchanged', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const scopeRow =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const scopeRow =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const scopeRow =/g) ?? []).toHaveLength(1);
     expect(shared).toContain('EXISTS(SELECT 1 FROM${spacing}${scopeRow(columns)}${spacing}learning_actor_scope');
 
     const records = src('record-purchases.ts');
     expect(records.match(/scopeRow\(/g) ?? []).toHaveLength(0);
+    expect(records).not.toContain('scopeRow');
     expect(records).not.toContain(preRecordScope);
     expect(records).toContain('...scope.args,id,actor.companyId');
 
@@ -88,9 +91,16 @@ describe('Learning read-tail r16 invariants', () => {
       'currentAssignmentScopeHead', 'assignmentCourseJoinHead',
       
       'workspaceImageFrame', 'clockedSourceCte', 
-      'imageChildFrame', 
+      'imageChildFrame', 'scopeRow', 
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();

@@ -17,9 +17,6 @@ import {
   nativeBetaReports,
   nativeBetaPostTask,
   nativeBetaRecoverPostTask,
-  nativeCollaborationLane15Configured,
-  NATIVE_COLLABORATION_LANE15_CONFIG_ENV,
-  type HoldingActor,
 } from '../../../modules/collaboration/server/src/adapters/native-lane-15/client';
 import { fieldCollaborationCommand } from '../../../modules/collaboration/server/src/adapters/native-lane-15/field-command-client';
 import { betaManagementFacts } from '../../../modules/collaboration/server/src/adapters/beta-management-facts';
@@ -27,7 +24,8 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
 
 const root = process.cwd();
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const ENV = NATIVE_COLLABORATION_LANE15_CONFIG_ENV;
+const ENV = 'ERPX_NATIVE_COLLABORATION_LANE15_CONFIG';
+type HoldingActor = Pick<WorkContext, 'holdingId' | 'holdingSlug'> & { companyId?: string };
 
 const ACME: HoldingActor = { holdingId: 'h001', holdingSlug: 'acme', companyId: 'c1' };
 const NORTHSTAR: HoldingActor = { holdingId: 'h002', holdingSlug: 'northstar', companyId: 'c2' };
@@ -144,7 +142,7 @@ describe('native Collaboration lane 15 beta-facts reads', () => {
   });
 
   it('accepts the exact three-holding dev configuration shape', () => {
-    expect(nativeCollaborationLane15Configured()).toBe(true);
+    expect(process.env[ENV]).toBeDefined();
     const config = DEV_CONFIG(port);
     expect(config.holdings).toHaveLength(3);
     expect(config.holdings.map(holding => [holding.holdingId, holding.holdingSlug])).toEqual([
@@ -219,7 +217,7 @@ describe('native Collaboration lane 15 beta-facts reads', () => {
 
   it('fails closed when the configuration is absent or malformed', async () => {
     delete process.env[ENV];
-    expect(nativeCollaborationLane15Configured()).toBe(false);
+    expect(process.env[ENV]).toBeUndefined();
     await expect(nativeBetaPostDrafts(ACME, 'u1', 'c1')).rejects.toMatchObject({
       status: 503, code: 'NATIVE_COLLABORATION_LANE15_UNAVAILABLE',
     });
@@ -274,7 +272,7 @@ describe('native Collaboration lane 15 beta-facts reads', () => {
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(95);
+    expect(count).toBe(41);
   });
 });
 

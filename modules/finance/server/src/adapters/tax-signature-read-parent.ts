@@ -1,6 +1,6 @@
 import 'server-only';
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
-import {nativeFinanceLock,FINANCE_LOCK_TAX_IDENTITIES_SRE} from './native-finance-lock';
+import {nativeFinanceLock} from './native-finance-lock';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
@@ -40,7 +40,7 @@ export async function inFinanceSignatureParent<Result>(owner:SqlDatabase,actor:W
    // File binding writes metadata before its Tax identity version. Keep that
    // order, using writer-compatible leases across separate Companies.
    const sourceLeases=command.operation==='finance.payment.confirm'?(await import('@erpx/finance-server/adapters/document-purchases')).financeSourceDocumentReadLeases(database,actor.companyId,true,command.signatureSource):[companyPurchaseReadLocks(database,actor.companyId)[0]];
-   await executeWithNativeEffects(database,[...sourceLeases,attachmentPrivateReadSourceLocks(database),...(await nativeFinanceLock(FINANCE_LOCK_TAX_IDENTITIES_SRE, [], database)),...privateFileDenialAuthoritySourceLocks(database)],{db:database,companyId:actor.companyId});
+   await executeWithNativeEffects(database,[...sourceLeases,attachmentPrivateReadSourceLocks(database),...(await nativeFinanceLock('finance_lock_tax_identities_sre', [], database)),...privateFileDenialAuthoritySourceLocks(database)],{db:database,companyId:actor.companyId});
    await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);unit.preparing=false;
    const result=await run(database);
    if(unit.checks.length){

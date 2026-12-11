@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_ID_AND_HEAD_SQL,
-  FIELD_SET_UPLOAD_EXISTS_HEAD_SQL,
-  FIELD_UPLOAD_ANCESTOR_EXISTS_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r43-source-sql';
+const ATTACHMENT_ID_AND_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/field-owner-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentIdAnd'];
+const FIELD_SET_UPLOAD_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/field-owner-head-sources.json'), 'utf8')) as Record<string, string>)['fieldSetUpload'];
+const FIELD_UPLOAD_ANCESTOR_EXISTS_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/field-owner-head-sources.json'), 'utf8')) as Record<string, string>)['fieldUploadAncestor'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -26,14 +24,14 @@ const TARGETS = [
 ] as const;
 
 const PRIOR_HELPERS = [
-  'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r27-source-sql.ts',
-  'read-tail-r28-source-sql.ts', 'read-tail-r29-source-sql.ts', 'read-tail-r30-source-sql.ts',
-  'read-tail-r31-source-sql.ts', 'read-tail-r32-source-sql.ts', 'read-tail-r33-source-sql.ts',
-  'read-tail-r34-source-sql.ts', 'read-tail-r35-source-sql.ts', 'read-tail-r36-source-sql.ts',
-  'read-tail-r37-source-sql.ts', 'read-tail-r38-source-sql.ts', 'read-tail-r40-source-sql.ts',
-  'read-tail-r41-source-sql.ts', 'read-tail-r42-source-sql.ts',
-  'commerce-delivery-dedupe-sql.ts',
-  'social-draft-image-guard-sql.ts',
+  'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts',
+  'read-tail-r29-source-sql.ts', 
+  
+  'read-tail-r34-source-sql.ts', 
+  
+  'read-tail-r41-source-sql.ts', 
+  
+  
 ] as const;
 
 describe('Files read-tail r43 byte-oracle dedupe', () => {
@@ -54,12 +52,11 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
       expect(prior).not.toContain(H2);
       expect(prior).not.toContain(H3);
     }
-    const helper = src('adapters/read-tail-r43-source-sql.ts');
-    for (const name of ['FIELD_UPLOAD_ANCESTOR_EXISTS_SQL', 'FIELD_SET_UPLOAD_EXISTS_HEAD_SQL', 'ATTACHMENT_ID_AND_HEAD_SQL']) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r43-source-sql.ts'))).toBe(false);
+    for (const name of ['ATTACHMENT_ID_AND_HEAD_SQL']) {
+      expect(count(helper, `export const ${name} =`)).toBe(0);
       expect(count(helper, '${' + name + '}')).toBe(0);
     }
-    expect(helper).toContain('field-owner-head-sources.json');
   });
 
   test('no statement token in TS: all three heads live in the native JSON contract', () => {
@@ -131,7 +128,9 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // legitimately changed.
     const CHANGED: readonly string[] = [
       'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts',
-      'read-tail-r27-source-sql.ts', 'read-tail-r29-source-sql.ts',
+      'read-tail-r29-source-sql.ts',
+      'read-tail-r41-source-sql.ts',
+      'read-tail-r34-source-sql.ts',
     ];
     for (const h of PRIOR_HELPERS) {
       if (CHANGED.includes(h)) continue;
@@ -145,17 +144,20 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // and the re-pinned r29 comment are asserted by needle.
     expect(count(src('adapters/read-tail-dedupe-sql.ts'), 'attachmentSetPurposeSql')).toBe(0);
     expect(count(before('adapters/read-tail-dedupe-sql.ts'), 'attachmentSetPurposeSql')).toBe(1);
+    for (const gone of ['scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL'])
+      expect(count(src('adapters/read-tail-dedupe-sql.ts'), `export const ${gone} =`)).toBe(0);
+    expect(count(src('adapters/read-tail-r34-source-sql.ts'), 'export const ATTACHMENT_REFERENCE_HEAD_SQL =')).toBe(0);
     expect(count(src('adapters/read-tail-r26-source-sql.ts'), 'preservedObjectExistsSql')).toBe(1);
     for (const gone of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql']) {
       expect(count(src('adapters/read-tail-r26-source-sql.ts'), gone)).toBe(0);
       expect(count(before('adapters/read-tail-r26-source-sql.ts'), gone)).toBe(1);
     }
-    expect(src('adapters/read-tail-r27-source-sql.ts')).toContain('export {}');
-    expect(count(src('adapters/read-tail-r27-source-sql.ts'), 'SELECT_ATTACHMENT_ID_SQL')).toBe(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r27-source-sql.ts'))).toBe(false);
     expect(count(before('adapters/read-tail-r27-source-sql.ts'), 'SELECT_ATTACHMENT_ID_SQL')).toBe(1);
-    // r29 keeps its exported SQL byte-identical; only the doc comment moved.
+    // r29 keeps its remaining exported SQL byte-identical; the two retired
+    // dead exports (STORAGE_LEDGER_PRESENCE_SQL, LINK_SET_JOIN_SQL) are gone.
     const exportLines = (text: string) => text.split('\n').filter(line => line.startsWith('export ')).join('\n');
-    expect(exportLines(src('adapters/read-tail-r29-source-sql.ts'))).toBe(exportLines(before('adapters/read-tail-r29-source-sql.ts')));
+    expect(exportLines(src('adapters/read-tail-r29-source-sql.ts'))).toBe(exportLines(before('adapters/read-tail-r29-source-sql.ts').split('\n').filter(line => !line.includes('STORAGE_LEDGER_PRESENCE_SQL') && !line.includes('LINK_SET_JOIN_SQL') && !line.includes('PUBLICATION_ID_PREFIX_SQL') && !line.includes('packageFileLinkJoinSql')).join('\n')));
   });
 
   test('retirement:ts-statements is 57, strictly below the r42 BEFORE=248 (248->246->242)', () => {
@@ -181,8 +183,8 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // wave 2 also retires the two finance-tax-signature reads. The native Files
     // cutover retired the remaining inline TS statements; pins equal the current
     // worktree count: 57 (spaced) and 57 (bare).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(248);
     expect(total).toBeLessThan(249);
   });

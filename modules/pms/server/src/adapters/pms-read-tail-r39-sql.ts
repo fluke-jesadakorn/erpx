@@ -4,18 +4,6 @@
  * unions owned by this module, never caller SQL. Locking reads, the r17-r38
  * fragments and the native read registry stay untouched. */
 
-type PmsHomeGuestAccountSumKind = 'receivable' | 'advance' | 'deposit';
-
-const GUEST_ACCOUNT_SUM_FIELD: Record<PmsHomeGuestAccountSumKind, 'due' | 'advance' | 'deposit'> = {
-  receivable: 'due',
-  advance: 'advance',
-  deposit: 'deposit',
-};
-
-/** Closed union: the three home guest-account money columns share one query head. */
-export const pmsHomeGuestAccountSumSql = (kind: PmsHomeGuestAccountSumKind): string =>
-  `SELECT sum((r.data_json::jsonb->>'${GUEST_ACCOUNT_SUM_FIELD[kind]}')::bigint) FROM pms_records r WHERE r.property_id=p.id AND r.kind='guest_account'`;
-
 const JOURNAL_IDENTITY_HEAD = 'SELECT p.company_id,d.journal_id id';
 const IMPORT_JOURNAL_IDENTITY_HEAD = 'SELECT company_id,opening_journal_id';
 

@@ -1,6 +1,6 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_FRESH_REVIEWED_CONNECTION, PC_LOCK_MIGRATION_PERSON, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_RECOVERY_OWNER_COMPANY, PC_RECOVERY_OWNER_PLATFORM, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
+import {planIdentityControlRead} from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
 import {identityPersonCompanyUser} from "@erpx/people-payroll-server/public/organization-authority-people";
@@ -27,7 +27,7 @@ export async function prepareMigration(db: PostgresDatabase, actor: IamActor, in
 export async function applyMigration(c: PoolClient, actor: IamActor, p: Record<string, unknown>) { return migrationService().applyMigration(migrationTx(c, actor), actor, p); }
 async function localRecoveryReady(userId: string) {
     const db = (await runtimeEnv()).CONTROL_DB;
-    const plan = await planIdentityControlRead(PC_MIGRATION_MFA_PROBE, [userId]);
+    const plan = await planIdentityControlRead('pc_migration_mfa_probe', [userId]);
     return !!await executeNativeFirst(db, plan);
 }
 export async function proposeEmergency(db: PostgresDatabase, actor: IamActor, userId: string, key: string) { return migrationService(db).proposeEmergency(actor, userId, key); }
@@ -35,7 +35,7 @@ export async function applyEmergency(c: PoolClient, actor: IamActor, p: Record<s
 function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
     const tx: MigrationTransaction = { freshMigrationConnection: async (facts) => {
             const { input, observedNow } = facts;
-            const plan = await planIdentityControlRead(PC_FRESH_REVIEWED_CONNECTION, [input.connectionId, actor.companyId, observedNow - 300000]);
+            const plan = await planIdentityControlRead('pc_fresh_reviewed_connection', [input.connectionId, actor.companyId, observedNow - 300000]);
             return (await executeNativeQuery<QueryResult<ConnectionRow>>(c, plan)).rows[0] ?? null;
         },
         linkedMigrationPerson: async (facts) => {
@@ -45,12 +45,12 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         unlinkedMigrationIdentity: async (facts) => {
             const { user, input } = facts;
-            const plan = await planIdentityControlRead(PC_MIGRATION_UNLINKED_IDENTITY, [user.identityId, actor.companyId, input.connectionId]);
+            const plan = await planIdentityControlRead('pc_migration_unlinked_identity', [user.identityId, actor.companyId, input.connectionId]);
             return (await executeNativeQuery<QueryResult<MigrationIdentity>>(c, plan)).rows[0] ?? null;
         },
         migrationSamePerson: async (facts) => {
             const { user } = facts;
-            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
+            const plan = await planIdentityControlRead('pc_same_person_query', [
                 user.localUserId,
                 actor.userId,
                 actor.companyId,
@@ -59,7 +59,7 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         protectedMigrationIdentity: async (facts) => {
             const { user } = facts;
-            const plan = await planIdentityControlRead(PC_PROTECTED_MIGRATION_IDENTITY, [actor.companyId, user.localUserId]);
+            const plan = await planIdentityControlRead('pc_protected_migration_identity', [actor.companyId, user.localUserId]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
         insertMigrationBatch: async (facts) => {
@@ -75,22 +75,22 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         lockMigrationBatch: async (facts) => {
             const { p } = facts;
-            const plan = await planIdentityControlRead(PC_MIGRATION_BATCH_LOCK, [p.id, actor.companyId]);
+            const plan = await planIdentityControlRead('pc_migration_batch_lock', [p.id, actor.companyId]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         freshReviewedConnection: async (facts) => {
             const { batch, observedNow } = facts;
-            const plan = await planIdentityControlRead(PC_FRESH_REVIEWED_CONNECTION, [batch.connection_id, actor.companyId, observedNow - 300000]);
+            const plan = await planIdentityControlRead('pc_fresh_reviewed_connection', [batch.connection_id, actor.companyId, observedNow - 300000]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         recoveryAdministrators: async (facts) => {
             const { observedNow } = facts;
-            const plan = await planIdentityControlRead(PC_RECOVERY_ADMINISTRATORS, [actor.companyId, observedNow]);
+            const plan = await planIdentityControlRead('pc_recovery_administrators', [actor.companyId, observedNow]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows as never;
         },
         migrationReviewerSamePerson: async (facts) => {
             const { u } = facts;
-            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
+            const plan = await planIdentityControlRead('pc_same_person_query', [
                 u.localUserId,
                 actor.userId,
                 actor.companyId,
@@ -99,17 +99,17 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         lockMigrationPerson: async (facts) => {
             const { u } = facts;
-            const plan = await planIdentityControlRead(PC_LOCK_MIGRATION_PERSON, [u.personId, actor.companyId, u.localUserId]);
+            const plan = await planIdentityControlRead('pc_lock_migration_person', [u.personId, actor.companyId, u.localUserId]);
             return (await executeNativeQuery<QueryResult<MigrationPerson>>(c, plan)).rows[0] ?? null;
         },
         lockMigrationIdentity: async (facts) => {
             const { u, connection } = facts;
-            const plan = await planIdentityControlRead(PC_MIGRATION_IDENTITY_LOCK, [u.identityId, actor.companyId, connection.id]);
+            const plan = await planIdentityControlRead('pc_migration_identity_lock', [u.identityId, actor.companyId, connection.id]);
             return (await executeNativeQuery<QueryResult<MigrationIdentity>>(c, plan)).rows[0] ?? null;
         },
         protectReviewedMigrationIdentity: async (facts) => {
             const { u } = facts;
-            const plan = await planIdentityControlRead(PC_PROTECTED_MIGRATION_IDENTITY, [actor.companyId, u.localUserId]);
+            const plan = await planIdentityControlRead('pc_protected_migration_identity', [actor.companyId, u.localUserId]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
         supersedeLocalIdentity: async (facts) => {
@@ -153,19 +153,19 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         currentRecoveryOwner: async (facts) => {
             const { userId, owner, observedNow } = facts;
-            const plan = await planIdentityControlRead(actor.platform ? PC_RECOVERY_OWNER_PLATFORM : PC_RECOVERY_OWNER_COMPANY, actor.platform
+            const plan = await planIdentityControlRead(actor.platform ? 'pc_recovery_owner_platform' : 'pc_recovery_owner_company', actor.platform
                 ? [userId, owner, observedNow]
                 : [userId, owner, observedNow, actor.companyId]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
         currentRecoveryIdentity: async (facts) => {
             const { userId } = facts;
-            const plan = await planIdentityControlRead(PC_MEMBER_FOR_SHARE, [actor.companyId, userId]);
+            const plan = await planIdentityControlRead("pc_member_for_share", [actor.companyId, userId]);
             return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         emergencySamePerson: async (facts) => {
             const { userId } = facts;
-            const plan = await planIdentityControlRead(PC_SAME_PERSON_QUERY, [
+            const plan = await planIdentityControlRead('pc_same_person_query', [
                 userId,
                 actor.userId,
                 actor.companyId,
@@ -182,7 +182,7 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
 function migrationService(raw?: PostgresDatabase) {
     let environment: Awaited<ReturnType<typeof runtimeEnv>>;
     const control = async () => environment ??= await runtimeEnv();
-    return createMigrationService({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), digest: (value) => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, fresh: requireFreshMfa, platformIdentity: async (userId) => { const plan = await planIdentityControlRead(PC_PLATFORM_IDENTITY_PROBE, [userId]); return !!await executeNativeFirst((await control()).CONTROL_DB, plan); }, readyControl: async () => { await control(); }, localRecoveryReady, controlIdentity: async (connection, identity, userId, email, now) => {
+    return createMigrationService({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), digest: (value) => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, fresh: requireFreshMfa, platformIdentity: async (userId) => { const plan = await planIdentityControlRead('pc_platform_identity_probe', [userId]); return !!await executeNativeFirst((await control()).CONTROL_DB, plan); }, readyControl: async () => { await control(); }, localRecoveryReady, controlIdentity: async (connection, identity, userId, email, now) => {
             const env = await control();
             await nativePrepare("w_bccf47b0a2b9")
                 .bind(userId, identity.name, email, now, now)

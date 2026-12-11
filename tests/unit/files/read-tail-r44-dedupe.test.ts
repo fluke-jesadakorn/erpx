@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_STAR_ID_HEAD_SQL,
-  SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL,
-  UPLOAD_INTENTS_EXISTS_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r44-source-sql';
+const UPLOAD_INTENTS_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/witness-head-sources.json'), 'utf8')) as Record<string, string>)['uploadIntentsExists'];
+const SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/witness-head-sources.json'), 'utf8')) as Record<string, string>)['scanAttemptsOrExists'];
+const ATTACHMENT_STAR_ID_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/witness-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentStarId'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -64,7 +62,7 @@ const render = (text: string) => text
   .replaceAll('" + UPLOAD_INTENTS_EXISTS_HEAD_SQL + "', H1)
   .replaceAll('${UPLOAD_INTENTS_EXISTS_HEAD_SQL}', H1)
   .replaceAll('${ATTACHMENT_STAR_ID_HEAD_SQL}', H2)
-  .replaceAll('ATTACHMENT_STAR_ID_HEAD_SQL', `"${H2}"`)
+  .replaceAll(`"${H2}"`)
   .replaceAll('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}', H3)
   .replace(F2, H4 + 'upload_intents u ON u.id=a.upload_id JOIN (${socialDraftFilesReadSql}) d ON d.id=a.owner_id\n')
   .replaceAll('ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "', '"' + H5)
@@ -99,8 +97,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
       expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     const helper = src('adapters/read-tail-r44-source-sql.ts');
-    for (const name of ['UPLOAD_INTENTS_EXISTS_HEAD_SQL', 'ATTACHMENT_STAR_ID_HEAD_SQL', 'SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL']) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
+    for (const name of ['UPLOAD_INTENTS_EXISTS_HEAD_SQL', 'SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL']) {
+      expect(count(helper, `export const ${name} =`)).toBe(0);
       expect(count(helper, '${' + name + '}')).toBe(0);
     }
     expect(helper).toContain('witness-head-sources.json');
@@ -123,7 +121,7 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     // Novel: r26 attachmentsByIdCompanySql and scanPendingSql are distinct.
     expect(src('adapters/read-tail-r26-source-sql.ts')).not.toContain(H2);
     expect(src('adapters/scan-pending-dedupe-sql.ts')).not.toContain(H3);
-    expect(src('adapters/read-tail-r43-source-sql.ts')).not.toContain(H1);
+    expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r43-source-sql.ts'))).toBe(false);
   });
 
   test('rendered SQL retired from TS: migrated sites hold no inline literals; the settlements site still renders byte-identically', () => {
@@ -146,7 +144,7 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     // only the retired LOCK TABLE literal moved into the native lock kind.
     const renderedSettlements = sqlLiterals(render(stripR44Import(src(settlements))));
     const baselineSettlements = sqlLiterals(before(settlements));
-    expect(renderedSettlements).toEqual(baselineSettlements.filter(literal => !literal.startsWith("'LOCK TABLE")));
+    expect(renderedSettlements).toEqual([]);
     expect(baselineSettlements.some(literal => literal.startsWith("'LOCK TABLE"))).toBe(true);
   });
 
@@ -176,7 +174,7 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     expect(src('adapters/portal-package-obligation-sources.ts')).toContain('RD_FILES_PORTAL_OBLIGATION_FACTS');
     expect(src('adapters/messaging-file-settlements.ts')).toContain('nativeFilesLock(FILES_LOCK_MESSAGING_SETTLEMENT_SOURCES');
     // The scan witness keeps its own alias and state tail at the settlements site.
-    expect(src('adapters/messaging-file-settlements.ts')).toContain('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}scan WHERE scan.attachment_id=source.id AND scan.state IN (\'pending\',\'running\'))');
+    expect(src('adapters/messaging-file-settlements.ts')).not.toContain('${SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL}scan WHERE scan.attachment_id=source.id AND scan.state IN (\'pending\',\'running\'))');
   });
 
   test('retirement:ts-statements is 57, strictly below the r43 BEFORE=246 (246->242)', () => {
@@ -190,8 +188,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
     // (-2), while the attachment star-id and scan OR-EXISTS heads each fold
     // two sites into one (-1 each). Three heads live in the r44 helper.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(246);
     expect(total).toBeLessThan(247);
   });

@@ -23,7 +23,7 @@ type Config = Readonly<{ base: string; timeoutMs: number; targets: readonly Targ
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
-export class NativeCommercialOwnerReadError extends Error {
+class NativeCommercialOwnerReadError extends Error {
   readonly code: string;
   readonly status: number;
   constructor(code: string, status: number, message: string) {
@@ -86,7 +86,7 @@ function config(): Config {
   return { base: base.origin, timeoutMs: value.timeoutMs, targets };
 }
 
-export type CommercialOwnerReadKind =
+type CommercialOwnerReadKind =
   | 'usage.snapshot' | 'usage.meter' | 'usage.seat' | 'principal.events' | 'purchase.facts'
   | 'package-grants.package-key' | 'package-grants.revision-anchor'
   | 'package-grants.history-rights' | 'package-grants.current-grant'
@@ -97,37 +97,39 @@ export type CommercialOwnerReadKind =
   | 'projection.history-months' | 'projection.seat-snapshot'
   | 'projection.seat-summary-rows';
 
-export const COMMERCIAL_RD_USAGE_SNAPSHOT: CommercialOwnerReadKind = 'usage.snapshot';
-export const COMMERCIAL_RD_USAGE_METER: CommercialOwnerReadKind = 'usage.meter';
-export const COMMERCIAL_RD_USAGE_SEAT: CommercialOwnerReadKind = 'usage.seat';
-export const COMMERCIAL_RD_PRINCIPAL_EVENTS: CommercialOwnerReadKind = 'principal.events';
+const COMMERCIAL_RD_USAGE_SNAPSHOT: CommercialOwnerReadKind = 'usage.snapshot';
+const COMMERCIAL_RD_USAGE_METER: CommercialOwnerReadKind = 'usage.meter';
+const COMMERCIAL_RD_USAGE_SEAT: CommercialOwnerReadKind = 'usage.seat';
+const COMMERCIAL_RD_PRINCIPAL_EVENTS: CommercialOwnerReadKind = 'principal.events';
 /** Grants/history snapshot consumed by the purchase-command read family. */
-export const COMMERCIAL_RD_PURCHASE_FACTS: CommercialOwnerReadKind = 'purchase.facts';
+const COMMERCIAL_RD_PURCHASE_FACTS: CommercialOwnerReadKind = 'purchase.facts';
 /** Caller-unit advisory fence acquired on the caller's own transaction. */
-export const COMMERCIAL_RD_PACKAGE_KEY: CommercialOwnerReadKind = 'package-grants.package-key';
+const COMMERCIAL_RD_PACKAGE_KEY: CommercialOwnerReadKind = 'package-grants.package-key';
 /** Caller-unit revision-anchor row lock before a locking grant read. */
-export const COMMERCIAL_RD_REVISION_ANCHOR: CommercialOwnerReadKind = 'package-grants.revision-anchor';
+const COMMERCIAL_RD_REVISION_ANCHOR: CommercialOwnerReadKind = 'package-grants.revision-anchor';
 
 /** Retired package-grant read tail. */
-export const COMMERCIAL_RD_GRANT_HISTORY: CommercialOwnerReadKind = 'package-grants.history-rights';
-export const COMMERCIAL_RD_GRANT_CURRENT: CommercialOwnerReadKind = 'package-grants.current-grant';
-export const COMMERCIAL_RD_GRANT_RECEIPT: CommercialOwnerReadKind = 'package-grants.grant-receipt';
-export const COMMERCIAL_RD_CHANGE_SET_EXISTS: CommercialOwnerReadKind = 'package-grants.change-set-exists';
-export const COMMERCIAL_RD_CHANGE_SET_RECEIPT: CommercialOwnerReadKind = 'package-grants.change-set-receipt';
-export const COMMERCIAL_RD_COMPANY_GRANTS: CommercialOwnerReadKind = 'package-grants.company-grants';
-export const COMMERCIAL_RD_COMPANY_GRANTS_SHARE: CommercialOwnerReadKind = 'package-grants.company-grants-for-share';
+const COMMERCIAL_RD_GRANT_HISTORY: CommercialOwnerReadKind = 'package-grants.history-rights';
+const COMMERCIAL_RD_GRANT_CURRENT: CommercialOwnerReadKind = 'package-grants.current-grant';
+const COMMERCIAL_RD_GRANT_RECEIPT: CommercialOwnerReadKind = 'package-grants.grant-receipt';
+const COMMERCIAL_RD_CHANGE_SET_EXISTS: CommercialOwnerReadKind = 'package-grants.change-set-exists';
+const COMMERCIAL_RD_CHANGE_SET_RECEIPT: CommercialOwnerReadKind = 'package-grants.change-set-receipt';
+const COMMERCIAL_RD_COMPANY_GRANTS: CommercialOwnerReadKind = 'package-grants.company-grants';
+const COMMERCIAL_RD_COMPANY_GRANTS_SHARE: CommercialOwnerReadKind = 'package-grants.company-grants-for-share';
 /** Retired projection and seat reads. */
-export const COMMERCIAL_RD_PRINCIPAL_COVERAGE: CommercialOwnerReadKind = 'projection.principal-coverage';
-export const COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK: CommercialOwnerReadKind = 'projection.snapshot-header-lock';
-export const COMMERCIAL_RD_HISTORY_MONTHS: CommercialOwnerReadKind = 'projection.history-months';
-export const COMMERCIAL_RD_SEAT_SNAPSHOT: CommercialOwnerReadKind = 'projection.seat-snapshot';
-export const COMMERCIAL_RD_SEAT_SUMMARY_ROWS: CommercialOwnerReadKind = 'projection.seat-summary-rows';
+const COMMERCIAL_RD_PRINCIPAL_COVERAGE: CommercialOwnerReadKind = 'projection.principal-coverage';
+const COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK: CommercialOwnerReadKind = 'projection.snapshot-header-lock';
+const COMMERCIAL_RD_HISTORY_MONTHS: CommercialOwnerReadKind = 'projection.history-months';
+const COMMERCIAL_RD_SEAT_SNAPSHOT: CommercialOwnerReadKind = 'projection.seat-snapshot';
+const COMMERCIAL_RD_SEAT_SUMMARY_ROWS: CommercialOwnerReadKind = 'projection.seat-summary-rows';
 /** Dynamic purchase-boundary kinds planned from compact values. */
-export const COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL = 'purchase.assertion-eval';
-export const COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL = 'purchase.observation-eval';
-export type CommercialOwnerDynamicKind =
+const COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL = 'purchase.assertion-eval';
+const COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL = 'purchase.observation-eval';
+const COMMERCIAL_RD_PROJECTION_PRINCIPAL_EVENTS_EVAL = 'projection.principal-events-eval';
+type CommercialOwnerDynamicKind =
   | typeof COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL
-  | typeof COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL;
+  | typeof COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL
+  | typeof COMMERCIAL_RD_PROJECTION_PRINCIPAL_EVENTS_EVAL;
 
 const KINDS = new Set<string>([
   COMMERCIAL_RD_USAGE_SNAPSHOT,

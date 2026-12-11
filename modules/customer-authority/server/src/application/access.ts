@@ -1,7 +1,7 @@
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
-import { type AccessRow } from "@erpx/customer-authority-server/domain/access";
+type AccessRow=Record<string,unknown>&{id:string;number:string;email:string;status:string;expires_at:number;version:number;created_by:string;approved_by:string|null;reviewed_at:number|null;order_id:string;order_state?:string;branch_id:string;department_id:string|null;updated_at:number;reviewers?:number;canReview:boolean;canRevoke:boolean;canInvite?:boolean};
 import { isCustomerPortalInvitableOrderState } from "@erpx/customer-authority-server/domain/portal-invitation";
 /**
  * Retained Customer Authority access read projections. The request/approve/

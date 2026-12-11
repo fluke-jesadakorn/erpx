@@ -106,6 +106,7 @@ pub mod native_media_publications;
 pub mod native_r3_attestation;
 pub mod native_r3_link_set;
 pub mod native_r3_media_commands;
+pub mod native_r3_profile_media;
 pub mod rfq_request_attachments;
 pub mod supplier_promise_binding;
 pub mod support_ticket_policy;

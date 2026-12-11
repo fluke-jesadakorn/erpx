@@ -164,6 +164,46 @@ pub fn is_owner_read(kind: &str) -> bool {
     statement(kind).is_some()
 }
 
+/// Dynamic kind for the caller-unit principal-events read: values are
+/// `[end_ms, user_id, ...]`; the planner expands only the `${ids}` shell
+/// placeholder into positional binds, never caller SQL.
+pub const PROJECTION_PRINCIPAL_EVENTS_EVAL: &str = "projection.principal-events-eval";
+
+/// Plan one dynamic owner read. Declines every kind it does not own so the
+/// mounted backend can fall through to the static registry unchanged.
+pub fn plan_dynamic(
+    kind: &str,
+    values: &[serde_json::Value],
+) -> Option<(String, Vec<serde_json::Value>)> {
+    if kind != PROJECTION_PRINCIPAL_EVENTS_EVAL {
+        return None;
+    }
+    if !(2..=64).contains(&values.len()) {
+        return None;
+    }
+    let end = values[0].as_i64()?;
+    if !(0..=9007199254740991).contains(&end) {
+        return None;
+    }
+    for id in &values[1..] {
+        let id = id.as_str()?;
+        if id.is_empty() || id.len() > 200 {
+            return None;
+        }
+    }
+    let shell = fragment("projection.principal-events")?;
+    if shell.matches("${ids}").count() != 1 {
+        return None;
+    }
+    let placeholders = vec!["?"; values.len() - 1].join(",");
+    let sql = shell.replace("${ids}", &placeholders);
+    let binds: Vec<serde_json::Value> = values.to_vec();
+    if sql.matches('?').count() != binds.len() {
+        return None;
+    }
+    Some((sql, binds))
+}
+
 pub fn invalid() -> BusinessError {
     BusinessError::invalid(
         "COMMERCIAL_OWNER_READ_INVALID",
@@ -325,6 +365,69 @@ mod tests {
             assert_eq!(sql.matches(marker).count(), 1, "{name}");
         }
         assert_eq!(fragment("bogus"), None);
+    }
+
+    #[test]
+    fn principal_events_eval_expands_only_the_ids_placeholder() {
+        let one = plan_dynamic(
+            PROJECTION_PRINCIPAL_EVENTS_EVAL,
+            &[serde_json::json!(1700000000000i64), serde_json::json!("user-1")],
+        )
+        .expect("one-id plan");
+        assert_eq!(
+            one.0,
+            "SELECT id,user_id,status,effective_at FROM billing_principal_status_events WHERE effective_at<? AND user_id IN (?)\n    ORDER BY user_id,effective_at,id"
+        );
+        assert_eq!(one.1.len(), 2);
+        let three = plan_dynamic(
+            PROJECTION_PRINCIPAL_EVENTS_EVAL,
+            &[
+                serde_json::json!(1700000000000i64),
+                serde_json::json!("user-1"),
+                serde_json::json!("user-2"),
+                serde_json::json!("user-3"),
+            ],
+        )
+        .expect("three-id plan");
+        assert!(three.0.contains("user_id IN (?,?,?)"), "{}", three.0);
+        assert_eq!(three.0.matches('?').count(), three.1.len());
+        assert_eq!(three.1[0], serde_json::json!(1700000000000i64));
+        assert_eq!(three.1[3], serde_json::json!("user-3"));
+    }
+
+    #[test]
+    fn principal_events_eval_declines_malformed_values() {
+        let kind = PROJECTION_PRINCIPAL_EVENTS_EVAL;
+        assert_eq!(plan_dynamic(kind, &[serde_json::json!(1)]), None);
+        assert_eq!(plan_dynamic(kind, &[]), None);
+        assert_eq!(
+            plan_dynamic(
+                kind,
+                &vec![serde_json::json!(1); 65]
+            ),
+            None
+        );
+        assert_eq!(
+            plan_dynamic(kind, &[serde_json::json!(-1), serde_json::json!("u")]),
+            None
+        );
+        assert_eq!(
+            plan_dynamic(kind, &[serde_json::json!(1.5), serde_json::json!("u")]),
+            None
+        );
+        assert_eq!(
+            plan_dynamic(kind, &[serde_json::json!(1), serde_json::json!("")]),
+            None
+        );
+        assert_eq!(
+            plan_dynamic(kind, &[serde_json::json!(1), serde_json::json!(7)]),
+            None
+        );
+        assert_eq!(
+            plan_dynamic("purchase.assertion-eval", &[serde_json::json!(1), serde_json::json!("u")]),
+            None
+        );
+        assert_eq!(plan_dynamic("bogus", &[serde_json::json!(1), serde_json::json!("u")]), None);
     }
 
     #[test]

@@ -27,7 +27,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         }) => nativePmsReadFirst<{
             id: string;
             request_hash: string;
-        }>(PMS_RD_STRIPE_PAYMENT_KEY, [facts.key], db),
+        }>('pms_rd_stripe_payment_key', [facts.key], db),
         readPosConnections: facts => pmsCounterPaymentFacts(db).readPosConnections(facts),
         readPosSettings: facts => pmsCounterPaymentFacts(db).readPosSettings(facts),
         insertPmsStripePayments: (facts: {
@@ -49,7 +49,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         }) => write('pms_w049', [facts.key, facts.digest, facts.propertyId, facts.guestAccountId, facts.companyId, facts.account_id, facts.livemode, facts.kind, facts.amountMinor, facts.fact9, facts.fact10, facts.userId, facts.now, facts.now2, facts.clearing]),
         readPmsStripePayments2: (facts: {
             id: string;
-        }) => nativePmsReadFirst<Payment>(PMS_RD_STRIPE_PAYMENT_BY_ID, [facts.id], db),
+        }) => nativePmsReadFirst<Payment>('pms_rd_stripe_payment_by_id', [facts.id], db),
         updatePmsStripePayments: (facts: {
             id: string;
             qr: string;
@@ -59,7 +59,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         readPmsStripePayments3: (facts: {
             id: string;
             companyId: string;
-        }) => nativePmsReadFirst<Payment>(PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, [facts.id, facts.companyId], db),
+        }) => nativePmsReadFirst<Payment>('pms_rd_stripe_payment_by_id_company', [facts.id, facts.companyId], db),
         updatePmsStripePayments2: (facts: {
             now: number;
             id: string;
@@ -73,10 +73,10 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             succeededAt2: number;
             id: string;
         }) => write('pms_w053', [facts.succeededAt, facts.succeededAt2, facts.id]),
-        readWriteContext: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
+        readWriteContext: () => nativePmsReadFirst('pms_rd_write_context', [], db),
         readPmsStripePayments6: (facts: {
             id: string;
-        }) => nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db),
+        }) => nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db),
         updatePmsStripePayments5: (facts: {
             id: string;
             now: number;
@@ -104,7 +104,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             fact1: number;
         }) => nativePmsReadAll<{
             id: string;
-        }>(PMS_RD_STRIPE_PENDING, [facts.fact0, facts.fact1], db),
+        }>('pms_rd_stripe_pending', [facts.fact0, facts.fact1], db),
         updatePmsStripePayments8: (facts: {
             id: string;
         }) => write('pms_w058', [facts.id]),
@@ -114,7 +114,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         }) => write('pms_w059', [facts.fact0, facts.id]),
         readPmsStripePayments8: () => nativePmsReadAll<{
             id: string;
-        }>(PMS_RD_STRIPE_REFUND_QUEUE, [], db),
+        }>('pms_rd_stripe_refund_queue', [], db),
         updatePmsStripePayments11: (facts: {
             fact0: string;
             id: string;
@@ -122,11 +122,11 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         readPmsStripePayments9: (facts: {
             paymentId: string;
             companyId: string;
-        }) => nativePmsReadFirst<{ property_id: string }>(PMS_RD_STRIPE_PAYMENT_PROPERTY, [facts.paymentId, facts.companyId], db),
+        }) => nativePmsReadFirst<{ property_id: string }>('pms_rd_stripe_payment_property', [facts.paymentId, facts.companyId], db),
         readPmsStripePayments10: (facts: {
             paymentId: string;
             companyId: string;
-        }) => nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, [facts.paymentId, facts.companyId], db),
+        }) => nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company', [facts.paymentId, facts.companyId], db),
         updatePmsStripePayments12: (facts: {
             amountMinor: number;
             fact1: string;
@@ -191,7 +191,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             last_error: string | null;
             refund_reason: string | null;
             payer_email: string | null;
-        }>(PMS_RD_STRIPE_REFUNDS, [facts.companyId], db),
+        }>('pms_rd_stripe_refunds', [facts.companyId], db),
         updatePmsStripePayments18: (facts: {
             fact0: number;
             id: string;
@@ -230,4 +230,4 @@ export function pmsStripeRefundsForFinance(actor: WorkContext) { return applicat
 export function recoverPmsStripeRefund(db: TransactionalSqlDatabase, actor: WorkContext, id: string, reason: string, payerEmail?: string) { return application.recoverPmsStripeRefund(repository(db, actor.companyId), actor, id, reason, payerEmail); }
 import { pmsCounterPaymentFacts } from "@erpx/pos-server/public/pms-counter-payment-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst, PMS_RD_STRIPE_PAYMENT_BY_ID, PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, PMS_RD_STRIPE_PAYMENT_PROPERTY, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_STRIPE_PENDING, PMS_RD_STRIPE_REFUNDS, PMS_RD_STRIPE_REFUND_QUEUE, PMS_LOCK_STRIPE_PAYMENT_BY_ID, PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY, PMS_RD_WRITE_CONTEXT } from './native-pms-read';
+import { nativePmsLockFirst, nativePmsReadAll, nativePmsReadFirst } from './native-pms-read';

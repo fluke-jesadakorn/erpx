@@ -6,12 +6,12 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {financePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {requireFinanceCurrentAuthority,withFinancePurchasedCommand} from "@erpx/finance-server/adapters/purchase-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
-import {nativeFinanceReadFirst,FINANCE_RD_SERVICE_PAYMENT_SOURCE_INVOICE,FINANCE_RD_SERVICE_PAYMENT_SOURCE_PAYMENT,FINANCE_RD_SERVICE_PAYMENT_LEGACY_INVOICE,FINANCE_RD_SERVICE_PAYMENT_LEGACY_PAYMENT} from './native-finance-read';
+import {nativeFinanceReadFirst} from './native-finance-read';
 
 type Target={kind:"invoice"|"payment";id:string};
 type Command={key:string;operation:string;purpose:CapabilityPurpose};
 async function serviceSource(database:SqlDatabase,actor:WorkContext,target:Target){
- const kind=target.kind==='payment'?FINANCE_RD_SERVICE_PAYMENT_SOURCE_PAYMENT:FINANCE_RD_SERVICE_PAYMENT_SOURCE_INVOICE;
+ const kind=target.kind==='payment'?'service_payment_source_payment':'service_payment_source_invoice';
  return nativeFinanceReadFirst<{id:string;invoice_id:string}>(kind,[target.id,actor.companyId],database);
 }
 /** Remaining consumer: non-Field Finance banking commands. Field targets are
@@ -20,7 +20,7 @@ async function serviceSource(database:SqlDatabase,actor:WorkContext,target:Targe
 export async function withLegacyPaymentCommand<Result>(actor:WorkContext,target:Target|undefined,command:Command,run:(database?:SqlDatabase)=>Promise<Result>){
  if(target){
   const database=(await holdingResources(actor.holdingId)).write;
-  const kind=target.kind==='invoice'?FINANCE_RD_SERVICE_PAYMENT_LEGACY_INVOICE:FINANCE_RD_SERVICE_PAYMENT_LEGACY_PAYMENT;
+  const kind=target.kind==='invoice'?'service_payment_legacy_invoice':'service_payment_legacy_payment';
   const source=await nativeFinanceReadFirst<{marker:boolean;scoped:boolean}>(kind,[target.id,target.id,actor.companyId],database);
   if(!source||typeof source.marker!=='boolean'||typeof source.scoped!=='boolean')throw new ApiError(503,'PAYMENT_OWNER_UNAVAILABLE','Could not verify this payment.');
   if(source.marker){

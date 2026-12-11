@@ -13,8 +13,6 @@ import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {createCustomerNoteApplication,type CustomerNoteRepository} from '@erpx/sales-server/application/notes';
 import {type ContactNote} from '@erpx/sales-server/domain/notes';
 import {readCustomerNotes} from './native-lane-30/client';
-export type {CustomerNotesView} from '@erpx/sales-server/domain/notes';
-export {customerNoteSchema,customerNoteChangeSchema} from '@erpx/sales-server/domain/notes';
 /**
  * Customer note read projections. Create/correct/archive are native-owned by
  * the Customer 360 contact-note command. The note and immutable-history reads

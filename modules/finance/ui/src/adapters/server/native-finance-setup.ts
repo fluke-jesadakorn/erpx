@@ -275,9 +275,8 @@ export async function nativeFinanceSetupWorkspace(
   holdingSlug: string,
 ): Promise<NativeFinanceSetup | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
-  if (actor.scope.kind !== 'holding') return undefined;
   return createNativeFinanceSetupWorkspaceReader(raw)(await headers(), actor, holdingSlug);
 }
 
@@ -287,9 +286,9 @@ export async function nativeChartAccounts(
   chartId: string | undefined,
 ): Promise<NativeChartAccounts | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;
-  if (raw === undefined || !chartId) return undefined;
+  if (!chartId) return undefined;
+  if (raw === undefined) return fail('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
-  if (actor.scope.kind !== 'holding') return undefined;
   return createNativeFinanceSetupReader(raw)(await headers(), actor, holdingSlug, chartId);
 }
 
@@ -375,14 +374,14 @@ type SetupAction =
   | { kind: 'status'; chartId: string; accountId: string; input: Record<string, unknown> }
   | { kind: 'period'; input: Record<string, unknown> };
 
-/** Exact native setup command. An absent config selects the legacy route. */
+/** Exact native setup command. An absent config fails closed; no legacy route is selected. */
 export async function nativeFinanceSetupCommand(
   request: Request,
   holdingSlug: string,
   action: SetupAction,
 ): Promise<Response | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_SETUP_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return closed(503, 'NATIVE_FINANCE_SETUP_UNAVAILABLE', 'Unable to confirm Finance setup.');
   const settings = configuration(raw);
   const host = request.headers.get('host');
   const target = settings.holdings.find(

@@ -1,7 +1,7 @@
 import type { ClearanceKind } from "@erpx/people-payroll-ui/lib/retirement";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_CALENDAR_LIFECYCLE_TASKS,PEOPLE_PAYROLL_RD_CALENDAR_LIFECYCLE_CASES} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 export function calendarLifecyclePeoplePayrollFacts(db: SqlDatabase) {
     return { read1: (facts: {
             value1: string;
@@ -35,7 +35,7 @@ export function calendarLifecyclePeoplePayrollFacts(db: SqlDatabase) {
                 person_name: string | null;
                 branch_id: string | null;
                 department_id: string | null;
-            }>(PEOPLE_PAYROLL_RD_CALENDAR_LIFECYCLE_TASKS,[facts.value1, facts.value2, facts.value3, facts.value4, facts.value1, facts.value5, facts.value6, facts.value6, facts.value7, facts.value7, facts.value1, facts.value8, facts.value9, facts.value9, facts.value9, facts.value10],db).then(result => result.results);
+            }>('people_payroll_rd_calendar_lifecycle_tasks',[facts.value1, facts.value2, facts.value3, facts.value4, facts.value1, facts.value5, facts.value6, facts.value6, facts.value7, facts.value7, facts.value1, facts.value8, facts.value9, facts.value9, facts.value9, facts.value10],db).then(result => result.results);
         },
         read2: (facts: {
             value1: string;
@@ -64,6 +64,6 @@ export function calendarLifecyclePeoplePayrollFacts(db: SqlDatabase) {
                 cutoff_at: number | null;
                 directory_at: number | null;
                 restored_at: number | null;
-            }>(PEOPLE_PAYROLL_RD_CALENDAR_LIFECYCLE_CASES,[facts.value1, facts.value2, facts.value3, facts.value4, facts.value5, facts.value6, facts.value3, facts.value4, facts.value3, facts.value4, facts.value7, facts.value7, facts.value8, facts.value8, facts.value9],db).then(result => result.results);
+            }>('people_payroll_rd_calendar_lifecycle_cases',[facts.value1, facts.value2, facts.value3, facts.value4, facts.value5, facts.value6, facts.value3, facts.value4, facts.value3, facts.value4, facts.value7, facts.value7, facts.value8, facts.value8, facts.value9],db).then(result => result.results);
         } };
 }

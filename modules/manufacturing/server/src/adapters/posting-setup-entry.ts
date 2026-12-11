@@ -7,8 +7,8 @@ import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-com
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {engineeringVerificationContext,engineeringVerificationPredicate} from "@erpx/platform-administration-server/public/engineering-verification";
-import {nativeManufacturingReadFirst,MANUFACTURING_RD_POSTING_SETUP_ENTRY,MANUFACTURING_RD_POSTING_SETUP_ENTRY_SCHEDULED,MANUFACTURING_RD_POSTING_SETUP_ENTRY_ENG} from "./native-manufacturing-read";
-export type ManufacturingPostingSetupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string;beta?:boolean};
+import {nativeManufacturingReadFirst} from "./native-manufacturing-read";
+type ManufacturingPostingSetupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string;beta?:boolean};
 const capabilities=['manufacturing.materials','manufacturing.costs','inventory.stock-core','finance.production-costing'] as const;
 /** Exact setup eligibility before any Work role selection. A real current
  * native holding assignment is required; no module discovery/role is granted. */
@@ -21,9 +21,9 @@ export async function manufacturingPostingSetupProductEntry(database:SqlDatabase
  // (dev TRUE / prod rollout / eng-wrapped); unmatched shapes fail closed
  // through the bridge unknown-kind 503 with no retained TS statement.
  let kind='';
- if(scheduled.every(fragment=>fragment==='TRUE'))kind=MANUFACTURING_RD_POSTING_SETUP_ENTRY;
- else if(process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled[0]==='FALSE'&&scheduled[1].startsWith('EXISTS(')&&scheduled[1].includes("FROM company_feature_rollouts f WHERE f.company_id=manufacturing_setup_scope.company_id AND f.module_id='inventory'")&&scheduled[2].startsWith('EXISTS(')&&scheduled[2].includes("FROM company_feature_rollouts f WHERE f.company_id=manufacturing_setup_scope.company_id AND f.module_id='finance'")&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights')))kind=MANUFACTURING_RD_POSTING_SETUP_ENTRY_SCHEDULED;
- else if(process.env.NODE_ENV==='production'&&engineeringVerificationContext())kind=MANUFACTURING_RD_POSTING_SETUP_ENTRY_ENG;
- const current=await nativeManufacturingReadFirst(kind,{companyId:scope.companyId,assignmentId:scope.assignmentId,userId:scope.userId,role:scope.role,version:scope.assignmentVersion,...(kind===MANUFACTURING_RD_POSTING_SETUP_ENTRY_ENG?{engScheduled:segment}:{})},database);
+ if(scheduled.every(fragment=>fragment==='TRUE'))kind='posting-setup-entry';
+ else if(process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled[0]==='FALSE'&&scheduled[1].startsWith('EXISTS(')&&scheduled[1].includes("FROM company_feature_rollouts f WHERE f.company_id=manufacturing_setup_scope.company_id AND f.module_id='inventory'")&&scheduled[2].startsWith('EXISTS(')&&scheduled[2].includes("FROM company_feature_rollouts f WHERE f.company_id=manufacturing_setup_scope.company_id AND f.module_id='finance'")&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights')))kind='posting-setup-entry-scheduled';
+ else if(process.env.NODE_ENV==='production'&&engineeringVerificationContext())kind='posting-setup-entry-eng';
+ const current=await nativeManufacturingReadFirst(kind,{companyId:scope.companyId,assignmentId:scope.assignmentId,userId:scope.userId,role:scope.role,version:scope.assignmentVersion,...(kind==='posting-setup-entry-eng'?{engScheduled:segment}:{})},database);
  return current?{revision:createHash('sha256').update(JSON.stringify([scope.companyId,scope.assignmentId,scope.assignmentVersion,scope.role,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,...capabilities.map(capability=>access[capability].revision)])).digest('hex'),purchasePurpose:'history' as const}:null;
 }

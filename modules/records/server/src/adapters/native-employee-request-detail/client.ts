@@ -19,7 +19,7 @@ type Holding = Readonly<{
 }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type NativeUploadPolicy = Readonly<{
+type NativeUploadPolicy = Readonly<{
   canEdit: boolean;
   canWork: boolean;
   canReply: boolean;
@@ -35,7 +35,7 @@ export type NativeEmployeeRequestDetailVariant = Readonly<{
   [field: string]: unknown;
 }>;
 
-export type DetailVariantOptions = Readonly<{
+type DetailVariantOptions = Readonly<{
   includeEvidence?: boolean;
   uploadPolicy?: boolean;
 }>;

@@ -33,11 +33,11 @@ export interface MessagingRepository<Effect> {
     prepareMessage(id: string, userId: string, name: string, body: string, now: number, roomId: string): Promise<Effect>;
     bindFile(id: string, file: string): Promise<Effect>;
 }
-export interface OwnerCommands<Effect> {
+interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>): Promise<Result>;
 }
-export interface MessagingPorts<Effect> {
+interface MessagingPorts<Effect> {
     repository: MessagingRepository<Effect>;
     commands: OwnerCommands<Effect>;
     clock: Clock;

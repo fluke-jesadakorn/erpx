@@ -4,22 +4,44 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { audit } from '../../../scripts/testing/ts-sql-execution-audit';
 import { nativeOwnerReadPlan } from '../../../modules/collaboration/server/src/adapters/native-owner-read';
-import {
-  messagingRoomByIdSql,
-  messagingTeamAccessSql,
-  messagingTeamMemberGuard,
-  socialCommentTopicExists,
-  socialPostByIdPredicate,
-  socialPostTopicExists,
-} from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
-import { messagingRoomAccessSql } from '../../../modules/collaboration/server/src/adapters/messaging-source-policy';
+/* Lane 247 retired messagingMemberExists and messagingTeamMemberGuard;
+ * local oracles pin the retired bytes (mirrors the inlines above). */
+const messagingMemberExists = (table: string, groupCol: string, groupRef: string) => `EXISTS(SELECT 1 FROM ${table} m WHERE m.${groupCol}=${groupRef} AND m.user_id=?)`;
+const messagingTeamMemberGuard = (alias: string, teamRef: string, userRef: string) => `EXISTS(SELECT 1 FROM messaging_team_members${alias ? ` ${alias}` : ''} WHERE ${alias ? `${alias}.` : ''}team_id=${teamRef} AND ${alias ? `${alias}.` : ''}user_id=${userRef})`;
+/* Lane 149 retired socialPostTopicExists, socialCommentTopicExists and
+ * socialPostByIdPredicate; inlined as byte oracles for the native
+ * social_text_tag_suggestions and social_*_guard kinds, mirroring
+ * messagingCurrentAccountSql below. */
+const socialPostTopicExists = (tag: string) => `EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=${tag})`;
+const socialCommentTopicExists = (tag: string) => `EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=${tag})`;
+const socialPostByIdPredicate = (predicate: string) => `SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND ${predicate}`;
+import { messagingActiveAccountSql } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
+/* Former organization messagingRoomOrganizationSql chain, inlined as the
+ * byte oracle (lane 262 retirement); mirrors messagingManagedTeamOracle. */
+const messagingRoomOrganizationSql = (alias: string, user: string) => `EXISTS(SELECT 1 FROM organization_nodes n WHERE n.id=${alias}.organization_node_id AND n.company_id=${alias}.company_id AND n.status='active' AND ${organizationMemberSql('n', user)})`;
 import { sourceAccessSql } from '../../../modules/collaboration/server/src/public/social-source-policy';
-import { messagingCurrentAccountSql } from '@erpx/identity-access-server/public/collaboration-messaging-authorization';
-import { messagingManagedTeamSql } from '@erpx/organization-server/public/collaboration-messaging-projections';
+/* Former identity-access messagingCurrentAccountSql literal, inlined as the
+ * byte oracle for the native messaging_member_access_guard kind. */
+const messagingCurrentAccountSql = `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND revoked_at IS NULL AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
+/* Former organization managed-team projection chain, inlined as the byte
+ * oracle for the native messaging_team_read kind: messagingNodeExists over
+ * n.company_id=<alias>.company_id with organizationMemberSql('n', user),
+ * i.e. organizationChannelEngagementSql terminated by the assignments
+ * EXISTS. Mirrors the helper oracles at lines 15-17 above. */
+const organizationChannelAssignmentSql = `EXISTS(SELECT 1 FROM assignments oa WHERE oa.company_id=op.company_id AND oa.user_id=op.user_id AND oa.revoked_at IS NULL AND oa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND oa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
+const organizationMemberSql = (node: string, user: string) => `EXISTS(SELECT 1 FROM hr_people op JOIN hr_engagements oe ON oe.person_id=op.id AND oe.company_id=op.company_id
+    WHERE op.company_id=${node}.company_id AND op.user_id=${user} AND op.status='active' AND op.merged_into_id IS NULL
+    AND oe.status='active' AND oe.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (oe.end_date IS NULL OR oe.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+    AND (SELECT count(*) FROM hr_engagements other WHERE other.person_id=op.id AND other.company_id=op.company_id AND other.status='active' AND other.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (other.end_date IS NULL OR other.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))=1
+    AND (${node}.kind='company' OR (${node}.kind='branch' AND oe.branch_id=${node}.id) OR (${node}.kind='department' AND oe.department_id=${node}.id))
+    AND ${organizationChannelAssignmentSql})`;
+const messagingManagedTeamOracle = (alias: string, user: string) => `EXISTS(SELECT 1 FROM organization_nodes n WHERE n.company_id=${alias}.company_id AND n.kind='company' AND n.status='active' AND ${organizationMemberSql('n', user)})`;
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const src = (file: string) => readFileSync(resolve(root, 'adapters', file), 'utf8');
 const planner = src('notification_statement.rs');
-const access = messagingRoomAccessSql();
+/* Lane 247 retired messagingRoomAccessSql; composed locally from the same
+ * helpers (mirroring the helper oracles above) as the byte oracle. */
+const access = `${messagingActiveAccountSql('r')} AND ((r.organization_node_id IS NULL AND ((r.kind IN ('direct','group') AND ${messagingMemberExists('messaging_room_members','room_id','r.id')}) OR (r.kind='channel' AND ${messagingTeamMemberGuard('t','r.team_id','?')} AND (NOT r.private OR ${messagingMemberExists('messaging_room_members','room_id','r.id')})))) OR (r.organization_node_id IS NOT NULL AND ${messagingRoomOrganizationSql('r','?')}))`;
 /** Native collaboration pin (notification_statement.rs) owns the home-read
  * cursor subquery; extract it from the front_unread_home_count literal,
  * mirroring native-read-family-3.test.ts, instead of restating it inline. */
@@ -32,11 +54,14 @@ const frontUnreadSql = literal('front_unread_home_count');
 const homeReadCursorProjection = frontUnreadSql.slice(frontUnreadSql.lastIndexOf('p.created_at>') + 'p.created_at>'.length);
 
 /** The nine fixed statements retired in family 2, rendered from the exact
- * pre-cutover helpers so the owner registry and its byte pin cannot drift. */
+ * pre-cutover helpers so the owner registry and its byte pin cannot drift.
+ * messagingRoomByIdSql and messagingTeamAccessSql retired (lane 140): their
+ * renders are inlined below as byte oracles, mirroring
+ * messagingCurrentAccountSql above. */
 const KINDS = {
-  messaging_room_read: messagingRoomByIdSql('r.*', access),
-  messaging_room_access_guard: `EXISTS(${messagingRoomByIdSql('1', access)})`,
-  messaging_team_read: messagingTeamAccessSql('t.id=? AND ', messagingManagedTeamSql('t', '?'), ''),
+  messaging_room_read: `SELECT r.* FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${access}`,
+  messaging_room_access_guard: `EXISTS(SELECT 1 FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${access})`,
+  messaging_team_read: `SELECT t.* FROM messaging_teams t WHERE t.id=? AND t.company_id=? AND ((NOT t.organization_managed AND ${messagingMemberExists('messaging_team_members', 'team_id', 't.id')}) OR (t.organization_managed AND ${messagingManagedTeamOracle('t', '?')}))`,
   messaging_member_access_guard: messagingCurrentAccountSql,
   messaging_team_member_access_guard: `${messagingCurrentAccountSql} AND ${messagingTeamMemberGuard('', '?', '?')}`,
   social_text_tag_suggestions: `SELECT DISTINCT t.tag FROM social_topics t WHERE lower(t.tag) LIKE ? AND EXISTS(SELECT 1 FROM social_posts p WHERE p.company_id=? AND p.state='published' AND ${await sourceAccessSql()} AND (${socialPostTopicExists('t.tag')} OR ${socialCommentTopicExists('t.tag')})) ORDER BY t.tag LIMIT 12`,

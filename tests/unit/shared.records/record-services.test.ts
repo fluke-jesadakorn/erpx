@@ -1,12 +1,20 @@
 import {describe,expect,test,vi} from 'vitest';
-import {createRecordsApplication,type RecordsPorts,type RecordsRepository} from "@erpx/records-server/application/records";
-import {createSourceRecordApplication,type SourceRecordPorts} from "@erpx/records-server/application/source-record-policy";
-import {createBusinessEvidenceApplication,type BusinessEvidencePorts} from "@erpx/records-server/application/business-evidence";
-import {createRequestPreviewApplication,type RequestPreviewPorts} from "@erpx/records-server/application/request-preview";
-import {createRequestPageApplication,type RequestPagePorts} from "@erpx/records-server/application/request-page";
-import {createSelfServiceApplication,type SelfServicePorts} from "@erpx/records-server/application/self-service";
-import {createRecordDomainDetailsApplication,type RecordDomainDetailsPorts} from "@erpx/records-server/application/record-domain-details";
-import {createEmployeeRequestsApplication,type EmployeeRequestsPorts,type EmployeeRequestsRepository} from "@erpx/records-server/application/employee-requests";
+import {createRecordsApplication,type RecordsRepository} from "@erpx/records-server/application/records";
+import {createSourceRecordApplication} from "@erpx/records-server/application/source-record-policy";
+import {createBusinessEvidenceApplication} from "@erpx/records-server/application/business-evidence";
+import {createRequestPreviewApplication} from "@erpx/records-server/application/request-preview";
+import {createRequestPageApplication} from "@erpx/records-server/application/request-page";
+import {createSelfServiceApplication} from "@erpx/records-server/application/self-service";
+import {createRecordDomainDetailsApplication} from "@erpx/records-server/application/record-domain-details";
+import {createEmployeeRequestsApplication,type EmployeeRequestsRepository} from "@erpx/records-server/application/employee-requests";
+type RecordsPorts<Effect>=Parameters<typeof createRecordsApplication<Effect>>[0];
+type SourceRecordPorts<Effect>=Parameters<typeof createSourceRecordApplication<Effect>>[0];
+type BusinessEvidencePorts<Effect>=Parameters<typeof createBusinessEvidenceApplication<Effect>>[0];
+type RequestPreviewPorts<Effect>=Parameters<typeof createRequestPreviewApplication<Effect>>[0];
+type RequestPagePorts<Effect>=Parameters<typeof createRequestPageApplication<Effect>>[0];
+type SelfServicePorts<Effect>=Parameters<typeof createSelfServiceApplication<Effect>>[0];
+type RecordDomainDetailsPorts<Effect>=Parameters<typeof createRecordDomainDetailsApplication<Effect>>[0];
+type EmployeeRequestsPorts<Effect>=Parameters<typeof createEmployeeRequestsApplication<Effect>>[0];
 import type {EmployeeRequest} from "@erpx/records-server/domain/employee-requests";
 import type {RecordRow} from "@erpx/records-server/domain/records";
 import type {SourceRow} from "@erpx/records-server/domain/source-record-policy";
@@ -19,7 +27,7 @@ function strict<Ports extends object>(facts:Partial<Ports>):Ports{return new Pro
 const record=(patch:Partial<RecordRow>={}):RecordRow=>({module_id:'operations',id:'record',section_id:'exceptions',title:'Record',description:'Details',status:'draft',fields_json:'[{"key":"summary","label":"Summary","type":"text","value":"Original"}]',version:3,created_by:'owner',updated_at:1,...patch});
 function records(row:RecordRow=record(),repository:Partial<RecordsRepository>={},ports:Partial<RecordsPorts<string>>={}){return createRecordsApplication(strict<RecordsPorts<string>>({clock:{now:()=>42},prepare:async()=>{},requirePermission:a=>a,repository:strict<RecordsRepository>({readGetRecordRow:async()=>row,...repository}),...ports}));}
 describe('Generic record read decisions remain independent of persistence',()=>{
- test('department scope is projected as facts without broadening to the branch',async()=>{const read=vi.fn(async()=>({results:[]}));await records(record(),{readListRecordsResult:read}).listRecords({...actor,branchId:'branch',departmentId:'department'},'operations','exceptions');expect(read).toHaveBeenCalledWith('operations','exceptions',['company','department'],{companyId:'company',branchId:'branch',departmentId:'department',args:['company','department']});});
+ test('retired listRecords surface is absent (native-owned read)',()=>{expect((records() as unknown as {listRecords?:unknown}).listRecords).toBeUndefined();});
 });
 const source:SourceRow={id:'source',company_id:'company',branch_id:null,department_id:null,title:'Source',status:'active',version:2};
 function sources(overrides:Partial<SourceRecordPorts<string>>={}){return createSourceRecordApplication(strict<SourceRecordPorts<string>>({clock:{now:()=>42},prepare:async()=>{},authorize:()=>{},source:async()=>source,...overrides}));}
@@ -55,19 +63,35 @@ test('employee request version guard binds retained owner row facts without a wr
 });
 test('domain drawers refuse an absent record rather than showing another owner record',async()=>{const app=createRecordDomainDetailsApplication(strict<RecordDomainDetailsPorts<string>>({learningWorkspace:async()=>({courses:[],assignments:[],people:[],canWrite:false,canReview:false,actorId:actor.userId})}));await expect(app.recordDomainData(actor,'learning_course','missing')).rejects.toMatchObject({code:'RECORD_NOT_FOUND'});});
 
-test('Field source cutover requires the native Records transaction and never falls back to legacy SQL or HTTP',async()=>{
+test('Field source cutover keeps provided-unit reads and guards native-only and fails closed without native configuration',async()=>{
  const prepare=vi.fn(()=>{throw Error('Legacy Field SQL must not execute');});
  const database={prepare} as unknown as import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase;
+ const previousFieldConfig=process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
+ delete process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
  vi.doMock('@erpx/identity-access-server/public/iam-permissions',()=>({requirePermission:()=>{}}));
  vi.doMock('../../../platform/runtime/server/src/public/runtime',()=>({holdingResources:async()=>({write:database})}));
  try{
   const policy=await import('../../../modules/records/server/src/adapters/source-record-policy');
   const source={kind:'field_service_order',id:'source',version:3,title:'Service visit',href:'/field-service/source',label:'Service visit',companyId:'company',branchId:null,departmentId:null,status:'scheduled'} as const;
-  await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source',version:3})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+  await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source',version:3})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE'});expect(prepare).not.toHaveBeenCalled();
   await expect(policy.readSourceRecord(actor,{kind:'field_service_order',id:'source'},database)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
-  await expect(policy.visibleSourceRecord(actor,{kind:'field_service_order',id:'source'})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+  await expect(policy.visibleSourceRecord(actor,{kind:'field_service_order',id:'source'})).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE'});expect(prepare).not.toHaveBeenCalled();
   await expect(policy.sourceRecordGuards(database,actor,'key',source)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
- }finally{vi.doUnmock('@erpx/identity-access-server/public/iam-permissions');vi.doUnmock('../../../platform/runtime/server/src/public/runtime');vi.resetModules();}
+ }finally{if(previousFieldConfig!==undefined)process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG=previousFieldConfig;vi.doUnmock('@erpx/identity-access-server/public/iam-permissions');vi.doUnmock('../../../platform/runtime/server/src/public/runtime');vi.resetModules();}
+});
+
+test('Records Field point-read guard resolves through the native bridge only without a provided unit',async()=>{
+ const prepare=vi.fn(()=>{throw Error('Legacy Field SQL must not execute');});
+ const database={prepare} as unknown as import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase;
+ const previousFieldConfig=process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
+ delete process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG;
+ vi.doMock('@erpx/identity-access-server/public/iam-permissions',()=>({requirePermission:()=>{}}));
+ vi.doMock('../../../platform/runtime/server/src/public/runtime',()=>({holdingResources:async()=>({write:database})}));
+ try{
+  const records=await import('../../../modules/records/server/src/adapters/records');
+  await expect(records.getRecord(actor,'field_service','source')).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE'});expect(prepare).not.toHaveBeenCalled();
+  await expect(records.getRecord(actor,'field_service','source',database)).rejects.toMatchObject({status:503,code:'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED'});expect(prepare).not.toHaveBeenCalled();
+ }finally{if(previousFieldConfig!==undefined)process.env.ERPX_NATIVE_FIELD_SERVICE_SOURCE_RECORD_CONFIG=previousFieldConfig;vi.doUnmock('@erpx/identity-access-server/public/iam-permissions');vi.doUnmock('../../../platform/runtime/server/src/public/runtime');vi.resetModules();}
 });
 
 test('workspace-record detail is native-only and fails closed without configuration',async()=>{

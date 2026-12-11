@@ -43,13 +43,14 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
     await expect(src('active-form-sql.ts')).rejects.toThrow();
 
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain('MARKETING_RD_FORM_ASSET_ROW');
+    expect(purchases).not.toContain('MARKETING_RD_FORM_ASSET_ROW');
     expect(purchases).not.toContain(formRow);
+    await expect(src('form-asset-read-head.ts')).rejects.toThrow();
   });
 
   it('preserves binds and every existing consumer of the two public helpers', async () => {
     const publicForm = await src('public-form.ts');
-    expect(publicForm).toContain('MARKETING_GUARD_FORM_CONTENT_EXISTS');
+    expect(publicForm).toContain("'marketing_guard_form_content_exists'");
     expect(publicForm).toContain('readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,');
     expect(publicForm).toContain('readNativePublicFormSource(holdingSlug,id)');
     expect(publicForm).not.toContain('.bind(refs.contentAssetId!,companyId,refs.contentVersion!)');
@@ -57,19 +58,18 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
     expect(marketing).toContain('readMarketingLane40(LANE40_ACTIVE_FORM_SOURCE,a,');
     expect(marketing).toContain('{assetId:formId,version:formVersion}');
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain('nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:form.id,companyId:form.company_id},database)');
-    expect(purchases).toContain('nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:actual.id,companyId:actual.company_id},database)');
+    expect(purchases).not.toContain('withMarketingPublicSubmission');
   });
 
   it('leaves locks, settlement receipts and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     const obligations = await src('package-obligations.ts');
     expect(obligations).toContain("command.operation='marketing.asset.activate'");
-    expect(obligations).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
+    expect(obligations).toContain("nativeMarketingLock('marketing-lock-package-obligation'");
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(purchases).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');
+    expect(purchases).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(purchases).toContain("nativeMarketingLock('marketing-lock-purchase'");
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');
   });

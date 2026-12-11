@@ -1,6 +1,6 @@
-import {nativeFinanceReadFirst,nativeFinanceGuard,nativeFinanceReadStatement,FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE,FINANCE_RD_SUPPLIER_BATCH_IMAGE,FINANCE_GUARD_SUPPLIER_BATCH_OWNER} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceGuard,nativeFinanceReadStatement} from './native-finance-read';
 import {manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
-import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE,FINANCE_LOCK_RECEIPTS_INVENTORY_SRE,FINANCE_LOCK_ASSIGNMENTS_ROWS} from './native-finance-lock';
+import {nativeFinanceLock,nativeFinanceLockEffect} from './native-finance-lock';
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -31,9 +31,9 @@ export async function financeAttachmentSourceReadLocks(database:SqlDatabase,scop
  if(!included.length)return [];
  if(included.some(scope=>scope.capability==="finance.service-invoice"&&scope.document?.kind==="payment")){const locks=[];for(const company of [...new Set(included.map(scope=>scope.companyId))].sort())locks.push(...financeSourceDocumentReadLocks(database,company,true));return locks;}
  const companies=[...new Set(included.map(scope=>scope.companyId))].sort().map(company=>companyPurchaseReadLocks(database,company));
- return [...(included.some(scope=>scope.strictPurchase&&['finance.production-costing','finance.pos-posting','finance.service-invoice'].includes(scope.capability))?[...(await nativeFinanceLock(FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE, [], database)),...(await nativeFinanceLock(FINANCE_LOCK_RECEIPTS_INVENTORY_SRE, [], database))]:[]),...companies.map(locks=>locks[0]),...commerceFinanceSourceReadLocks(database),...(included.some(scope=>scope.capability==="finance.production-costing")?manufacturingFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="assets.parts-costs")?maintenanceFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="finance.inventory-valuation"||["finance.sales-posting","finance.production-costing","finance.pos-posting","finance.service-invoice"].includes(scope.capability)&&scope.document?.kind==="journal")?inventoryFinanceSourceReadLocks(database):[]),...companies.flatMap(locks=>locks.slice(1))];
+ return [...(included.some(scope=>scope.strictPurchase&&['finance.production-costing','finance.pos-posting','finance.service-invoice'].includes(scope.capability))?[...(await nativeFinanceLock('finance_lock_company_package_grants_sre', [], database)),...(await nativeFinanceLock('finance_lock_receipts_inventory_sre', [], database))]:[]),...companies.map(locks=>locks[0]),...commerceFinanceSourceReadLocks(database),...(included.some(scope=>scope.capability==="finance.production-costing")?manufacturingFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="assets.parts-costs")?maintenanceFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="finance.inventory-valuation"||["finance.sales-posting","finance.production-costing","finance.pos-posting","finance.service-invoice"].includes(scope.capability)&&scope.document?.kind==="journal")?inventoryFinanceSourceReadLocks(database):[]),...companies.flatMap(locks=>locks.slice(1))];
 }
-export function financeAttachmentCapability(targetType:string) {
+function financeAttachmentCapability(targetType:string) {
   return advanced.has(targetType)?"finance.advanced":banking.has(targetType)?"finance.banking":targetType==="finance_period"?"finance.close":targetType==="finance_collection_case"?"finance.receivables":accounting.has(targetType)?"finance.accounting":null;
 }
 /** Original Files policy has already identified the actual retained owner.
@@ -45,7 +45,7 @@ export async function financeAttachmentPurchaseScopes(database:SqlDatabase,actor
   if(targetType==="finance_journal"||targetType==="finance_payment"||targetType==="finance_refund_obligation"||targetType==="finance_supplier_batch"){
     const kind=targetType==="finance_journal"?"journal" as const:targetType==="finance_refund_obligation"?"refund" as const:targetType==="finance_supplier_batch"?"supplier-batch" as const:"payment" as const;
     const access=await requireFinanceDocumentHistory(database,actor,kind,targetId,purpose);
-    const supplierBatchWitness=kind==="supplier-batch"?await nativeFinanceReadFirst<string>(FINANCE_RD_SUPPLIER_BATCH_IMAGE,[targetId,actor.companyId],database):undefined;
+    const supplierBatchWitness=kind==="supplier-batch"?await nativeFinanceReadFirst<string>('finance_rd_supplier_batch_image',[targetId,actor.companyId],database):undefined;
     return [{companyId:actor.companyId,capability:access.capability,purpose,actor,...(initial?{strictPurchase:true as const}:{}),document:{kind,id:targetId,commerceProof:access.commerceProof},...(supplierBatchWitness?{supplierBatchWitness}:{})},...access.additionalCapabilities.map(capability=>({companyId:actor.companyId,capability,purpose,actor,...(initial?{strictPurchase:true as const}:{})}))];
   }
   if(targetType==="supplier_bill"||targetType==="invoice_payment"){
@@ -84,15 +84,15 @@ export async function financeAttachmentCommandBoundary(database:SqlDatabase,scop
   const actors=[...new Map(scopes.flatMap(scope=>scope.actor?[[scope.actor.assignmentId,scope.actor] as const]:[])).values()];
   const authority=async(phase:string)=>{const steps=[];for(const actor of actors){
     const key=`finance-file-${phase}:${crypto.randomUUID()}`;
-    const plan=await nativeFinanceReadStatement(FINANCE_RD_ATTACHMENT_PURCHASE_SCOPE,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]);
-    steps.push(nativeFinanceLockEffect(FINANCE_LOCK_ASSIGNMENTS_ROWS, [actor.assignmentId,actor.companyId], database),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
+    const plan=await nativeFinanceReadStatement('finance_rd_attachment_purchase_scope',[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]);
+    steps.push(nativeFinanceLockEffect('finance_lock_assignments_rows', [actor.assignmentId,actor.companyId], database),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
       assertionPlan(database,key,"finance-file-assignment",plan),clearWorkflowCommandAssertions(database,key));
   }return steps;};
   const source=async(phase:string)=>{const steps=[];for(const scope of scopes){
     if(!scope.document||!scope.actor)continue;
     const key=`finance-file-source-${phase}:${crypto.randomUUID()}`;
     const guards=await financeDocumentSourceGuards(database,scope.actor,scope.document.kind,scope.document.id,scope.capability,key,scope.document.commerceProof);
-    const batch=scope.supplierBatchWitness?[nativeFinanceGuard(FINANCE_GUARD_SUPPLIER_BATCH_OWNER,key,"finance-supplier-batch-owner",[scope.document.id,scope.companyId,scope.supplierBatchWitness])]:[];
+    const batch=scope.supplierBatchWitness?[nativeFinanceGuard('finance_guard_supplier_batch_owner',key,"finance-supplier-batch-owner",[scope.document.id,scope.companyId,scope.supplierBatchWitness])]:[];
     steps.push(...(guards.length||batch.length?[...guards,...batch,clearWorkflowCommandAssertions(database,key)]:[]));
   }return steps;};
   return {before:[...boundaries.flatMap(item=>item.boundary.before),...await authority("before"),...(await source("before"))],after:[...financeDeferredEffectStatements(database),...await authority("after"),...(await source("after")),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database,item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};

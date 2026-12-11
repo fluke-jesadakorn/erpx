@@ -4,9 +4,10 @@ import { FeaturePage } from "@erpx/platform-shared-ui/components/features/featur
 import { FinanceWorkspace, financeStyles as styles } from "@erpx/finance-ui/components/finance-workspace";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import {reportDateSchema} from '@erpx/finance-server/public/finance';
 import {nativeFinanceReport} from "@erpx/finance-ui/lib/native-finance-report";
-import { ledgerWorkspace } from "@erpx/finance-server/public/ledger";
+import {nativeJournalList} from "@erpx/finance-ui/lib/native-journal-list";
+import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { StandardFinanceReportingConsole } from "@erpx/finance-ui/components/standard-finance-reporting-console";
 import { reportingWorkspace } from "@erpx/finance-server/public/finance-reporting";
@@ -32,15 +33,7 @@ export default async function ReportsPage({
   const holdingSlug = (await params).holdingSlug,
     actor = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(actor)),
-    query = await searchParams,
-    data = await ledgerWorkspace(actor, query.chart, {
-      print: "1",
-      periodId: query.periodId || undefined,
-      reportDates: reportDateSchema.parse({
-        startDate: query.startDate || undefined,
-        endDate: query.endDate || undefined,
-      }),
-    });
+    query = await searchParams;
   const nativeActor = actor.authority && actor.iam
     ? {
         userId: actor.userId,
@@ -67,13 +60,15 @@ export default async function ReportsPage({
         iam: { permissions: actor.iam.permissions },
       }
     : undefined;
+  const native = await nativeJournalList(nativeActor, holdingSlug, { chart: query.chart }).catch((error) => pageError(error, holdingSlug));
+  const data = native ?? (await pageError(new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-list service is unavailable."), holdingSlug));
   const nativeReport = await nativeFinanceReport(nativeActor, holdingSlug, {
     chartId: String(data.chart.id),
     periodId: query.periodId || undefined,
     startDate: query.startDate || undefined,
     endDate: query.endDate || undefined,
-  });
-  const report = nativeReport ?? data.report;
+  }).catch((error) => pageError(error, holdingSlug));
+  const report = nativeReport ?? (await pageError(new ApiError(503, "NATIVE_FINANCE_REPORT_UNAVAILABLE", "The native Finance report service is unavailable."), holdingSlug));
   const reporting = !actor.branchId && !actor.departmentId ? await reportingWorkspace(actor,String(data.chart.id)) : null;
   const planning = !actor.branchId && !actor.departmentId ? await financePlanningWorkspace(actor,String(data.chart.id)) : null;
   const planningEnabled=(await financeCompanyTools(actor)).some(r=>r.tool==="planning"&&r.enabled===1);

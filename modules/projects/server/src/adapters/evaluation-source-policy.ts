@@ -4,16 +4,16 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 
 import {projectsPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {nativeOperationsReadSql,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_RECORDS_FINANCE,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_RECORDS,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_FINANCE,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_NONE,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_RECORDS_FINANCE,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_RECORDS,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_FINANCE,OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_NONE} from '@erpx/operations-server/adapters/native-operations-read';
+import {nativeOperationsReadSql} from '@erpx/operations-server/adapters/native-operations-read';
 import contract from './evaluation-read-sources.json' with {type:'json'};
 
 /** Native-owned source identity UNION. The exact bytes live in the Rust-owned
  * `evaluation-read-sources.json` contract; callers still use the rendered text
  * as a read-only source projection with no binds. */
 export const nativeSources=contract.nativeSources;
-export async function visibleSource(actor:WorkContext,kind:'project'|'task'){
+async function visibleSource(actor:WorkContext,kind:'project'|'task'){
  const records=hasPermission(actor,'records.read'),finance=hasPermission(actor,'finance.read');
- const kinds=kind==='task'?{RECORDS_FINANCE:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_RECORDS_FINANCE,RECORDS:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_RECORDS,FINANCE:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_FINANCE,NONE:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_TASK_NONE}:{RECORDS_FINANCE:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_RECORDS_FINANCE,RECORDS:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_RECORDS,FINANCE:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_FINANCE,NONE:OPERATIONS_RD_EVALUATION_VISIBLE_SOURCE_PROJECT_NONE};
+ const kinds=kind==='task'?{RECORDS_FINANCE:'operations_rd_evaluation_visible_source_task_records_finance',RECORDS:'operations_rd_evaluation_visible_source_task_records',FINANCE:'operations_rd_evaluation_visible_source_task_finance',NONE:'operations_rd_evaluation_visible_source_task_none'}:{RECORDS_FINANCE:'operations_rd_evaluation_visible_source_project_records_finance',RECORDS:'operations_rd_evaluation_visible_source_project_records',FINANCE:'operations_rd_evaluation_visible_source_project_finance',NONE:'operations_rd_evaluation_visible_source_project_none'};
  const suffix=records&&finance?'RECORDS_FINANCE':records?'RECORDS':finance?'FINANCE':'NONE';
  return {sql:(await nativeOperationsReadSql(kinds[suffix])).sql,args:[actor.userId,actor.assignmentId,actor.role,actor.branchId,actor.departmentId]};
 }

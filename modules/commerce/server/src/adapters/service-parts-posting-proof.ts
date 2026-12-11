@@ -1,6 +1,5 @@
 import 'server-only';
-export const servicePartsPostingCapabilities=['service.orders','service.parts-assets','finance.service-invoice'] as const;
-export const servicePartsPostingMarker='_servicePartsPostingSetup';
+const servicePartsPostingMarker='_servicePartsPostingSetup';
 /** Existing receipt tables only: pre1062 ordinary readers cannot query an absent
  * native relation. Once installed, reciprocal constraints protect this lineage. */
 export const servicePartsPostingSourceRows=`SELECT receipt.command_id,receipt.record_id company_id,receipt.request_hash,receipt.result_json::jsonb->'${servicePartsPostingMarker}' source_proof,receipt.result_json::jsonb->'${servicePartsPostingMarker}'->'mapping' mapping

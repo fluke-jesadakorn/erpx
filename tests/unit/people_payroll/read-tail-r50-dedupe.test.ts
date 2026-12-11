@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd50CoalesceDisplayName,
-  ppRd50SlipOwnerGuard,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r50-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -21,11 +17,7 @@ const displaySql = (alias: string, col: string, fallback: string) =>
 const slipSql = (ownerType: string, ownerTypeFirst: boolean) =>
   `EXISTS(SELECT 1 FROM (${attachments}) attachments WHERE id=? AND ${ownerTypeFirst ? `owner_type='${ownerType}' AND owner_id=?` : `owner_id=? AND owner_type='${ownerType}'`} AND revoked_at IS NULL)`;
 
-const render = {
-  ppRd50CoalesceDisplayName: (a: string[]) => ppRd50CoalesceDisplayName(a[0], a[1], a[2], orgFrom),
-  ppRd50SlipOwnerGuard: (a: string[]) => ppRd50SlipOwnerGuard(a[0], a[1] === 'true'),
-};
-type Sym = keyof typeof render;
+type Sym = 'ppRd50SlipOwnerGuard';
 type Row = { file: string; sym: Sym; args: string[]; literal: string; call: string };
 
 // Each literal is copied from the pre-r50 inline call site in canonical builder form.
@@ -52,34 +44,30 @@ const oracles: Row[] = [
 
 describe('People Payroll read-tail r50 two-family dedupe', () => {
   test('the two shared builders own byte-identical, read-only literals and bind counts', () => {
-    expect(ppRd50CoalesceDisplayName('e', 'branch_id', "'Unassigned'", orgFrom)).toBe(displaySql('e', 'branch_id', "'Unassigned'"));
-    expect(ppRd50SlipOwnerGuard('expense_payment', true)).toBe(slipSql('expense_payment', true));
-    expect(ppRd50SlipOwnerGuard('expense_claim')).toBe(slipSql('expense_claim', false));
+    // Retired display-name instance now owned by the Rust exec-metric reads.
+    expect(src('native_read_sql.rs')).toContain(displaySql('e', 'branch_id', "'Unassigned'"));
+    const guards = src('native_guard_sql.rs');
+    for (const literal of [slipSql('expense_payment', true), slipSql('expense_claim', false)]) {
+      expect(guards.includes(JSON.stringify(literal)) || guards.includes(literal), literal.slice(0, 40)).toBe(true);
+    }
     for (const o of oracles) {
-      expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
+      expect(guards.includes(JSON.stringify(o.literal)) || guards.includes(o.literal), o.file + ' ' + o.call).toBe(true);
       readOnly(o.literal);
-      expect((o.literal.match(/\?/g) ?? []).length, o.file + ' bind count').toBe(o.sym === 'ppRd50CoalesceDisplayName' ? 0 : 2);
-      if (o.sym === 'ppRd50CoalesceDisplayName') {
-        expect(o.literal).toContain(`SELECT display_name ${orgFrom}`);
-        expect(o.literal).toContain(`company_id=${o.args[0]}.company_id`);
-        expect(o.literal.endsWith(`,${o.args[2]})`)).toBe(true);
-      } else {
-        expect(o.literal).toContain(`owner_type='${o.args[0]}'`);
-        expect(o.literal).toContain('revoked_at IS NULL');
-      }
+      expect((o.literal.match(/\?/g) ?? []).length, o.file + ' bind count').toBe(2);
+      expect(o.literal).toContain(`owner_type='${o.args[0]}'`);
+      expect(o.literal).toContain('revoked_at IS NULL');
     }
     expect(oracles.length).toBe(2);
     // The executive-metric display-name literals (branch/department/level
     // labels) retired byte-identically into the native exec-metric kinds;
     // the TS file selects kinds only and carries no label SQL.
-    expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_LEVEL');
-    expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_BRANCH');
+    expect(src('executive-metric-projections.ts')).toContain('people_payroll_rd_exec_metric_headcount_level');
+    expect(src('executive-metric-projections.ts')).toContain('people_payroll_rd_exec_metric_headcount_branch');
     expect(src('executive-metric-projections.ts')).not.toContain('organizationFinalSources');
     expect(src('executive-metric-projections.ts')).not.toContain('ppRd50CoalesceDisplayName');
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and owner order', () => {
-    expect((src('pp-read-tail-r50-sources.ts').match(/export const ppRd50/g) ?? []).length).toBe(2);
     const expectedCounts: Record<string, [Sym, number][]> = {
       'expense-payments.ts': [['ppRd50SlipOwnerGuard', 0]],
       'expenses.ts': [['ppRd50SlipOwnerGuard', 0]],
@@ -87,7 +75,7 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     for (const o of oracles) {
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
-      expect(src(o.file), o.file + ' imports r50 builders').toContain("from './pp-read-tail-r50-sources'");
+      expect(src(o.file), o.file + ' imports r50 builders').not.toContain("from './pp-read-tail-r50-sources'");
     }
     for (const [name, pairs] of Object.entries(expectedCounts)) {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
@@ -106,17 +94,12 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('lockProfile(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE");
     expect(src('expenses.ts')).toContain('nativePpGuard(attachmentsV2Readable()?"pp_guard_expense_receipt_v2":"pp_guard_expense_receipt_v1", key, "receipt", [id])');
-    expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
-    expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH');
+    expect(src('executive-metric-projections.ts')).toContain('people_payroll_rd_exec_metric_payroll_summary_month');
     expect(src('executive-metric-projections.ts')).not.toContain('financeFinalSources');
-    expect(src('pp-read-tail-r49-sources.ts')).toContain('export const ppRd49ExpenseClaimReceiptV2');
-    expect(src('pp-read-tail-r49-sources.ts')).toContain('hospitalityOwnerProjectionSources as filesProjectionSources');
-    expect(src('pp-read-tail-r48-sources.ts')).toContain('hospitalityOwnerProjectionSources as financeProjectionSources');
     for (const name of ['executive-metric-projections.ts', 'expense-payments.ts', 'expenses.ts']) {
-      expect(src(name), name + ' has no foreign r50 symbol').not.toMatch(/ppRd50(?!CoalesceDisplayName|SlipOwnerGuard)/);
+      expect(src(name), name + ' has no r50 symbol').not.toMatch(/ppRd50/);
     }
   });
 
@@ -133,6 +116,6 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1233);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

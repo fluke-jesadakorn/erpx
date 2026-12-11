@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  ppRd44AuthorityProbe,
   ppRd44NamedSourceProjection,
   ppRd44PurchaseClockProbe,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r44-sources';
@@ -15,10 +14,9 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbo
 
 const render = {
   ppRd44NamedSourceProjection: (a: string[]) => ppRd44NamedSourceProjection(a[0], a[1], a[2]),
-  ppRd44AuthorityProbe: (a: string[]) => ppRd44AuthorityProbe(a[0], a[1]),
   ppRd44PurchaseClockProbe: (a: string[]) => ppRd44PurchaseClockProbe(a[0], a[1], a[2]),
 };
-type Sym = keyof typeof render;
+type Sym = keyof typeof render | 'ppRd44AuthorityProbe';
 type Row = { file: string; sym: Sym; args: string[]; literal: string; call: string };
 
 // Each literal is copied verbatim from the pre-r44 inline call site (the § token
@@ -85,10 +83,12 @@ const oracles: Row[] = [
 describe('People Payroll read-tail r44 three-family dedupe', () => {
   test('the three shared builders own byte-identical, read-only literals', () => {
     expect(ppRd44NamedSourceProjection('"a"', 't', 'x')).toBe('FROM (SELECT "a" FROM t) x');
-    expect(ppRd44AuthorityProbe('\u00a7Q', 'allowed')).toBe('SELECT \u00a7Q allowed');
     expect(ppRd44PurchaseClockProbe('\u00a7P', '\u00a7C', 'clk')).toBe('(SELECT \u00a7P FROM (SELECT \u00a7C now_ms) clk)');
     for (const o of oracles) {
-      expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
+      // Authority-probe rows carry caller-supplied query fragments (\u00a7Q sentinel);
+      // their concrete instances live in the Rust authority-probe read.
+      if (o.sym === 'ppRd44AuthorityProbe') expect(src('native_read_sql.rs'), o.file + ' ' + o.sym).toContain('RD_EXPENSE_AUTHORITY_PROBE');
+      else expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(8);
@@ -96,7 +96,8 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
 
   test('each caller uses its builder, keeps no inline copy and keeps its binds', () => {
     const shared = src('pp-read-tail-r44-sources.ts');
-    expect((shared.match(/export const ppRd44/g) ?? []).length).toBe(3);
+    expect((shared.match(/export const ppRd44/g) ?? []).length).toBe(2);
+    expect(shared).not.toContain('ppRd44AuthorityProbe');
     const expectedCounts: Record<string, [Sym, number]> = {
       'collaboration-notification-snapshot-sources.ts': ['ppRd44NamedSourceProjection', 3],
       'identity-snapshot-sources.ts': ['ppRd44NamedSourceProjection', 11],
@@ -120,7 +121,7 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     expect(src('payroll-readiness.ts')).not.toContain('now_ms) payroll_purchase_clock)`');
     expect(src('workforce-purchases.ts')).not.toContain('now_ms) workforce_history_clock)`');
     expect(src('expense-ai.ts')).not.toContain('.bind(...authority.args)');
-    expect(src('expense-record-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_RECORD_AUTHORITY_PROBE');
+    expect(src('expense-record-purchases.ts')).toContain('people_payroll_rd_expense_record_authority_probe');
     expect(src('expenses.ts')).not.toContain('.bind(expense.id,actor.companyId,actor.assignmentId,actor.userId)');
     expect(src('payroll-readiness.ts')).not.toContain('purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms")');
     expect(src('workforce-purchases.ts')).toContain('purchasedCapabilityPredicate(companySql,"people.workforce","history","workforce_history_clock.now_ms")');
@@ -135,13 +136,8 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     expect(src('payroll-purchases.ts')).toContain('PP_LOCK_PAYROLL_BATCH_SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r49-sources.ts')).toContain('filesProjectionSources.attachments');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('filesProjectionSources.attachments');
-    expect(src('pp-read-tail-r43-sources.ts')).toContain('export const ppRd43ActiveLeavePolicyProjection');
+    expect(src('pp-read-tail-r43-sources.ts')).not.toContain('ppRd43ActiveLeavePolicyProjection');
     expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42FourColOwnerProjection');
-    expect(src('pp-read-tail-r40-sources.ts')).toContain('export const ppRd40UnlinkedUserByCompany');
-    expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
     expect(src('pp-read-tail-r20-sources.ts')).toContain('PP_RD20_HR_ENGAGEMENTS_FROM_SQL');
   });
@@ -159,6 +155,6 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1295);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

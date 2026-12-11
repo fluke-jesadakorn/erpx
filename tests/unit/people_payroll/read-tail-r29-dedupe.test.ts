@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  ppRd29OpenFinancePeriodSql,
-  PP_RD29_FINAL_PAY_TERMINAL_SQL,
   PP_RD29_IAM_ROLE_ACTIVE_SQL,
-  ppRd29PlacementTerminalSql,
-  PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL,
-  ppRd29FinanceExpenseTreasurySql,
-  ppRd29FinancePartySupplierSql,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r29-sources';
+
+// Retired fragments now owned by the Rust registries. Byte-identity oracles only.
+const PERIOD_GUARD_TAIL = "finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?";
+const FINAL_PAY_TERMINAL = 'NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id AND fp.company_id=p.company_id AND fp.version=p.version)';
+const PLACEMENT_TERMINAL_TAIL = 'terminal WHERE terminal.id=c.id AND terminal.company_id=c.company_id';
+const LIFECYCLE_CASE = 'EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)';
+const TREASURY_HEAD = 'EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (';
+const PARTY_TAIL = "finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?";
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -19,23 +21,17 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbo
 
 describe('People Payroll read-tail r29 parameterized family dedupe', () => {
   test('canonical builders own the exact read-only fragments', () => {
-    const period = ppRd29OpenFinancePeriodSql('PERIODS');
-    expect(period).toBe("EXISTS(SELECT 1 FROM (PERIODS) finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)");
-
-    const terminal = ppRd29PlacementTerminalSql('ROWS');
-    expect(terminal).toBe('NOT EXISTS(SELECT 1 FROM (ROWS) terminal WHERE terminal.id=c.id AND terminal.company_id=c.company_id)');
-
-    const treasury = ppRd29FinanceExpenseTreasurySql("TREASURY('e')");
-    expect(treasury).toBe("EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (TREASURY('e')))");
-
-    const party = ppRd29FinancePartySupplierSql('PARTIES');
-    expect(party).toBe("EXISTS(SELECT 1 FROM (PARTIES) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?)");
-
-    expect(PP_RD29_FINAL_PAY_TERMINAL_SQL).toBe('NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id AND fp.company_id=p.company_id AND fp.version=p.version)');
+    const guards = src('native_guard_sql.rs');
+    for (const fragment of [PERIOD_GUARD_TAIL, TREASURY_HEAD, PARTY_TAIL]) {
+      expect(guards).toContain(fragment);
+    }
+    const reads = src('native_read_sql.rs');
+    for (const fragment of [PLACEMENT_TERMINAL_TAIL, FINAL_PAY_TERMINAL, LIFECYCLE_CASE]) {
+      expect(reads).toContain(fragment);
+    }
     expect(PP_RD29_IAM_ROLE_ACTIVE_SQL).toBe("EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active')");
-    expect(PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL).toBe('EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)');
 
-    for (const literal of [period, terminal, treasury, party, PP_RD29_FINAL_PAY_TERMINAL_SQL, PP_RD29_IAM_ROLE_ACTIVE_SQL, PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL]) readOnly(literal);
+    for (const literal of [PERIOD_GUARD_TAIL, PLACEMENT_TERMINAL_TAIL, TREASURY_HEAD, PARTY_TAIL, FINAL_PAY_TERMINAL, PP_RD29_IAM_ROLE_ACTIVE_SQL, LIFECYCLE_CASE]) readOnly('SELECT ' + literal);
   });
 
   test('each caller keeps no local copy and uses the shared symbol', () => {
@@ -47,22 +43,23 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id');
       expect(uses(name, 'PP_RD29_FINAL_PAY_TERMINAL_SQL'), name).toBe(0);
     }
-    expect(src('package-obligations.ts')).toContain('PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_FACTS');
+    expect(src('package-obligations.ts')).toContain("'people_payroll_rd_package_obligation_facts'");
     for (const name of ['people-purchases.ts', 'workforce-attachment-purchases.ts']) {
       expect(src(name), name).not.toContain("EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id)");
     }
-    expect(uses('people-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'people-purchases.ts').toBe(2);
+    expect(uses('people-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'people-purchases.ts').toBe(0);
+    expect(src('people-purchases.ts')).toContain('people_payroll_rd_people_current_allowed');
+    expect(src('native_read_sql.rs')).toContain('RD_PEOPLE_CURRENT_ALLOWED');
     expect(uses('workforce-attachment-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'workforce-attachment-purchases.ts').toBe(0);
     expect(src('workforce-attachment-purchases.ts')).toContain('pp_guard_workforce_assignment');
     for (const name of ['project-package-obligations.ts', 'learning-package-obligations.ts']) {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM (${projectWorkerPlacementTerminalRows}) terminal WHERE terminal.id=c.id');
       expect(uses(name, 'ppRd29PlacementTerminalSql\\('), name).toBe(0);
     }
-    // people-lifecycle.ts reads engagement cases through the native plan kind;
-    // the r29 constant survives there only as an unused import.
+    // people-lifecycle.ts reads engagement cases through the native plan kind.
     expect(src('people-lifecycle.ts')).not.toContain('EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)');
-    expect(uses('people-lifecycle.ts', 'PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL'), 'import only').toBe(1);
-    expect(src('people-lifecycle.ts')).toContain('PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE');
+    expect(uses('people-lifecycle.ts', 'PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL'), 'import only').toBe(0);
+    expect(src('people-lifecycle.ts')).toContain('people_payroll_rd_lifecycle_active_case');
     expect(src('native_read_sql.rs')).toContain('RD_LIFECYCLE_ACTIVE_CASE');
     // calendar-access-facts.ts now executes its people list in native lane 6.
     expect(src('calendar-access-facts.ts')).toContain('nativeCalendarAccessPeople');
@@ -77,19 +74,12 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
     expect(uses('expenses.ts', 'ppRd29FinancePartySupplierSql\\('), 'expenses.ts').toBe(0);
   });
 
-  test('the shared module declares each fragment exactly once', () => {
+  test('the shared module declares each retained fragment exactly once', () => {
     const s = src('pp-read-tail-r29-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(7);
-    for (const fragment of [
-      'EXISTS(SELECT 1 FROM (${periods}) finance_periods WHERE id=? AND company_id=? AND state=\'open\' AND start_date<=? AND end_date>=?)',
-      'NOT EXISTS(SELECT 1 FROM final_pay_terminals fp WHERE fp.preparation_id=p.id AND fp.company_id=p.company_id AND fp.version=p.version)',
-      "EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active')",
-      'NOT EXISTS(SELECT 1 FROM (${rows}) terminal WHERE terminal.id=c.id AND terminal.company_id=c.company_id)',
-      'EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)',
-      'EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=? AND (${treasury}))',
-      "EXISTS(SELECT 1 FROM (${parties}) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?)",
-    ]) {
-      expect(s.includes(fragment), fragment).toBe(true);
+    expect((s.match(/export const /g) ?? []).length).toBe(1);
+    expect(s.includes(PP_RD29_IAM_ROLE_ACTIVE_SQL)).toBe(true);
+    for (const symbol of ['ppRd29OpenFinancePeriodSql', 'PP_RD29_FINAL_PAY_TERMINAL_SQL', 'ppRd29PlacementTerminalSql', 'PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL', 'ppRd29FinanceExpenseTreasurySql', 'ppRd29FinancePartySupplierSql']) {
+      expect(s).not.toContain(symbol);
     }
   });
 

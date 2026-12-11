@@ -32,7 +32,7 @@ fn parse_row(text: Option<String>) -> Result<Value, Error> {
 /// projection so every projected column keeps the exact snake_case key and
 /// scalar shape the retired TypeScript literal returned.
 pub struct PgTalentEvidenceRead {
-    pool: DatabasePool,
+    pub(crate) pool: DatabasePool,
 }
 
 impl PgTalentEvidenceRead {

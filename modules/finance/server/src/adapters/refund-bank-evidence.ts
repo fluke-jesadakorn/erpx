@@ -1,6 +1,6 @@
 import 'server-only';
 import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
-import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE,FINANCE_LOCK_ACCOUNTS_SRE,FINANCE_LOCK_BANK_STATEMENTS_SRE,FINANCE_LOCK_BOOK_RULES_SHARE} from './native-finance-lock';
+import {nativeFinanceLock} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import {financeCsvRows} from '@erpx/finance-ui/lib/finance-csv';
@@ -23,8 +23,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
-import {FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW,FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_IMPORT_REPLAY,FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_CONFIRM_REPLAY,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_OBLIGATION_EVIDENCE,FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS,FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES,FINANCE_RD_REFUND_REFERENCE_FX_RATES,FINANCE_RD_REFUND_REFERENCE_BOOK_RULES,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
-
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
 const markerName='__refundInstructionBankEvidence';
@@ -41,14 +40,14 @@ const businessInstruction=(i:Row)=>[i.id,i.obligation_id,i.company_id,i.amount_m
 const businessOwner=(o:Row)=>[o.id,o.company_id,o.branch_id,o.department_id,o.return_id,o.billing_correction_id,o.invoice_id,o.source_credit_journal_id,o.party_id,o.currency,o.chart_id,o.balance_account_id,o.amount_minor,o.base_amount_minor,o.created_by,o.created_at,o.approved_by,o.approved_at,o.beneficiary_name,o.beneficiary_account,o.approval_reason,o.direction];
 const csvHeaders=['instruction_id','source_return','direction','date','currency','amount','company_bank_account','counterparty','counterparty_account'];
 async function source(database:SqlDatabase,actor:WorkContext,id:string):Promise<Source>{
- const row=await nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_INSTRUCTION_POINT,[id,actor.companyId],database);
+ const row=await nativeFinanceReadFirst<Row>('finance_rd_refund_instruction_point',[id,actor.companyId],database);
  if(!row)throw new ApiError(404,'REFUND_INSTRUCTION_NOT_FOUND','The actual refund instruction is unavailable in this Company.');
- const owner=await nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_OBLIGATION_EVIDENCE,[row.obligation_id,actor.companyId],database);
+ const owner=await nativeFinanceReadFirst<Row>('finance_rd_refund_obligation_evidence',[row.obligation_id,actor.companyId],database);
  if(!owner)throw new ApiError(404,'REFUND_NOT_FOUND','The original refund obligation is unavailable.');
  const [account,chart,receipt]=await Promise.all([
-  nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,[row.cash_account_id,actor.companyId],database),
-  nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_BANK_CHART_ROW,[owner.chart_id,actor.companyId],database),
-  nativeFinanceReadFirst<ExportReceipt>(FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,[row.export_command_id,actor.companyId],database),
+  nativeFinanceReadFirst<Row>('finance_rd_refund_bank_account_row',[row.cash_account_id,actor.companyId],database),
+  nativeFinanceReadFirst<Row>('finance_rd_refund_bank_chart_row',[owner.chart_id,actor.companyId],database),
+  nativeFinanceReadFirst<ExportReceipt>('finance_rd_refund_bank_export_receipt',[row.export_command_id,actor.companyId],database),
  ]);
  if(!account||!chart||!receipt||receipt.record_id!==row.export_command_id||row.bank_account!==row.cash_account_id||account.chart_id!==owner.chart_id||account.currency!==owner.currency)throw changed();
  const exported=parsed(receipt.result_json),authority=parsed(receipt.authority_json);
@@ -81,15 +80,15 @@ function publicReceipt(value:Record<string,unknown>,key:string,id:string,obligat
  return {id:value.id,imported:1,status:'imported',refundInstructionId:id,refundObligationId:obligationId,bankTransactionId:value.bankTransactionId};
 }
 async function retained(database:SqlDatabase,actor:WorkContext,original:Source,bankId:string){
- const found=await nativeFinanceReadFirst<{command_id:string;actor_id:string;record_id:string;result_json:string;authority_json:string;statement:string;movement:string}>(FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,[actor.companyId,bankId,original.row.id],database);
+ const found=await nativeFinanceReadFirst<{command_id:string;actor_id:string;record_id:string;result_json:string;authority_json:string;statement:string;movement:string}>('finance_rd_refund_bank_retained_receipt',[actor.companyId,bankId,original.row.id],database);
  if(!found)return null;const result=parsed(found.result_json),s=parsed(found.statement),t=parsed(found.movement),authority=parsed(found.authority_json),marker=result?.[markerName];
  if(!result||!s||!t||!record(marker)||!authority||marker.format!=='refund-instruction-bank-evidence/v1'||marker.companyId!==actor.companyId||marker.actorId!==found.actor_id||marker.instructionId!==original.row.id||marker.obligationId!==original.owner.id||marker.sourceFingerprint!==original.fingerprint||authority.companyId!==actor.companyId||authority.branchId!==null||authority.departmentId!==null||found.record_id!==`statement-${found.command_id}`||t.id!==`bankrow-${found.command_id}-0`||result.refundInstructionId!==original.row.id||result.refundObligationId!==original.owner.id||result.bankTransactionId!==t.id||result.id!==s.id||result.imported!==1||result.status!=='imported'||marker.bankFingerprint!==digest([statementImage(s as Row),rowImage(t as Row)]))return null;
- const count=await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,[s.id],database,'count');if(Number(count)!==1)return null;
+ const count=await nativeFinanceReadScalarFirst<number>('finance_rd_refund_bank_transaction_count',[s.id],database,'count');if(Number(count)!==1)return null;
  return {row:{...t,bank_account:s.bank_account} as Row,statement:s as Row,fingerprint:digest([marker,statementImage(s as Row),rowImage(t as Row)])};
 }
 async function referenceImage(database:SqlDatabase,actor:WorkContext){
- const tables=[FINANCE_RD_REFUND_REFERENCE_MONEY_SETTINGS,FINANCE_RD_REFUND_REFERENCE_CURRENCY_SCALES,FINANCE_RD_REFUND_REFERENCE_FX_RATES,FINANCE_RD_REFUND_REFERENCE_BOOK_RULES];
- const rows=await Promise.all(tables.map(async kind=>(await nativeFinanceReadAll<{image:string}>(kind,[actor.companyId],database)).results)),mappings=(await nativeFinanceReadAll<{image:string}>(FINANCE_RD_REFUND_BANK_MAPPINGS,[actor.companyId],database)).results;return digest([...rows,mappings]);
+ const tables=['finance_rd_refund_reference_money_settings','finance_rd_refund_reference_currency_scales','finance_rd_refund_reference_fx_rates','finance_rd_refund_reference_book_rules'];
+ const rows=await Promise.all(tables.map(async kind=>(await nativeFinanceReadAll<{image:string}>(kind,[actor.companyId],database)).results)),mappings=(await nativeFinanceReadAll<{image:string}>('finance_rd_refund_bank_mappings',[actor.companyId],database)).results;return digest([...rows,mappings]);
 }
 async function authority(database:SqlDatabase,actor:WorkContext,purpose:'read'|'pay'|'import',capability:string){
  requirePermission(actor,'finance.read');if(purpose!=='read'){requirePermission(actor,'finance.pay');if(purpose==='import')requirePermission(actor,'finance.write');if(actor.scope.kind!=='holding'||actor.branchId||actor.departmentId)throw new ApiError(403,'COMPANY_TREASURY_REQUIRED','Use the current Company Treasury assignment for this exact instruction.');}
@@ -103,12 +102,12 @@ async function fresh<Result>(actor:WorkContext,run:(database:SqlDatabase)=>Promi
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Instruction bank evidence requires its original fresh Holding transaction.');
  return owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await executeWithNativeEffects(database,[...(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database)),
+  await executeWithNativeEffects(database,[...(await nativeFinanceLock('finance_lock_command_receipts_sre', [], database)),
    ...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),
-   ...(await nativeFinanceLock(FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE, [], database)),
-   ...(await nativeFinanceLock(FINANCE_LOCK_ACCOUNTS_SRE, [], database)),
-   ...(await nativeFinanceLock(FINANCE_LOCK_BANK_STATEMENTS_SRE, [], database)),
-   ...(await nativeFinanceLock(FINANCE_LOCK_BOOK_RULES_SHARE, [], database)),
+   ...(await nativeFinanceLock('finance_lock_parties_corrections_share', [], database)),
+   ...(await nativeFinanceLock('finance_lock_accounts_sre', [], database)),
+   ...(await nativeFinanceLock('finance_lock_bank_statements_sre', [], database)),
+   ...(await nativeFinanceLock('finance_lock_book_rules_share', [], database)),
    attachmentPrivateReadSourceLocks(database)],{db:database,companyId:actor.companyId});
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   return run(database);
@@ -117,14 +116,14 @@ async function fresh<Result>(actor:WorkContext,run:(database:SqlDatabase)=>Promi
 export async function withRefundBankEvidenceImport(actor:WorkContext,id:string,input:RefundBankEvidenceInput,key:string,run:(database:SqlDatabase,witness:RefundBankEvidenceWitness,input:BankImportInput)=>Promise<Record<string,unknown>>):Promise<RefundBankEvidenceResult>{
  requirePermission(actor,'finance.read');requirePermission(actor,'finance.pay');requirePermission(actor,'finance.write');if(actor.scope.kind!=='holding'||actor.branchId||actor.departmentId)throw new ApiError(403,'COMPANY_TREASURY_REQUIRED','Use the current Company Treasury assignment for this exact instruction.');
  return fresh(actor,async database=>withRefundPurchasedCommand(actor,{type:'instructions',ids:[id]},{key,operation:'finance.bank.import',strictPurchase:true},async()=>{
-  const before=await source(database,actor,id),observedReceipt=await nativeFinanceReadFirst(FINANCE_RD_REFUND_BANK_IMPORT_REPLAY,[key,actor.userId,actor.companyId],database),purpose=observedReceipt?'history' as const:'settle-existing' as const,purchase=await requireFinanceDocumentHistory(database,actor,'refund',String(before.owner.id),purpose,true),initialAuthority=await authority(database,actor,'import',purchase.capability),references=await referenceImage(database,actor);
+  const before=await source(database,actor,id),observedReceipt=await nativeFinanceReadFirst('finance_rd_refund_bank_import_replay',[key,actor.userId,actor.companyId],database),purpose=observedReceipt?'history' as const:'settle-existing' as const,purchase=await requireFinanceDocumentHistory(database,actor,'refund',String(before.owner.id),purpose,true),initialAuthority=await authority(database,actor,'import',purchase.capability),references=await referenceImage(database,actor);
   if(samePerson(actor,before.owner.created_by)||samePerson(actor,before.owner.approved_by))throw new ApiError(403,'INDEPENDENT_PAYER_REQUIRED','A different Company Treasury officer must import evidence for this approved obligation.');
   const {expectedVersion,...bankInput}=input,witness:RefundBankEvidenceWitness={instructionId:id,obligationId:String(before.owner.id),expectedVersion,fingerprint:before.fingerprint};
   const prior=await replayCommand<Record<string,unknown>>(database,actor,key,'finance.bank.import',`statement-${key}`,refundBankEvidenceCommandInput(bankInput,witness));
   let result:Record<string,unknown>;
   if(prior)result=prior;else{
    validateRefundBankEvidenceInput((...args)=>new ApiError(...args),before.facts,input);
-   const duplicate=await nativeFinanceReadFirst(FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER, [actor.companyId,id], database);
+   const duplicate=await nativeFinanceReadFirst('finance_rd_refund_bank_duplicate_marker', [actor.companyId,id], database);
    if(duplicate)throw new ApiError(409,'REFUND_BANK_EVIDENCE_ALREADY_IMPORTED','This exact instruction already has retained imported bank evidence. Review its original bank result.');
    result=await run(database,witness,bankInput);
   }
@@ -139,7 +138,7 @@ export async function withRefundBankEvidenceImport(actor:WorkContext,id:string,i
  },database));
 }
 async function markedInstruction(database:SqlDatabase,actor:WorkContext,bankId:string){
- return nativeFinanceReadFirst<{instruction_id:string|null}>(FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,[bankId,actor.companyId],database);
+ return nativeFinanceReadFirst<{instruction_id:string|null}>('finance_rd_refund_bank_marked_instruction',[bankId,actor.companyId],database);
 }
 export type RefundBankEvidenceReadScope={functionalCurrencies:Record<string,string>;candidates(owner:Row,candidates:Row[]):Promise<Row[]>;canImport(owner:Row,instruction:Row):Promise<boolean>};
 /** Keep original unmarked Banking imports under the identical old candidate
@@ -150,12 +149,12 @@ function readScope(database:SqlDatabase,actor:WorkContext,checks:(()=>Promise<vo
   if(owner.status!=='approved'||!['exported','unknown'].includes(String(instruction.status)))return false;
   try{
    const original=await source(database,actor,String(instruction.id));if(original.owner.id!==owner.id||Number(original.row.version)!==Number(instruction.version)||original.account.status!=='active'||original.account.category!=='asset'||!['none','bank'].includes(String(original.account.control_kind))||original.chart.status!=='active'||!Number.isSafeInteger(original.facts.amountMinor)||original.facts.amountMinor<=0)return false;
-   if(await nativeFinanceReadFirst(FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,[actor.companyId,original.account.chart_id],database))return false;
+   if(await nativeFinanceReadFirst('finance_rd_secondary_chart_rule_approved',[actor.companyId,original.account.chart_id],database))return false;
    const selected=await requireFinanceDocumentHistory(database,actor,'refund',String(owner.id),'settle-existing',true),initialAuthority=await authority(database,actor,'import',selected.capability);
    if(samePerson(actor,owner.created_by)||samePerson(actor,owner.approved_by))return false;
    functionalCurrencies[String(instruction.id)]=String(original.chart.base_currency);
    checks.push(async()=>{const after=await source(database,actor,String(instruction.id));if(digest([after.row,after.owner,after.account,after.chart,after.exportReceipt])!==digest([original.row,original.owner,original.account,original.chart,original.exportReceipt])||initialAuthority!==await authority(database,actor,'import',selected.capability))throw changed();await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability:selected.capability,purpose:'settle-existing'});});
-   if(await nativeFinanceReadFirst(FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER,[actor.companyId,instruction.id],database))return false;
+   if(await nativeFinanceReadFirst('finance_rd_refund_bank_instruction_marker',[actor.companyId,instruction.id],database))return false;
    return true;
   }catch(error){if(error instanceof ApiError&&([403,404].includes(error.status)||error.status===409&&['REFUND_BANK_EVIDENCE_SOURCE_CHANGED','FEATURE_COMING_SOON'].includes(error.code)))return false;throw error;}
  },candidates:async(owner,candidates)=>{
@@ -180,7 +179,7 @@ export async function withRefundBankEvidenceConfirmation<Result>(actor:WorkConte
  const result=await fresh(actor,async database=>{
   const scoped=await markedInstruction(database,actor,input.bankTransactionId);if(!scoped)return {handled:false as const};
   if(scoped.instruction_id!==id)throw new ApiError(422,'REFUND_BANK_PROVENANCE_REQUIRED','This scoped bank row belongs to a different original refund instruction.');
-  const mode='enforced' as const,original=await source(database,actor,id),prior=await nativeFinanceReadFirst(FINANCE_RD_REFUND_CONFIRM_REPLAY,[key,actor.userId,actor.companyId],database),purpose=prior?'history' as const:'settle-existing' as const,selected=await requireFinanceDocumentHistory(database,actor,'refund',String(original.owner.id),purpose,true),initialAuthority=await authority(database,actor,'pay',selected.capability),proof=await retained(database,actor,original,input.bankTransactionId),references=await referenceImage(database,actor);
+  const mode='enforced' as const,original=await source(database,actor,id),prior=await nativeFinanceReadFirst('finance_rd_refund_confirm_replay',[key,actor.userId,actor.companyId],database),purpose=prior?'history' as const:'settle-existing' as const,selected=await requireFinanceDocumentHistory(database,actor,'refund',String(original.owner.id),purpose,true),initialAuthority=await authority(database,actor,'pay',selected.capability),proof=await retained(database,actor,original,input.bankTransactionId),references=await referenceImage(database,actor);
   if(!proof)throw new ApiError(422,'REFUND_BANK_PROVENANCE_REQUIRED','Choose the original imported evidence for this exact refund instruction.');
   const value=await withRefundPurchasedCommand(actor,{type:'instructions',ids:[id]},{key,operation:'finance.refund.confirm',strictPurchase:true},()=>run(database),database);await flushFinanceDeferredEffects(database);
   const after=await source(database,actor,id),final=await retained(database,actor,after,input.bankTransactionId);

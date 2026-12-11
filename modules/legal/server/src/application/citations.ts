@@ -1,7 +1,7 @@
 import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/application/ports";
 import type { DocumentVersion, LegalItem } from "@erpx/legal-server/domain/model";
 import type { LegalEvidenceSource } from "@erpx/legal-server/domain/knowledge";
-export type LegalDocumentCitationChunk = { id: string; document_id: string; page: number | null; page_mapping: boolean; section: string; text: string; document_checksum: string };
+type LegalDocumentCitationChunk = { id: string; document_id: string; page: number | null; page_mapping: boolean; section: string; text: string; document_checksum: string };
 export function createLegalCitationQuery(ports: {
   law(id: string, asOf?: unknown): Promise<LegalEvidenceSource & { asOf: string; href: string; originalUrl: string; notice: string }>;
   chunk(id: string): Promise<LegalDocumentCitationChunk | null>; document(id: string): Promise<DocumentVersion>; item(id: string): Promise<LegalItem>;

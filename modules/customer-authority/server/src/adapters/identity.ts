@@ -8,7 +8,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {customerAuthorityCandidates} from "@erpx/finance-server/public/customer-authority-changes";
 
 import {createCustomerIdentityApplication,type IdentityRepository} from "@erpx/customer-authority-server/application/identity";
-import {CA_RD_IDENTITY_CHANGE_ROWS,CA_RD_IDENTITY_CHANGE_HISTORY,nativeOwnerReadAll} from './native-owner-read';
+import {nativeOwnerReadAll} from './native-owner-read';
 /**
  * Retained identity-change read projections only. The request and
  * approve/reject/resubmit commands are native-owned
@@ -17,8 +17,8 @@ import {CA_RD_IDENTITY_CHANGE_ROWS,CA_RD_IDENTITY_CHANGE_HISTORY,nativeOwnerRead
  */
 function ports(a:WorkContext) { return {actorId:a.userId,companyScope:!a.branchId&&!a.departmentId,require:(permission:"commerce.read"|"commerce.sales"|"commerce.approve")=>requirePermission(a,permission),canApprove:()=>hasPermission(a,'commerce.approve'),canSales:()=>hasPermission(a,'commerce.sales'),canRead:()=>hasPermission(a,'commerce.read'),clock:{now:()=>Date.now()},error:(status:number,code:string,message:string)=>new ApiError(status,code,message)}; }
 function repository(a:WorkContext,write:import("@erpx/platform-runtime-server/public/runtime/types").SqlDatabase):IdentityRepository{return {
- rows:async()=>(await nativeOwnerReadAll<Row>(CA_RD_IDENTITY_CHANGE_ROWS,[a.userId,a.companyId],write,a.holdingSlug)).results,
- customers:()=>customerAuthorityCandidates(write,a.companyId,'identity'),history:async id=>(await nativeOwnerReadAll<Row>(CA_RD_IDENTITY_CHANGE_HISTORY,[id],write,a.holdingSlug)).results,
+ rows:async()=>(await nativeOwnerReadAll<Row>('customer_authority_rd_identity_change_rows',[a.userId,a.companyId],write,a.holdingSlug)).results,
+ customers:()=>customerAuthorityCandidates(write,a.companyId,'identity'),history:async id=>(await nativeOwnerReadAll<Row>('customer_authority_rd_identity_change_history',[id],write,a.holdingSlug)).results,
  };}
 function application(a:WorkContext){return createCustomerIdentityApplication({...ports(a),repository:async()=>repository(a,(await holdingResources(a.holdingId)).write)});}
 export function customerIdentityWorkspace(a:WorkContext){return application(a).customerIdentityWorkspace();}

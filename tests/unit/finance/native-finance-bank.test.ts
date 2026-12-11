@@ -32,9 +32,11 @@ describe('native Finance bank transport',()=>{
   const missing=await createNativeFinanceBankCommand(config,async()=>json({data:{}}))(request({}),actor,'acme',['bank','statements','import'],{});
   expect(missing?.status).toBe(502);
  });
- it('leaves the legacy path only when the selector is absent',async()=>{
+ it('fails closed when bank configuration is absent',async()=>{
   delete process.env.ERPX_NATIVE_FINANCE_BANK_CONFIG;
   const {nativeFinanceBankCommand}=await import('../../../modules/finance/ui/src/adapters/server/native-finance-bank');
-  expect(await nativeFinanceBankCommand(request({}),actor,'acme',['bank','statements','import'],{})).toBeUndefined();
+  const response=await nativeFinanceBankCommand(request({}),actor,'acme',['bank','statements','import'],{});
+  expect(response?.status).toBe(503);
+  expect(await response?.json()).toMatchObject({error:{code:'NATIVE_FINANCE_CONFIGURATION_REQUIRED'}});
  });
 });

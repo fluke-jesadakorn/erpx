@@ -28,12 +28,12 @@ type Settings = Readonly<{
   holdings: readonly Holding[];
 }>;
 
-export type NativeLane12Page<T extends Record<string, unknown>> = Readonly<{
+type NativeLane12Page<T extends Record<string, unknown>> = Readonly<{
   rows: T[];
   rowCount: number;
 }>;
 
-export type NativeLane12Attribute = Readonly<{
+type NativeLane12Attribute = Readonly<{
   id: string;
   version: number;
   definition: Record<string, unknown>;
@@ -56,12 +56,6 @@ const id = (value: unknown, max = 200): value is string =>
   text(value, max) && value.length > 0 && /^[A-Za-z0-9_.:-]+$/.test(value);
 const slug = (value: unknown): value is string =>
   id(value, 128) && /^[a-z0-9_-]+$/.test(value);
-
-export function nativeLane12Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
 
 function configuration(): Settings {
   const raw = process.env[ENV];

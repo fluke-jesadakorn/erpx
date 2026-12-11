@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 vi.mock('server-only', () => ({}));
 import { selectOneFrom } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
-import { LK_PACKAGE_OBLIGATIONS_SHARE, LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE, LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE, nativeBenefitLock } from '../../../modules/benefits/server/src/adapters/native-benefit-read';
+import { nativeBenefitLock } from '../../../modules/benefits/server/src/adapters/native-benefit-read';
 import { benefitAssignmentSelectSql } from '../../../modules/benefits/server/src/adapters/purchases';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
@@ -71,6 +71,10 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
     expect(purchases).not.toContain('`SELECT 1 FROM assignments selected WHERE');
     expect(purchases.match(/selectOneFrom\(/g) ?? []).toHaveLength(1);
     expect(purchases.match(/SELECT 1 FROM/g) ?? []).toHaveLength(0);
+    // benefitAssignmentModulePredicate is owner-local; the kept live
+    // benefitAssignmentSelectSql above renders it byte-for-byte.
+    expect(purchases.match(/export const benefitAssignmentModulePredicate\s*=/g) ?? []).toHaveLength(0);
+    expect(purchases.match(/const benefitAssignmentModulePredicate\s*=/g) ?? []).toHaveLength(1);
   });
 
   test('the fold adds no write, row-lock, native registry or cross-owner consumer', () => {
@@ -79,13 +83,13 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
       expect(src(name), name).not.toContain('@erpx/benefits-server/adapters/benefits-native-read');
     }
     expect(src('purchases.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
-    expect(src('purchases.ts')).toContain('LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE');
+    expect(src('purchases.ts')).toContain('benefits_lk_source_read_share_row_exclusive');
     const record = src('record-purchases.ts');
     expect(record.match(/benefitAssignmentSelectSql/g) ?? []).toHaveLength(3); // import + two EXISTS callers
   });
 
-  test('retirement:ts-statements is 20, strictly below the r29/r30 BEFORE=26 baseline', () => {
-    expect(kpi()).toBe(24);
+  test('retirement:ts-statements is 14, strictly below the r29/r30 BEFORE=26 baseline', () => {
+    expect(kpi()).toBe(14);
     expect(kpi()).toBeLessThan(26);
   });
 });
@@ -94,9 +98,9 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
 // `LOCK TABLE` text moved to the native owner contract; callers keep the same
 // synchronous statement lists, batch order and caller-unit transaction scope.
 const lockSql = {
-  [LK_PACKAGE_OBLIGATIONS_SHARE]: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs,command_receipts IN SHARE MODE',
-  [LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE]: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_dependents,benefit_dependent_events,benefit_enrollment_windows,benefit_window_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE MODE',
-  [LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE]: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE ROW EXCLUSIVE MODE',
+  ['benefits_lk_package_obligations_share']: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs,command_receipts IN SHARE MODE',
+  ['benefits_lk_people_package_obligations_share']: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_dependents,benefit_dependent_events,benefit_enrollment_windows,benefit_window_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE MODE',
+  ['benefits_lk_source_read_share_row_exclusive']: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE ROW EXCLUSIVE MODE',
 } as const;
 const lockContract = () =>
   JSON.parse(readFileSync(resolve(srcRoot, 'adapters', 'benefits-lock-plans.json'), 'utf8')) as Record<string, string>;
@@ -123,31 +127,31 @@ describe('benefits read-tail r31 native lock registry', () => {
         };
       },
     } as unknown as SqlDatabase;
-    const statement = nativeBenefitLock(database, LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE);
+    const statement = nativeBenefitLock(database, 'benefits_lk_source_read_share_row_exclusive');
     expect((statement as unknown as { then?: unknown }).then).toBeUndefined();
     await statement.run();
-    expect(calls).toEqual([{ sql: lockSql[LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE], values: [] }]);
+    expect(calls).toEqual([{ sql: lockSql['benefits_lk_source_read_share_row_exclusive'], values: [] }]);
   });
 
   test('unknown kinds and unexpected binds fail closed', () => {
     const database = { prepare: () => ({ bind: () => ({}) }) } as unknown as SqlDatabase;
     expect(() => nativeBenefitLock(database, 'benefits_lk_unknown')).toThrow('BENEFIT_LOCK_PLAN_INVALID');
-    expect(() => nativeBenefitLock(database, LK_PACKAGE_OBLIGATIONS_SHARE, ['unexpected'])).toThrow('BENEFIT_LOCK_PLAN_INVALID');
+    expect(() => nativeBenefitLock(database, 'benefits_lk_package_obligations_share', ['unexpected'])).toThrow('BENEFIT_LOCK_PLAN_INVALID');
   });
 
   test('the three lock callers delegate without composing LOCK TABLE', () => {
     for (const [name, kind] of [
-      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
-      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
-      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
+      ['purchases.ts', 'benefits_lk_source_read_share_row_exclusive'],
+      ['package-obligations.ts', 'benefits_lk_package_obligations_share'],
+      ['people-package-obligations.ts', 'benefits_lk_people_package_obligations_share'],
     ] as const) {
       expect(src(name), name).toContain(kind);
       expect(src(name), name).toContain('nativeBenefitLock');
       expect(src(name), name).not.toContain('LOCK TABLE');
     }
-    expect(src('purchases.ts')).toContain('return [nativeBenefitLock(database,LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE),...benefitPeopleSourceLocks(database),...benefitEligibilitySourceLocks(database)]');
-    expect(src('package-obligations.ts')).toContain('database.batch([nativeBenefitLock(database,LK_PACKAGE_OBLIGATIONS_SHARE),...benefitEligibilitySettlementLocks(database)])');
-    expect(src('people-package-obligations.ts')).toContain('await nativeBenefitLock(database,LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE).run()');
+    expect(src('purchases.ts')).toContain('return [nativeBenefitLock(database,"benefits_lk_source_read_share_row_exclusive"),...benefitPeopleSourceLocks(database),...benefitEligibilitySourceLocks(database)]');
+    expect(src('package-obligations.ts')).toContain('database.batch([nativeBenefitLock(database,"benefits_lk_package_obligations_share"),...benefitEligibilitySettlementLocks(database)])');
+    expect(src('people-package-obligations.ts')).toContain('await nativeBenefitLock(database,"benefits_lk_people_package_obligations_share").run()');
   });
 
   test('the Rust registry pins the TypeScript lock contract', () => {

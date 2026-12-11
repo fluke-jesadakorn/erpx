@@ -9,7 +9,7 @@ import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
-export interface OwnerCommands<Effect> {
+interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>): Promise<Result>;
 }

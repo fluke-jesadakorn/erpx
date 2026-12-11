@@ -10,7 +10,7 @@ import type {WorkplacePlatformUatUser} from "../../../fixtures/shared/builders/e
 import type {operationsWorkspace,operationsExceptionDetail} from "@erpx/operations-server/public/operations-exceptions";
 import type {agentWorkspace} from "@erpx/agent-server/public/agent-governance";
 import type {NativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
-import type {TargetBillingPeriodView} from "@erpx/billing-server/public/billing-target";
+import type {TargetBillingPeriodView} from "@erpx/billing-server/domain/target";
 import type {connectionInput} from "@erpx/identity-access-server/domain/directories";
 import type {z} from 'zod';
 

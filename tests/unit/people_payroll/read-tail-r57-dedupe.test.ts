@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
   ppRd57PeopleIdGuard,
-  ppRd57CompRevisionByEngagementSql,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r57-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -47,38 +46,21 @@ const oracles: Row[] = [
     inline: '"EXISTS(SELECT 1 FROM hr_people WHERE id=? AND version=?)"',
     binds: 'ppRd57PeopleIdGuard(" AND version=?"), [personId, expectedVersion]',
   },
-  {
-    file: 'people-evaluation.ts', render: () => ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC"),
-    literal: compApprovedOrders, call: `ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC")`,
-    inline: `"SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC"`,
-    binds: `ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC")).bind(id, date, date2)`,
-  },
-  {
-    file: 'people-evaluation.ts', render: () => ppRd57CompRevisionByEngagementSql(" AND status IN ('approved','superseded') ORDER BY effective_from DESC"),
-    literal: compStatesOrders, call: `ppRd57CompRevisionByEngagementSql(" AND status IN ('approved','superseded') ORDER BY effective_from DESC")`,
-    inline: `"SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('approved','superseded') ORDER BY effective_from DESC"`,
-    binds: `ppRd57CompRevisionByEngagementSql(" AND status IN ('approved','superseded') ORDER BY effective_from DESC")).bind(id)`,
-  },
-  {
-    file: 'people-evaluation.ts', render: () => ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)"),
-    literal: compApproved, call: `ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)")`,
-    inline: `"SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)"`,
-    binds: `ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)")).bind(id, effectiveFrom, effectiveFrom2)`,
-  },
 ];
 
 // The three compensation-revision row lists moved onto native read-plan kinds
 // owned by native_read_sql.rs; the delegate column is '' because each caller
-// names its kind directly. The builder itself is unchanged and still exported.
+// names its kind directly. The former builder is deleted (zero prod consumers);
+// its literals stay pinned below and in the Rust registry.
 const migrated: Array<[string, string, string, string, string, string]> = [
-  ['people-evaluation.ts', oracles[2].call, compApprovedOrders, 'PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES', '', 'nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES, [id, date, date2], database)'],
-  ['people-evaluation.ts', oracles[3].call, compStatesOrders, 'PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY', '', 'nativePeoplePayrollReadAll<Compensation>(PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY, [id], database)'],
-  ['people-evaluation.ts', oracles[4].call, compApproved, 'PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES', '', 'nativePeoplePayrollReadAll<Compensation & { components_json: string }>(PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES, [id, effectiveFrom, effectiveFrom2], database)'],
+  ['people-evaluation.ts', `ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC")`, compApprovedOrders, 'people_payroll_rd_eval_workspace_wages', '', "nativePeoplePayrollReadAll<Compensation>('people_payroll_rd_eval_workspace_wages', [id, date, date2], database)"],
+  ['people-evaluation.ts', `ppRd57CompRevisionByEngagementSql(" AND status IN ('approved','superseded') ORDER BY effective_from DESC")`, compStatesOrders, 'people_payroll_rd_eval_detail_salary', '', "nativePeoplePayrollReadAll<Compensation>('people_payroll_rd_eval_detail_salary', [id], database)"],
+  ['people-evaluation.ts', `ppRd57CompRevisionByEngagementSql(" AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)")`, compApproved, 'people_payroll_rd_eval_draft_wages', '', "nativePeoplePayrollReadAll<Compensation & { components_json: string }>('people_payroll_rd_eval_draft_wages', [id, effectiveFrom, effectiveFrom2], database)"],
 ];
 
 describe('People Payroll read-tail r57 dedupe', () => {
-  test('two owner-local builders render six byte-identical, read-only heads', () => {
-    expect(oracles).toHaveLength(5);
+  test('the surviving guard renders byte-identical, read-only heads', () => {
+    expect(oracles).toHaveLength(2);
     for (const o of oracles) {
       expect(o.render(), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
@@ -116,7 +98,11 @@ describe('People Payroll read-tail r57 dedupe', () => {
     const exported = src('native-people-payroll-read.ts');
     for (const [file, call, absent, kind, delegate, shape] of migrated) {
       const text = src(file);
-      expect(exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1], kind).toBeTruthy();
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, kind).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(text, file + ' builder call removed').not.toContain(call);
       expect(text, file + ' inline copy removed').not.toContain(absent);
       expect(reads, file + ' native owner owns the retired literal').toContain(`sql: "${absent}"`);
@@ -129,12 +115,13 @@ describe('People Payroll read-tail r57 dedupe', () => {
     expect(src('people-evaluation.ts'), 'people-evaluation no longer imports r57').not.toContain("from './pp-read-tail-r57-sources'");
   });
 
-  test('helper delegates both heads to the shared round-2c/2d builders', () => {
+  test('helper delegates the surviving head to the shared round-2d builder', () => {
     const helper = src('pp-read-tail-r57-sources.ts');
-    expect((helper.match(/export const ppRd57/g) ?? []).length).toBe(2);
+    expect((helper.match(/export const ppRd57/g) ?? []).length).toBe(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(helper).toContain("from './pp-read-tail-round2c-sources'");
-    expect(helper).toContain("ppRdRound2cStarByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
+    expect(helper).not.toContain('ppRd57CompRevisionByEngagementSql');
+    expect(helper).not.toContain("from './pp-read-tail-round2c-sources'");
+    expect(helper).not.toContain("ppRdRound2cStarByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
     expect(helper).toContain("from './pp-read-tail-round2d-sources'");
     expect(helper).toContain("ppRdRound2dExistsById('hr_people', tail)");
     expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativePpStatement/i);
@@ -142,9 +129,6 @@ describe('People Payroll read-tail r57 dedupe', () => {
   });
 
   test('r54/r55/r56 builders, advisory, locks, native kinds and cross-owner tails stay untouched', () => {
-    expect(src('pp-read-tail-r54-sources.ts')).toContain('export const ppRd54RunEvidenceGuard');
-    expect(src('pp-read-tail-r55-sources.ts')).toContain('export const ppRd55AttachmentPresenceV2');
-    expect(src('pp-read-tail-r56-sources.ts')).toContain('export const ppRd56EngagementGuard');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');

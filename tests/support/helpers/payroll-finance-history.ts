@@ -11,7 +11,7 @@ import {financeDocumentFlow,financeDocumentPresentationAccess,financeSourceDocum
 import {bookRuleSchema,prepareBookRule,decideBookRule} from "@erpx/finance-server/public/finance-books";
 import {seedFinanceJournal} from "./finance-journal-seed";
 import {importBankStatement} from '@erpx/finance-server/public/finance';
-import {journalDetail,ledgerWorkspace} from "@erpx/finance-server/public/ledger";
+import {journalDetail} from "@erpx/finance-server/public/ledger";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {attachmentContent,bindRecordAttachmentSet} from "@erpx/files-server/public/attachments/service";
 import {env} from "../runtime-env";
@@ -58,8 +58,7 @@ export async function assertPayrollFinanceHistory(f:Fixture,actor:WorkContext,pa
  // This owner has no generic Finance invoice/payment relation, even when a
  // caller passes a real Payroll journal ID as an alternate document kind.
  for(const kind of ["invoice","payment"] as const)expect(await financeProductDocumentEntry(db,scope,{kind,id})).toBeNull();
- await expect(ledgerWorkspace(actor,f.chart)).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
- await expect(journalDetail(payrollActor,id,db)).rejects.toMatchObject({status:403});
+  await expect(journalDetail(payrollActor,id,db)).rejects.toMatchObject({status:403});
  expect(await financeProductDocumentEntry(db,{...scope,assignmentVersion:scope.assignmentVersion+1},{kind:"journal",id})).toBeNull();
  // Existing Payroll role remains selected until the user chooses an existing
  // Finance-authorized assignment through the ordinary revisioned service.

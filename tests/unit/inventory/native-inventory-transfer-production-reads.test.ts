@@ -3,12 +3,6 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
 import {productionCommandSources} from '../../../modules/inventory/server/src/adapters/production-command-sources';
-import {
-  INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS,INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT,
-  INVENTORY_RD_TRANSFER_OPTION_LOTS,INVENTORY_RD_TRANSFER_DETAIL_LINES,INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS,
-  INVENTORY_RD_TRANSFER_DETAIL_DECISIONS,INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE,INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE,
-  INVENTORY_GUARD_TRANSFER_FILE_OWNER,INVENTORY_GUARD_TRANSIT_FILE_OWNER,
-} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
 
@@ -45,7 +39,7 @@ describe('native Inventory transfer and production reads',()=>{
   it('plans the production material-lot read with caller-unit binds',async()=>{
     const bodies=stub('SELECT 1'),db=fakeDb();
     await productionCommandSources(db as never).availableMaterialLots('spec-1','company','w1');
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_production_available_material_lots']);
     expect(bodies.map(x=>x.values)).toEqual([['spec-1','company','w1']]);
   });
 
@@ -54,7 +48,7 @@ describe('native Inventory transfer and production reads',()=>{
     const guards=productionCommandSources(db as never);
     await guards.guardIssueDate('command-key-1','issue-date-0','w1','p1','2026-12-05').withContext({db:db as never}).run();
     await guards.guardOutputDate('command-key-1','output-movement-date','w1','p2','2026-12-06').withContext({db:db as never}).run();
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT,INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_guard_no_later_ledger_movement','inventory_guard_no_later_ledger_movement']);
     expect(bodies.map(x=>x.values)).toEqual([
       ['w1','p1','2026-12-05'],
       ['w1','p2','2026-12-06'],
@@ -66,8 +60,8 @@ describe('native Inventory transfer and production reads',()=>{
     expect(production).not.toContain('db.prepare');
     expect(production).not.toContain('noLaterLedgerMovementSql');
     expect(production).not.toContain('activeQualityHoldExistsSql');
-    expect(production).toContain('INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS');
-    expect(production).toContain('INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT');
+    expect(production).toContain('inventory_rd_production_available_material_lots');
+    expect(production).toContain('inventory_guard_no_later_ledger_movement');
 
     const transfers=readFileSync(`${root}/modules/inventory/server/src/adapters/inventory-transfers.ts`,'utf8');
     expect(transfers).not.toContain('lotBalanceRowsHeadSql');
@@ -76,17 +70,17 @@ describe('native Inventory transfer and production reads',()=>{
     expect(transfers).not.toContain('decisionActorRowsSql');
     expect(transfers).not.toContain('inventorycommerceProjection');
     for(const kind of [
-      'INVENTORY_RD_TRANSFER_OPTION_LOTS','INVENTORY_RD_TRANSFER_DETAIL_LINES',
-      'INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS','INVENTORY_RD_TRANSFER_DETAIL_DECISIONS',
+      'inventory_rd_transfer_option_lots','inventory_rd_transfer_detail_lines',
+      'inventory_rd_transfer_detail_allocations','inventory_rd_transfer_detail_decisions',
     ]) expect(transfers).toContain(kind);
 
     const attachments=readFileSync(`${root}/modules/inventory/server/src/adapters/transfer-attachment-purchases.ts`,'utf8');
     expect(attachments).not.toContain("to_jsonb(transfer_file_source)");
-    expect(attachments).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(attachments).toContain('inventory_lock_assignment_row');
     for(const kind of [
-      'INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE','INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE',
-      'INVENTORY_GUARD_TRANSFER_FILE_OWNER','INVENTORY_GUARD_TRANSIT_FILE_OWNER',
-      'INVENTORY_GUARD_TRANSFER_AUTHORITY','INVENTORY_GUARD_TRANSIT_AUTHORITY',
+      'inventory_rd_transfer_attachment_image','inventory_rd_transit_attachment_image',
+      'inventory_guard_transfer_file_owner','inventory_guard_transit_file_owner',
+      'inventory_guard_transfer_authority','inventory_guard_transit_authority',
     ]) expect(attachments).toContain(kind);
 
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');

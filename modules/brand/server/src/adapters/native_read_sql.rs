@@ -1,9 +1,10 @@
-//! Owner-local native read ports for the Brand residual SELECT tail.
+//! Internal byte-parity oracle for the Brand residual SELECT tail.
 //!
-//! The axum `branding/read-port` ingress resolves one of the kinds below to an
-//! exact statement plan; the TypeScript caller executes that plan on its own
-//! already-open unit, so no owner SQL literal remains in TypeScript and no SQL
-//! is ever accepted from the wire. Reads carry no receipt/audit/outbox ledger.
+//! No wire ingress plans statements any more: the metric reads are executed
+//! by the owner on the `branding/executive-metric` route and the evidence
+//! search by native lane 39 on its own route, so no SQL or bind array ever
+//! crosses to a TypeScript caller. This planner remains only as the exact
+//! statement oracle those owner-executed routes are pinned against in tests.
 //! The canonical organization node projection is inlined verbatim from the
 //! Organization owner's registered `ORG_NODES_SOURCE` so the planned SQL stays
 //! byte-identical to the retired owner literals.

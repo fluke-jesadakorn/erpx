@@ -1236,10 +1236,6 @@ impl PreparedQualityCancellation {
         &self.receipt
     }
 
-    pub fn hold_facts(&self) -> QualityHoldFacts {
-        self.source.hold.facts()
-    }
-
     pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
         require_quality_cancellation_write_locks(c).await?;
         let current = cancellation_source(

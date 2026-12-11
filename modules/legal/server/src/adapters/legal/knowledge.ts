@@ -11,20 +11,14 @@ import {validateLegalAiCitations as validateCitations,type LegalEvidenceSource,t
 import { legalAccessEvent } from '@erpx/collaboration-server/public/native/native-legal-access-event';
 import { nativeLegalAuxiliaryRead } from '../native-legal-auxiliary';
 import { nativeLegalTextApproved } from '../native-lane-26/client';
-import { legalActiveDestructionGuardHead } from '../legal-read-tail-r46-sources';
-import { legalAttachmentAvailableSql } from '../legal-read-tail-r47-sources';
-import { legalDisposedGuardSql } from '../legal-read-tail-r39-sources';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { engineeringVerificationPredicate, engineeringVerificationContext } from "@erpx/platform-administration-server/public/engineering-verification";
 import { hasPermission as hasPerm } from "@erpx/identity-access-ui/lib/permissions";
-import { nativeLegalReadFirst, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG } from '../native-legal-read';
-const KNOWLEDGE_KINDS={n:{open:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN,enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR,false:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE},r:{open:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN,enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR,false:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE}} as const;
-const KNOWLEDGE_PROD_KINDS={n:{enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD},r:{enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD}} as const;
-const KNOWLEDGE_BUILT_KINDS={n:{enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT},r:{enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT}} as const;
-const KNOWLEDGE_ENG_KINDS={n:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,r:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG} as const;
-/** Shared by search and direct citations; aliases must be legal_documents d and legal_items i.
- * Retained for the command-side availability check in `citations.ts` and the AI evidence reads. */
-export const legalEvidenceDocumentAvailableSql = `${legalAttachmentAvailableSql('clean_link','clean_file')} AND ${legalDisposedGuardSql('disposed','d.id')} ${legalActiveDestructionGuardHead()}`;
+import { nativeLegalReadFirst } from '../native-legal-read';
+const KNOWLEDGE_KINDS={n:{open:'legal_rd_knowledge_document_available_n_open',enf:'legal_rd_knowledge_document_available_n_enf',mgr:'legal_rd_knowledge_document_available_n_mgr',false:'legal_rd_knowledge_document_available_n_false'},r:{open:'legal_rd_knowledge_document_available_r_open',enf:'legal_rd_knowledge_document_available_r_enf',mgr:'legal_rd_knowledge_document_available_r_mgr',false:'legal_rd_knowledge_document_available_r_false'}} as const;
+const KNOWLEDGE_PROD_KINDS={n:{enf:'legal_rd_knowledge_document_available_n_enf_prod',mgr:'legal_rd_knowledge_document_available_n_mgr_prod'},r:{enf:'legal_rd_knowledge_document_available_r_enf_prod',mgr:'legal_rd_knowledge_document_available_r_mgr_prod'}} as const;
+const KNOWLEDGE_BUILT_KINDS={n:{enf:'legal_rd_knowledge_document_available_n_enf_built',mgr:'legal_rd_knowledge_document_available_n_mgr_built'},r:{enf:'legal_rd_knowledge_document_available_r_enf_built',mgr:'legal_rd_knowledge_document_available_r_mgr_built'}} as const;
+const KNOWLEDGE_ENG_KINDS={n:'legal_rd_knowledge_document_available_n_eng',r:'legal_rd_knowledge_document_available_r_eng'} as const;
 /** Exact projection of the native `knowledge` auxiliary read; the transport accepts
  * every authoritative field and no view SQL remains in TypeScript. */
 type LegalKnowledgeView = { sources: LegalEvidenceSource[]; conflicts: number; authoredItems?: LegalEvidenceSource[] };

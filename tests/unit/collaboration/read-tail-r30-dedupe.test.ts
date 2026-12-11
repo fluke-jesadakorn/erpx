@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingTeamMembersAgg, socialFollowPostExists, socialPostByIdPredicate, socialPostRecipientExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialFollowPostExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -22,10 +23,13 @@ const HEAD = 'SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND '
 const ACK_TAIL = 'NOT EXISTS(SELECT 1 FROM social_handover_acknowledgements acknowledgement WHERE acknowledgement.post_id=p.id AND acknowledgement.user_id=recipient.user_id AND acknowledgement.post_version=p.version)';
 
 describe('Collaboration read-tail r30 parameterized families', () => {
-  test('socialPostByIdPredicate is reused at every surviving TypeScript inline call site', () => {
+  // socialPostByIdPredicate retired (lane 149): the scoped head is planned
+  // by the native guard kinds; HEAD above pins the retired rendering.
+  test('the TS predicate is absent and every former call site uses a native kind', () => {
     const predicate = "p.version=? AND p.state='published' AND sourceAccess()";
-    expect(socialPostByIdPredicate(predicate)).toBe(HEAD + predicate);
-    expect(socialPostByIdPredicate('scope.where')).toBe(HEAD + 'scope.where');
+    expect(HEAD + predicate).toBe("SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.version=? AND p.state='published' AND sourceAccess()");
+    expect(planSql('social_source_published_guard')).toContain('SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.version=?');
+    expect(shared.match(/socialPostByIdPredicate/g) ?? []).toHaveLength(0);
     // The fourth call site moved to the native Social source-link ingress, the
     // published-source guard moved to the owner read plan, and the read-policy
     // require-read guard moved to the work_social_require_read owner kind.
@@ -40,12 +44,14 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(socialSource).not.toContain('${socialPostByIdPredicate(');
   });
 
-  test('socialPostRecipientExists stays byte-identical to both handover literals', () => {
-    expect(socialPostRecipientExists('recipient.user_id=?')).toBe('EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)');
-    expect(socialPostRecipientExists(ACK_TAIL)).toBe(`EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND ${ACK_TAIL})`);
-    expect(shared.match(/export const socialPostRecipientExists=/g) ?? []).toHaveLength(1);
-    // The receipts read moved to the native readable_handover_receipts kind;
-    // the shared renderer still reproduces the retired bytes (above).
+  // socialPostRecipientExists retired (lane 149): the recipient guard is
+  // planned by the native readable_handover_receipts kind and the
+  // work_package_obligation_facts handover arm; literals pin both bytes.
+  test('the TS recipient guard is absent and both reads use native kinds', () => {
+    const planner = src('notification_statement.rs');
+    expect(planner).toContain('recipient = "EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)"');
+    expect(planner).toContain(`EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND ${ACK_TAIL})`);
+    expect(shared.match(/socialPostRecipientExists/g) ?? []).toHaveLength(0);
     expect(receipts).toContain("'readable_handover_receipts'");
     expect(receipts).not.toContain('socialPostRecipientExists');
     expect(obligations).toContain("'work_package_obligation_facts'");
@@ -53,10 +59,10 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(receipts).not.toContain('EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND recipient.user_id=?)');
   });
 
-  test('messagingTeamMembersAgg is generalized without changing renderings', () => {
-    expect(messagingTeamMembersAgg('r.team_id')).toBe('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=r.team_id)');
-    expect(messagingTeamMembersAgg('?')).toBe('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=?)');
-    expect(shared.match(/export const messagingTeamMembersAgg=/g) ?? []).toHaveLength(1);
+  // messagingTeamMembersAgg retired: the team member aggregate is owned by
+  // the native messaging_purchase_image_team kind; no TS generator remains.
+  test('messagingTeamMembersAgg is absent from the shared fragment file', () => {
+    expect(shared.match(/messagingTeamMembersAgg/g) ?? []).toHaveLength(0);
     expect(messaging).toContain("'messaging_purchase_image_team'");
     expect(messaging).not.toContain('messagingTeamMembersAgg');
     expect(messaging).not.toContain('(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=${team?');
@@ -77,9 +83,8 @@ describe('Collaboration read-tail r30 lock/notification isolation', () => {
   test('lock statements and notification helpers stay untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     for (const sql of [
-      socialPostByIdPredicate('scope.where'),
-      socialPostRecipientExists(ACK_TAIL),
-      messagingTeamMembersAgg('?'),
+      HEAD + 'scope.where',
+      `EXISTS(SELECT 1 FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id AND ${ACK_TAIL})`,
       socialFollowPostExists("'person'", 'p.author_id'),
     ]) expect(sql).not.toMatch(lockRe);
     expect(src('work-social-purchases.ts')).toContain("'work_social_unclaimable_pick'");

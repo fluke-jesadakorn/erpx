@@ -7,7 +7,7 @@ const id=z.string().min(1).max(180),contextKey=z.string().regex(/^[a-f0-9]{64}$/
 export const learningWorkerAccountsSchema=z.object({query:z.string().trim().max(120).optional()}).strict();
 export const learningWorkerPeopleSchema=learningWorkerAccountsSchema;
 export const learningWorkerSelectionSchema=z.union([z.object({}).strict(),z.object({accountId:id,personId:id.optional()}).strict(),z.object({personId:id}).strict()]);
-export const learningWorkerProfileSchema=directorySchema.omit({linkedMemberUserId:true}).extend({workerType:z.literal('employee'),acceptRecommendedPay:z.literal(false).default(false),acceptRecommendedLeave:z.literal(false).default(false)}).strict();
+const learningWorkerProfileSchema=directorySchema.omit({linkedMemberUserId:true}).extend({workerType:z.literal('employee'),acceptRecommendedPay:z.literal(false).default(false),acceptRecommendedLeave:z.literal(false).default(false)}).strict();
 export const learningWorkerPrepareSchema=z.discriminatedUnion('mode',[
  z.object({mode:z.literal('create'),accountId:id,expectedVersion:z.literal(0),contextKey,input:learningWorkerProfileSchema}).strict(),
  z.object({mode:z.literal('link'),accountId:id,personId:id,expectedVersion:z.number().int().positive(),expectedEngagementVersion:z.number().int().positive(),contextKey,reason}).strict(),

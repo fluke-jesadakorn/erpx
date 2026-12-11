@@ -7,7 +7,7 @@ import {assignmentReadSql} from '@erpx/identity-access-server/public/record-sour
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import { nativePosStartupEntryAutoStatement } from "./native-pos-core-statement";
 import { engineeringVerificationContext } from '@erpx/platform-administration-server/public/engineering-verification';
-export type PosStartupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string;beta?:boolean};
+type PosStartupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string;beta?:boolean};
 const capabilities=['pos.sales','inventory.stock-core','finance.pos-posting'] as const;
 /** Exact setup eligibility before any Work role selection. A real current
  * native Company Finance or Company/Branch Stock assignment is required; no

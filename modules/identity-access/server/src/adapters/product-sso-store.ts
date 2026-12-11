@@ -5,7 +5,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { bindingIsCurrent, sessionLifetime, type SsoSessionBinding } from "@erpx/identity-access-server/domain/product-sso";
 import {deviceSessionSelected} from '@erpx/identity-access-server/adapters/device-account-store';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_SSO_CENTRAL_BINDING, PC_SSO_PARENT_SESSION, planIdentityControlRead } from './native-control-read-plan';
+import { planIdentityControlRead } from './native-control-read-plan';
 
 export const ssoHash = (value: string) => createHash("sha256").update(value).digest("base64url");
 /** Native Rust stored form (`account_crypto.rs` Session digest): labelled
@@ -20,7 +20,7 @@ const binding = (row: BindingRow): SsoSessionBinding => ({ sessionId: row.sessio
 /** Compatibility registration and session readback for retained Better Auth consumers. */
 export function productSsoStore(db: SqlDatabase, environment: "development", origins: Readonly<Record<string, string>>, now = Date.now) {
   async function central(database: SqlDatabase, id: string, instant: number) {
-    const row = await executeNativeFirst<BindingRow & { user_id: string; session_expires_at: string }>(database, await planIdentityControlRead(PC_SSO_CENTRAL_BINDING, [id]));
+    const row = await executeNativeFirst<BindingRow & { user_id: string; session_expires_at: string }>(database, await planIdentityControlRead('pc_sso_central_binding', [id]));
     if (!row || row.parent_session_id || !bindingIsCurrent(binding(row), "account", environment, instant) || new Date(row.session_expires_at).getTime() <= instant || !await deviceSessionSelected(database, id)) return rejected();
     return row;
   }
@@ -50,7 +50,7 @@ export function productSsoStore(db: SqlDatabase, environment: "development", ori
       let row: ParentRow | null = null;
       for (const stored of [...new Set([ssoHash(token), nativeSessionDigest(token)])]) {
         row = await executeNativeFirst<ParentRow>(
-          db, await planIdentityControlRead(PC_SSO_PARENT_SESSION, [stored]));
+          db, await planIdentityControlRead('pc_sso_parent_session', [stored]));
         if (row) break;
       }
 

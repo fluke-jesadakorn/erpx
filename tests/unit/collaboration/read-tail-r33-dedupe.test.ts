@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingRoomByIdSql, attachmentVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -23,10 +22,11 @@ const purchases = src('work-social-purchases.ts');
 const ACCESS = '<ACCESS>';
 
 describe('Collaboration read-tail r33 parameterized families', () => {
-  test('messagingRoomByIdSql renders both access-guarded room reads byte-identically', () => {
-    expect(messagingRoomByIdSql('1', ACCESS)).toBe(`SELECT 1 FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${ACCESS}`);
-    expect(messagingRoomByIdSql('r.*', ACCESS)).toBe(`SELECT r.* FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${ACCESS}`);
-    expect(shared.match(/export const messagingRoomByIdSql=/g) ?? []).toHaveLength(1);
+  // messagingRoomByIdSql retired: both room reads are owned by the native
+  // messaging_room_access_guard and messaging_room_read kinds; no TS
+  // generator remains.
+  test('messagingRoomByIdSql is absent from the shared fragment file', () => {
+    expect(shared.match(/messagingRoomByIdSql/g) ?? []).toHaveLength(0);
     expect(messaging).toContain("'messaging_room_access_guard', key, value, [roomId, companyId, ...value2]");
     expect(messagingRead).toContain("'messaging_room_read', [id, companyId, ...value]");
     expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_rooms r WHERE r.id=? AND r.company_id=?');
@@ -43,11 +43,10 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(agent).not.toContain('SELECT post_id FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
   });
 
-  test('attachmentVersionGuard renders both owner-version guards byte-identically', () => {
-    expect(attachmentVersionGuard('social_posts', " AND state='published'")).toBe("EXISTS(SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND version=? AND state='published')");
-    expect(attachmentVersionGuard('social_post_drafts', '')).toBe('EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND company_id=? AND version=?)');
-    expect(attachmentVersionGuard('messaging_rooms', '')).toBe('EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND version=?)');
-    expect(shared.match(/export const attachmentVersionGuard=/g) ?? []).toHaveLength(1);
+  // attachmentVersionGuard retired: attachment version guards are owned by
+  // the native attachment_*_version_guard kinds; no TS wrapper remains.
+  test('attachmentVersionGuard is absent from the shared fragment file', () => {
+    expect(shared.match(/attachmentVersionGuard/g) ?? []).toHaveLength(0);
     expect(portalFacts).toContain("'attachment_social_post_version_guard'");
     expect(serviceFacts).toContain('"social_draft": "attachment_social_draft_version_guard"');
     expect(serviceFacts).toContain('"messaging_room": "attachment_messaging_room_version_guard"');
@@ -68,12 +67,9 @@ describe('Collaboration read-tail r33 parameterized families', () => {
 describe('Collaboration read-tail r33 lock/notification isolation', () => {
   test('lock statements and notification helpers stay untouched', () => {
     const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/;
-    for (const sql of [
-      messagingRoomByIdSql('1', ACCESS),
-      messagingRoomByIdSql('r.*', ACCESS),
-      attachmentVersionGuard('social_posts', " AND state='published'"),
-      attachmentVersionGuard('messaging_rooms', ''),
-    ]) expect(sql).not.toMatch(lockRe);
+    expect(shared).not.toMatch(lockRe);
+    expect(shared).not.toContain('messagingRoomByIdSql');
+    expect(shared).not.toContain('attachmentVersionGuard');
     expect(agent).not.toMatch(/pg_advisory/);
     expect(agent).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
     expect(purchases).not.toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
@@ -111,7 +107,7 @@ describe('Collaboration read-tail r33 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(375);
   });
 });

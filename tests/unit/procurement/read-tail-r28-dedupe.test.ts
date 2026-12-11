@@ -1,52 +1,28 @@
-import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { attachmentVersionWitness } from '../../../modules/procurement/server/src/adapters/read-tail-r28';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
-const src = (name: string) => readFileSync(
-  new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url), 'utf8',
-);
+const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
+const src = (name: string) => readFileSync(adapters(name), 'utf8');
 
-describe('Procurement read-tail r28 parameterized family dedupe', () => {
-  test('attachmentVersionWitness renders the original RFQ and supplier-bill statements', () => {
-    expect(attachmentVersionWitness('STEPS', 'r', 'procurement_rfq')).toBe(
-      '  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT event.version UNION SELECT binding.next_version FROM versions\n' +
-      '   JOIN (STEPS) binding ON binding.previous_version=versions.version AND binding.company_id=r.company_id\n' +
-      "   AND binding.target_type='procurement_rfq' AND binding.target_id=r.id WHERE binding.next_version<=r.version)\n" +
-      '   SELECT 1 FROM versions WHERE version=r.version)',
-    );
-    expect(attachmentVersionWitness('STEPS', 'bill', 'supplier_bill_match')).toBe(
-      '  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT event.version UNION SELECT binding.next_version FROM versions\n' +
-      '   JOIN (STEPS) binding ON binding.previous_version=versions.version AND binding.company_id=bill.company_id\n' +
-      "   AND binding.target_type='supplier_bill_match' AND binding.target_id=bill.id WHERE binding.next_version<=bill.version)\n" +
-      '   SELECT 1 FROM versions WHERE version=bill.version)',
-    );
-  });
-
-  test('both obligation branches use the helper and keep no inline CTE fragment', () => {
+describe('Procurement read-tail r28 retired (lane 147)', () => {
+  test('read-tail-r28.ts is retired: the caller plans in Rust and no TS fragment remains', () => {
+    expect(existsSync(adapters('read-tail-r28.ts'))).toBe(false);
     const s = src('package-obligations.ts');
-    expect(s).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}'); // obligations now plan in Rust
-    expect(s).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
-    expect(s).not.toContain("import {attachmentVersionWitness} from './read-tail-r28';");
-    expect(s).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(s).toContain('procurement_rd_supply_package_obligations');
+    expect(s).not.toContain('attachmentVersionWitness');
     expect(s).not.toContain("AND binding.target_type='procurement_rfq' AND binding.target_id=r.id");
     expect(s).not.toContain("AND binding.target_type='supplier_bill_match' AND binding.target_id=bill.id");
   });
 
-  test('no write, lock, command_receipts or r17-r27 helper was touched', () => {
-    expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('read-tail-sql.ts')).toContain('export const pointRead =');
-    expect(src('read-tail-r19.ts')).toContain('export const tableRead =');
-    expect(src('read-tail-r20.ts')).toContain('export const expenseAccountBy =');
-    expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
-    expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
+  test('no write, lock, command_receipts or live helper was touched', () => {
+    expect(existsSync(adapters('read-tail-sql.ts'))).toBe(false); // lane 168 retired
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
     expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
-    expect(src('read-tail-r24.ts')).toContain('export const eligiblePurchaseCount =');
     expect(src('read-tail-r25.ts')).toContain('export const foreignBillReceiptWitness =');
-    expect(src('read-tail-r26.ts')).toContain('export const fulfillmentLinesBy =');
-    expect(src('read-tail-r27.ts')).toContain('export const settingsRead =');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+    expect(src('read-tail-r33.ts')).toContain('export const quotedProjection =');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=135', () => {

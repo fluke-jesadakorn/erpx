@@ -14,14 +14,14 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * non-200 reply or any unexpected field fails closed. The caller's session and
  * rendered CAS selection are forwarded unchanged; the owner re-authorizes them.
  */
-export type NativeCrmActivityPurchase = Readonly<{
+type NativeCrmActivityPurchase = Readonly<{
   newWork: boolean;
   settleExisting: boolean;
   history: boolean;
   revision: string;
 }>;
 
-export type NativeCrmActivityRow = Readonly<{
+type NativeCrmActivityRow = Readonly<{
   id: string;
   company_id: string;
   lead_id: string;
@@ -65,7 +65,7 @@ export type NativeCrmActivityWorkspaceData = Readonly<{
   purchase?: NativeCrmActivityPurchase | undefined;
 }>;
 
-export type NativeCrmWorkItem = Readonly<{
+type NativeCrmWorkItem = Readonly<{
   id: string;
   type: 'crm_activity';
   title: string;
@@ -83,7 +83,7 @@ export type NativeCrmWorkItem = Readonly<{
   actionKind?: 'work' | undefined;
 }>;
 
-export type NativeCrmActivityWorkspaceConfiguration = Readonly<{
+type NativeCrmActivityWorkspaceConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
   holdings: readonly Readonly<{
@@ -94,13 +94,13 @@ export type NativeCrmActivityWorkspaceConfiguration = Readonly<{
   }>[];
 }>;
 
-export type NativeCrmActivityWorkspaceTransport = (
+type NativeCrmActivityWorkspaceTransport = (
   url: URL,
   headers: Headers,
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export class NativeCrmActivityWorkspaceError extends Error {
+class NativeCrmActivityWorkspaceError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {
@@ -500,7 +500,7 @@ async function boundedJson(response: Response): Promise<unknown> {
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,
@@ -545,11 +545,7 @@ export function directHttp(
   });
 }
 
-export function nativeCrmActivityWorkspaceAvailable(): boolean {
-  return process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG !== undefined;
-}
-
-export function nativeCrmActivityWorkspaceConfiguration(
+function nativeCrmActivityWorkspaceConfiguration(
   raw: string,
 ): NativeCrmActivityWorkspaceConfiguration {
   let value: unknown;
@@ -576,7 +572,7 @@ export function nativeCrmActivityWorkspaceConfiguration(
   return value as unknown as NativeCrmActivityWorkspaceConfiguration;
 }
 
-export function createNativeCrmActivityWorkspaceClient(
+function createNativeCrmActivityWorkspaceClient(
   raw: NativeCrmActivityWorkspaceConfiguration,
   transport: NativeCrmActivityWorkspaceTransport = (url, headers, signal) =>
     directHttp('GET', url, headers, undefined, signal),

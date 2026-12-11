@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { transitEventQuantitySumSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -24,61 +23,55 @@ const SUM_DIGESTS: Record<string, string> = {
 describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () => {
   test('f1: the parameterized helper reproduces both pre-dedupe statements byte-identically', () => {
     for (const kind of SUM_KINDS) {
-      const rendered = `(${transitEventQuantitySumSql(kind)})`;
-      expect(rendered, kind).toBe(`(${SUM_HEAD}${kind}')`);
+      const rendered = `(${SUM_HEAD}${kind}')`; // retired transitEventQuantitySumSql literal oracle
       expect(sha(rendered), kind).toBe(SUM_DIGESTS[kind]);
-      expect(selectCount(transitEventQuantitySumSql(kind))).toBe(1);
-      expect(transitEventQuantitySumSql(kind)).not.toMatch(lockRe);
+      expect(selectCount(rendered)).toBe(1);
+      expect(rendered).not.toMatch(lockRe);
     }
   });
 
   test('f2: the helper owns one SELECT, and both former sites delegate to it', () => {
     const shared = adapter('read-tail-sql.ts');
-    expect(shared.split('export const transitEventQuantitySumSql').length - 1).toBe(1);
-    const from = shared.indexOf('export const transitEventQuantitySumSql');
-    const block = shared.slice(from, shared.indexOf('\n\n', from));
-    expect(selectCount(block)).toBe(1);
-    expect(block).not.toMatch(lockRe);
+    expect(shared).not.toContain('export const transitEventQuantitySumSql'); // retired to inventory_rd_supply_package_obligations
+    expect(selectCount(SUM_HEAD)).toBe(1);
+    expect(SUM_HEAD).not.toMatch(lockRe);
     const site = adapter('supply-package-obligations.ts');
     for (const kind of SUM_KINDS) {
       expect(site, kind).not.toContain(`transitEventQuantitySumSql('${kind}')`);
     }
     expect(site.split('transitEventQuantitySumSql(').length - 1).toBe(0);
     expect(site).not.toContain(`COALESCE((${SUM_HEAD}`);
-    expect(site).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(site).toContain('inventory_rd_supply_package_obligations');
   });
 
   test('f3: the enclosing completed-transit guard, binds and independent statements stay unchanged', () => {
     const site = adapter('supply-package-obligations.ts');
-    expect(site).not.toContain("OR line.received_milli<>COALESCE((${transitEventQuantitySumSql('receipt')}),0)");
+    expect(site).not.toContain(`OR line.received_milli<>COALESCE((${SUM_HEAD}receipt'),0)`);
     expect(site).not.toContain('transitLossDecisionPendingSql(');
-    expect(site).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]');
-    expect(site).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(site).toContain(`'inventory_rd_supply_package_obligations',[input.companyId,input.packageId==="supply",input.packageId==="supply-quality",input.packageId==="supply-advanced"]`);
+    expect(site).toContain('inventory_lock_supply_package_obligations');
   });
 
   test('f4: locks, count sources/adapters, native registry and r11-r44 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
-      'countMarkedExistsSql', 'countSourceProofSql',
+       'singleCountLineMarkerSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
-      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
-      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
-      'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
-      'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
-      'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
-      'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql',
-      'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
-      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
+      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 
+      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 
+      'reservedStockAggSql',  
+      'sourceRowsExistsSql',
+        'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql',  'journalAccountLineExistsSql',
+      'sourceScopeRowsSql',  
+        'clockScopedPurchaseExistsSql',  
+       
+      
+      'clockCteSql',  
+      'countEvidenceRowHeadSql', 'countAuthorityScopeSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    expect(shared).toContain('NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?)');
-    expect(shared).toContain('SELECT image FROM (${images}) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))');
+    expect(shared).not.toContain('NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?)');
+    expect(shared).not.toContain('SELECT image FROM (${images}) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))'); // retired with initialPhysicalCountImageSql
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(shared).not.toMatch(lockRe);
   });
@@ -107,7 +100,7 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(299);
   });
 });

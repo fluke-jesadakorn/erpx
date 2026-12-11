@@ -22,7 +22,7 @@ type Settings = Readonly<{
 }>;
 type Statement = Readonly<{ sql: string; values: unknown[] }>;
 
-export type WorkflowWave3Scope =
+type WorkflowWave3Scope =
   | Readonly<{ kind: 'holding'; id: string }>
   | Readonly<{ kind: 'company'; id: string }>
   | Readonly<{ kind: 'system' }>

@@ -184,9 +184,7 @@ mod tests {
     fn typescript_renderers_carry_no_statement_token() {
         for helper in [
             include_str!("projection-lookup.ts"),
-            include_str!("read-tail-r30-alias-rows.ts"),
             include_str!("asset-settlement-refs.ts"),
-            include_str!("record-image-sources.ts"),
             include_str!("read-head-sources.ts"),
         ] {
             for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
@@ -196,8 +194,6 @@ mod tests {
         }
         for helper in [
             include_str!("projection-lookup.ts"),
-            include_str!("read-tail-r30-alias-rows.ts"),
-            include_str!("record-image-sources.ts"),
         ] {
             assert!(!helper.contains("prepare("));
             assert!(!helper.contains(".bind("));

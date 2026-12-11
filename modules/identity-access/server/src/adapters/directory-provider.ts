@@ -1,7 +1,7 @@
 import { createAutomationProvider } from '@erpx/identity-access-server/application/automation-provider';
 import { createDirectoryPolicy } from '@erpx/identity-access-server/domain/directory-provider';
 const { parsedInventory, canonicalInventory, approvedProviderUrl, validateObjectTarget } = createDirectoryPolicy((...args) => new ApiError(...args));
-export { canonicalInventory, approvedProviderUrl, validateObjectTarget };
+export { validateObjectTarget };
 import "server-only";
 import { request } from "node:https";
 import { randomBytes, createHash } from "node:crypto";
@@ -10,11 +10,11 @@ import { directorySecret, assertEmptyUcsContainer, type ProviderConnection } fro
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 type Secret = Awaited<ReturnType<typeof directorySecret>>;
 type Json = Record<string, unknown>;
-export function providerFailure(code: string, message: string, status = 409): never {
+function providerFailure(code: string, message: string, status = 409): never {
     throw new ApiError(status, code, message);
 }
 /** TLS verification, bounded bodies and no redirects, including provider-returned links. */
-export async function providerJson(url: URL, secret: Secret, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<{
+async function providerJson(url: URL, secret: Secret, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<{
     status: number;
     headers: Record<string, string>;
     data: Json;

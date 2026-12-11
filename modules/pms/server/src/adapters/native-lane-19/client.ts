@@ -11,7 +11,7 @@ import type { Entry, GuestAccount } from "@erpx/pms-server/domain/pms-model";
  * Holding is unknown or a response is malformed. There is no TypeScript
  * fallback and no default Holding: a target must be selected from the caller.
  */
-export type NativeLane19Evidence = Readonly<{
+type NativeLane19Evidence = Readonly<{
   id: string;
   propertyId: string;
   hotel: string;
@@ -21,19 +21,14 @@ export type NativeLane19Evidence = Readonly<{
   entries: readonly Readonly<{ id: string; journalId: string | null; data: Entry }>[];
 }>;
 
-export type NativeLane19Holding = Readonly<{
+type NativeLane19Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
   companyId?: string;
 }>;
-export type NativeLane19Config = Readonly<{
-  privateBaseUrl: string;
-  timeoutMs: number;
-  holdings: readonly NativeLane19Holding[];
-}>;
-export type NativeLane19Actor = Pick<
+type NativeLane19Actor = Pick<
   WorkContext,
   "holdingId" | "holdingSlug" | "companyId" | "branchId"
 > & { origin?: string };
@@ -62,13 +57,7 @@ const slug = (value: unknown): value is string =>
 const hostname = (value: unknown): value is string =>
   text(value, 253) && /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(value);
 
-export function nativeLane19Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
-
-export function parseNativeLane19Config(value: unknown): Settings {
+function parseNativeLane19Config(value: unknown): Settings {
   if (
     !record(value) ||
     !text(value.privateBaseUrl, 512) ||
@@ -224,7 +213,7 @@ function validateEvidence(payload: unknown): NativeLane19Evidence {
 }
 
 /** Create a client with an injectable transport for contract tests. */
-export function createNativeLane19Client(config: unknown, fetchImpl: Fetch = fetch) {
+function createNativeLane19Client(config: unknown, fetchImpl: Fetch = fetch) {
   const settings = parseNativeLane19Config(config);
   return {
     async guestAccountFinanceEvidence(

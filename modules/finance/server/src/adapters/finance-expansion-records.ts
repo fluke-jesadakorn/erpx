@@ -5,7 +5,7 @@ import {requirePermission} from "@erpx/identity-access-server/public/iam-permiss
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_ASSET_POLICY_ROW,FINANCE_RD_ASSET_POLICY_RUNS,FINANCE_RD_INSTRUMENT_EDITION,FINANCE_RD_INSTRUMENT_RUNS,FINANCE_RD_EXPANSION_INSTRUMENT_ROW,FINANCE_RD_EXPANSION_INSTRUMENT_RUN_ROW,FINANCE_RD_EXPANSION_ASSET_POLICY_ROW,FINANCE_RD_EXPANSION_ASSET_POLICY_RUN_ROW} from "./native-finance-read";
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from "./native-finance-read";
 import {financeCompanyTools} from "@erpx/finance-server/public/finance-company-tools";
 import {instrumentWorkspace} from "@erpx/finance-server/public/finance-instruments";
 import {assetPolicyWorkspace} from "@erpx/finance-server/public/finance-asset-policies";
@@ -16,12 +16,12 @@ export async function financeExpansionRecord(actor:WorkContext,kind:FinanceExpan
  return withFinancePurchasedRead(actor,async database=>{
  let write:SqlDatabase;
  return createFinanceExpansionRecords({error:(...args)=>new ApiError(...args),permission:requirePermission,ready:async actor=>{write=database??(await holdingResources(actor.holdingId)).write},
- row:async(actor,kind,id)=>kind==="finance_instrument"?nativeFinanceReadFirst<Row>(FINANCE_RD_EXPANSION_INSTRUMENT_ROW,[actor.companyId,id],write):kind==="finance_instrument_run"?nativeFinanceReadFirst<Row>(FINANCE_RD_EXPANSION_INSTRUMENT_RUN_ROW,[actor.companyId,id],write):kind==="finance_asset_policy"?nativeFinanceReadFirst<Row>(FINANCE_RD_EXPANSION_ASSET_POLICY_ROW,[actor.companyId,id],write):nativeFinanceReadFirst<Row>(FINANCE_RD_EXPANSION_ASSET_POLICY_RUN_ROW,[actor.companyId,id],write),
+ row:async(actor,kind,id)=>kind==="finance_instrument"?nativeFinanceReadFirst<Row>('finance_rd_expansion_instrument_row',[actor.companyId,id],write):kind==="finance_instrument_run"?nativeFinanceReadFirst<Row>('finance_rd_expansion_instrument_run_row',[actor.companyId,id],write):kind==="finance_asset_policy"?nativeFinanceReadFirst<Row>('finance_rd_expansion_asset_policy_row',[actor.companyId,id],write):nativeFinanceReadFirst<Row>('finance_rd_expansion_asset_policy_run_row',[actor.companyId,id],write),
  tools:financeCompanyTools,instrumentWorkspace,assetPolicyWorkspace,
- instrumentEdition:async(actor,id)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_EDITION,[actor.companyId,id],write),
- instrumentRuns:async(actor,id)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_RUNS,[actor.companyId,id],write)).results,
- assetPolicy:async(actor,id)=>nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_ROW,[actor.companyId,id],write),
- assetPolicyRuns:async(actor,id)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_RUNS,[actor.companyId,id],write)).results
+ instrumentEdition:async(actor,id)=>nativeFinanceReadFirst<Row>('finance_rd_instrument_edition',[actor.companyId,id],write),
+ instrumentRuns:async(actor,id)=>(await nativeFinanceReadAll<Row>('finance_rd_instrument_runs',[actor.companyId,id],write)).results,
+ assetPolicy:async(actor,id)=>nativeFinanceReadFirst<Row>('finance_rd_asset_policy_row',[actor.companyId,id],write),
+ assetPolicyRuns:async(actor,id)=>(await nativeFinanceReadAll<Row>('finance_rd_asset_policy_runs',[actor.companyId,id],write)).results
  }).financeExpansionRecord(actor,kind,id);
  },kind==="finance_instrument"||kind==="finance_instrument_run"?"finance.advanced":"finance.accounting");
 }

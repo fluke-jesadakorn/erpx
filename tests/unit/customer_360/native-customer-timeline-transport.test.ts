@@ -9,9 +9,6 @@ import {
   type NativeCustomerTimelinePageContext,
 } from '../../../modules/sales/ui/src/public/native-customer-timeline';
 import {
-  RD_TIMELINE_DIRECTORY,
-  RD_TIMELINE_VISIBLE_CUSTOMER,
-  RD_TIMELINE_EVENTS,
   nativeC360ReadStatement,
 } from '../../../modules/customer-360/server/src/adapters/native-customer-360-read';
 
@@ -295,8 +292,8 @@ describe('native Customer 360 timeline transport',()=>{
   const {existsSync}=await import('node:fs');
   expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
   const bridge=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts',import.meta.url),'utf8');
-  expect(bridge).toContain("export const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);");
-  expect(bridge).toContain("export const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);");
+  expect(bridge).not.toContain('export const RD_TIMELINE_DIRECTORY'); // retired export; Rust owns the kind family
+  expect(bridge).not.toContain('export const RD_TIMELINE_VISIBLE_CUSTOMER'); // retired export; Rust owns the kind family
   const rust=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs',import.meta.url),'utf8');
   expect(rust).toContain('pub const RD_TIMELINE_DIRECTORY_1: &str = "c360_rd_timeline_directory_1";');
   expect(rust).toContain('pub const RD_TIMELINE_VISIBLE_CUSTOMER_1: &str = "c360_rd_timeline_visible_customer_1";');
@@ -309,7 +306,7 @@ describe('native Customer 360 timeline transport',()=>{
   const {existsSync}=await import('node:fs');
   expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
   const bridge=await read('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts');
-  expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+  expect(bridge).not.toContain('export const RD_TIMELINE_EVENTS'); // retired export; Rust owns the kind family
   const rust=await read('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs');
   expect(rust).toContain('pub const RD_TIMELINE_EVENTS_32: &str = "c360_rd_timeline_events_32";');
   const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
@@ -330,7 +327,8 @@ describe('native Customer 360 timeline transport',()=>{
   const rustPortal=await read('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs');
   expect(rustPortal).toContain('pub const RD_PORTAL_RELEASE_ENG: &str = "c360_rd_portal_release_eng";');
   expect(scoped).not.toContain('companyScopeSource');
-  expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
+  expect(facts).toContain("nativeC360ReadStatement('c360_rd_portal_package_obligations',[input.companyId])");
+  expect(facts).not.toContain('RD_PORTAL_PACKAGE_OBLIGATIONS');
   expect(facts).not.toContain('WITH scope AS${scope.sql}');
   // Locks and the r5/r6/r7 helpers stay native plans.
   expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
@@ -390,7 +388,8 @@ describe('native Customer 360 timeline transport',()=>{
    const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
    expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
    expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
-   expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
+   expect(facts).toContain("nativeC360ReadStatement('c360_rd_portal_package_obligations',[input.companyId])");
+   expect(facts).not.toContain('RD_PORTAL_PACKAGE_OBLIGATIONS');
    // The TS portal transport is deleted; its action reads are Rust-owned
    // native-plan kinds and the retained bridge contains no portal SQL text.
    expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/portal.ts',import.meta.url))).toBe(false);
@@ -419,7 +418,7 @@ describe('native Customer 360 timeline transport',()=>{
       const bridge=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts',import.meta.url),'utf8');
       expect(bridge).not.toContain('RD_TIMELINE_ORDER_EVENT');
       expect(bridge).not.toContain("SELECT 'order:'||o.id");
-      expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+      expect(bridge).not.toContain('export const RD_TIMELINE_EVENTS'); // retired export; Rust owns the kind family
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;
     }
@@ -452,7 +451,7 @@ describe('native Customer 360 timeline transport',()=>{
     });
     try{
       const send=async()=>new Response(JSON.stringify({data:{statement:{sql:'SELECT 1',values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
-      for(const kind of [RD_TIMELINE_DIRECTORY[0],RD_TIMELINE_DIRECTORY[15],RD_TIMELINE_VISIBLE_CUSTOMER[8],RD_TIMELINE_VISIBLE_CUSTOMER[15]]){
+      for(const kind of ['c360_rd_timeline_directory_1','c360_rd_timeline_directory_16','c360_rd_timeline_visible_customer_9','c360_rd_timeline_visible_customer_16']){
         const planned=await nativeC360ReadStatement(kind,[],send);
         expect(planned.sql).toBe('SELECT 1');
       }
@@ -462,9 +461,9 @@ describe('native Customer 360 timeline transport',()=>{
       const {existsSync}=await import('node:fs');
       expect(existsSync(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url))).toBe(false);
       const bridge=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native-customer-360-read.ts',import.meta.url),'utf8');
-      expect(bridge).toContain("export const RD_TIMELINE_DIRECTORY = rdSeq('timeline_directory', 16);");
-      expect(bridge).toContain("export const RD_TIMELINE_VISIBLE_CUSTOMER = rdSeq('timeline_visible_customer', 16);");
-      expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+      expect(bridge).not.toContain('export const RD_TIMELINE_DIRECTORY'); // retired export; Rust owns the kind family
+      expect(bridge).not.toContain('export const RD_TIMELINE_VISIBLE_CUSTOMER'); // retired export; Rust owns the kind family
+      expect(bridge).not.toContain('export const RD_TIMELINE_EVENTS'); // retired export; Rust owns the kind family
       expect(bridge).not.toContain('ORDER BY p.name,p.id LIMIT 201');
       expect(bridge).not.toContain('customerVisiblePredicate(');
       const rust=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/native_360_read_sql.rs',import.meta.url),'utf8');
@@ -485,11 +484,11 @@ describe('native Customer 360 timeline transport',()=>{
     });
     try{
       const send=async()=>new Response(JSON.stringify({data:{statement:{sql:'SELECT 1',values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
-      const wide=await nativeC360ReadStatement(RD_TIMELINE_EVENTS[31],Array.from({length:33},()=> 'v'),send);
+      const wide=await nativeC360ReadStatement('c360_rd_timeline_events_32',Array.from({length:33},()=> 'v'),send);
       expect(wide.sql).toBe('SELECT 1');
-      const narrow=await nativeC360ReadStatement(RD_TIMELINE_EVENTS[0],Array.from({length:29},()=> 'v'),send);
+      const narrow=await nativeC360ReadStatement('c360_rd_timeline_events_1',Array.from({length:29},()=> 'v'),send);
       expect(narrow.sql).toBe('SELECT 1');
-      await expect(nativeC360ReadStatement(RD_TIMELINE_EVENTS[31],Array.from({length:65},()=> 'v'))).rejects.toThrow();
+      await expect(nativeC360ReadStatement('c360_rd_timeline_events_32',Array.from({length:65},()=> 'v'))).rejects.toThrow();
       await expect(nativeC360ReadStatement('c360_rd_timeline_events_33',[],send)).rejects.toThrow();
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;

@@ -5,7 +5,7 @@ import {beforeAll,beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
 import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-server/public/package-grants";
-import {getDomainWork} from "@erpx/work-projection-server/public/domain-work";
+import {getDomainWork} from "@erpx/work-projection-server/adapters/domain-work";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {saveMaster,commercePage} from '@erpx/commerce-server/public/commerce';
 import {transferSchema} from "@erpx/inventory-server/public/inventory-transfers";
@@ -438,7 +438,7 @@ it('requires actual Transfer purchase for Files and rolls back a file set when i
 });
 
 it('opens only actual posted transit-loss Finance history and its real secondary projection with the Supply foundation',async()=>{
- const {bookRuleSchema,prepareBookRule,decideBookRule}=await import('@erpx/finance-server/public/finance-books'),{seedFinanceJournal}=await import('../../support/helpers/finance-journal-seed'),{journalDetail,ledgerWorkspace}=await import('@erpx/finance-server/public/ledger'),{financeDocumentPresentationAccess,financeDocumentFlow}=await import('@erpx/finance-server/public/record-presentation'),{financeDocumentPostAccess,financeProductDocumentEntry}=await import('@erpx/finance-server/public/document-purchases');
+ const {bookRuleSchema,prepareBookRule,decideBookRule}=await import('@erpx/finance-server/public/finance-books'),{seedFinanceJournal}=await import('../../support/helpers/finance-journal-seed'),{journalDetail}=await import('@erpx/finance-server/public/ledger'),{financeDocumentPresentationAccess,financeDocumentFlow}=await import('@erpx/finance-server/public/record-presentation'),{financeDocumentPostAccess,financeProductDocumentEntry}=await import('@erpx/finance-server/public/document-purchases');
  // Declared isolated same-currency book fixture; original review/owner posting
  // builds its real primary→secondary relation before enforcement is exercised.
  const secondary=key();await db.prepare("INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES(?,?,?,'THB',?,?,?)").bind(secondary,f.company,'Retained loss management book',f.owner.userId,Date.now(),Date.now()).run();
@@ -457,7 +457,6 @@ it('opens only actual posted transit-loss Finance history and its real secondary
   expect(await financeDocumentPresentationAccess(f.owner,'journal',actual)).toEqual({sourceOnly:true,historyOnly:true});expect(await financeDocumentPostAccess(f.owner,'journal',actual)).toEqual({canPost:false});expect(await financeDocumentFlow(f.owner,'journal',actual)).toMatchObject({canAct:false,canManage:false});
  }
  await expect(journalDetail(f.owner,String(forged.id),db)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});expect(await financeProductDocumentEntry(db,entryScope,{kind:'journal',id:String(forged.id)})).toBeNull();
- await expect(ledgerWorkspace(f.owner,f.chart)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
  const {bindRecordAttachmentSet,attachmentContent}=await import('@erpx/files-server/public/attachments/service'),journalVersion=Number(await db.prepare('SELECT version FROM finance_journals WHERE id=?').bind(journalId).first('version')),files=await seedAttachmentSet(db,f.owner,{targetType:'finance_journal',targetId:journalId,componentKind:'record',purposeKey:'journal_support',expectedTargetVersion:journalVersion});
  await bindRecordAttachmentSet(db,f.owner,files.setId,journalVersion,key());const objectKey=String(await db.prepare('SELECT object_key FROM attachments WHERE id=?').bind(files.sourceId).first('object_key'));await env.H001_FILES.put(objectKey,'Actual transit loss retained under Legal hold',{httpMetadata:{contentType:'application/pdf'}});await db.prepare('UPDATE attachments SET legal_hold=1 WHERE id=?').bind(files.sourceId).run();expect(await (await attachmentContent(db,env.H001_FILES,f.owner,files.linkId,'original')).object.text()).toBe('Actual transit loss retained under Legal hold');
  expect((await readCompanyPackageGrants(db,f.company)).map(grant=>grant.packageId)).toEqual(['supply']);

@@ -1,4 +1,3 @@
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import { expenseDrafts } from '@erpx/collaboration-server/public/native/native-expense-drafts';
 import{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements}from '@erpx/people-payroll-server/adapters/expense-requirements';
 export{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements};
@@ -11,7 +10,7 @@ import { hospitalityOwnerProjectionSources as identity_accessProjectionSources }
 import { createSaveExpenseDraft } from "@erpx/people-payroll-server/application/expense-commands";
 import { expenseCommandPort, expenseMutation } from "@erpx/people-payroll-server/adapters/expense-command-port";
 import { nativePpGuard } from "@erpx/people-payroll-server/adapters/native-people-payroll-command";
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_CLAIMANT,PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_ENGAGEMENT} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
@@ -52,12 +51,12 @@ function originalNativeExpenseDrafts(write: SqlDatabase) {
     ...expenseCommandPort(write),
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
     authority: actor => expenseAuthoritySnapshot(write, actor.companyId),
-    claimant: async (actor, id) => (await nativePeoplePayrollReadAll<{ id: string; user_id: string | null; legal_name: string }>(PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_CLAIMANT,[id,actor.companyId],write)).results[0],
+    claimant: async (actor, id) => (await nativePeoplePayrollReadAll<{ id: string; user_id: string | null; legal_name: string }>('people_payroll_rd_expense_draft_claimant',[id,actor.companyId],write)).results[0],
     async staff(actor, claimant) {
       try { return await activeStaff(write, actor.companyId, claimant); }
       catch (error) { if (error instanceof ApiError) return null; throw error; }
     },
-    latestEngagement: async (actor, personId) => (await nativePeoplePayrollReadAll<{ branch_id: string | null; department_id: string | null }>(PEOPLE_PAYROLL_RD_EXPENSE_DRAFT_ENGAGEMENT,[personId,actor.companyId],write)).results[0],
+    latestEngagement: async (actor, personId) => (await nativePeoplePayrollReadAll<{ branch_id: string | null; department_id: string | null }>('people_payroll_rd_expense_draft_engagement',[personId,actor.companyId],write)).results[0],
     canManagePeople,
     money: decimalToMinor,
     async prepareDraft(actor, key, input, facts, capturedAuthority) {

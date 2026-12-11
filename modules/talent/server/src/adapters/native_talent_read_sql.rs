@@ -521,6 +521,44 @@ const READ_METRIC_AUTHORITY: NativeTalentReadStatement = NativeTalentReadStateme
     sql: SQL_RD_METRIC_AUTHORITY,
     bind_count: 9,
 };
+/// Purchased Recruitment history verdict for the two executive metric
+/// capabilities. Binds `[company_id]` and projects one row with
+/// `positions_history` (`recruit.positions`) and `applications_history`
+/// (`recruit.applications`): the `recruit` v1 purchase predicate already
+/// carried by the enforced `RD_EXEC_*` variants (started non-inactive
+/// grants union retained history rights). Both capabilities exist only
+/// in that dep-free package, so the predicates are identical; they are
+/// still projected per capability to keep the caller verdict shape.
+pub const RD_METRIC_HISTORY: &str = "talent_rd_metric_history";
+const SQL_RD_METRIC_HISTORY: &str =
+    "SELECT EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_history_scope.company_id AND starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND state<>'inactive'\n    UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_history_scope.company_id AND retained_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint\n    AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1) positions_history, EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_history_scope.company_id AND starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND state<>'inactive'\n    UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_history_scope.company_id AND retained_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint\n    AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1) applications_history FROM (SELECT ?::text company_id) talent_metric_history_scope";
+const READ_METRIC_HISTORY: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_METRIC_HISTORY,
+    sql: SQL_RD_METRIC_HISTORY,
+    bind_count: 1,
+};
+/// Purchased Recruitment verdict for the candidate privacy workspace
+/// (`recruit.candidates`). Binds `[company_id]` and projects one row with
+/// `new_work`, `settle_existing` and `history` booleans plus the raw Company
+/// grant/history facts (`grants`, `history_rights`) the caller hashes into
+/// the retained presentation revision. The booleans are the exact
+/// `purchasedCapability` outcomes for this capability: only the dep-free
+/// `recruit` v1 package carries it, so `new_work` requires a started active
+/// grant inside its period, `settle_existing` any started non-inactive
+/// grant, and `history` a started non-inactive grant unioned with the
+/// retained history rights — the same predicate `RD_METRIC_HISTORY`
+/// carries for the `recruit` capabilities. Enforcement-mode semantics
+/// (disabled admits with no purchase, shadow admits every purpose,
+/// enforced refuses on `history`) stay with the caller, exactly as the
+/// metric gate keeps them.
+pub const RD_PRIVACY_PURCHASE: &str = "talent_rd_privacy_purchase";
+const SQL_RD_PRIVACY_PURCHASE: &str =
+    "SELECT EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=talent_privacy_purchase_scope.company_id AND starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND state='active' AND (ends_at IS NULL OR ends_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND package_id='recruit' AND package_version=1) new_work, EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=talent_privacy_purchase_scope.company_id AND starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND state<>'inactive' AND package_id='recruit' AND package_version=1) settle_existing, EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_privacy_purchase_scope.company_id AND starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND state<>'inactive'\n    UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_privacy_purchase_scope.company_id AND retained_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint\n    AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1) history, (SELECT coalesce(jsonb_agg(to_jsonb(g)),'[]'::jsonb) FROM company_package_grants g WHERE g.company_id=talent_privacy_purchase_scope.company_id) grants, (SELECT coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) FROM company_package_history_rights r WHERE r.company_id=talent_privacy_purchase_scope.company_id) history_rights FROM (SELECT ?::text company_id) talent_privacy_purchase_scope";
+const READ_PRIVACY_PURCHASE: NativeTalentReadStatement = NativeTalentReadStatement {
+    kind: RD_PRIVACY_PURCHASE,
+    sql: SQL_RD_PRIVACY_PURCHASE,
+    bind_count: 1,
+};
 
 /// Current purchased Recruitment workspace-record guard. Binds [record_id, company_id, branch_id, department_id, assignment_id, user_id, role, assignment_id, user_id, role].
 pub const RD_WORKSPACE_RECORD_READ: &str = "talent_rd_workspace_record_read";
@@ -1093,6 +1131,8 @@ const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_SCOPE_LEGAL_HOLD_RELEASE,
     READ_SCOPE_LEGAL_DESTROY,
     READ_METRIC_AUTHORITY,
+    READ_METRIC_HISTORY,
+    READ_PRIVACY_PURCHASE,
     READ_WORKSPACE_RECORD_READ,
     READ_WORKSPACE_RECORD_READ_UNPERMITTED,
     READ_WORKFORCE_ACTOR_SCOPE_BASE,
@@ -1312,7 +1352,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 89);
+        assert_eq!(STATEMENTS.len(), 91);
     }
 
     #[test]
@@ -1871,7 +1911,7 @@ mod tests {
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 89);
+        assert_eq!(STATEMENTS.len(), 91);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
@@ -1939,6 +1979,58 @@ mod tests {
             "privacy workspace kind must resolve once"
         );
         assert!(read_statement("talent_rd_candidate_privacy_workspace_missing").is_none());
+    }
+
+    #[test]
+    fn privacy_purchase_verdict_read_is_owner_authored_select_only() {
+        let statement =
+            read_statement(RD_PRIVACY_PURCHASE).expect("registered privacy purchase read kind");
+        assert_eq!(statement.kind, RD_PRIVACY_PURCHASE);
+        assert_eq!(statement.sql, SQL_RD_PRIVACY_PURCHASE);
+        assert_eq!(statement.bind_count, 1);
+        assert!(
+            statement.sql.starts_with("SELECT "),
+            "privacy purchase read must be SELECT-only: {sql}",
+            sql = statement.sql
+        );
+        for forbidden in [
+            "INSERT",
+            "UPDATE ",
+            "DELETE",
+            "RETURNING",
+            ";",
+            "FOR UPDATE",
+            "FOR SHARE",
+            "LOCK TABLE",
+        ] {
+            assert!(
+                !statement.sql.contains(forbidden),
+                "privacy purchase read must not mutate or lock: {forbidden}"
+            );
+        }
+        for fragment in [
+            "state='active' AND (ends_at IS NULL OR ends_at>",
+            "state<>'inactive' AND package_id='recruit' AND package_version=1) settle_existing",
+            "company_package_history_rights WHERE company_id=talent_privacy_purchase_scope.company_id AND retained_at<=",
+            "jsonb_agg(to_jsonb(g))",
+            "jsonb_agg(to_jsonb(r))",
+            "talent_privacy_purchase_scope",
+        ] {
+            assert!(
+                statement.sql.contains(fragment),
+                "privacy purchase read must keep its verdict fragment: {fragment}"
+            );
+        }
+        assert_eq!(statement.sql.matches('?').count(), 1);
+        assert_eq!(
+            STATEMENTS
+                .iter()
+                .filter(|entry| entry.kind == RD_PRIVACY_PURCHASE)
+                .count(),
+            1,
+            "privacy purchase kind must resolve once"
+        );
+        assert!(read_statement("talent_rd_privacy_purchase_missing").is_none());
     }
 
     #[test]

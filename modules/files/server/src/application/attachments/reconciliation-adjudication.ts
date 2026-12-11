@@ -74,8 +74,8 @@ export type AttachmentReconciliationSnapshot = {
     };
     results: HoldingResult[];
 };
-export type AttachmentAdjudicationBlocker = "policy_unknown" | "owner_unknown" | "format_outside_policy" | "specialized_source_unknown" | "company_scope_unassigned" | "unavailable_source" | "unavailable_inventory_incomplete" | "cross_company_link" | "cross_company_intent" | "cross_company_storage" | "cross_company_derivative" | "cross_company_publication" | "missing_object" | "size_mismatch" | "checksum_mismatch" | "missing_ledger" | "orphan_object" | "quota_delta" | "duplicate_ledger_object" | "sealed_malware_review" | "final_reconciliation_required" | "scanner_unavailable" | "preview_unavailable" | "billing_readiness_missing" | "gate_result_inconsistent";
-export type AttachmentAdjudicationItem = {
+type AttachmentAdjudicationBlocker = "policy_unknown" | "owner_unknown" | "format_outside_policy" | "specialized_source_unknown" | "company_scope_unassigned" | "unavailable_source" | "unavailable_inventory_incomplete" | "cross_company_link" | "cross_company_intent" | "cross_company_storage" | "cross_company_derivative" | "cross_company_publication" | "missing_object" | "size_mismatch" | "checksum_mismatch" | "missing_ledger" | "orphan_object" | "quota_delta" | "duplicate_ledger_object" | "sealed_malware_review" | "final_reconciliation_required" | "scanner_unavailable" | "preview_unavailable" | "billing_readiness_missing" | "gate_result_inconsistent";
+type AttachmentAdjudicationItem = {
     id: string;
     scope: {
         kind: "holding" | "billing" | "runtime";

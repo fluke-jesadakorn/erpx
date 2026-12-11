@@ -29,7 +29,7 @@ export const labels: Record<LegalKind, string> = {
   template: "Templates & clauses",
   rule: "Jurisdiction rules",
 };
-export type Field = {
+type Field = {
   key: string;
   label: string;
   type?: "date" | "number" | "textarea";
@@ -222,7 +222,7 @@ export const dateSchema = z
       new Date(s).toISOString().slice(0, 10) === s,
     "Use a valid calendar date.",
   );
-export const itemSchema = z
+const itemSchema = z
   .object({
     kind: z.enum(kinds),
     title: z.string().trim().min(2).max(240),
@@ -316,7 +316,7 @@ export type LegalItem = {
   updated_at: number;
   data: ItemInput["data"];
 };
-export const transitions: Record<string, string[]> = {
+const transitions: Record<string, string[]> = {
   draft: ["review", "cancelled"],
   review: ["draft", "approval", "rejected"],
   approval: ["draft", "approved", "rejected"],

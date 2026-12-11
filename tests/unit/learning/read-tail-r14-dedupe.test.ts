@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { workspaceImageFrame } from '../../../modules/learning/server/src/adapters/learning-read-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
@@ -39,21 +37,21 @@ describe('Learning read-tail r14 obligation fact-row head', () => {
 
 describe('Learning read-tail r14 attachment image frame', () => {
   test('renders the pre-dedupe attachment image frame byte-for-byte', () => {
-    const body = preImageFrame.slice('SELECT jsonb_build_object('.length, -')::text image'.length);
-    expect(workspaceImageFrame(body)).toBe(preImageFrame);
+    expect(plan['learning_rd_attachment_read_image'].startsWith(preImageFrame)).toBe(true);
+    expect(src('learning-read-sql.ts')).not.toContain('workspaceImageFrame');
     readOnly(preImageFrame);
   });
 
   test('the native attachment image is pinned and no caller composes the frame in TypeScript', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const workspaceImageFrame =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const workspaceImageFrame =/g) ?? []).toHaveLength(0);
     expect(plan['learning_rd_attachment_read_image']).toBe(`${preImageFrame}
  FROM learning_courses course WHERE course.company_id=? AND (?::text='learning_course' AND course.id=? OR ?::text='learning_assignment' AND EXISTS(SELECT 1 FROM learning_assignments selected WHERE selected.id=? AND selected.course_id=course.id AND selected.company_id=course.company_id))`);
     expect(src('purchases.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
     expect(src('people-evaluation-facts.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
     const attachment = src('attachment-read.ts');
     expect(attachment.match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
-    expect(attachment).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');
+    expect(attachment).toContain('learning_rd_attachment_read_image');
     expect(attachment).not.toContain(preImageFrame);
   });
 });
@@ -69,7 +67,14 @@ describe('Learning read-tail r14 invariants', () => {
       
       'workspaceImageFrame', 'clockedSourceCte',
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();

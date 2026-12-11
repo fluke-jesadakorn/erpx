@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -19,8 +18,6 @@ export type SupportAlert = {
     can_ack: number;
     recipients: number;
 };
-export const supportAlertAcknowledgeSchema = z.object({ expectedVersion: z.number().int().positive(), reason: z.string().trim().min(3).max(2000) });
-export type SupportAlertAcknowledge = z.infer<typeof supportAlertAcknowledgeSchema>;
 export function supportAlertWorkItems(a: WorkContext, rows: SupportAlert[]): WorkItem[] {
     return rows.map(r => {
         const done = !!r.acknowledged_by, canAct = !done && hasPermission(a, 'support.manage') && Number(r.can_ack) > 0;

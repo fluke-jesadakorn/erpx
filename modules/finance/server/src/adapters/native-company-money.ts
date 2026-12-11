@@ -6,11 +6,11 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * No SQL is authored here; the Rust owner owns every statement. A missing or
  * invalid transport throws an explicit error, never a TS SQL fallback.
  */
-export const COMPANY_MONEY_CONFIG_KEY = 'ERPX_NATIVE_FINANCE_COMPANY_MONEY_CONFIG';
+const COMPANY_MONEY_CONFIG_KEY = 'ERPX_NATIVE_FINANCE_COMPANY_MONEY_CONFIG';
 const BODY_LIMIT = 2 * 1024 * 1024;
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-export type CompanyMoneySettings = Readonly<{ privateBaseUrl: string; timeoutMs: number }>;
+type CompanyMoneySettings = Readonly<{ privateBaseUrl: string; timeoutMs: number }>;
 
 export const fail = (status = 503): never => {
   throw new ApiError(

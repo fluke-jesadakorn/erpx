@@ -1,6 +1,6 @@
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from './finance-read-tail-r24-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import {FINANCE_GUARD_TAX_CALCULATION_PREPARED,FINANCE_GUARD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT,FINANCE_GUARD_TAX_CORRECTION_FAMILY,FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED,FINANCE_GUARD_TAX_ENTRY_PREPARED,FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT,FINANCE_GUARD_TAX_PARTY_VERSION,FINANCE_GUARD_TAX_PROFILE_APPROVED,FINANCE_GUARD_TAX_PROFILE_STATUTORY,FINANCE_GUARD_TAX_SOURCE_VERSION_BILLING,FINANCE_GUARD_TAX_SOURCE_VERSION_INVOICE,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_EXPORTED,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN,FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED,FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED,FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CLOSE_PROFILE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY,FINANCE_RD_TAX_REGISTER_MISSING_SOURCES,FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS,FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS,FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT,FINANCE_RD_TAX_REGISTER_SOURCE_COMMERCE_RETURN,FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE,FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES,FINANCE_RD_TAX_SOURCE_VERSION_BILLING,FINANCE_RD_TAX_SOURCE_VERSION_INVOICE,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_TAX_FAMILY_EVIDENCE,FINANCE_RD_TAX_REGISTER_JSON,FINANCE_GUARD_TAX_FAMILY_EVIDENCE,FINANCE_GUARD_TAX_REGISTER_JSON,FINANCE_GUARD_TAX_RECONCILIATION_EVIDENCE,FINANCE_GUARD_TAX_MISSING_SOURCES,FINANCE_GUARD_TAX_PENDING_CORRECTIONS} from './native-finance-read';
+import {nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst} from './native-finance-read';
 
 import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/public/native/native-finance-tax-register';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
@@ -15,40 +15,24 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-export const pendingVatReviewSql = `WITH scope AS (
-  SELECT company_id,statutory_chart_id,effective_date,?::text end_date FROM finance_accounting_profiles WHERE company_id=? AND status='approved'
-) SELECT COUNT(*) value FROM (
-  SELECT i.id FROM scope s JOIN finance_invoices i ON i.company_id=s.company_id JOIN finance_journals j ON j.id=i.journal_id
-  WHERE j.chart_id=s.statutory_chart_id AND j.status IN ('posted','reversed') AND j.entry_date BETWEEN s.effective_date AND s.end_date AND i.tax_account_id IS NOT NULL
-    AND ${TAX_SOURCE_APPROVED_INVOICE_SQL}
-  UNION ALL SELECT r.id FROM scope s ${commerceSnapshotSources().finance_tax_register_commerce_returns_r_join} ON r.company_id=s.company_id JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=r.credit_journal_id
-  WHERE r.status='posted' AND j.chart_id=s.statutory_chart_id AND j.status='posted' AND j.entry_date BETWEEN s.effective_date AND s.end_date AND i.tax_account_id IS NOT NULL
-    AND ${TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL}
-  UNION ALL SELECT r.id FROM scope s JOIN finance_billing_corrections r ON r.company_id=s.company_id JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=r.credit_journal_id
-  WHERE r.status='posted' AND j.chart_id=s.statutory_chart_id AND j.status='posted' AND j.entry_date BETWEEN s.effective_date AND s.end_date AND i.tax_account_id IS NOT NULL
-    AND ${TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL}
-  UNION ALL SELECT c.id FROM scope s JOIN finance_vat_corrections c ON c.company_id=s.company_id AND c.chart_id=s.statutory_chart_id
-    JOIN finance_tax_entries t ON t.id=c.root_entry_id WHERE c.status='prepared' AND t.accounting_date<=s.end_date
-) pending`;
 async function vatSourceRow(write: SqlDatabase, actor: WorkContext, sourceType: VatSourceType, id: string) {
     if (sourceType === "invoice")
-        return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE, [id, actor.companyId], write);
+        return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_register_source_invoice', [id, actor.companyId], write);
     if (sourceType === 'billing_credit')
-        return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT, [id, actor.companyId], write);
-    return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_REGISTER_SOURCE_COMMERCE_RETURN, [id, actor.companyId], write);
+        return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_register_source_billing_credit', [id, actor.companyId], write);
+    return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_register_source_commerce_return', [id, actor.companyId], write);
 }
 function sourceGuards(write: SqlDatabase, actor: WorkContext, key: string, type: "invoice" | "commerce_return" | "billing_credit", source: TaxRow, prefix = "") {
     return [
-        type === "invoice" ? nativeFinanceGuard(FINANCE_GUARD_TAX_SOURCE_VERSION_INVOICE, key, `${prefix}tax-source-version`, [source.id, actor.companyId, source.version]) : type === "billing_credit" ? nativeFinanceGuard(FINANCE_GUARD_TAX_SOURCE_VERSION_BILLING, key, `${prefix}tax-source-version`, [source.id, actor.companyId, source.version]) : financeTaxSourceVersion(write).guard(key, `${prefix}tax-source-version`, source.id as string, actor.companyId, source.version as number),
-        nativeFinanceGuard(FINANCE_GUARD_TAX_PARTY_VERSION, key, `${prefix}tax-party-version`, [source.party_id, actor.companyId, source.party_version]),
-        nativeFinanceGuard(FINANCE_GUARD_TAX_PROFILE_STATUTORY, key, `${prefix}statutory-profile`, [actor.companyId, source.chart_id, source.accounting_date]),
+        type === "invoice" ? nativeFinanceGuard('finance_guard_tax_source_version_invoice', key, `${prefix}tax-source-version`, [source.id, actor.companyId, source.version]) : type === "billing_credit" ? nativeFinanceGuard('finance_guard_tax_source_version_billing', key, `${prefix}tax-source-version`, [source.id, actor.companyId, source.version]) : financeTaxSourceVersion(write).guard(key, `${prefix}tax-source-version`, source.id as string, actor.companyId, source.version as number),
+        nativeFinanceGuard('finance_guard_tax_party_version', key, `${prefix}tax-party-version`, [source.party_id, actor.companyId, source.party_version]),
+        nativeFinanceGuard('finance_guard_tax_profile_statutory', key, `${prefix}statutory-profile`, [actor.companyId, source.chart_id, source.accounting_date]),
     ];
 }
 function decision(write: SqlDatabase, actor: WorkContext, key: string, id: string, operation: string, version: number, input: unknown) {
@@ -58,15 +42,15 @@ async function insertTaxEntry(write: SqlDatabase, actor: WorkContext, p: VatTaxE
     return await nativeFinanceTaxRegister(write, actor.companyId).taxEntryInsert([p.id, actor.companyId, p.chartId, p.financialEventId, p.taxAccountId, p.sourceType, p.sourceId, p.sourceVersion, p.originalEntryId, p.direction, p.documentDate, p.accountingDate, p.taxPointDate, p.claimMonth, p.documentReference, p.treatment, p.deductibleBps, p.taxableMinor, p.taxMinor, p.deductibleMinor, p.sourceHash, p.evidenceJson, actor.userId, p.createdAt, p.replacesEntryId, p.correctionId]);
 }
 async function originalVatEntry(write: SqlDatabase, actor: WorkContext, source: TaxRow) {
-    return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_ORIGINAL_ENTRY,[actor.companyId, source.invoice_id],write);
+    return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_original_entry',[actor.companyId, source.invoice_id],write);
 }
 export async function prepareVatEntry(actor: WorkContext, raw: z.infer<typeof vatEntrySchema>, key: string) { return withFinancePurchasedCommand(actor,{key:key,operation:"finance.tax.prepare",purpose:"settle-existing",capability:"finance.tax"},tx=>vatService(tx).prepareVatEntry(actor, raw, key)); }
 export async function reviewVatEntry(actor: WorkContext, id: string, action: "approve" | "reject", raw: z.infer<typeof taxReviewSchema>, key: string) { return withFinancePurchasedCommand(actor,{key:key,operation:`finance.tax.${action}`,purpose:"settle-existing",capability:"finance.tax"},tx=>vatService(tx).reviewVatEntry(actor, id, action, raw, key)); }
 async function familyEvidence(write: SqlDatabase, actor: WorkContext, familyId: string) {
-    return String(await nativeFinanceReadScalarFirst<string>(FINANCE_RD_TAX_FAMILY_EVIDENCE,[actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId],write,"value"));
+    return String(await nativeFinanceReadScalarFirst<string>('finance_rd_tax_family_evidence',[actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId],write,"value"));
 }
 function familyGuard(write: SqlDatabase, actor: WorkContext, key: string, familyId: string, json: string) {
-    return nativeFinanceGuard(FINANCE_GUARD_TAX_FAMILY_EVIDENCE,key,"vat-correction-family",[actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, json]);
+    return nativeFinanceGuard('finance_guard_tax_family_evidence',key,"vat-correction-family",[actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, actor.companyId, familyId, json]);
 }
 export async function prepareVatCorrection(actor: WorkContext, entryId: string, raw: z.infer<typeof vatCorrectionSchema>, key: string) { return withFinancePurchasedCommand(actor,{key:key,operation:"finance.vat-correction.prepare",purpose:"settle-existing",capability:"finance.tax"},tx=>vatService(tx).prepareVatCorrection(actor, entryId, raw, key)); }
 export async function reviewVatCorrection(actor: WorkContext, id: string, action: "approve" | "reject", raw: z.infer<typeof taxReviewSchema>, key: string) { return withFinancePurchasedCommand(actor,{key:key,operation:`finance.vat-correction.${action}`,purpose:"settle-existing",capability:"finance.tax"},tx=>vatService(tx).reviewVatCorrection(actor, id, action, raw, key)); }
@@ -94,20 +78,14 @@ const pendingCorrectionsSql = "SELECT COUNT(*) FROM finance_vat_corrections c JO
 function reconciliationGuards(write: SqlDatabase, actor: WorkContext, key: string, chartId: string, endDate: string, effectiveDate: string, rows: TaxRow[]) {
     const args = [actor.companyId, chartId, effectiveDate, endDate];
     return [
-        nativeFinanceGuard(FINANCE_GUARD_TAX_RECONCILIATION_EVIDENCE,key,"vat-gl-evidence",[...args, ...args, ...args, ...args, JSON.stringify(rows)]),
-        nativeFinanceGuard(FINANCE_GUARD_TAX_MISSING_SOURCES,key,"vat-missing-sources",[...args, ...args, ...args]),
-        nativeFinanceGuard(FINANCE_GUARD_TAX_PENDING_CORRECTIONS,key,"vat-pending-corrections",[actor.companyId, chartId, endDate]),
+        nativeFinanceGuard('finance_guard_tax_reconciliation_evidence',key,"vat-gl-evidence",[...args, ...args, ...args, ...args, JSON.stringify(rows)]),
+        nativeFinanceGuard('finance_guard_tax_missing_sources',key,"vat-missing-sources",[...args, ...args, ...args]),
+        nativeFinanceGuard('finance_guard_tax_pending_corrections',key,"vat-pending-corrections",[actor.companyId, chartId, endDate]),
     ];
 }
 export async function calculateVatCloseEvidence(write: SqlDatabase, actor: WorkContext, endDate: string): Promise<VatCloseEvidence | null> { return vatService(write).calculateVatCloseEvidence(actor, endDate); }
-export function vatCloseGuards(write: SqlDatabase, actor: WorkContext, key: string, endDate: string, evidence: VatCloseEvidence | null) {
-    if (!evidence)
-        return [nativeFinanceGuard(FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT, key, "close-vat-profile-absent", [actor.companyId, endDate])];
-    return [nativeFinanceGuard(FINANCE_GUARD_TAX_CLOSE_PROFILE, key, "close-vat-profile", [evidence.profileId, actor.companyId, evidence.chartId, evidence.effectiveDate]),
-        ...reconciliationGuards(write, actor, key, evidence.chartId, evidence.endDate, evidence.effectiveDate, evidence.rows)];
-}
 function registerGuard(write: SqlDatabase, actor: WorkContext, key: string, p: TaxRow, json: string) {
-    return nativeFinanceGuard(FINANCE_GUARD_TAX_REGISTER_JSON,key,"vat-register",[actor.companyId, p.chart_id, p.filing_month, json]);
+    return nativeFinanceGuard('finance_guard_tax_register_json',key,"vat-register",[actor.companyId, p.chart_id, p.filing_month, json]);
 }
 async function packageEvent(write: SqlDatabase, actor: WorkContext, key: string, id: string, version: number, action: string, evidence: unknown) {
     return await nativeFinanceTaxRegister(write, actor.companyId).packageEvent([crypto.randomUUID(), id, key, version, action, actor.userId, JSON.stringify(evidence), Date.now()]);
@@ -128,21 +106,21 @@ export async function vatPackageExport(actor: WorkContext, id: string) { return 
 function vatService(provided?: SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined;
     const db = (actor: WorkContext) => provided ? Promise.resolve(provided) : pending ??= holdingResources(actor.holdingId).then(r => r.write);
-    return createVatRegister({ error: (...args) => new ApiError(...args), permission: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, digest, hashBytes: value => createHash('sha256').update(value).digest('hex'), replay: async <Result>(actor: WorkContext, key: string, operation: string, id: string, input: unknown) => replayCommand<Result>(await db(actor), actor, key, operation, id, input), vatSource: async (actor, type, id) => vatSourceRow(await db(actor), actor, type, id), profile: async (actor, chartId, date) => nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_PROFILE,[actor.companyId, chartId, date],await db(actor)), package: async (actor, id) => nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_PACKAGE,[id, actor.companyId],await db(actor)), correction: async (actor, id) => nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_CORRECTION,[id, actor.companyId],await db(actor)), originalVatEntry: async (actor, source) => originalVatEntry(await db(actor), actor, source), familyEvidence: async (actor, id) => familyEvidence(await db(actor), actor, id), fullRegister: async (actor, chartId, filingMonth) => nativeFinanceReadScalarFirst<string>(FINANCE_RD_TAX_REGISTER_JSON,[actor.companyId, chartId, filingMonth],await db(actor),'value'), reconciliationRows: async (actor, chartId, start, end) => { const args = [actor.companyId, chartId, start, end]; return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS, [...args, ...args, ...args, ...args], await db(actor))).results; }, missingSources: async (actor, chartId, start, end) => { const args = [actor.companyId, chartId, start, end]; return nativeFinanceReadScalarFirst<number>(FINANCE_RD_TAX_REGISTER_MISSING_SOURCES, [...args, ...args, ...args], await db(actor),'count'); }, pendingCorrectionCount: async (actor, chartId, end) => nativeFinanceReadScalarFirst<number>(FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,[actor.companyId, chartId, end],await db(actor),'count'), commitPrepareVatEntry: async (facts) => {
+    return createVatRegister({ error: (...args) => new ApiError(...args), permission: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, digest, hashBytes: value => createHash('sha256').update(value).digest('hex'), replay: async <Result>(actor: WorkContext, key: string, operation: string, id: string, input: unknown) => replayCommand<Result>(await db(actor), actor, key, operation, id, input), vatSource: async (actor, type, id) => vatSourceRow(await db(actor), actor, type, id), profile: async (actor, chartId, date) => nativeFinanceReadFirst<TaxRow>('finance_rd_tax_profile',[actor.companyId, chartId, date],await db(actor)), package: async (actor, id) => nativeFinanceReadFirst<TaxRow>('finance_rd_tax_package',[id, actor.companyId],await db(actor)), correction: async (actor, id) => nativeFinanceReadFirst<TaxRow>('finance_rd_tax_correction',[id, actor.companyId],await db(actor)), originalVatEntry: async (actor, source) => originalVatEntry(await db(actor), actor, source), familyEvidence: async (actor, id) => familyEvidence(await db(actor), actor, id), fullRegister: async (actor, chartId, filingMonth) => nativeFinanceReadScalarFirst<string>('finance_rd_tax_register_json',[actor.companyId, chartId, filingMonth],await db(actor),'value'), reconciliationRows: async (actor, chartId, start, end) => { const args = [actor.companyId, chartId, start, end]; return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_reconciliation_rows', [...args, ...args, ...args, ...args], await db(actor))).results; }, missingSources: async (actor, chartId, start, end) => { const args = [actor.companyId, chartId, start, end]; return nativeFinanceReadScalarFirst<number>('finance_rd_tax_register_missing_sources', [...args, ...args, ...args], await db(actor),'count'); }, pendingCorrectionCount: async (actor, chartId, end) => nativeFinanceReadScalarFirst<number>('finance_rd_tax_pending_correction_count',[actor.companyId, chartId, end],await db(actor),'count'), commitPrepareVatEntry: async (facts) => {
             const { actor, key, input, id, ledger, deductible, source, familyId, taxEntry } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "finance.tax.prepare", input, id, 1, { id, status: "prepared", version: 1, taxMinor: ledger, deductibleMinor: deductible }, 'collab_tax_entry_insert', [taxEntry.id, actor.companyId, taxEntry.chartId, taxEntry.financialEventId, taxEntry.taxAccountId, taxEntry.sourceType, taxEntry.sourceId, taxEntry.sourceVersion, taxEntry.originalEntryId, taxEntry.direction, taxEntry.documentDate, taxEntry.accountingDate, taxEntry.taxPointDate, taxEntry.claimMonth, taxEntry.documentReference, taxEntry.treatment, taxEntry.deductibleBps, taxEntry.taxableMinor, taxEntry.taxMinor, taxEntry.deductibleMinor, taxEntry.sourceHash, taxEntry.evidenceJson, actor.userId, taxEntry.createdAt, taxEntry.replacesEntryId, taxEntry.correctionId], [
                 ...sourceGuards(write, actor, key, input.sourceType, source),
-                nativeFinanceGuard(FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT, key, "tax-family-correction", [actor.companyId, familyId]),
+                nativeFinanceGuard('finance_guard_tax_family_correction_absent', key, "tax-family-correction", [actor.companyId, familyId]),
             ]);
-        }, entry: async (facts) => { const { id, actor } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_ENTRY,[id, actor.companyId],await db(actor)); }, commitReviewVatEntry: async (facts) => {
+        }, entry: async (facts) => { const { id, actor } = facts; return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_entry',[id, actor.companyId],await db(actor)); }, commitReviewVatEntry: async (facts) => {
             const { actor, key, operation, input, id, status, verifiedSource, entry } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1 }, 'collab_tax_entry_decision', [status, actor.userId, input.reason, Date.now(), id], [
-                nativeFinanceGuard(FINANCE_GUARD_TAX_ENTRY_PREPARED, key, "tax-entry", [id, actor.companyId, input.expectedVersion]), ...(verifiedSource ? sourceGuards(write, actor, key, entry.source_type as VatSourceType, verifiedSource.source) : []),
+                nativeFinanceGuard('finance_guard_tax_entry_prepared', key, "tax-entry", [id, actor.companyId, input.expectedVersion]), ...(verifiedSource ? sourceGuards(write, actor, key, entry.source_type as VatSourceType, verifiedSource.source) : []),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),
             ]);
-        }, previousEntry: async (facts) => { const { entryId, actor } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_PREVIOUS_ENTRY,[entryId, actor.companyId],await db(actor)); }, pendingFamily: async (facts) => { const { actor, familyId } = facts; return nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_TAX_PENDING_FAMILY,[actor.companyId, familyId],await db(actor)); }, commitPrepareVatCorrection: async (facts) => {
+        }, previousEntry: async (facts) => { const { entryId, actor } = facts; return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_previous_entry',[entryId, actor.companyId],await db(actor)); }, pendingFamily: async (facts) => { const { actor, familyId } = facts; return nativeFinanceReadFirst<{ id: string }>('finance_rd_tax_pending_family',[actor.companyId, familyId],await db(actor)); }, commitPrepareVatCorrection: async (facts) => {
             const { actor, key, operation, entryId, input, id, members, taxEntries, familyId, json, previous } = facts;
             const write = await db(actor), now = Date.now();
             const entries = taxEntries.flatMap(p => [p.id, actor.companyId, p.chartId, p.financialEventId, p.taxAccountId, p.sourceType, p.sourceId, p.sourceVersion, p.originalEntryId, p.direction, p.documentDate, p.accountingDate, p.taxPointDate, p.claimMonth, p.documentReference, p.treatment, p.deductibleBps, p.taxableMinor, p.taxMinor, p.deductibleMinor, p.sourceHash, p.evidenceJson, actor.userId, p.createdAt, p.replacesEntryId, p.correctionId]);
@@ -150,16 +128,16 @@ function vatService(provided?: SqlDatabase) {
                 id, actor.companyId, previous.chart_id, entryId, familyId, input.reason, json, actor.userId, now, taxEntries.length, ...entries,
             ], [
                 familyGuard(write, actor, key, familyId, json),
-                nativeFinanceGuard(FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED, key, "vat-correction-current", [entryId, actor.companyId, input.expectedEntryVersion]),
-                nativeFinanceGuard(FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME, key, "vat-correction-volume", [actor.companyId]),
+                nativeFinanceGuard('finance_guard_tax_current_entry_approved', key, "vat-correction-current", [entryId, actor.companyId, input.expectedEntryVersion]),
+                nativeFinanceGuard('finance_guard_tax_vat_correction_volume', key, "vat-correction-volume", [actor.companyId]),
                 ...members.flatMap((member, index) => sourceGuards(write, actor, key, member.facts.sourceType, member.current.source, `replacement-${index}-`)),
             ]);
-        }, replacementEntries: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES, [id], write)).results; }, commitReviewVatCorrection: async (facts) => {
+        }, replacementEntries: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_replacement_entries', [id], write)).results; }, commitReviewVatCorrection: async (facts) => {
             const { actor, key, operation, input, id, status, entries, verifiedFamilyJson, correction, verifiedSources, now } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, entryCount: entries.length }, 'collab_vat_correction_decide', [status, actor.userId, input.reason, now, id, status, actor.userId, input.reason, now, id], [
-                nativeFinanceGuard(FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED, key, "vat-correction-version", [id, actor.companyId, input.expectedVersion]),
-                nativeFinanceGuard(FINANCE_GUARD_TAX_CORRECTION_FAMILY, key, "vat-correction-entries", [id, JSON.stringify(entries)]), ...(verifiedFamilyJson !== null ? [familyGuard(write, actor, key, String(correction.family_source_id), verifiedFamilyJson), ...verifiedSources.flatMap((current, index) => sourceGuards(write, actor, key, entries[index].source_type as VatSourceType, current.source, `replacement-${index}-`))] : []),
+                nativeFinanceGuard('finance_guard_tax_vat_correction_prepared', key, "vat-correction-version", [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard('finance_guard_tax_correction_family', key, "vat-correction-entries", [id, JSON.stringify(entries)]), ...(verifiedFamilyJson !== null ? [familyGuard(write, actor, key, String(correction.family_source_id), verifiedFamilyJson), ...verifiedSources.flatMap((current, index) => sourceGuards(write, actor, key, entries[index].source_type as VatSourceType, current.source, `replacement-${index}-`))] : []),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),
             ]);
         }, commitPrepareVatPackage: async (facts) => {
@@ -172,7 +150,7 @@ function vatService(provided?: SqlDatabase) {
             ], [
                 registerGuard(write, actor, key, { chart_id: input.chartId, filing_month: input.filingMonth }, r.json),
                 ...reconciliationGuards(write, actor, key, input.chartId, dates.end, String(p.effective_date), reconciliation.rows),
-                nativeFinanceGuard(FINANCE_GUARD_TAX_PROFILE_APPROVED, key, "vat-profile", [p.id, actor.companyId]),
+                nativeFinanceGuard('finance_guard_tax_profile_approved', key, "vat-profile", [p.id, actor.companyId]),
             ]);
         }, commitApproveVatPackage: async (facts) => {
             const { actor, key, operation, input, id, p, r, currentProfile, current } = facts;
@@ -181,8 +159,8 @@ function vatService(provided?: SqlDatabase) {
                 actor.userId, actor.userId, input.reason, now, id,
                 actor.userId, actor.userId, now, p.calculation_run_id,
             ], [
-                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED, key, "vat-package", [id, actor.companyId, input.expectedVersion]),
-                nativeFinanceGuard(FINANCE_GUARD_TAX_CALCULATION_PREPARED, key, "vat-calculation", [p.calculation_run_id, actor.companyId]),
+                nativeFinanceGuard('finance_guard_tax_statutory_package_prepared', key, "vat-package", [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard('finance_guard_tax_calculation_prepared', key, "vat-calculation", [p.calculation_run_id, actor.companyId]),
                 registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),
@@ -194,7 +172,7 @@ function vatService(provided?: SqlDatabase) {
                 content, exportHash, now, id,
                 crypto.randomUUID(), id, key, input.expectedVersion + 1, "export", actor.userId, JSON.stringify({ exportHash, reason: input.reason }), now,
             ], [
-                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT, key, "vat-package", [id, actor.companyId, input.expectedVersion]), registerGuard(write, actor, key, p, r.json),
+                nativeFinanceGuard('finance_guard_tax_statutory_package_approved_for_export', key, "vat-package", [id, actor.companyId, input.expectedVersion]), registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
             ]);
         }, commitRecordVatFiling: async (facts) => {
@@ -204,7 +182,7 @@ function vatService(provided?: SqlDatabase) {
                 input.filingReference, Date.parse(`${input.filedDate}T00:00:00+07:00`), JSON.stringify({ filing: input }), now, id,
                 crypto.randomUUID(), id, key, input.expectedVersion + 1, "file", actor.userId, JSON.stringify(input), now,
             ], [
-                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_EXPORTED, key, "vat-package", [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard('finance_guard_tax_statutory_package_exported', key, "vat-package", [id, actor.companyId, input.expectedVersion]),
             ]);
         }, commitSupersedeVatPackage: async (facts) => {
             const { actor, key, operation, input, id } = facts;
@@ -213,11 +191,11 @@ function vatService(provided?: SqlDatabase) {
                 now, id,
                 crypto.randomUUID(), id, key, input.expectedVersion + 1, "supersede", actor.userId, JSON.stringify(input), now,
             ], [
-                nativeFinanceGuard(FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN, key, "vat-package", [id, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard('finance_guard_tax_statutory_package_open', key, "vat-package", [id, actor.companyId, input.expectedVersion]),
             ]);
-        }, profiles: async (facts) => { const { actor } = facts; return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_PROFILES,[actor.companyId],await db(actor))).results; }, chart: async (facts) => { const { chartId, actor } = facts; return nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_TAX_CHART,[chartId, actor.companyId],await db(actor)); }, workspaceEntries: async (facts) => { const { actor, chartId, filingMonth } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES, [actor.companyId, chartId, filingMonth], write)).results; }, workspaceCandidates: async (facts) => {
+        }, profiles: async (facts) => { const { actor } = facts; return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_profiles',[actor.companyId],await db(actor))).results; }, chart: async (facts) => { const { chartId, actor } = facts; return nativeFinanceReadFirst<{ id: string }>('finance_rd_tax_chart',[chartId, actor.companyId],await db(actor)); }, workspaceEntries: async (facts) => { const { actor, chartId, filingMonth } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_workspace_entries', [actor.companyId, chartId, filingMonth], write)).results; }, workspaceCandidates: async (facts) => {
             const { actor, chartId } = facts;
             const write = await db(actor);
-            return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES, [actor.companyId, chartId, actor.companyId, chartId, actor.companyId, chartId], write)).results;
-        }, workspacePackages: async (facts) => { const { actor, chartId, filingMonth } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES, [actor.companyId, chartId, filingMonth], write)).results; }, workspaceCorrections: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS, [actor.companyId, chartId], write)).results; }, correctionDetailRows: async (facts) => { const { id, actor, correction } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS, [id, actor.companyId, correction.root_entry_id], write)).results; }, entryHistory: async (facts) => { const { actor, entry } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY, [actor.companyId, entry.source_type, entry.source_id], write)).results; }, currentEntry: async (facts) => { const { actor, entry } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_CURRENT_ENTRY,[actor.companyId, entry.source_type, entry.source_id],await db(actor)); }, sourceVersion: async (facts) => { const { entry, actor } = facts; const write = await db(actor); return entry.source_type === "invoice" ? nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_SOURCE_VERSION_INVOICE,[entry.source_id,actor.companyId],write) : entry.source_type === "billing_credit" ? nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_SOURCE_VERSION_BILLING,[entry.source_id,actor.companyId],write) : financeTaxSourceVersion(write).read(String(entry.source_id),actor.companyId); }, packageEvents: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS, [id], write)).results; }, registerJson: async (facts) => { const { actor, p } = facts; return nativeFinanceReadScalarFirst<string>(FINANCE_RD_TAX_REGISTER_JSON,[actor.companyId, p.chart_id, p.filing_month],await db(actor),"value"); }, pendingCorrections: async (facts) => { const { actor, p } = facts; return nativeFinanceReadScalarFirst<number>(FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,[actor.companyId, p.chart_id, monthDates(String(p.filing_month)).end],await db(actor),'count'); }, closeProfile: async (facts) => { const { actor, endDate } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_CLOSE_PROFILE,[actor.companyId, endDate],await db(actor)); } });
+            return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_workspace_candidates', [actor.companyId, chartId, actor.companyId, chartId, actor.companyId, chartId], write)).results;
+        }, workspacePackages: async (facts) => { const { actor, chartId, filingMonth } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_workspace_packages', [actor.companyId, chartId, filingMonth], write)).results; }, workspaceCorrections: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_workspace_corrections', [actor.companyId, chartId], write)).results; }, correctionDetailRows: async (facts) => { const { id, actor, correction } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_correction_detail_rows', [id, actor.companyId, correction.root_entry_id], write)).results; }, entryHistory: async (facts) => { const { actor, entry } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_entry_history', [actor.companyId, entry.source_type, entry.source_id], write)).results; }, currentEntry: async (facts) => { const { actor, entry } = facts; return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_current_entry',[actor.companyId, entry.source_type, entry.source_id],await db(actor)); }, sourceVersion: async (facts) => { const { entry, actor } = facts; const write = await db(actor); return entry.source_type === "invoice" ? nativeFinanceReadFirst<TaxRow>('finance_rd_tax_source_version_invoice',[entry.source_id,actor.companyId],write) : entry.source_type === "billing_credit" ? nativeFinanceReadFirst<TaxRow>('finance_rd_tax_source_version_billing',[entry.source_id,actor.companyId],write) : financeTaxSourceVersion(write).read(String(entry.source_id),actor.companyId); }, packageEvents: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<TaxRow>('finance_rd_tax_register_package_events', [id], write)).results; }, registerJson: async (facts) => { const { actor, p } = facts; return nativeFinanceReadScalarFirst<string>('finance_rd_tax_register_json',[actor.companyId, p.chart_id, p.filing_month],await db(actor),"value"); }, pendingCorrections: async (facts) => { const { actor, p } = facts; return nativeFinanceReadScalarFirst<number>('finance_rd_tax_pending_correction_count',[actor.companyId, p.chart_id, monthDates(String(p.filing_month)).end],await db(actor),'count'); }, closeProfile: async (facts) => { const { actor, endDate } = facts; return nativeFinanceReadFirst<TaxRow>('finance_rd_tax_close_profile',[actor.companyId, endDate],await db(actor)); } });
 }

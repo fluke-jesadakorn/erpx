@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { columnByIdSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r53-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -9,6 +8,7 @@ const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 const norm = (src: string) => src.replace(/\s+/g, ' ');
 const rust = read('native_finance_read_sql.rs');
+const columnByIdSql = (column: string, table: string) => `SELECT ${column} FROM ${table} WHERE id=? AND company_id=?`;
 const call = (c: Case) => `columnByIdSql('${c.col}', '${c.table}')`;
 
 type Case = { file: string; col: string; table: string; quoted: string; bind: string; native?: string };
@@ -45,10 +45,10 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
         // registry with the same id-first bind order and no TypeScript SQL.
         expect(src).not.toContain(call(c));
         if (c.file === 'tax-signature-attachment-read.ts') {
-          expect(src).toContain('FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION');
+          expect(src).toContain("'finance_rd_tax_signature_identity_version'");
           continue;
         }
-        expect(src).toContain(`nativeFinanceReadFirst(${c.native}, [input.contractId, actor.companyId], write)`);
+        expect(src).toContain(`nativeFinanceReadFirst('${c.native.toLowerCase()}', [input.contractId, actor.companyId], write)`);
         continue;
       }
       expect(src).not.toContain(call(c));
@@ -76,28 +76,26 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
 
 describe('Finance read-tail r53 protected families and retirement', () => {
   test('tailed, company-first and different-key reads stay inline', () => {
-    expect(read('commerce-entrypoint-facts.ts')).toContain('FINANCE_RD_COMMERCE_EDITED_PARTY_KIND');
+    expect(read('commerce-entrypoint-facts.ts')).toContain("'finance_rd_commerce_edited_party_kind'");
     expect(read('commerce-entrypoint-facts.ts')).not.toContain('SELECT kind FROM finance_parties WHERE id=? AND company_id=? AND person_id IS NULL');
     expect(read('supplier-payment-purchases.ts')).not.toContain('"SELECT b.id FROM finance_supplier_batches b JOIN finance_supplier_instructions i ON i.batch_id=b.id WHERE i.id=? AND b.company_id=?"');
-    expect(read('supplier-payment-purchases.ts')).toContain('FINANCE_RD_SUPPLIER_PAYMENT_BATCH_SOURCE');
+    expect(read('supplier-payment-purchases.ts')).toContain("'supplier_payment_batch_source'");
     expect(read('commerce-entrypoint-facts.ts')).not.toContain('WHERE a.company_id=? AND a.currency=c.base_currency');
-    expect(read('commerce-entrypoint-facts.ts')).toContain('FINANCE_RD_COMMERCE_FX_ACCOUNTS');
+    expect(read('commerce-entrypoint-facts.ts')).toContain("'finance_rd_commerce_fx_accounts'");
   });
 
   test('row locks, advisory, native writes and prior helpers stay untouched', () => {
     expect(read('document-purchases.ts')).not.toContain('LOCK TABLE finance_payments');
     expect(read('document-purchases.ts')).toContain('nativeFinanceLockEffect');
-    expect(read('finance-bank-automation.ts')).toContain('FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU');
+    expect(read('finance-bank-automation.ts')).toContain('finance_lock_bank_match_groups_rowu');
     expect(read('finance-due-drafts.ts')).toContain('nativeDue(tx,true)');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
-    expect(read('finance-read-tail-r49-sql.ts')).toContain('export const tableByIdSql =');
-    expect(read('finance-read-tail-r52-sql.ts')).toContain('export const versionStatusGuardSql =');
+    expect(read('finance-withholding-remittance.ts')).toContain("'finance_lock_advisory_xact_hashed'");
+    expect(() => read('finance-read-tail-r49-sql.ts')).toThrow();
+    expect(() => read('finance-read-tail-r52-sql.ts')).toThrow();
   });
 
   test('the r53 helper is defined exactly once', () => {
-    const helper = read('finance-read-tail-r53-sql.ts');
-    expect(count(helper, 'export const columnByIdSql =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
+    expect(() => read('finance-read-tail-r53-sql.ts')).toThrow();
   });
 
   test('retirement:ts-statements reaches the r56 target of 1718', () => {

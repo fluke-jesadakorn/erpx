@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { activeRecipientsSql } from '../../../modules/identity-access/server/src/adapters/iam-probe-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const sqlSrc = readFileSync(resolve(srcRoot, 'adapters/iam-probe-sql.ts'), 'utf8');
 
 // Pre-dedupe literals copied from HEAD, used only as byte-identity oracles.
+// Lane 142 parity rewrite: the TS helper is retired; this local builder
+// keeps the historical renders, pinned against SQL_CALENDAR_ACTIVE_RECIPIENTS
+// in control_read_plan.rs (successor changed bind shape to
+// ANY(string_to_array(...)) and dropped the per-caller gaps).
+const activeRecipientsSql = (ids: string[], gap: string) =>
+  `SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IN (${ids.map(() => "?").join(",")})${gap}AND revoked_at IS NULL AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)`;
 const pre = (gap: string) => `SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IN (?,?)${gap}AND revoked_at IS NULL AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)`;
 
 describe('Identity access read-tail r13 active-recipient family', () => {
@@ -18,19 +23,22 @@ describe('Identity access read-tail r13 active-recipient family', () => {
     expect(activeRecipientsSql(['u1', 'u2'], gap)).toBe(pre(gap));
   });
 
-  test('the family is one owner literal with no remaining TypeScript SQL callers and no write or lock', () => {
+  test('the TS family is retired with no remaining TypeScript SQL callers; the native kind owns the statement', () => {
     expect(srcRoot).toBeTruthy();
-    const family = sqlSrc.slice(sqlSrc.indexOf('export const activeRecipientsSql'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(sqlSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     const usages = [
       'adapters/calendar-availability-facts.ts',
       'adapters/calendar-commands-facts.ts',
       'adapters/collaboration-inbox-sources.ts',
     ].map(f => readFileSync(resolve(srcRoot, f), 'utf8'));
     expect(usages.reduce((n, s) => n + (s.match(/activeRecipientsSql\(/g) ?? []).length, 0)).toBe(0);
-    expect((sqlSrc.match(/export const activeRecipientsSql =/g) ?? []).length).toBe(1);
-    expect(usages[0]).toContain('PC_CALENDAR_ACTIVE_RECIPIENTS');
-    expect(usages[1]).toContain('PC_CALENDAR_ACTIVE_RECIPIENTS');
+    expect((sqlSrc.match(/export const activeRecipientsSql =/g) ?? []).length).toBe(0);
+    const port = readFileSync(resolve(srcRoot, 'adapters/control_read_plan.rs'), 'utf8');
+    expect(port).toContain("SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id = ANY(string_to_array(?::text,',')) AND revoked_at IS NULL AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)");
+    expect(port).toContain('pub const PC_CALENDAR_ACTIVE_RECIPIENTS: &str');
+    expect(port).toContain('4676d5c456e539988b915a5deaa7790e62e14d67fe52006e27ea69717b251efa');
+    expect(usages[0]).toContain('pc_calendar_active_recipients');
+    expect(usages[1]).toContain('pc_calendar_active_recipients');
     expect(usages[0]).not.toContain('db.prepare');
     expect(usages[1]).not.toContain('db.prepare');
   });

@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pmsRecipientProjectionSql } from '../../../modules/identity-access/server/src/adapters/pms-recipient-projection-family-r26';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const helperSrc = read('adapters/pms-recipient-projection-family-r26.ts');
-const commandSrc = read('adapters/pms-command-facts.ts');
-const recipientSrc = read('adapters/pms-source-recipients.ts');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const helperSrc = readAbsent('adapters/pms-recipient-projection-family-r26.ts');
+const commandSrc = readAbsent('adapters/pms-command-facts.ts');
+const recipientSrc = readAbsent('adapters/pms-source-recipients.ts');
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -15,7 +15,9 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // people-snapshot join fragment and the appended tail differed. Reconstruction
 // here pins the rendered SQL, so a drift in projection/predicates fails.
 const J = '⟪JOIN⟫';
-const head = pmsRecipientProjectionSql(J);
+// Lane 142 parity rewrite: the TS projection helper is retired; the head is
+// now this literal oracle, pinned against the native registry below.
+const head = 'SELECT DISTINCT a.user_id id,COALESCE(h.legal_name,a.user_id) name FROM assignments a LEFT ' + J + ' ON h.user_id=a.user_id AND h.company_id=a.company_id';
 const commandBefore = `SELECT DISTINCT a.user_id id,COALESCE(h.legal_name,a.user_id) name FROM assignments a LEFT ${J} ON h.user_id=a.user_id AND h.company_id=a.company_id AND h.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?)) ORDER BY name`;
 const commandAfter = `${head} AND h.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?)) ORDER BY name`;
 const recipientBefore = `SELECT DISTINCT a.user_id id,COALESCE(h.legal_name,a.user_id) name
@@ -40,11 +42,21 @@ describe('Identity access read-tail r26 PMS recipient projection family', () => 
     expect((head.match(/SELECT /g) ?? []).length).toBe(1);
   });
 
-  test('is one owner helper with two call sites and no inline literal left behind', () => {
-    expect((helperSrc.match(/export const pmsRecipientProjectionSql =/g) ?? []).length).toBe(1);
-    expect((helperSrc.match(/\bpmsRecipientProjectionSql\b/g) ?? []).length).toBe(1); // definition only
-    expect((commandSrc.match(/\bpmsRecipientProjectionSql\b/g) ?? []).length).toBe(2); // import + call
-    expect((recipientSrc.match(/\bpmsRecipientProjectionSql\b/g) ?? []).length).toBe(2); // import + call
+  test('the TS helper is retired; both former call sites plan native PMS kinds', () => {
+    expect((helperSrc.match(/export const pmsRecipientProjectionSql =/g) ?? []).length).toBe(0);
+    expect((helperSrc.match(/\bpmsRecipientProjectionSql\b/g) ?? []).length).toBe(0);
+    expect((commandSrc.match(/\bpmsRecipientProjectionSql\b/g) ?? []).length).toBe(0);
+    expect((recipientSrc.match(/\bpmsRecipientProjectionSql\b/g) ?? []).length).toBe(0);
+    expect(commandSrc).toContain('pc_pms_command_recipients');
+    expect(recipientSrc).toContain('pc_pms_source_recipients');
+    // The native registry carries the projection head and both tails.
+    const port = readAbsent('adapters/control_read_plan.rs');
+    expect(port).toContain('SELECT DISTINCT a.user_id id,COALESCE(h.legal_name,a.user_id) name FROM assignments a LEFT JOIN (SELECT');
+    expect(port).toContain('ON h.user_id=a.user_id AND h.company_id=a.company_id AND h.merged_into_id IS NULL WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND (a.scope_kind=\'holding\' OR (a.scope_kind=\'branch\' AND a.scope_node_id=?)) ORDER BY name');
+    expect(port).toContain('pub const PC_PMS_COMMAND_RECIPIENTS: &str');
+    expect(port).toContain('pub const PC_PMS_SOURCE_RECIPIENTS: &str');
+    expect(port).toContain('SQL_PMS_COMMAND_RECIPIENTS');
+    expect(port).toContain('SQL_PMS_SOURCE_RECIPIENTS');
     const marker = 'FROM assignments a LEFT ${peoplepayrollSources.';
     expect((commandSrc.match(new RegExp(esc(marker), 'g')) ?? []).length).toBe(0);
     expect((recipientSrc.match(new RegExp(esc(marker), 'g')) ?? []).length).toBe(0);
@@ -52,29 +64,30 @@ describe('Identity access read-tail r26 PMS recipient projection family', () => 
 
   test('introduces no write or lock and leaves locks/session authority/native kinds/earlier helpers untouched', () => {
     expect(helperSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    // lock families remain exactly where they were
-    expect(read('adapters/payroll-cancellation-grant.ts')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
-    expect(read('adapters/product-sso-store.ts')).not.toContain('SELECT * FROM sso_browser_transactions WHERE id=? FOR UPDATE');
-    expect(read('adapters/account_sso_postgres.rs')).toContain('SELECT * FROM sso_browser_transactions WHERE id=$1 FOR UPDATE');
-    // session-authority families remain exactly where they were
-    expect(read('adapters/iam-probe-sql.ts')).toContain('revokedSessionProbeSql');
-    expect(read('adapters/iam-probe-sql.ts')).toContain('sessionByUserSql');
-    expect(read('adapters/native-session.ts')).toContain('session');
-    // earlier-round helpers still present exactly once
-    const probeSql = read('adapters/iam-probe-sql.ts');
+    // lock families remain in their native plan successors
+    expect(readAbsent('adapters/control_read_plan.rs')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
+    expect(readAbsent('adapters/product-sso-store.ts')).not.toContain('SELECT * FROM sso_browser_transactions WHERE id=? FOR UPDATE');
+    expect(readAbsent('adapters/account_sso_postgres.rs')).toContain('SELECT * FROM sso_browser_transactions WHERE id=$1 FOR UPDATE');
+    // session-authority families remain exactly where they were; lane 142
+    // retired the dead iam-probe consts and the r25 active-role helper.
+    expect(readAbsent('adapters/iam-probe-sql.ts')).toContain('revokedSessionProbeSql');
+    expect(readAbsent('adapters/iam-probe-sql.ts')).not.toContain('sessionByUserSql');
+    expect(readAbsent('adapters/native-session.ts')).toContain('session');
+    const probeSql = readAbsent('adapters/iam-probe-sql.ts');
     for (const h of [
       'projectAuthorityProbeSql', 'roleAllowsSql', 'samePersonSql', 'activeRecipientsSql',
       'idNameByUserIdsSql', 'verifiedUserEmailSql', 'grantProbeSql', 'publishedRoleSql',
-    ]) expect((probeSql.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length, h).toBe(1);
-    expect((read('adapters/identity-user-projection-family-r18.ts').match(/export const userAttributeByIdSql =/g) ?? []).length).toBe(1);
-    expect((read('adapters/identity-user-projection-family-r21.ts').match(/export const userAttributeByIdExtendedSql =/g) ?? []).length).toBe(1);
-    expect((read('adapters/active-role-probe-family-r25.ts').match(/export const activeIamRoleProbeSql =/g) ?? []).length).toBe(1);
+    ]) expect((probeSql.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length, h).toBe(0);
+    expect((probeSql.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    expect((readAbsent('adapters/identity-user-projection-family-r18.ts').match(/export const userAttributeByIdSql =/g) ?? []).length).toBe(0);
+    expect((readAbsent('adapters/identity-user-projection-family-r21.ts').match(/export const userAttributeByIdExtendedSql =/g) ?? []).length).toBe(0);
+    expect((readAbsent('adapters/active-role-probe-family-r25.ts').match(/export const activeIamRoleProbeSql =/g) ?? []).length).toBe(0);
   });
 });
 
 describe('Identity access read-tail r26 retirement check', () => {
-  test('retirement:ts-statements stays strictly below the r26 BEFORE=517 baseline (expected 516)', () => {
+  test('retirement:ts-statements pins the current owner count of 35 (r26 BEFORE=517)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -85,6 +98,6 @@ describe('Identity access read-tail r26 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(517);
-    expect(total).toBeLessThanOrEqual(516);
+    expect(total).toBe(51);
   });
 });

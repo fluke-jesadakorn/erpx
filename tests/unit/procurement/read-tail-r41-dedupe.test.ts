@@ -1,46 +1,30 @@
-import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { openPromiseByOrder } from '../../../modules/procurement/server/src/adapters/read-tail-r41';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
-const src = (name: string) => readFileSync(
-  new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url), 'utf8',
-);
+const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
+const src = (name: string) => readFileSync(adapters(name), 'utf8');
 
-describe('Procurement read-tail r41 parameterized family dedupe', () => {
-  test('openPromiseByOrder renders both workRows subqueries byte-identically', () => {
-    expect(openPromiseByOrder('min(p.promised_date)', ' AND p.remaining_milli>0')).toBe(
-      '(SELECT min(p.promised_date) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h ON h.id=p.promise_id WHERE h.order_id=o.id AND p.remaining_milli>0)',
-    );
-    expect(openPromiseByOrder('COALESCE(SUM(p.remaining_milli),0)')).toBe(
-      '(SELECT COALESCE(SUM(p.remaining_milli),0) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h ON h.id=p.promise_id WHERE h.order_id=o.id)',
-    );
-  });
-
-  test('supplier-promises plans the fixed native work rows and keeps no inline open-promise skeleton', () => {
+describe('Procurement read-tail r41 retired (lane 147)', () => {
+  test('read-tail-r41.ts is retired: the caller plans in Rust and no TS fragment remains', () => {
+    expect(existsSync(adapters('read-tail-r41.ts'))).toBe(false);
     const file = src('supplier-promises.ts');
-    expect(file).toContain('PROCUREMENT_RD_PROMISE_WORK_ROWS');
+    expect(file).toContain('procurement_rd_promise_work_rows');
     expect(file).not.toContain('openPromiseByOrder(');
     expect(file).not.toContain('SELECT min(p.promised_date) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h');
     expect(file).not.toContain('SELECT COALESCE(SUM(p.remaining_milli),0) FROM procurement_open_promise_lines p JOIN procurement_delivery_promises h');
-    expect(src('read-tail-r41.ts')).toContain('export const openPromiseByOrder =');
   });
 
-  test('no write, lock, command_receipts or r17-r40 helper was touched', () => {
-    expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('read-tail-sql.ts')).toContain('export const pointRead =');
-    expect(src('read-tail-sql.ts')).toContain('export const orderedRead =');
-    for (const [n, e] of [
-      ['r19', 'tableRead'], ['r20', 'receiptCount'], ['r21', 'jsonbAggBy'], ['r22', 'jsonbAggJoinBy'],
-      ['r23', 'billReceiptBinding'], ['r24', 'eligiblePurchaseCount'], ['r25', 'foreignBillReceiptWitness'],
-      ['r26', 'fulfillmentLinesBy'], ['r27', 'settingsRead'], ['r28', 'attachmentVersionWitness'],
-      ['r29', 'policyVersionGuard'], ['r30', 'orderScopedAggregate'], ['r31', 'sourceImage'],
-      ['r32', 'progressOrderAggregate'], ['r33', 'quotedProjection'], ['r34', 'calendarScopedListRead'],
-      ['r35', 'quotedFromSource'], ['r38', 'lineSourceWitness'], ['r39', 'actualSourceExists'],
-      ['r40', 'billMatchProjection'],
-    ] as const) expect(src(`read-tail-${n}.ts`)).toContain(`export const ${e} =`);
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+  test('no write, lock, command_receipts or live helper was touched', () => {
+    expect(existsSync(adapters('read-tail-sql.ts'))).toBe(false); // lane 168 retired
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
+    expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
+    expect(src('read-tail-r25.ts')).toContain('export const foreignBillReceiptWitness =');
+    expect(src('read-tail-r33.ts')).toContain('export const quotedProjection =');
+    expect(existsSync(adapters('read-tail-r35.ts'))).toBe(false); // lane 254 retired quotedFromSource
+    expect(src('read-tail-r39.ts')).toContain('export const actualSourceExists =');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
     expect(src('supplier-promises.ts')).toContain('replayCommand(await database(),a,key,operation,id,input)');
   });
 

@@ -47,8 +47,8 @@ describe('runtime r19 migration control reads cut over to the native port', () =
 
   test('migrations.ts plans both reads and inlines neither', () => {
     const migrations = src('runtime/migrations.ts');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_RECEIPTS)');
-    expect(migrations).toContain('planRuntimeControlPlane(RD_MIGRATION_CHECKSUM, [name])');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_receipts')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_checksum', [name])");
     for (const read of reads) expect(migrations, read[1]).not.toContain(read[1]);
     expect(migrations).toContain(".all<{ name: string }>()");
     expect(migrations).toContain('checksumPlan.sql, [...checksumPlan.values]');
@@ -71,10 +71,10 @@ describe('runtime r19 migration control reads cut over to the native port', () =
 
   test('locks, guards, jobs and unrelated helpers are untouched', () => {
     const migrations = src('runtime/migrations.ts');
-    expect(migrations).toContain("planRuntimeControlPlane(RD_MIGRATION_LOCK)");
-    expect(migrations).toContain("planRuntimeControlPlane(RD_MIGRATION_UNLOCK)");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     const postgres = src('runtime/postgres.ts');
-    expect(postgres).toContain("planRuntimeControlPlane(RD_OBJECT_LOCK,[lock])");
+    expect(postgres).toContain("planRuntimeControlPlane('runtime_rd_object_lock',[lock])");
     expect(postgres).not.toContain('migrationControlReadSql');
     expect(src('executive/reports.ts')).toContain('reportLockSql');
     expect(src('executive/reports.ts')).not.toContain('SELECT id FROM executive_reports WHERE id=? FOR UPDATE');

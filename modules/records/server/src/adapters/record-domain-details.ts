@@ -6,7 +6,7 @@ import { agentWorkspace } from "@erpx/agent-server/public/agent-governance";
 import { productionWorkspace } from "@erpx/manufacturing-server/public/production";
 import { ecommerceWorkspace } from "@erpx/ecommerce-server/public/ecommerce";
 import { nativeLearningWorkspacePage } from "@erpx/platform-workplace/lib/native-learning";
-import { benefitsWorkspace } from "@erpx/benefits-server/public/benefits-native-read";
+import { nativeBenefitsWorkspace } from "@erpx/benefits-ui/public/native-benefits-workspace-page";
 import { nativeTalentWorkspacePage } from "@erpx/talent-ui/public/native-talent-page";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
@@ -16,15 +16,13 @@ import { type DomainRecordKind, isDomainRecordKind as pureisDomainRecordKind } f
 import { createRecordDomainDetailsApplication, type RecordDomainDetailsRepository } from '@erpx/records-server/application/record-domain-details';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
-export { domainRecordKinds } from '@erpx/records-server/domain/record-domain-details';
-export type { DomainRecordKind } from '@erpx/records-server/domain/record-domain-details';
 function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: RecordDomainDetailsRepository<SqlStatement> = {};
     return createRecordDomainDetailsApplication<SqlStatement>({repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => {
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;
-        }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, authorizeWorkspaceBrand: (...args) => fromNative(async () => { const [actor] = args, data = await authorizeWorkspaceBrand(actor, actor.holdingSlug); if (!data) throw new NativeApiError(503, 'NATIVE_BRAND_UNAVAILABLE', 'The native Brand identity reader is unavailable.'); return data; }), agentWorkspace: (...args) => fromNative(() => agentWorkspace(...args)), productionWorkspace: (...args) => fromNative(() => productionWorkspace(...args)), ecommerceWorkspace: (...args) => fromNative(() => ecommerceWorkspace(...args)), learningWorkspace: (...args) => fromNative(() => nativeLearningWorkspacePage(...args)), benefitsWorkspace: (...args) => fromNative(() => benefitsWorkspace(...args)), talentWorkspace: (...args) => fromNative(() => nativeTalentWorkspacePage(...args))});
+        }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, authorizeWorkspaceBrand: (...args) => fromNative(async () => { const [actor] = args, data = await authorizeWorkspaceBrand(actor, actor.holdingSlug); if (!data) throw new NativeApiError(503, 'NATIVE_BRAND_UNAVAILABLE', 'The native Brand identity reader is unavailable.'); return data; }), agentWorkspace: (...args) => fromNative(() => agentWorkspace(...args)), productionWorkspace: (...args) => fromNative(() => productionWorkspace(...args)), ecommerceWorkspace: (...args) => fromNative(() => ecommerceWorkspace(...args)), learningWorkspace: (...args) => fromNative(() => nativeLearningWorkspacePage(...args)), benefitsWorkspace: (...args) => fromNative(() => nativeBenefitsWorkspace(...args)), talentWorkspace: (...args) => fromNative(() => nativeTalentWorkspacePage(...args))});
 }
 async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> {
     try {

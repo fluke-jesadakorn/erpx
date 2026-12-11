@@ -10,7 +10,7 @@ import type { InboxItem } from "@erpx/platform-contracts/inbox";
  * The workplace SSR inbox screen is native-only through these SSR variants;
  * configuration or transport failures fail closed (503) here. No TS read
  * fallback exists behind them. */
-export type NativeInboxConfiguration = Readonly<{
+type NativeInboxConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
 }>;
@@ -124,13 +124,13 @@ export async function nativeInboxSummarySSR(actor: WorkContext): Promise<NativeI
   return asSummary(await fetchNative(config, actor.holdingSlug, '/summary', await ssrHeaders(actor)));
 }
 
-export type NativeInboxNotificationsPage = {
+type NativeInboxNotificationsPage = {
   items: InboxItem[];
   nextCursor: string | null;
   hasMore: boolean;
 };
 
-export type NativeInboxSummary = {
+type NativeInboxSummary = {
   unread: number;
   categories: Record<string, number>;
 };

@@ -11,20 +11,14 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
  * invalid configuration, a malformed reply or any non-200 response fails
  * closed; there is no TypeScript SQL fallback.
  */
-export type NativeAgentWorkspaceConfig = Readonly<{
-  privateBaseUrl: string;
-  timeoutMs: number;
-  holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
-}>;
-
-export type NativeAgentWorkspaceTransport = (
+type NativeAgentWorkspaceTransport = (
   url: URL,
   headers: Headers,
   body: string,
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export type NativeAgentWorkspace = {
+type NativeAgentWorkspace = {
   agents: Record<string, unknown>[];
   versions: Record<string, unknown>[];
   pools: Record<string, unknown>[];
@@ -36,14 +30,14 @@ export type NativeAgentWorkspace = {
   sessions: Record<string, unknown>[];
 };
 
-export type NativeAgentRecord = {
+type NativeAgentRecord = {
   row: Record<string, unknown>;
   sessionData: NativeAgentWorkspace | null;
 };
 
-export type NativeAgentRecordKind = 'agent_invocation' | 'agent_session';
+type NativeAgentRecordKind = 'agent_invocation' | 'agent_session';
 
-export class NativeAgentWorkspaceError extends Error {
+class NativeAgentWorkspaceError extends Error {
   readonly status?: number;
   constructor(readonly code: string, status?: number, message?: string) {
     super(message ?? 'The native Agent workspace read could not be completed.');
@@ -132,7 +126,7 @@ function recordPayload(value: unknown): asserts value is NativeAgentRecord {
 const direct: NativeAgentWorkspaceTransport = (url, headers, body, signal) =>
   nativeRequest(url, { method: 'POST', headers: Object.fromEntries(headers), body, signal }, 30_000);
 
-export function createNativeAgentWorkspaceClient(
+function createNativeAgentWorkspaceClient(
   raw: string,
   transport: NativeAgentWorkspaceTransport = direct,
 ) {
@@ -217,10 +211,6 @@ export function createNativeAgentWorkspaceClient(
 function client() {
   const raw = process.env.ERPX_NATIVE_AGENT_WORKSPACE_CONFIG;
   return raw === undefined ? undefined : createNativeAgentWorkspaceClient(raw);
-}
-
-export function nativeAgentWorkspaceAvailable(): boolean {
-  return process.env.ERPX_NATIVE_AGENT_WORKSPACE_CONFIG !== undefined;
 }
 
 /** Retained `agentWorkspace` export, now served by the native owner. */

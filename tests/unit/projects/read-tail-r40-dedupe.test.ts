@@ -4,15 +4,10 @@ import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
 import { selectProjectionFrom } from '../../../modules/projects/server/src/adapters/read-tail-r40';
 import { finalRootOwnerProjectionSources } from '../../../modules/projects/server/src/adapters/final-root-owner-projection-sources';
-import { assignmentViewerSelect } from '../../../modules/projects/server/src/adapters/read-tail-r28';
-import { orderedImageAggregateHead } from '../../../modules/projects/server/src/adapters/read-tail-r29';
 import { clockNowMsHead } from '../../../modules/projects/server/src/adapters/read-tail-r41';
 import { selectBodySql } from '../../../modules/projects/server/src/adapters/read-tail-r45';
 import { nativeSources } from '../../../modules/projects/server/src/adapters/evaluation-source-policy';
-import { projectPointReadHead } from '../../../modules/projects/server/src/adapters/read-tail-r33';
-import {
-  staffTaskPointHead, staffProjectByRefHead,
-} from '../../../modules/projects/server/src/adapters/read-tail-r34';
+import { staffProjectByRefHead } from '../../../modules/projects/server/src/adapters/read-tail-r34';
 
 const srcRoot = resolve(__dirname, '../../../modules/projects/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -20,12 +15,6 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Verbatim pre-r40 renders captured at BEFORE=76 (r33 and r34 byte oracles).
 // Byte-identity oracles only, never live query sources.
-const a1 = 'SELECT id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version FROM staff_tasks WHERE id=? AND company_id=?';
-const a2 = "SELECT (to_jsonb(t)-'updated_at')::text image FROM staff_tasks t WHERE id=? AND company_id=?";
-const a3 = `SELECT jsonb_build_object('task',to_jsonb(t),'project',(SELECT to_jsonb(p) FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id),'delegations',(\${orderedImageAggregateHead('d','id')} FROM staff_task_delegations d WHERE d.task_id=t.id AND d.company_id=t.company_id),'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(\${orderedImageAggregateHead('s','id')} FROM approval_steps s WHERE s.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_type='task' AND i.record_id=t.id AND i.company_id=t.company_id),'origin',(SELECT jsonb_agg(jsonb_build_object('origin',to_jsonb(o),'post',to_jsonb(p)) ORDER BY o.post_id) FROM social_task_origins o LEFT JOIN social_posts p ON p.id=o.post_id WHERE o.task_id=t.id))::text image FROM staff_tasks t WHERE t.id=? AND t.company_id=?`;
-const a4 = 'SELECT t.id,t.company_id,t.project_id,t.version,t.title,t.due_at,t.assignee_user_id,t.creator_user_id,t.state,(SELECT p.owner_user_id FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id) project_owner_id FROM staff_tasks t WHERE t.id=? AND t.company_id=? FOR UPDATE OF t';
-const a3Columns = a3.slice('SELECT '.length, -' FROM staff_tasks t WHERE t.id=? AND t.company_id=?'.length);
-const a4Columns = a4.slice('SELECT '.length, -' FROM staff_tasks t WHERE t.id=? AND t.company_id=? FOR UPDATE OF t'.length);
 const b1 = 'SELECT to_jsonb(p) FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id';
 const b2 = 'SELECT p.owner_user_id FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id';
 const b3 = '(SELECT pr.title FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id)';
@@ -35,19 +24,9 @@ const b6 = 'SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.comp
 const b7 = 'SELECT 1 FROM staff_projects pr WHERE pr.id=${alias}.audience_id AND pr.company_id=${alias}.company_id';
 
 const oracles = {
-  assignment: 'SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?',
-  descriptor: 'SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM staff_projects WHERE id=? AND company_id=?',
-  guard: 'SELECT 1 FROM staff_projects WHERE id=? AND user_id=?',
-  a1, a2, a3, a4, b1, b2, b3, b4, b5, b6, b7,
+  b1, b2, b3, b4, b5, b6, b7,
 } as const;
 const oracleSha = {
-  assignment: 'c33bf844cb52e1be884612169d242762a99b4c30185ef0e10a8bba871d07c2b1',
-  descriptor: 'd1f92e7793e6491ab4dc64a0f7baf39259d41e14d2ace0bd05496e66465b1f9c',
-  guard: '4a084cfceb55cb3e92239e601c68eefb6b86b45151a4951bcc838eecc80b2b50',
-  a1: '75726364af3f066a102fccbfb44f9a38063b0942184f443c015f41e3392322fe',
-  a2: '6bcae9de867750db744f32499236755085ee653cddc227ad1a4e6154f614f552',
-  a3: '9e9cd1fb8323120a8da0527d705a1df3cd7618c14bd65d9fb3d7679cb2bbdce4',
-  a4: 'edb4bb11d663dc8f63b336f0c7b0be936eb57313584d02da9877c16cc98919ec',
   b1: '87b2964eca097c944388c1cb5985147b2b99c812695f4c0b48069f02800ce298',
   b2: 'ddad9d336e80aeaf75700b1baf9a196addb765748b976dcd05cba012842abd5e',
   b3: 'd66c514122319d8ebf99813f1a4bdd1cdb62817674b428f3a75645ae7430b663',
@@ -67,15 +46,8 @@ describe('Projects read-tail r40 universal projection head family', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  test('all three wrappers reproduce every pre-r40 render byte for byte', () => {
+  test('surviving by-ref wrapper reproduces every pre-r40 render byte for byte', () => {
     const pairs: Array<[string, string]> = [
-      [`${projectPointReadHead('version', 'assignments', 'user_id')} AND company_id=? AND role=?`, oracles.assignment],
-      [projectPointReadHead('company_id,branch_id AS branch_id,department_id AS department_id,version AS version', 'staff_projects', 'company_id'), oracles.descriptor],
-      [projectPointReadHead('1', 'staff_projects', 'user_id'), oracles.guard],
-      [staffTaskPointHead('id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version'), a1],
-      [staffTaskPointHead("(to_jsonb(t)-'updated_at')::text image", 't'), a2],
-      [staffTaskPointHead(a3Columns, 't', 't.'), a3],
-      [`${staffTaskPointHead(a4Columns, 't', 't.')} FOR UPDATE OF t`, a4],
       [staffProjectByRefHead('to_jsonb(p)', 'p', 't.project_id', 't.company_id'), b1],
       [staffProjectByRefHead('p.owner_user_id', 'p', 't.project_id', 't.company_id'), b2],
       [`(${staffProjectByRefHead('pr.title', 'pr', 'p.audience_id', 'p.company_id')})`, b3],
@@ -85,52 +57,43 @@ describe('Projects read-tail r40 universal projection head family', () => {
       [staffProjectByRefHead('1', 'pr', '${alias}.audience_id', '${alias}.company_id'), b7],
     ];
     for (const [rendered, oracle] of pairs) expect(rendered).toBe(oracle);
-    // Bind count and order are unchanged at every former site: the point reads
-    // still carry two `?` binds before any caller-owned trailing predicate.
-    expect(oracles.assignment.match(/\?/g)).toHaveLength(4);
-    expect(oracles.descriptor.match(/\?/g)).toHaveLength(2);
-    expect(a1.match(/\?/g)).toHaveLength(2);
     for (const key of Object.keys(oracles) as Array<keyof typeof oracles>) {
       expect(sha256(oracles[key]), key).toBe(oracleSha[key]);
     }
   });
 
   test('named wrappers delegate and keep their export names with no inline SELECT', () => {
-    for (const [file, names] of [
-      ['read-tail-r33.ts', ['projectPointReadHead']],
-      ['read-tail-r34.ts', ['staffTaskPointHead', 'staffProjectByRefHead']],
-    ] as Array<[string, string[]]>) {
-      const text = src(file);
-      expect(text.match(/SELECT /g) ?? [], file).toHaveLength(0);
-      expect(text, file).toContain("from './read-tail-r40'");
-      expect(text, file).toContain('selectProjectionFrom(');
-      for (const name of names) expect(text, name).toContain(`export const ${name}`);
-      expect(text, file).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    }
-    // Both closed key unions and the whitespace-gap defaults survive the fold.
-    expect(src('read-tail-r33.ts')).toContain("key2: 'user_id' | 'company_id'");
-    expect(src('read-tail-r34.ts')).toContain("whereGap = ' '");
-    expect(src('read-tail-r34.ts')).toContain("andGap = ' '");
+    expect(() => src('read-tail-r33.ts')).toThrow();
+    const text = src('read-tail-r34.ts');
+    expect(text.match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(text).toContain("from './read-tail-r40'");
+    expect(text).toContain('selectProjectionFrom(');
+    expect(text).toContain('export const staffProjectByRefHead');
+    expect(text).not.toContain('staffTaskPointHead');
+    expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    // The whitespace-gap defaults survive the fold.
+    expect(text).toContain("whereGap = ' '");
+    expect(text).toContain("andGap = ' '");
   });
 
   test('callers keep their locks, binds and trailing SQL', () => {
     const tp = src('task-purchases.ts');
-    expect(tp).toContain('PROJECTS_RD_TASK_SOURCE');
-    expect(tp).toContain('PROJECTS_LOCK_TASK_SOURCE');
+    expect(tp).toContain('projects_rd_task_source');
+    expect(tp).toContain('projects_lock_task_source');
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
-    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(st).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
-    expect(st).toContain('.first<{project_id:string|null;version:number;');
-    expect(src('package-obligations.ts')).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
-    expect(src('people-evaluation-facts.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
+    expect(st).not.toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(st).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).not.toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(st).not.toContain('.first<{project_id:string|null;version:number;');
+    expect(src('package-obligations.ts')).toContain('projects_lock_package_obligations');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
+    expect(src('people-evaluation-facts.ts')).toContain('projects_lock_project_members_share_exclusive');
     // Native source and lock kinds replaced the staffTaskPointHead renderers.
     expect(tp).not.toContain('staffTaskPointHead(');
     expect(st).not.toContain('staffTaskPointHead');
-    expect(src('attachments-policy-facts.ts')).toContain('PROJECTS_RD_ATTACHMENT_PROJECT_DESCRIPTOR');
-    expect(src('project-id-source.ts')).toContain('projectPointReadHead(\'project_id\',table,\'company_id\')');
+    expect(src('attachments-policy-facts.ts')).toContain('projects_rd_attachment_project_descriptor');
+    expect(() => src('project-id-source.ts')).toThrow();
   });
 
   test('cross-owner final-root projections now delegate to the universal head', () => {
@@ -145,8 +108,9 @@ describe('Projects read-tail r40 universal projection head family', () => {
     expect(src('../public/final-root-owner-projection-sources.ts')).toContain('finalRootOwnerProjectionSources');
     for (const file of [
       'executive-main-evidence-sources.ts', 'package-obligations.ts', 'product-entry.ts',
-      'attachments-service-facts.ts', 'project-id-source.ts',
+      'attachments-service-facts.ts',
     ]) expect(src(file), file).not.toContain('selectProjectionFrom');
+    expect(() => src('project-id-source.ts')).toThrow();
   });
 
   test('retirement:ts-statements is 74 after r40 (BEFORE=76)', () => {
@@ -162,7 +126,7 @@ describe('Projects read-tail r40 universal projection head family', () => {
     // r39 left 76. Three named heads (one inline SELECT each) delegate to one
     // closed universal head: 76-3+1 = 74. r44 folds the last cross-owner
     // final-root projection head into that same universal head (66->65).
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(76);
   });
 });
@@ -222,7 +186,7 @@ describe('Projects read-tail r44 final-root projection family', () => {
     };
     walk(srcRoot);
     // Five evaluation read SELECT tokens moved into the native contract.
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(65);
   });
 });
@@ -239,8 +203,8 @@ describe('Projects read-tail r45 bare-projection head family', () => {
     expect(selectBodySql('floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms')).toBe(clock);
     expect(selectBodySql("id,project_id,company_id,'milestone','projects.wbs',NULL::text FROM staff_project_milestones")).toBe(
       "SELECT id,project_id,company_id,'milestone','projects.wbs',NULL::text FROM staff_project_milestones");
-    expect(assignmentViewerSelect).toBe(viewer);
-    expect(orderedImageAggregateHead('d', 'id')).toBe(image);
+    expect(() => src('read-tail-r28.ts')).toThrow();
+    expect(src('native_read_sql.rs')).toContain('jsonb_agg(to_jsonb(d) ORDER BY d.id)');
     expect(clockNowMsHead()).toBe(clock);
     expect(nativeSources).toContain(sourceColumns);
     for (const sql of [viewer, image, clock]) {
@@ -250,12 +214,14 @@ describe('Projects read-tail r45 bare-projection head family', () => {
   });
 
   test('the three remaining heads delegate and own no inline projection literal', () => {
-    for (const name of ['read-tail-r28.ts', 'read-tail-r29.ts', 'read-tail-r41.ts']) {
+    expect(() => src('read-tail-r29.ts')).toThrow();
+    for (const name of ['read-tail-r41.ts']) {
       const text = src(name);
       expect(text.match(/SELECT /g) ?? [], name).toHaveLength(0);
       expect(text, name).toContain("from './read-tail-r45'");
       expect(text, name).toContain('selectBodySql(');
     }
+    expect(() => src('read-tail-r28.ts')).toThrow();
     const policy = src('evaluation-source-policy.ts');
     expect(policy.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(policy).not.toContain('selectBodySql(');
@@ -288,7 +254,7 @@ describe('Projects read-tail r45 bare-projection head family', () => {
     };
     walk(srcRoot);
     // Current TS SELECT total: 52 after the native Projects owner-read family.
-    expect(total).toBe(4);
+    expect(total).toBe(0);
     expect(total).toBeLessThan(62);
   });
 });
@@ -334,8 +300,8 @@ describe('Projects r46 native evaluation read family', () => {
     expect(facts).not.toContain("from './evaluation-read-sources.json'");
     expect(facts).not.toContain('fill(contract.peopleSourceImage');
     expect(facts).not.toContain('fill(contract.peopleSourceRows');
-    expect(facts).toContain('PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_OPEN');
-    expect(facts).toContain('PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN');
+    expect(facts).toContain('projects_rd_people_evaluation_project_image_open');
+    expect(facts).toContain('projects_rd_people_evaluation_project_rows_open');
     expect(facts).toContain('nativeProjectReadFirst');
     expect(facts).toContain('nativeProjectReadAll');
     const policy = src('evaluation-source-policy.ts');

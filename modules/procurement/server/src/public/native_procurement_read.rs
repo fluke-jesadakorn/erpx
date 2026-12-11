@@ -5,7 +5,7 @@
 pub use crate::adapters::native_read_postgres::{PgNativeReadExecutor, native_procurement_read};
 pub use crate::adapters::native_read_sql::{
     is_read, read_statement, NativeReadStatement, RD_ACTIVE_QUOTATION_COUNT,
-    RD_BILL_MATCH_RECEIPTS, RD_BILL_MATCH_RECEIPT_HISTORY, RD_BILL_MATCH_VARIANCE,
+    RD_BILL_MATCH_RECEIPTS, RD_BILL_MATCH_RECEIPT_HISTORY,
     RD_DOCUMENT_POSTING_MATCHED_BILL,
     RD_INVOICE_MATCH_FOR_FINANCE, RD_INVOICE_POLICY_MATCHING_REQUIRED,
     RD_BILL_MATCH_EVENTS, RD_OPERATIONAL_ATTACHMENT_BILL_MATCH,

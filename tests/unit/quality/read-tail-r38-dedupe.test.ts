@@ -1,13 +1,10 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 const { readFirst } = vi.hoisted(() => ({ readFirst: vi.fn() }));
 vi.mock('../../../modules/quality/server/src/adapters/native-quality-read', () => ({
-  RD_ATTACHMENT_DESCRIPTOR: 'quality_rd_attachment_descriptor',
-  RD_LEGACY_ATTACHMENT_SCOPE: 'quality_rd_legacy_attachment_scope',
-  RD_ATTACHMENT_SPEC_SCOPE: 'quality_rd_attachment_spec_scope',
   nativeQualityPlanFirst: readFirst,
   nativeQualityGuardAssertion: vi.fn(),
 }));
@@ -74,20 +71,20 @@ describe('quality read-tail r38 attachment scope-read native cutover', () => {
       expect(text).not.toContain('SELECT ');
       expect(text).not.toContain('qualityAttachmentScopeReadSql');
     }
-    expect(migration).toContain('RD_LEGACY_ATTACHMENT_SCOPE');
-    expect(operational).toContain('RD_ATTACHMENT_SPEC_SCOPE');
+    expect(migration).toContain('quality_rd_legacy_attachment_scope');
+    expect(operational).toContain('quality_rd_attachment_spec_scope');
     expect(scope).toContain('readNativeQualityScope');
     expect(policy).toContain('nativeQualityPlanFirst');
-    expect(policy).toContain('RD_ATTACHMENT_DESCRIPTOR');
+    expect(policy).toContain('quality_rd_attachment_descriptor');
   });
 
   test('native registry, CAS guards and all protected locks are untouched', () => {
-    expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_SPEC_CAS');
-    expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACHMENT_DESCRIPTOR');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('RD_ATTACH_SPEC_CAS');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('RD_ATTACHMENT_DESCRIPTOR');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('quality_rd_attachment_descriptor');
     expect(read('adapters/attachment_descriptor.rs')).toContain('DESCRIPTOR_CAPTURE_SQL');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
-    expect(read('adapters/attachments-operational-facts.ts')).toContain('RD_ATTACH_SPEC_CAS');
+    expect(read('adapters/attachments-operational-facts.ts')).toContain('quality_rd_attach_spec_cas');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
@@ -117,7 +114,7 @@ describe('quality attachment descriptor native cutover', () => {
     expect(registry).toContain('bind_count: 2,');
     expect(plan!.match(/\?/g)).toHaveLength(2);
     expect(plan).toContain('octet_length(company_id)+coalesce(octet_length(branch_id),0)<=2097152');
-    expect(read('adapters/native-quality-read.ts')).toContain('export const RD_ATTACHMENT_DESCRIPTOR = "quality_rd_attachment_descriptor"');
+    expect(read('adapters/native-quality-read.ts')).not.toContain('export const RD_ATTACHMENT_DESCRIPTOR'); // retired export; Rust owns the kind
   });
 
   test('admitted descriptor targets run on the native plan with exact binds', async () => {

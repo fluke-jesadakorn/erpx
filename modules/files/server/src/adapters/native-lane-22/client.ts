@@ -13,17 +13,12 @@ import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/publi
  * no default Holding: every request must name a registered target from the
  * caller's WorkContext.
  */
-export type WorkEvidenceHolding = Readonly<{
+type WorkEvidenceHolding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
   holdingSlug: string;
   companyId?: string;
-}>;
-export type WorkEvidenceConfig = Readonly<{
-  privateBaseUrl: string;
-  timeoutMs: number;
-  holdings: readonly WorkEvidenceHolding[];
 }>;
 export type WorkEvidenceActor = {
   holdingId?: string;
@@ -31,13 +26,13 @@ export type WorkEvidenceActor = {
   origin?: string;
   companyId: string;
 };
-export type WorkEvidenceKind = 'sets' | 'legacy';
+type WorkEvidenceKind = 'sets' | 'legacy';
 export type WorkEvidenceTransport = (
   url: URL,
   headers: Record<string, string>,
   timeoutMs: number,
 ) => Promise<{ status: number; value: unknown }>;
-export type WorkEvidenceRow = {
+type WorkEvidenceRow = {
   id: string;
   set_id: string | null;
   purpose_key: string;
@@ -77,11 +72,6 @@ const slug = (value: unknown): value is string =>
 const hostname = (value: unknown): value is string =>
   text(value, 253) && /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(value);
 
-export function nativeWorkEvidenceConfigured(
-  environment: Environment = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
 
 /** Parse and validate 1..64 distinct registered Holdings. */
 export function parseWorkEvidenceConfig(value: unknown): Settings {
@@ -284,7 +274,7 @@ function row(value: unknown, kind: WorkEvidenceKind): value is WorkEvidenceRow {
 }
 
 /** Create a client with an injectable transport for contract tests. */
-export function createWorkEvidenceClient(
+function createWorkEvidenceClient(
   config: unknown,
   transport: WorkEvidenceTransport = get,
 ) {

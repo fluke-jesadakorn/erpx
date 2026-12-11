@@ -29,8 +29,10 @@ use erpx_platform_shared_server::public::{
     BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, TimestampMillis,
 };
 use erpx_talent_server::public::candidate::{
-    CandidateRequest, PgTalentCandidates, PrivacyAction, PrivacyRequest, TalentActor,
-    candidate_not_found, candidate_privacy_workspace, change_candidate_privacy_with_legacy_session,
+    CandidateFuture, CandidateRequest, CandidateRow, PgTalentCandidates, PrivacyAction,
+    PrivacyEventRow, PrivacyRequest, TalentActor, TalentCandidateReadRepository,
+    candidate_not_found, candidate_privacy_workspace, candidate_privacy_workspace_with_purchase,
+    change_candidate_privacy_with_legacy_session,
     create_candidate,
     require_privacy_permission, require_privacy_scope,
 };
@@ -214,6 +216,119 @@ impl TalentPurchaseRead for TalentPurchaseAdapter<'_> {
                 });
             }
             Ok(out)
+        })
+    }
+}
+
+/// Shares one `&mut PgConnection` between the candidate repository and
+/// the purchase reader for the privacy read, whose owner phases
+/// interleave both ports over the same serializable unit.
+struct PrivacyRepository<'c> {
+    connection: &'c tokio::sync::Mutex<&'c mut PgConnection>,
+}
+
+impl TalentCandidateReadRepository for PrivacyRepository<'_> {
+    type Error = PgTransactionError<BusinessError>;
+
+    fn current_authority<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+        write: bool,
+        now: i64,
+    ) -> CandidateFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            PgTalentCandidates::new(&mut **connection)
+                .current_authority(actor, write, now)
+                .await
+        })
+    }
+
+    fn current_privacy_authority<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+        now: i64,
+    ) -> CandidateFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            PgTalentCandidates::new(&mut **connection)
+                .current_privacy_authority(actor, now)
+                .await
+        })
+    }
+
+    fn candidate<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+        id: &'a str,
+    ) -> CandidateFuture<'a, Option<CandidateRow>, Self::Error> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            PgTalentCandidates::new(&mut **connection)
+                .candidate(actor, id)
+                .await
+        })
+    }
+
+    fn privacy_events<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+        id: &'a str,
+    ) -> CandidateFuture<'a, Vec<PrivacyEventRow>, Self::Error> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            PgTalentCandidates::new(&mut **connection)
+                .privacy_events(actor, id)
+                .await
+        })
+    }
+
+    fn assignment_version<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+    ) -> CandidateFuture<'a, Option<i64>, Self::Error> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            PgTalentCandidates::new(&mut **connection)
+                .assignment_version(actor)
+                .await
+        })
+    }
+}
+
+struct PrivacyPurchases<'c> {
+    connection: &'c tokio::sync::Mutex<&'c mut PgConnection>,
+    catalogue: &'c CommercialCatalogue,
+}
+
+impl TalentPurchaseRead for PrivacyPurchases<'_> {
+    fn check_history<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        capability: TalentCapability,
+        mode: TalentEnforcementMode,
+        now_ms: i64,
+    ) -> TalentPurchaseFuture<'a, ()> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            TalentPurchaseAdapter::new(&mut **connection, self.catalogue)
+                .check_history(company_id, capability, mode, now_ms)
+                .await
+        })
+    }
+
+    fn accesses<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        capabilities: &'a [TalentCapability],
+        mode: TalentEnforcementMode,
+        now_ms: i64,
+    ) -> TalentPurchaseFuture<'a, Vec<TalentPurchaseControl>> {
+        Box::pin(async move {
+            let mut connection = self.connection.lock().await;
+            TalentPurchaseAdapter::new(&mut **connection, self.catalogue)
+                .accesses(company_id, capabilities, mode, now_ms)
+                .await
         })
     }
 }
@@ -671,14 +786,39 @@ impl<C: Clock + Send + Sync + 'static> TalentService<C> {
                                     .await?
                             }
                             TalentLifecycleHttpCommand::CandidatePrivacy { candidate_id } => {
-                                let mut repository = PgTalentCandidates::new(connection);
-                                candidate_privacy_workspace(
-                                    &mut repository,
-                                    &actor,
-                                    &candidate_id,
-                                    now,
-                                )
-                                .await?
+                                let mode = privacy_package_mode()?;
+                                if mode == PackageEnforcementMode::Disabled {
+                                    let mut repository = PgTalentCandidates::new(connection);
+                                    candidate_privacy_workspace(
+                                        &mut repository,
+                                        &actor,
+                                        &candidate_id,
+                                        now,
+                                    )
+                                    .await?
+                                } else {
+                                    require_selected_actor_current(connection, current, now)
+                                        .await?;
+                                    let catalogue = current_package_catalogue()?;
+                                    let shared = tokio::sync::Mutex::new(connection);
+                                    let mut repository = PrivacyRepository {
+                                        connection: &shared,
+                                    };
+                                    let mut purchases = PrivacyPurchases {
+                                        connection: &shared,
+                                        catalogue: &catalogue,
+                                    };
+                                    candidate_privacy_workspace_with_purchase(
+                                        &mut repository,
+                                        &mut purchases,
+                                        &actor,
+                                        &candidate_id,
+                                        package_to_talent_mode(mode),
+                                        false,
+                                        now,
+                                    )
+                                    .await?
+                                }
                             }
                             TalentLifecycleHttpCommand::CandidatePrivacyChange { .. } => unreachable!(),
                             TalentLifecycleHttpCommand::ApplicationCreate {

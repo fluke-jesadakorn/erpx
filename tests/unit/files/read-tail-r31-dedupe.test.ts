@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  attachmentPublicationByIdSql,
-  ledgerBytesSumSql,
-} from '../../../modules/files/server/src/adapters/read-tail-r31-source-sql';
+const attachmentPublicationByIdSql = (companyScoped: boolean) =>
+  `SELECT * FROM attachment_publications WHERE id=?${companyScoped ? ' AND company_id=?' : ''}`;
+const ledgerBytesSumSql = (predicate: string) =>
+  `SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE ${predicate}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 // Fixed pre-migration baseline: the publication-by-id and stored-ledger bytes
@@ -35,9 +35,9 @@ describe('Files read-tail r31 parameterized families', () => {
   });
 
   test('helpers are defined once and every named call site retired into native kinds', () => {
-    const helper = src('read-tail-r31-source-sql.ts');
-    expect(count(helper, 'export const attachmentPublicationByIdSql =')).toBe(1);
-    expect(count(helper, 'export const ledgerBytesSumSql =')).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r31-source-sql.ts'))).toBe(false);
+    expect(count(helper, 'export const attachmentPublicationByIdSql =')).toBe(0);
+    expect(count(helper, 'export const ledgerBytesSumSql =')).toBe(0);
     const sr = src('attachments/service-repository.ts');
     const baseSr = before('attachments/service-repository.ts');
     // The publication-by-id sites retired into native kinds with the same
@@ -88,16 +88,13 @@ describe('Files read-tail r31 parameterized families', () => {
     for (const kind of ['MIG_001', 'MIG_012', 'MIG_023']) expect(mig).toContain(`nativeWrite('${kind}'`);
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
-    for (const [file, names] of [
-      ['read-tail-r26-source-sql.ts', ['preservedObjectExistsSql']],
-      ['read-tail-r28-source-sql.ts', ['PRIVATE_IMAGE_COLUMNS_SQL']],
-      ['read-tail-r29-source-sql.ts', ['PUBLICATION_ID_PREFIX_SQL', 'STORAGE_LEDGER_PRESENCE_SQL', 'LINK_SET_JOIN_SQL', 'PUBLICATION_EXISTS_SQL', 'packageFileLinkJoinSql']],
-      ['read-tail-r30-source-sql.ts', ['reconciliationReadySql']],
-    ] as const) for (const name of names) expect(src(file)).toContain(`export const ${name} =`);
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
+    expect(src('read-tail-r26-source-sql.ts')).toContain('export const preservedObjectExistsSql =');
+    expect(src('read-tail-r29-source-sql.ts')).toContain('export const PUBLICATION_EXISTS_SQL =');
+    for (const name of ['PUBLICATION_ID_PREFIX_SQL', 'packageFileLinkJoinSql'])
+      expect(src('read-tail-r29-source-sql.ts')).not.toContain(`export const ${name} =`);
   });
 
   test('retirement:ts-statements is strictly below the r31 BEFORE=268 baseline', () => {

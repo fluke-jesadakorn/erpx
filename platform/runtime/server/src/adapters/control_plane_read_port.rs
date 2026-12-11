@@ -33,6 +33,13 @@ pub const RD_MIGRATION_LOCK: &str = "runtime_rd_migration_lock";
 pub const RD_MIGRATION_UNLOCK: &str = "runtime_rd_migration_unlock";
 pub const RD_LOCK_TIMEOUT_SET: &str = "runtime_rd_lock_timeout_set";
 pub const RD_LOCK_TIMEOUT_RESTORE: &str = "runtime_rd_lock_timeout_restore";
+pub const RD_HOLDING_BINDING_BY_SLUG: &str = "runtime_rd_holding_binding_by_slug";
+pub const RD_HOLDING_SLUG_EXISTS: &str = "runtime_rd_holding_slug_exists";
+pub const RD_HOLDING_SLUG_BY_ID: &str = "runtime_rd_holding_slug_by_id";
+pub const RD_HOLDING_EXISTS: &str = "runtime_rd_holding_exists";
+pub const RD_CUSTOMER_HOLDING_EXISTS: &str = "runtime_rd_customer_holding_exists";
+pub const RD_JOBS_HEARTBEAT: &str = "runtime_rd_jobs_heartbeat";
+pub const RD_JOBS_READY_HEARTBEAT: &str = "runtime_rd_jobs_ready_heartbeat";
 
 const BODY_LIMIT: usize = 64 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -75,6 +82,13 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlPlanePlan, BusinessEr
         RD_MIGRATION_UNLOCK => (sql::MIGRATION_UNLOCK, 0),
         RD_LOCK_TIMEOUT_SET => (sql::LOCK_TIMEOUT_SET, 0),
         RD_LOCK_TIMEOUT_RESTORE => (sql::LOCK_TIMEOUT_RESTORE, 1),
+        RD_HOLDING_BINDING_BY_SLUG => (sql::HOLDING_BINDING_BY_SLUG, 1),
+        RD_HOLDING_SLUG_EXISTS => (sql::HOLDING_SLUG_EXISTS, 1),
+        RD_HOLDING_SLUG_BY_ID => (sql::HOLDING_SLUG_BY_ID, 1),
+        RD_HOLDING_EXISTS => (sql::HOLDING_EXISTS, 1),
+        RD_CUSTOMER_HOLDING_EXISTS => (sql::CUSTOMER_HOLDING_EXISTS, 1),
+        RD_JOBS_HEARTBEAT => (sql::JOBS_HEARTBEAT, 0),
+        RD_JOBS_READY_HEARTBEAT => (sql::JOBS_READY_HEARTBEAT, 0),
         _ => return Err(invalid()),
     };
     if values.len() != expected || (expected > 0 && !values.iter().all(Value::is_string)) {
@@ -305,6 +319,67 @@ mod tests {
         assert!(planned.sql.starts_with("SELECT "));
         assert!(!planned.sql.contains('$'));
         assert!(!planned.sql.to_ascii_uppercase().contains("UPDATE"));
+    }
+
+    #[test]
+    fn holding_binding_and_jobs_heartbeat_plans_are_closed_reads() {
+        for (kind, expected) in [
+            (RD_HOLDING_BINDING_BY_SLUG, sql::HOLDING_BINDING_BY_SLUG),
+            (RD_HOLDING_SLUG_EXISTS, sql::HOLDING_SLUG_EXISTS),
+            (RD_HOLDING_SLUG_BY_ID, sql::HOLDING_SLUG_BY_ID),
+            (RD_HOLDING_EXISTS, sql::HOLDING_EXISTS),
+            (RD_CUSTOMER_HOLDING_EXISTS, sql::CUSTOMER_HOLDING_EXISTS),
+        ] {
+            let planned = plan(kind, &[Value::from("h001")]).unwrap();
+            assert_eq!(planned.sql, expected, "{kind}");
+            assert_eq!(planned.values.len(), 1, "{kind}");
+            assert!(planned.sql.contains("$1"), "{kind}");
+            assert!(plan(kind, &[]).is_err(), "{kind} must require one bind");
+            assert!(plan(kind, &[Value::from(1)]).is_err(), "{kind} must require a string bind");
+            assert!(planned.sql.starts_with("SELECT "), "{kind}");
+        }
+        assert_eq!(
+            sql::HOLDING_BINDING_BY_SLUG,
+            "SELECT holding_id,status FROM holding_bindings WHERE slug=$1"
+        );
+        assert_eq!(
+            sql::CUSTOMER_HOLDING_EXISTS,
+            "SELECT 1 FROM holding_bindings WHERE holding_id=$1 AND holding_id<>'h003'"
+        );
+        for (kind, expected) in [
+            (RD_JOBS_HEARTBEAT, sql::JOBS_HEARTBEAT),
+            (RD_JOBS_READY_HEARTBEAT, sql::JOBS_READY_HEARTBEAT),
+        ] {
+            let planned = plan(kind, &[]).unwrap();
+            assert_eq!(planned.sql, expected, "{kind}");
+            assert!(planned.values.is_empty(), "{kind}");
+            assert!(planned.sql.contains("FROM runtime_health WHERE service='jobs'"), "{kind}");
+            assert!(plan(kind, &[Value::from("x")]).is_err(), "{kind} takes no binds");
+        }
+        assert_eq!(
+            sql::JOBS_HEARTBEAT,
+            "SELECT heartbeat_at,details_json FROM runtime_health WHERE service='jobs'"
+        );
+        assert_eq!(
+            sql::JOBS_READY_HEARTBEAT,
+            "SELECT heartbeat_at FROM runtime_health WHERE service='jobs'"
+        );
+        for sql_text in [
+            sql::HOLDING_BINDING_BY_SLUG,
+            sql::HOLDING_SLUG_EXISTS,
+            sql::HOLDING_SLUG_BY_ID,
+            sql::HOLDING_EXISTS,
+            sql::CUSTOMER_HOLDING_EXISTS,
+            sql::JOBS_HEARTBEAT,
+            sql::JOBS_READY_HEARTBEAT,
+        ] {
+            let upper = sql_text.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT "), "{sql_text}");
+            assert!(!upper.contains("INSERT INTO"), "{sql_text}");
+            assert!(!upper.contains("DELETE FROM"), "{sql_text}");
+            assert!(!upper.contains("UPDATE "), "{sql_text}");
+            assert!(!upper.contains("FOR UPDATE"), "{sql_text}");
+        }
     }
 
     #[test]

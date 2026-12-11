@@ -235,8 +235,8 @@ async function boundedJson(reply: Response, signal: AbortSignal): Promise<unknow
 
 const direct: NativeLane39Transport = (url, init) => fetch(url, init);
 
-/** Build the lane 39 Brand evidence client. `transport` is injectable for tests. */
-export function createLane39EvidenceClient(
+/** Build the lane 39 Brand evidence client for the retained wrapper. */
+function createLane39EvidenceClient(
   raw: string | undefined,
   transport: NativeLane39Transport = direct,
 ) {

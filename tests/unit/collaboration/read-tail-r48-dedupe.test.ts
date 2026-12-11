@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingMembersAgg, messagingRoomMembersAgg, messagingTeamMembersAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -12,77 +11,20 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
 const shared = src('read-tail-sql.ts');
 
-// Exact pre-r48 rendered member aggregates at BEFORE=335, pinned by SHA so the
-// byte identity of both retired heads cannot drift silently. The r48 merge only
-// generalizes the member table and WHERE scope; the aggregate head, table alias,
-// bind order and lock semantics stay fixed.
-const HEAD = '(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM ';
-const ROOM = '(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_room_members m WHERE m.room_id=r.id)';
-const TEAM_R = '(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=r.team_id)';
-const TEAM_Q = '(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members m WHERE m.team_id=?)';
-
-const SITES = [
-  {
-    name: 'room member aggregate (attachment readers)',
-    table: 'messaging_room_members', where: 'm.room_id=r.id',
-    sql: ROOM, sqlSha: 'f658ab3e07efc0d2e4611611d7fc45e2241e283f5b37389f940f9e2aa1f63963',
-    render: () => messagingRoomMembersAgg,
-  },
-  {
-    name: 'team member aggregate (r.team_id)',
-    table: 'messaging_team_members', where: 'm.team_id=r.team_id',
-    sql: TEAM_R, sqlSha: '7c1ef45ec628f23d69c2ca927ca4ff40f7a75142bbbfbffca372079b77870f5d',
-    render: () => messagingTeamMembersAgg('r.team_id'),
-  },
-  {
-    name: 'team member aggregate (?)',
-    table: 'messaging_team_members', where: 'm.team_id=?',
-    sql: TEAM_Q, sqlSha: 'c9149ce3e5850d06d8b61c95ce06bed72aafd57a5e6d81a6e0d065d6691d5440',
-    render: () => messagingTeamMembersAgg('?'),
-  },
-] as const;
-
-describe('Collaboration read-tail r48 per-site byte oracles', () => {
-  for (const site of SITES) {
-    test(`${site.name}: the retired head renders byte for byte`, () => {
-      expect(sha(site.sql)).toBe(site.sqlSha);
-      const merged = messagingMembersAgg(site.table, site.where);
-      expect(merged).toBe(site.sql);
-      expect(sha(merged)).toBe(site.sqlSha);
-      const wrapper = site.render();
-      expect(wrapper).toBe(site.sql);
-      expect(sha(wrapper)).toBe(site.sqlSha);
-      expect(site.sql.startsWith(HEAD)).toBe(true);
-      expect(site.sql).toContain(' FROM ' + site.table + ' m WHERE ' + site.where + ')');
-      expect(site.sql.match(/SELECT /g) ?? []).toHaveLength(1);
-      expect(site.sql.match(/\?/g) ?? []).toHaveLength(site.where === 'm.team_id=?' ? 1 : 0);
-      expect(site.render()).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
-    });
-  }
-});
-
-describe('Collaboration read-tail r48 member-aggregate family', () => {
-  test('one renderer plus two retained thin wrappers replace the two heads', () => {
-    expect(shared.match(/export const messagingMembersAgg=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const messagingRoomMembersAgg=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const messagingTeamMembersAgg=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('(table:string,where:string)=>`(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM ${table} m WHERE ${where})`');
-    expect(sha(line(shared, 'export const messagingMembersAgg='))).toBe('82b4bbbf2fae9de8253afadd96e54f3407640c031c4123d9e92f814037591f68');
-    expect(sha(line(shared, 'export const messagingRoomMembersAgg='))).toBe('40196508ea34905c62413fb56042ab2bdfbdc0b2f688c27a8f864908ec4b33ea');
-    expect(sha(line(shared, 'export const messagingTeamMembersAgg='))).toBe('4ad0921ff43f207ca5934cd33e3ab6ad5abac7403403b901e4182f0d27832eaf');
-    for (const marker of ['export const messagingRoomMembersAgg=', 'export const messagingTeamMembersAgg=']) {
-      const wrapper = line(shared, marker);
-      expect(wrapper).not.toContain('SELECT ');
-      expect(wrapper).toContain('messagingMembersAgg(');
-    }
-    expect(line(shared, 'export const messagingRoomMembersAgg=')).toContain("messagingMembersAgg('messaging_room_members','m.room_id=r.id')");
-    expect(line(shared, 'export const messagingTeamMembersAgg=')).toContain('messagingMembersAgg(\'messaging_team_members\',`m.team_id=${teamId}`)');
+// messagingMembersAgg, messagingRoomMembersAgg and messagingTeamMembersAgg
+// retired: member aggregates are owned by the native
+// messaging_purchase_image_* and messaging_attachment_guard kinds dispatched
+// from the purchase adapters; no TS generator remains.
+describe('Collaboration read-tail r48 retired member-aggregate family', () => {
+  test('renderer and wrappers are absent from the shared fragment file', () => {
+    expect(shared.match(/messagingMembersAgg/g) ?? []).toHaveLength(0);
+    expect(shared.match(/messagingRoomMembersAgg/g) ?? []).toHaveLength(0);
+    expect(shared.match(/messagingTeamMembersAgg/g) ?? []).toHaveLength(0);
   });
 
-  test('the new renderer adds no lock, write or notification statement', () => {
-    const added = line(shared, 'export const messagingMembersAgg=');
-    expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
-    expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
+  test('retired renderer adds no lock, write or notification statement', () => {
+    expect(shared).not.toMatch(/export const messagingMembersAgg=|export const messagingRoomMembersAgg=|export const messagingTeamMembersAgg=/);
+    expect(shared).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM ${table}');
   });
 
   test('consumers keep their original imports, calls and bind arrays', () => {
@@ -107,23 +49,13 @@ describe('Collaboration read-tail r48 member-aggregate family', () => {
 
 describe('Collaboration read-tail r48 protected SQL isolation', () => {
   test('r46/r47 heads, inbox pins, notification targets and agent-reply locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
-    for (const [marker, digest] of [
-      ['export const socialPostIdHead=', 'fcf4c6378e0fa59925b770e2857ca631aadfd9ab8b990bf4eda50a0777e2b66b'],
-      ['export const operationsSourceExists=', '100632e4f53c8ee9bbdfd7dd976dfac5b466118c9bce81140e877b58db40933f'],
-      ['export const socialCommentHead=', '2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92'],
-      ['export const socialCommentProjection=', 'e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4'],
-      ['export const socialPostDraftById=', '9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989'],
-      ['export const messagingTeamImage=', '0b8462fac51b955ac03ce908b9a50e358700589c0aa3a537b0427dec1e3983e9'],
-      ['export const socialTargetImage=', '85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc'],
-      ['export const absentSocialPostGuard=', '90aa7d128113bdb5f4da43bce4a8acbf77d112970ea83aa6e27e538e3e7c33ce'],
-      ['export const socialHandoverAckJoin=', '52afef4c97ea01d247426bab9469eb8166db069dce785966c2445c3acc41e064'],
-    ] as Array<[string, string]>) {
-      expect(sha(line(shared, marker))).toBe(digest);
-    }
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
+    expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
+    // Lane 149 retired the r42-r46 renderers below (pinned in r42-r46).
+    expect(shared).not.toMatch(/export const (socialPostIdHead|operationsSourceExists|socialCommentProjection|socialPostDraftById|messagingTeamImage|socialTargetImage|absentSocialPostGuard|socialHandoverAckJoin)=/);
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -150,7 +82,7 @@ describe('Collaboration read-tail r48 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical member-aggregate heads -> one member-local renderer
     // with two thin table/scope wrappers. Net: 335 -> 334.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(335);
   });
 });

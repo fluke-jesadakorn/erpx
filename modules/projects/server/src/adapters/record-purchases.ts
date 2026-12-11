@@ -1,6 +1,6 @@
 import{nativeSources}from '@erpx/projects-server/adapters/evaluation-source-policy';
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {nativeOperationsReadSql,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_RECORDS_FINANCE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_RECORDS,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_FINANCE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_NONE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_RECORDS_FINANCE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_RECORDS,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_FINANCE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_NONE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_RECORDS_FINANCE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_RECORDS,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_FINANCE,OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_NONE} from '@erpx/operations-server/adapters/native-operations-read';
+import {nativeOperationsReadSql} from '@erpx/operations-server/adapters/native-operations-read';
 import "server-only";
 
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -11,7 +11,7 @@ import {projectsPackageEnforcementMode,readPurchasedAccess} from "@erpx/commerci
 
 import {projectPurchaseControls} from "@erpx/projects-server/adapters/purchases";
 import {projectTaskPurchaseAccess} from "@erpx/projects-server/adapters/task-purchases";
-import {nativeProjectReadFirst,PROJECTS_RD_NATIVE_SOURCE_IDENTITY,PROJECTS_RD_RECORD_SOURCE_VISIBILITY} from './native-projects-read';
+import {nativeProjectReadFirst} from './native-projects-read';
 import heads from './canonical-read-heads.json' with {type:'json'};
 
 const sourceKinds="('project','staff_project','project_milestone','project_work_log','project_actual_time','project_cost_allocation','project_handoff')";
@@ -35,7 +35,7 @@ export async function projectSourceReadScope(database:SqlDatabase,actor:WorkCont
  const native=`EXISTS(${nativeSourceIdentity('project_source_identity',`project_source_identity.id=${id}`)})`,kind=surface==='staff'?'staff_notifications.record_type':'e.source_type';
  const relevant=surface==='records'?native:`(${kind} IN ${sourceKinds} OR ${kind} IN ('task','staff_task','staff_task_alert') AND ${fill(heads.recordRelevantExists,'{id}',id)})`;
  const records=hasPermission(actor,'records.read'),finance=hasPermission(actor,'finance.read');
- const kinds=surface==='records'?{RECORDS_FINANCE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_RECORDS_FINANCE,RECORDS:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_RECORDS,FINANCE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_FINANCE,NONE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_RECORDS_NONE}:surface==='staff'?{RECORDS_FINANCE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_RECORDS_FINANCE,RECORDS:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_RECORDS,FINANCE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_FINANCE,NONE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_STAFF_NONE}:{RECORDS_FINANCE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_RECORDS_FINANCE,RECORDS:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_RECORDS,FINANCE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_FINANCE,NONE:OPERATIONS_RD_PROJECT_VISIBLE_SOURCE_INBOX_NONE};
+ const kinds=surface==='records'?{RECORDS_FINANCE:'operations_rd_project_visible_source_records_records_finance',RECORDS:'operations_rd_project_visible_source_records_records',FINANCE:'operations_rd_project_visible_source_records_finance',NONE:'operations_rd_project_visible_source_records_none'}:surface==='staff'?{RECORDS_FINANCE:'operations_rd_project_visible_source_staff_records_finance',RECORDS:'operations_rd_project_visible_source_staff_records',FINANCE:'operations_rd_project_visible_source_staff_finance',NONE:'operations_rd_project_visible_source_staff_none'}:{RECORDS_FINANCE:'operations_rd_project_visible_source_inbox_records_finance',RECORDS:'operations_rd_project_visible_source_inbox_records',FINANCE:'operations_rd_project_visible_source_inbox_finance',NONE:'operations_rd_project_visible_source_inbox_none'};
  const suffix=records&&finance?'RECORDS_FINANCE':records?'RECORDS':finance?'FINANCE':'NONE';
  const visible={sql:(await nativeOperationsReadSql(kinds[suffix])).sql,args:[actor.userId,actor.assignmentId,actor.role,actor.branchId,actor.departmentId]};
  const controls=surface==='records'?await projectPurchaseControls(database,actor):undefined;
@@ -45,10 +45,10 @@ export async function projectSourceReadScope(database:SqlDatabase,actor:WorkCont
 export async function requireProjectWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  if(await projectsPackageEnforcementMode()==='disabled')return;
  if(moduleId==='projects'){const controls=await projectPurchaseControls(database,actor);if(controls&&!controls['projects.wbs'].history)throw new ApiError(403,'PACKAGE_REQUIRED','Projects history is unavailable.');}
- const exists=await nativeProjectReadFirst<Record<string,unknown>>(PROJECTS_RD_NATIVE_SOURCE_IDENTITY,[id],database);
+ const exists=await nativeProjectReadFirst<Record<string,unknown>>('projects_rd_native_source_identity',[id],database);
  if(!exists)return;
  const mode=await projectsPackageEnforcementMode();if(mode==='shadow'){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'projects.wbs'});return;}
- const allowed=await nativeProjectReadFirst<{allowed:boolean}>(PROJECTS_RD_RECORD_SOURCE_VISIBILITY,[actor.userId,actor.assignmentId,actor.role,actor.branchId,actor.departmentId,id,actor.companyId],database);
+ const allowed=await nativeProjectReadFirst<{allowed:boolean}>('projects_rd_record_source_visibility',[actor.userId,actor.assignmentId,actor.role,actor.branchId,actor.departmentId,id,actor.companyId],database);
  if(!allowed?.allowed)throw new ApiError(403,'PROJECT_SOURCE_FORBIDDEN','This Project source is unavailable in the current assignment.');
 }
 export async function filterProjectWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){

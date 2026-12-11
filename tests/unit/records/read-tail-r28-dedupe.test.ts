@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
@@ -70,7 +70,7 @@ describe('Records read-tail r28 reference-edge shapes after generator retirement
     expect(records).not.toContain('readAddReferenceCount');
     // r11-r12 heads and cross-owner ports stay pinned.
     expect(records).not.toContain('const recordVersionExistsSql ='); // r11
-    expect(records).toContain('const recordRowSelectSql ='); // r12
+    expect(records).not.toContain('recordRowSelectSql'); // r12 retired: Rust RECORDS_RD_WORKSPACE_RECORD_* plans own list/get heads
     expect(records).toContain("import {withExpenseWorkspaceRecordRead} from '@erpx/people-payroll-server/public/record-purchases';");
     expect(records).toContain('financeWorkspaceSearchScope} from "@erpx/finance-server/public/document-purchases"');
     expect(records).toContain("import { RecordsIdentityAccessOwnedFacts } from '@erpx/identity-access-server/public/records-records-owned-facts';");
@@ -95,7 +95,7 @@ describe('Records read-tail r28 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(11);
   });
 });

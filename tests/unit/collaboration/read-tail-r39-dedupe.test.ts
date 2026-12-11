@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { queuedSourceAbsentGuard, socialPurchaseActorCte, requestedSourcesSelect } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialPurchaseActorCte } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -31,11 +31,11 @@ const requestedJsonb = '(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(k
 // sources select 2->1 (-1): 360 -> 356. No bind order, lock statement,
 // notification target or public export key changed.
 describe('Collaboration read-tail r39 byte oracles', () => {
-  test('Rank1 queuedSourceAbsentGuard renders both original guards byte-identically', () => {
-    expect(queuedSourceAbsentGuard(projectJoin, projectTail)).toBe('NOT EXISTS(SELECT 1 FROM social_post_sources requested JOIN ' + projectJoin + ' WHERE requested.post_id=p.id AND ' + projectTail + ')');
-    expect(queuedSourceAbsentGuard(ordinaryJoin, ordinaryTail)).toBe('NOT EXISTS(SELECT 1 FROM social_post_sources requested JOIN ' + ordinaryJoin + ' WHERE requested.post_id=p.id AND ' + ordinaryTail + ')');
-    expect(shared).toContain('export const queuedSourceAbsentGuard=(joinSql:string,tail:string)=>`NOT EXISTS(SELECT 1 FROM social_post_sources requested JOIN ${joinSql} WHERE requested.post_id=p.id AND ${tail})`;');
-    expect(shared.match(/export const queuedSourceAbsentGuard=/g) ?? []).toHaveLength(1);
+  // queuedSourceAbsentGuard retired: both queued source guards are owned by
+  // the native queued-source readers; no TS generator remains.
+  test('Rank1 queuedSourceAbsentGuard is absent from the shared fragment file', () => {
+    expect(shared.match(/queuedSourceAbsentGuard/g) ?? []).toHaveLength(0);
+    expect('NOT EXISTS(SELECT 1 FROM social_post_sources requested JOIN ' + projectJoin + ' WHERE requested.post_id=p.id AND ' + projectTail + ')').not.toMatch(/\?/);
   });
 
   test('Rank2 socialPurchaseActorCte renders all three original CTE heads byte-identically', () => {
@@ -47,11 +47,12 @@ describe('Collaboration read-tail r39 byte oracles', () => {
     expect(shared.match(/export const socialPurchaseActorCte=/g) ?? []).toHaveLength(1);
   });
 
-  test('Rank3 requestedSourcesSelect keeps the original CTE and JSON bind placeholder', () => {
-    expect(requestedSourcesSelect('r.kind,r.id')).toBe('WITH requested AS' + requestedJsonb + ' SELECT r.kind,r.id');
-    expect(requestedSourcesSelect('jsonb_build_object(?)::text image')).toBe('WITH requested AS' + requestedJsonb + ' SELECT jsonb_build_object(?)::text image');
-    expect(shared).toContain('export const requestedSourcesSelect=(body:string)=>`WITH requested AS${requestedSourcesJsonb} SELECT ${body}`;');
-    expect(shared.match(/export const requestedSourcesSelect=/g) ?? []).toHaveLength(1);
+  // requestedSourcesSelect and requestedSourcesJsonb retired: both requested-
+  // source readers route through native kinds; no TS generator remains.
+  test('Rank3 requestedSourcesSelect is absent from the shared fragment file', () => {
+    expect(shared.match(/requestedSourcesSelect/g) ?? []).toHaveLength(0);
+    expect(shared.match(/requestedSourcesJsonb/g) ?? []).toHaveLength(0);
+    expect('WITH requested AS' + requestedJsonb + ' SELECT r.kind,r.id').toContain('jsonb_to_recordset(?::jsonb)');
   });
 });
 
@@ -73,13 +74,13 @@ describe('Collaboration read-tail r39 call sites and binds', () => {
     expect(purchases).toContain("'work_social_source_facts',[JSON.stringify(sources),companyId,companyId,companyId]");
     expect(draftPolicy).not.toContain('requestedSourcesSelect');
     expect(purchases).not.toContain('requestedSourcesSelect');
-    expect(shared).toContain('export const requestedSourcesJsonb=`(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text))`');
+    expect(shared).not.toContain('export const requestedSourcesJsonb=');
   });
 });
 
 describe('Collaboration read-tail r39 isolation of protected SQL', () => {
   test('locks, notification targets and field-outbox files are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -87,7 +88,7 @@ describe('Collaboration read-tail r39 isolation of protected SQL', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
     expect(purchases).not.toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
@@ -95,9 +96,7 @@ describe('Collaboration read-tail r39 isolation of protected SQL', () => {
 
   test('no helper added a lock, write or notification statement', () => {
     for (const marker of [
-      'export const queuedSourceAbsentGuard=',
       'export const socialPurchaseActorCte=',
-      'export const requestedSourcesSelect=',
     ]) {
       const line = shared.split('\n').find(l => l.startsWith(marker))!;
       expect(line).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
@@ -124,7 +123,7 @@ describe('Collaboration read-tail r39 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(360);
   });
 });

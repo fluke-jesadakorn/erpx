@@ -8,7 +8,7 @@ import {crmSourceReadScope} from "@erpx/crm-server/public/record-purchases";
 import {marketingSourceReadScope} from "@erpx/marketing-server/public/record-purchases";
 import {legalSourceReadScope} from "@erpx/legal-server/public/record-purchases";
 import {talentPackageEnforcementMode,readPurchasedAccesses,manufacturingPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {nativeRecordsTalentSourceFragment,nativeRecordsManufacturingSourceFragment,RECORDS_FRAG_TALENT_SOURCE_INBOX,RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED,RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX} from "@erpx/records-server/public/native-records-read";
+import {nativeRecordsTalentSourceFragment,nativeRecordsManufacturingSourceFragment} from "@erpx/records-server/public/native-records-read";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import {landedCostSourceReadScope} from "@erpx/inventory-server/public/landed-cost-record-purchases";
@@ -47,7 +47,7 @@ async function talentScope(database: SqlDatabase, actor: WorkContext) {
     const mode = await talentPackageEnforcementMode();
     if (mode !== "enforced") { if (mode === "shadow") await readPurchasedAccesses(database, mode, actor.companyId, talentCaps); return { where: "TRUE", args: [] as (string | number | null)[] }; }
     const permitted = hasModuleAccess(actor.modules, "talent") && hasPermission(actor, "records.read") && hasPermission(actor, "records.review");
-    return nativeRecordsTalentSourceFragment(permitted ? RECORDS_FRAG_TALENT_SOURCE_INBOX : RECORDS_FRAG_TALENT_SOURCE_INBOX_UNPERMITTED, [actor.companyId, actor.branchId, actor.departmentId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, actor.userId, actor.role], actor.companyId);
+    return nativeRecordsTalentSourceFragment(permitted ? 'records_frag_talent_source_inbox' : 'records_frag_talent_source_inbox_unpermitted', [actor.companyId, actor.branchId, actor.departmentId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, actor.userId, actor.role], actor.companyId);
 }
 /** Mode-preserving inbox-surface Manufacturing scope: disabled/shadow answers stay
  * caller-side (shadow keeps the purchased-access telemetry read); enforced
@@ -56,7 +56,7 @@ async function talentScope(database: SqlDatabase, actor: WorkContext) {
 async function manufacturingScope(database: SqlDatabase, actor: WorkContext) {
     const mode = await manufacturingPackageEnforcementMode();
     if (mode !== "enforced") { if (mode === "shadow") await readPurchasedAccess(database, mode, { companyId: actor.companyId, capability: "manufacturing.execution" }); return { where: "TRUE", args: [] as (string | number | null)[] }; }
-    return nativeRecordsManufacturingSourceFragment(RECORDS_FRAG_MANUFACTURING_SOURCE_INBOX, [actor.departmentId, actor.branchId, actor.branchId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, JSON.stringify(actor.modules)], actor.companyId);
+    return nativeRecordsManufacturingSourceFragment('records_frag_manufacturing_source_inbox', [actor.departmentId, actor.branchId, actor.branchId, actor.assignmentId, actor.userId, actor.role, actor.assignmentId, JSON.stringify(actor.modules)], actor.companyId);
 }
 async function inward<T>(action: () => Promise<T>) {
     try {
@@ -182,10 +182,8 @@ export function markStaffNotificationRead(db:SqlDatabase,actor:WorkContext,id:st
         return await exec(nativeInboxStatements(db, actor.companyId).staffNotificationRead([now,id,actor.companyId,actor.userId]));
     });
 }
-export function drainInboxNotices(db: SqlDatabase) { return exposed(() => application(db).drainInboxNotices()); }
-export function inboxOperationalMetrics(db: SqlDatabase, failedScope?: InboxFailedScope, now = Date.now()) {
+function drainInboxNotices(db: SqlDatabase) { return exposed(() => application(db).drainInboxNotices()); }
+function inboxOperationalMetrics(db: SqlDatabase, failedScope?: InboxFailedScope, now = Date.now()) {
     return exposed(() => application(db, failedScope).inboxOperationalMetrics(now, failedScope));
 }
 export function sendNotice(database: TransactionalSqlDatabase, actor: WorkContext, raw: unknown, key: string) { return exposed(() => createInboxNoticeApplication({ execute: (actor, input, key) => database.transaction(db => application(db).sendPreparedNotice(actor, input, key)) }).sendNotice(actor, raw, key)); }
-export { noticeInput } from '@erpx/collaboration-server/domain/inbox';
-export type { InboxCategory, InboxEventInput, InboxItem } from '@erpx/collaboration-server/domain/inbox';

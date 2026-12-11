@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { metricLabelProjection } from '../../../modules/learning/server/src/adapters/learning-read-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -23,14 +22,20 @@ const preOverdue = `SELECT ${overdueLabel} label,count(*)::text value FROM ${ove
 
 describe('Learning read-tail r8 byte-identical family', () => {
   test('metric projection renders both original breakdown queries byte-for-byte', () => {
-    expect(metricLabelProjection(completionLabel, completionFrom)).toBe(preCompletion);
-    expect(metricLabelProjection(overdueLabel, overdueFrom)).toBe(preOverdue);
-    readOnly(metricLabelProjection(overdueLabel, overdueFrom));
+    const completions = plan['learning_rd_exec_metric_completions_open_month'];
+    expect(completions).toContain(`SELECT ${completionLabel} label,count(*)::text value FROM learning_assignment_events e JOIN`);
+    expect(completions.endsWith('GROUP BY 1 ORDER BY 1')).toBe(true);
+    const overdue = plan['learning_rd_exec_metric_overdue_open_title'];
+    expect(overdue).toContain(`SELECT ${overdueLabel} label,count(*)::text value FROM`);
+    expect(overdue.endsWith('GROUP BY 1 ORDER BY 1')).toBe(true);
+    readOnly(preCompletion);
+    readOnly(preOverdue);
   });
 
   test('family is defined once and composed at no TypeScript caller', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const metricLabelProjection =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const metricLabelProjection =/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('metricLabelProjection');
     const projections = src('executive-metric-projections.ts');
     expect(projections.match(/metricLabelProjection\(/g) ?? []).toHaveLength(0);
     expect(projections).not.toContain('label,count(*)::text value FROM learning_assignment_events');
@@ -40,7 +45,14 @@ describe('Learning read-tail r8 byte-identical family', () => {
   test('r1-r7 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral']) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     let locks = 0;

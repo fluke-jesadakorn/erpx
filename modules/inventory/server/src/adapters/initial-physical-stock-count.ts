@@ -1,5 +1,5 @@
 import 'server-only';
-import {INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY,INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW,nativeInventoryReadFirst} from './native-inventory-read';
+import {nativeInventoryReadFirst} from './native-inventory-read';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
@@ -101,11 +101,11 @@ export async function transitionInitialPhysicalStockCount(actor:WorkContext,id:s
 }
 export async function initialPhysicalStockCountFlow(actor:WorkContext,id:string){return withInitialPhysicalStockCountUnit(await owner(actor),actor,{key:`initial-stock-flow:${randomUUID()}`,operation:'flow.read',id,purpose:'history',readOnly:true},async database=>{await requireFlowAccess(actor,'stock_count',id,database);return resolveFlow(database,actor,'stock_count',id);});}
 export async function assignInitialPhysicalStockCountFlow(actor:WorkContext,id:string,raw:unknown,key:string){const input=initialPhysicalStockCountFlowSchema.parse(raw);return withInitialPhysicalStockCountUnit(await owner(actor),actor,{key,operation:'flow.assign',id,purpose:'settle-existing',flowStep:input.stepKey,saveDefault:input.saveDefault},async database=>{await requireFlowAccess(actor,'stock_count',id,database);return assignFlowPrimary(database,actor,'stock_count',id,input,key);});}
-export type InitialPhysicalStockCountProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string};
+type InitialPhysicalStockCountProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string};
 export async function initialPhysicalStockCountProductEntry(database:SqlDatabase,scope:InitialPhysicalStockCountProductScope,target:{countId?:string}){
  if(scope.departmentId||!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  try{await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const count=target.countId?await initialPhysicalStockCountSource(database,scope,target.countId):null;if(target.countId&&!count)return null;
- const result=await nativeInventoryReadFirst<{id:string}>(target.countId?INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY:INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW,[scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,...(target.countId?[]:[scope.assignmentId,scope.userId,scope.role])],database);
+ const result=await nativeInventoryReadFirst<{id:string}>(target.countId?'inventory_rd_initial_entry_initial_history':'inventory_rd_initial_entry_initial_new',[scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,...(target.countId?[]:[scope.assignmentId,scope.userId,scope.role])],database);
  return result?{capability:'inventory.stock-core' as const,purchasePurpose:'history' as const}:null;
 }

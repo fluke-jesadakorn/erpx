@@ -22,7 +22,7 @@ export type NativeLearningPageContext = {
   iam?: { permissions: readonly string[] };
 };
 
-export type NativeLearningConfiguration = Readonly<{
+type NativeLearningConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
@@ -44,7 +44,7 @@ export type NativeLearningReadInput = Readonly<{
   }>;
 }>;
 
-export type NativeLearningExecutiveMetric = (
+type NativeLearningExecutiveMetric = (
   | { metric: 'learning-completions'; breakdown: 'default' | 'month' | 'branch' | 'department'; from: number; toExclusive: number }
   | { metric: 'overdue-required-learning'; breakdown: 'default' | 'status' | 'branch' | 'department' }
 ) & (
@@ -52,9 +52,9 @@ export type NativeLearningExecutiveMetric = (
   | { source?: never; accessOnly: true }
 );
 
-export type NativeLearningMetricAccess = { available: true };
+type NativeLearningMetricAccess = { available: true };
 
-export type NativeLearningMetricRow = { label: string; value: string };
+type NativeLearningMetricRow = { label: string; value: string };
 type NativeLearningMetricSourceFacts = {
   id: string;
   due_date: string;
@@ -63,7 +63,7 @@ type NativeLearningMetricSourceFacts = {
   created_at: number;
   updated_at: number;
 };
-export type NativeLearningMetricSourcePage = {
+type NativeLearningMetricSourcePage = {
   rows: { id: string; facts: NativeLearningMetricSourceFacts; owner_id: string; owner_kind: 'learning_assignment'; owner_args: null }[];
   page: number;
   hasNext: boolean;
@@ -222,7 +222,7 @@ export type NativeLearningDetail = NativeLearningWorkspace &
     benefitContinuation: NativeLearningBenefitContinuation;
   }>;
 
-export type NativeLearningBenefitContinuation = Readonly<{
+type NativeLearningBenefitContinuation = Readonly<{
   eligibilityCode: string;
 }> | null;
 
@@ -232,7 +232,7 @@ export type NativeLearningReceipt = Readonly<{
   version: number;
 }>;
 
-export type NativeLearningTransport = (
+type NativeLearningTransport = (
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,
@@ -1401,7 +1401,7 @@ export function createNativeLearningClient(
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,

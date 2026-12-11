@@ -17,7 +17,7 @@ export type NativeWorkflowEvidenceActor = Readonly<{
   permissions: readonly string[];
 }>;
 
-export type NativeWorkflowEvidenceConfiguration = Readonly<{
+type NativeWorkflowEvidenceConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
@@ -25,14 +25,14 @@ export type NativeWorkflowEvidenceConfiguration = Readonly<{
 
 type Row = Record<string, unknown>;
 
-export type NativeWorkflowApprovalKind =
+type NativeWorkflowApprovalKind =
   | 'expense'
   | 'leave'
   | 'leave_cancellation'
   | 'task'
   | 'overtime';
 
-export type NativeWorkflowApprovalQueueRow = Readonly<{
+type NativeWorkflowApprovalQueueRow = Readonly<{
   id: string;
   company_id: string;
   branch_id: string | null;
@@ -45,12 +45,12 @@ export type NativeWorkflowApprovalQueueRow = Readonly<{
   created_at: number;
 }>;
 
-export type NativeWorkflowApprovalQueue = Readonly<{
+type NativeWorkflowApprovalQueue = Readonly<{
   evaluatedAt: number;
   approvals: NativeWorkflowApprovalQueueRow[];
 }>;
 
-export type NativeWorkflowApprovalInstance = Readonly<{
+type NativeWorkflowApprovalInstance = Readonly<{
   id: string;
   company_id: string;
   branch_id: string | null;
@@ -69,7 +69,7 @@ export type NativeWorkflowApprovalInstance = Readonly<{
   updated_at: number;
 }>;
 
-export type NativeWorkflowApprovalStep = Readonly<{
+type NativeWorkflowApprovalStep = Readonly<{
   id: string;
   instance_id: string;
   ordinal: number;
@@ -82,7 +82,7 @@ export type NativeWorkflowApprovalStep = Readonly<{
   route_snapshot_json: string | null;
 }>;
 
-export type NativeWorkflowApprovalDecision = Readonly<{
+type NativeWorkflowApprovalDecision = Readonly<{
   id: string;
   instance_id: string;
   step_id: string | null;
@@ -96,7 +96,7 @@ export type NativeWorkflowApprovalDecision = Readonly<{
   created_at: number;
 }>;
 
-export type NativeWorkflowCommandReceipt = Readonly<{
+type NativeWorkflowCommandReceipt = Readonly<{
   command_id: string;
   operation: string;
   actor_id: string;
@@ -106,7 +106,7 @@ export type NativeWorkflowCommandReceipt = Readonly<{
   created_at: number;
 }>;
 
-export type NativeWorkflowAuditEvent = Readonly<{
+type NativeWorkflowAuditEvent = Readonly<{
   id: string;
   command_id: string;
   actor_id: string;
@@ -119,7 +119,7 @@ export type NativeWorkflowAuditEvent = Readonly<{
   created_at: number;
 }>;
 
-export type NativeWorkflowOutboxEvent = Readonly<{
+type NativeWorkflowOutboxEvent = Readonly<{
   id: string;
   command_id: string;
   event_type: string;
@@ -129,7 +129,7 @@ export type NativeWorkflowOutboxEvent = Readonly<{
   created_at: number;
 }>;
 
-export type NativeWorkflowApprovalEvidence = Readonly<{
+type NativeWorkflowApprovalEvidence = Readonly<{
   instance: NativeWorkflowApprovalInstance;
   steps: NativeWorkflowApprovalStep[];
   history: NativeWorkflowApprovalDecision[];
@@ -138,12 +138,12 @@ export type NativeWorkflowApprovalEvidence = Readonly<{
   outbox: NativeWorkflowOutboxEvent[];
 }>;
 
-export type NativeWorkflowApprovalEvidenceWorkspace = Readonly<{
+type NativeWorkflowApprovalEvidenceWorkspace = Readonly<{
   evaluatedAt: number;
   approval: NativeWorkflowApprovalEvidence | null;
 }>;
 
-export type NativeWorkflowEvidenceTransport = (
+type NativeWorkflowEvidenceTransport = (
   method: 'GET',
   url: URL,
   headers: Headers,
@@ -151,7 +151,7 @@ export type NativeWorkflowEvidenceTransport = (
   signal: AbortSignal,
 ) => Promise<Response>;
 
-export class NativeWorkflowEvidenceError extends Error {
+class NativeWorkflowEvidenceError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {
@@ -1016,7 +1016,7 @@ export function createNativeWorkflowEvidenceClient(
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
+function directHttp(
   method: 'GET',
   url: URL,
   headers: Headers,
@@ -1068,4 +1068,3 @@ export function directHttp(
 }
 
 export { nativeWorkflowWrite, isNativeWorkflowWrite, resolveNativeEffects, executeWithNativeEffects } from '../adapters/native-workflow-write';
-export type { NativeWorkflowWrite, NativeWorkflowContext } from '../adapters/native-workflow-write';

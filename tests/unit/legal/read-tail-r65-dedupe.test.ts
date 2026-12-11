@@ -35,28 +35,19 @@ describe('legal read-tail r65 members jsonb-agg head reuse', () => {
   });
 
   it('keeps no r9/r25 jsonb-agg definition and no prod caller (native reads own the family)', async () => {
-    const [r9, r25] = await Promise.all([
-      src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r25-sources.ts'),
-    ]);
-    expect(r9, 'r9').not.toContain('legalMembersAggSql');
-    expect(r25, 'r25').not.toContain('legalJsonbAggByItemSql');
-    expect(r25).toContain('legal-read-tail-r25-sources.json');
-    expect((r25.match(/SELECT /g) ?? []).length).toBe(0);
-    expect((r25.match(/export const legalMemberEditExistsSql/g) ?? []).length).toBe(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r9-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r25-sources.ts'))).toBe(false);
   });
 
   it('keeps both callers and their locks/native text unchanged', async () => {
-    const [att, purchases, r9, r25] = await Promise.all([
+    const [att, purchases] = await Promise.all([
       src('attachment-purchases.ts'), src('purchases.ts'),
-      src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r25-sources.ts'),
     ]);
     expect(att, 'att').not.toContain('legalMembersAggSql');
     expect(purchases, 'purchases').not.toContain('legalMembersAggSql');
     expect(purchases).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
     for (const text of [att, purchases]) expect(text).not.toContain('(SELECT jsonb_agg(to_jsonb(m)');
     expect(att).toContain('nativeLegalLock(database, LEGAL_LOCK_ATTACHMENT_OWNER)');
-    expect(r9, 'r9').not.toContain('pg_advisory_xact_lock');
-    expect(r25).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
   it('retirement:ts-statements is BEFORE=134 -> AFTER=133', async () => {
@@ -71,6 +62,6 @@ describe('legal read-tail r65 members jsonb-agg head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(134);
     expect(total).toBeLessThanOrEqual(133);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

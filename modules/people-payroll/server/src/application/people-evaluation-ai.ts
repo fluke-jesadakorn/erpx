@@ -60,7 +60,7 @@ export interface PeopleEvaluationAiRepository<Effect> {
         };
     }>;
 }
-export interface PeopleEvaluationAiPorts<Effect> {
+interface PeopleEvaluationAiPorts<Effect> {
     repository: PeopleEvaluationAiRepository<Effect>;
     clock: Clock;
     ids: {

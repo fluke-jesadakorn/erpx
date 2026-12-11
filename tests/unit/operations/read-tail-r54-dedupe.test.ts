@@ -49,8 +49,8 @@ describe('operations read-tail r54 viewer-clock head retirement', () => {
     expect(scope.match(/operationsViewerClockHead|OPERATIONS_VIEWER_CLOCK_SQL|OPERATIONS_CLOCK_CTE_SQL/g) ?? []).toHaveLength(0);
     expect(purchases.match(/operationsViewerClockHead\(/g) ?? []).toHaveLength(0);
     expect(purchases).toContain('${head}${viewer} CROSS JOIN LATERAL');
-    expect(purchases).toContain('OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
-    expect(native).toContain('OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
+    expect(purchases).toContain('operations_rd_work_projection_viewer_clock_head');
+    expect(native).not.toContain('OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
     expect(purchases).not.toContain('EXISTS(WITH ${viewer} AS MATERIALIZED');
     expect(purchases).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(purchases).toContain('args:[...work.args,...social.args,actor.userId,actor.assignmentId,...current.args]');
@@ -60,7 +60,7 @@ describe('operations read-tail r54 viewer-clock head retirement', () => {
     expect(evaluation).not.toContain("operationsViewerClockHead(viewer, ");
     expect(attachment).not.toContain("operationsViewerClockHead(viewer, ");
     // Native-read kinds, LOCK and row-locking SQL stay untouched.
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(purchases).toContain('nativeOperationsReadFirst');
     for (const text of [scope, purchases]) expect(text).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE/i);
   });

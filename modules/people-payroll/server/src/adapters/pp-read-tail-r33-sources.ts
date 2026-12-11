@@ -12,6 +12,3 @@ import { ppRdRound4ByProjectionIdCompany } from './pp-read-tail-round4-sources';
 export const ppRd33FourColByIdCompany = (cols: string, table: string) =>
   ppRdRound4ByProjectionIdCompany(cols, table);
 
-/** Select-star by two predicates; c1/c2 fix the bind order. */
-export const ppRd33StarByTwoPredicates = (table: string, c1: string, c2: string) =>
-  `SELECT * FROM ${table} WHERE ${c1}=? AND ${c2}=?`;

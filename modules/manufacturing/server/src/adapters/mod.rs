@@ -4,6 +4,7 @@ pub mod owner_write_wave3_http;
 pub mod owner_write_wave3_postgres;
 pub mod bom_http;
 pub(crate) mod bom_read;
+pub mod finance_record_sources;
 pub mod lots;
 pub mod manufacturing_work;
 pub mod native_command_http;

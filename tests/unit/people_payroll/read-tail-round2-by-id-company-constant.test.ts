@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { ppRdRound2ByIdCompanyConstant } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-round2-sources';
 
 const src = (name: string) => readFileSync(
   new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8',
@@ -11,11 +10,12 @@ const readOnly = (sql: string) => {
 };
 
 describe('People Payroll read-tail round-2 by-id/by-company/constant family', () => {
-  test('one parameterized builder renders both originals byte-identically', () => {
-    const leave = ppRdRound2ByIdCompanyConstant('id', 'leave_requests', 'state', 'pending_approval');
-    const expense = ppRdRound2ByIdCompanyConstant('1', 'finance_expenses', 'workflow_version', '1', false);
-    expect(leave).toBe("SELECT id FROM leave_requests WHERE id=? AND company_id=? AND state='pending_approval'");
-    expect(expense).toBe('SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1');
+  test('the Rust read registry owns both originals byte-identically', () => {
+    const leave = "SELECT id FROM leave_requests WHERE id=? AND company_id=? AND state='pending_approval'";
+    const expense = 'SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1';
+    const reads = src('native_read_sql.rs');
+    expect(reads).toContain(JSON.stringify(leave));
+    expect(reads).toContain(JSON.stringify(expense));
     expect((leave.match(/\?/g) ?? []).length).toBe(2);
     expect((expense.match(/\?/g) ?? []).length).toBe(2);
     readOnly(leave);
@@ -23,18 +23,10 @@ describe('People Payroll read-tail round-2 by-id/by-company/constant family', ()
   });
 
   test('callers delegate and keep no inline copy', () => {
-    expect(src('leave-read.ts')).toContain("ppRdRound2ByIdCompanyConstant('id', 'leave_requests', 'state', 'pending_approval')");
+    expect(src('leave-read.ts')).not.toContain('ppRdRound2ByIdCompanyConstant');
     expect(src('leave-read.ts')).not.toContain("SELECT id FROM leave_requests WHERE id=? AND company_id=? AND state='pending_approval'");
-    expect(src('expense-read.ts')).toContain("ppRdRound2ByIdCompanyConstant('1', 'finance_expenses', 'workflow_version', '1', false)");
+    expect(src('expense-read.ts')).not.toContain('ppRdRound2ByIdCompanyConstant');
     expect(src('expense-read.ts')).not.toContain('SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=1');
-  });
-
-  test('the canonical module owns exactly one SELECT and no lock/native/cross-owner text', () => {
-    const helper = src('pp-read-tail-round2-sources.ts');
-    expect((helper.match(/export const /g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativePpStatement/i);
-    expect(helper).not.toContain('@erpx/server-');
   });
 
   test('the fold lowers the owner SELECT count below 1150', () => {

@@ -4,12 +4,12 @@ import {
   nativeManufacturingLane28StockHistory,
   type Lane28WorkContext,
 } from './native-lane-28/client';
-import { manufacturingLockStatement, MANUFACTURING_LOCK_INITIAL_PHYSICAL_STOCK } from './native-manufacturing-read';
+import { manufacturingLockStatement } from './native-manufacturing-read';
 
 /** Named relation leases precede the first source snapshot. These locks are
  *  unchanged: the migrated read is a fact witness, not an authority writer. */
 export function manufacturingInitialPhysicalStockSourceLocks(database: SqlDatabase) {
-  return [manufacturingLockStatement(MANUFACTURING_LOCK_INITIAL_PHYSICAL_STOCK, [], database)];
+  return [manufacturingLockStatement('manufacturing_lock_initial_physical_stock', [], database)];
 }
 
 /** Native owner read: material-reservation and inventory-move history for one

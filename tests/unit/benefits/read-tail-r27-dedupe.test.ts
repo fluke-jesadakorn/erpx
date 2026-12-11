@@ -62,9 +62,9 @@ describe('benefits read-tail r27 retired related-fact head family', () => {
   test('the fold adds no write, row-lock, native registry or cross-owner consumer', () => {
     expect(src('attachment-read-sources.ts')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     for (const [name, kind] of [
-      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
-      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
-      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
+      ['purchases.ts', 'benefits_lk_source_read_share_row_exclusive'],
+      ['package-obligations.ts', 'benefits_lk_package_obligations_share'],
+      ['people-package-obligations.ts', 'benefits_lk_people_package_obligations_share'],
     ] as const) {
       expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(0);
       expect(src(name), name).toContain(kind);

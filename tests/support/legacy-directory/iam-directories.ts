@@ -52,7 +52,7 @@ try{await run();}finally{clearInterval(renewal);}},synchronize:(connection)=>syn
             .bind(nextRun, connectionId, token)
             .run();}})();}
 export async function drainDirectoryJobs(db: PostgresDatabase) { return createDirectoryJobDrain({ one: () => drainOneDirectoryJob(db) })(); }
-export { refreshDirectoryMember } from "@erpx/identity-access-server/public/iam-directory-refresh";
+export { refreshDirectoryMember } from "../identity-oracle/iam-directory-refresh";
 function directoryTx(c:PoolClient,actor?:IamActor):DirectoryTransaction {const tx=createDirectoryTransaction(c,actor);clients.set(tx,c);return tx;}
 function directoryService(raw?: PostgresDatabase) {
     const db = raw;

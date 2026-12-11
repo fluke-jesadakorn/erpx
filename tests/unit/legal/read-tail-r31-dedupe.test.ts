@@ -18,29 +18,28 @@ describe('legal read-tail r31 parameterized family dedupe', () => {
   it('keeps no definition, no prod caller (native reads own the family), and no inline literals', async () => {
     const service = await src('legal/service.ts');
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r31-sources.ts'))).toBe(false);
-    expect(service).toContain('LEGAL_RD_SERVICE_COMMENTS');
-    expect(service).toContain('LEGAL_RD_SERVICE_ENVELOPES');
+    expect(service).toContain('legal_rd_service_comments');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_COMMENTS');
+    expect(service).toContain('legal_rd_service_envelopes');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_ENVELOPES');
     expect(service).not.toContain('legalRecentItemListSql');
     expect(service).not.toMatch(/SELECT id,body,visibility,created_by,created_at FROM legal_comments WHERE item_id=\? ORDER BY created_at DESC LIMIT 100"/);
     expect(service).not.toMatch(/SELECT id,state,document_id,expires_at,consent FROM legal_envelopes WHERE item_id=\? ORDER BY created_at DESC LIMIT 20"/);
   });
 
   it('leaves corpus/citation, locks and the r9/r15-r30 families untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
         'legal-read-tail-r29-sources.ts',
       'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = [        'legalItemSelectSql',
-      'legalPurchaseClockCteSql', 'legalPurchaseClockExistsSql', 
-        'legalMemberEditExistsSql', ];
+    const symbols = [      'legalPurchaseClockCteSql', 'legalPurchaseClockExistsSql', 
+        ];
     for (const symbol of symbols) {
       expect(texts.slice(0, 5).join('\n')).toContain(`export const ${symbol}`);
     }
-    expect(texts[5]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(texts[6]).toContain('export function legalCitation');
-    expect(texts[7]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[2]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
+    expect(texts[3]).toContain('export function legalCitation');
+    expect(texts[4]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
@@ -210,6 +209,6 @@ describe('legal read-tail r31 native inspection-source cutover', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(242);
     expect(total).toBeLessThanOrEqual(36);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

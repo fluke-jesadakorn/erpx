@@ -7,7 +7,7 @@ export interface StaffProjectsRepository<Effect> {
         results: ProjectRow[];
     }>;
 }
-export interface StaffProjectsPorts<Effect> {
+interface StaffProjectsPorts<Effect> {
     repository: StaffProjectsRepository<Effect>;
 }
 export function createStaffProjectsApplication<Effect>(ports: StaffProjectsPorts<Effect>) {

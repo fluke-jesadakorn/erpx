@@ -1,3 +1,3 @@
 /** Stable Procurement command and query boundary. */
 export { purchaseRequestProgress } from "@erpx/procurement-server/adapters/purchase-request-progress";
-export type { PurchaseProgressState, PurchaseProgressStep, PurchaseRequestProgress } from "@erpx/procurement-server/domain/request-progress";
+export type { PurchaseRequestProgress } from "@erpx/procurement-server/domain/request-progress";

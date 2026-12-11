@@ -36,9 +36,9 @@ describe('Planning r29 attachment-target SELECT head retirement', () => {
     expect(registrySql('SQL_ATTACHMENT_SCENARIO_DESCRIPTOR')).toBe(POLICY);
     expect(registrySql('SQL_ATTACHMENT_SCENARIO_OPERATIONAL')).toBe(OPERATIONAL);
     for (const [name, kind] of [
-      ['attachments-policy-facts.ts', 'PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR'],
-      ['attachments-service-facts.ts', 'PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION'],
-      ['attachments-operational-facts.ts', 'PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL'],
+      ['attachments-policy-facts.ts', '"attachments.planning-scenario-descriptor"'],
+      ['attachments-service-facts.ts', '"attachments.planning-scenario-version-guard"'],
+      ['attachments-operational-facts.ts', '"attachments.planning-scenario-operational"'],
     ] as const) {
       expect(src(name)).toContain(kind);
       expect(src(name)).not.toContain('planningAttachmentTarget');

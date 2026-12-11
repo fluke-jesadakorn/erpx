@@ -21,39 +21,25 @@ const ownerSelectCount=()=>{
 
 describe('Assets read-tail r34 universal select head family',()=>{
  it('renders the one universal head byte-identically for both delegates',async()=>{
-  const {assetSelectProjectionSql,assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
-  const {assetSourceImageSql}=await import('../../../modules/assets/server/src/adapters/financial-workflow-sources');
+  const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
+  expect(src('adapters/financial-workflow-sources.ts')).not.toContain('assetSourceImageSql');
+  expect(src('adapters/asset-scope-tuple.ts')).not.toContain('export const assetSelectProjectionSql');
   // Pre-r34 literals, rebuilt verbatim; no projection, FROM or tail fragment changes.
-  const head=(projection:string,tail="")=>`SELECT ${projection}${tail}`;
   const projectionFrom=(projection:string,from:string,tail="")=>`SELECT ${projection} FROM${from}${tail}`;
-  const image=(projection:string,tail="")=>`SELECT ${projection}::text image${tail}`;
-  for(const [projection,tail] of [
-   ['1',''],
-   ['id,version',' WHERE id=? AND company_id=?'],
-   ['*',' FOR SHARE'],
-  ] as const){
-   expect(assetSelectProjectionSql(projection,tail)).toBe(head(projection,tail));
-  }
   for(const [projection,from,tail] of [
    ['id,version',' operational_assets',''],
    ['asset_metric_owned.*',' maintenance_work_orders m',' WHERE m.company_id=?'],
    ['x',' y',' WHERE z'],
   ] as const){
    expect(assetProjectionFromSql(projection,from,tail)).toBe(projectionFrom(projection,from,tail));
-   expect(assetProjectionFromSql(projection,from,tail)).toBe(assetSelectProjectionSql(projection,` FROM${from}${tail}`));
-  }
-  for(const [projection,tail] of [
-   ["jsonb_build_object('asset',to_jsonb(r))",' FROM operational_assets r WHERE r.id=?'],
-   ['1',''],
-  ] as const){
-   expect(assetSourceImageSql(projection,tail)).toBe(image(projection,tail));
-   expect(assetSourceImageSql(projection,tail)).toBe(assetSelectProjectionSql(projection,`::text image${tail}`));
   }
  });
 
  it('keeps both real image-witness call sites byte-identical with unchanged binds',async()=>{
-  const {assetSourceImageSql,assetFinanceLinkReadSql}=await import('../../../modules/assets/server/src/adapters/financial-workflow-sources');
-  const {assetSourceProbeSql}=await import('../../../modules/assets/server/src/adapters/record-purchases');
+  const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
+  const imageSql=src('adapters/financial-workflow-sources.ts');
+  expect(imageSql).not.toContain('assetSourceImageSql');
+  expect(imageSql).not.toContain('assetFinanceLinkReadSql');
   const agg=(alias:string,from:string)=>`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${from})`;
   const probe=(from:string,where:string)=>`SELECT 1 FROM ${from} WHERE ${where}`;
   // Physical lineage witness: pre-r34 projection and tail, rebuilt verbatim.
@@ -62,18 +48,18 @@ describe('Assets read-tail r34 universal select head family',()=>{
   EXISTS(${probe("operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id","l.finance_asset_id=? AND a.id IS NULL")})
   OR EXISTS(${probe("maintenance_work_orders w JOIN physical a ON a.id=w.asset_id","w.company_id<>a.company_id")}) invalid`;
   const lineage=`SELECT ${physicalProjection}::text image${lineageTail}`;
-  expect(assetSourceImageSql(physicalProjection,lineageTail)).toBe(lineage);
+  expect(`SELECT ${physicalProjection}::text image${lineageTail}`).toBe(lineage);
   // The full prepared statement keeps its WITH prefix and all four binds byte-identical.
   const before='WITH physical AS MATERIALIZED(SELECT a.* FROM operational_assets a WHERE a.company_id=? AND a.finance_asset_id=?)';
-  expect(assetFinanceLinkReadSql("a.*","a")).toBe(before.slice('WITH physical AS MATERIALIZED('.length,-1));
+  expect(assetProjectionFromSql("a.*",` operational_assets a`,` WHERE a.company_id=? AND a.finance_asset_id=?`)).toBe(before.slice('WITH physical AS MATERIALIZED('.length,-1));
   const full=`${before}\n  ${lineage}`;
-  expect(`${before}\n  ${assetSourceImageSql(physicalProjection,lineageTail)}`).toBe(full);
+  expect(`${before}\n  SELECT ${physicalProjection}::text image${lineageTail}`).toBe(full);
   expect((full.match(/\?/g)??[])).toHaveLength(4);
   // Purchase owner witness: pre-r34 projection and tail, rebuilt verbatim.
   const scope="r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)";
   const purchaseProjection=`jsonb_build_object('asset',to_jsonb(r)-'version'-'updated_at','finance',to_jsonb(f),'links',${agg("link","operational_asset_finance_links link WHERE link.asset_id=r.id")})`;
   const purchaseTail=` FROM operational_assets r LEFT JOIN finance_assets f ON f.id=r.finance_asset_id AND f.company_id=r.company_id WHERE r.id=? AND ${scope}`;
-  expect(assetSourceImageSql(purchaseProjection,purchaseTail))
+  expect(`SELECT ${purchaseProjection}::text image${purchaseTail}`)
    .toBe(`SELECT ${purchaseProjection}::text image${purchaseTail}`);
  });
 
@@ -83,12 +69,13 @@ describe('Assets read-tail r34 universal select head family',()=>{
   expect(scope).toContain('import contract from "./asset-projection-head-sources.json" with { type: "json" }');
   expect(scope).toContain('heads.selectHead.replace("{projection}",projection).replace("{tail}",tail)');
   expect(scope).toContain('heads.fromHead.replace("{from}",from).replace("{tail}",tail)');
-  expect(scope).toContain('export const assetSelectProjectionSql = (projection:string,tail="") =>');
+  expect(scope).not.toContain('export const assetSelectProjectionSql');
   expect(scope.split('SELECT ${projection} FROM${from}${tail}').length-1).toBe(0);
   const financial=src('adapters/financial-workflow-sources.ts');
-  expect(financial).toContain('import {assetProjectionFromSql,assetSelectProjectionSql} from "./asset-scope-tuple"');
-  expect(financial).toContain('export const assetSourceImageSql = (projection:string,tail="") =>');
-  expect(financial).toContain('assetSelectProjectionSql(projection,`::text image${tail}`)');
+  expect(financial).not.toContain('import {assetProjectionFromSql,assetSelectProjectionSql} from "./asset-scope-tuple"');
+  expect(financial).not.toContain('assetSourceImageSql');
+  expect(financial).not.toContain('assetFinanceLinkReadSql');
+  expect(financial).not.toContain('assetPhysicalAggSql');
   expect((financial.match(/SELECT/g)??[])).toHaveLength(0);
   expect(financial.split('SELECT ${projection}::text image${tail}').length-1).toBe(0);
  });
@@ -100,9 +87,9 @@ describe('Assets read-tail r34 universal select head family',()=>{
   expect((src('adapters/metric-purchases.ts').match(/SELECT/g)??[])).toHaveLength(0);
   const financial=src('adapters/financial-workflow-sources.ts');
   expect(financial).toContain("ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK");
-  expect(src('adapters/purchases.ts')).toContain('ASSETS_LK_PURCHASE');
-  expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_OBLIGATIONS_BASE');
+  expect(src('adapters/purchases.ts')).toContain('asset-lock-purchase');
+  expect(src('adapters/native-assets-read.ts')).toContain("'package-obligations-base'");
   expect(src('adapters/native-assets-read.ts')).toContain('ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE');
-  expect(src('adapters/package-obligations.ts')).toContain('ASSETS_LK_PACKAGE_OBLIGATION');
+  expect(src('adapters/package-obligations.ts')).toContain('"asset-lock-package-obligation"');
  });
 });

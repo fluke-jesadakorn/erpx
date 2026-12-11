@@ -29,10 +29,12 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
 
   test('all three call sites compose the helper and keep their predicates unchanged', () => {
     const metric = src('metric-purchases.ts');
-    expect(metric).toContain("import {projectPurchaseSourceHead} from './read-tail-r32';");
-    expect(metric).toContain("${projectPurchaseSourceHead('project_metric_clock','project_metric_owned','project_metric_owned.*')}${authority}");
+    // Lane 902: metric-purchases no longer composes TS source SQL; the Rust
+    // enforced/open kinds own the predicates and TS passes only the bind prefix.
+    expect(metric).not.toContain("projectPurchaseSourceHead");
+    expect(metric).not.toContain('purchasedCapabilityPredicate');
     expect(metric).not.toContain('${projectsClockCte(');
-    expect(metric).toContain("purchasedCapabilityPredicate('project_metric_owned.company_id','projects.wbs','history',clock)");
+    expect(metric).toContain('projects_rd_metric_assignment_authority');
 
     const task = src('task-purchases.ts');
     expect(task).toContain("import {projectPurchaseSourceHead} from './read-tail-r32';");
@@ -49,22 +51,22 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
 
   test('locks, clock helpers and r2-r31 helpers stay untouched', () => {
     expect(src('clock-cte.ts')).toContain('export const projectsClockCte=');
-    expect(src('read-tail-r23.ts')).toContain('projectAssignmentAuthorityReadSql');
-    expect(src('read-tail-r27.ts')).toContain('projectMemberExistsSql');
-    expect(src('read-tail-r28.ts')).toContain('assignmentViewerSelect');
-    expect(src('read-tail-r29.ts')).toContain('orderedImageAggregateHead');
+    expect(() => src('read-tail-r23.ts')).toThrow();
+    expect(() => src('read-tail-r27.ts')).toThrow();
+    expect(() => src('read-tail-r28.ts')).toThrow();
+    expect(() => src('read-tail-r29.ts')).toThrow();
     expect(src('native_lane_27/postgres.rs')).toContain('const VISIBLE_PROJECT: &str');
-    expect(src('package-obligations.ts')).toContain('export const projectReceiptEventProof=');
-    expect(src('executive-milestone-cohort.ts')).toContain('projectOwnerOrMemberColumnSql');
+    expect(src('package-obligations.ts')).not.toContain('export const projectReceiptEventProof=');
+    expect(src('executive-milestone-cohort.ts')).not.toContain('projectOwnerOrMemberColumnSql');
     const alert = src('scheduled-tasks.ts');
-    expect(alert).toContain('PROJECTS_LOCK_ALERT_SOURCE');
-    expect(alert).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(alert).not.toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(alert).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
     expect(alert).not.toContain("projectPurchaseSourceHead('project_alert_clock'");
     expect(alert).not.toContain('SELECT 1 FROM staff_projects project_alert_source CROSS JOIN project_alert_clock');
-    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
-    expect(src('package-obligations.ts')).toContain('projectReceiptEventProof');
+    expect(src('task-purchases.ts')).toContain('projects_lock_task_source');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
+    expect(src('package-obligations.ts')).not.toContain('projectReceiptEventProof');
     expect(src('project-read-projections.ts')).toContain('projectOwnerOrMemberColumnSql');
   });
 
@@ -79,6 +81,6 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
   });
 });

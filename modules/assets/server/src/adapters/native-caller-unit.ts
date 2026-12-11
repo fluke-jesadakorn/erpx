@@ -10,7 +10,7 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 export const ASSET_PLAN_ATTACHMENT_VERSION_GUARD = "attachmentVersionGuard";
 export const ASSET_PLAN_ATTACHMENT_VERSION_STEP = "attachmentVersionStep";
 export const ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK = "financialPhysicalLock";
-export type AssetCallerUnitKind=typeof ASSET_PLAN_ATTACHMENT_VERSION_GUARD|typeof ASSET_PLAN_ATTACHMENT_VERSION_STEP|typeof ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK;
+type AssetCallerUnitKind=typeof ASSET_PLAN_ATTACHMENT_VERSION_GUARD|typeof ASSET_PLAN_ATTACHMENT_VERSION_STEP|typeof ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK;
 const plans:Readonly<Record<AssetCallerUnitKind,string>> = contract;
 const arity:Readonly<Record<AssetCallerUnitKind,number>> = {[ASSET_PLAN_ATTACHMENT_VERSION_GUARD]:3,[ASSET_PLAN_ATTACHMENT_VERSION_STEP]:3,[ASSET_PLAN_FINANCIAL_PHYSICAL_LOCK]:0};
 const invalid=():never=>{throw new Error("ASSET_CALLER_UNIT_PLAN_INVALID");};

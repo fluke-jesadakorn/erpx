@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { ppRd39NumberedThreePred } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r39-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -19,12 +18,13 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
       'ppRd39NumberedThreePred("*","people_package_revisions","company_id","package_id","revision")'],
   ];
 
-  test('the shared builder owns one byte-identical read-only literal per call', () => {
-    for (const [, args, expected] of f) {
-      expect(ppRd39NumberedThreePred(...(args as [string, string, string, string, string]))).toBe(expected);
+  test('the Rust read registry owns one byte-identical read-only literal per former call', () => {
+    const reads = src('native_read_sql.rs');
+    for (const [, , expected] of f) {
       readOnly(expected);
+      // Rust stores positional ? binds where the TS builder used $n.
+      expect(reads).toContain(expected.replace(/\$\d+/g, '?'));
     }
-    expect((src('pp-read-tail-r39-sources.ts').match(/export const /g) ?? []).length).toBe(1);
   });
 
   test('each caller keeps no local copy and uses the shared builder', () => {
@@ -39,8 +39,7 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
   });
 
   test('lock-bearing reads, native kinds and r1-r38 families stay untouched', () => {
-    expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
-    expect(src('pp-read-tail-r37-sources.ts')).toContain('export const ppRd37StatusGuard5');
+    expect(src('pp-read-tail-r37-sources.ts')).not.toContain('ppRd37StatusGuard5');
     expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36NumberedTwoPred');
     expect(src('people-lifecycle.ts')).toContain('ppLockRows<AccessPackage>(PP_LOCK_LIFECYCLE_PACKAGE_ROW');
     expect(src('people-lifecycle.ts')).toContain('nativePpQuery');
@@ -60,6 +59,6 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1344);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

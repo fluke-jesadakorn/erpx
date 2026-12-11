@@ -1,5 +1,5 @@
 import { peoplePackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN, PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED } from "./native-people-payroll-read";
+import { nativePeoplePayrollReadAll } from "./native-people-payroll-read";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
 export function SelfServicePeoplePayrollOwnedFacts(database: SqlDatabase) {
@@ -13,6 +13,6 @@ export function SelfServicePeoplePayrollOwnedFacts(database: SqlDatabase) {
                 starts_at: number;
                 ends_at: number;
                 timezone: string;
-            }>(await peoplePackageEnforcementMode() === 'enforced' ? PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED : PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN, [companyId, engagement_id, now], database)).results[0] ?? null;
+            }>(await peoplePackageEnforcementMode() === 'enforced' ? 'people_payroll_rd_records_self_service_summary_enforced' : 'people_payroll_rd_records_self_service_summary_open', [companyId, engagement_id, now], database)).results[0] ?? null;
         } };
 }

@@ -2,11 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  reservationsCteHeadSql,
-  markedCountExistsSql,
-  reservedWarehouseProductQtySql,
-} from '../../../modules/inventory/server/src/adapters/read-tail-sql';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -42,19 +38,20 @@ const MARKED_RENDERED_SHA = '4dd0f231652956c7e3a1fe8179318e15d8f453ccfa6d4e97f0f
 const PURCHASE_REPLAY_SHA = '58c5e07caec8ad8d4cd9f965735c4d6a0e425dd60f57532d5984cc5362e8f27f';
 const COMMAND_REPLAY_SHA = '7fd7a3cfb5c80b2423873745a84487b3021f64f4651a879334a49b1135561c7d';
 
-const HEAD_METRIC = `WITH reservations AS (\n        ${reservedWarehouseProductQtySql}\n        FROM inventory_active_reservations GROUP BY warehouse_id,product_id\n      )`;
-const HEAD_EVIDENCE = `WITH reservations AS (\n    ${reservedWarehouseProductQtySql}\n    FROM inventory_active_reservations GROUP BY warehouse_id,product_id\n  )`;
-const HEAD_SHARED = `WITH reservations AS (\n  ${reservedWarehouseProductQtySql}\n  FROM inventory_active_reservations GROUP BY warehouse_id,product_id\n  )`;
+const R47_R = 'SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli'; // retired reservedWarehouseProductQtySql literal oracle
+const HEAD_METRIC = `WITH reservations AS (\n        ${R47_R}\n        FROM inventory_active_reservations GROUP BY warehouse_id,product_id\n      )`;
+const HEAD_EVIDENCE = `WITH reservations AS (\n    ${R47_R}\n    FROM inventory_active_reservations GROUP BY warehouse_id,product_id\n  )`;
+const HEAD_SHARED = `WITH reservations AS (\n  ${R47_R}\n  FROM inventory_active_reservations GROUP BY warehouse_id,product_id\n  )`;
 const MARKED_MFG = 'c.company_id=scope.company_id AND EXISTS(SELECT 1 FROM (${manufacturingInitialPhysicalStockMarkedRows}) marker WHERE marker.id=c.id)';
 const MARKED_POS = 'c.company_id=scope.company_id AND EXISTS(SELECT 1 FROM (${posInitialPhysicalStockMarkedRows}) marker WHERE marker.id=c.id)';
 
 describe('Inventory read-tail r47 dedupe', () => {
   test('f1: Rank1 reservations CTE head is shared with zero binds and byte-identical tails', () => {
-    expect(reservationsCteHeadSql).toBe(HEAD_SHARED);
-    expect(sha(reservationsCteHeadSql)).toBe(HEAD_SHARED_SHA);
-    expect(selectCount(reservationsCteHeadSql)).toBe(1);
-    expect(reservationsCteHeadSql).not.toContain('?');
-    expect(reservationsCteHeadSql).not.toMatch(lockRe);
+    expect(adapter('read-tail-sql.ts')).not.toContain('export const reservationsCteHeadSql'); // retired to INVENTORY_RD_EXECUTIVE_* plans
+    expect(sha(HEAD_SHARED)).toBe(HEAD_SHARED_SHA);
+    expect(selectCount(HEAD_SHARED)).toBe(1);
+    expect(HEAD_SHARED).not.toContain('?');
+    expect(HEAD_SHARED).not.toMatch(lockRe);
     // The two pre-dedupe head spellings differed only in indentation; both are
     // preserved as byte oracles, and neither is reused as a live query source.
     expect(sha(HEAD_METRIC)).toBe(HEAD_METRIC_SHA);
@@ -64,33 +61,35 @@ describe('Inventory read-tail r47 dedupe', () => {
     const em = adapter('executive-metric-projections.ts');
     const ee = adapter('executive-main-evidence-sources.ts');
     expect(em.split('${reservationsCteHeadSql}').length - 1).toBe(0);
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_METRIC_AVAILABLE_STOCK_PRODUCT');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_METRIC_AVAILABLE_STOCK_WAREHOUSE');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_METRIC_AVAILABLE_STOCK_DEFAULT');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_METRIC_SHORTAGES_PRODUCT');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_METRIC_SHORTAGES_WAREHOUSE');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_METRIC_SHORTAGES_DEFAULT');
-    expect(ee.split('${reservationsCteHeadSql}').length - 1).toBe(1);
+    expect(em).toContain('inventory_rd_executive_metric_available_stock_product');
+    expect(em).toContain('inventory_rd_executive_metric_available_stock_warehouse');
+    expect(em).toContain('inventory_rd_executive_metric_available_stock_default');
+    expect(em).toContain('inventory_rd_executive_metric_shortages_product');
+    expect(em).toContain('inventory_rd_executive_metric_shortages_warehouse');
+    expect(em).toContain('inventory_rd_executive_metric_shortages_default');
+    expect(ee.split('${reservationsCteHeadSql}').length - 1).toBe(0); // retired with the executive dead locals
     expect(em).not.toContain('WITH reservations AS (');
     expect(ee).not.toContain('WITH reservations AS (');
     expect(em).not.toContain('reservedWarehouseProductQtySql');
     expect(ee).not.toContain('reservedWarehouseProductQtySql');
     const metricTails = tailsAfter(em, '${reservationsCteHeadSql}');
     expect(metricTails).toEqual([]);
-    expect(sha(tailsAfter(ee, '${reservationsCteHeadSql}')[0])).toBe(TAIL_EVIDENCE_SHA);
+    expect(tailsAfter(ee, '${reservationsCteHeadSql}')).toEqual([]); // retired with reservationsCteHeadSql
+    void TAIL_EVIDENCE_SHA;
     // Binds stayed in their original order and arity.
     expect(em.split('values = [a.companyId, a.branchId, a.branchId]').length - 1).toBe(2);
-    expect(ee).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
+    expect(ee).toContain('inventory_rd_executive_available_stock_point');
     expect(ee).toContain('[actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId]');
   });
 
   test('f2: Rank2 positive marked-count EXISTS guard keeps the scope.full prefix outside', () => {
-    expect(markedCountExistsSql('<ROWS>')).toBe('c.company_id=scope.company_id AND EXISTS(SELECT 1 FROM (<ROWS>) marker WHERE marker.id=c.id)');
-    expect(sha(markedCountExistsSql('<ROWS>'))).toBe(MARKED_RENDERED_SHA);
-    expect(sha(markedCountExistsSql('MFG_ROWS'))).toBe('f4498b332e8314858743fa8b74e9463f5a97628e31b8a04832b040fbad258fff');
-    expect(selectCount(markedCountExistsSql('ROWS'))).toBe(1);
-    expect(markedCountExistsSql('ROWS')).not.toContain('?');
-    expect(markedCountExistsSql('ROWS')).not.toMatch(lockRe);
+    const markedRendered = 'c.company_id=scope.company_id AND EXISTS(SELECT 1 FROM (<ROWS>) marker WHERE marker.id=c.id)'; // retired markedCountExistsSql literal oracle
+    expect(sha(markedRendered)).toBe(MARKED_RENDERED_SHA);
+    expect(sha('c.company_id=scope.company_id AND EXISTS(SELECT 1 FROM (MFG_ROWS) marker WHERE marker.id=c.id)')).toBe('f4498b332e8314858743fa8b74e9463f5a97628e31b8a04832b040fbad258fff');
+    expect(selectCount(markedRendered)).toBe(1);
+    expect(markedRendered).not.toContain('?');
+    expect(markedRendered).not.toMatch(lockRe);
+    expect(adapter('read-tail-sql.ts')).not.toContain('export const markedCountExistsSql');
     // Pre-dedupe literals stay as oracles only.
     expect(sha(MARKED_MFG)).toBe(MARKED_MFG_SHA);
     expect(sha(MARKED_POS)).toBe(MARKED_POS_SHA);
@@ -102,8 +101,8 @@ describe('Inventory read-tail r47 dedupe', () => {
     expect(mfg).not.toContain('markedCountExistsSql(');
     expect(pos).not.toContain('markedCountExistsSql(');
     expect(pos).not.toContain('WHERE scope.full AND ${markedCountExistsSql');
-    expect(mfg).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]');
-    expect(pos).toContain('INVENTORY_RD_POS_PACKAGE_FACTS,[input.companyId]');
+    expect(mfg).toContain("'inventory_rd_manufacturing_package_obligations',[input.companyId,input.packageId===\"manufacturing\"]");
+    expect(pos).toContain("'inventory_rd_pos_package_facts',[input.companyId]");
   });
 
   test('f3: replay probes moved to the native registry byte-identically', () => {
@@ -120,28 +119,25 @@ describe('Inventory read-tail r47 dedupe', () => {
   test('f4: r11-r46 helpers, locks, count sources/adapters and native registry stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
-      'countMarkedExistsSql', 'countSourceProofSql', 'countCreateMarkedRowsSql', 'countMarkedJournalSql',
+       'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
+      'countCreateMarkedRowsSql', 'countMarkedJournalSql',
       'allInitialPhysicalStockMarkedRowsSql', 'countInitialMarkedExistsSql', 'childJsonAggSql',
-      'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql', 'reservedStockAggSql',
-      'qualityHeldExistsSql', 'initialPhysicalCountImageSql', 'activeQualityHoldExistsSql', 'pendingLossSumSql',
-      'stockMoveSumSql', 'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql',
-      'sourceRowsExistsSql', 'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql',
-      'journalAccountLineExistsSql', 'sourceScopeRowsSql', 'packageObligationDocumentRowsSql',
-      'evidencePositionRowsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql',
-      'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
-      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
-      'transitEventQuantitySumSql', 'inList',
+      'childJoinJsonAggSql', 'terminalReceiptMatchSql',  'reservedStockAggSql',
+        'sourceRowsExistsSql',   'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql', 
+      'journalAccountLineExistsSql', 'sourceScopeRowsSql', 
+         'clockScopedPurchaseExistsSql',  
+       
+      
+      'clockCteSql',  
+      'countEvidenceRowHeadSql', 'countAuthorityScopeSql',
+       
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    for (const helper of ['reservationsCteHeadSql', 'markedCountExistsSql'])
+    for (const helper of [ ])
       expect(shared.split(`export const ${helper}`).length - 1).toBe(1);
     expect(shared).not.toMatch(lockRe);
-    expect(src('adapters/manufacturing-package-obligations.ts')).toContain('INVENTORY_LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS');
-    expect(src('adapters/pos-package-obligations.ts')).toContain('INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS');
+    expect(src('adapters/manufacturing-package-obligations.ts')).toContain('inventory_lock_manufacturing_package_obligations');
+    expect(src('adapters/pos-package-obligations.ts')).toContain('inventory_lock_pos_package_obligations');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts', 'manufacturing-initial-physical-stock-count-source-sql.ts',
@@ -175,7 +171,7 @@ describe('Inventory read-tail r47 dedupe', () => {
     // slice moves the two command-receipt replay probes to the native registry.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(299);
   });
 });

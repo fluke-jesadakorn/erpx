@@ -3,8 +3,8 @@ import {
   nativeCreateComment,
   nativePostAction,
   nativeReportPost,
-  nativeSocialAvailable,
 } from "@erpx/collaboration-server/public/native-social-page";
+import { errorResponse } from "@erpx/platform-runtime-server/public/http";
 
 const native = betaHandler("post");
 type Context = { params: Promise<{ holdingSlug: string; id: string }> };
@@ -12,7 +12,8 @@ const headers = { "Cache-Control": "private, no-store" };
 
 async function workSocialPost(request: Request, context: Context) {
   const { holdingSlug, id } = await context.params;
-  if (nativeSocialAvailable() && request.method === "POST") {
+  try {
+  if (request.method === "POST") {
     const key = request.headers.get("Idempotency-Key") ?? "";
     const body = (await request.clone().json().catch(() => null)) as Record<
       string,
@@ -56,6 +57,9 @@ async function workSocialPost(request: Request, context: Context) {
           { headers },
         );
     }
+  }
+  } catch (error) {
+    return errorResponse(error);
   }
   return native(request, context);
 }

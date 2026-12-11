@@ -3,7 +3,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { NativeAttachmentPageContext, createNativeAttachmentCommandClient } from "@erpx/files-server/public/native-attachments";
 type DropDatabase<Fn> = Fn extends (database: infer _Database, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
 type DropStorage<Fn> = Fn extends (database: infer _Database, storage: infer _Storage, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
-export type FrontPmsFileContent = Awaited<ReturnType<typeof import("@erpx/files-server/public/attachments/service").attachmentContent>>;
+type FrontPmsFileContent = Awaited<ReturnType<typeof import("@erpx/files-server/public/attachments/service").attachmentContent>>;
 export type FrontPmsAttachmentRepository = {
     setTarget(id: string, companyId: string): Promise<{
         target_type: string;

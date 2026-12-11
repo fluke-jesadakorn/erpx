@@ -2,7 +2,7 @@ import type { WorkContext } from '@erpx/identity-access-server/domain/authorizat
 import { assertGrantScope, type PersonFact, type PersonGrant } from '@erpx/identity-access-server/domain/account-access';
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
 import type { BusinessRole } from "@erpx/identity-access-ui/lib/business-roles";
-export type PersonGrantRequest = {
+type PersonGrantRequest = {
     userId: string;
     roleId: BusinessRole;
     scopeKind: 'holding' | 'branch' | 'department';
@@ -10,7 +10,7 @@ export type PersonGrantRequest = {
     validUntil: number;
     reason: string;
 };
-export interface AccountAccessPorts {
+interface AccountAccessPorts {
     owner(actor: WorkContext): WorkContext;
     person(actor: WorkContext, id: string): Promise<PersonFact>;
     error: IdentityError;

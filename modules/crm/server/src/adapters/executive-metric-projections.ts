@@ -1,5 +1,5 @@
 import {crmMetricSource} from "@erpx/crm-server/adapters/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -7,7 +7,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import {nativeCrmReadPlan,CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE,CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH,CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH,CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED,CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH,CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH,CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT} from './native-crm-read';
+import {nativeCrmReadPlan} from './native-crm-read';
 /** Executive metric reads are native owner plans (16 census statements in
  * `native_read_analytics_sql.rs`: per metric, the legacy and enforced
  * purchased-source tiers crossed with the collapsed breakdown labels).
@@ -24,22 +24,22 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const referenceAtOverride: number | null = null;
     if (id === "opportunity-pipeline") {
         kind = purchased.args.length === 0
-            ? breakdown === "branch" ? CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH
-                : breakdown === "month" ? CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH : CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE
-            : breakdown === "branch" ? CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH
-                : breakdown === "month" ? CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH : CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED;
+            ? breakdown === "branch" ? 'crm_rd_analytics_metric_opportunity_pipeline_branch'
+                : breakdown === "month" ? 'crm_rd_analytics_metric_opportunity_pipeline_month' : 'crm_rd_analytics_metric_opportunity_pipeline'
+            : breakdown === "branch" ? 'crm_rd_analytics_metric_opportunity_pipeline_enforced_branch'
+                : breakdown === "month" ? 'crm_rd_analytics_metric_opportunity_pipeline_enforced_month' : 'crm_rd_analytics_metric_opportunity_pipeline_enforced';
         values = [...purchased.args,...scopeArgs, f.currency, f.from, f.to];
     }
     if (id === "overdue-followups") {
         kind = purchased.args.length === 0
-            ? breakdown === "status" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS
-                : breakdown === "branch" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH
-                    : breakdown === "department" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT
-                        : breakdown === "month" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH : CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS
-            : breakdown === "status" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS
-                : breakdown === "branch" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH
-                    : breakdown === "department" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT
-                        : breakdown === "month" ? CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH : CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED;
+            ? breakdown === "status" ? 'crm_rd_analytics_metric_overdue_followups_status'
+                : breakdown === "branch" ? 'crm_rd_analytics_metric_overdue_followups_branch'
+                    : breakdown === "department" ? 'crm_rd_analytics_metric_overdue_followups_department'
+                        : breakdown === "month" ? 'crm_rd_analytics_metric_overdue_followups_month' : 'crm_rd_analytics_metric_overdue_followups'
+            : breakdown === "status" ? 'crm_rd_analytics_metric_overdue_followups_enforced_status'
+                : breakdown === "branch" ? 'crm_rd_analytics_metric_overdue_followups_enforced_branch'
+                    : breakdown === "department" ? 'crm_rd_analytics_metric_overdue_followups_enforced_department'
+                        : breakdown === "month" ? 'crm_rd_analytics_metric_overdue_followups_enforced_month' : 'crm_rd_analytics_metric_overdue_followups_enforced';
         values = [...purchased.args,...scopeArgs, f.from, f.to];
     }
     const planned = await nativeCrmReadPlan(kind, values);

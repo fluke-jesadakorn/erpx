@@ -1,17 +1,7 @@
-import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SupportRow as Row } from "@erpx/support-server/domain/support-facts";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-const reason = z.string().trim().min(3).max(2000), version = z.number().int().positive();
-export const supportSessionRequestSchema = z.object({ ticketId: z.string().min(1), ticketVersion: version, requestedFor: z.string().min(1), expiresAt: z.number().int().positive(), reason });
-export const supportSessionActionSchema = z.discriminatedUnion('action', [
-    z.object({ action: z.enum(['approve', 'reject', 'revoke']), expectedVersion: version, reason }),
-    z.object({ action: z.literal('issue-capability'), expectedVersion: version, code: z.enum(['customer_order_context', 'ticket_evidence_metadata']), reason }),
-    z.object({ action: z.literal('revoke-capability'), expectedVersion: version, capabilityId: z.string().min(1), expectedCapabilityVersion: version, reason }),
-]);
-export type SupportSessionRequest = z.infer<typeof supportSessionRequestSchema>;
-export type SupportSessionAction = z.infer<typeof supportSessionActionSchema>;
-export type SupportSession = Row & {
+type SupportSession = Row & {
     id: string;
     status: string;
     requested_for: string;
@@ -33,7 +23,7 @@ export type SupportContextRow = Row & {
     due_date: string;
     currency_code: string;
 };
-export function supportSessionProjection(a: WorkContext, rows: SupportSession[], now: () => number) {
+function supportSessionProjection(a: WorkContext, rows: SupportSession[], now: () => number) {
     const instant = now();
     return rows.map(r => {
         const expired = Number(r.expires_at) <= instant, eligible = Number(r.can_review) > 0 && hasPermission(a, 'support.manage');

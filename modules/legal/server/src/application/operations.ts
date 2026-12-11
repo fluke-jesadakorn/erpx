@@ -4,7 +4,7 @@ import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/applicat
 import {kinds,parseItem,type LegalItem} from "@erpx/legal-server/domain/model";
 import {previewLegalImport} from "@erpx/legal-server/domain/operations";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
-export type LegalRows<Row>={results:Row[]};
+type LegalRows<Row>={results:Row[]};
 export type LegalOperationUnit={
 registerRows(kind:LegalItem["kind"]):Promise<LegalRows<LegalItem>>;
 exportRead(facts:{identifier:string;id:string;null:null;actorId:string;fact4:"register.export";now:number;}):Promise<LegalWrite>;

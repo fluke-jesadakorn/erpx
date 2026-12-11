@@ -1,6 +1,6 @@
 import { productIds, type ProductId } from "@erpx/platform-contracts/product-registry";
 
-export type CommercialPackageDefinition = {
+type CommercialPackageDefinition = {
   id: string;
   version: number;
   productId: ProductId;
@@ -69,7 +69,7 @@ export type CompanyPackageHistoryRight = {
   retainedAt: number;
 };
 export type CompanyPurchaseFacts = { grants: CompanyPackageGrant[]; history: CompanyPackageHistoryRight[] };
-export type PackageDecision = { allowed: boolean; code: "GRANTED" | "PACKAGE_REQUIRED" | "PACKAGE_DRAINING" | "PACKAGE_INACTIVE" | "DEPENDENCY_REQUIRED" };
+type PackageDecision = { allowed: boolean; code: "GRANTED" | "PACKAGE_REQUIRED" | "PACKAGE_DRAINING" | "PACKAGE_INACTIVE" | "DEPENDENCY_REQUIRED" };
 
 /** This decision never grants identity, record authority or release readiness. */
 export function purchasedCapability(grants: readonly CompanyPackageGrant[], companyId: string, capability: string, purpose: CapabilityPurpose, now: number, history: readonly CompanyPackageHistoryRight[] = []): PackageDecision {

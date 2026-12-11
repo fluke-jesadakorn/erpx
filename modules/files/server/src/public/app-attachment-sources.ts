@@ -1,1 +1,1 @@
-export { appAttachmentSources, type AppReservedUpload } from "@erpx/files-server/adapters/app-attachment-sources";
+export { appAttachmentSources } from "@erpx/files-server/adapters/app-attachment-sources";

@@ -12,7 +12,6 @@ const heads = contract as {
   readonly selectOneFromWhere: string;
   readonly selectProjectionFrom: string;
   readonly selectRowByPredicate: string;
-  readonly recordsUsageProjection: string;
   readonly workforceScopeProbe: string;
   readonly databaseIdentityRead: string;
 };

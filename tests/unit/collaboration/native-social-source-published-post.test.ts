@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 vi.mock('server-only', () => ({}));
 import { readablePost } from '../../../modules/collaboration/server/src/adapters/social-source';
-import { readablePostHead } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 149 retired readablePostHead; the local literal is the exact retired
+// rendering, pinned against the native planner bytes in the test below.
+const readablePostHead = (cols: string, tail: string) => `SELECT p.${cols} FROM social_posts p WHERE p.id=? AND p.company_id=? AND ${tail}`;
 import { sourceAccessSql } from '../../../modules/collaboration/server/src/public/social-source-policy';
 import { workSocialReadScope } from '../../../modules/collaboration/server/src/public/work-social-read-policy';
 
@@ -89,6 +91,7 @@ describe('social-source publishedPost native read', () => {
     const planner = src('notification_statement.rs');
     expect(planner).toContain('"social_source_published_post"');
     expect(planner).toContain('"social_source_published_post_with_assignment"');
+    expect(planner).toContain("SELECT p.* FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.state='published'");
     expect(planner).toContain('SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD');
     expect(planner).toContain('SOCIAL_SOURCE_PUBLISHED_ASSIGNMENT_FENCE');
     const adapter = src('social-source.ts');

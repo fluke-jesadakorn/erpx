@@ -11,10 +11,10 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {MARKETING_LK_ATTACHMENT_READ,MARKETING_RD_ATTACHMENT_IMAGE_ASSET,MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
+import {nativeMarketingLock,nativeMarketingReadFirst} from './native-marketing-read';
 type Target='marketing_asset'|'marketing_campaign';
 export function isMarketingAttachmentReadTarget(target:string):target is Target{return target==='marketing_asset'||target==='marketing_campaign';}
-async function image(database:SqlDatabase,companyId:string,target:Target,id:string){const row=await nativeMarketingReadFirst<{image:string}>(target==='marketing_asset'?MARKETING_RD_ATTACHMENT_IMAGE_ASSET:MARKETING_RD_ATTACHMENT_IMAGE_CAMPAIGN,{recordId:id,companyId},database);return row?.image??null;}
+async function image(database:SqlDatabase,companyId:string,target:Target,id:string){const row=await nativeMarketingReadFirst<{image:string}>(target==='marketing_asset'?'marketing-attachment-image-asset':'marketing-attachment-image-campaign',{recordId:id,companyId},database);return row?.image??null;}
 function changed(){return new ApiError(409,'MARKETING_FILE_READ_CHANGED','The original Marketing consent, creative source, private evidence or selected authority changed during its read.');}
 /** Actual native asset/campaign only. Original private source/consent and
  * publication policies stay distinct; no lead or public token is fabricated. */
@@ -23,7 +23,7 @@ export async function withMarketingAttachmentContentRead<Result extends {object:
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'MARKETING_FILE_READ_TRANSACTION_REQUIRED','Private Marketing bytes require their complete fresh owned read transaction.');
  const context=JSON.stringify(actor);type Outcome={kind:'read';result:Result}|{kind:'denied';error:unknown};
  const outcome:Outcome=await owner.transaction(async database=>{
-  await lockPackageSettlementSources(database);await database.batch([await nativeMarketingLock(MARKETING_LK_ATTACHMENT_READ,{},database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await lockPackageSettlementSources(database);await database.batch([await nativeMarketingLock('marketing-lock-attachment-read',{},database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();const before=await image(database,actor.companyId,target,source.targetId);
   const initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first(),deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));

@@ -81,7 +81,7 @@ function config(): NativeConfig {
   };
 }
 
-export class NativeCommercialWave2Error extends Error {
+class NativeCommercialWave2Error extends Error {
   readonly code: string;
   readonly status: number;
   constructor(code: string, status: number, message: string) {
@@ -96,7 +96,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** The retained grant fields are carried exactly once; no SQL or SQL mirror. */
-export type NativeGrantSaveFields = Readonly<{
+type NativeGrantSaveFields = Readonly<{
   companyId: string;
   packageId: string;
   packageVersion: number;
@@ -114,7 +114,7 @@ export type NativeGrantSaveFields = Readonly<{
   afterJson: string;
 }>;
 
-export type NativeGrantSaveReceipt = Readonly<{
+type NativeGrantSaveReceipt = Readonly<{
   companyId: string;
   packageId: string;
   version: number;

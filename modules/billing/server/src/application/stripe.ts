@@ -1,6 +1,6 @@
 import {stripeObjectSchema,type BillingStripe} from '@erpx/billing-server/domain/stripe';
-export interface StripeTransportResponse {status:number;ok:boolean;json():Promise<unknown>;}
-export interface SandboxStripePorts {secretKey():string|undefined;error(status:number,code:string,message:string):Error;request(path:string,fields?:Record<string,string>,key?:string):Promise<StripeTransportResponse>;}
+interface StripeTransportResponse {status:number;ok:boolean;json():Promise<unknown>;}
+interface SandboxStripePorts {secretKey():string|undefined;error(status:number,code:string,message:string):Error;request(path:string,fields?:Record<string,string>,key?:string):Promise<StripeTransportResponse>;}
 export function createSandboxStripe(ports:SandboxStripePorts){function retryRequired() {
   return ports.error(
     503,

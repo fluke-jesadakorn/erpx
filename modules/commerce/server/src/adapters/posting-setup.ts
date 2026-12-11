@@ -1,5 +1,5 @@
 import 'server-only';
-import { commerceBuiltStamp, commerceRolloutHead, isCommerceEngScheduledFragment, isCommerceProdScheduledFragment, nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT, RD_POSTING_SETUP_PRODUCT_ENTRY_ENG, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
+import { commerceBuiltStamp, commerceRolloutHead, isCommerceEngScheduledFragment, isCommerceProdScheduledFragment, nativeCommerceGuard, nativeCommerceReadFirst } from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -31,7 +31,7 @@ const operation='commerce.posting-setup.initialize',capabilities=['supply.receiv
 const columns={chartId:'chart_id',currency:'currency',receivableAccountId:'receivable_account_id',payableAccountId:'payable_account_id',revenueAccountId:'revenue_account_id',inventoryAccountId:'inventory_account_id',clearingAccountId:'clearing_account_id',cogsAccountId:'cogs_account_id',inputTaxAccountId:'input_tax_account_id',outputTaxAccountId:'output_tax_account_id',cashAccountId:'cash_account_id'} as const;
 const fields=Object.keys(columns) as Array<keyof typeof columns>;
 async function current(database:SqlDatabase,companyId:string):Promise<CommercePostingSetupConfiguration|null>{
- return nativeCommerceReadFirst<CommercePostingSetupConfiguration>(RD_POSTING_MAPPING_STATE, [companyId], database);
+ return nativeCommerceReadFirst<CommercePostingSetupConfiguration>('commerce_rd_posting_mapping_state', [companyId], database);
 }
 function mapping(input:CommercePostingSetupInput):CommercePostingSetupConfiguration{return Object.fromEntries(fields.map(field=>[field,input[field]])) as CommercePostingSetupConfiguration;}
 function sameMapping(a:CommercePostingSetupConfiguration|null,b:CommercePostingSetupConfiguration){return a!==null&&fields.every(field=>a[field]===b[field]);}
@@ -57,14 +57,14 @@ export async function commercePostingSetup(actor:WorkContext):Promise<CommercePo
  });
 }
 async function assertNoHistory(database:SqlDatabase,companyId:string){
- const state=await nativeCommerceReadFirst<{history:boolean}>(RD_POSTING_HISTORY_STATE,[companyId,companyId,companyId,companyId],database);
+ const state=await nativeCommerceReadFirst<{history:boolean}>('commerce_rd_posting_history_state',[companyId,companyId,companyId,companyId],database);
  if(state?.history)throw new ApiError(409,'COMMERCE_POSTING_HISTORY_REQUIRES_REVIEW','Existing Commerce source history needs its original owner reconciliation; initial setup cannot rebind it.');
 }
 export async function initializeCommercePostingSetup(actor:WorkContext,raw:unknown,key:string):Promise<CommercePostingSetupResult>{
  const write=await owner(actor);
  try{return await write.transaction(async database=>{
   await leases(database,actor.companyId);const authority=await requireCommercePostingFinanceAuthority(database,actor);
-  const receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database);
+  const receipt=await nativeCommerceReadFirst('commerce_rd_posting_receipt',[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,boundaryKey=`commerce-posting-setup:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${boundaryKey}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${boundaryKey}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
@@ -76,7 +76,7 @@ export async function initializeCommercePostingSetup(actor:WorkContext,raw:unkno
    validate:async input=>{await validateCommercePostingFinanceReferences(database,actor,input);},assertNoHistory:()=>assertNoHistory(database,actor.companyId),
    commit:async(input,command)=>{applied=input;
    return nativePostingCommit(database,actor,command,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>input[field])],[
-    nativeCommerceGuard(database,command,'commerce-posting-absent',RD_GUARD_POSTING_ABSENT,[actor.companyId]),
+    nativeCommerceGuard(database,command,'commerce-posting-absent','commerce_rd_guard_posting_absent',[actor.companyId]),
    ]);},
   });
   const result=await run(raw,key),input=applied??commercePostingSetupSchema.parse(raw);
@@ -89,7 +89,7 @@ export async function initializeCommercePostingSetup(actor:WorkContext,raw:unkno
  });}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
 
-export type CommercePostingSetupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string};
+type CommercePostingSetupProductScope={companyId:string;branchId:string|null;departmentId:string|null;userId:string;assignmentId:string;assignmentVersion:number;role:string;sessionId:string};
 /** Exact page discovery before Work role selection. This reads current native
  * authority and releases; it creates neither a WorkContext nor an assignment. */
 export async function commercePostingSetupProductEntry(database:SqlDatabase,scope:CommercePostingSetupProductScope){
@@ -121,6 +121,6 @@ export async function commercePostingSetupProductEntry(database:SqlDatabase,scop
   const scheduledEng=engContext!==null&&scheduled.every(fragment=>isCommerceEngScheduledFragment(fragment,'posting_entry_scope.company_id'))&&purchasesValid;
 const entryBinds=[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role];
  const engValues=engContext?[...entryBinds,engContext.run,engContext.sourceFingerprint,engContext.fileManifestSha256,engContext.nativeRoster?'roster':'db',...(engContext.nativeRoster?[engContext.nativeRoster.postmasterStartedMs,engContext.nativeRoster.entries.filter(e=>/^H00[1-3]_DB$/.test(e.binding)).map(e=>`${e.token}:${e.oid}`).join(',')]:[])]:entryBinds;
- const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,entryBinds,database):scheduledBuilt?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT,entryBinds,database):scheduledEng?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_ENG,engValues,database):await Promise.reject(new ApiError(503,'COMMERCE_POSTING_ENTRY_UNAVAILABLE','The posting setup entry could not be planned.'));
+ const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_posting_setup_product_entry',entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_posting_setup_product_entry_scheduled',entryBinds,database):scheduledBuilt?await nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_posting_setup_product_entry_built',entryBinds,database):scheduledEng?await nativeCommerceReadFirst<Record<string,unknown>>('commerce_rd_posting_setup_product_entry_eng',engValues,database):await Promise.reject(new ApiError(503,'COMMERCE_POSTING_ENTRY_UNAVAILABLE','The posting setup entry could not be planned.'));
  return current?{revision:createHash('sha256').update(JSON.stringify([scope.companyId,scope.assignmentId,scope.assignmentVersion,scope.role,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,access[capabilities[0]].revision])).digest('hex'),purchasePurpose:'history' as const}:null;
 }

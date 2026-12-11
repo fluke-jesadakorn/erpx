@@ -1,10 +1,10 @@
 
 import {type TargetPrice} from "@erpx/billing-ui/lib/billing-target-pricing";
-export type AssignmentRow = {
+type AssignmentRow = {
   holding_id: string; effective_month: string; price_id: string;
   mode: "shadow" | "sandbox_invoice"; service_started_at: string;
 };
-export type PriceRow = {
+type PriceRow = {
   id: string; effective_month: string; base_monthly_satang: string;
   included_original_bytes: string; storage_satang_per_gb_month: string;
   ai_markup_percent: number;
@@ -14,12 +14,12 @@ export type PriceRow = {
   storage_allowance_mode: "holding_flat" | "per_paid_seat_time";
   rating_enabled: boolean;
 };
-export type SnapshotRow = {
+type SnapshotRow = {
   snapshot_id: string; refreshed_at: string; source_count: number; ai_coverage: "measured" | "partial";
   storage_coverage: "measured" | "partial"; unreconciled_originals: number;
   seat_coverage: "unavailable" | "measured"; seat_source_count: number;
 };
-export type EvidenceMeterRow = MeterRow & {
+type EvidenceMeterRow = MeterRow & {
   active_at_period_end: boolean;
   byte_milliseconds: string | null;
   snapshot_id: string;
@@ -73,12 +73,12 @@ export type MeterRow = {
   cost_reconciled_at: string | null;
   active_from: string | null; active_until: string | null;
 };
-export type CostRow = {
+type CostRow = {
   source_key: string; provider: string; statement_id: string;
   original_currency: string; original_minor: string;
   provider_cost_satang: string; evidence_id: string;
 };
-export type StatementRow = {
+type StatementRow = {
   provider: string; statement_id: string; original_currency: string;
   provider_total_minor: string; reconciled_total_minor: string;
   evidence_id: string; verified_at: string;

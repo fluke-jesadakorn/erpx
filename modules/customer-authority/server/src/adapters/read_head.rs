@@ -96,47 +96,11 @@ mod tests {
 
     #[test]
     fn typescript_read_tail_heads_carry_no_statement_token() {
-        for (name, source) in [
-            (
-                "customer-authority-read-sql.ts",
-                include_str!("customer-authority-read-sql.ts"),
-            ),
-            (
-                "customer-authority-read-tail-r24-sources.ts",
-                include_str!("customer-authority-read-tail-r24-sources.ts"),
-            ),
-            (
-                "customer-authority-read-tail-r26-sources.ts",
-                include_str!("customer-authority-read-tail-r26-sources.ts"),
-            ),
-            (
-                "customer-authority-read-tail-r29-sources.ts",
-                include_str!("customer-authority-read-tail-r29-sources.ts"),
-            ),
-            (
-                "customer-authority-read-tail-r40-sources.ts",
-                include_str!("customer-authority-read-tail-r40-sources.ts"),
-            ),
-            (
-                "customer-authority-read-tail-r45-sources.ts",
-                include_str!("customer-authority-read-tail-r45-sources.ts"),
-            ),
-        ] {
-            for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
-                assert!(!source.contains(token), "{name} contains {token}");
-            }
+        let tail = include_str!("last-audit-owner-projection-sources.ts");
+        for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
+            assert!(!tail.contains(token), "last-audit tail contains {token}");
         }
-        assert!(include_str!("customer-authority-read-tail-r40-sources.ts")
-            .contains("read-head-sources"));
-        assert!(include_str!("customer-authority-read-tail-r24-sources.ts")
-            .contains("selectProjection("));
-        assert!(include_str!("customer-authority-read-tail-r26-sources.ts")
-            .contains("selectProjection("));
-        assert!(include_str!("customer-authority-read-tail-r29-sources.ts")
-            .contains("selectProjection("));
-        assert!(include_str!("customer-authority-read-tail-r45-sources.ts")
-            .contains("selectProjection("));
-        assert!(include_str!("customer-authority-read-sql.ts").contains("selectProjection("));
+        assert!(tail.contains("from './read-head-sources.json' with { type: 'json' }"));
     }
 
     #[test]

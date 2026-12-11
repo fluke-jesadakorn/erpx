@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { ppRd63CompRevisionEngagementGuard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r63-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol + '\\(', 'g')) ?? []).length;
@@ -62,12 +61,10 @@ describe('People Payroll read-tail r63 dedupe', () => {
   test('one owner-local builder renders two byte-identical, read-only heads', () => {
     expect(oracles).toHaveLength(2);
     for (const o of oracles) {
-      const rendered = ppRd63CompRevisionEngagementGuard(o.tail);
-      expect(rendered, o.name + ' byte oracle').toBe(o.original);
-      expect(rendered, o.name + ' head+tail').toBe(head + o.tail + ')');
-      expect(sha256(rendered), o.name + ' SHA oracle').toBe(o.sha);
-      expect((rendered.match(/\?/g) ?? []).length, o.name + ' bind count').toBe(o.binds);
-      readOnly(rendered);
+      expect(o.original, o.name + ' head+tail').toBe(head + o.tail + ')');
+      expect(sha256(o.original), o.name + ' SHA oracle').toBe(o.sha);
+      expect((o.original.match(/\?/g) ?? []).length, o.name + ' bind count').toBe(o.binds);
+      readOnly(o.original);
     }
     expect(head).toBe('NOT EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=?');
     expect(sha256(head)).toBe('fc4303f0c1fef39015089ad6914f4cf08ea7f076dd6cf159d8785f83965d0b56');
@@ -89,29 +86,15 @@ describe('People Payroll read-tail r63 dedupe', () => {
     }
   });
 
-  test('helper delegates its SELECT head to the shared round-2b builder', () => {
-    const helper = src('pp-read-tail-r63-sources.ts');
-    expect((helper.match(/export const ppRd63/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(helper).toContain("from './pp-read-tail-round2b-sources'");
-    expect(helper).toContain("ppRdRound2bNotExistsByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativePpStatement/i);
-    expect(helper).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
-    expect(helper).not.toContain('@erpx/server-');
-    // No differently-projected head or cross-owner tail was absorbed.
-    expect(helper).not.toMatch(/FROM hr_people|FROM finance_expenses|FROM hr_engagements|expense_|finance_/);
+  test('retired r63 helper is absent and the canonical round-2b builder remains', () => {
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/pp-read-tail-r63-sources.ts', import.meta.url))).toBe(false);
+    expect(src('pp-read-tail-round2b-sources.ts')).toContain('export const ppRdRound2bNotExistsByOnePred');
   });
 
   test('r54-r62 builders, advisory, locks, native variants and other people reads stay untouched', () => {
     for (const [file, symbol] of [
-      ['pp-read-tail-r54-sources.ts', 'ppRd54RunEvidenceGuard'],
-      ['pp-read-tail-r55-sources.ts', 'ppRd55AttachmentPresenceV2'],
-      ['pp-read-tail-r56-sources.ts', 'ppRd56EngagementGuard'],
       ['pp-read-tail-r57-sources.ts', 'ppRd57PeopleIdGuard'],
       ['pp-read-tail-r58-sources.ts', 'ppRd58RosterShiftsByWeekSql'],
-      ['pp-read-tail-r59-sources.ts', 'ppRd59ThaiProfilesByCompanySql'],
-      ['pp-read-tail-r60-sources.ts', 'ppRd60PayGroupsByCompanySql'],
-      ['pp-read-tail-r61-sources.ts', 'ppRd61HolidayCalendarsByCompanySql'],
       ['pp-read-tail-r62-sources.ts', 'ppRd62PeopleEmailGuard'],
     ] as const) {
       expect(src(file), file).toContain('export const ' + symbol);
@@ -123,9 +106,9 @@ describe('People Payroll read-tail r63 dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
-    // The r57 row-list head now delegates to round-2c; the r31/r42 guards moved
+    // The r57 row-list head is retired (deleted); the r31/r42 guards moved
     // onto native kinds that keep each caller's original EXISTS polarity.
-    expect(src('pp-read-tail-r57-sources.ts')).toContain("ppRdRound2cStarByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
+    expect(src('pp-read-tail-r57-sources.ts')).not.toContain("ppRdRound2cStarByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
     for (const [file, kind, condition, call] of [
       ['people-evaluation.ts', 'pp_guard_eval_compensation_unapproved', "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')", 'nativePpGuard("pp_guard_eval_compensation_unapproved", key, value, [value2])'],
       ['people-payroll.ts', 'pp_guard_compensation_revision_version', 'EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status=?)', 'nativePpGuard("pp_guard_compensation_revision_version", key, value, [compensationId, expectedVersion, value2])'],

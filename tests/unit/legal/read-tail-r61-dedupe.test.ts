@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -46,8 +46,10 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r35-sources.ts'))).toBe(false);
     const service = await src('legal/service.ts');
     // The comments/envelopes call sites keep their exact projections, binds and first<T> shapes.
-    expect(service).toContain('LEGAL_RD_SERVICE_COMMENTS');
-    expect(service).toContain('LEGAL_RD_SERVICE_ENVELOPES');
+    expect(service).toContain('legal_rd_service_comments');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_COMMENTS');
+    expect(service).toContain('legal_rd_service_envelopes');
+    expect(service).not.toContain('LEGAL_RD_SERVICE_ENVELOPES');
     expect(service).not.toContain('legalRecentItemListSql');
     for (const [, , , , sql] of ORIGINALS) {
       expect(service).not.toContain(sql);
@@ -57,15 +59,15 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
   it('leaves the ordered head, corpus/citation, locks and the r9-r30 families untouched', async () => {
     const names = [      'legal/operations.ts', 'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',
       'portal-purchases.ts',
-      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+      'legal-read-tail-r29-sources.ts',  
         'legal-read-tail-r29-sources.ts',];
     const [ops, corpus, citations, access, purchases, ...others] = await Promise.all(names.map(src));
     // The operations
     // documents/accesses/retention reads moved to native kinds.
-    expect(ops).toContain('LEGAL_RD_OPS_DOCUMENTS');
-    expect(ops).toContain('LEGAL_RD_OPS_RETENTION');
+    expect(ops).toContain('legal_rd_ops_documents');
+    expect(ops).not.toContain('LEGAL_RD_OPS_DOCUMENTS');
+    expect(ops).toContain('legal_rd_ops_retention');
+    expect(ops).not.toContain('LEGAL_RD_OPS_RETENTION');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
@@ -73,10 +75,7 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
-    const symbols = [       'legalManagerAvailableSql', 
-      'legalItemSelectSql',  
-      'legalPurchaseClockCteSql',  
-       'legalMemberEditExistsSql',
+    const symbols = [      'legalPurchaseClockCteSql',  
       'legalPurchaseClockExistsSql', ];
     for (const symbol of symbols) {
       expect(others.join('\n')).toContain(`export const ${symbol}`);

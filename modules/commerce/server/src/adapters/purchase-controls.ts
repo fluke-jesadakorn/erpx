@@ -4,7 +4,7 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commercePackageEnforcementMode, readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CommerceOrderKind, CommercePurchaseControls} from "@erpx/commerce-ui/lib/purchase-controls";
-import {nativeCommerceReadAll,RD_PURCHASE_CONTROL_INVOICE,RD_PURCHASE_CONTROL_ORDER,RD_PURCHASE_CONTROL_RETURN_LINES} from './native-commerce-read';
+import {nativeCommerceReadAll} from './native-commerce-read';
 
 type Target = {type: "kind"; kind: CommerceOrderKind} | {type: "order" | "invoice"; id: string};
 /** Presentation only: existing typed owner readers and permissions authorize
@@ -17,7 +17,7 @@ export async function commercePurchaseControls(actor: WorkContext, target: Targe
   let kind: CommerceOrderKind;
   if (target.type === "kind") kind = target.kind;
   else {
-    const sourceKind = target.type === "invoice" ? RD_PURCHASE_CONTROL_INVOICE : RD_PURCHASE_CONTROL_ORDER;
+    const sourceKind = target.type === "invoice" ? 'commerce_rd_purchase_control_invoice' : 'commerce_rd_purchase_control_order';
     const rows = await nativeCommerceReadAll<{kind: CommerceOrderKind; company_id: string; branch_id: string | null; department_id: string | null}>(sourceKind,[target.id],database);
     if (!rows.length && target.type === "invoice") return undefined;
     if (rows.length !== 1 || rows[0].company_id !== actor.companyId || actor.branchId && rows[0].branch_id !== actor.branchId || actor.departmentId && rows[0].department_id !== actor.departmentId)
@@ -40,6 +40,6 @@ export async function commercePurchaseControls(actor: WorkContext, target: Targe
 export async function commerceReturnPurchaseControls(actor: WorkContext, orderId: string, purchase: CommercePurchaseControls | undefined): Promise<Record<string, CommercePurchaseControls>> {
   if (!purchase) return {};
   const database = (await holdingResources(actor.holdingId)).write;
-  const rows = await nativeCommerceReadAll<{id:string;has_stock:boolean|number}>(RD_PURCHASE_CONTROL_RETURN_LINES,[orderId,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database);
+  const rows = await nativeCommerceReadAll<{id:string;has_stock:boolean|number}>('commerce_rd_purchase_control_return_lines',[orderId,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database);
   return Object.fromEntries(rows.map(row=>[row.id,{...purchase,stockSettleExisting:purchase.settleExisting && (!row.has_stock || purchase.stockSettleExisting)}]));
 }

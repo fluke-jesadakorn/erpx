@@ -1,13 +1,13 @@
 import {benefitMetricHistoryAccess,benefitMetricSourceScope,benefitMetricRecordSourceScope} from "@erpx/benefits-server/adapters/record-purchases";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { nativeBenefitReadPlan, validateEngScheduled, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS, RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS, RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN } from "@erpx/benefits-server/adapters/native-benefit-read";
+import { nativeBenefitReadPlan, validateEngScheduled } from "@erpx/benefits-server/adapters/native-benefit-read";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 /** Executive metric main-read kinds (9 census statements per metric in
@@ -26,21 +26,39 @@ import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server
  * when no ENG kind matches or validation fails. No TypeScript SQL
  * builder or fallback composition remains in this file. */
 const publishedPlansKind = (where: string, argsLength: number): string => {
-    if (where === 'TRUE' && argsLength === 0) return RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN;
+    if (where === 'TRUE' && argsLength === 0) return 'benefits_rd_exec_metric_published_plans_open';
     if (!where.endsWith('AND TRUE)')) return '';
     const current = argsLength === 22 ? 'noauth_nohr' : argsLength === 26 ? 'noauth_hr' : argsLength === 28 ? 'auth_nohr' : argsLength === 32 ? 'auth_hr' : '';
     const permitted = where.includes('workforce_actor_scope WHERE TRUE AND ') ? 'perm' : where.includes('workforce_actor_scope WHERE FALSE AND ') ? 'noperm' : '';
     if (!current || !permitted) return '';
-    const kinds: Record<string, string> = RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_KINDS;
+    const kinds: Record<string, string> = {
+        perm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_perm_noauth_nohr',
+        perm_noauth_hr: 'benefits_rd_exec_metric_published_plans_enforced_perm_noauth_hr',
+        perm_auth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_perm_auth_nohr',
+        perm_auth_hr: 'benefits_rd_exec_metric_published_plans_enforced_perm_auth_hr',
+        noperm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_noauth_nohr',
+        noperm_noauth_hr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_noauth_hr',
+        noperm_auth_nohr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_auth_nohr',
+        noperm_auth_hr: 'benefits_rd_exec_metric_published_plans_enforced_noperm_auth_hr',
+    };
     return kinds[`${permitted}_${current}`] ?? '';
 };
 const activeElectionsKind = (where: string, argsLength: number): string => {
-    if (where === 'TRUE' && argsLength === 0) return RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN;
+    if (where === 'TRUE' && argsLength === 0) return 'benefits_rd_exec_metric_active_elections_open';
     if (!where.endsWith('AND TRUE)')) return '';
     const current = argsLength === 22 ? 'noauth_nohr' : argsLength === 26 ? 'noauth_hr' : argsLength === 28 ? 'auth_nohr' : argsLength === 32 ? 'auth_hr' : '';
     const permitted = where.includes('workforce_actor_scope WHERE TRUE AND ') ? 'perm' : where.includes('workforce_actor_scope WHERE FALSE AND ') ? 'noperm' : '';
     if (!current || !permitted) return '';
-    const kinds: Record<string, string> = RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS;
+    const kinds: Record<string, string> = {
+        perm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_perm_noauth_nohr',
+        perm_noauth_hr: 'benefits_rd_exec_metric_active_elections_enforced_perm_noauth_hr',
+        perm_auth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_perm_auth_nohr',
+        perm_auth_hr: 'benefits_rd_exec_metric_active_elections_enforced_perm_auth_hr',
+        noperm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_noauth_nohr',
+        noperm_noauth_hr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_noauth_hr',
+        noperm_auth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_auth_nohr',
+        noperm_auth_hr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_auth_hr',
+    };
     return kinds[`${permitted}_${current}`] ?? '';
 };
 const activeSourceKind = (scopeWhere: string, scopeArgsLength: number, mainBindsLength: number, privateWhere: string, privateArgsLength: number): string => {
@@ -56,7 +74,24 @@ const activeSourceKind = (scopeWhere: string, scopeArgsLength: number, mainBinds
     const permitted = scopeWhere.includes('workforce_actor_scope WHERE TRUE AND ') ? 'perm' : scopeWhere.includes('workforce_actor_scope WHERE FALSE AND ') ? 'noperm' : '';
     const review = privateWhere.includes("benefit_source.kind='election' AND iam_role_allows(?,?,'benefits.review')") ? 'rev' : privateWhere.includes("benefit_source.kind='election' AND FALSE") ? 'norev' : '';
     if (!permitted || !review || privateArgsLength !== shape.privateArgs + (review === 'rev' ? 2 : 0)) return '';
-    const kinds: Record<string, string> = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS;
+    const kinds: Record<string, string> = {
+        perm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_nohr_norev',
+        perm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_nohr_rev',
+        perm_noauth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_hr_norev',
+        perm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_hr_rev',
+        perm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_nohr_norev',
+        perm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_nohr_rev',
+        noperm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_nohr_norev',
+        noperm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_nohr_rev',
+        noperm_noauth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_hr_norev',
+        noperm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_noauth_hr_rev',
+        noperm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_norev',
+        noperm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_rev',
+        perm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_hr_rev',
+        perm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_auth_hr_norev',
+        noperm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_hr_rev',
+        noperm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_hr_norev',
+    };
     return kinds[`${permitted}_${shape.current}_${review}`] ?? '';
 };
 const execEngKind=(where:string,argsLength:number,id:MetricId):string=>{
@@ -64,7 +99,25 @@ const execEngKind=(where:string,argsLength:number,id:MetricId):string=>{
     const current=argsLength===22?'noauth_nohr':argsLength===26?'noauth_hr':argsLength===28?'auth_nohr':argsLength===32?'auth_hr':'';
     const permitted=where.includes('workforce_actor_scope WHERE TRUE AND ')?'perm':where.includes('workforce_actor_scope WHERE FALSE AND ')?'noperm':'';
     if(!current||!permitted)return '';
-    const kinds:Record<string,string>=id==="active-benefit-elections"?RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENG_KINDS:RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_KINDS;
+    const kinds:Record<string,string>=id==="active-benefit-elections"?{
+        perm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_eng_perm_noauth_nohr',
+        perm_noauth_hr: 'benefits_rd_exec_metric_active_elections_eng_perm_noauth_hr',
+        perm_auth_nohr: 'benefits_rd_exec_metric_active_elections_eng_perm_auth_nohr',
+        perm_auth_hr: 'benefits_rd_exec_metric_active_elections_eng_perm_auth_hr',
+        noperm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_eng_noperm_noauth_nohr',
+        noperm_noauth_hr: 'benefits_rd_exec_metric_active_elections_eng_noperm_noauth_hr',
+        noperm_auth_nohr: 'benefits_rd_exec_metric_active_elections_eng_noperm_auth_nohr',
+        noperm_auth_hr: 'benefits_rd_exec_metric_active_elections_eng_noperm_auth_hr',
+    }:{
+        perm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_eng_perm_noauth_nohr',
+        perm_noauth_hr: 'benefits_rd_exec_metric_published_plans_eng_perm_noauth_hr',
+        perm_auth_nohr: 'benefits_rd_exec_metric_published_plans_eng_perm_auth_nohr',
+        perm_auth_hr: 'benefits_rd_exec_metric_published_plans_eng_perm_auth_hr',
+        noperm_noauth_nohr: 'benefits_rd_exec_metric_published_plans_eng_noperm_noauth_nohr',
+        noperm_noauth_hr: 'benefits_rd_exec_metric_published_plans_eng_noperm_noauth_hr',
+        noperm_auth_nohr: 'benefits_rd_exec_metric_published_plans_eng_noperm_auth_nohr',
+        noperm_auth_hr: 'benefits_rd_exec_metric_published_plans_eng_noperm_auth_hr',
+    };
     return kinds[`${permitted}_${current}`]??'';
 };
 const activeSourceEngKind = (scopeWhere: string, scopeArgsLength: number, mainBindsLength: number, privateWhere: string, privateArgsLength: number): string => {
@@ -79,7 +132,24 @@ const activeSourceEngKind = (scopeWhere: string, scopeArgsLength: number, mainBi
     const permitted = scopeWhere.includes('workforce_actor_scope WHERE TRUE AND ') ? 'perm' : scopeWhere.includes('workforce_actor_scope WHERE FALSE AND ') ? 'noperm' : '';
     const review = privateWhere.includes("benefit_source.kind='election' AND iam_role_allows(?,?,'benefits.review')") ? 'rev' : privateWhere.includes("benefit_source.kind='election' AND FALSE") ? 'norev' : '';
     if (!permitted || !review || privateArgsLength !== shape.privateArgs + (review === 'rev' ? 2 : 0)) return '';
-    const kinds: Record<string, string> = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_KINDS;
+    const kinds: Record<string, string> = {
+        perm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_auth_hr_rev',
+        perm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_auth_hr_norev',
+        noperm_auth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_auth_hr_rev',
+        noperm_auth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_auth_hr_norev',
+        perm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_noauth_nohr_rev',
+        perm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_noauth_hr_rev',
+        perm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_auth_nohr_rev',
+        perm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_noauth_nohr_norev',
+        perm_noauth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_noauth_hr_norev',
+        perm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_perm_auth_nohr_norev',
+        noperm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_noauth_nohr_rev',
+        noperm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_auth_nohr_rev',
+        noperm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_noauth_nohr_norev',
+        noperm_noauth_hr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_noauth_hr_norev',
+        noperm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_auth_nohr_norev',
+        noperm_noauth_hr_rev: 'benefits_rd_exec_metric_active_elections_source_eng_noperm_noauth_hr_rev',
+    };
     return kinds[`${permitted}_${shape.current}_${review}`] ?? '';
 };
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, _breakdown: Breakdown): Promise<MetricSnapshot> {

@@ -6,7 +6,7 @@ import { marketingSelectHeadSql } from './select-head-sql';
  * literal remains and the owner retirement KPI keeps one statement.
  * Callers supply the alias (EXISTS) and the binds. r46: the head renders
  * through the owner-local head renderer. */
-export type MarketingModuleMemberVariant = "exists" | "allowed";
+type MarketingModuleMemberVariant = "exists" | "allowed";
 
 export function marketingModuleMemberSql(alias = "", variant: MarketingModuleMemberVariant = "exists") {
   const q = alias ? `${alias}.` : "";

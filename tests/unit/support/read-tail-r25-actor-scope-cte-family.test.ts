@@ -21,13 +21,11 @@ vi.mock('@erpx/pms-server/public/feature-availability', () => ({
     },
 }));
 
-import { workforceActorScopeCurrent } from '../../../modules/support/server/src/adapters/workforce-actor-scope-read';
 import { ticketPortalCapability } from '../../../modules/support/server/src/adapters/ticket-portal-unit';
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
 const portal = src('adapters/ticket-portal-unit.ts');
-const workforce = src('adapters/workforce-actor-scope-read.ts');
 
 /** The workforce probe delegates to identityAccessWorkforceActorScope, whose
  * IA_WORKFORCE_ACTOR_SCOPE_* native kinds render the former actor-scope CTE
@@ -53,20 +51,16 @@ function capture() {
 const actor = { companyId: 'company', branchId: 'branch', departmentId: 'department' } as never;
 
 describe('Support read-tail r25 actor-scope CTE family', () => {
-    test('the TS actor-scope CTE helper is gone; the workforce read delegates to the native IA helper', () => {
+    test('the TS workforce scope helper is gone; the native IA workforce scope kinds own the actor-scope CTE', () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/workforce-actor-scope-read.ts'))).toBe(false);
         expect(existsSync(resolve(srcRoot, 'adapters/actor-scope-read-sql.ts'))).toBe(false);
-        expect(workforce).toContain("import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';");
-        expect(workforce).toContain('!!await (await identityAccessWorkforceActorScope(database,actor)).first()');
+        expect(portal.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(0);
+        expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
     });
 
-    test('the workforce call site routes through the helper with no inline CTE literal', () => {
-        expect(portal.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(0);
-        expect(workforce.match(/actorScopeCteSql\(/g) ?? []).toHaveLength(0);
-        expect(workforce).toContain("import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';");
-        expect(workforce).toContain('!!await (await identityAccessWorkforceActorScope(database,actor)).first()');
+    test('no TS workforce call site remains', () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/workforce-actor-scope-read.ts'))).toBe(false);
         expect(portal).not.toContain('scheduledFeaturePredicate');
-        expect(workforce).not.toContain('(SELECT ?::text company_id,?::text branch_id');
-        expect(workforce).not.toContain('SELECT 1 FROM(');
     });
 
     test('the portal feature probe uses the exported PMS module helper', async () => {
@@ -76,28 +70,19 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         expect(moduleChecks).toEqual([{ companyId: 'company', moduleId: 'support' }]);
     });
 
-    test('the workforce scope probe delegates to the native IA workforce scope helper unchanged', async () => {
-        const { db, calls } = capture();
-        workforceCalls.length = 0;
-        expect(await workforceActorScopeCurrent(db, actor)).toBe(true);
-        expect(workforceCalls).toEqual([{ database: db, actor }]);
-        expect(calls).toHaveLength(0);
-    });
-
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
-        expect(portal).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
-        expect(portal).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
+        expect(portal).toContain('support_lock_ticket_portal_company');
+        expect(portal).toContain('support_lock_ticket_portal_unit');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportLock(SUPPORT_LOCK_TICKET_SOURCE_ROW');
-        expect(workforce).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/);
+        expect(src('adapters/support-ticket-read.ts')).toContain("nativeSupportLock('support_lock_ticket_source_row'");
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
-        expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/support-incidents.ts')).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
+        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
+        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
-        expect(src('adapters/support-evidence.ts')).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
-        expect(src('adapters/executive-main-evidence-sources.ts')).toContain('SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH');
+        expect(src('adapters/support-evidence.ts')).toContain('support_rd_evidence_eligibility');
+        expect(readFileSync(resolve(__dirname, '../../../platform/runtime/server/src/adapters/executive/evidence.ts'), 'utf8')).toContain('support_rd_exec_incident_evidence_search');
     });
 
     test('retirement:ts-statements stays strictly below the r25 BEFORE=54 baseline', () => {
@@ -115,7 +100,7 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         // The workforce probe's inline SELECT retired into the IA_WORKFORCE_*
         // native kinds via identityAccessWorkforceActorScope (10 -> 9), and the
         // now-unused TS actorScopeCteSql helper is deleted (9 -> 8).
-        expect(total).toBe(8);
+        expect(total).toBe(4);
         expect(total).toBeLessThan(50);
     });
 });

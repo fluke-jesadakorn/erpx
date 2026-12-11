@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalItemSelectSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r16-sources';
 import featureContract from '../../../modules/legal/server/src/adapters/legal-read-tail-r42-sources.json' with {
   type: 'json',
 };
@@ -36,9 +35,8 @@ const members = [
 ];
 
 describe('legal read-tail r42 parameterized feature-search head family', () => {
-  it('keeps the kept item-select head byte-identical', () => {
-    expect(legalItemSelectSql).toBe('SELECT i.* FROM legal_items i WHERE ');
-    expect(legalItemSelectSql.endsWith(' ')).toBe(true);
+  it('retires the item-select head (native contract owns it)', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r16-sources.ts'))).toBe(false);
   });
 
   it('keeps no feature-search definition, no prod caller (native reads own the family), and no inline literals', async () => {
@@ -50,13 +48,10 @@ describe('legal read-tail r42 parameterized feature-search head family', () => {
   });
 
   it('keeps both heads in their native owner contracts and out of TypeScript', async () => {
-    const [r16, rust16, rust42] = await Promise.all([
-      src('legal-read-tail-r16-sources.ts'),
+    const [rust16, rust42] = await Promise.all([
       src('legal_read_tail_r16.rs'),
       src('legal_read_tail_r42.rs'),
     ]);
-    expect(r16.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(r16).toContain('legal-read-tail-r16-sources.json');
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r42-sources.ts'))).toBe(false);
     expect(itemContract).toEqual({ itemSelect: 'SELECT i.* FROM legal_items i WHERE ' });
     expect(featureContract).toEqual({
@@ -71,9 +66,8 @@ describe('legal read-tail r42 parameterized feature-search head family', () => {
   });
 
   it('leaves the corpus/citation/lock-bearing reads intact', async () => {
-    const [corpus, citations, r9] = await Promise.all([
+    const [corpus, citations] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'),
-      src('legal-read-tail-r9-sources.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
@@ -83,23 +77,16 @@ describe('legal read-tail r42 parameterized feature-search head family', () => {
   });
 
   it('leaves r9/r15/r16/r18-r41 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
         'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts',];
+       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [        'legalPurchaseClockCteSql',
        'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql',];
+       
+      ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=217', async () => {
@@ -126,6 +113,6 @@ describe('legal read-tail r42 parameterized feature-search head family', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(101);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

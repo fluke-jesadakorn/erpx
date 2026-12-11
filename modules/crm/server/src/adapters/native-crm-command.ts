@@ -2,7 +2,6 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict server-side client for the native crm axum command route. This is
@@ -14,7 +13,7 @@ import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/publ
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 type Reply = Readonly<{ data?: { kind?: unknown; rows?: unknown }; error?: { code?: string; message?: string } }>;
-export type NativeCrmResult = Readonly<{ rows: Record<string, unknown>[]; rowCount: number; kind: string }>;
+type NativeCrmResult = Readonly<{ rows: Record<string, unknown>[]; rowCount: number; kind: string }>;
 
 const unavailable = (): never => { throw new ApiError(503, 'CRM_NATIVE_COMMAND_UNAVAILABLE', 'The native crm service is unavailable.'); };
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -85,10 +84,8 @@ async function post(url: URL, headers: Record<string, string>, body: string, tim
   return reply(await response.json().catch((): unknown => null));
 }
 
-export function nativeCrmStatementAvailable(): boolean { return process.env.ERPX_NATIVE_CRM_CONFIG !== undefined; }
-
 /** Execute one command through the private axum route in a browser WorkContext. */
-export async function CRM_NATIVECommand(
+async function CRM_NATIVECommand(
   actor: WorkContext, kind: string, values: unknown[], key = keyFor(kind, values), now = Date.now(),
 ): Promise<NativeCrmResult> {
   const config = configuration();
@@ -108,20 +105,6 @@ export async function CRM_NATIVECommand(
   return post(url, headers, JSON.stringify({ kind, values, now }), config.timeoutMs);
 }
 
-/** Company-keyed system variant for workers without a browser WorkContext. */
-export async function CRM_NATIVECommandSystem(
-  companyId: string, kind: string, values: unknown[], key = keyFor(kind, values), now = Date.now(),
-): Promise<NativeCrmResult> {
-  const config = configuration();
-  if (!identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key)) return unavailable();
-  const holding = config.holdings.find(h => h.companyId === companyId) ?? (config.holdings.length === 1 ? config.holdings[0] : undefined);
-  if (!holding || (companyId && !identifier(companyId))) return unavailable();
-  const headers = target(config, holding, companyId || holding.companyId);
-  headers['idempotency-key'] = key;
-  const url = new URL(`/api/v1/companies/${encodeURIComponent(companyId || holding.companyId)}/`+"crm/native-command", config.privateBaseUrl);
-  return post(url, headers, JSON.stringify({ kind, values, now }), config.timeoutMs);
-}
-
 /** Eager variant for write statements that were previously batched by the
  * workflow command layer. It executes immediately through the axum route with
  * the receipt/audit/outbox ledger in the caller unit. */
@@ -130,40 +113,4 @@ export async function nativeCrmExecute(
 ): Promise<number> {
   const result = await CRM_NATIVECommand(actor, kind, values, key, now);
   return result.rowCount;
-}
-
-type ShmContext = Readonly<{ companyId?: string; actor?: WorkContext; key?: string; now?: number }>;
-
-/** D1-compatible statement shim whose terminal methods route to the axum
- * command route. It never prepares or executes SQL in TypeScript. */
-export function nativeCrmStatement(kind: string, context: ShmContext = {}): SqlStatement {
-  const bound: unknown[] = [];
-  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
-    const values = bound.slice();
-    const key = context.key ?? keyFor(kind, values);
-    const result = context.actor
-      ? await CRM_NATIVECommand(context.actor, kind, values, key, context.now ?? Date.now())
-      : await CRM_NATIVECommandSystem(context.companyId ?? '', kind, values, key, context.now ?? Date.now());
-    return { results: result.rows as Record<string, unknown>[], success: true, meta: { changes: result.rowCount, duration: 0 } };
-  };
-  const statement: SqlStatement = {
-    bind(...values: unknown[]): SqlStatement { bound.push(...values); return statement; },
-    async first<T = Record<string, unknown>>(column?: string): Promise<T | null> {
-      const result = await run();
-      const row = result.results[0] as Record<string, unknown> | undefined;
-      if (!row) return null;
-      if (column) return (row[column] ?? null) as T;
-      return row as T;
-    },
-    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
-      const result = await run();
-      return { results: result.results as T[], success: true, meta: { changes: result.meta.changes, duration: result.meta.duration } };
-    },
-    async run<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
-      const result = await run();
-      return { results: result.results as T[], success: true, meta: { changes: result.meta.changes, duration: result.meta.duration } };
-    },
-    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
-  };
-  return statement;
 }

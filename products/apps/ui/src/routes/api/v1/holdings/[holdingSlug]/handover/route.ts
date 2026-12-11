@@ -1,7 +1,7 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import { handoverView, publishHandover,publishRecoverableHandover } from "@erpx/operations-server/public/handover";
-import { nativePublishHandover, nativeSocialAvailable } from "@erpx/collaboration-server/public/native-social-page";
+import { handoverView } from "@erpx/operations-server/public/handover";
+import { nativePublishHandover } from "@erpx/collaboration-server/public/native-social-page";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { holdingResources } from "../../../../../../../../../../platform/runtime/server/src/public/runtime";
@@ -28,13 +28,10 @@ export async function POST(request: Request, context: Context) {
     const key = request.headers.get("Idempotency-Key");
     if (!key || !/^[a-f0-9-]{36}$/i.test(key))
       throw new ApiError(422, "COMMAND_KEY_REQUIRED", "Provide a valid publish key.");
-    const actor = await requireWorkContext((await context.params).holdingSlug);
+    await requireWorkContext((await context.params).holdingSlug);
     const input = await request.json();
-    if (nativeSocialAvailable())
-      return Response.json(canonicalDestinationLinks({ data: await nativePublishHandover(request, (await context.params).holdingSlug, input, key) }), { headers });
-    const [{ write }, snapshot] = await Promise.all([
-      holdingResources(actor.holdingId), workSnapshot(actor),
-    ]);
-    return Response.json(canonicalDestinationLinks({ data: await (request.headers.get('x-erpx-handover-publication')==='recoverable'?publishRecoverableHandover(write,actor,snapshot,input,key):publishHandover(write,actor,snapshot,input,key)) }), { headers });
+    // Publish is native-owned (POST /feed/handovers): a missing native
+    // transport fails closed with 503 instead of the TS publish commands.
+    return Response.json(canonicalDestinationLinks({ data: await nativePublishHandover(request, (await context.params).holdingSlug, input, key) }), { headers });
   } catch (error) { return errorResponse(error); }
 }

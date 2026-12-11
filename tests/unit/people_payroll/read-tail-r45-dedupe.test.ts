@@ -5,7 +5,6 @@ import {
   ppRd45EngagementProjection,
   ppRd45PeopleProjection,
   ppRd45ReceiptMarkerProjection,
-  ppRd45RunByIdProjection,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r45-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -17,7 +16,6 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbo
 
 const render = {
   ppRd45EngagementProjection: (a: string[]) => ppRd45EngagementProjection(a[0]),
-  ppRd45RunByIdProjection: (a: string[]) => ppRd45RunByIdProjection(a[0]),
   ppRd45PeopleProjection: (a: string[]) => ppRd45PeopleProjection(a[0]),
   ppRd45CompRevisionProjection: (a: string[]) => ppRd45CompRevisionProjection(a[0]),
   ppRd45ReceiptMarkerProjection: (a: string[]) => ppRd45ReceiptMarkerProjection(a[0], a[1]),
@@ -89,34 +87,19 @@ const oracles: Row[] = [
     literal: `SELECT ${compCols} FROM hr_compensation_revisions`,
     call: `ppRd45CompRevisionProjection("${compCols.replace(/"/g, '\\"')}")`,
   },
-  // Family 5 — receipt marker projection (2 -> 1, -1)
-  {
-    file: 'project-worker-startup-source-sql.ts',
-    sym: 'ppRd45ReceiptMarkerProjection',
-    args: ['record_id person_id', '_projectWorkerStartup'],
-    literal: `SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup')`,
-    call: `ppRd45ReceiptMarkerProjection('record_id person_id',projectWorkerMarker)`,
-  },
-  {
-    file: 'project-worker-startup-source-sql.ts',
-    sym: 'ppRd45ReceiptMarkerProjection',
-    args: ['record_id id', '_projectWorkerPlacement'],
-    literal: `SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement')`,
-    call: `ppRd45ReceiptMarkerProjection('record_id id',projectWorkerPlacementMarker)`,
-  },
+  // Family 5 receipt-marker startup reads are owned by Rust native kinds; no TS builder call remains.
 ];
 
 // Callers that moved onto native read-plan kinds; the delegate column is '' when the
 // caller names the kind directly, otherwise the module that reaches it on its behalf.
 const migrated: Array<[string, string, string, string, string, string]> = [
-  ['payroll-readiness.ts', `ppRd45RunByIdProjection("${runCols}")`, '"SELECT id,company_id,pay_group_id,country_pack_id', 'PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN', '', '[runId, companyId]'],
-  ['people-payroll.ts', 'ppRd45RunByIdProjection("id,status,currency")', 'SELECT id,status,currency FROM hr_payroll_runs WHERE id=? AND company_id=?', 'PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE', '', '[sourceId, companyId]'],
+  ['payroll-readiness.ts', `ppRd45RunByIdProjection("${runCols}")`, '"SELECT id,company_id,pay_group_id,country_pack_id', 'people_payroll_rd_payroll_readiness_run', '', '[runId, companyId]'],
+  ['people-payroll.ts', 'ppRd45RunByIdProjection("id,status,currency")', 'SELECT id,status,currency FROM hr_payroll_runs WHERE id=? AND company_id=?', 'people_payroll_rd_payment_batch_source', '', '[sourceId, companyId]'],
 ];
 
 describe('People Payroll read-tail r45 five-family dedupe', () => {
   test('the five shared builders own byte-identical, read-only literals', () => {
     expect(ppRd45EngagementProjection('"a"')).toBe('SELECT "a" FROM hr_engagements');
-    expect(ppRd45RunByIdProjection('a')).toBe('SELECT a FROM hr_payroll_runs WHERE id=? AND company_id=?');
     expect(ppRd45PeopleProjection('a')).toBe('SELECT a FROM hr_people');
     expect(ppRd45CompRevisionProjection('a')).toBe('SELECT a FROM hr_compensation_revisions');
     expect(ppRd45ReceiptMarkerProjection('record_id id', 'marker')).toBe(
@@ -126,22 +109,22 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.sym).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(10);
+    expect(oracles.length).toBe(8);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds', () => {
     const shared = src('pp-read-tail-r45-sources.ts');
-    expect((shared.match(/export const ppRd45/g) ?? []).length).toBe(5);
+    expect((shared.match(/export const ppRd45/g) ?? []).length).toBe(4);
+    expect(shared).not.toContain('ppRd45RunByIdProjection');
     const expectedCounts: Record<string, [Sym, number][]> = {
       'benefits-owner-facts.ts': [['ppRd45EngagementProjection', 1]],
       'calendar-people-projection-sources.ts': [['ppRd45PeopleProjection', 1], ['ppRd45EngagementProjection', 1]],
       'package-obligations.ts': [['ppRd45EngagementProjection', 1], ['ppRd45CompRevisionProjection', 1]],
       'people-purchases.ts': [['ppRd45PeopleProjection', 0], ['ppRd45EngagementProjection', 0]],
       'platform-owner-projection-sources.ts': [['ppRd45CompRevisionProjection', 1]],
-      'project-worker-startup-source-sql.ts': [['ppRd45ReceiptMarkerProjection', 2]],
     };
     for (const o of oracles) { if (o.file === 'people-purchases.ts') expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call); else expect(src(o.file), o.file + ' builder call').toContain(o.call); }
-    for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'platform-owner-projection-sources.ts', 'project-worker-startup-source-sql.ts']) {
+    for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'platform-owner-projection-sources.ts']) {
       expect(src(name), name + ' imports r45 builders').toContain("from './pp-read-tail-r45-sources'");
     }
     expect(src('benefits-owner-facts.ts')).not.toContain('engagements:"SELECT');
@@ -157,9 +140,7 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     expect(src('project-worker-startup-source-sql.ts')).not.toContain('projectWorkerMarkedRows=`SELECT');
     expect(src('project-worker-startup-source-sql.ts')).not.toContain('projectWorkerPlacementMarkedRows=`SELECT');
     expect(src('people-purchases.ts')).not.toContain('.bind(target.id).first<Source>()');
-    expect(src('people-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_PERSON');
-    expect(src('project-worker-startup-source-sql.ts')).toContain("ppRd45ReceiptMarkerProjection('record_id person_id',projectWorkerMarker)");
-    expect(src('project-worker-startup-source-sql.ts')).toContain("ppRd45ReceiptMarkerProjection('record_id id',projectWorkerPlacementMarker)");
+    expect(src('people-purchases.ts')).toContain('people_payroll_rd_people_source_person');
     for (const [name, pairs] of Object.entries(expectedCounts)) {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
     }
@@ -172,8 +153,11 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     const exported = src('native-people-payroll-read.ts');
     for (const [file, call, absent, kind, delegate, shape] of migrated) {
       const text = src(file);
-      const value = exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
+      const value = kind.startsWith('people_payroll_rd_') ? kind : exported.match(new RegExp(`export const ${kind} = '([^']+)'`))?.[1];
       expect(value, kind).toBeTruthy();
+      if (kind.startsWith('people_payroll_rd_')) {
+        expect(exported, file).not.toContain(`export const ${kind.toUpperCase()} = '`);
+      }
       expect(text, file + ' builder call removed').not.toContain(call);
       expect(text, file + ' inline copy removed').not.toContain(absent);
       expect(reads).toContain(`"${value}"`);
@@ -181,8 +165,8 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
       expect(reached, file + ' native read kind').toContain(kind);
       expect(text, file + ' binds unchanged').toContain(shape);
     }
-    expect(src('payroll-readiness.ts')).toContain('one<Run>(PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, [runId, companyId])');
-    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE, [sourceId, companyId]');
+    expect(src('payroll-readiness.ts')).toContain("one<Run>('people_payroll_rd_payroll_readiness_run', [runId, companyId])");
+    expect(src('people-payroll.ts')).toContain("'people_payroll_rd_payment_batch_source', [sourceId, companyId]");
   });
 
   test('locks, native kinds, cross-owner projections and r1-r44 builders stay untouched', () => {
@@ -193,14 +177,9 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     expect(src('payroll-purchases.ts')).toContain('PP_LOCK_PAYROLL_BATCH_SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r49-sources.ts')).toContain('filesProjectionSources.attachments');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('filesProjectionSources.attachments');
     expect(src('pp-read-tail-r44-sources.ts')).toContain('export const ppRd44NamedSourceProjection');
-    expect(src('pp-read-tail-r43-sources.ts')).toContain('export const ppRd43ActiveLeavePolicyProjection');
+    expect(src('pp-read-tail-r43-sources.ts')).not.toContain('ppRd43ActiveLeavePolicyProjection');
     expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42FourColOwnerProjection');
-    expect(src('pp-read-tail-r40-sources.ts')).toContain('export const ppRd40UnlinkedUserByCompany');
-    expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
     expect(src('pp-read-tail-r20-sources.ts')).toContain('PP_RD20_HR_ENGAGEMENTS_FROM_SQL');
     for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'payroll-readiness.ts', 'people-payroll.ts', 'platform-owner-projection-sources.ts', 'project-worker-startup-source-sql.ts', 'pp-read-tail-r44-sources.ts']) {
@@ -221,6 +200,6 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1272);
-    expect(total).toBe(278);
+    expect(total).toBe(105);
   });
 });

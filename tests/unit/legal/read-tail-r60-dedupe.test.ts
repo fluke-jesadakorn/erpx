@@ -4,8 +4,15 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalItemKeyHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r54 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer composed exactly as the retired delegate did. */
+const legalItemKeyHeadSql = (
+  columns: string,
+  table: string,
+  key2?: 'instance_id' | 'document_id' | 'created_by',
+) => legalPointByKeySql(columns, table, 'item_id') + (key2 ? ` AND ${key2}=?` : '');
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -51,15 +58,13 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
 
   it('keeps no r22 definition, no prod caller (native reads own the family), and closed delegation in the kept heads', async () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r22-sources.ts'))).toBe(false);
-    const [r54, r36, documents, copies] = await Promise.all([
-      src('legal-read-tail-r54-sources.ts'), src('legal-read-tail-r36-sources.ts'),
+    const [documents, copies] = await Promise.all([
       src('legal/documents.ts'), src('legal/executed-copies.ts'),
     ]);
-    expect(r54).toContain("from './legal-read-tail-r36-sources'");
-    expect(r54).not.toContain('SELECT ');
-    expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r54-sources.ts'))).toBe(false);
     // Both callers keep their exact projections, binds and first<T> shapes.
-    expect(documents).toContain('LEGAL_RD_APPROVED_VERSION');
+    expect(documents).toContain('legal_rd_approved_version');
+    expect(documents).not.toContain('LEGAL_RD_APPROVED_VERSION');
     expect(documents).not.toContain('legalApprovedCycleSql');
     // Lane 26 moved the executed-copy approved-cycle read to the native owner.
     expect(copies).toContain('approval:async id=>(await readFor(id)).approval,');
@@ -67,13 +72,13 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
   });
 
   it('leaves law-corpus, destruction, point heads, citations and locks untouched', async () => {
-    const [corpus, nativeReads, citations, purchases] = await Promise.all([
+    const [corpus, nativeReads, citations, purchases, plan] = await Promise.all([
       src('legal/law-corpus.ts'), src('native-legal-read.ts'),
-      src('legal/citations.ts'), src('portal-purchases.ts'),
+      src('legal/citations.ts'), src('portal-purchases.ts'), src('native_read_plan.rs'),
     ]);
     // r57 native law-corpus cutover and r58 destruction documents head remain.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalItemKeyHeadSql');
+    expect(plan).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).not.toContain('legalItemKeyHeadSql');
     // The r34 id+key head is retired with r59's families; the r32 base remains.
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r34-sources.ts'))).toBe(false);
     expect(citations).toContain('export function legalCitation');

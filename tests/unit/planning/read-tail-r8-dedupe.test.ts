@@ -28,10 +28,10 @@ describe('Planning read-tail r8 parameterized branch-scoped list family', () => 
 
   test('every former list site is native-owned; no TS prepare/bind remains', () => {
     const text = src('production-command-sources-read.ts');
-    expect(text).toContain('PLANNING_RD_SCENARIOS');
-    expect(text).toContain('nativePlanningReadAll<Row>(PLANNING_RD_RECOMMENDATIONS,[companyId,branchId,branchId2],db)'); // recommendations list is RD-transport native-owned
-    expect(text).toContain('nativePlanningReadAll<Row>(PLANNING_RD_RESOURCES,[companyId,branchId,branchId2],db)'); // resources list is RD-transport native-owned
-    expect(text).toContain('nativePlanningReadAll<Row>(PLANNING_RD_CALENDAR,[companyId,branchId,branchId2],db)'); // calendar list is RD-transport native-owned
+    expect(text).toContain('command-sources.scenarios');
+    expect(text).toContain("nativePlanningReadAll<Row>('command-sources.recommendations',[companyId,branchId,branchId2],db)"); // recommendations list is RD-transport native-owned
+    expect(text).toContain("nativePlanningReadAll<Row>('command-sources.resources',[companyId,branchId,branchId2],db)"); // resources list is RD-transport native-owned
+    expect(text).toContain("nativePlanningReadAll<Row>('command-sources.calendar',[companyId,branchId,branchId2],db)"); // calendar list is RD-transport native-owned
     expect(text).not.toContain('nativeResources(');
     expect(text).not.toContain('nativeCalendar(');
     expect(text).toContain('nativePlanningGuard('); // r3 family is owner-planned
@@ -51,7 +51,7 @@ describe('Planning read-tail r8 parameterized branch-scoped list family', () => 
     expect(existsSync(resolve(srcRoot, 'adapters/planning-attachment-target-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
     expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
-    expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
+    expect(src('resources-read.ts')).toContain('resources.guard-calendar-version');
     expect(src('scenarios.ts')).toContain("from './production-command-sources-read'");
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('production-command-sources-read.ts')).toContain('NATIVE_PLANNING_REQUIRED');

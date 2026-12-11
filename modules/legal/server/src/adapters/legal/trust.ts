@@ -14,7 +14,7 @@ import { createLegalTrustApplication, type LegalTrustMaterial } from "@erpx/lega
 import { legalTrustProcessing } from '@erpx/collaboration-server/public/native/native-legal-trust-processing';
 import { nativeLegalAuxiliaryRead } from '../native-legal-auxiliary';
 import { nativeLegalTrustMaterial } from '../native-lane-26/client';
-import { nativeLegalGuard, LEGAL_GUARD_TRUST_LIMIT, LEGAL_GUARD_TRUST_VERSION } from '../native-legal-read';
+import { nativeLegalGuard } from '../native-legal-read';
 /** Exact projection of the native `trust` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
 type LegalTrustViewRow = {
@@ -27,8 +27,8 @@ function application(db: SqlDatabase, a: WorkContext) {const native=legalTrustPr
     view: () => nativeLegalAuxiliaryRead<LegalTrustViewRow[]>(a, 'trust'),
     replay: (key, operation, raw) => replayCommand(db, a, key, operation, a.companyId, raw), lock: () => stage(lock(db, a.companyId)),
     material: async id => nativeLegalTrustMaterial(a, id ?? '') as Promise<LegalTrustMaterial | null>,
-    addition: async (key, input, content, checksum, now) => [nativeLegalGuard(LEGAL_GUARD_TRUST_LIMIT, key, "trust-limit", [a.companyId], db), await native.addition({ key, kind: input.kind, name: input.name, source: input.source, content, checksum, now })].map(stage),
-    decision: async (key, row, state) => [nativeLegalGuard(LEGAL_GUARD_TRUST_VERSION, key, "trust-version", [row.id, row.version], db), await native.decision({ key, state, id: row.id, version: row.version })].map(stage),
+    addition: async (key, input, content, checksum, now) => [nativeLegalGuard('legal_guard_trust_limit', key, "trust-limit", [a.companyId], db), await native.addition({ key, kind: input.kind, name: input.name, source: input.source, content, checksum, now })].map(stage),
+    decision: async (key, row, state) => [nativeLegalGuard('legal_guard_trust_version', key, "trust-version", [row.id, row.version], db), await native.decision({ key, state, id: row.id, version: row.version })].map(stage),
     commit: (key, operation, raw, writes) => nativeLegalCommandCommit(db, a, key, operation, raw, a.companyId, 1, { id: a.companyId, version: 1 }, writes.map(write => { const statement = statements.get(write); if (!statement) throw new Error("LEGAL_WRITE_REPOSITORY_MISMATCH"); return statement; })),
   } });
 }

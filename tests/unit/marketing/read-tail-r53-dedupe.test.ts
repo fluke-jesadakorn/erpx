@@ -105,7 +105,7 @@ describe('marketing read-tail r53 dedupe', () => {
     const repo = await src('marketing.ts');
     expect(repo).not.toContain("import {marketingSelectHeadSql} from './select-head-sql';");
     expect(repo).not.toContain("marketingSelectHeadSql('id,display_name name',");
-    expect(repo).toContain('MARKETING_RD_BRANCHES');
+    expect(repo).toContain("'marketing-branches'");
     expect(repo).not.toContain('SELECT id,display_name name FROM (');
     expect(headTokens(repo)).toBe(0); // lane 40 moved the aggregate to native Rust
   });
@@ -117,16 +117,16 @@ describe('marketing read-tail r53 dedupe', () => {
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
     expect(headTokens(await src('marketing-purchase-union-sql.ts'))).toBe(0);
     expect(headTokens(await src('marketing-clocked-report-frame.ts'))).toBe(0);
-    expect(headTokens(await src('executive-label-sql.ts'))).toBe(0);
+    await expect(src('executive-label-sql.ts')).rejects.toThrow();
     expect((await src('marketing.ts')).match(/SELECT COALESCE\(NULLIF\(BTRIM\(attribution_json/)).toBeNull();
     expect(await src('marketing.ts')).toContain('LANE40_CAMPAIGN_SUMMARY');
   });
 
   it('leaves settlement, receipts, candidate sources, locks, command_receipts and the purchase union untouched', async () => {
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
     expect(await src('crm-purchase-sources.ts')).toContain(
       'candidate.* FROM marketing_lead_candidates candidate',
     );

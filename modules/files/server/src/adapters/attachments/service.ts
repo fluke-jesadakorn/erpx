@@ -457,7 +457,6 @@ export function prepareAttachmentBinding(db: SqlDatabase, actor: WorkContext, in
     commandId: string;
     bindingId: string;
 }, options: AttachmentServiceOptions = {}) { return service.prepareAttachmentBinding(unit(db), actor, input, options); }
-export function attachmentRecordVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now = Date.now(), context?: {actor:WorkContext;commandId:string}) { return service.attachmentRecordVersionStep(unit(db), targetType, targetId, expectedVersion, now, context); }
 export function bindRecordAttachmentSet(db: SqlDatabase, actor: WorkContext, setId: string, expectedTargetVersion: number, commandId: string, options: AttachmentServiceOptions = {}) { return service.bindRecordAttachmentSet(unit(db), actor, setId, expectedTargetVersion, commandId, options); }
 export function bindCompatibilityAttachmentSet(db: SqlDatabase, actor: WorkContext, setId: string, expectedTargetVersion: number, commandId: string, options: AttachmentServiceOptions = {}) { return service.bindCompatibilityAttachmentSet(unit(db), actor, setId, expectedTargetVersion, commandId, options); }
 export function createAttachmentPublication(db: SqlDatabase, files: FileStore, actor: WorkContext, input: {

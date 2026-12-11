@@ -9,7 +9,7 @@ import {
     overtimeTimeConflict,
 } from './pp-read-tail-r26-native';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_OVERTIME_LIST,PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY_VERSION} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import{nativeOvertimeReadRepository}from '@erpx/people-payroll-server/adapters/overtime-read';
 import type{getOvertime}from '@erpx/people-payroll-server/public/overtime-read';
 import {workforcePurchaseControls,withWorkforcePurchasedRead,withWorkforcePurchasedCommand} from "@erpx/people-payroll-server/adapters/workforce-purchases";
@@ -62,7 +62,7 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
         readListOvertimeRows(companyId: string, userId: string, userId2: string, assignmentId: string) {
             return nativePeoplePayrollReadAll<{
                 id: string;
-            }>(PEOPLE_PAYROLL_RD_OVERTIME_LIST, [companyId, userId, userId2, assignmentId], database);
+            }>('people_payroll_rd_overtime_list', [companyId, userId, userId2, assignmentId], database);
         },
         stageCreateOvertimeEffect(id: string, companyId: string, engagement_id: string, person_id: string, branch_id: string | null, department_id: string | null, userId: string, mode: "advance" | "retrospective", timezone: string, startLocal: string, endLocal: string, startsAt: number, endsAt: number, breakMinutes: number, minutes: number, reason: string, lateExplanation: string, rosterShiftId: string | null, now: number, now2: number) { return nativePpStatement('pp_overtime_stmt_1').bind(id, companyId, engagement_id, person_id, branch_id, department_id, userId, mode, timezone, startLocal, endLocal, startsAt, endsAt, breakMinutes, minutes, reason, lateExplanation, rosterShiftId, now, now2); },
         readCommandOvertimeEffect(id: string, companyId: string) { return ppLockFirst(PP_LOCK_OVERTIME_REQUEST_ROW, [id, companyId], database, companyId); },
@@ -78,7 +78,7 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
         readSetOvertimeEligibilityCurrent(companyId: string, engagementId: string) {
             return nativePeoplePayrollReadAll<{
                 version: number;
-            }>(PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY_VERSION, [companyId, engagementId], database).then(result => result.results[0] ?? null);
+            }>('people_payroll_rd_overtime_eligibility_version', [companyId, engagementId], database).then(result => result.results[0] ?? null);
         },
         stageSetOvertimeEligibilityEffect(topLevel: boolean, engagementId: string, companyId: string) { return nativePpStatement('pp_overtime_stmt_7').bind(topLevel, engagementId, companyId); },
         stageSetOvertimeEligibilityEffect2(companyId: string, engagementId: string, eligible: boolean, reason: string, userId: string, now: number, version: number) { return nativePpStatement('pp_overtime_stmt_8').bind(companyId, engagementId, eligible, reason, userId, now, version); } };

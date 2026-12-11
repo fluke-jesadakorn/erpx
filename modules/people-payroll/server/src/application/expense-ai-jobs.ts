@@ -5,11 +5,11 @@ import { expenseAiDocuments } from "@erpx/people-payroll-server/domain/expense-a
 import { expenseAiEvidencePages, expenseAiFailure, reconcileExpenseAiResults, validateExpenseAiResult } from "@erpx/people-payroll-server/domain/expense-ai-processing";
 import type { ExpenseCommandPort, ExpenseMutation, ExpenseRecord } from "@erpx/people-payroll-server/application/expense-commands";
 
-export type ExpenseAiQueueInput = { paymentId: string | null; expectedVersion: number; retry: boolean; financePolicyVersion?: number };
+type ExpenseAiQueueInput = { paymentId: string | null; expectedVersion: number; retry: boolean; financePolicyVersion?: number };
 export type ExpenseAiSourceFacts = { claim: AiClaim; payment: ExpenseRecord | null; evidence: EvidenceDocument[]; sourceVersion: number; digest: string; native: unknown };
-export type ExpenseAiConfiguration = { snapshot: string; native: unknown };
-export type ExpenseAiFinancePolicy = { version: number; timezone: string; daily_limit: number; monthly_limit: number };
-export type ExpenseAiPage = ReturnType<typeof expenseAiEvidencePages>[number];
+type ExpenseAiConfiguration = { snapshot: string; native: unknown };
+type ExpenseAiFinancePolicy = { version: number; timezone: string; daily_limit: number; monthly_limit: number };
+type ExpenseAiPage = ReturnType<typeof expenseAiEvidencePages>[number];
 export interface ExpenseAiQueuePorts extends ExpenseCommandPort<StaffActor> {
   captureActor(actor: StaffActor): Promise<StaffActor>;
   financePolicy(companyId: string, version: number | undefined): Promise<ExpenseAiFinancePolicy | null>;
@@ -47,8 +47,8 @@ export function createQueueExpenseAi(ports: ExpenseAiQueuePorts) {
 
 export type ExpenseAiJob = { id: string; company_id: string; expense_id: string; payment_draft_id: string | null; stage: string; evidence_digest: string; provider_json: string; actor_json: string | null; finance_policy_version: number | null };
 export type ExpenseAiUsage = Record<"image" | "text", { input: number; output: number; attempted: boolean }>;
-export type ExpenseAiOutput = { result: unknown; inputTokens: number; outputTokens: number };
-export type ExpenseAiContext = { stage: string; claim: AiClaim; payment: ExpenseRecord | null; accounts: { id: string; name: string; currency: string }[]; periods: { id: string }[] };
+type ExpenseAiOutput = { result: unknown; inputTokens: number; outputTokens: number };
+type ExpenseAiContext = { stage: string; claim: AiClaim; payment: ExpenseRecord | null; accounts: { id: string; name: string; currency: string }[]; periods: { id: string }[] };
 export interface ExpenseAiWorkerPorts {
   error: ExpenseCommandPort["error"];
   claim(id: string): Promise<{ lease: string; row: ExpenseAiJob } | null>;

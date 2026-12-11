@@ -307,14 +307,14 @@ describe('native preventive-plan read transport',()=>{
    'modules/maintenance/server/src/adapters/native-preventive-read.ts',
    'modules/maintenance/server/src/public/native-preventive-read.ts',
    'modules/maintenance/server/src/public/maintenance-preventive.ts',
-   'modules/maintenance/server/src/application/preventive-plan.ts',
-   'modules/maintenance/server/src/domain/preventive-plan.ts',
-   'modules/maintenance/server/src/domain/recurrence.ts',
   ];
   for(const path of native){
    expect(readFileSync(new URL(`${root}${path}`,import.meta.url),'utf8')).not.toMatch(/\b(?:SELECT|INSERT|UPDATE|DELETE)\b/i);
   }
   expect(()=>readFileSync(new URL(`${root}modules/maintenance/server/src/adapters/preventive-plan.ts`,import.meta.url))).toThrow();
+  expect(()=>readFileSync(new URL(`${root}modules/maintenance/server/src/application/preventive-plan.ts`,import.meta.url))).toThrow();
+  expect(()=>readFileSync(new URL(`${root}modules/maintenance/server/src/domain/preventive-plan.ts`,import.meta.url))).toThrow();
+  expect(()=>readFileSync(new URL(`${root}modules/maintenance/server/src/domain/recurrence.ts`,import.meta.url))).toThrow();
   const workItems=readFileSync(new URL(`${root}modules/work-projection/server/src/adapters/work-items.ts`,import.meta.url),'utf8');
   expect(workItems).toContain('public/native-preventive-read');
   expect(workItems).toContain('preventivePlanWork(actor)');
@@ -327,83 +327,18 @@ describe('native preventive-plan read transport',()=>{
 /** The downtime-evidence transport is a strict projection of the native GET:
  * it forwards only bounded query facts, rechecks the current context and never
  * builds owner SQL or falls back to the retained TypeScript reader. */
-describe('native downtime-evidence read transport',()=>{
- const key='ERPX_NATIVE_MAINTENANCE_CONFIG';
- const cfg=()=>JSON.stringify({privateBaseUrl:'http://127.0.0.1:44992',timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'holding'}]});
- const actor={
-  userId:'user',holdingId:'holding',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,
-  assignmentId:'assignment',role:'owner',assignmentScope:'holding',scope:{kind:'holding'},
-  authority:{revision:7,assignmentVersion:3},modules:['maintenance'],
-  iam:{permissions:['records.read','records.write','records.review']},
- } as unknown as import('@erpx/identity-access-server/public/authorization').WorkContext;
- const evidence={id:'work',version:'2',status:'completed',title:'Bearing replacement',asset_code:'A-1',
-  asset_name:'Asset One',downtime_started_at:'1000',downtime_ended_at:'2000'};
- const context={companyId:'company',assignmentId:'assignment',revision:7,assignmentVersion:3,permissions:['records.read','records.write','records.review']};
- const input={from:0,to:1800000000000,query:'Bearing',limit:2,cursor:{endedAt:1500,id:'previous'},recordId:'work'};
- const okJson=(data:unknown)=>new Response(JSON.stringify({data,context}),{status:200,headers:{'content-type':'application/json'}});
- const load=()=>import('../../../modules/maintenance/server/src/public/native-downtime-evidence');
- let spy:ReturnType<typeof vi.spyOn>;
- beforeEach(()=>{vi.stubEnv(key,cfg());});
- afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();});
-
- it('forwards bounded query facts and the current context without building owner SQL',async()=>{
-  spy=vi.spyOn(globalThis,'fetch').mockResolvedValue(okJson([evidence]));
-  const {nativeDowntimeEvidenceRows,nativeDowntimeReadConfigured}=await load();
-  expect(nativeDowntimeReadConfigured()).toBe(true);
-  const db={prepare:vi.fn(()=>{throw Error('downtime evidence read must not build SQL');})} as unknown as import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase;
-  const rows=await nativeDowntimeEvidenceRows(actor,input,db);
-  expect(rows).toEqual([evidence]);
-  const url=new URL(String(spy.mock.calls[0][0]));
-  expect(url.pathname).toBe('/api/v1/holdings/acme/maintenance/downtime-evidence');
-  expect(url.searchParams.get('from')).toBe('0');
-  expect(url.searchParams.get('to')).toBe('1800000000000');
-  expect(url.searchParams.get('query')).toBe('Bearing');
-  expect(url.searchParams.get('limit')).toBe('2');
-  expect(url.searchParams.get('cursorEndedAt')).toBe('1500');
-  expect(url.searchParams.get('cursorId')).toBe('previous');
-  expect(url.searchParams.get('recordId')).toBe('work');
-  expect(spy.mock.calls[0][1]).toMatchObject({method:'GET',cache:'no-store',redirect:'error'});
-  expect(new Headers((spy.mock.calls[0][1] as RequestInit).headers as HeadersInit).get('x-erpx-context-revision')).toBe('7');
-  expect(db.prepare).not.toHaveBeenCalled();
- });
-
- it('fails closed for missing config, forbidden, changed context and malformed rows',async()=>{
-  const {nativeDowntimeEvidenceRows}=await load();
-  vi.unstubAllEnvs();delete process.env[key];
-  await expect(nativeDowntimeEvidenceRows(actor,input)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_UNAVAILABLE'});
-  vi.stubEnv(key,cfg());
-  spy=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response('{}',{status:403}));
-  await expect(nativeDowntimeEvidenceRows(actor,input)).rejects.toMatchObject({status:403,code:'MAINTENANCE_DOWNTIME_EVIDENCE_FORBIDDEN'});
-  spy.mockResolvedValue(new Response(JSON.stringify({data:[evidence],context:{...context,revision:8}}),{status:200,headers:{'content-type':'application/json'}}));
-  await expect(nativeDowntimeEvidenceRows(actor,input)).rejects.toMatchObject({status:409,code:'WORK_CONTEXT_CHANGED'});
-  spy.mockResolvedValue(new Response(JSON.stringify({data:[{...evidence,extra:true}],context}),{status:200,headers:{'content-type':'application/json'}}));
-  await expect(nativeDowntimeEvidenceRows(actor,input)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_RESPONSE_INVALID'});
-  spy.mockResolvedValue(new Response(JSON.stringify({data:[evidence],context}),{status:200,headers:{'content-type':'text/plain'}}));
-  await expect(nativeDowntimeEvidenceRows(actor,input)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_READ_UNAVAILABLE'});
- });
-
- it('rejects unbounded queries before any fetch and refuses a missing holding',async()=>{
-  const {nativeDowntimeEvidenceRows}=await load();
-  spy=vi.spyOn(globalThis,'fetch').mockResolvedValue(okJson([evidence]));
-  for(const bad of [{...input,limit:51},{...input,query:'x'.repeat(201)},{...input,cursor:{endedAt:1,id:''}},{...input,recordId:''}]){
-   await expect(nativeDowntimeEvidenceRows(actor,bad)).rejects.toMatchObject({status:422,code:'MAINTENANCE_DOWNTIME_QUERY_INVALID'});
-  }
-  expect(spy).not.toHaveBeenCalled();
-  const foreign={...actor,holdingId:'other'} as typeof actor;
-  await expect(nativeDowntimeEvidenceRows(foreign,input)).rejects.toMatchObject({status:409,code:'WORK_CONTEXT_CHANGED'});
- });
-
- it('keeps both TS transport modules free of owner SQL so the native GET is the sole read authority',async()=>{
-  const {readFileSync}=await import('node:fs');
+describe('retired TS downtime-evidence transport',()=>{
+ it('retires both TS modules; the Rust downtime-evidence route and work plan own the read',async()=>{
+  const {readFile}=await import('node:fs/promises');
   const adapters=new URL('../../../modules/maintenance/server/src/adapters/',import.meta.url);
   const pub=new URL('../../../modules/maintenance/server/src/public/',import.meta.url);
-  for(const file of [
-   new URL('native-downtime-evidence.ts',adapters),
-   new URL('native-downtime-evidence.ts',pub),
-  ]){
-   const source=readFileSync(file,'utf8');
-   expect(source).not.toMatch(/\b(?:SELECT|INSERT|UPDATE|DELETE)\b/i);
+  for(const file of [new URL('native-downtime-evidence.ts',adapters),new URL('native-downtime-evidence.ts',pub)]){
+   await expect(readFile(file,'utf8')).rejects.toThrow();
   }
+  const http=await readFile(new URL('http.rs',adapters),'utf8');
+  expect(http).toContain('/api/v1/holdings/{holding_slug}/maintenance/downtime-evidence');
+  const sql=await readFile(new URL('native_read_sql.rs',adapters),'utf8');
+  expect(sql).toContain('"maintenance_rd_work_downtime"');
  });
 });
 
@@ -430,28 +365,27 @@ describe('Maintenance finance record source fixed SQL',()=>{
 });
 
 
-/** Package settlement keeps the public Work/Plan source images for Finance but
- * delegates the local facts read and lock to the native Maintenance registry. */
+/** Package settlement delegates the facts read and lock to the native
+ * Maintenance registry; the TS Work/Plan source images are retired and the
+ * Rust package-facts statement owns them. */
 describe('Maintenance package settlement native cutover',()=>{
  const file='../../../modules/maintenance/server/src/adapters/package-obligations.ts';
- it('keeps the Finance source images and moves the local facts read to a plan kind',async()=>{
+ it('moves the local facts read to a plan kind and retires the TS source images',async()=>{
   const {readFile}=await import('node:fs/promises');
   const source=await readFile(new URL(file,import.meta.url),'utf8');
-  expect(source).toContain('const ownerSourceSql = (table:string,alias:string) =>');
-  expect(source).toContain('ownerSourceSql("maintenance_work_orders","work")');
-  expect(source).toContain('ownerSourceSql("maintenance_preventive_plans","plan")');
-  expect(source).toContain('MAINTENANCE_RD_PACKAGE_FACTS');
+  expect(source).toContain('maintenance_rd_package_facts');
   expect(source).toContain('nativeMaintenanceReadAll<{kind:string;id:string;version:number;state:string;pending:boolean}>');
   expect(source).not.toContain('database.prepare(`WITH scope');
   expect(source).not.toContain('LOCK TABLE');
-  expect(source).toContain('nativeMaintenanceLock(database,MAINTENANCE_LK_PACKAGE_SOURCES');
-  expect(source).toContain('export const maintenancePackageSettlementSources');
-  const {maintenancePackageSettlementSources}=await import('../../../modules/maintenance/server/src/adapters/package-obligations');
-  const {work,plans}=maintenancePackageSettlementSources;
-  expect(work.startsWith("SELECT work.*,COALESCE(asset.source_valid AND asset.branch_id=work.branch_id AND asset.department_id IS NOT DISTINCT FROM work.department_id,false) source_valid FROM maintenance_work_orders work LEFT JOIN")).toBe(true);
-  expect(plans.startsWith("SELECT plan.*,COALESCE(asset.source_valid AND asset.branch_id=plan.branch_id AND asset.department_id IS NOT DISTINCT FROM plan.department_id,false) source_valid FROM maintenance_preventive_plans plan LEFT JOIN")).toBe(true);
-  expect(maintenancePackageSettlementSources.occurrences).toBe('SELECT * FROM maintenance_preventive_occurrences');
-  expect(maintenancePackageSettlementSources.workEvents).toBe('SELECT * FROM maintenance_work_events');
+  expect(source).toContain('nativeMaintenanceLock(database,"maintenance_lk_package_sources"');
+  expect(source).not.toContain('maintenancePackageSettlementSources');
+  expect(source).not.toContain('ownerSourceSql');
+  expect(source).not.toContain('aliasRowsSql');
+  const sql=await readFile(new URL('../../../modules/maintenance/server/src/adapters/native_read_sql.rs',import.meta.url),'utf8');
+  expect(sql).toContain("SELECT work.*,COALESCE(asset.source_valid AND asset.branch_id=work.branch_id AND asset.department_id IS NOT DISTINCT FROM work.department_id,false) source_valid FROM maintenance_work_orders work LEFT JOIN");
+  expect(sql).toContain("SELECT plan.*,COALESCE(asset.source_valid AND asset.branch_id=plan.branch_id AND asset.department_id IS NOT DISTINCT FROM plan.department_id,false) source_valid FROM maintenance_preventive_plans plan LEFT JOIN");
+  expect(sql).toContain('maintenance_preventive_occurrences');
+  expect(sql).toContain('maintenance_work_events');
  });
 });
 
@@ -465,11 +399,11 @@ describe('Maintenance native read and guard plans',()=>{
   const source=await readFile(new URL(`${dir}work.ts`,import.meta.url),'utf8');
   expect(source.match(/SELECT/g)).toBeNull();
   expect(source).not.toContain('.prepare(');
-  for(const kind of ['MAINTENANCE_RD_WORK_ITEMS','MAINTENANCE_RD_WORK_ASSETS','MAINTENANCE_RD_WORK_CONSUMPTIONS','MAINTENANCE_RD_WORK_HISTORY','MAINTENANCE_RD_WORK_DOWNTIME']){
+  for(const kind of ['maintenance_rd_work_items','maintenance_rd_work_assets','maintenance_rd_work_consumptions','maintenance_rd_work_history','maintenance_rd_work_downtime']){
    expect(source).toContain(kind);
   }
-  expect(source).toContain('nativeMaintenanceReadAll<Work>(MAINTENANCE_RD_WORK_ITEMS,[a.userId,...args(a)],write,a)');
-  expect(source).toContain('nativeMaintenanceReadAll<MaintenanceDowntimeEvidenceRow>(MAINTENANCE_RD_WORK_DOWNTIME,values,write,a)');
+  expect(source).toContain("nativeMaintenanceReadAll<Work>('maintenance_rd_work_items',[a.userId,...args(a)],write,a)");
+  expect(source).toContain("nativeMaintenanceReadAll<MaintenanceDowntimeEvidenceRow>('maintenance_rd_work_downtime',values,write,a)");
   expect(source).toContain('input.query||null');
   expect(source).toContain('input.cursor?.endedAt??null');
   expect(source).toContain('input.cursor?.id??null');
@@ -484,11 +418,11 @@ describe('Maintenance native read and guard plans',()=>{
   const service=await readFile(new URL(`${dir}attachments-service-facts.ts`,import.meta.url),'utf8');
   const operational=await readFile(new URL(`${dir}attachments-operational-facts.ts`,import.meta.url),'utf8');
   expect(image).not.toMatch(/SELECT|jsonb_build_object|\.prepare\(/);
-  expect(image).toContain('MAINTENANCE_RD_ATTACHMENT_IMAGE');
+  expect(image).toContain('maintenance_rd_attachment_image');
   expect(image).toContain('nativeMaintenanceReadFirst<string>');
   expect(service).not.toMatch(/UPDATE|EXISTS\(SELECT|\.prepare\(/);
-  expect(service).toContain('MAINTENANCE_GD_ATTACHMENT_WORK');
-  expect(service).toContain('MAINTENANCE_WR_ATTACHMENT_WORK_VERSION');
+  expect(service).toContain('maintenance_gd_attachment_work');
+  expect(service).toContain('maintenance_wr_attachment_work_version');
   expect(service).toContain('nativeMaintenanceGuard(');
   expect(service).toContain('nativeMaintenanceWrite(');
   expect(operational).not.toMatch(/UPDATE|EXISTS\(SELECT|\.prepare\(/);
@@ -500,9 +434,9 @@ describe('Maintenance native read and guard plans',()=>{
   const settlement=await readFile(new URL(`${dir}asset-settlement-refs.ts`,import.meta.url),'utf8');
   const finance=await readFile(new URL(`${dir}finance-record-sources.ts`,import.meta.url),'utf8');
   const purchase=await readFile(new URL(`${dir}purchase-sources.ts`,import.meta.url),'utf8');
-  expect(settlement).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
-  expect(finance).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])');
-  expect(purchase).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
+  expect(settlement).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_settlement_refs",[])');
+  expect(finance).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_finance_sources",[])');
+  expect(purchase).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_purchase_sources",[])');
   const assetsPurchases=await readFile(new URL('../../../modules/assets/server/src/adapters/purchases.ts',import.meta.url),'utf8');
   const assetsObligations=await readFile(new URL('../../../modules/assets/server/src/adapters/package-obligations.ts',import.meta.url),'utf8');
   const finances=await readFile(new URL('../../../modules/finance/server/src/adapters/document-purchases.ts',import.meta.url),'utf8');
@@ -524,9 +458,9 @@ describe('Maintenance native read and guard plans',()=>{
   });
   const calendar=await readFile(new URL(`${dir}calendar-maintenance-facts.ts`,import.meta.url),'utf8');
   const executive=await readFile(new URL(`${dir}executive-metric-projections.ts`,import.meta.url),'utf8');
-  expect(calendar).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+  expect(calendar).toContain('maintenance_rd_calendar_facts_true');
   expect(calendar).toContain('nativeMaintenanceReadAll');
-  expect(executive).toContain('MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT');
+  expect(executive).toContain('maintenance_rd_exec_metric_open_work_orders_open_default');
   expect(executive).toContain('nativeMaintenancePlan');
  });
  it('retirement:ts-statements stays strictly below the pre-cutover baseline',async()=>{
@@ -595,7 +529,7 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
   const calendar=readFileSync(new URL(`${dir}calendar-maintenance-facts.ts`,import.meta.url),'utf8');
   const finance=readFileSync(new URL(`${dir}finance-record-sources.ts`,import.meta.url),'utf8');
   expect(shared.split('export const subqueryHead =').length-1).toBe(1);
-  expect(calendar).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+  expect(calendar).toContain('maintenance_rd_calendar_facts_true');
   expect(calendar).toContain('nativeMaintenanceReadAll');
   expect(calendar.match(/SELECT/g)).toBeNull();
   expect(finance).toContain('import {subqueryHead} from "./projection-lookup"');
@@ -605,7 +539,7 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
    expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
   }
   expect(calendar).not.toContain('LOCK TABLE');
-  expect(finance).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])');
+  expect(finance).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_finance_sources",[])');
  });
 });
 
@@ -658,14 +592,14 @@ describe('native Maintenance plan transport',()=>{
  it('executes an owner-planned read with the registered SQL and values',async()=>{
   const sql='SELECT * FROM maintenance_work_events WHERE work_order_id=? ORDER BY version';
   planFetch=vi.spyOn(globalThis,'fetch').mockResolvedValue(planOk(sql,['work-1'],'read'));
-  const {MAINTENANCE_RD_WORK_HISTORY,nativeMaintenanceReadAll}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
+  const {nativeMaintenanceReadAll}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
   const {seen,database}=planDb();
-  const result=await nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_HISTORY,['work-1'],database as never,{companyId:'company'});
+  const result=await nativeMaintenanceReadAll('maintenance_rd_work_history',['work-1'],database as never,{companyId:'company'});
   expect(result.results).toEqual([{id:'row'}]);
   expect(seen).toEqual([{sql,values:['work-1'],method:'all'}]);
   const [url,init]=planFetch.mock.calls[0] as [URL,RequestInit];
   expect(url.toString()).toBe('http://127.0.0.1:44992/api/v1/holdings/acme/maintenance/command-plan');
-  expect(JSON.parse(String(init.body))).toMatchObject({kind:MAINTENANCE_RD_WORK_HISTORY,values:['work-1']});
+  expect(JSON.parse(String(init.body))).toMatchObject({kind:'maintenance_rd_work_history',values:['work-1']});
   expect(new Headers(init.headers).get('host')).toBe('acme.example.com');
   expect(new Headers(init.headers).get('x-erpx-context-company')).toBe('company');
  });
@@ -676,10 +610,10 @@ describe('native Maintenance plan transport',()=>{
   planFetch=vi.spyOn(globalThis,'fetch')
    .mockResolvedValueOnce(planOk(readSql,['work-1','company'],'read'))
    .mockResolvedValueOnce(planOk(lockSql,[],'lock'));
-  const {MAINTENANCE_LK_PACKAGE_SOURCES,MAINTENANCE_RD_ATTACHMENT_IMAGE,nativeMaintenanceLock,nativeMaintenanceReadFirst}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
+  const {nativeMaintenanceLock,nativeMaintenanceReadFirst}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
   const {seen,database}=planDb();
-  await nativeMaintenanceReadFirst(MAINTENANCE_RD_ATTACHMENT_IMAGE,['work-1','company'],database as never,{companyId:'company'},'image');
-  await nativeMaintenanceLock(database as never,MAINTENANCE_LK_PACKAGE_SOURCES,[],{companyId:'company'});
+  await nativeMaintenanceReadFirst('maintenance_rd_attachment_image',['work-1','company'],database as never,{companyId:'company'},'image');
+  await nativeMaintenanceLock(database as never,'maintenance_lk_package_sources',[],{companyId:'company'});
   expect(seen).toEqual([
    {sql:readSql,values:['work-1','company'],method:'first'},
    {sql:lockSql,values:[],method:'run'},
@@ -693,28 +627,28 @@ describe('native Maintenance plan transport',()=>{
    .mockResolvedValueOnce(planOk(guardSql,['work-1','company',3],'guard'))
    .mockResolvedValueOnce(planOk(writeSql,[1000,'work-1',3],'write'));
   planWorkflow.assertionPlan.mockReturnValue({withContext:()=>({run:vi.fn().mockResolvedValue({results:[],success:true,meta:{changes:1,duration:0}})})});
-  const {MAINTENANCE_GD_ATTACHMENT_WORK,MAINTENANCE_WR_ATTACHMENT_WORK_VERSION,nativeMaintenanceGuard,nativeMaintenanceWrite}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
+  const {nativeMaintenanceGuard,nativeMaintenanceWrite}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
   const {seen,database}=planDb();
-  const guard=nativeMaintenanceGuard(database as never,'key','attachment-owner-0',MAINTENANCE_GD_ATTACHMENT_WORK,['work-1','company',3],{companyId:'company'}) as unknown as {withContext(context:unknown):{run():Promise<unknown>}};
+  const guard=nativeMaintenanceGuard(database as never,'key','attachment-owner-0','maintenance_gd_attachment_work',['work-1','company',3],{companyId:'company'}) as unknown as {withContext(context:unknown):{run():Promise<unknown>}};
   await guard.withContext({db:database,companyId:'company'}).run();
   expect(planWorkflow.assertionPlan).toHaveBeenCalledWith(database,'key','attachment-owner-0',{sql:guardSql,values:['work-1','company',3]});
-  const write=nativeMaintenanceWrite(database as never,MAINTENANCE_WR_ATTACHMENT_WORK_VERSION,[1000,'work-1',3],{companyId:'company'}) as unknown as {withContext(context:unknown):{run():Promise<unknown>}};
+  const write=nativeMaintenanceWrite(database as never,'maintenance_wr_attachment_work_version',[1000,'work-1',3],{companyId:'company'}) as unknown as {withContext(context:unknown):{run():Promise<unknown>}};
   await write.withContext({db:database,companyId:'company'}).run();
   expect(seen).toEqual([{sql:writeSql,values:[1000,'work-1',3],method:'run'}]);
  });
 
  it('fails closed before execution for missing config, wrong binds and substituted values',async()=>{
-  const {MAINTENANCE_RD_WORK_HISTORY,MAINTENANCE_RD_WORK_ITEMS,nativeMaintenanceReadAll}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
+  const {nativeMaintenanceReadAll}=await import('../../../modules/maintenance/server/src/adapters/native-maintenance-plan');
   const {database}=planDb();
-  await expect(nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_HISTORY,[],database as never)).rejects.toMatchObject({status:422,code:'MAINTENANCE_PLAN_BINDS_INVALID'});
-  await expect(nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_ITEMS,['user'],database as never)).rejects.toMatchObject({status:422});
+  await expect(nativeMaintenanceReadAll('maintenance_rd_work_history',[],database as never)).rejects.toMatchObject({status:422,code:'MAINTENANCE_PLAN_BINDS_INVALID'});
+  await expect(nativeMaintenanceReadAll('maintenance_rd_work_items',['user'],database as never)).rejects.toMatchObject({status:422});
   planFetch=vi.spyOn(globalThis,'fetch').mockResolvedValue(planOk('SELECT 1',['other'],'read'));
-  await expect(nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_HISTORY,['work-1'],database as never)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE'});
+  await expect(nativeMaintenanceReadAll('maintenance_rd_work_history',['work-1'],database as never)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE'});
   planFetch.mockResolvedValue(new Response('{}',{status:422}));
-  await expect(nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_HISTORY,['work-1'],database as never)).rejects.toMatchObject({status:422});
+  await expect(nativeMaintenanceReadAll('maintenance_rd_work_history',['work-1'],database as never)).rejects.toMatchObject({status:422});
   vi.unstubAllEnvs();
   delete process.env.ERPX_NATIVE_MAINTENANCE_CONFIG;
-  await expect(nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_HISTORY,['work-1'],database as never)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE'});
+  await expect(nativeMaintenanceReadAll('maintenance_rd_work_history',['work-1'],database as never)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE'});
  });
 
  it('executes the three cross-owner lock getters with byte-identical LK SQL (retire.maintenance.lock-getters)',async()=>{

@@ -192,6 +192,71 @@ pub const STRIPE_READPOSPAYMENTBYIDCOMPANY_540: &str = "stripe_readpospaymentbyi
 /// payment id only. The `FOR UPDATE` by-id reads and refund reads are
 /// unchanged and stay in TypeScript.
 pub const CORE_READPOSPAYMENTBYID_541: &str = "core_readpospaymentbyid_541";
+/// Caller-unit by-id sale row with the original row lock. Byte-identical to
+/// the shared `SELECT * FROM pos_sales WHERE id=? FOR UPDATE` head retired
+/// from the two `readPosSales1`/`readPosSales2` call sites in `pos-core.ts`
+/// (lane822). The `FOR UPDATE` clause executes on the caller's serializable
+/// unit, so the lock is held by the caller exactly as before; no TypeScript
+/// copy or fallback reader remains for this kind.
+pub const CORE_READPOSSALESLOCK_542: &str = "core_readpossaleslock_542";
+/// Caller-unit by-id fulfillment row with the original row lock. Byte-identical
+/// to the `posFulfillmentByIdLockSql` renderer head retired from
+/// `readPosFulfillments1` in `pos-core.ts` (lane876). The `FOR UPDATE` clause
+/// executes on the caller's serializable unit; no TypeScript copy remains.
+pub const CORE_READPOSFULFILLMENTSLOCK_543: &str = "core_readposfulfillmentslock_543";
+/// Caller-unit by-id register row with the original row lock. Byte-identical
+/// to the `posRegisterByIdLockSql` renderer head retired from
+/// `readPosRegisters3` in `pos-core.ts` (lane876).
+pub const CORE_READPOSREGISTERSLOCK_544: &str = "core_readposregisterslock_544";
+/// Caller-unit by-id room-charge reversal request row with the original row
+/// lock. Byte-identical to the `reversalRequest` literal in `pos-core.ts`
+/// (lane876).
+pub const CORE_REVERSALREQUESTLOCK_545: &str = "core_reversalrequestlock_545";
+/// Caller-unit settings company-id row with the original row lock.
+/// Byte-identical to the `readPosSettings2` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSSETTINGS2LOCK_546: &str = "core_readpossettings2lock_546";
+/// Caller-unit register list by Company/mode with the original row lock.
+/// Byte-identical to the `readPosRegisters1` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSREGISTERS1LOCK_547: &str = "core_readposregisters1lock_547";
+/// Caller-unit settings row by Company with the original row lock.
+/// Byte-identical to the `readPosSettings3` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSSETTINGS3LOCK_548: &str = "core_readpossettings3lock_548";
+/// Caller-unit catalog row by product/Company with the original row lock.
+/// Byte-identical to the `readPosCatalog1` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSCATALOG1LOCK_549: &str = "core_readposcatalog1lock_549";
+/// Caller-unit catalog row by product with the original row lock.
+/// Byte-identical to the `readPosCatalog2` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSCATALOG2LOCK_550: &str = "core_readposcatalog2lock_550";
+/// Caller-unit checkout job state row with the original row lock.
+/// Byte-identical to the `readPosJobs1` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSJOBS1LOCK_551: &str = "core_readposjobs1lock_551";
+/// Caller-unit ready connection row with the original row lock.
+/// Byte-identical to the `readPosConnections2` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSCONNECTIONS2LOCK_552: &str = "core_readposconnections2lock_552";
+/// Caller-unit unmapped settlement row with the original row lock.
+/// Byte-identical to the `readPosSettlements1` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSSETTLEMENTS1LOCK_553: &str = "core_readpossettlements1lock_553";
+/// Caller-unit paid payout settlement row with the original row lock.
+/// Byte-identical to the `readPosSettlements3` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSSETTLEMENTS3LOCK_554: &str = "core_readpossettlements3lock_554";
+/// Caller-unit exception job row with the original row lock. Byte-identical
+/// to the `readPosJobs2` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSJOBS2LOCK_555: &str = "core_readposjobs2lock_555";
+/// Caller-unit refund-payment join row with the original `FOR UPDATE OF rp,r`
+/// lock. Byte-identical to the `readPosRefundPayments3` literal in
+/// `pos-core.ts` (lane876).
+pub const CORE_READPOSREFUNDPAYMENTS3LOCK_556: &str = "core_readposrefundpayments3lock_556";
+/// Caller-unit by-id refund-payment row with the original row lock.
+/// Byte-identical to the `readPosRefundPayments5` literal in `pos-core.ts`
+/// (lane876).
+pub const CORE_READPOSREFUNDPAYMENTS5LOCK_557: &str = "core_readposrefundpayments5lock_557";
+/// Caller-unit by-id refund row with the original row lock. Byte-identical
+/// to the `readPosRefunds2` literal in `pos-core.ts` (lane876).
+pub const CORE_READPOSREFUNDS2LOCK_558: &str = "core_readposrefunds2lock_558";
+/// Caller-unit transaction-scoped Company advisory lock. Byte-identical to
+/// the `writeContext1` literal retired from `pos-core.ts` (lane939); the
+/// lock is taken on the caller's serializable unit exactly as before.
+pub const CORE_WRITECONTEXT1_559: &str = "core_writecontext1_559";
 pub const STRIPE_WRITEPOSSTRIPEEVENTS1_49: &str = "stripe_writeposstripeevents1_49";
 pub const STRIPE_WRITEPOSSTRIPEEVENTS2_53: &str = "stripe_writeposstripeevents2_53";
 pub const STRIPE_WRITEPOSCONNECTIONHISTORY1_58: &str = "stripe_writeposconnectionhistory1_58";
@@ -310,6 +375,24 @@ pub const KINDS: &[&str] = &[
     CORE_READPOSREGISTERBYID_539,
     STRIPE_READPOSPAYMENTBYIDCOMPANY_540,
     CORE_READPOSPAYMENTBYID_541,
+    CORE_READPOSSALESLOCK_542,
+    CORE_READPOSFULFILLMENTSLOCK_543,
+    CORE_READPOSREGISTERSLOCK_544,
+    CORE_REVERSALREQUESTLOCK_545,
+    CORE_READPOSSETTINGS2LOCK_546,
+    CORE_READPOSREGISTERS1LOCK_547,
+    CORE_READPOSSETTINGS3LOCK_548,
+    CORE_READPOSCATALOG1LOCK_549,
+    CORE_READPOSCATALOG2LOCK_550,
+    CORE_READPOSJOBS1LOCK_551,
+    CORE_READPOSCONNECTIONS2LOCK_552,
+    CORE_READPOSSETTLEMENTS1LOCK_553,
+    CORE_READPOSSETTLEMENTS3LOCK_554,
+    CORE_READPOSJOBS2LOCK_555,
+    CORE_READPOSREFUNDPAYMENTS3LOCK_556,
+    CORE_READPOSREFUNDPAYMENTS5LOCK_557,
+    CORE_READPOSREFUNDS2LOCK_558,
+    CORE_WRITECONTEXT1_559,
     STRIPE_WRITEPOSSTRIPEEVENTS1_49,
     STRIPE_WRITEPOSSTRIPEEVENTS2_53,
     STRIPE_WRITEPOSCONNECTIONHISTORY1_58,
@@ -544,6 +627,20 @@ pub const KINDS: &[&str] = &[
     // company-free attachment backfill image scan.
     crate::adapters::read_tail_r34_reads::ATTACHMENT_POLICY_PRODUCT,
     crate::adapters::read_tail_r34_reads::ATTACHMENT_BACKFILL_IMAGES,
+    // POS workspace reads (lane 895): closed owner statements retired from
+    // the inline literals in pos.ts, pos-core.ts, pos-daily.ts and
+    // pos-stripe.ts. The day-close/OAuth kinds carry the caller row lock.
+    crate::adapters::workspace_reads::REGISTER_CATALOG,
+    crate::adapters::workspace_reads::KITCHEN_LINES,
+    crate::adapters::workspace_reads::PMS_SOURCE_REVERSAL,
+    crate::adapters::workspace_reads::PMS_SOURCE,
+    crate::adapters::workspace_reads::PMS_SOURCE_PROPERTY,
+    crate::adapters::workspace_reads::PMS_PROPERTY,
+    crate::adapters::workspace_reads::DAY_CLOSE_LOCK,
+    crate::adapters::workspace_reads::OAUTH_STATE_LOCK,
+    crate::adapters::workspace_reads::ALLOCATED_GROUPS,
+    crate::adapters::workspace_reads::ALLOCATED_SOURCES,
+    crate::adapters::workspace_reads::SALES_PAGE,
 ];
 
 pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
@@ -647,6 +744,24 @@ fn sql(kind: &str) -> Option<&'static str> {
         CORE_READPOSREGISTERBYID_539 => r#"SELECT * FROM pos_registers WHERE id=?"#,
         STRIPE_READPOSPAYMENTBYIDCOMPANY_540 => r#"SELECT * FROM pos_payments WHERE id=? AND company_id=?"#,
         CORE_READPOSPAYMENTBYID_541 => r#"SELECT * FROM pos_payments WHERE id=?"#,
+        CORE_READPOSSALESLOCK_542 => r#"SELECT * FROM pos_sales WHERE id=? FOR UPDATE"#,
+        CORE_READPOSFULFILLMENTSLOCK_543 => r#"SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE"#,
+        CORE_READPOSREGISTERSLOCK_544 => r#"SELECT * FROM pos_registers WHERE id=? FOR UPDATE"#,
+        CORE_REVERSALREQUESTLOCK_545 => r#"SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE"#,
+        CORE_READPOSSETTINGS2LOCK_546 => r#"SELECT company_id FROM pos_settings WHERE company_id=? FOR UPDATE"#,
+        CORE_READPOSREGISTERS1LOCK_547 => r#"SELECT * FROM pos_registers WHERE company_id=? AND mode=? ORDER BY name,id FOR UPDATE"#,
+        CORE_READPOSSETTINGS3LOCK_548 => r#"SELECT * FROM pos_settings WHERE company_id=? FOR UPDATE"#,
+        CORE_READPOSCATALOG1LOCK_549 => r#"SELECT * FROM pos_catalog WHERE product_id=? AND company_id=? FOR UPDATE"#,
+        CORE_READPOSCATALOG2LOCK_550 => r#"SELECT * FROM pos_catalog WHERE product_id=? FOR UPDATE"#,
+        CORE_READPOSJOBS1LOCK_551 => r#"SELECT state FROM pos_jobs WHERE record_id=? AND kind='checkout' FOR UPDATE"#,
+        CORE_READPOSCONNECTIONS2LOCK_552 => r#"SELECT * FROM pos_connections WHERE company_id=? AND state='ready' FOR UPDATE"#,
+        CORE_READPOSSETTLEMENTS1LOCK_553 => r#"SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND state='unmapped' FOR UPDATE"#,
+        CORE_READPOSSETTLEMENTS3LOCK_554 => r#"SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND kind='payout' AND state='paid' FOR UPDATE"#,
+        CORE_READPOSJOBS2LOCK_555 => r#"SELECT * FROM pos_jobs WHERE id=? AND company_id=? AND state='exception' AND last_error IS DISTINCT FROM 'POS_LEGACY_REFRESH_MOVED_TO_NATIVE' FOR UPDATE"#,
+        CORE_READPOSREFUNDPAYMENTS3LOCK_556 => r#"SELECT r.id,r.version,r.state refund_state,rp.state payout_state,rp.provider_id,p.method,p.payer_email FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id JOIN pos_payments p ON p.id=rp.payment_id WHERE rp.id=? AND r.company_id=? AND p.company_id=? FOR UPDATE OF rp,r"#,
+        CORE_READPOSREFUNDPAYMENTS5LOCK_557 => r#"SELECT * FROM pos_refund_payments WHERE id=? FOR UPDATE"#,
+        CORE_READPOSREFUNDS2LOCK_558 => r#"SELECT * FROM pos_refunds WHERE id=? FOR UPDATE"#,
+        CORE_WRITECONTEXT1_559 => r#"SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))"#,
         STRIPE_WRITEPOSSTRIPEEVENTS1_49 => r#"INSERT INTO pos_stripe_events(id,account_id,livemode,company_id,event_type,payload_json,received_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING"#,
         STRIPE_WRITEPOSSTRIPEEVENTS2_53 => r#"UPDATE pos_stripe_events SET provider_created_at=COALESCE(provider_created_at,?) WHERE id=?"#,
         STRIPE_WRITEPOSCONNECTIONHISTORY1_58 => r#"INSERT INTO pos_connection_history VALUES(?,?,?) ON CONFLICT DO NOTHING"#,
@@ -744,6 +859,10 @@ fn sql(kind: &str) -> Option<&'static str> {
         // dedicated module shared with the integration parity oracle.
         kind if crate::adapters::attachment_read_sources::supported(kind) =>
             return crate::adapters::attachment_read_sources::sql(kind),
+        // Workspace reads (lane 895): authoritative owner SQL lives in the
+        // dedicated module shared with the transport parity oracle.
+        kind if crate::adapters::workspace_reads::supported(kind) =>
+            return crate::adapters::workspace_reads::sql(kind),
         _ => return None,
     })
 }
@@ -796,7 +915,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 247);
+        assert_eq!(KINDS.len(), 276);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             // Dynamic startup-entry kinds are planned (release-stamped /
@@ -1049,6 +1168,82 @@ mod tests {
         assert_eq!(stmt.matches('?').count(), 1, "payment read carries only the payment id");
         assert!(stmt.ends_with(" FOR UPDATE"), "payment read must preserve the FOR UPDATE lock");
         assert_eq!(stmt, "SELECT * FROM pos_payments WHERE id=? FOR UPDATE");
+    }
+
+    /// The retired core by-id sale read keeps the caller's row lock. Its SQL
+    /// is byte-identical to the shared by-id sale lock head retired from the
+    /// `readPosSales1`/`readPosSales2` call sites in `pos-core.ts` (lane822);
+    /// this kind is the sole authority and every TypeScript copy was removed.
+    /// `FOR UPDATE` runs on the caller's serializable unit, so the lock
+    /// semantics of the retired reads are preserved.
+    #[test]
+    fn sale_by_id_read_preserves_for_update() {
+        assert!(supported(CORE_READPOSSALESLOCK_542));
+        let stmt = sql(CORE_READPOSSALESLOCK_542).unwrap();
+        assert!(stmt.starts_with("SELECT "), "sale read kind must be SELECT-only");
+        for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";"] {
+            assert!(!stmt.contains(forbidden), "sale read kind must not mutate: {forbidden}");
+        }
+        assert_eq!(stmt.matches('?').count(), 1, "sale read carries only the sale id");
+        assert!(stmt.ends_with(" FOR UPDATE"), "sale read must preserve the FOR UPDATE lock");
+        assert_eq!(stmt, "SELECT * FROM pos_sales WHERE id=? FOR UPDATE");
+        assert_eq!(expected_arity(CORE_READPOSSALESLOCK_542), Some(1));
+    }
+
+    /// The sixteen retired `pos-core.ts` row-lock reads (lane876) keep the
+    /// caller's lock byte-identically: each statement, bind count and lock
+    /// suffix is the sole authority after every TypeScript copy was removed.
+    /// The two cross-owner PMS projection fragments stay in TypeScript and
+    /// are not hosted here. The advisory context write is not a read: it is
+    /// hosted as the write kind `CORE_WRITECONTEXT1_559` (lane939).
+    #[test]
+    fn core_lock_reads_preserve_for_update_lane876() {
+        let cases: &[(&str, &str, usize)] = &[
+            (CORE_READPOSFULFILLMENTSLOCK_543, "SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE", 1),
+            (CORE_READPOSREGISTERSLOCK_544, "SELECT * FROM pos_registers WHERE id=? FOR UPDATE", 1),
+            (CORE_REVERSALREQUESTLOCK_545, "SELECT * FROM pos_room_charge_reversal_requests WHERE id=? FOR UPDATE", 1),
+            (CORE_READPOSSETTINGS2LOCK_546, "SELECT company_id FROM pos_settings WHERE company_id=? FOR UPDATE", 1),
+            (CORE_READPOSREGISTERS1LOCK_547, "SELECT * FROM pos_registers WHERE company_id=? AND mode=? ORDER BY name,id FOR UPDATE", 2),
+            (CORE_READPOSSETTINGS3LOCK_548, "SELECT * FROM pos_settings WHERE company_id=? FOR UPDATE", 1),
+            (CORE_READPOSCATALOG1LOCK_549, "SELECT * FROM pos_catalog WHERE product_id=? AND company_id=? FOR UPDATE", 2),
+            (CORE_READPOSCATALOG2LOCK_550, "SELECT * FROM pos_catalog WHERE product_id=? FOR UPDATE", 1),
+            (CORE_READPOSJOBS1LOCK_551, "SELECT state FROM pos_jobs WHERE record_id=? AND kind='checkout' FOR UPDATE", 1),
+            (CORE_READPOSCONNECTIONS2LOCK_552, "SELECT * FROM pos_connections WHERE company_id=? AND state='ready' FOR UPDATE", 1),
+            (CORE_READPOSSETTLEMENTS1LOCK_553, "SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND state='unmapped' FOR UPDATE", 2),
+            (CORE_READPOSSETTLEMENTS3LOCK_554, "SELECT * FROM pos_settlements WHERE id=? AND company_id=? AND kind='payout' AND state='paid' FOR UPDATE", 2),
+            (CORE_READPOSJOBS2LOCK_555, "SELECT * FROM pos_jobs WHERE id=? AND company_id=? AND state='exception' AND last_error IS DISTINCT FROM 'POS_LEGACY_REFRESH_MOVED_TO_NATIVE' FOR UPDATE", 2),
+            (CORE_READPOSREFUNDPAYMENTS3LOCK_556, "SELECT r.id,r.version,r.state refund_state,rp.state payout_state,rp.provider_id,p.method,p.payer_email FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id JOIN pos_payments p ON p.id=rp.payment_id WHERE rp.id=? AND r.company_id=? AND p.company_id=? FOR UPDATE OF rp,r", 3),
+            (CORE_READPOSREFUNDPAYMENTS5LOCK_557, "SELECT * FROM pos_refund_payments WHERE id=? FOR UPDATE", 1),
+            (CORE_READPOSREFUNDS2LOCK_558, "SELECT * FROM pos_refunds WHERE id=? FOR UPDATE", 1),
+        ];
+        assert_eq!(cases.len(), 16);
+        for (kind, expected, arity) in cases {
+            assert!(supported(kind), "lock kind must be allow listed: {kind}");
+            let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert!(stmt.starts_with("SELECT "), "lock read must be SELECT-only: {kind}");
+            for forbidden in ["INSERT", "DELETE", "RETURNING", ";", "pg_advisory", "pms_sources", "pms_properties"] {
+                assert!(!stmt.contains(forbidden), "lock read must not mutate or cross owners: {kind} contains {forbidden}");
+            }
+            assert_eq!(stmt.matches('?').count(), *arity, "lock read arity: {kind}");
+            assert_eq!(expected_arity(kind), Some(*arity), "lock read expected arity: {kind}");
+            assert_eq!(stmt, *expected, "lock read must stay byte-identical: {kind}");
+        }
+        assert!(sql(CORE_READPOSREFUNDPAYMENTS3LOCK_556).unwrap().ends_with(" FOR UPDATE OF rp,r"));
+    }
+
+    /// The retired `writeContext1` advisory lock is a caller-unit write: its
+    /// SQL stays byte-identical to the deleted `pos-core.ts` literal and the
+    /// `pg_advisory_xact_lock` is taken on the caller's transaction (lane939).
+    #[test]
+    fn core_writecontext1_advisory_lock_is_byte_identical_lane939() {
+        assert!(supported(CORE_WRITECONTEXT1_559));
+        let stmt = sql(CORE_WRITECONTEXT1_559).unwrap();
+        assert_eq!(
+            stmt,
+            "SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))"
+        );
+        assert_eq!(stmt.matches('?').count(), 1);
+        assert_eq!(expected_arity(CORE_WRITECONTEXT1_559), Some(1));
     }
 
     /// The retired PMS booking connection-readiness read is a SELECT-only owner

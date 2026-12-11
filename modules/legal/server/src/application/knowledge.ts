@@ -3,7 +3,7 @@ import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/appli
 import type { DocumentVersion, LegalItem } from "@erpx/legal-server/domain/model";
 import { dateSchema } from "@erpx/legal-server/domain/model";
 import type { LegalEvidenceSource, LegalAiEvidence } from "@erpx/legal-server/domain/knowledge";
-export type LegalKnowledgeRepository = {
+type LegalKnowledgeRepository = {
   lawSources(query: string, asOf: string): Promise<LegalEvidenceSource[]>; lawConflicts(asOf: string): Promise<number>;
   lawSource(id: string, asOf: string): Promise<LegalEvidenceSource | null>;
   reviewed(query: string): Promise<LegalEvidenceSource[]>; authored(query: string): Promise<LegalEvidenceSource[]>; authoredItem(itemId: string): Promise<LegalEvidenceSource[]>;

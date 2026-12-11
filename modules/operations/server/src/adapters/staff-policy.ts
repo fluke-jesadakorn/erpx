@@ -6,7 +6,7 @@ import { holdingResources as nativeHoldingResources } from '../../../../../platf
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
 
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
-import { type StaffActor, type RecordScope, type StaffPerson, scopeActor as purescopeActor, type ApprovalRoute, reportingChain as purereportingChain } from '@erpx/operations-server/domain/staff-policy';
+import { type StaffActor, type RecordScope, type StaffPerson, type ApprovalRoute, reportingChain as purereportingChain } from '@erpx/operations-server/domain/staff-policy';
 import { createStaffPolicyApplication, type StaffPolicyRepository } from '@erpx/operations-server/application/staff-policy';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -16,7 +16,7 @@ import { nativeSystemNotificationStatement } from '@erpx/collaboration-server/pu
 import {operationsOwnerVersionExists} from './identity-policy-version-guard';
 import {operationsProjectSourceExists} from './project-source-exists';
 import {operationsJoinSourceExists} from './join-source-exists';
-import {nativeOperationsReadAll,OPERATIONS_RD_STAFF_PEOPLE,OPERATIONS_RD_ROSTER_STAFF_PEOPLE} from './native-operations-read';
+import {nativeOperationsReadAll} from './native-operations-read';
 export type { StaffActor } from '@erpx/operations-server/domain/staff-policy';
 export type { RecordScope } from '@erpx/operations-server/domain/staff-policy';
 export type { StaffPerson } from '@erpx/operations-server/domain/staff-policy';
@@ -35,10 +35,10 @@ export const activeStaffSelect = staffSelect("AND e.start_date<=to_char(current_
 function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: StaffPolicyRepository<SqlStatement> = { readStaffPeopleResults(companyId: string, now: number, now2: number, value: string | null, value2: string | null, value3: string | null, value4: string | null, value5: string | null) {
-            return nativeOperationsReadAll<StaffPerson>(OPERATIONS_RD_STAFF_PEOPLE, [companyId, now, now2, value, value2, value3, value4, value5], database);
+            return nativeOperationsReadAll<StaffPerson>('operations_rd_staff_people', [companyId, now, now2, value, value2, value3, value4, value5], database);
         },
         readRosterStaffPeopleResults(companyId: string, lastDate: string, firstDate: string, now: number, now2: number, departmentId: string) {
-            return nativeOperationsReadAll<StaffPerson>(OPERATIONS_RD_ROSTER_STAFF_PEOPLE, [companyId, lastDate, firstDate, now, now2, departmentId], database);
+            return nativeOperationsReadAll<StaffPerson>('operations_rd_roster_staff_people', [companyId, lastDate, firstDate, now, now2, departmentId], database);
         },
         readReadActiveStaffResults(...args) { return StaffPolicyIdentityAccessFacts(database).readReadActiveStaffResults(...args); },
         guard4(...args) { return StaffPolicyIdentityAccessFacts(database).guard4(...args); },
@@ -85,7 +85,6 @@ export function staffGuard(db: SqlDatabase, key: string, companyId: string, user
 export async function companyAuthority(db: SqlDatabase, actor: Pick<StaffActor, "userId" | "companyId" | "assignmentId" | "role">, roles: string[] | string = "organization.manage") { return invoke(() => application(db).companyAuthority(actor, roles)); }
 export function authorityGuard(db: SqlDatabase, key: string, actor: Pick<StaffActor, "userId" | "companyId" | "assignmentId" | "role">, roles: string[] | string = "organization.manage") { return invokeSync(() => application(db).authorityGuard(key, actor, roles)); }
 export async function requireCompanyAuthority(db: SqlDatabase, actor: StaffActor, roles?: string[] | string) { return invoke(() => application(db).requireCompanyAuthority(actor, roles)); }
-export function scopeActor<T extends StaffActor>(actor: T, record: RecordScope): T { return invokeSync(() => purescopeActor(actor, record)); }
 export function reportingChain(people: StaffPerson[], personId: string): StaffPerson[] { return invokeSync(() => purereportingChain(people, personId)); }
 export async function eligibleRoleUsers(db: SqlDatabase, scope: RecordScope, role: "hr_admin" | "holding_owner") { return invoke(() => application(db).eligibleRoleUsers(scope, role)); }
 export async function requestRoute(db: SqlDatabase, companyId: string, userId: string, kind: "expense" | "leave", excluded: string[] = []): Promise<ApprovalRoute> { return invoke(() => application(db).requestRoute(companyId, userId, kind, excluded)); }

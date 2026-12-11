@@ -139,14 +139,14 @@ describe('marketing read-tail r46 dedupe', () => {
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
 
     // Native read kinds and settlement receipts keep their own statements.
-    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
     expect(await src('native-marketing-read.ts')).toContain('export');
 
     // FOR SHARE locks and ORDER/FOR UPDATE tails stay byte-identical.
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     expect(await src('marketing-company-list-sql.ts')).toContain('ORDER BY updated_at DESC');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');

@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
 import { attachmentsV2ReadOnly } from "@erpx/files-server/adapters/attachments/feature";
-import { readNativeWorkEvidence, type WorkEvidenceRow } from "./native-lane-22/client";
+import { readNativeWorkEvidence } from "./native-lane-22/client";
 
 /**
  * Files work-evidence facts. The two SELECTs formerly rendered here are now
@@ -56,6 +56,3 @@ export function workReadFilesFacts(db: SqlDatabase) {
   };
 }
 
-// Re-export for the strict TypeScript contract test: the native row shape is
-// the authority, not a local projection.
-export type { WorkEvidenceRow };

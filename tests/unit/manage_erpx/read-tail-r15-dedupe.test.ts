@@ -39,13 +39,14 @@ describe('manage_erpx beta point-by-key native cutover (r8)', () => {
     expect(rust.match(/pub const ME_RD_/g)).toHaveLength(18);
   });
 
-  it('exports closed native kind constants with no statement text in TypeScript', async () => {
-    const { ME_RD_SLOT_ACTIVE, ME_RD_SLOT_OWNER, ME_RD_INVITATION_BY_TOKEN, ME_RD_INVITATION_ACCEPTED_USER } =
-      await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
-    expect([ME_RD_SLOT_ACTIVE, ME_RD_SLOT_OWNER, ME_RD_INVITATION_BY_TOKEN, ME_RD_INVITATION_ACCEPTED_USER]).toEqual(
-      ORACLES.map(([kind]) => kind),
-    );
+  it('keeps closed native kind constants internal with no statement text in TypeScript', async () => {
+    const mod = await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
     const client = await readFile(adapter('native-owner-read.ts'), 'utf8');
+    for (const [kind] of ORACLES) {
+      const name = kind.replace('manage_rd_', 'ME_RD_').toUpperCase();
+      expect(name in mod).toBe(false);
+      expect(client).toContain(`const ${name} = '${kind}'`);
+    }
     expect(client).not.toContain('SELECT ');
     expect(client).not.toContain('beta_slots WHERE');
     expect(client).not.toContain('beta_team_invitations WHERE');
@@ -90,20 +91,17 @@ describe('manage_erpx Company provisioning attachment image native cutover', () 
     expect(source).toContain('nativeCompanyProvisioningAttachmentImage(database,id,actor.companyId)');
     expect(source).not.toContain('jsonb_build_object');
     expect(source).not.toContain('company_provisioning_events event');
-    expect(source).toContain('nativeManageOwnerLockStatement(ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE');
+    expect(source).toContain("nativeManageOwnerLockStatement('manage_lock_company_provisioning_share_row_exclusive'");
     expect(source).not.toContain('LOCK TABLE company_provisioning');
-    const { ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE } =
-      await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
-    expect(ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE).toBe(
-      'manage_rd_company_provisioning_attachment_image',
-    );
-    expect(ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE).toBe(
-      'manage_lock_company_provisioning_share_row_exclusive',
-    );
+    const ownerRead = await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
+    expect('ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE' in ownerRead).toBe(false);
+    expect('ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE' in ownerRead).toBe(false);
     const lock = await readFile(adapter('native_owner_lock_sql.rs'), 'utf8');
     expect(lock).toContain('LOCK TABLE company_provisioning,company_provisioning_events IN SHARE ROW EXCLUSIVE MODE');
     expect(lock).toContain('LOCK TABLE beta_policy IN SHARE MODE');
     const client = await readFile(adapter('native-owner-read.ts'), 'utf8');
+    expect(client).toContain("['manage_lock_company_provisioning_share_row_exclusive', 0]");
+    expect(client).not.toContain('ME_LK_COMPANY_PROVISIONING_SHARE_ROW_EXCLUSIVE');
     expect(client).not.toContain('jsonb_build_object');
     expect(client).not.toContain('FROM company_provisioning');
     expect(client).not.toContain('LOCK TABLE');
@@ -112,18 +110,17 @@ describe('manage_erpx Company provisioning attachment image native cutover', () 
 
   it('retires both owner lock sites to the native lock-plan kinds', async () => {
     const legacy = await readFile(adapter('legacy-license-access.ts'), 'utf8');
-    expect(legacy).toContain('nativeManageOwnerLock(ME_LK_BETA_POLICY_SHARE');
+    expect(legacy).toContain("nativeManageOwnerLock('manage_lock_beta_policy_share'");
     expect(legacy).not.toContain('LOCK TABLE');
     const reader = await readFile(adapter('company-provisioning-attachment-read.ts'), 'utf8');
     expect(reader).toContain('await companyProvisioningAttachmentReadSourceLocks(database)');
-    const { ME_LK_BETA_POLICY_SHARE } =
-      await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
-    expect(ME_LK_BETA_POLICY_SHARE).toBe('manage_lock_beta_policy_share');
+    const ownerRead = await import('../../../modules/manage-erpx/server/src/adapters/native-owner-read');
+    expect('ME_LK_BETA_POLICY_SHARE' in ownerRead).toBe(false);
   });
 
-  it('lowers the owner TS literal SELECT count from BEFORE=15 to 3', async () => {
+  it('lowers the owner TS literal SELECT count from BEFORE=15 to 1', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(15);
   });
 });

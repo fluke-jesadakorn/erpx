@@ -4,13 +4,13 @@ import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public
 import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {portalReleaseAllowed} from './portal-release-gate';
-import {CA_RD_PORTAL_PURCHASE_SOURCE,nativeOwnerReadFirst} from './native-owner-read';
+import {nativeOwnerReadFirst} from './native-owner-read';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 type BindingSource={id:string;company_id:string;branch_id:string;department_id:string|null;created_by:string;version:number;source_state:string;identity:string;image:string};
 async function source(database:SqlDatabase,actor:WorkContext,id:string){
- const row=await nativeOwnerReadFirst<BindingSource>(CA_RD_PORTAL_PURCHASE_SOURCE,[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database,actor.holdingSlug);
+ const row=await nativeOwnerReadFirst<BindingSource>('customer_authority_rd_portal_purchase_source',[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database,actor.holdingSlug);
  if(!row)throw new ApiError(404,'CUSTOMER_ACCESS_NOT_FOUND','Customer access request not found in this scope.');return row;
 }
 async function current(database:SqlDatabase,actor:WorkContext,review=false){

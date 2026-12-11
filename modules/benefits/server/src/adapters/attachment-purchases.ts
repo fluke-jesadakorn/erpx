@@ -15,10 +15,16 @@ import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/public/
 import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {benefitSourceReadLocks} from "@erpx/benefits-server/adapters/purchases";
 import {benefitSourceProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,nativeBenefitGuard,BENEFIT_ATTACHMENT_POLICY_KINDS,GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS,GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS,GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS,GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS,type BenefitAttachmentPolicyVariant,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {nativeBenefitReadFirst,nativeBenefitGuard} from "@erpx/benefits-server/adapters/native-benefit-read";
 const tables={benefit_plan:"benefit_plans",benefit_dependent:"benefit_dependents",benefit_election:"benefit_elections"} as const;
 type Target=keyof typeof tables;
-const scopeReads={benefit_plan:RD_ATTACHMENT_PLAN_SOURCE,benefit_dependent:RD_ATTACHMENT_DEPENDENT_SOURCE,benefit_election:RD_ATTACHMENT_ELECTION_SOURCE} as const;
+const scopeReads={benefit_plan:'benefits_rd_attachment_plan_source',benefit_dependent:'benefits_rd_attachment_dependent_source',benefit_election:'benefits_rd_attachment_election_source'} as const;
+const policyKinds={plan_read:{self:'benefits_rd_attachment_policy_plan_read_self',manager:'benefits_rd_attachment_policy_plan_read_manager'},plan_manage:{self:'benefits_rd_attachment_policy_plan_manage_self',manager:'benefits_rd_attachment_policy_plan_manage_manager'},dependent_read:{self:'benefits_rd_attachment_policy_dependent_read_self',manager:'benefits_rd_attachment_policy_dependent_read_manager'},dependent_manage:{self:'benefits_rd_attachment_policy_dependent_manage_self',manager:'benefits_rd_attachment_policy_dependent_manage_manager'},election_read_document:{self:'benefits_rd_attachment_policy_election_read_document_self',manager:'benefits_rd_attachment_policy_election_read_document_manager'},election_read_other:{self:'benefits_rd_attachment_policy_election_read_other_self',manager:'benefits_rd_attachment_policy_election_read_other_manager'},election_manage_document:{self:'benefits_rd_attachment_policy_election_manage_document_self',manager:'benefits_rd_attachment_policy_election_manage_document_manager'},election_manage_other:{self:'benefits_rd_attachment_policy_election_manage_other_self',manager:'benefits_rd_attachment_policy_election_manage_other_manager'}} as const;
+type BenefitAttachmentPolicyVariant=keyof typeof policyKinds;
+const guardFileSourcePlanManageKinds={manager_noauth_nohr:'benefits_guard_file_source_plan_manage_manager_noauth_nohr',manager_noauth_hr:'benefits_guard_file_source_plan_manage_manager_noauth_hr',manager_auth_nohr:'benefits_guard_file_source_plan_manage_manager_auth_nohr',manager_auth_hr:'benefits_guard_file_source_plan_manage_manager_auth_hr',self_noauth_nohr:'benefits_guard_file_source_plan_manage_self_noauth_nohr',self_noauth_hr:'benefits_guard_file_source_plan_manage_self_noauth_hr',self_auth_nohr:'benefits_guard_file_source_plan_manage_self_auth_nohr',self_auth_hr:'benefits_guard_file_source_plan_manage_self_auth_hr'} as const;
+const guardFileSourceDependentManageKinds={manager_noauth_nohr:'benefits_guard_file_source_dependent_manage_manager_noauth_nohr',manager_noauth_hr:'benefits_guard_file_source_dependent_manage_manager_noauth_hr',manager_auth_nohr:'benefits_guard_file_source_dependent_manage_manager_auth_nohr',manager_auth_hr:'benefits_guard_file_source_dependent_manage_manager_auth_hr',self_noauth_nohr:'benefits_guard_file_source_dependent_manage_self_noauth_nohr',self_noauth_hr:'benefits_guard_file_source_dependent_manage_self_noauth_hr',self_auth_nohr:'benefits_guard_file_source_dependent_manage_self_auth_nohr',self_auth_hr:'benefits_guard_file_source_dependent_manage_self_auth_hr'} as const;
+const guardFileSourceElectionManageDocumentKinds={manager_noauth_nohr:'benefits_guard_file_source_election_manage_document_manager_noauth_nohr',manager_noauth_hr:'benefits_guard_file_source_election_manage_document_manager_noauth_hr',manager_auth_nohr:'benefits_guard_file_source_election_manage_document_manager_auth_nohr',manager_auth_hr:'benefits_guard_file_source_election_manage_document_manager_auth_hr',self_noauth_nohr:'benefits_guard_file_source_election_manage_document_self_noauth_nohr',self_noauth_hr:'benefits_guard_file_source_election_manage_document_self_noauth_hr',self_auth_nohr:'benefits_guard_file_source_election_manage_document_self_auth_nohr',self_auth_hr:'benefits_guard_file_source_election_manage_document_self_auth_hr'} as const;
+const guardFileSourceElectionManageOtherKinds={manager_noauth_nohr:'benefits_guard_file_source_election_manage_other_manager_noauth_nohr',manager_noauth_hr:'benefits_guard_file_source_election_manage_other_manager_noauth_hr',manager_auth_nohr:'benefits_guard_file_source_election_manage_other_manager_auth_nohr',manager_auth_hr:'benefits_guard_file_source_election_manage_other_manager_auth_hr',self_noauth_nohr:'benefits_guard_file_source_election_manage_other_self_noauth_nohr',self_noauth_hr:'benefits_guard_file_source_election_manage_other_self_noauth_hr',self_auth_nohr:'benefits_guard_file_source_election_manage_other_self_auth_nohr',self_auth_hr:'benefits_guard_file_source_election_manage_other_self_auth_hr'} as const;
 export type BenefitAttachmentPurchase={companyId:string;capability:"people.benefits";purpose:"new-work"|"settle-existing";actor:WorkContext;targetType:Target;targetId:string;purposeKey:string;witness:string};
 const target=(type:string):type is Target=>Object.hasOwn(tables,type);
 function accessVariant(type:Target,purposeKey:string,read:boolean):BenefitAttachmentPolicyVariant{
@@ -36,7 +42,7 @@ function access(actor:WorkContext,type:Target,purposeKey:string,read=false){
  if(variant==="election_manage_document")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted'))`;
  if(variant==="election_manage_other")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE)`;
  if(variant!=="plan_manage")args.push(actor.userId);
- return {where:`(${managerSql} OR ${self})`,args,kind:BENEFIT_ATTACHMENT_POLICY_KINDS[variant][manager?"manager":"self"],manager};
+ return {where:`(${managerSql} OR ${self})`,args,kind:policyKinds[variant][manager?"manager":"self"],manager};
 }
 export async function benefitAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,targetId:string):Promise<BenefitAttachmentPurchase|null>{
  if(!target(policy.targetType)||await peoplePackageEnforcementMode()==="disabled")return null;
@@ -64,7 +70,7 @@ export async function benefitAttachmentSourceReadLocks(database:SqlDatabase,scop
 function planFileSourceGuardKind(targetType:Target,manager:boolean,allowedArgsLength:number,currentArgsLength:number){
  if(targetType!=="benefit_plan"||allowedArgsLength!==(manager?2:0))return "";
  const current=currentArgsLength===16?"noauth_nohr":currentArgsLength===20?"noauth_hr":currentArgsLength===22?"auth_nohr":currentArgsLength===26?"auth_hr":"";
- return current?GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS[`${manager?"manager":"self"}_${current}`]:"";
+ return current?(guardFileSourcePlanManageKinds as Record<string,string>)[`${manager?"manager":"self"}_${current}`]:"";
 }
 /** Exact dispatch for the native dependent-manage,
  * election-manage-document and election-manage-other file-source guard
@@ -77,10 +83,10 @@ function planFileSourceGuardKind(targetType:Target,manager:boolean,allowedArgsLe
  * dispatch this covers every command-boundary variant, so no retained
  * assertion fallback remains. */
 function manageFileSourceGuardKind(targetType:Target,purposeKey:string,manager:boolean,allowedArgsLength:number,currentArgsLength:number){
- const kinds=targetType==="benefit_dependent"?GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS:targetType==="benefit_election"?(purposeKey==="election_document"?GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS:GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS):null;
+ const kinds=targetType==="benefit_dependent"?guardFileSourceDependentManageKinds:targetType==="benefit_election"?(purposeKey==="election_document"?guardFileSourceElectionManageDocumentKinds:guardFileSourceElectionManageOtherKinds):null;
  if(!kinds||allowedArgsLength!==(manager?3:1))return "";
  const current=currentArgsLength===16?"noauth_nohr":currentArgsLength===20?"noauth_hr":currentArgsLength===22?"auth_nohr":currentArgsLength===26?"auth_hr":"";
- return current?kinds[`${manager?"manager":"self"}_${current}`]:"";
+ return current?(kinds as Record<string,string>)[`${manager?"manager":"self"}_${current}`]:"";
 }
 export async function benefitAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly BenefitAttachmentPurchase[]){
  const mode=await peoplePackageEnforcementMode();if(!scopes.length||mode==="disabled")return;

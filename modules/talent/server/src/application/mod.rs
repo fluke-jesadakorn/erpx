@@ -1,6 +1,7 @@
 pub mod candidate;
 pub mod native_talent_detail;
 pub mod native_talent_evidence;
+pub mod native_talent_exec;
 pub mod offer;
 pub mod requisition;
 pub mod talent_application;

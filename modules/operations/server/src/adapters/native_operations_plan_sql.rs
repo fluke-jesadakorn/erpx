@@ -88,10 +88,6 @@ mod tests {
     #[test]
     fn locks_keep_the_retired_statements_byte_exact() {
         assert_eq!(
-            lock_plan("operations_lock_legacy_routine_sources"),
-            Some("LOCK TABLE routine_templates IN SHARE MODE")
-        );
-        assert_eq!(
             lock_plan("operations_lock_project_task_source"),
             Some("LOCK TABLE staff_tasks IN SHARE ROW EXCLUSIVE MODE")
         );

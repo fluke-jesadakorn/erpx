@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { imageChildFrame } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+const imageChildFrame = (aggregate: string, source: string, separator = ' ') => `(SELECT ${aggregate}${separator}${source})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -56,14 +56,15 @@ const head = `a.course_id,a.course_version,c.company_id course_company,c.require
 describe('Learning read-tail r19 assignment-child delegation', () => {
   test('shared imageChildFrame is unchanged and the retired r5 family is owned by the native plan', () => {
     expect(src('learning-read-sql.ts')).toContain(
-      "export const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>\n  `(SELECT ${aggregate}${separator}${source})`;",
+      "const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>\n  `(SELECT ${aggregate}${separator}${source})`;",
     );
-    expect(src('learning-read-sql.ts').match(/export const imageChildFrame =/g) ?? []).toHaveLength(1);
+    expect(src('learning-read-sql.ts').match(/export const imageChildFrame =/g) ?? []).toHaveLength(0);
+    expect(src('learning-read-sql.ts').match(/const imageChildFrame =/g) ?? []).toHaveLength(1);
     // The local delegation and the four call sites are retired with the r5 family.
     expect(src('learning.ts')).toContain('r5 read-tail family');
     expect(src('learning.ts').match(/imageChildFrame\(/g) ?? []).toHaveLength(0);
     expect(src('learning.ts').match(/assignmentChildImage\(/g) ?? []).toHaveLength(0);
-    expect(src('learning.ts')).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
+    expect(src('learning.ts')).toContain('learning_rd_assignment_command_witness');
     expect(src('learning.ts')).not.toContain('`(SELECT ${aggregate} ${source}) ${label}`');
     // The native witness statement carries all four child images plus the eligibility probe.
     expect(witness).toContain('jsonb_agg(to_jsonb(p)-\'updated_at\' ORDER BY p.id)');
@@ -99,7 +100,14 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
       'workspaceImageFrame', 'clockedSourceCte', 
       'imageChildFrame', 'jsonbAggImageHead', 'scopeRow',
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();
@@ -131,10 +139,10 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
     expect(selectCount(src('learning.ts'))).toBe(0);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });

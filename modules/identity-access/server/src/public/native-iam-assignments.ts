@@ -17,7 +17,7 @@ export type NativeIamPageContext = {
   iam: { permissions: readonly string[] };
 };
 
-export type NativeIamAssignmentsConfiguration = Readonly<{
+type NativeIamAssignmentsConfiguration = Readonly<{
   privateBaseUrl: string;
   holdings: readonly Readonly<{ origin: string; holdingSlug: string; holdingId: string }>[];
   timeoutMs: number;
@@ -26,7 +26,7 @@ export type NativeIamAssignmentsConfiguration = Readonly<{
 type Row = Record<string, unknown>;
 type Context = Row & { permissions: string[] };
 
-export type NativeIamAssignmentsReadInput = Readonly<{
+type NativeIamAssignmentsReadInput = Readonly<{
   holdingSlug: string;
   expected?: Readonly<{
     companyId: string;
@@ -36,7 +36,7 @@ export type NativeIamAssignmentsReadInput = Readonly<{
   }>;
 }>;
 
-export type NativeIamAssignmentRow = Readonly<{
+type NativeIamAssignmentRow = Readonly<{
   id: string;
   user_id: string;
   role: string;
@@ -65,7 +65,7 @@ export type NativeIamAssignmentRow = Readonly<{
   active: boolean;
 }>;
 
-export type NativeIamRoleRow = Readonly<{
+type NativeIamRoleRow = Readonly<{
   id: string;
   name: string;
   companyId: string;
@@ -77,7 +77,7 @@ export type NativeIamRoleRow = Readonly<{
   status: string;
 }>;
 
-export type NativeIamAssignmentsWorkspace = Readonly<{
+type NativeIamAssignmentsWorkspace = Readonly<{
   assignments: NativeIamAssignmentRow[];
   roles: NativeIamRoleRow[];
   evaluatedAt: number;
@@ -87,13 +87,13 @@ export type NativeIamAssignmentsWorkspace = Readonly<{
   scopeNodeId: string | null;
 }>;
 
-export type NativeIamAssignmentReceipt = Readonly<{
+type NativeIamAssignmentReceipt = Readonly<{
   id: string;
   status: string;
   version: number;
 }>;
 
-export type NativeIamAssignmentsTransport = (
+type NativeIamAssignmentsTransport = (
   method: 'GET' | 'POST',
   url: URL,
   headers: Headers,

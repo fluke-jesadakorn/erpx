@@ -27,21 +27,22 @@ function selectCount() {
 
 describe('Support read-tail r35 customer-contact-notes native kind', () => {
     test('the detail notes wrapper is a bridge call with two binds and no private SELECT', () => {
-        expect(support).toContain('SUPPORT_RD_CUSTOMER_CONTACT_NOTES,SUPPORT_RD_SLA_POLICY_APPROVED');
+        expect(support).not.toContain('SUPPORT_RD_CUSTOMER_CONTACT_NOTES');
+        expect(support).not.toContain('SUPPORT_RD_SLA_POLICY_APPROVED');
         expect(support).toContain(
-            'notes: async (a, orderId) => { const write = await runtime.database(); return (await nativeSupportReadAll<Row>(SUPPORT_RD_CUSTOMER_CONTACT_NOTES, [orderId, a.companyId], write)).results; },'
+            'notes: async (a, orderId) => { const write = await runtime.database(); return (await nativeSupportReadAll<Row>("support_rd_customer_contact_notes", [orderId, a.companyId], write)).results; },'
         );
         expect(support).not.toContain(retiredSelect);
         expect(support).not.toContain('salesProjectionSources');
-        expect(support.match(/SUPPORT_RD_CUSTOMER_CONTACT_NOTES/g) ?? []).toHaveLength(2);
+        expect(support.match(/support_rd_customer_contact_notes/g) ?? []).toHaveLength(1);
         expect(retiredSelect.match(/\?/g) ?? []).toHaveLength(2);
         expect(retiredSelect).toContain("order_id=? AND company_id=? AND status='active' ORDER BY occurred_at DESC");
     });
 
     test('the bridge exposes the kind with its fixed 2-bind arity', () => {
-        expect(bridge).toContain(`SUPPORT_RD_CUSTOMER_CONTACT_NOTES = '${kind}'`);
-        expect(bridge).toContain('[SUPPORT_RD_CUSTOMER_CONTACT_NOTES]: 2,');
-        expect(bridge.match(/SUPPORT_RD_CUSTOMER_CONTACT_NOTES/g) ?? []).toHaveLength(2);
+        expect(bridge).not.toContain('SUPPORT_RD_CUSTOMER_CONTACT_NOTES');
+        expect(bridge).toContain("'support_rd_customer_contact_notes': 2,");
+        expect(bridge.match(/support_rd_customer_contact_notes/g) ?? []).toHaveLength(1);
     });
 
     test('the Rust registry owns the retired literal verbatim at 36->37 kinds', () => {
@@ -49,7 +50,7 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
         expect(registry).toContain(`"${rustLiteral}"`);
         expect(registry).toContain('kind: RD_CUSTOMER_CONTACT_NOTES,');
         expect(registry).toContain('    READ_CUSTOMER_CONTACT_NOTES,\n');
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
         expect(registry).toContain('RD_CUSTOMER_CONTACT_NOTES, SQL_CUSTOMER_CONTACT_NOTES, 2usize');
         expect(registry).toContain('customer_contact_notes_read_renders_the_retired_owner_literal_byte_for_byte');
         expect(registry).toContain('let notes = read_statement(RD_CUSTOMER_CONTACT_NOTES).expect("customer contact notes read");');
@@ -58,14 +59,14 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
 
     test('locks, advisory and other registered kinds stay untouched', () => {
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         for (const kept of [
-            'SUPPORT_RD_TICKET_RECIPIENTS',
-            'SUPPORT_RD_SLA_ALERTS',
-            'SUPPORT_RD_TICKET_PORTAL_TICKET_IMAGE',
-            'SUPPORT_RD_SLA_POLICY_APPROVED',
+            'support_rd_ticket_recipients',
+            'support_rd_sla_alerts',
+            'support_rd_ticket_portal_ticket_image',
+            'support_rd_sla_policy_approved',
         ]) expect(bridge).toContain(kept);
         for (const kept of [
             'READ_TICKET_RECIPIENTS',
@@ -78,7 +79,7 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
     test('retirement:ts-statements is strictly below the r34 AFTER=44 baseline', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(8);
+        expect(selectCount()).toBe(4);
         expect(selectCount()).toBeLessThan(44);
     });
 });

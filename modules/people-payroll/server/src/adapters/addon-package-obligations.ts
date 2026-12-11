@@ -1,5 +1,4 @@
-import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
-import {PEOPLE_PAYROLL_RD_ADDON_FACTS_PAYROLL,PEOPLE_PAYROLL_RD_ADDON_FACTS_EXPENSE, nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_PAYROLL,PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_EXPENSE,PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_PAYROLL,PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_EXPENSE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import { PP_LOCK_TABLE_PAYROLL_ADDON, ppLockRows } from './pp-lock-tail-r68-native';
 import { PP_RD20_PAYROLL_RUNS_SQL, PP_RD20_PAYROLL_POSTINGS_SQL, PP_RD20_STATUTORY_REMITTANCES_SQL, PP_RD20_PAYROLL_ITEMS_SQL, PP_RD20_PAYMENT_BATCHES_SQL, PP_RD20_PAYMENT_BATCH_ITEMS_SQL, PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL, PP_RD20_PAYROLL_RECOVERIES_SQL, PP_RD20_PAYROLL_ADVANCES_SQL, PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL } from './pp-read-tail-r20-sources';
 import {finalPayCancellationTerminalSourceReadLocks} from '@erpx/people-payroll-server/adapters/final-pay-cancellation-terminal-sources';
@@ -40,8 +39,8 @@ export async function peopleAddonPackageObligations(owner:PostgresDatabase,datab
  assertPeopleAddonPackageObligationSources(owner,database,input.companyId);
  if(input.moduleId!=='people_payroll'||!['people-payroll','people-expenses'].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error('PEOPLE_ADDON_PACKAGE_OBLIGATION_SCOPE_REQUIRED');
  const payroll=input.packageId==='people-payroll';
- const facts=(await nativePeoplePayrollReadAll<Fact>(payroll?PEOPLE_PAYROLL_RD_ADDON_FACTS_PAYROLL:PEOPLE_PAYROLL_RD_ADDON_FACTS_EXPENSE,[input.companyId],database)).results;
- const receipts=(await nativePeoplePayrollReadAll<{image:string}>(payroll?PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_PAYROLL:PEOPLE_PAYROLL_RD_ADDON_RECEIPTS_EXPENSE,[input.companyId],database)).results;
- const evidence=(await nativePeoplePayrollReadAll(payroll?PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_PAYROLL:PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_EXPENSE,payroll?Array(10).fill(input.companyId):[input.companyId],database)).results;
+ const facts=(await nativePeoplePayrollReadAll<Fact>(payroll?'people_payroll_rd_addon_facts_payroll':'people_payroll_rd_addon_facts_expense',[input.companyId],database)).results;
+ const receipts=(await nativePeoplePayrollReadAll<{image:string}>(payroll?'people_payroll_rd_addon_receipts_payroll':'people_payroll_rd_addon_receipts_expense',[input.companyId],database)).results;
+ const evidence=(await nativePeoplePayrollReadAll(payroll?'people_payroll_rd_addon_evidence_payroll':'people_payroll_rd_addon_evidence_expense',payroll?Array(10).fill(input.companyId):[input.companyId],database)).results;
  return {companyId:input.companyId,packageId:input.packageId,moduleId:input.moduleId,observedAt:input.now,revision:createHash('sha256').update(JSON.stringify({companyId:input.companyId,packageId:input.packageId,packageVersion:input.packageVersion,facts,receipts,evidence})).digest('hex'),outstanding:facts.filter(fact=>fact.pending).length};
 }

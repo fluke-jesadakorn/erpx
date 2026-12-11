@@ -2,11 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_STAR_ID_HEAD_SQL,
-  SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL,
-  UPLOAD_INTENTS_EXISTS_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r44-source-sql';
+const UPLOAD_INTENTS_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/witness-head-sources.json'), 'utf8')) as Record<string, string>)['uploadIntentsExists'];
+const SCAN_ATTEMPTS_OR_EXISTS_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/witness-head-sources.json'), 'utf8')) as Record<string, string>)['scanAttemptsOrExists'];
+const ATTACHMENT_STAR_ID_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/witness-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentStarId'];
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -61,12 +59,12 @@ describe('Files upload/bind witness heads are native-owned', () => {
 
   test('the witness call sites read the preserved exports or native kinds', () => {
     for (const rel of [
-      'adapters/messaging-file-settlements.ts',
       'adapters/messaging-upload-rollback.ts',
       'adapters/portal-package-obligation-sources.ts',
     ]) {
-      expect(src(rel)).toContain('read-tail-r44-source-sql');
+      expect(src(rel)).not.toContain('read-tail-r44-source-sql');
     }
+    expect(src('adapters/messaging-file-settlements.ts')).not.toContain('read-tail-r44-source-sql');
     for (const [rel, fn, kind] of [
       ['adapters/attachments/service-repository.ts', 'nativeFilesRead', 'RD_FILES_ATTACHMENT_STAR'],
       ['adapters/attachments/service.ts', 'nativeFilesRead', 'RD_FILES_FIELD_ATTACHMENT_OWNED'],
@@ -88,9 +86,9 @@ describe('Files upload/bind witness heads are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(201);
     expect(total).toBeLessThan(202);
   });

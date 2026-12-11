@@ -1,5 +1,5 @@
 import type {Clock} from "@erpx/platform-shared-server/application/ports";
-export type LegalReportRows={results:Record<string,unknown>[]};
+type LegalReportRows={results:Record<string,unknown>[]};
 export function createLegalReportsQuery(ports:{require():void;clock:Clock;featureCategories:readonly string[];repository:{registers(now:number):Promise<LegalReportRows>;upcoming():Promise<LegalReportRows>;workflow(category:string):Promise<LegalReportRows>;costs():Promise<LegalReportRows>;access(now:number):Promise<LegalReportRows>;jobs():Promise<LegalReportRows>;invitations():Promise<LegalReportRows>}}){
 async function legalReports() {
   ports.require();

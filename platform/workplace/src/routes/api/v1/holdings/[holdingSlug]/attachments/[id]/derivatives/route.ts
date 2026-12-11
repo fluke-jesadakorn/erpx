@@ -1,8 +1,7 @@
-import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
+import { canonicalDestinationLinks } from "@erpx/work-projection-ui/lib/destination-links";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import { holdingResources } from "../../../../../../../../../../runtime/server/src/public/runtime";
-import { saveDocumentPage } from "@erpx/files-server/public/document-derivatives";
+import { saveNativeDocumentPage } from "@erpx/files-server/public/document-derivatives";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 export async function POST(
   request: Request,
@@ -25,7 +24,6 @@ export async function POST(
       );
     const { holdingSlug, id } = await context.params,
       actor = await requireWorkContext(holdingSlug),
-      { write, files } = await holdingResources(actor.holdingId),
       url = new URL(request.url),
       key = request.headers.get("Idempotency-Key");
     if (!key)
@@ -38,9 +36,7 @@ export async function POST(
     if (bytes.byteLength !== length)
       throw new ApiError(422, "PAGE_SIZE", "The uploaded page size changed.");
     return Response.json(canonicalDestinationLinks({
-      data: await saveDocumentPage(
-        write,
-        files,
+      data: await saveNativeDocumentPage(
         actor,
         id,
         {
@@ -50,6 +46,7 @@ export async function POST(
           bytes,
         },
         key,
+        { cookie: request.headers.get("cookie") },
       ),
     }));
   } catch (error) {

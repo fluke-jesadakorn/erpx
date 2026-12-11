@@ -1,15 +1,13 @@
 import {describe,expect,test,vi} from 'vitest';
 import {createServer, type IncomingMessage} from "node:http";
-import {createPayrollCancellationApplication,type PayrollCancellationPorts} from "@erpx/people-payroll-server/application/payroll-cancellation";
+import {existsSync,readFileSync} from 'node:fs';
 import {createPayrollDeductionApplication,type PayrollDeductionItem} from "@erpx/people-payroll-server/application/payroll-deductions";
 import {createSpendingTemplateApplication,type SpendingTemplatePorts} from "@erpx/people-payroll-server/application/spending-templates";
 import {createPeopleWorkspaceApplication,type PeopleWorkspacePorts} from "@erpx/people-payroll-server/application/people-workspace";
 import {createPeopleMoveApplication,type PeopleMovePorts} from "@erpx/people-payroll-server/application/people-move";
 import {createPeopleHrApplication,type PeopleHrPorts,type PeopleHrRepository} from "@erpx/people-payroll-server/application/people-hr-settings";
-import type {CancellationRun} from "@erpx/people-payroll-server/domain/payroll-cancellation";
 import type {SpendingTemplateInput} from "@erpx/people-payroll-server/domain/spending-templates";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import type {FlowView} from "@erpx/platform-shared-ui/lib/flow";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {nativeHoldingDirectory} from "../../../modules/people-payroll/server/src/adapters/native-holding-directory-read";
 
@@ -126,17 +124,13 @@ describe("native Holding directory SSR", () => {
     expect(arrangement).not.toHaveBeenCalled();
   });
 });
-const run=(patch:Partial<CancellationRun>={}):CancellationRun=>({id:'run',company_id:'company',status:'draft',mode:'ordinary',version:1,revision:1,created_by:'owner',submitted_by:null,approved_by:null,posted_by:null,source_snapshot:'{}',...patch});
-const flow=(primary:string|null=null):FlowView=>({kind:'payroll',recordId:'run',recordVersion:1,version:1,defaultsRevision:1,state:'draft',steps:primary?[{key:'calculate',action:'calculate',role:'payroll_preparer',teamName:'Payroll',primary:{userId:primary,name:'Preparer',teamId:null,teamName:'Payroll'},candidates:[],status:'current',blocker:null}]:[],current:null,next:null,canAct:true,canManage:true,blocker:null,history:[]});
-function cancellation(overrides:Partial<PayrollCancellationPorts>={}){const calls:string[]=[],ports:PayrollCancellationPorts={clock:{now:()=>42},authorize:a=>a,prepare:async()=>{calls.push('prepare');},currentGrant:async()=>{calls.push('grant');return true;},replay:async()=>{calls.push('replay');return null;},run:async()=>run(),flow:async()=>flow(),commit:async(mutation,result)=>{calls.push('commit:'+mutation.now);return result;},...overrides};return {calls,ports,app:createPayrollCancellationApplication(ports)};}
-const cancelInput={expectedVersion:1,reason:'Reviewed unnecessary draft'};
-describe('Payroll cancellation authority and immutable source state',()=>{
- test('a scoped assignment fails before initialization or replay',async()=>{const f=cancellation();await expect(f.app.cancelPayrollRun({...actor,branchId:'branch'},'run',cancelInput,'key')).rejects.toMatchObject({code:'COMPANY_PAYROLL_SCOPE_REQUIRED'});expect(f.calls).toEqual([]);});
- test('revoked live authority rejects even a previously committed receipt',async()=>{const f=cancellation({currentGrant:async()=>false,replay:async()=>({id:'prior'})});await expect(f.app.cancelPayrollRun(actor,'run',cancelInput,'key')).rejects.toMatchObject({code:'PAYROLL_CANCELLATION_FORBIDDEN'});expect(f.calls).toEqual(['prepare']);});
- test('authorized lost-response replay performs no source or workflow read',async()=>{const f=cancellation({replay:async()=>({id:'prior'}),run:async()=>{throw Error('unexpected source');},flow:async()=>{throw Error('unexpected workflow');}});expect(await f.app.cancelPayrollRun(actor,'run',cancelInput,'key')).toEqual({id:'prior'});expect(f.calls).toEqual(['prepare','grant']);});
- test('stale version and any submitted, approved or posted evidence prevent cancellation',async()=>{for(const patch of [{version:2},{submitted_by:'person'},{approved_by:'person'},{posted_by:'person'},{mode:'final_pay'},{status:'posted'}]){const f=cancellation({run:async()=>run(patch)});await expect(f.app.cancelPayrollRun(actor,'run',cancelInput,'key')).rejects.toBeInstanceOf(BusinessRuleError);expect(f.calls.some(c=>c.startsWith('commit'))).toBe(false);}});
- test('only the creator or named preparer may cancel a fresh ordinary run',async()=>{const denied=cancellation({run:async()=>run({created_by:'other'})});await expect(denied.app.cancelPayrollRun(actor,'run',cancelInput,'key')).rejects.toMatchObject({code:'PAYROLL_CANCELLATION_OWNER_REQUIRED'});const allowed=cancellation({run:async()=>run({created_by:'other'}),flow:async()=>flow('owner')});expect(await allowed.app.cancelPayrollRun(actor,'run',cancelInput,'key')).toMatchObject({status:'cancelled',version:2,cancellationId:'payroll-cancellation-key'});expect(allowed.calls.at(-1)).toBe('commit:42');});
- test('a late atomic commit failure propagates without a successful command result',async()=>{const f=cancellation({commit:async()=>{throw Error('receipt failure');}});await expect(f.app.cancelPayrollRun(actor,'run',cancelInput,'key')).rejects.toThrow('receipt failure');});
+describe('Payroll cancellation authority (retired TypeScript application)',()=>{
+ test('the TS application is absent and the Rust payroll-run domain owns cancellation',()=>{
+  expect(existsSync(new URL('../../../modules/people-payroll/server/src/application/payroll-cancellation.ts',import.meta.url))).toBe(false);
+  const rs=readFileSync(new URL('../../../modules/people-payroll/server/src/domain/payroll_run.rs',import.meta.url),'utf8');
+  expect(rs).toContain('pub const CANCEL_OPERATION');
+  expect(rs).toContain('pub fn cancellable');
+ });
 });
 const spendingInput:SpendingTemplateInput={expectedVersion:1,reason:'Reviewed approval routing',exceptions:[{positionId:'position',requestKind:null,action:'skip_supervisor',supervisorUserId:null,reason:'Independent accounting approval'}]};
 function spending(overrides:Partial<SpendingTemplatePorts>={}){const commits:unknown[]=[],ports:SpendingTemplatePorts={clock:{now:()=>42},authorize:a=>a,read:async()=>null,activePosition:async()=>true,commit:async(mutation,result)=>{commits.push(mutation);return result;},...overrides};return {commits,app:createSpendingTemplateApplication(ports)};}

@@ -1,11 +1,11 @@
 import 'server-only';
-import {planIdentityStatement,PC_LOCK_IAM_PERMISSIONS_SHARE} from './native-control-read-plan';
+import {planIdentityStatement} from './native-control-read-plan';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { PC_PRIVATE_FILE_DENIAL_IMAGE, planIdentityControlRead } from './native-control-read-plan';
+import { planIdentityControlRead } from './native-control-read-plan';
 
 /**
  * Strict private transport for the private-file denial authority witness.
@@ -34,8 +34,6 @@ type Config = Readonly<{
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-type WitnessReader = (actor: WitnessActor, holding: Holding) => Promise<string>;
-
 const ENV = 'ERPX_NATIVE_PRIVATE_FILE_DENIAL_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
@@ -156,23 +154,12 @@ function held(actor: WorkContext): { actor: WitnessActor; holding: Holding } {
   };
 }
 
-/** Test seam for the native witness oracle. Production always calls the router. */
-let testReader: WitnessReader | undefined;
-export function setPrivateFileDenialWitnessForTest(reader?: WitnessReader) {
-  testReader = reader;
-}
-
 async function nativeWitness(database: SqlDatabase, actor: WorkContext): Promise<string> {
   const target = held(actor);
-  if (testReader) {
-    const witness = await testReader(target.actor, target.holding);
-    if (!witnessShape(witness)) return unavailable('PRIVATE_FILE_DENIAL_RESPONSE_INVALID');
-    return witness;
-  }
   // Plan the exact closed owner image and execute it on the caller's already
   // open unit. A deferred IAM/Organization/People change inside that unit must
   // change the witness; a separate owner transaction would never see it.
-  const plan = await planIdentityControlRead(PC_PRIVATE_FILE_DENIAL_IMAGE, [
+  const plan = await planIdentityControlRead('pc_private_file_denial_image', [
     target.actor.companyId,
     target.actor.userId,
     target.actor.assignmentId,
@@ -198,7 +185,7 @@ async function nativeWitness(database: SqlDatabase, actor: WorkContext): Promise
 
 /** Preserves the owner's source lease: the native owner supplies the facts. */
 export function privateFileDenialAuthoritySourceLocks(database: SqlDatabase) {
-  return [planIdentityStatement(database,PC_LOCK_IAM_PERMISSIONS_SHARE,[])];
+  return [planIdentityStatement(database,'pc_lock_iam_permissions_share',[])];
 }
 
 /** Native successor of the deleted TS image query; same owner-facing contract. */

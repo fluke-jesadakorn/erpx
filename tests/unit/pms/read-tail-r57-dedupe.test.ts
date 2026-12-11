@@ -1,8 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { PMS_RESERVATION_ID_ARM_HEAD_SQL } from '../../../modules/pms/server/src/adapters/pms-read-tail-r57-sql';
-import { pmsReservationRelationArmSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r45-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -35,7 +33,6 @@ const ARMS = [
   },
 ] as const;
 
-const RENDERER = 'adapters/pms-read-tail-r57-sql.ts';
 const SHARED = 'adapters/pms-read-tail-r45-sql.ts';
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -48,74 +45,68 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r57 reservation-id arm head dedupe', () => {
-  it('pins the exact HEAD bytes of the shared reservation-id arm head', () => {
+  it('pins the exact HEAD bytes of the retired reservation-id arm head in the Rust registry', async () => {
     expect(sha256(HEAD), 'head sha').toBe(HEAD_SHA);
     expect(HEAD.length, 'head length').toBe(30);
     expect(count(HEAD, 'SELECT '), 'head selects').toBe(1);
     expect(count(HEAD, '?'), 'head binds').toBe(0);
-    expect(PMS_RESERVATION_ID_ARM_HEAD_SQL).toBe(HEAD);
-    expect(sha256(PMS_RESERVATION_ID_ARM_HEAD_SQL)).toBe(HEAD_SHA);
+    expect(await src('adapters/native_read_sql.rs')).toContain(HEAD);
   });
 
   it('recomposes both arms byte-identically with unchanged selects and binds', () => {
     for (const arm of ARMS) {
       expect(sha256(arm.tail), `${arm.name} tail sha`).toBe(arm.tailSha);
-      const rendered = PMS_RESERVATION_ID_ARM_HEAD_SQL + arm.tail;
+      const rendered = HEAD + arm.tail;
       expect(sha256(rendered), arm.name).toBe(arm.sha);
       expect(rendered.length, `${arm.name} length`).toBe(arm.len);
       expect(rendered.startsWith(HEAD), arm.name).toBe(true);
       expect(count(rendered, 'SELECT '), arm.name).toBe(arm.selects);
       expect(count(rendered, '?'), arm.name).toBe(arm.binds);
-      expect(pmsReservationRelationArmSql(arm.name), arm.name).toBe(rendered);
     }
   });
 
-  it('declares the head exactly once in the owner-local renderer with no write/lock seam', async () => {
-    const renderer = await src(RENDERER);
-    expect(count(renderer, HEAD)).toBe(1);
-    expect(count(renderer, 'SELECT ')).toBe(1);
-    expect(count(renderer, 'PMS_RESERVATION_ID_ARM_HEAD_SQL')).toBe(1);
-    expect(renderer).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  it('retires the owner-local renderer file to the native registry', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain('pms-read-tail-r57-sql.ts');
+    expect(await src('adapters/native_read_sql.rs')).toContain(HEAD);
   });
 
-  it('routes both r45 arms through the renderer and retires the inline heads', async () => {
+  it('retires both r45 arms and the inline heads to the native plan', async () => {
     const shared = await src(SHARED);
-    expect(count(shared, 'PMS_RESERVATION_ID_ARM_HEAD_SQL')).toBe(3); // import + 2 uses
-    expect(shared).toContain("import { PMS_RESERVATION_ID_ARM_HEAD_SQL } from './pms-read-tail-r57-sql';");
-    expect(shared).toContain('reservationIdChosen: `${PMS_RESERVATION_ID_ARM_HEAD_SQL}FROM chosen`');
-    expect(shared).toContain('reservationIdStays: `${PMS_RESERVATION_ID_ARM_HEAD_SQL}FROM stays`');
+    expect(count(shared, 'PMS_RESERVATION_ID_ARM_HEAD_SQL')).toBe(0);
+    expect(count(shared, 'pmsReservationRelationArmSql')).toBe(0);
     expect(count(shared, HEAD), 'inline head retired').toBe(0);
-    expect(await src('adapters/pms/read-repository.ts')).toContain('PMS_RD_OPERATION_RELATED_RECORDS');
+    expect(await src('adapters/pms/read-repository.ts')).toContain("'pms_rd_operation_related_records'");
   });
 
   it('leaves locks, native registry, cross-owner properties and sibling families untouched', async () => {
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const ars = await src('adapters/attachment-read-sources.ts');
-    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
     // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
     expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(rust).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
     expect(rust).toContain('LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(164);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
     // The pms_properties family has cross-owner consumers and stays inline.
     expect(await src('adapters/pms-read-tail-r20-sql.ts')).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT');
-    expect(await src('adapters/pms-read-tail-r29-sql.ts')).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT');
-    // The guest-id sibling family stays inline for a separate future slice.
-    expect(await src('adapters/pms-read-tail-r25-sql.ts')).toContain('SELECT data->>\'guestId\' FROM stays UNION SELECT data->>\'guestId\' FROM chosen');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
+    expect(await src('adapters/pms-read-tail-r29-sql.ts')).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
+    // The guest-id sibling family retired to the native registry.
+    expect(rust).toContain('SELECT data->>\'guestId\' FROM stays UNION SELECT data->>\'guestId\' FROM chosen');
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -127,8 +118,8 @@ describe('pms read-tail r57 reservation-id arm head dedupe', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(242);
     expect(bare).toBeLessThan(244);
   });

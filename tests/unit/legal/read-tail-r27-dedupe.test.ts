@@ -19,9 +19,11 @@ describe('legal read-tail r27 parameterized family dedupe', () => {
       src('legal/features.ts'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r27-sources.ts'))).toBe(false);
-    expect(governance).toContain('LEGAL_RD_AUTHORITY');
+    expect(governance).toContain('legal_rd_authority');
+    expect(governance).not.toContain('LEGAL_RD_AUTHORITY');
     expect(approval).toContain('legalApprovalFacts');
-    expect(retention).toContain('LEGAL_RD_RETENTION_DESTRUCTION');
+    expect(retention).toContain('legal_rd_retention_destruction');
+    expect(retention).not.toContain('LEGAL_RD_RETENTION_DESTRUCTION');
     expect(features).not.toContain('legalByIdAndItemSql');
     expect(features).toContain('featureReadKinds[featureSpecs[facts.capability].table]');
     for (const file of [governance, approval, retention, features]) {
@@ -31,15 +33,11 @@ describe('legal read-tail r27 parameterized family dedupe', () => {
   });
 
   it('leaves corpus/citation, locks and the r9/r16-r26 families untouched', async () => {
-    const [r16, r25, corpus, citations, access] = await Promise.all([
-      src('legal-read-tail-r16-sources.ts'),
-      src('legal-read-tail-r25-sources.ts'),
+    const [corpus, citations, access] = await Promise.all([
       src('legal/law-corpus.ts'),
       src('legal/citations.ts'),
       src('legal/access.ts'),
     ]);
-    expect(r16).toContain('export const legalItemSelectSql');
-    expect(r25).toContain('export const legalMemberEditExistsSql');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('LEGAL_LOCK_COMPANY_ADVISORY');

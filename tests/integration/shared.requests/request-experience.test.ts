@@ -1,4 +1,4 @@
-import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
+import {serviceTeamSchema} from '../../support/service-team-schema';
 import {seedServiceTeam} from '../../support/helpers/service-team-seed';
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { applyMigrations,env } from "../../support/runtime-env";

@@ -16,7 +16,7 @@ import {payrollFinalPayCancellationFinanceSourceLocks} from '@erpx/finance-serve
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {nativePpLedgerCommit} from './native-people-payroll-commit';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_CANCELLATION_RECEIPT_PRIOR} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
@@ -24,7 +24,7 @@ import {createFinalPayCancellationApplication,type FinalPayCancellationMutation}
 import {recordAttachmentVersionSourceReadLocks} from '@erpx/files-server/public/record-version-receipts';
 import {finalPayCancellationTerminal} from '@erpx/people-payroll-server/adapters/final-pay-cancellation-terminal-sources';
 import {readFinalPayCancellationSource,finalPayCancellationSchemaAvailable} from '@erpx/people-payroll-server/adapters/final-pay-cancellation-sources';
-import type {FinalPayCancellationInput,FinalPayCancellationResult,FinalPayCancellationSource} from '@erpx/people-payroll-server/domain/final-pay-cancellation';
+import type {FinalPayCancellationResult,FinalPayCancellationSource} from '@erpx/people-payroll-server/domain/final-pay-cancellation';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 const operation='people.payroll.final-pay.cancel';
 const changed=()=>new ApiError(409,'FINAL_PAY_CANCELLATION_SOURCE_CHANGED','The original final-pay preparation, cancelled case/task or money evidence changed. Reload its current source.');
@@ -52,7 +52,7 @@ async function owned<Result>(actor:WorkContext,runId:string,key:string|undefined
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'PAYROLL_TRANSACTION_REQUIRED','Final-pay cancellation requires its owned Holding transaction.');
  try{return await owner.transaction(async database=>{
   await leases(database,actor.companyId);const authorized=await currentAuthority(database,actor),schemaAvailable=await finalPayCancellationSchemaAvailable(database),mode=await peoplePackageEnforcementMode();
-  const prior=key?await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_CANCELLATION_RECEIPT_PRIOR,[key],database).then(result=>result.results[0]??null):null,purchase={companyId:actor.companyId,capability:'people.payroll',purpose:key&&!prior?'settle-existing' as const:'history' as const},fence=`final-pay-cancel:${randomUUID()}`;
+  const prior=key?await nativePeoplePayrollReadAll<Record<string,unknown>>('people_payroll_rd_cancellation_receipt_prior',[key],database).then(result=>result.results[0]??null):null,purchase={companyId:actor.companyId,capability:'people.payroll',purpose:key&&!prior?'settle-existing' as const:'history' as const},fence=`final-pay-cancel:${randomUUID()}`;
   if(mode!=='disabled')await checkPurchasedCapability(database,mode,purchase);
   if(key&&!schemaAvailable)throw new ApiError(503,'FINAL_PAY_CANCELLATION_SCHEMA_REQUIRED','The reviewed final-pay cancellation schema is required.');
   const boundary=key?purchaseCommandBoundary(database,mode,fence,purchase):null;if(boundary)await runPurchaseBoundary(database, boundary.before);
@@ -77,4 +77,3 @@ export function cancelFinalPayPreparation(actor:WorkContext,runId:string,raw:unk
  ]);
  post((await assertOwnTransition(database,actor,m)).image);return result;
 }}).cancelFinalPayPreparation(actor,runId,raw,key));}
-export type {FinalPayCancellationInput};

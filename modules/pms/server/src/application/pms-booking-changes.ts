@@ -12,10 +12,10 @@ import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import type { BookingPolicy, NightPrice } from "@erpx/pms-server/domain/pms-model";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { BookingPaymentRow, BookingEnv } from "@erpx/pms-server/public/pms-booking";
-export type PmsProviderRows<Row> = {
+type PmsProviderRows<Row> = {
     results: Row[];
 };
-export type PmsProviderWrite = {
+type PmsProviderWrite = {
     run(): Promise<PmsProviderRows<Record<string, unknown>>>;
 };
 export type PmsBookingChangeUnit = {
@@ -288,7 +288,7 @@ export type PmsBookingChangeUnit = {
 export type PmsBookingChangeRepository = PmsBookingChangeUnit & {
     transaction<Result>(work: (unit: PmsBookingChangeUnit) => Promise<Result>, purchase?: PmsPropertyPurchaseRequest): Promise<Result>;
 };
-export type PmsBookingChangePorts = {
+type PmsBookingChangePorts = {
     clock: Clock;
     uuid(): `${string}-${string}-${string}-${string}-${string}`;
     hash(value: string): string;

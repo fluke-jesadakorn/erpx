@@ -5,7 +5,7 @@
  * (alias qualification, predicate order and original whitespace). No caller SQL,
  * lock, write, session authority, native kind or earlier-round helper changes. */
 
-export type RevokedSessionProbeShape =
+type RevokedSessionProbeShape =
   | 'unaliased-session-first'
   | 'unaliased-company-first'
   | 'aliased-company-first'

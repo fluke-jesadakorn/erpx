@@ -80,24 +80,27 @@ describe('Platform Administration r20 derived-source EXISTS head fold', () => {
     expect(predicate.split('`SELECT 1 FROM ${from}${gap}WHERE ${where}`').length - 1).toBe(0);
     expect(predicate).toContain('return selectOneFromWhereSql(`(${source}) ${alias}`, predicate);');
     expect(predicate).toContain('derivedSourceExistsSql(`VALUES ${criteria}`,\'AS required(id,permission)\',`NOT EXISTS(');
-    expect(acceptance).toContain("derivedSourceExistsSql(identity_accessPlatformSources.assignments,'a',`a.id=g.assignment_id");
+    expect(acceptance).toContain('nativeReleaseAcceptanceReviews(companyId,row.id,row.requested_by)');
+    expect(acceptance).not.toContain('derivedSourceExistsSql(identity_accessPlatformSources');
     expect(predicate).not.toContain('NOT EXISTS(SELECT 1 FROM (VALUES ${criteria})');
     expect(acceptance).not.toContain('EXISTS(SELECT 1 FROM (${identity_accessPlatformSources.assignments}) a WHERE');
   });
 
   test('locks, native writes, the engineering fence and prior families are untouched', () => {
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
-    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/collaboration-reply-rollout.ts')).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
+    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain("nativePlatformLock(database,'pl_lock_release_attachment_sources')");
     expect(source('adapters/engineering-verification.ts')).toContain('/*erpx-native-engineering-fence*/');
     expect(source('adapters/engineering-verification.ts')).toContain('pg_catalog.pg_database');
-    expect(source('adapters/native-owner-write.ts')).toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
+    expect(source('adapters/native-owner-write.ts')).toContain('const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();');
+    expect(source('adapters/native-owner-write.ts')).not.toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
     expect(source('adapters/native-owner-write.ts')).toContain('export function selectOneSql');
     expect(source('adapters/release-predicate.ts')).toContain('iam_assignment_active(reviewer.id');
     expect(source('adapters/release-predicate.ts')).toContain('organizationPlatformSources.company_business_acceptance');
     expect(source('adapters/release-predicate.ts')).toContain('export function releaseTableExistsSql');
-    expect(source('adapters/release-predicate.ts')).toContain('export function projectionSourceHeadSql');
+    expect(source('adapters/release-predicate.ts')).toContain('function projectionSourceHeadSql');
+    expect(source('adapters/release-predicate.ts')).not.toContain('export function projectionSourceHeadSql');
     expect(source('adapters/release-predicate.ts')).toContain('export function releaseAcceptanceRowSql');
     expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('readNativeReleaseChildImage(actor,id)');
   });
@@ -114,7 +117,7 @@ describe('Platform Administration r20 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
     expect(total).toBeLessThan(26);
   });
 });

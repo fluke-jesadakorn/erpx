@@ -5,7 +5,7 @@ import {ApiError,errorResponse,boundedCommandBody} from "@erpx/platform-runtime-
 import {nativeFieldException,nativeFieldPolicy} from "@erpx/operations-server/public/operations-exceptions";
 import {nativeFieldOperations,nativeFieldOperationsDetail,nativeActorContext,NativePartsSetupError} from '@erpx/field-service-ui/public/native-parts-setup';
 import {validFieldOperationsWorkspace,validFieldOperationsDetailRead} from '@erpx/operations-ui/lib/operations-work-model';
-import {nativeOperationsAvailable,nativeOperationsCommand,nativeOperationsDetail,nativeOperationsFailure,nativeOperationsWorkspace} from '@erpx/platform-workplace/lib/native-operations';
+import {nativeOperationsCommand,nativeOperationsDetail,nativeOperationsFailure,nativeOperationsWorkspace} from '@erpx/platform-workplace/lib/native-operations';
 type Context={params:Promise<{holdingSlug:string}>};
 const headers={"Cache-Control":"private, no-store"};
 function failure(error:unknown){const response=errorResponse(error instanceof NativePartsSetupError?new ApiError(error.status,error.code,error.message):error);response.headers.set('Cache-Control','private, no-store');return response;}
@@ -13,7 +13,6 @@ function unavailable():never{throw new ApiError(503,'NATIVE_OPERATIONS_UNAVAILAB
 export async function GET(r:Request,c:Context){
  try{
   const {holdingSlug}=await c.params,a=await requireWorkContext(holdingSlug),id=new URL(r.url).searchParams.get("id");
-  if(!nativeOperationsAvailable())unavailable();
   try{
    const data=id?await nativeOperationsDetail(a,holdingSlug,id):await nativeOperationsWorkspace(a,holdingSlug);
    if(!data)unavailable();
@@ -46,7 +45,6 @@ export async function POST(r:Request,c:Context){
    const data=await nativeFieldOperations(r.headers,holdingSlug,nativeActorContext(a),'POST',body,key);
    return Response.json(canonicalDestinationLinks({data}),{headers});
   }
-  if(!nativeOperationsAvailable())unavailable();
   try{
    const data=await nativeOperationsCommand(a,holdingSlug,body,key);
    if(!data)unavailable();

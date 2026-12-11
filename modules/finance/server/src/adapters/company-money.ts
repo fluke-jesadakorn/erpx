@@ -1,8 +1,7 @@
-import { companyIdRowsSql } from './finance-read-tail-r56-sql';
 import{companyRates}from '@erpx/finance-server/public/company-money-rates';
 import { withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_MONEY_SCALE, FINANCE_RD_MONEY_SETTINGS, FINANCE_RD_MONEY_PREFERENCE, FINANCE_RD_MONEY_CARRY_SOURCE, FINANCE_RD_MONEY_REVERSAL_SOURCE, FINANCE_RD_MONEY_SCALES, FINANCE_RD_MONEY_SCALES_IN } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst } from './native-finance-read';
 import { nativeFinanceCommit } from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { createCompanyMoney } from '@erpx/finance-server/application/company-money';
 import type { CarrySource, SnapshotSource, SnapshotInput } from '@erpx/finance-server/domain/company-money';
@@ -122,13 +121,13 @@ function moneyService(provided?: SqlDatabase,boundRequest?:unknown) {
     return createCompanyMoney({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), rates: async (companyId) => companyRates(await pending!, companyId), scales: async (companyId, currencies) => (await nativeFinanceReadAll<{
             currency: string;
             scale: number;
-        }>(currencies ? FINANCE_RD_MONEY_SCALES_IN : FINANCE_RD_MONEY_SCALES, currencies ? [companyId, JSON.stringify(currencies)] : [companyId], await pending!)).results, scale: async (companyId, currency) => nativeFinanceReadFirst<{
+        }>(currencies ? 'finance_rd_money_scales_in' : 'finance_rd_money_scales', currencies ? [companyId, JSON.stringify(currencies)] : [companyId], await pending!)).results, scale: async (companyId, currency) => nativeFinanceReadFirst<{
             scale: number;
-        }>(FINANCE_RD_MONEY_SCALE, [companyId, currency], await pending!), settings: async (companyId) => nativeFinanceReadFirst<{
+        }>('finance_rd_money_scale', [companyId, currency], await pending!), settings: async (companyId) => nativeFinanceReadFirst<{
             default_currency: string;
-        }>(FINANCE_RD_MONEY_SETTINGS, [companyId], await pending!), preference: async (actor) => nativeFinanceReadFirst<{
+        }>('finance_rd_money_settings', [companyId], await pending!), preference: async (actor) => nativeFinanceReadFirst<{
             display_currency: string;
-        }>(FINANCE_RD_MONEY_PREFERENCE, [actor.companyId, actor.userId], await db(actor)), carrySource: async (actor, original) => nativeFinanceReadFirst<CarrySource>(FINANCE_RD_MONEY_CARRY_SOURCE, [actor.companyId, original.sourceType, original.sourceId, original.amountKind], await db(actor)), reversalSource: async (actor, original) => nativeFinanceReadFirst<SnapshotSource>(FINANCE_RD_MONEY_REVERSAL_SOURCE, [actor.companyId, original.sourceType, original.sourceId, original.amountKind], await db(actor)), commitPreference: async ({ actor, input, key, now }) => {
+        }>('finance_rd_money_preference', [actor.companyId, actor.userId], await db(actor)), carrySource: async (actor, original) => nativeFinanceReadFirst<CarrySource>('finance_rd_money_carry_source', [actor.companyId, original.sourceType, original.sourceId, original.amountKind], await db(actor)), reversalSource: async (actor, original) => nativeFinanceReadFirst<SnapshotSource>('finance_rd_money_reversal_source', [actor.companyId, original.sourceType, original.sourceId, original.amountKind], await db(actor)), commitPreference: async ({ actor, input, key, now }) => {
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "money.preference.set", input, `${actor.companyId}:${actor.userId}`, 1, { currency: input.currency }, 'currency_preference_insert', [actor.companyId, actor.userId, input.currency, now]);
         }, commitRate: async ({ actor, input, key, id, now }) => {

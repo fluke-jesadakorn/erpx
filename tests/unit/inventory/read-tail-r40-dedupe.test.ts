@@ -52,29 +52,26 @@ describe('Inventory read-tail r40 dedupe', () => {
     expect(counts).not.toContain(
       "decisionActorRowsSql('inventory_count_decisions','count_id',inventorypeople_payrollProjection.decisionActor)",
     );
-    expect(counts).toContain('INVENTORY_RD_COUNT_DECISIONS');
+    expect(counts).toContain('inventory_rd_count_decisions');
     expect(transfers).not.toContain('decisionActorRowsSql');
-    expect(transfers).toContain('INVENTORY_RD_TRANSFER_DETAIL_DECISIONS');
+    expect(transfers).toContain('inventory_rd_transfer_detail_decisions');
   });
 
   test('r11-r39 helpers, locks, count sources/adapters, clock CTE and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
-      'countMarkedExistsSql', 'countSourceProofSql',
+       'singleCountLineMarkerSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
-      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
-      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
-      'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
-      'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
-      'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
-      'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql',
+      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 
+      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 
+      'reservedStockAggSql',  
+      'sourceRowsExistsSql',
+        'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql',  'journalAccountLineExistsSql',
+      'sourceScopeRowsSql',  
+        'clockScopedPurchaseExistsSql',  
+       
+      
     ]) expect(shared).toContain(`export const ${helper}`);
     expect(shared).toContain('WITH ${alias}_clock AS MATERIALIZED (SELECT ${packageClockSql} now_ms)');
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
@@ -86,8 +83,8 @@ describe('Inventory read-tail r40 dedupe', () => {
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    expect(src('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(src('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(src('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(src('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(shared).not.toMatch(lockRe);
   });
 

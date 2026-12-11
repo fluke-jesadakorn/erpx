@@ -57,8 +57,8 @@ describe('Runtime read-tail r8 executive_external_tokens parameterized family', 
     const postgres = src('runtime/postgres.ts');
     expect(controlPlane).toContain('pub const MIGRATION_LOCK: &str = "SELECT pg_advisory_lock(714928001)"');
     expect(controlPlane).toContain('pub const MIGRATION_UNLOCK: &str = "SELECT pg_advisory_unlock(714928001)"');
-    expect(migrations).toContain('RD_MIGRATION_LOCK');
-    expect(migrations).toContain('RD_MIGRATION_UNLOCK');
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_lock')");
+    expect(migrations).toContain("planRuntimeControlPlane('runtime_rd_migration_unlock')");
     expect(migrations).not.toContain('pg_advisory_lock(');
     expect(migrations).not.toContain('executiveExternalTokensSql');
     expect(postgres).not.toContain('executiveExternalTokensSql');

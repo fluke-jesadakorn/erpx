@@ -8,7 +8,7 @@ import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revi
 import type { JournalInput } from '@erpx/finance-server/domain/finance';
 import type { SnapshotInput } from '@erpx/finance-server/domain/company-money';
 import { refundApprovalSchema, refundInstructionSchema, refundExportSchema, refundConfirmationSchema, refundExceptionSchema, csvCell, createRefundPolicy, type Row, type RefundApproval, type RefundInstruction, type RefundExport, type RefundConfirmation, type RefundException, type RefundProof, type RefundJournal } from '@erpx/finance-server/domain/refunds';
-export type RefundProofBinding = {
+type RefundProofBinding = {
     attachmentSetIds: string[];
     bindingContract: {
         targetType: "finance_refund_obligation";

@@ -2,13 +2,13 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {nativeFinanceLockEffect,FINANCE_LOCK_BOOK_PROJECTION_IMMEDIATE,FINANCE_LOCK_BOOK_PROJECTION_DEFERRED,FINANCE_LOCK_ALL_CONSTRAINTS_IMMEDIATE} from "./native-finance-lock";
+import {nativeFinanceLockEffect} from "./native-finance-lock";
 /** A posted primary journal produces its secondary journals at the deferred
  * book boundary. Materialize those rows while event capture/final line checks
  * are still deferred; making every constraint immediate first would capture a
  * child journal before its lines exist. Keep every original integrity check. */
 export function financeDeferredEffectStatements(database:SqlDatabase) {
-  return [nativeFinanceLockEffect(FINANCE_LOCK_BOOK_PROJECTION_IMMEDIATE,[],database),nativeFinanceLockEffect(FINANCE_LOCK_BOOK_PROJECTION_DEFERRED,[],database),nativeFinanceLockEffect(FINANCE_LOCK_ALL_CONSTRAINTS_IMMEDIATE,[],database)];
+  return [nativeFinanceLockEffect('finance_lock_book_projection_immediate',[],database),nativeFinanceLockEffect('finance_lock_book_projection_deferred',[],database),nativeFinanceLockEffect('finance_lock_all_constraints_immediate',[],database)];
 }
 export async function flushFinanceDeferredEffects(database: SqlDatabase) {
   for(const statement of financeDeferredEffectStatements(database))await statement.run();

@@ -16,7 +16,7 @@ import {
  * Missing configuration or any rejected/invalid native reply fails closed with
  * no TypeScript fallback.
  */
-export type PosCustomerRow = Readonly<{
+type PosCustomerRow = Readonly<{
   id: string;
   name: string;
   phone: string | null;

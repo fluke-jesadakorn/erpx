@@ -25,7 +25,6 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export const LANE6_READ = 'people_payroll_lane6_calendar_availability_leave';
 export const LANE6_UNAVAILABLE = 'PEOPLE_PAYROLL_LANE6_READ_UNAVAILABLE';
 export const LANE6_CONFIG_INVALID = 'PEOPLE_PAYROLL_LANE6_CONFIG_INVALID';
 export const LANE6_TARGET_UNAVAILABLE = 'PEOPLE_PAYROLL_LANE6_TARGET_UNAVAILABLE';
@@ -243,7 +242,7 @@ export async function nativeCalendarPersonScope(
   return value.present;
 }
 
-export type NativeCalendarPerson = Readonly<{
+type NativeCalendarPerson = Readonly<{
   id: string;
   name: string;
   userId: string | null;
@@ -344,7 +343,7 @@ export async function nativeCalendarAccessPeople(
   return people;
 }
 
-export type NativeLeaveDay = Readonly<{ user_id: string; leave_date: string }>;
+type NativeLeaveDay = Readonly<{ user_id: string; leave_date: string }>;
 
 /**
  * Native-backed replacement for the retired `read7` SQL reader. The Company

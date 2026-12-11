@@ -4,7 +4,7 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {holdingResources} from '@erpx/platform-runtime-server/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {nativeFilesRead} from './native-files-command';
-export type FieldFileResource={kind:'set'|'upload'|'link'|'attachment';id:string};
+type FieldFileResource={kind:'set'|'upload'|'link'|'attachment';id:string};
 
 /** Finance policy supplies persisted Field ownership; it grants no file access.
  * All consuming Rust operations recheck actual current Company/record lineage. */
@@ -19,22 +19,18 @@ async function financeFileOwnerInDatabase(db:SqlDatabase,actor:Pick<WorkContext,
  if(!row.scoped)throw new ApiError(404,'ATTACHMENT_NOT_FOUND','File evidence not found.');
  return true;
 }
-export async function servicePaymentFileOwnerInDatabase(db:SqlDatabase,actor:Pick<WorkContext,'companyId'>,resource:FieldFileResource){return financeFileOwnerInDatabase(db,actor,resource,'payment');}
-export async function fieldJournalFileOwnerInDatabase(db:SqlDatabase,actor:Pick<WorkContext,'companyId'>,resource:FieldFileResource){return financeFileOwnerInDatabase(db,actor,resource,'journal');}
-export async function fieldJournalFileOwner(actor:WorkContext,resource:FieldFileResource){return fieldJournalFileOwnerInDatabase((await holdingResources(actor.holdingId)).write,actor,resource);}
-export async function fieldJournalFilesTargetInDatabase(db:SqlDatabase,targetId:string):Promise<boolean>{
+async function servicePaymentFileOwnerInDatabase(db:SqlDatabase,actor:Pick<WorkContext,'companyId'>,resource:FieldFileResource){return financeFileOwnerInDatabase(db,actor,resource,'payment');}
+async function fieldJournalFileOwnerInDatabase(db:SqlDatabase,actor:Pick<WorkContext,'companyId'>,resource:FieldFileResource){return financeFileOwnerInDatabase(db,actor,resource,'journal');}
+async function fieldJournalFilesTargetInDatabase(db:SqlDatabase,targetId:string):Promise<boolean>{
  const row=await nativeFilesRead<{marker:boolean}>('RD_FILES_FINANCE_FIELD_JOURNAL_OWNED',[targetId],db);
  if(!row||typeof row.marker!=='boolean')throw new ApiError(503,'ATTACHMENT_OWNER_UNAVAILABLE','File evidence ownership is unavailable.');
  return row.marker;
 }
-export async function fieldJournalFilesTarget(actor:WorkContext,targetId:string){return fieldJournalFilesTargetInDatabase((await holdingResources(actor.holdingId)).write,targetId);}
-export async function servicePaymentFileOwner(actor:WorkContext,resource:FieldFileResource){return servicePaymentFileOwnerInDatabase((await holdingResources(actor.holdingId)).write,actor,resource);}
-export async function servicePaymentFilesTargetInDatabase(db:SqlDatabase,targetId:string):Promise<boolean>{
+async function servicePaymentFilesTargetInDatabase(db:SqlDatabase,targetId:string):Promise<boolean>{
  const row=await nativeFilesRead<{marker:boolean}>('RD_FILES_FINANCE_FIELD_PAYMENT_OWNED',[targetId],db);
  if(!row||typeof row.marker!=='boolean')throw new ApiError(503,'ATTACHMENT_OWNER_UNAVAILABLE','File evidence ownership is unavailable.');
  return row.marker;
 }
-export async function servicePaymentFilesTarget(actor:WorkContext,targetId:string){return servicePaymentFilesTargetInDatabase((await holdingResources(actor.holdingId)).write,targetId);}
 
 /** Persisted transport selection only. This never grants file access or replaces
  * the Rust owner's fresh source/Company/permission checks inside its transaction.
@@ -50,7 +46,6 @@ export async function fieldFileWriterOwnerInDatabase(db:SqlDatabase,actor:Pick<W
  if(!row.scoped)throw new ApiError(404,'ATTACHMENT_NOT_FOUND','File evidence not found.');
  return 'field';
 }
-export async function fieldFileWriterOwner(actor:WorkContext,resource:FieldFileResource){return fieldFileWriterOwnerInDatabase((await holdingResources(actor.holdingId)).write,actor,resource);}
 
 /** Fail-closed metadata preflight for shared target-list callers. */
 export async function fieldTargetHasNativeFilesInDatabase(db:SqlDatabase,actor:Pick<WorkContext,'companyId'>,target:{targetType:string;targetId:string}):Promise<boolean>{

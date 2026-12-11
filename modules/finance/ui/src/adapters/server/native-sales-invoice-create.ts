@@ -134,13 +134,13 @@ function validData(value: unknown, key: string): value is Record<string, unknown
   );
 }
 
-/** Exact native POST only. An absent config selects the pre-existing legacy route. */
+/** Exact native POST only. An absent config fails closed; no legacy route is selected. */
 export async function nativeSalesInvoiceCreate(
   request: Request,
   holdingSlug: string,
 ): Promise<Response | undefined> {
   const settings = config();
-  if (!settings) return undefined;
+  if (!settings) return closed(503, 'NATIVE_FINANCE_UNAVAILABLE', 'Unable to confirm sales invoice creation.');
   const host = request.headers.get('host');
   const target = settings.holdings.find(
     (holding) => new URL(holding.origin).host === host && holding.holdingSlug === holdingSlug,

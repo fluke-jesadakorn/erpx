@@ -13,7 +13,7 @@ import {
  * owner executes the Company/Property-scoped bounded read and projects the
  * row shape. No SQL, no fallback, and unknown Holding targets fail closed.
  */
-export type ImportBatchRow = Readonly<{
+type ImportBatchRow = Readonly<{
   id: string;
   cutover_date: string;
   state: string;

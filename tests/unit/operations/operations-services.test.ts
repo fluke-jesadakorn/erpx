@@ -1,8 +1,12 @@
 import {describe,expect,test,vi} from 'vitest';
-import {createStaffPolicyApplication,type StaffPolicyPorts,type StaffPolicyRepository} from "@erpx/operations-server/application/staff-policy";
-import {createStaffTasksApplication,type StaffTasksPorts,type StaffTasksRepository} from "@erpx/operations-server/application/staff-tasks";
-import {createHandoverApplication,type HandoverPorts} from "@erpx/operations-server/application/handover";
-import {createOperationsExceptionsApplication,type OperationsExceptionsPorts} from "@erpx/operations-server/application/operations-exceptions";
+import {createStaffPolicyApplication,type StaffPolicyRepository} from "@erpx/operations-server/application/staff-policy";
+import {createStaffTasksApplication,type StaffTasksRepository} from "@erpx/operations-server/application/staff-tasks";
+import {createHandoverApplication} from "@erpx/operations-server/application/handover";
+import {createOperationsExceptionsApplication} from "@erpx/operations-server/application/operations-exceptions";
+type StaffPolicyPorts<Effect> = Parameters<typeof createStaffPolicyApplication<Effect>>[0];
+type StaffTasksPorts<Effect> = Parameters<typeof createStaffTasksApplication<Effect>>[0];
+type HandoverPorts<Effect> = Parameters<typeof createHandoverApplication<Effect>>[0];
+type OperationsExceptionsPorts<Effect> = Parameters<typeof createOperationsExceptionsApplication<Effect>>[0];
 import {reportingChain,type StaffPerson} from "@erpx/operations-server/domain/staff-policy";
 import type {TaskRow} from "@erpx/operations-server/domain/staff-tasks";
 import {handoverPublishSchema,peopleInScope,type HandoverView} from "@erpx/operations-server/domain/handover";
@@ -129,40 +133,14 @@ describe('Flow routing delegation native read',()=>{
   });
  });
 describe('Beta management task owner native reads',()=>{
- const nativeConfig=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
- const fragment='EXISTS(SELECT 1 FROM staff_tasks t WHERE t.id=a.owner_id AND t.company_id=?)';
- const plan=(sql:string,values:unknown[])=>new Response(JSON.stringify({data:{statements:[{sql,values}]}}),{status:200,headers:{'content-type':'application/json'}});
- test('task company delegates to the native owner plan and keeps no local SQL',async()=>{
-  const prepare=vi.fn(()=>({bind:vi.fn()}));
-  const batch=vi.fn(async()=>[{results:[{company_id:'company'}],success:true,meta:{changes:0,duration:0}}]);
-  const db={prepare,batch} as unknown as SqlDatabase;
-  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=nativeConfig;
-  const plannedSql='SELECT company_id FROM staff_tasks WHERE id=?';
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(plan(plannedSql,['task']));
-  try{
-   const {betaManagementTaskSources}=await import('@erpx/operations-server/adapters/beta-management-sources');
-   await expect(betaManagementTaskSources(db).taskCompany('task')).resolves.toMatchObject({company_id:'company'});
-   const call=fetchMock.mock.calls[0]!;
-   expect(String(call[0])).toContain('/operations/command-plan');
-   expect(JSON.parse(String(call[1]!.body))).toMatchObject({kind:'operations_rd_beta_management_task_company',values:['task']});
-   expect(prepare).toHaveBeenCalledWith(plannedSql);
-  }finally{
-   fetchMock.mockRestore();
-   delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
-  }
- });
- test('task file owner returns the owner-planned correlated fragment',async()=>{
-  const db={} as SqlDatabase;
-  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=nativeConfig;
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(plan(fragment,[]));
-  try{
-   const {betaManagementTaskSources}=await import('@erpx/operations-server/adapters/beta-management-sources');
-   await expect(betaManagementTaskSources(db).taskFileOwner()).resolves.toBe(fragment);
-   expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({kind:'operations_rd_beta_management_task_file_owner',values:[]});
-  }finally{
-   fetchMock.mockRestore();
-   delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
-  }
+ test('both beta task reads are registered in the native allow-list with their exact literals',()=>{
+  const rust=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(rust).toContain('pub const RD_BETA_MANAGEMENT_TASK_COMPANY: &str = "operations_rd_beta_management_task_company"');
+  expect(rust).toContain('"SELECT company_id FROM staff_tasks WHERE id=?"');
+  expect(rust).toContain('READ_BETA_MANAGEMENT_TASK_COMPANY,');
+  expect(rust).toContain('pub const RD_BETA_MANAGEMENT_TASK_FILE_OWNER: &str = "operations_rd_beta_management_task_file_owner"');
+  expect(rust).toContain('"EXISTS(SELECT 1 FROM staff_tasks t WHERE t.id=a.owner_id AND t.company_id=?)"');
+  expect(rust).toContain('READ_BETA_MANAGEMENT_TASK_FILE_OWNER,');
  });
  test('the server-files consumer delegates to the native Files owner plan and keeps every bind',async()=>{
   const {createServer}=await import('node:http');
@@ -197,30 +175,11 @@ describe('Beta management task owner native reads',()=>{
  });
 });
 describe('Routine template schedules native read',()=>{
- const nativeConfig=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
- const plannedSql='SELECT * FROM routine_schedules WHERE template_id=? AND company_id=? ORDER BY created_at';
- test('both owners delegate to the single native owner plan and keep no local SQL',async()=>{
-  const prepare=vi.fn(()=>({bind:vi.fn()}));
-  const batch=vi.fn(async()=>[{results:[{id:'schedule',template_id:'tpl'}],success:true,meta:{changes:0,duration:0}}]);
-  const db={prepare,batch} as unknown as SqlDatabase;
-  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=nativeConfig;
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({data:{statements:[{sql:plannedSql,values:['tpl','company']}]}}),{status:200,headers:{'content-type':'application/json'}}));
-  try{
-   const {routineTemplateSchedules}=await import('@erpx/operations-server/adapters/people-app-entrypoint-facts');
-   const {workUiStaffFacts}=await import('@erpx/operations-server/adapters/work-ui-staff-facts');
-   await expect(routineTemplateSchedules(db,'tpl','company')).resolves.toMatchObject({results:[{id:'schedule'}]});
-   await expect(workUiStaffFacts(db).templateSchedules('tpl','company')).resolves.toMatchObject({results:[{id:'schedule'}]});
-   expect(fetchMock).toHaveBeenCalledTimes(2);
-   for(const call of fetchMock.mock.calls){
-    expect(String(call[0])).toContain('/operations/command-plan');
-    expect(JSON.parse(String(call[1]!.body))).toMatchObject({kind:'operations_rd_routine_template_schedules',values:['tpl','company']});
-   }
-   expect(prepare).toHaveBeenCalledWith(plannedSql);
-   expect(prepare).toHaveBeenCalledTimes(2);
-  }finally{
-   fetchMock.mockRestore();
-   delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
-  }
+ test('the template schedules read is registered in the native allow-list with its exact literal',()=>{
+  const rust=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+  expect(rust).toContain('pub const RD_ROUTINE_TEMPLATE_SCHEDULES: &str = "operations_rd_routine_template_schedules"');
+  expect(rust).toContain('"SELECT * FROM routine_schedules WHERE template_id=? AND company_id=? ORDER BY created_at"');
+  expect(rust).toContain('READ_ROUTINE_TEMPLATE_SCHEDULES,');
  });
 });
 describe('Field command owner native reads',()=>{
@@ -276,47 +235,19 @@ describe('Field command owner native reads',()=>{
   }finally{fetchMock.mockRestore();restore();}
  });
 });
-describe('Legacy routine access native read',()=>{
- const nativeConfig=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
- const plannedSql='SELECT t.* FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NULL AND (t.published=1 OR t.creator_user_id=? OR ?=1) ORDER BY t.id';
- const plan=(values:unknown[])=>new Response(JSON.stringify({data:{statements:[{sql:plannedSql,values}]}}),{status:200,headers:{'content-type':'application/json'}});
- const harness=(templates:unknown[],owner:boolean)=>{
-  const prepare=vi.fn(()=>({bind:vi.fn()}));
-  const batch=vi.fn(async()=>[{results:templates,success:true,meta:{changes:0,duration:0}}]);
-  const db={prepare,batch} as unknown as SqlDatabase;
-  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=nativeConfig;
-  vi.resetModules();
-  vi.doMock('@erpx/identity-access-server/public/operations-staff-policy-facts',()=>({
-   StaffPolicyIdentityAccessFacts:()=>({
-    readReadActiveStaffResults:async()=>({results:[{person_id:'p',engagement_id:'e',engagement_version:1,company_id:'company',branch_id:null,department_id:null,start_date:0,end_date:null}]}),
-    readCompanyAuthorityEffect:async()=>owner,
-   }),
-  }));
-  return {db,prepare};
- };
- const restore=()=>{vi.doUnmock('@erpx/identity-access-server/public/operations-staff-policy-facts');vi.resetModules();delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;};
- test('owner templates delegate to the native owner plan and keep no local SQL',async()=>{
-  const {db,prepare}=harness([{id:'tpl',title:'Template'}],true);
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(plan(['company','owner',1]));
-  try{
-   const {legacyRoutineAccess}=await import('../../../modules/operations/server/src/adapters/legacy-routine-access');
-   const result=await legacyRoutineAccess(db,'company',{id:'assignment',userId:'owner'},0);
-   expect(result).toMatchObject({source:'operations/original-routines/v1',activeStaff:true,retainedTemplates:1,revision:expect.any(String)});
-   const call=fetchMock.mock.calls[0]!;
-   expect(String(call[0])).toContain('/operations/command-plan');
-   expect(JSON.parse(String(call[1]!.body))).toMatchObject({kind:'operations_rd_legacy_routine_templates',values:['company','owner',1]});
-   expect(prepare).toHaveBeenCalledWith(plannedSql);
-  }finally{fetchMock.mockRestore();restore();}
- });
- test('a non-owner keeps the original visibility bind without a local SQL fallback',async()=>{
-  const {db}=harness([],false);
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(plan(['company','owner',0]));
-  try{
-   const {legacyRoutineAccess}=await import('../../../modules/operations/server/src/adapters/legacy-routine-access');
-   const result=await legacyRoutineAccess(db,'company',{id:'assignment',userId:'owner'},0);
-   expect(result.retainedTemplates).toBe(0);
-   expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({kind:'operations_rd_legacy_routine_templates',values:['company','owner',0]});
-  }finally{fetchMock.mockRestore();restore();}
+describe('Legacy routine access retirement (Rust-owned)',()=>{
+ const read=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
+ test('the TS legacy-routine-access modules are gone and Rust owns both plans',()=>{
+  expect(()=>read('legacy-routine-access.ts')).toThrow();
+  expect(()=>readFileSync(new URL('../../../modules/operations/server/src/public/legacy-routine-access.ts',import.meta.url),'utf8')).toThrow();
+  expect(read('native-operations-read.ts')).not.toContain('OPERATIONS_RD_LEGACY_ROUTINE_TEMPLATES');
+  expect(read('native-operations-plan.ts')).not.toContain('OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES');
+  const native=read('native_operations_read_sql.rs');
+  expect(native).toContain('"operations_rd_legacy_routine_templates"');
+  expect(native).toContain('SELECT t.* FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NULL AND (t.published=1 OR t.creator_user_id=? OR ?=1) ORDER BY t.id');
+  const plan=read('native_operations_plan_sql.rs');
+  expect(plan).toContain('operations_lock_legacy_routine_sources');
+  expect(plan).toContain('LOCK TABLE routine_templates IN SHARE MODE');
  });
 });
 describe('Operations exceptions native reads',()=>{
@@ -526,10 +457,9 @@ import {operationsOwnerVersionExists} from '../../../modules/operations/server/s
 import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {scheduledFeaturePredicate} from '@erpx/pms-server/public/feature-availability';
 import {approverJsonExistsSql} from '../../../modules/operations/server/src/adapters/task-approver-access-source';
-import {handoverTaskAccessSql} from '../../../modules/operations/server/src/adapters/handover-policy';
+import {handoverSourcesReadableSql} from '../../../modules/operations/server/src/adapters/handover-policy';
 import {operationsSocialTaskOriginExists} from '../../../modules/operations/server/src/adapters/social-task-origin-exists';
 import {operationsProjectSourceExists} from '../../../modules/operations/server/src/adapters/project-source-exists';
-import {operationsAliasSelectAll} from '../../../modules/operations/server/src/adapters/operations-alias-select-all';
 import {finalRootOwnerProjectionSources as collaborationProjectionSources} from '@erpx/collaboration-server/public/final-root-owner-projection-sources';
 describe('Operations task delegation source dedupe',()=>{
  const fragment='(SELECT jsonb_agg(to_jsonb(delegation) ORDER BY delegation.id) FROM staff_task_delegations delegation WHERE delegation.task_id=t.id AND delegation.company_id=t.company_id)';
@@ -540,12 +470,12 @@ describe('Operations task delegation source dedupe',()=>{
  });
  test('the native image plan freezes the canonical interpolation',()=>{
   const reader=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-read.ts',import.meta.url),'utf8');
-  expect(reader).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
+  expect(reader).toContain('operations_rd_task_attachment_image');
   expect(reader).not.toContain('OPERATIONS_TASK_DELEGATION_SOURCE_SQL');
   expect(reader).not.toContain(fragment);
   const purchaser=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
   expect(purchaser).not.toMatch(/SELECT /);
-  expect(purchaser).toContain('OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS');
+  expect(purchaser).toContain('operations_rd_task_attachment_purchase_witness');
   const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
   expect(native).toContain(fragment);
   expect(native).toContain('operations_rd_task_attachment_purchase_witness');
@@ -564,14 +494,14 @@ describe('Operations task image template/schedule source dedupe',()=>{
  });
  test('the native image plan freezes the canonical interpolations',()=>{
   const reader=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-read.ts',import.meta.url),'utf8');
-  expect(reader).toContain('OPERATIONS_RD_TASK_ATTACHMENT_IMAGE');
+  expect(reader).toContain('operations_rd_task_attachment_image');
   expect(reader).not.toContain('OPERATIONS_TASK_TEMPLATE_SOURCE_SQL');
   expect(reader).not.toContain('OPERATIONS_TASK_SCHEDULE_SOURCE_SQL');
   expect(reader).not.toContain(templateFragment);
   expect(reader).not.toContain(scheduleFragment);
   const purchaser=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
   expect(purchaser).not.toMatch(/SELECT /);
-  expect(purchaser).toContain('OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED');
+  expect(purchaser).toContain('operations_rd_task_attachment_purchase_witness_owned');
   const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
   expect(native).toContain(templateFragment);
   expect(native).toContain(scheduleFragment);
@@ -632,7 +562,7 @@ describe('Operations approver JSON exists alias/column family dedupe',()=>{
   expect(native).toContain(canonical('t','completion','?'));
  });
  test('handover and project task policies compose the helper without local literals',()=>{
-  const handover=handoverTaskAccessSql('ht','?');
+  const handover=handoverSourcesReadableSql('hp','?');
   expect(handover).toContain(canonical('ht','start','?'));
   expect(handover).toContain(canonical('ht','completion','?'));
   // Project task policy is Rust-owned: the kind fragment carries the same
@@ -640,7 +570,7 @@ describe('Operations approver JSON exists alias/column family dedupe',()=>{
   const native=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
   expect(native).toContain(canonical('project_task_record','start','work_projection_viewer.user_id'));
   expect(native).toContain(canonical('project_task_record','completion','work_projection_viewer.user_id'));
-  expect(readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8')).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+  expect(readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8')).toContain("nativeOperationsReadSql('operations_rd_work_projection_task_record_policy')");
   for(const name of ['handover-policy.ts']){
    const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
    expect(source).toContain('approverJsonExistsSql(');
@@ -684,7 +614,7 @@ describe('Operations active-delegation clock window dedupe',()=>{
  });
  test('the project record reader fetches the Rust policy kind and keeps no local literal',()=>{
   const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
-  expect(source).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_PROJECTION_TASK_RECORD_POLICY)');
+  expect(source).toContain("nativeOperationsReadSql('operations_rd_work_projection_task_record_policy')");
   expect(source).not.toContain("projectTaskRecordPolicy('");
   expect(source).not.toContain('FROM staff_task_delegations sd WHERE sd.task_id=');
   expect(source).not.toContain('FROM staff_task_delegations delegation WHERE delegation.task_id=');
@@ -697,8 +627,8 @@ describe('Operations project-source history probe dedupe',()=>{
   const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
   expect(source).not.toContain('projectSourceProbe');
   expect(source).not.toContain('OPERATIONS_SELECT_1_FROM');
-  expect(source).toContain('OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
-  expect(source).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
+  expect(source).toContain('operations_rd_metric_routine_project_probe_true');
+  expect(source).toContain('operations_rd_record_work_probe_notask_base');
  });
  test('both metric gates keep no local literal',()=>{
   const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
@@ -750,7 +680,7 @@ describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
  });
  test('the routine reference image is owner-planned and keeps no local literal',()=>{
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/work-task-purchases.ts',import.meta.url),'utf8');
-  expect(src).toContain('OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE');
+  expect(src).toContain('operations_rd_work_task_references_image');
   expect(src).not.toContain('operationsChildJsonByBoundId');
   expect(src).not.toContain("(SELECT to_jsonb(t) FROM routine_templates t WHERE t.id=?");
   expect(src).not.toContain("(SELECT to_jsonb(s) FROM routine_schedules s WHERE s.id=?");
@@ -763,10 +693,10 @@ describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
   expect(native).toContain('SQL_WORK_PROJECTION_VIEWER_CLOCK_HEAD: &str = r#"EXISTS(WITH work_projection_viewer AS MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM "#;');
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
   const attachment=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
-  expect(src).toContain('OPERATIONS_RD_WORK_PROJECTION_VIEWER_CLOCK_HEAD');
+  expect(src).toContain('operations_rd_work_projection_viewer_clock_head');
   expect(src).toContain('${head}${viewer} CROSS JOIN LATERAL');
   expect(attachment).not.toContain('operationsViewerClockHead(viewer)');
-  expect(attachment).toContain('OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE');
+  expect(attachment).toContain('operations_rd_task_attachment_file_source_creator_base');
   expect(src).not.toContain('MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(');
   expect(attachment).not.toContain('MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(');
  });
@@ -811,7 +741,7 @@ test('owner-version guard family renders all four sites byte-identically',()=>{
   expect(operationsOwnerVersionExists('t','',undefined)).toBe('EXISTS(SELECT 1 FROM t WHERE id=? AND company_id=? AND version=?)');
   expect(operationsOwnerVersionExists('t').match(/SELECT /g)).toHaveLength(1);
   expect(source('staff-policy.ts')).toContain('operationsOwnerVersionExists(');
-  for(const name of ['identity-policy-version-guard.ts','attachments-service-facts.ts','staff-tasks.ts','staff-task-read.ts'])expect(source(name)).toContain('OPERATIONS_RD_GUARD_');
+  for(const name of ['identity-policy-version-guard.ts','attachments-service-facts.ts','staff-tasks.ts','staff-task-read.ts'])expect(source(name)).toContain('operations_rd_guard_');
  });
  test('retirement:ts-statements stays strictly below the r38 BEFORE=125 baseline',()=>{
   const root=resolve(__dirname,'../../../modules/operations/server/src');
@@ -852,7 +782,7 @@ describe('Operations read-tail r39 retirement',()=>{
   });
   test('task image reads are owner-planned and the locks remain',()=>{
     const completed=source('work-task-purchases.ts');
-    expect(completed).toContain('OPERATIONS_RD_WORK_TASK_IMAGE');
+    expect(completed).toContain('operations_rd_work_task_image');
     expect(completed).not.toContain('taskImageSql');
     expect(completed).toContain('OPERATIONS_LOCK_WORK_TASK_PURCHASE_SOURCES');
   });
@@ -892,7 +822,7 @@ describe('Operations read-tail r40 retirement',()=>{
   test('the three count projections compose one canonical builder',()=>{
     const metric=source('executive-metric-projections.ts');
     expect(metric).not.toContain('countProjectionSql');
-    expect(metric).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_FRAG');
+    expect(metric).toContain('operations_rd_exec_metric_my_tasks_frag');
     expect(metric).not.toContain('SELECT t.state label,count(*)::text value FROM staff_tasks t WHERE');
     expect(metric).not.toContain("SELECT 'Published' label,count(*)::text value FROM routine_templates t WHERE");
   });
@@ -990,7 +920,7 @@ describe('Operations read-tail r43 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
   test('the family keeps one canonical literal and no local SELECT at its call sites',()=>{
     const obligations=source('work-package-obligations.ts'),native=source('native_operations_read_sql.rs');
-    expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain('operations_rd_work_operations_package_obligations');
     expect(obligations).not.toContain('operationsReceiptVersionExists(');
     expect(obligations).not.toContain('SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=t.id');
     expect(obligations).not.toContain("SELECT 1 FROM command_receipts receipt WHERE receipt.operation='routine.schedule.end'");
@@ -1001,7 +931,8 @@ describe('Operations read-tail r43 retirement',()=>{
   test('LOCK TABLE and the r29-r42 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(source('work-package-obligations.ts')).toContain("nativeOperationsLock('operations_lock_command_receipts'");
+    expect(source('work-package-obligations.ts')).not.toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
   });
   test('retirement:ts-statements stays strictly below the r43 BEFORE=109 baseline',()=>{
@@ -1031,18 +962,18 @@ describe('Operations read-tail r44 retirement',()=>{
   });
   test('the family fetches the Rust kind and keeps no local SELECT at its call sites',()=>{
     const records=source('record-purchases.ts');
-    expect(records).toContain('nativeOperationsReadSql(OPERATIONS_RD_WORK_RECORD_PROJECT_EXISTS_RECORDS)');
+    expect(records).toContain("nativeOperationsReadSql('operations_rd_work_record_project_exists_records')");
     expect(records.match(/operationsStaffTaskExists\(/g) ?? []).toHaveLength(0);
     expect(records).not.toContain('EXISTS(SELECT 1 FROM staff_tasks work_record_project WHERE');
     expect(records).not.toContain('EXISTS(SELECT 1 FROM staff_tasks work_record_task WHERE');
-    expect(records).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
+    expect(records).toContain('operations_rd_record_work_probe_notask_base');
     expect(()=>source('operations-staff-task-exists.ts')).toThrow();
     expect(()=>source('read-tail-r53-sources.ts')).toThrow();
   });
   test('LOCK TABLE and the r29-r43 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(source('work-package-obligations.ts')).toContain("nativeOperationsLock('operations_lock_command_receipts'");
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(() => source('work-cache-deadlines.ts')).toThrow();
   });
@@ -1085,7 +1016,7 @@ describe('Operations read-tail r45 retirement',()=>{
   test('LOCK TABLE and the r29-r44 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(source('work-package-obligations.ts')).toContain("nativeOperationsLock('operations_lock_command_receipts'");
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(() => source('work-cache-deadlines.ts')).toThrow();
     expect(()=>source('operations-staff-task-exists.ts')).toThrow();
@@ -1109,14 +1040,10 @@ describe('Operations read-tail r45 retirement',()=>{
 
 describe('Operations read-tail r46 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-  const head=(alias:string,table:string,tail:string)=>`SELECT ${alias}.* FROM ${table} ${alias} WHERE ${tail}`;
-  const opsTail=`\${scope} AND e.source_kind<>'field_service_order' ORDER BY e.updated_at DESC LIMIT 200`;
-  const metricTail='${visibility.sql} AND ${cohort.sql} AND ${purchase.where}';
-  test('the alias-qualified select-all renders byte-identically at both sites',()=>{
-    expect(operationsAliasSelectAll('e','operations_exceptions',opsTail)).toBe(head('e','operations_exceptions',opsTail));
-    expect(operationsAliasSelectAll('e','operations_exceptions',opsTail)).toBe("SELECT e.* FROM operations_exceptions e WHERE ${scope} AND e.source_kind<>'field_service_order' ORDER BY e.updated_at DESC LIMIT 200");
-    expect(operationsAliasSelectAll('t','staff_tasks',metricTail)).toBe("SELECT t.* FROM staff_tasks t WHERE ${visibility.sql} AND ${cohort.sql} AND ${purchase.where}");
-    expect(operationsAliasSelectAll('x','y','z').match(/SELECT /g)).toHaveLength(1);
+  test('the alias-qualified select-all head is Rust-owned',()=>{
+    const listRs=readFileSync(new URL('../../../modules/operations/server/src/domain/routine_template_read.rs',import.meta.url),'utf8');
+    expect(listRs).toContain('SELECT t.* FROM routine_templates t WHERE t.company_id=$1');
+    expect(()=>source('operations-alias-select-all.ts')).toThrow();
   });
   test('the exception candidate read is native and the retained metric renderer delegates',()=>{
     const ops=source('operations-exceptions.ts'),metric=source('executive-metric-projections.ts');
@@ -1125,12 +1052,12 @@ describe('Operations read-tail r46 retirement',()=>{
     expect(metric).not.toContain('operationsAliasSelectAll(');
     expect(ops).not.toContain('SELECT e.* FROM operations_exceptions e WHERE ${scope}');
     expect(metric).not.toContain('SELECT t.* FROM staff_tasks t WHERE ${visibility.sql}');
-    expect(source('operations-alias-select-all.ts').match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(()=>source('operations-alias-select-all.ts')).toThrow();
   });
   test('LOCK TABLE and the r29-r45 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_WORK_SETTLEMENT_SOURCES');
     expect(source('project-package-obligation-sources.ts')).toContain('OPERATIONS_LOCK_PROJECT_SETTLEMENT_SOURCES');
-    expect(source('work-package-obligations.ts')).toContain('OPERATIONS_LOCK_COMMAND_RECEIPTS');
+    expect(source('work-package-obligations.ts')).toContain("nativeOperationsLock('operations_lock_command_receipts'");
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(()=>source('operations-staff-task-exists.ts')).toThrow();
     expect(()=>source('read-tail-r53-sources.ts')).toThrow();

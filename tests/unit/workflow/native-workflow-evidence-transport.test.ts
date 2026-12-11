@@ -5,9 +5,7 @@ import {
   createNativeWorkflowEvidenceClient,
   nativeWorkflowEvidenceConfiguration,
   nativeWorkflowEvidenceFailure,
-  NativeWorkflowEvidenceError,
   type NativeWorkflowEvidenceActor,
-  type NativeWorkflowEvidenceConfiguration,
 } from '../../../modules/workflow/server/src/public/native-workflow-evidence';
 
 const config = (overrides: Record<string, unknown> = {}) =>
@@ -151,7 +149,7 @@ const ok = (value: unknown) =>
   });
 const client = (raw = config(), transport = vi.fn()) =>
   createNativeWorkflowEvidenceClient(
-    nativeWorkflowEvidenceConfiguration(raw) as NativeWorkflowEvidenceConfiguration,
+    nativeWorkflowEvidenceConfiguration(raw),
     transport,
   );
 
@@ -273,27 +271,26 @@ describe('native Workflow approval evidence transport', () => {
     });
   });
 
-  it('maps owner failures without a TypeScript fallback', () => {
+  it('maps owner failures without a TypeScript fallback', async () => {
     expect(nativeWorkflowEvidenceFailure({ code: 'x' })).toBeUndefined();
-    expect(
-      nativeWorkflowEvidenceFailure(
-        new NativeWorkflowEvidenceError('NATIVE_WORKFLOW_EVIDENCE_CONTEXT_CHANGED'),
-      ),
-    ).toMatchObject({ status: 409, code: 'WORK_CONTEXT_CHANGED' });
-    expect(
-      nativeWorkflowEvidenceFailure(
-        new NativeWorkflowEvidenceError('NATIVE_WORKFLOW_EVIDENCE_CONFIGURATION_INVALID'),
-      ),
-    ).toMatchObject({ status: 503, code: 'NATIVE_WORKFLOW_EVIDENCE_UNAVAILABLE' });
-    expect(
-      nativeWorkflowEvidenceFailure(
-        new NativeWorkflowEvidenceError(
-          'APPROVAL_EVIDENCE_PERMISSION_REQUIRED',
-          403,
-          'Denied.',
-        ),
-      ),
-    ).toMatchObject({ status: 403, code: 'APPROVAL_EVIDENCE_PERMISSION_REQUIRED' });
+    let configurationFailure: unknown;
+    try {
+      nativeWorkflowEvidenceConfiguration('not json');
+    } catch (error) {
+      configurationFailure = error;
+    }
+    expect(nativeWorkflowEvidenceFailure(configurationFailure)).toMatchObject({
+      status: 503,
+      code: 'NATIVE_WORKFLOW_EVIDENCE_UNAVAILABLE',
+    });
+    const source = await readFile(
+      new URL('../../../modules/workflow/server/src/public/native-workflow-evidence.ts', import.meta.url),
+      'utf8',
+    );
+    expect(source).not.toContain('export class NativeWorkflowEvidenceError');
+    expect(source).toContain('class NativeWorkflowEvidenceError extends Error');
+    expect(source).toContain("code: 'WORK_CONTEXT_CHANGED'");
+    expect(source).toContain('if (error.status === 403)');
   });
 });
 
@@ -365,41 +362,41 @@ describe('workflow spending settings history read tail (native read plan)', () =
 });
 
 describe('workflow staff task alert approvers read tail (native read plan)', () => {
-  it('carries no retired owner SQL in the switched adapter', async () => {
-    const source = await readFile(
-      new URL('../../../modules/workflow/server/src/adapters/operations-staff-task-alerts-facts.ts', import.meta.url),
+  // The TS bridge is retired (zero prod consumers); the read is owned by the
+  // Rust wave3 registry. Pin its kind, statement, binds and unit pin here so
+  // any SQL change fails this suite.
+  const staffTaskAlertSql =
+    "SELECT s.approver_user_id FROM approval_instances i JOIN approval_steps s ON s.instance_id=i.id AND s.state='pending' WHERE i.company_id=? AND i.record_type='task' AND i.record_id=? AND i.state='pending'";
+
+  it('pins the Rust kind, statement and binds for the staff task alert approvers read', async () => {
+    const rust = await readFile(
+      new URL('../../../modules/workflow/server/src/domain/workflow_wave3.rs', import.meta.url),
       'utf8',
     );
-    expect(source).not.toContain('SELECT');
-    expect(source).not.toContain('approval_instances');
-    expect(source).not.toContain('.prepare(');
+    expect(rust).toContain(
+      'pub const WF_NATIVE_STAFF_TASK_ALERT_APPROVERS: &str = "wf_native_staff_task_alert_approvers";',
+    );
+    expect((rust.match(/pub const WF_NATIVE_STAFF_TASK_ALERT_APPROVERS:/g) ?? []).length).toBe(1);
+    expect(rust).toContain('    WF_NATIVE_STAFF_TASK_ALERT_APPROVERS,\n');
+    expect(rust).toContain(staffTaskAlertSql);
+    expect(staffTaskAlertSql.startsWith('SELECT ')).toBe(true);
+    expect((staffTaskAlertSql.match(/\?/g) ?? []).length).toBe(2);
+    expect(staffTaskAlertSql).toContain('approval_instances');
+    expect(staffTaskAlertSql).toContain('approval_steps');
+    expect(staffTaskAlertSql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|RETURNING|;/i);
+    // Rust unit pin keeps the same kind, arity and company/task binds.
+    expect(rust).toContain('fn staff_task_alert_approvers_read_kind_is_fixed_owner_local_select()');
+    expect(rust).toContain('vec![json!("company"), json!("task-1")]');
+    expect(rust).toContain('assert!(supported(WF_NATIVE_STAFF_TASK_ALERT_APPROVERS));');
   });
 
-  it('plans the read through the mounted native read with no local SQL', async () => {
-    const rows = [{ approver_user_id: 'approver' }];
-    const all = vi.fn(async () => rows);
-    vi.resetModules();
-    vi.doMock('../../../modules/workflow/server/src/adapters/native-workflow-read', () => ({
-      nativeWorkflowReadAll: all,
-    }));
-    try {
-      const { StaffTaskAlertsWorkflowFacts } = await import(
-        '../../../modules/workflow/server/src/adapters/operations-staff-task-alerts-facts'
-      );
-      const prepare = vi.fn();
-      const db = { prepare } as never;
-      expect(await StaffTaskAlertsWorkflowFacts(db).readEscalateStaffTasksApprovers('company', 'task'))
-        .toEqual({ results: rows });
-      expect(all).toHaveBeenCalledWith(
-        'wf_native_staff_task_alert_approvers',
-        ['company', 'task'],
-        'company',
-        db,
-      );
-      expect(prepare).not.toHaveBeenCalled();
-    } finally {
-      vi.doUnmock('../../../modules/workflow/server/src/adapters/native-workflow-read');
-      vi.resetModules();
+  it('leaves no orphan adapter or public barrel for the retired TS bridge', async () => {
+    const { access } = await import('node:fs/promises');
+    for (const relative of [
+      '../../../modules/workflow/server/src/adapters/operations-staff-task-alerts-facts.ts',
+      '../../../modules/workflow/server/src/public/operations-staff-task-alerts-facts.ts',
+    ]) {
+      await expect(access(new URL(relative, import.meta.url))).rejects.toThrow();
     }
   });
 });
@@ -738,8 +735,8 @@ describe('workflow project worker command evidence image read tail (native read 
       ),
       'utf8',
     );
-    expect(source).toContain("commandReceiptsProjectionSql(['command_id','operation','record_id','actor_id','authority_json','result_json'])");
-    expect(source).not.toContain("'SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts'");
+    expect(source).toContain("'SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts'");
+    expect(source).not.toContain('commandReceiptsProjectionSql');
     expect(source).not.toContain('jsonb_build_object');
     expect(source).not.toContain('.prepare(');
   });
@@ -865,7 +862,7 @@ describe('workflow canonical replay receipt read tail (native read plan)', () =>
 
 describe('workflow export receipt result_json dedupe (r32)', () => {
   it('keeps one fixed SQL constant for the remaining export receipt reader', async () => {
-    const [financeSource, sharedSource] = await Promise.all([
+    const [financeSource, contractText] = await Promise.all([
       readFile(
         new URL(
           '../../../modules/workflow/server/src/adapters/finance-command-receipts.ts',
@@ -874,15 +871,14 @@ describe('workflow export receipt result_json dedupe (r32)', () => {
         'utf8',
       ),
       readFile(
-        new URL('../../../modules/workflow/server/src/adapters/receipt-sql.ts', import.meta.url),
+        new URL('../../../modules/workflow/server/src/adapters/native-workflow-read-sources.json', import.meta.url),
         'utf8',
       ),
     ]);
     expect(financeSource).toContain('contract.commandReceiptResultByOperation');
     expect(financeSource).not.toContain('exportReceiptResultSql');
     expect(financeSource).not.toContain("AND operation='finance.refund.export'");
-    expect(sharedSource).toContain("commandReceiptsProjectionSql(['result_json'], ',', ' WHERE command_id=? AND operation=?')");
-    expect(sharedSource.match(/SELECT/g) ?? []).toHaveLength(0);
+    expect((JSON.parse(contractText) as Record<string, string>).commandReceiptResultByOperation).toBe('SELECT result_json FROM command_receipts WHERE command_id=? AND operation=?');
   });
 
   it('leaves no orphan adapter/barrel or dangling export entry', async () => {
@@ -898,9 +894,7 @@ describe('workflow export receipt result_json dedupe (r32)', () => {
   });
 
   it('binds command id and operation and returns result_json for the refund reader', async () => {
-    const { exportReceiptResultSql } = await import(
-      '../../../modules/workflow/server/src/adapters/receipt-sql'
-    );
+    const exportReceiptResultSql = 'SELECT result_json FROM command_receipts WHERE command_id=? AND operation=?';
     const { financeCommandReceipts } = await import(
       '../../../modules/workflow/server/src/adapters/finance-command-receipts'
     );

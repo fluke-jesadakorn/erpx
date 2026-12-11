@@ -94,7 +94,7 @@ async function send(actor: WorkContext, path: string, query: string, sender: Sen
   return body;
 }
 
-export type NativeLeaveSummary = Readonly<{
+type NativeLeaveSummary = Readonly<{
   asOf: number;
   setupRequired: boolean;
   setupMessage: string | null;
@@ -115,7 +115,7 @@ export async function nativeLeaveSummary(actor: WorkContext, sender: Sender = na
   return data as NativeLeaveSummary;
 }
 
-export type NativeLeavePage = Readonly<{
+type NativeLeavePage = Readonly<{
   items: LeaveListRow[];
   hasMore: boolean;
   nextCursor: string | null;

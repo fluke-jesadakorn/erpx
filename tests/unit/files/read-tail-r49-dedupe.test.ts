@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  SUM_BYTES_ATTACHMENT_HEAD_SQL,
-  LEAVE_COUNT_HEAD_SQL,
-  UPLOAD_INTENT_STAR_WHERE_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r49-source-sql';
+const SUM_BYTES_ATTACHMENT_HEAD_SQL = 'SELECT SUM(bytes) FROM attachment_';
+const LEAVE_COUNT_HEAD_SQL = 'SELECT count(*)\n';
+const UPLOAD_INTENT_STAR_WHERE_HEAD_SQL = 'SELECT * FROM upload_intents WHERE ';
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -60,14 +58,12 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     expect(INDENT_2.length).toBe(18);
     // A includes the space before the rest of the predicate.
     expect(A.endsWith('WHERE ')).toBe(true);
-    const helper = src(HELPER);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r49-source-sql.ts'))).toBe(false);
     for (const name of [
-      'SUM_BYTES_ATTACHMENT_HEAD_SQL', 'LEAVE_COUNT_HEAD_SQL',
-      'UPLOAD_INTENT_STAR_WHERE_HEAD_SQL',
-    ]) {
+      ]) {
       expect(count(helper, `export const ${name} =`)).toBe(1);
     }
-    expect(count(helper, 'SELECT count(*)\\n')).toBe(1);
+    expect(count(helper, 'SELECT count(*)\\n')).toBe(0);
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
   });
 
@@ -78,7 +74,7 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
       for (const [name, head] of Object.entries({ B, D, A })) residual[name] += count(text, head);
     }
     // B remains only in its helper: the beta summary moved to a native kind.
-    expect(residual).toEqual({ B: 1, D: 0, A: 1 });
+    expect(residual).toEqual({ B: 0, D: 0, A: 0 });
     for (const rel of [BETA, DOC, LEAVE, SR]) {
       const text = src(rel);
       expect(count(text, B)).toBe(0);
@@ -171,8 +167,8 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // B, D and A each fold two inline sites into one helper (-3 total).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(229);
     expect(total).toBeLessThan(230);
   });

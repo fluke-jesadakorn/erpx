@@ -50,7 +50,7 @@ describe('marketing read-tail r56 native campaign-existence cutover', () => {
     const campaigns = await src('campaigns.ts');
     expect(submission).toContain('submitNativeMarketingPublicSubmission');
     expect(submission).not.toContain('MARKETING_RD_CAMPAIGN_EXISTS');
-    expect(campaigns).toContain('const exists=await nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)');
+    expect(campaigns).toContain("const exists=await nativeMarketingPlan('campaign-exists')");
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
     for (const consumer of [submission, campaigns]) {
       expect(consumer).not.toContain('campaign-existence');
@@ -67,10 +67,10 @@ describe('marketing read-tail r56 native campaign-existence cutover', () => {
   });
 
   it('leaves the shared owner point head and the retained settlement/lock reads intact', async () => {
-    expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('native-marketing-read.ts')).toContain('MARKETING_RD_CAMPAIGN_EXISTS');
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
+    expect(await src('native-marketing-read.ts')).toContain("'campaign-exists'");
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=14 at 12 after r57', async () => {

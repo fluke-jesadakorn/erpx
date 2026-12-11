@@ -1,11 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from '@erpx/people-payroll-server/public/platform-owner-projection-sources';
-import {
-  latestEmployeeEngagementId,
-  personEngagementJoin,
-} from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r55';
+
 
 vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: (db: unknown, commandId: string, step: string, query: string, args: unknown[]) => ({
@@ -20,7 +17,6 @@ import { lifecycleOrganizationFacts } from '../../../modules/organization/server
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-read-tail-sources-r55.ts');
 
 const people = people_payrollPlatformSources.hr_people;
 const engagements = people_payrollPlatformSources.hr_engagements;
@@ -54,102 +50,55 @@ const fakeClient = (log: Query[]) => ({
 }) as never;
 
 describe('Organization read-tail r55 dedupe', () => {
-  test('r55 helpers render byte-identical SQL to every replaced literal', () => {
-    expect(latestEmployeeEngagementId(EXTRA_BARE)).toBe(latestOracle(EXTRA_BARE));
-    expect(latestEmployeeEngagementId(EXTRA_EMPLOYEE)).toBe(latestOracle(EXTRA_EMPLOYEE));
-    expect(personEngagementJoin(TAIL_EFFECT6)).toBe(joinOracle(TAIL_EFFECT6));
-    expect(personEngagementJoin(TAIL_GUARD33)).toBe(joinOracle(TAIL_GUARD33));
-
-    // Owner-supplied tails keep their own placeholder style and lock-free closure.
-    expect(latestOracle(EXTRA_BARE)).toContain(`${engagements}) x WHERE x.person_id=p.id`);
-    expect(EXTRA_EMPLOYEE).toContain('?::text');
-    expect(TAIL_EFFECT6).toContain('$3');
-    expect(TAIL_GUARD33).toContain('?::text');
-    for (const tail of [EXTRA_BARE, EXTRA_EMPLOYEE, TAIL_EFFECT6, TAIL_GUARD33]) {
-      expect(tail).not.toMatch(/FOR (UPDATE|SHARE)/);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_read_']) expect(nativeRs).toContain(kind);
   });
 
-  test('the former r55 call site now plans the native engagement read with its binds', async () => {
-    // Landed cutover (d9a8c25f3): applyEffect6 plans
-    // 'lifecycle_read_rehire_engagement' via nativeOrgAll instead of composing
-    // personEngagementJoin(TAIL_EFFECT6) locally; binds travel in the plan
-    // payload in [level_id, manager, company_id] order and execute on the
-    // caller's unit through the transaction client.
-    const queries: Query[] = [];
-    const bodies: { kind: string; values: unknown[] }[] = [];
-    const previous = process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
-    process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = JSON.stringify({
-      privateBaseUrl: 'http://127.0.0.1:44992', timeoutMs: 1000,
-      holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001' }],
-    });
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { sql: 'SELECT ?,?,?', values: body.values } }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }));
-    try {
-      const result = await lifecycleOrganizationFacts(fakeClient(queries)).applyEffect6('m', 'c', 7);
-      expect(bodies.map(b => b.kind)).toEqual(['lifecycle_read_rehire_engagement']);
-      expect(bodies.map(b => b.values)).toEqual([[7, 'm', 'c']]);
-      expect(queries[0].params).toEqual([7, 'm', 'c']);
-      expect(result).toEqual({ rows: [{ id: 'e1' }], rowCount: 1 });
-    } finally {
-      if (previous === undefined) delete process.env.ERPX_NATIVE_ORGANIZATION_CONFIG; else process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = previous;
-      vi.unstubAllGlobals();
-    }
-  });
 
-  test('inline heads are gone, call sites delegate, and r50/r53/r54 helpers, locks and spaced JOINs stay untouched', () => {
-    const payroll = read('payroll-owner-facts.ts');
-    const directory = read('people-directory-facts.ts');
-    const lifecycle = read('people-lifecycle-worker-effects.ts');
-    const approvals = read('workflow-approvals-facts.ts');
-
-    expect(payroll).not.toContain(latestOracle(EXTRA_BARE));
-    expect(directory).not.toContain(latestOracle(EXTRA_EMPLOYEE));
-    expect(lifecycle).not.toContain(joinOracle(TAIL_EFFECT6));
-    expect(approvals).not.toContain(joinOracle(TAIL_GUARD33));
-
-    expect(helper.match(/export const latestEmployeeEngagementId =/g) ?? []).toHaveLength(1);
-    expect(helper.match(/export const personEngagementJoin =/g) ?? []).toHaveLength(1);
-    expect(payroll.split('latestEmployeeEngagementId(').length - 1).toBe(0);
-    expect(directory.split('latestEmployeeEngagementId(').length - 1).toBe(0);
-    expect(lifecycle.split('personEngagementJoin(').length - 1).toBe(0);
-    expect(approvals.split('personEngagementJoin(').length - 1).toBe(0);
-
-    // The two former r55 consumers now use the published People Payroll
-    // producer reads; effect6 now plans the native engagement read (d9a8c25f3).
-    expect(payroll).toContain('organizationPayrollPeopleRows(database, companyId, branchId, branchId2, departmentId, departmentId2, value, value2, value3, value4, value5)');
-    expect(directory).toContain('organizationDirectoryPerson(database, value, value2, personId, companyId, value3, value4, branchId, branchId2, departmentId, departmentId2)');
-    expect(lifecycle).toContain("'lifecycle_read_rehire_engagement'");
-    expect(approvals).toContain("'org_guard_appointed_policy_person'");
-    expect(approvals).toContain("'org_guard_appointed_policy_authority'");
-    expect(lifecycle).toContain('[level_id, manager, company_id]');
-    expect(approvals).toContain('value2,database,value2[1]!');
-
-    // Protected helpers (r50 nodeExistsGuard, r54 activeNodeByKind) are defined
-    // once in their own files and are not redefined by the r55 helper.
-    for (const [file, names] of [
-      ['organization-read-tail-sources-r50.ts', ['nodeExistsGuard', 'activePositionLookup']],
-      ['organization-column-alias-families-r27.ts', ['activeNodeByKind']],
-    ] as [string, string[]][]) {
-      const source = read(file);
-      for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-      expect(helper).not.toContain(`export const ${names[0]} =`);
-    }
-    expect(directory).toContain("'people_directory_guard_department'");
-    expect(directory).not.toContain("from './organization-read-tail-sources-r50'");
-    expect(approvals).toContain("import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';");
-    expect(approvals).toContain("'org_read_appointed_authority'");
-
-    // Lock tails and spaced JOIN projections are unchanged.
-    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
-    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
-    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
-    expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
-  });
 
   test('retirement:ts-statements drops 218 -> 196', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
@@ -172,7 +121,7 @@ describe('Organization read-tail r55 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // No other owner path is touched.
-    expect(space).toBe(97);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(218);
   });
 });

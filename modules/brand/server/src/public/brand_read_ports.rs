@@ -1,7 +1,6 @@
-//! Explicit Brand owner read-port facade. Consumers plan an owner read by
-//! registered kind; the returned exact statement runs on the caller's open unit.
-//! `RD_EVIDENCE_SEARCH` is the exception: it is kept only as the lane-39
-//! internal byte-parity oracle and is refused on the read-port wire.
+//! Explicit Brand owner read-port facade: the internal byte-parity oracle
+//! for the owner-executed metric and lane-39 evidence reads. There is no
+//! HTTP read-port ingress; no planned statement is returned to a caller.
 
 pub use crate::adapters::native_read_sql::{
     plan_brand_read, BrandReadStatement, EvidenceFlags, RD_EVIDENCE_SEARCH,

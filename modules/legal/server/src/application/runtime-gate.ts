@@ -1,5 +1,5 @@
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
-export type LegalCapability = "operations" | "documents" | "ai" | "sources" | "invitations";
+type LegalCapability = "operations" | "documents" | "ai" | "sources" | "invitations";
 export type LegalRuntimeTask = { task: string; heartbeat_at: number; last_success_at: number | null; failure_count: number; last_error: string | null };
 export function createLegalRuntimeApplication(ports: { require(): void; tasks(): Promise<LegalRuntimeTask[]>; ready(capability: LegalCapability): Promise<boolean>; clock: Clock }) {
   async function legalRuntimeHealth() {

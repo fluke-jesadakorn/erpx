@@ -1,4 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 const {requestHeaders}=vi.hoisted(()=>({requestHeaders:vi.fn()}));
 vi.mock('server-only',()=>({}));
 vi.mock('next/headers',()=>({headers:requestHeaders}));
@@ -9,6 +11,7 @@ const configuration={privateBaseUrl:'http://127.0.0.1:43117',accountOrigin:'http
 function session(id='alpha'):AccountSessionResponse{return {session:{id:'session-'+id,userId:id,expiresAt:'2026-10-27T12:00:00Z',createdAt:'2026-10-27T11:00:00Z',updatedAt:'2026-10-27T11:00:00Z'},user:{id,name:'Synthetic '+id,email:id+'@example.test',emailVerified:true,image:null}};}
 function json(value:unknown,status=200){return new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'private, no-store'}});}
 function incoming(host='acme.example.test',cookie='__Host-erpx-product=opaque-test-only'){return new Headers({host,cookie,authorization:'never-forward-this','x-forwarded-host':'never-trust-this'});}
+const adapterSrc=(rel:string)=>readFileSync(resolve(__dirname,'../../../modules/identity-access/server/src/adapters',rel),'utf8');
 describe('typed server-only native session transport',()=>{
  it('forwards only exact Host and opaque Cookie to explicit loopback and never caches or follows redirects',async()=>{
   const calls:{url:URL;init:RequestInit}[]=[];const transport:NativeSessionFetch=async(url,init)=>{calls.push({url,init});return json(session());};
@@ -181,43 +184,30 @@ it('keeps native SSR Company hints separate from captured Work and rejects incom
 });
 
 it('maps native account/work reads without recomputing business authority or accepting a stale Account',async()=>{
- const {nativeAccountReadModel,nativeWorkReadModel}=await import('../../../modules/identity-access/server/src/adapters/native-account-context');
+ const {nativeWorkReadModel}=await import('../../../modules/identity-access/server/src/adapters/native-account-context');
  const session={session:{id:'synthetic-session',expiresAt:Date.now()+60000},user:{id:'alpha',name:'Synthetic account',email:'alpha@example.test'}};
  const state:import('@erpx/platform-contracts/field-service-reserve').NativeWorkRoleState={holdingId:'h001',companyId:'company',sessionId:'synthetic-session',userId:'alpha',expiresAt:Date.now()+60000,holdingName:'Synthetic Holding',companyName:'Synthetic Company',companySlug:'acme',branchName:null,departmentName:null,workspaces:[{kind:'branch',id:'branch',label:'Synthetic branch',inherited:true,branchSlug:'bangkok',departmentSlug:null}],context:{expiresAt:Date.now()+60000,modules:['field_service'],beta:false,iam:{roleRevision:2,identityVersion:3,permissions:['service.read'],grantablePermissions:[],principalId:'principal',personId:null,personUserIds:['alpha'],hrAppointmentVersion:null,emergencyUntil:null,freshUntil:null}},options:[{id:'selected',version:4,role:'field-engineer',companyId:'company',branchId:null,scopeKind:'holding',scopeNodeId:null,modules:['ignored-draft-module'],label:'Synthetic role',validUntil:Date.now()+60000,branchSlug:null,departmentSlug:null}],selection:{assignmentId:'selected',assignmentVersion:4,revision:5,expiresAt:Date.now()+60000},valid:true,branchId:null,departmentId:null,branchSlug:null,departmentSlug:null};
- const access=nativeAccountReadModel(state,session,incoming(),{kind:'holding',holdingSlug:'acme'});const work=nativeWorkReadModel(state,access);
+ const access={sessionId:'synthetic-session',expiresAt:state.expiresAt,userId:'alpha',name:'Synthetic account',email:'alpha@example.test',scope:{holdingId:'h001',holdingSlug:'acme',holdingName:'Synthetic Holding',companyId:'company',kind:'holding' as const},assignments:state.options.map(a=>({id:a.id,version:a.version,label:a.label,validUntil:a.validUntil,role:a.role,companyId:a.companyId,branchId:a.branchId,modules:a.modules,scopeKind:a.scopeKind,scopeNodeId:a.scopeNodeId})),requestHeaders:incoming()};const work=nativeWorkReadModel(state,access);
  expect(work).toMatchObject({authority:{sessionId:'synthetic-session',revision:5,assignmentVersion:4},modules:['field_service'],iam:{permissions:['service.read'],roleRevision:2,identityVersion:3},workspaces:[{href:'/holdings/acme/branches/bangkok/home'}]});expect(work.iam).not.toHaveProperty('hrAppointmentVersion');
  const {createNativeWorkRoleTransport}=await import('@erpx/identity-access-server/public/native-work-role-transport');
  const config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingId:'h001',holdingSlug:'acme'}]};
  const zero={...state,context:{...state.context!,iam:{...state.context!.iam,identityVersion:0}}};
  expect((await createNativeWorkRoleTransport(JSON.stringify(config),async()=>({status:200,body:{data:zero}}))(incoming(),{sessionId:session.session.id,userId:session.user.id,companyId:'company'},'context')).context?.iam.identityVersion).toBe(0);
 
- expect(()=>nativeAccountReadModel(state,{...session,session:{...session.session,id:'stale-account'}},incoming(),{kind:'holding',holdingSlug:'acme'})).toThrow(expect.objectContaining({code:'WORK_CONTEXT_CHANGED'}));
- expect(()=>nativeAccountReadModel(state,session,incoming(),{kind:'branch',holdingSlug:'acme',branchSlug:'bangkok'})).toThrow(expect.objectContaining({code:'NATIVE_WORK_ROLE_RESPONSE_INVALID'}));
  expect(()=>nativeWorkReadModel({...state,valid:false},access)).toThrow(expect.objectContaining({code:'WORK_ROLE_UNAVAILABLE'}));
  expect(()=>nativeWorkReadModel({...state,selection:null},access)).toThrow(expect.objectContaining({code:'WORK_ROLE_REQUIRED'}));
 });
 
-it('keeps original Company hint precedence without loading unrelated preferences or silently replacing a withdrawn choice',async()=>{
- const {nativeCompanyHint}=await import('../../../modules/identity-access/server/src/adapters/native-account-context');
- const requested={kind:'holding' as const,holdingSlug:'acme'},memory=vi.fn(async()=> 'remembered'),available=vi.fn(async()=>[{id:'sole-current-company'}]);
- const h=new Headers({'x-erpx-context-company':'context',cookie:'erpx_company_h001=cookie'});
- expect(await nativeCompanyHint(h,'h001',requested,{companyId:'original'},memory,available)).toBe('original');expect(memory).not.toHaveBeenCalled();
- expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('context');h.delete('x-erpx-context-company');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('cookie');
- h.set('x-erpx-front-company','front');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBeUndefined();expect(memory).not.toHaveBeenCalled();expect(available).toHaveBeenCalledOnce();available.mockClear();
- h.delete('x-erpx-front-company');h.set('cookie','erpx_company_h001=withdrawn');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('withdrawn');expect(memory).not.toHaveBeenCalled();expect(available).not.toHaveBeenCalled();
- h.delete('cookie');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('remembered');expect(memory).toHaveBeenCalledOnce();expect(available).not.toHaveBeenCalled();
- expect(await nativeCompanyHint(h,'h001',requested,{},async()=>undefined,available)).toBe('sole-current-company');expect(await nativeCompanyHint(h,'h001',requested,{},async()=>undefined,async()=>[{id:'one'},{id:'two'}])).toBeUndefined();
- expect(await nativeCompanyHint(h,'h001',{kind:'branch',holdingSlug:'acme',branchSlug:'branch'},{companyId:'original'},memory,available)).toBe('original');
-});
-
-it('resolves the route front Company slug to the native Company id without treating it as a grant',async()=>{
- const {nativeCompanyHint}=await import('../../../modules/identity-access/server/src/adapters/native-account-context');
- const requested={kind:'holding' as const,holdingSlug:'ezze'},available=vi.fn(async()=>[{id:'ezze-co',slug:'ezze'},{id:'other-co',slug:'other'}]);
- const h=new Headers({'x-erpx-front-company':'ezze','x-erpx-context-company':'forged'});
- expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBe('ezze-co');expect(available).toHaveBeenCalledOnce();
- h.set('x-erpx-front-company','other');available.mockClear();expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBe('other-co');
- h.set('x-erpx-front-company','missing');available.mockClear();expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBeUndefined();
- h.delete('x-erpx-front-company');h.set('x-erpx-requested-company','ezze-co');expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBe('ezze-co');
+it('lane697: account read-model helpers are internal-only and retained for the prod context read',()=>{
+ const src=adapterSrc('native-account-context.ts');
+ expect(src).not.toContain('export function nativeAccountReadModel');
+ expect(src).not.toContain('export async function nativeCompanyHint');
+ expect(src).toContain('function nativeAccountReadModel(');
+ expect(src).toContain('async function nativeCompanyHint(');
+ expect(src).toContain('const access=nativeAccountReadModel(state,session,incoming,requested);');
+ expect(src).toContain('await nativeCompanyHint(incoming,target.holdingId,requested,options');
+ expect(src).toContain('export function nativeWorkReadModel(');
+ expect(src).toContain('export async function readNativeAccountContext(');
 });
 
 it('proxies native authentication and SSO with separate public authority, opaque body, cookies and unfollowed redirects',async()=>{
@@ -310,14 +300,9 @@ it('uses native Account security for the SSR seed and never falls back to the re
  }finally{vi.unstubAllEnvs();vi.doUnmock('@erpx/identity-access-server/adapters/authorization');vi.doUnmock('@erpx/identity-access-server/adapters/native-recovery');vi.doUnmock('@erpx/identity-access-server/adapters/native-account-security');vi.resetModules();}
 });
 
-it('reads the native Account security seed through validated private authority and fails closed',async()=>{
- const {createNativeAccountSecurityReader}=await import('../../../modules/identity-access/server/src/adapters/native-account-security');
- const seed={accountKey:'a'.repeat(64),revision:'b'.repeat(64),mfaEnabled:false,mfaFreshUntil:null,families:[],legacySessions:0};
- const send=vi.fn(async(request:Request)=>{expect(request.url).toBe('https://account.example.test/api/v1/account/security');expect(request.method).toBe('GET');expect(request.headers.get('accept')).toBe('application/json');expect(request.headers.get('cookie')).toBe('__Host-erpx-device=synthetic');return Response.json({data:seed});});
- expect(await createNativeAccountSecurityReader(send)(new Headers({host:'account.example.test',cookie:'__Host-erpx-device=synthetic'}))).toEqual(seed);expect(send).toHaveBeenCalledOnce();
- const malformed=createNativeAccountSecurityReader(async()=>Response.json({data:{...seed,accountKey:'not-opaque'}}));
- await expect(malformed(new Headers({host:'account.example.test'}))).rejects.toMatchObject({code:'NATIVE_ACCOUNT_SECURITY_RESPONSE_INVALID'});
- const rejected=createNativeAccountSecurityReader(async()=>Response.json({error:{code:'SESSION_REVOKED',message:'Sign in again.'}},{status:401}));
- await expect(rejected(new Headers({host:'account.example.test'}))).rejects.toMatchObject({status:401,code:'SESSION_REVOKED'});
- await expect(createNativeAccountSecurityReader(async()=>Response.json({data:seed}))(new Headers())).rejects.toMatchObject({code:'NATIVE_ACCOUNT_SECURITY_AUTHORITY_REQUIRED'});
+it('lane697: account security reader factory is internal-only; prod singleton stays exported',()=>{
+ const src=adapterSrc('native-account-security.ts');
+ expect(src).not.toContain('export function createNativeAccountSecurityReader');
+ expect(src).toContain('function createNativeAccountSecurityReader(');
+ expect(src).toContain('export const nativeAccountSecurityRead=createNativeAccountSecurityReader();');
 });

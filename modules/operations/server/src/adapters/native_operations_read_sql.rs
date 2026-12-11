@@ -421,6 +421,27 @@ const READ_ROSTER_STAFF_PEOPLE: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `calendar-commands-facts` active-staff
+/// person read (`activeStaffSelect` plus `AND p.id=?`). The owner plans the
+/// exact composed literal; the caller executes it on its open unit with the
+/// unchanged `[company_id, now, now, person_id]` bind.
+pub const RD_CALENDAR_ACTIVE_STAFF_PERSON: &str = "operations_rd_calendar_active_staff_person";
+const SQL_CALENDAR_ACTIVE_STAFF_PERSON: &str = r#"SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,
+  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level
+  FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id
+  LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+  LEFT JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1
+  WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL
+  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+  AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?) AND p.id=?"#;
+const READ_CALENDAR_ACTIVE_STAFF_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_CALENDAR_ACTIVE_STAFF_PERSON,
+    sql: SQL_CALENDAR_ACTIVE_STAFF_PERSON,
+    bind_count: 4,
+    scope: "holding",
+};
+
 /// Native successor of the TypeScript `project-structure-sources` graph-task read. The owner plans the exact composed literal including the closed Project task-binding join; the caller executes it on its open unit with the unchanged `[project_id, company_id]` bind.
 pub const RD_PROJECT_STRUCTURE_TASKS: &str = "operations_rd_project_structure_tasks";
 const SQL_PROJECT_STRUCTURE_TASKS: &str = r#"SELECT t.id,t.title,t.state,t.version,t.assignee_user_id,b.milestone_id,b.version binding_version
@@ -268862,6 +268883,7 @@ const READS: &[NativeReadStatement] = &[
     READ_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
     READ_WORK_OPERATIONS_PACKAGE_OBLIGATIONS,
     READ_STAFF_PEOPLE,
+    READ_CALENDAR_ACTIVE_STAFF_PERSON,
     READ_ROSTER_STAFF_PEOPLE,
     READ_PROJECT_STRUCTURE_TASKS,
     READ_PUBLISH_HANDOVER_ACCESSIBLE,
@@ -270177,7 +270199,7 @@ mod tests {
     fn r51_registry_grows_by_four_read_kinds() {
         // The projection source moved to the data-returning owner route, so the
         // plan registry no longer carries it.
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
         for kind in [
             RD_HANDOVER_RECOVERY_RECEIPT,
             RD_WORKFLOW_DOCUMENT_DETAIL,
@@ -270315,6 +270337,12 @@ mod tests {
                 0xc7ba5dee898673bb,
                 2249,
                 6,
+            ),
+            (
+                RD_CALENDAR_ACTIVE_STAFF_PERSON,
+                0xc9d4c4f5aeaaee64,
+                2283,
+                4,
             ),
             (
                 RD_PROJECT_STRUCTURE_TASKS,
@@ -270671,7 +270699,7 @@ mod tests {
             assert!(is_read(kind));
             assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1, "{}", kind);
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// people-evaluation-work-facts task image/rows: the 165-per-site
@@ -271024,7 +271052,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-main-evidence search/read: the 24+6 assign-present
@@ -271076,7 +271104,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric subset: the 18 enforced-purchase my-tasks and
@@ -271142,7 +271170,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric fragment kinds: the 20 templates (exception 4,
@@ -271186,7 +271214,7 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     #[test]
@@ -271257,7 +271285,7 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases base/HR subset: the 10 site-83 and 18 site-113
@@ -271306,7 +271334,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-83 handover subset: the 16 censused
@@ -271343,7 +271371,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-113 handover subset: the 16 censused
@@ -271380,7 +271408,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-main-evidence fragment kinds: the 24 search + 6 read
@@ -271457,7 +271485,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-main-evidence assignment-absent fragment kinds: the
@@ -271530,7 +271558,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG_NA, "TRUE; DROP TABLE t"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-83 unselected subset: the 16 censused
@@ -271567,7 +271595,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-113 unselected Wenf subset: the 16
@@ -271604,7 +271632,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-113 unselected non-Wenf subset: the 20
@@ -271645,7 +271673,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-83 unselected+handover subset: the 16
@@ -271682,7 +271710,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// record-purchases site-113 unselected+handover subset: the 16
@@ -271719,7 +271747,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric age-band flat kinds: the 4 censused statements
@@ -271750,7 +271778,7 @@ mod tests {
             assert!(!is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric age-band fragment kinds: the 8 censused
@@ -271799,7 +271827,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_AGE_BAND_DSCOPE_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric exception-resolution-time assignment-absent flat
@@ -271832,7 +271860,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_DSCOPE_NA, "(t.x=?)"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric open/escalations assignment-absent flat kinds:
@@ -271887,7 +271915,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_DSCOPE_NA, "(t.x=?)"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// task-purchases fragment kinds: the three censused templates
@@ -271914,7 +271942,7 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// ops remaining fragment kinds: the 5 censused templates
@@ -271943,7 +271971,7 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// Remaining sync splicers (evaluation/project visibleSource surfaces,
@@ -271996,7 +272024,7 @@ mod tests {
             assert!(!is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// work-task alert recipient frag2 (site 72): the single censused
@@ -272043,7 +272071,7 @@ mod tests {
         assert_eq!(assembled_fragment2_read(RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG, "(y=?)", prefix, "TRUE"), Some(Err(())));
         assert_eq!(assembled_fragment2_read(RD_WORK_TASK_ALERT_RECIPIENT, "(y=?)", prefix, "TRUE"), Some(Err(())));
         assert!(assembled_fragment2_read("operations_rd_unknown_kind", "(y=?)", prefix, "TRUE").is_none());
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
     /// executive-metric my-tasks fragment kind: the censused single
@@ -272076,7 +272104,7 @@ mod tests {
             assert_eq!(assembled_fragment2_read(kind, "(x=?)", "WITH p", "TRUE"), Some(Err(())));
         }
         assert!(assembled_fragment_read("operations_rd_unknown_kind", "TRUE").is_none());
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
     /// task-attachment social-source guard kinds: the 15 auth-present
     /// census shapes (TRUE + 7 enforced-flag classes x auth/auth-HR, binds
@@ -272123,7 +272151,7 @@ mod tests {
         assert_eq!(assembled, "NOT EXISTS(SELECT 1 WHERE x=?)");
         assert!(matches!(assembled_fragment_read(RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG, ""), Some(Err(()))));
         assert!(matches!(assembled_fragment_read(RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG, "TRUE; DROP TABLE t"), Some(Err(()))));
-        assert_eq!(READS.len(), 876);
+        assert_eq!(READS.len(), 877);
     }
 
 }

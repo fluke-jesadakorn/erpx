@@ -10,7 +10,7 @@ import { publicScope } from "@erpx/identity-access-server/public/authorization";
 import { createWorkCapabilities, type WorkCapabilitiesUnit } from "@erpx/work-projection-server/application/work-capabilities";
 import { workTeamCoverageFacts } from "@erpx/support-server/public/work-team-coverage-facts";
 const service = createWorkCapabilities({ errorStatus: error => error instanceof ApiError ? error.status : undefined, canPrepareCounts, canPrepareTransfers, publicScope });
-export function workCapabilitiesUnit(db: SqlDatabase): WorkCapabilitiesUnit { return { coveredTeam: actor => workTeamCoverageFacts(db).coveredTeam(actor), activeStaff: actor => activeStaff(db, actor.companyId, actor.userId) }; }
+function workCapabilitiesUnit(db: SqlDatabase): WorkCapabilitiesUnit { return { coveredTeam: actor => workTeamCoverageFacts(db).coveredTeam(actor), activeStaff: actor => activeStaff(db, actor.companyId, actor.userId) }; }
 export function hasCoveredTeam(db: SqlDatabase, actor: WorkContext) { return service.hasCoveredTeam(workCapabilitiesUnit(db), actor); }
 export async function getWorkCapabilities(db: SqlDatabase, actor: WorkContext) {
  const result=await service.getWorkCapabilities(workCapabilitiesUnit(db),actor);

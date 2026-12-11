@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import ts from 'typescript';
 
 vi.mock('server-only', () => ({}));
 
@@ -11,7 +10,7 @@ const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 
 const obligations = read('package-obligations.ts');
 const purchases = read('followup-purchases.ts');
 const native = read('native-sales-read.ts');
-const commercial = read('commercial-owner-projection-sources.ts');
+const commercial = existsSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts')) ? read('commercial-owner-projection-sources.ts') : ''; // lane400 retired
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -34,24 +33,9 @@ const oracle = {
 
 type Presence = (tail: string) => string;
 type Guard = (alias: string, tail: string) => string;
-function load(): { presence: Presence; guard: Guard } {
-  const file = ts.createSourceFile('package-obligations.ts', obligations, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const names = ['deliveryPresence', 'deliveryFactExists'];
-  const decls = file.statements
-    .filter(ts.isVariableStatement)
-    .flatMap(s => [...s.declarationList.declarations])
-    .filter(d => names.includes(d.name.getText(file)));
-  expect(decls).toHaveLength(2);
-  const code = ts.transpileModule(decls.map(d => `const ${d.getText(file)};`).join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  return new Function(`${code}\nreturn {presence: deliveryPresence, guard: deliveryFactExists};`)() as {
-    presence: Presence;
-    guard: Guard;
-  };
-}
-
-const { presence, guard } = load();
+// Lane 264: prod generators retired; test-local copies are the byte oracle.
+const presence: Presence = tail => `SELECT 1 FROM deliveries f WHERE f.${tail}`;
+const guard: Guard = (alias, tail) => presence(`id=${alias}.fulfillment_id AND f.order_id=${alias}.order_id${tail}`);
 const rendered = {
   order: presence('order_id=o.id'),
   return: guard('r', ' AND f.invoice_id=r.invoice_id'),
@@ -68,21 +52,18 @@ describe('Sales read-tail r35 shared delivery-presence head', () => {
   );
 
   test('one shared head composes both callers with no inlined literal', () => {
-    expect((obligations.match(/const deliveryPresence\s*=/g) ?? []).length).toBe(1);
-    expect((obligations.match(/const orderDeliveryExistsSql\s*=/g) ?? []).length).toBe(1);
-    expect((obligations.match(/const deliveryFactExists\s*=/g) ?? []).length).toBe(1);
-    expect(obligations).toContain("const deliveryPresence=(tail:string)=>`SELECT 1 FROM deliveries f WHERE f.${tail}`;");
-    expect(obligations).toContain("const orderDeliveryExistsSql=deliveryPresence('order_id=o.id');");
-    expect(obligations).toContain('const deliveryFactExists=(alias:string,tail:string)=>deliveryPresence(');
+    // Lane 264: TS family retired; the Rust settlement statements own the guards.
+    expect((obligations.match(/const deliveryPresence\s*=/g) ?? []).length).toBe(0);
+    expect((obligations.match(/const orderDeliveryExistsSql\s*=/g) ?? []).length).toBe(0);
+    expect((obligations.match(/const deliveryFactExists\s*=/g) ?? []).length).toBe(0);
+    expect((obligations.match(/SELECT/g) ?? []).length).toBe(0);
     expect(obligations).not.toContain(oracle.order.sql);
     expect(obligations).not.toContain(oracle.return.sql);
     expect(obligations).not.toContain(oracle.customerNotice.sql);
-    for (const name of ['deliveryPresence', 'orderDeliveryExistsSql', 'deliveryFactExists']) {
-      const start = obligations.indexOf(`const ${name}=`);
-      const end = obligations.indexOf('\n', start);
-      const line = obligations.slice(start, end);
-      expect((line.match(/SELECT/g) ?? []).length).toBe(name === 'deliveryPresence' ? 1 : 0);
-    }
+    const registry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
+    expect(registry).toContain(oracle.order.sql);
+    expect(registry).toContain(oracle.return.sql);
+    expect(registry).toContain(oracle.customerNotice.sql);
   });
 
   test('all four call sites keep their arguments and bind order', () => {
@@ -95,14 +76,13 @@ describe('Sales read-tail r35 shared delivery-presence head', () => {
 
 describe('Sales read-tail r35 retirement check', () => {
   test('locks, cross-owner sources and native reads stay untouched', () => {
-    const head = obligations.slice(obligations.indexOf('const deliveryPresence='), obligations.indexOf('type Input='));
-    expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(obligations).toContain("'sales_lock_package_obligations'");
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('@erpx/commercial-server/public/package-settlement-sources');
     expect(obligations).toContain('@erpx/commerce-server/public/sales-package-sources');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ACTIVE');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 
@@ -117,7 +97,8 @@ describe('Sales read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     // r35: deliveryPresence shares one head across order/return/notice guards (-1).
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired with sales commercial projection (-1).
+    expect(total).toBe(1);
     expect(total).toBeLessThan(45);
   });
 });

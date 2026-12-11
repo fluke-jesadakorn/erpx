@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { PP_RD23_EXPENSE_AI_USAGE_MONTHS_SQL } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r23-sources';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const count = (text: string, symbol: string) => text.split(symbol).length - 1;
@@ -58,11 +57,16 @@ const owns = (text: string, field: 'sql' | 'condition', literal: string, binds: 
 };
 
 describe('People Payroll read-tail r23 native retirement', () => {
-  test('the shared module keeps only the expense AI usage fragment', () => {
-    const s = src('pp-read-tail-r23-sources.ts');
-    expect(PP_RD23_EXPENSE_AI_USAGE_MONTHS_SQL).toBe('SELECT company_id,month FROM expense_ai_usage');
-    expect((s.match(/export const /g) ?? []).length).toBe(1);
-    for (const symbol of retiredSymbols) expect(s, symbol).not.toContain(symbol);
+  test('the retired r23 sources module and its expense-AI fragment are absent from TypeScript', () => {
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/pp-read-tail-r23-sources.ts', import.meta.url))).toBe(false);
+    const root = new URL('../../../modules/people-payroll/server/src/adapters/', import.meta.url);
+    for (const entry of readdirSync(root, { withFileTypes: true }) as Dirent[]) {
+      if (!entry.name.endsWith('.ts')) continue;
+      const text = readFileSync(new URL(entry.name, root), 'utf8');
+      expect(text, entry.name).not.toContain('PP_RD23_EXPENSE_AI_USAGE_MONTHS_SQL');
+      for (const symbol of retiredSymbols) expect(text, `${entry.name} ${symbol}`).not.toContain(symbol);
+    }
+    expect(src('native_read_sql.rs')).toContain('expense_ai_usage');
   });
 
   test('the native read registry owns every retired read literal byte-identically', () => {
@@ -83,11 +87,11 @@ describe('People Payroll read-tail r23 native retirement', () => {
 
   test('composed callers reference the native kinds and keep no retired symbol or literal', () => {
     const callers: [string, string[]][] = [
-      ['department-override-facts.ts', ['PEOPLE_PAYROLL_RD_DEPARTMENT_OVERRIDE_APPROVER_NAME']],
-      ['payroll-readiness.ts', ['PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE', 'PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE']],
-      ['project-worker-startup-jobs.ts', ['PEOPLE_PAYROLL_RD_PROJECT_WORKER_ENGAGEMENT', 'PEOPLE_PAYROLL_RD_PROJECT_WORKER_ENGAGEMENT']],
-      ['leave-self-service.ts', ['PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS', 'PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS', 'PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS', 'PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS']],
-      ['people-iam-purchases.ts', ['PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID', 'PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID']],
+      ['department-override-facts.ts', ['people_payroll_rd_department_override_approver_name']],
+      ['payroll-readiness.ts', ['people_payroll_rd_pay_group_image', 'people_payroll_rd_pay_group_image']],
+      ['project-worker-startup-jobs.ts', ['people_payroll_rd_project_worker_engagement', 'people_payroll_rd_project_worker_engagement']],
+      ['leave-self-service.ts', ['people_payroll_rd_leave_type_id_company_exists', 'people_payroll_rd_leave_type_id_company_exists', 'people_payroll_rd_hr_engagement_id_company_exists', 'people_payroll_rd_hr_engagement_id_company_exists']],
+      ['people-iam-purchases.ts', ['people_payroll_rd_iam_review_by_id', 'people_payroll_rd_iam_review_by_id']],
       ['expense-workflow.ts', ['"pp_guard_expense_draft_rejected"']],
       ['expense-drafts.ts', ['"pp_guard_expense_draft_rejected"']],
       ['people-handoffs.ts', ['"pp_guard_pay_group_currency"']],
@@ -96,8 +100,6 @@ describe('People Payroll read-tail r23 native retirement', () => {
       ['people-payroll.ts', ['"pp_guard_pay_group_currency"', '"pp_guard_posted_payroll_run"']],
       ['people-evaluation.ts', ['"pp_guard_eval_assessment_version_status"']],
       ['people-lifecycle.ts', ['"pp_guard_engagement_active_for_person"']],
-      ['collaboration-ai-usage.ts', ['PP_RD23_EXPENSE_AI_USAGE_MONTHS_SQL']],
-      ['finance-ai-quota-sources.ts', ['PP_RD23_EXPENSE_AI_USAGE_MONTHS_SQL']],
     ];
     for (const [name, symbols] of callers) {
       const s = src(name);

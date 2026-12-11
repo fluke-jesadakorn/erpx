@@ -3,8 +3,6 @@ import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
   ppRd36SinglePred,
   ppRd36NumberedTwoPred,
-  ppRd36ThreePred,
-  ppRd36TwoPredTail,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r36-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -30,10 +28,9 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     ['calendar-commands-facts.ts', ['id', 'hr_people', 'company_id', 'user_id', ' AND merged_into_id IS NULL'], 'SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL', 'ppRd36TwoPredTail("id", "hr_people", "company_id", "user_id", " AND merged_into_id IS NULL")'],
   ];
 
-  test('the four shared builders own one byte-identical read-only literal each', () => {
+  test('the shared builders own one byte-identical read-only literal each', () => {
     const groups: Array<[string, Array<[string, string[], string, string]>, (...a: string[]) => string]> = [
       ['f1', f1, ppRd36SinglePred], ['f2', f2, ppRd36NumberedTwoPred],
-      ['f3', f3, ppRd36ThreePred], ['f4', f4, ppRd36TwoPredTail],
     ];
     for (const [, rows, build] of groups) {
       for (const [, args, expected] of rows) {
@@ -41,9 +38,18 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
         readOnly(build(...args));
       }
     }
-    expect(ppRd36TwoPredTail('id', 't', 'a', 'b')).toBe('SELECT id FROM t WHERE a=? AND b=?');
+    // Retired families 3/4 instances are owned by the Rust read registry.
+    const reads = src('native_read_sql.rs');
+    for (const rows of [f3, f4]) {
+      for (const [, , expected] of rows) {
+        expect(reads).toContain(expected);
+        readOnly(expected);
+      }
+    }
     const helper = src('pp-read-tail-r36-sources.ts');
-    expect((helper.match(/export const /g) ?? []).length).toBe(4);
+    expect((helper.match(/export const /g) ?? []).length).toBe(2);
+    expect(helper).not.toContain('ppRd36ThreePred');
+    expect(helper).not.toContain('ppRd36TwoPredTail');
   });
 
   test('each caller keeps no local copy and uses the shared builder', () => {
@@ -74,8 +80,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
   });
 
   test('lock-bearing reads and r1-r35 families stay untouched', () => {
-    expect(src('pp-read-tail-r35-sources.ts')).toContain('export const ppRd35PayrollItemsByRun');
-    expect(src('pp-read-tail-r34-sources.ts')).toContain('export const ppRd34ActivePayGroupProjection');
     expect(src('pp-read-tail-r25-sources.ts')).toContain('export const ppRd25ByIdCompany');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
@@ -96,6 +100,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1387);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

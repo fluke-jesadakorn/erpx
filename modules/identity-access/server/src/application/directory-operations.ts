@@ -253,7 +253,7 @@ export interface OperationTransaction {
     }): Promise<void>;
     finalize<T>(run: () => Promise<T>): Promise<T>;
 }
-export interface DirectoryOperationPorts {
+interface DirectoryOperationPorts {
     error: IdentityError;
     now(): number;
     id(): string;

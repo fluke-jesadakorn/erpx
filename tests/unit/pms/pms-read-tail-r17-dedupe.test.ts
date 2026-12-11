@@ -25,8 +25,8 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r17 byte-identical guard dedupe', () => {
-  it('declares the shared write-context kind exactly once with the literal preserved in the Rust registry', async () => {
-    expect((await src(BRIDGE)).split('PMS_RD_WRITE_CONTEXT').length - 1).toBe(1);
+  it('retires the shared write-context kind with the literal preserved in the Rust registry', async () => {
+    expect((await src(BRIDGE)).split('PMS_RD_WRITE_CONTEXT').length - 1).toBe(0);
     expect(await src(REGISTRY)).toContain(GUARD);
   });
 
@@ -34,17 +34,17 @@ describe('pms read-tail r17 byte-identical guard dedupe', () => {
     let usages = 0;
     for (const name of CALL_SITES) {
       const text = await src(name);
-      usages += text.split('PMS_RD_WRITE_CONTEXT').length - 1;
+      usages += text.split('PMS_RD_WRITE_CONTEXT').length - 1 + text.split("'pms_rd_write_context'").length - 1;
       expect(text).not.toContain(GUARD);
     }
-    // 6 bridge imports + 12 call sites per the owners; the kind lives in BRIDGE and the literal in REGISTRY
-    expect(usages).toBe(18);
+    // 6 literal call sites; the kind name is retired from the bridge and the literal lives in REGISTRY
+    expect(usages).toBe(6);
   });
 
   it('keeps the fragment read-only and leaves advisory/FOR UPDATE reads in the Rust lock registry', async () => {
     expect(GUARD).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command'");
     expect(pms).not.toContain('command_context');
     expect(pms).not.toContain('FOR UPDATE OF p');
     expect(await src(REGISTRY)).toContain('FOR UPDATE OF p');
@@ -57,7 +57,7 @@ describe('pms read-tail r17 byte-identical guard dedupe', () => {
     // r19 deduped the two 4x import-batches/postings projection fragments below r18 after=489;
     // r20 deduped the 3x pms_properties and 3x pms_records projections below r19 after=481.
     // r21 deduped the 4x parameterized recipient cross-join fragment below r20 after=477.
-    expect(count).toBe(117);
+    expect(count).toBe(61);
     expect(count).toBeLessThan(501);
   });
 });

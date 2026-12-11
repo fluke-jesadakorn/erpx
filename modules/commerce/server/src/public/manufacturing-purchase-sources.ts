@@ -1,1 +1,1 @@
-export {manufacturingWarehouseSources,manufacturingProductSources,manufacturingCommerceSourceReadLocks} from "@erpx/commerce-server/adapters/manufacturing-purchase-sources";
+export {manufacturingCommerceSourceReadLocks} from "@erpx/commerce-server/adapters/manufacturing-purchase-sources";

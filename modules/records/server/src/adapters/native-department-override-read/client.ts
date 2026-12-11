@@ -18,7 +18,7 @@ type Holding = Readonly<{
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
 /** The owner row shape. Keys stay snake_case so the consumer is unchanged. */
-export type NativePendingRequest = Readonly<{
+type NativePendingRequest = Readonly<{
   id: string;
   company_id: string;
   branch_id: string | null;

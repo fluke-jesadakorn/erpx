@@ -1,21 +1,27 @@
 import {describe,expect,it,vi} from 'vitest';
-import {createBillingService,type BillingRepository,type BillingPorts} from "@erpx/billing-server/application/billing";
+import {createBillingService,type BillingRepository} from "@erpx/billing-server/application/billing";
 import {calculateTargetBillingPeriod,type TargetBillingRepository} from "@erpx/billing-server/application/target";
-import {calculateTargetRolloutReadiness,type TargetRolloutRepository} from "@erpx/billing-server/application/target-rollout";
-import {createSandboxStripe,type SandboxStripePorts} from "@erpx/billing-server/application/stripe";
-import {createBetaBilling,type BetaBillingPorts} from "@erpx/billing-server/application/beta-billing";
+import {access,readFile} from 'node:fs/promises';
+import {createSandboxStripe} from "@erpx/billing-server/application/stripe";
+import {createBetaBilling} from "@erpx/billing-server/application/beta-billing";
 import {createBillingEvidence,type BillingEvidencePorts,type BillingEvidenceRepository} from "@erpx/billing-server/application/evidence";
 import type {BillingEvidenceSource} from "@erpx/billing-server/domain/evidence";
-import {createBillingJobs,type BillingJobRepository,type BillingJobsPorts} from "@erpx/billing-server/application/jobs";
-import {createBillingApi,type BillingApiPorts,type BillingApiRepository} from "@erpx/billing-server/application/api";
+import {createBillingJobs,type BillingJobRepository} from "@erpx/billing-server/application/jobs";
+import {createBillingApi,type BillingApiRepository} from "@erpx/billing-server/application/api";
 import type {BillingInvoiceRow} from "@erpx/billing-server/domain/billing";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {billingMonth,monthBounds} from "@erpx/billing-ui/lib/billing";
+// Ports types are file-local to their application modules; derive them from
+// the factory signatures so this suite keeps the same structural checks.
+type BillingPorts=Parameters<typeof createBillingService>[0];
+type SandboxStripePorts=Parameters<typeof createSandboxStripe>[0];
+type BetaBillingPorts=Parameters<typeof createBetaBilling>[0];
+type BillingApiPorts=Parameters<typeof createBillingApi>[0];
+type BillingJobsPorts=Parameters<typeof createBillingJobs>[0];
 const result=<T>(...rows:T[])=>({rows,rowCount:rows.length}),error=(status:number,code:string,message:string)=>Object.assign(new Error(message),{status,code});
 const month='2026-12',bounds=monthBounds(month),now=bounds.end+1000;
 const price={id:'price',effective_month:'2026-12',base_monthly_satang:'0',included_original_bytes:'0',storage_satang_per_gb_month:'10',ai_markup_percent:10,seat_terms_status:'defined',included_seats:0,seat_monthly_satang:'10000',storage_allowance_mode:'per_paid_seat_time',rating_enabled:true} as const;
 function target(extra:Partial<TargetBillingRepository>={}):TargetBillingRepository{return {operatingCosts:async()=>result(),measuredSnapshot:async()=>result(),currentSeats:async()=>result(),measuredMeters:async()=>result(),measuredSeatIntervals:async()=>result(),assignment:async()=>result(),assignedPrice:async()=>result(),approvedRating:async()=>result(),approvedInvoice:async()=>result(),approvedStatements:async()=>result(),rolloutEligibility:async()=>result(),legacyEnrollmentOverlap:async()=>result(),monthInvoices:async()=>result(),paymentConsent:async()=>result(),ratingSnapshot:async()=>result(),ratingMeters:async()=>result(),providerCosts:async()=>result(),providerStatements:async()=>result(),approvedExtras:async()=>result(),ratingSeatIntervals:async()=>result(),...extra};}
-function rollout(extra:Partial<TargetRolloutRepository>={}):TargetRolloutRepository{return {effectivePrice:async()=>result(),ratedShadowPeriod:async()=>result(),usageSnapshot:async()=>result(),availableOperatingCosts:async()=>result(),capacityReview:async()=>result(),...extra};}
 function stripe(extra:Partial<SandboxStripePorts>={}){const ports:SandboxStripePorts={secretKey:()=> 'sk_test_fixture',error,request:vi.fn(async()=>({status:200,ok:true,json:async()=>({id:'invoice',livemode:false})})),...extra};return {ports,run:createSandboxStripe(ports)};}
 function beta(extra:Partial<BetaBillingPorts>={}){const ports:BetaBillingPorts={error,now:()=>123000,origin:'https://fixture.example',secretKey:()=> 'sk_test_fixture',webhookSecret:()=> 'secret',transport:async()=>({ok:true,json:async()=>({id:'customer',livemode:false})}),verifyHmac:vi.fn(async()=>true),customer:async()=>({customer_id:'customer'}),retainCustomer:vi.fn(async()=>{}),enqueueEvent:vi.fn(async()=>{}),inboxState:async()=>({state:'pending'}),legacyCustomer:async()=>({holding_id:'holding'}),ignoreEvent:vi.fn(async()=>{}),applyEvent:vi.fn(async()=>{}),...extra};return {ports,run:createBetaBilling(ports)};}
 const source:BillingEvidenceSource={id:'source',holding_id:'holding',object_key:'original',size:3,sha256:'hash',source_state:'quarantined',mime:'application/pdf',filename:'source.pdf'};
@@ -24,9 +30,7 @@ describe('Billing injected retained target projections',()=>{
  it('keeps measured evidence distinct from an unassigned price',async()=>{const r=await calculateTargetBillingPeriod(target(),'holding',month,now);expect(r).toMatchObject({state:'unassigned',totalSatang:null,invoice:null,completeness:{missing:['target_offering_not_assigned']},measuredEvidence:{seats:{coverage:'unavailable'},storage:{coverage:'unavailable'}}})});
  it('serves approved immutable charge lines without consulting current rating meters',async()=>{const meters=vi.fn(async()=>{throw new Error('current rating forbidden')}),r=await calculateTargetBillingPeriod(target({approvedRating:async()=>result({state:'approved',missing_json:'[]',lines_json:'[{"kind":"base","sourceKey":null,"amountSatang":100}]',total_satang:'100',meter_snapshot_id:'retained',invoice_id:'issued'}),approvedInvoice:async()=>result({id:'issued',total_satang:'100',status:'paid',stripe_id:'in_test'}),ratingMeters:meters}),'holding',month,now);expect(r).toMatchObject({state:'approved',totalSatang:100,completeness:{ready:true,meterSnapshotId:'retained'},invoice:{status:'paid'}});expect(meters).not.toHaveBeenCalled()});
  it('holds assigned charge when current snapshot is missing and retains payment blockers',async()=>{const r=await calculateTargetBillingPeriod(target({assignment:async()=>result({holding_id:'holding',effective_month:month,price_id:'price',mode:'sandbox_invoice',service_started_at:String(bounds.start)}),assignedPrice:async()=>result(price),paymentConsent:async()=>result({payment_mode:'auto',consent_at:null,card_json:null})}),'holding',month,now);expect(r.completeness.missing).toContain('meter_snapshot_missing');expect(r.approval.blockers).toContain('automatic_payment_consent_missing')});
- it('requires a valid gross margin threshold before any rollout source read',async()=>{await expect(calculateTargetRolloutReadiness(rollout(),'holding','2027-03',10001,now,1000)).rejects.toThrow('INVALID_MARGIN_THRESHOLD')});
- it('holds rollout for missing shadow cycles, costs, margin and capacity facts',async()=>{const r=await calculateTargetRolloutReadiness(rollout(),'holding','2027-03',2000,now,1000);expect(r.ready).toBe(false);expect(r.shadowMonths).toEqual(['2027-01','2027-02']);expect(r.blockers).toContain('capacity_review_missing');expect(r.blockers).toContain('target_price_missing')});
- it('takes the configured storage cap as an injected fact for rollout eligibility',async()=>{const r=await calculateTargetRolloutReadiness(rollout({effectivePrice:async()=>result({id:'price',included_original_bytes:'1000',seat_terms_status:'defined',rating_enabled:true}),capacityReview:async()=>result({projected_original_bytes:'10',primary_available_bytes:'1000',backup_available_bytes:'1000',reserved_bytes:'0',company_limit_bytes:'1000',source_state:'available'})}),'holding','2027-03',2000,now,999);expect(r.blockers).toContain('company_storage_cap_not_raised');expect(r.capacity.reviewed).toBe(true)});
+ it('retires the TypeScript target-rollout readiness chain for the Rust owner',async()=>{const base=new URL('../../../modules/billing/server/src/',import.meta.url);for(const p of ['application/target-rollout.ts','domain/target-rollout.ts','adapters/billing-target-rollout.ts','public/billing-target-rollout.ts','public/billing.ts'])await expect(access(new URL(p,base))).rejects.toThrow();expect(await readFile(new URL('domain/target_rollout.rs',base),'utf8')).toContain('evaluate_target_rollout_readiness')});
 });
 describe('Billing injected Sandbox provider and legacy webhook policy',()=>{
  it('rejects live credentials before making a provider request',async()=>{const c=stripe({secretKey:()=> 'sk_live_fixture'});await expect(c.run('invoices')).rejects.toMatchObject({code:'SANDBOX_REQUIRED'});expect(c.ports.request).not.toHaveBeenCalled()});

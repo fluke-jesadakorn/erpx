@@ -49,7 +49,7 @@ describe('operations read-tail r57 explicit-column projection head is native-own
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
     expect(OPERATIONS_EXISTS_HEAD()).toBe('EXISTS(SELECT 1 FROM ');
     expect(scope).toContain('operationsPurchasedActorScopeClockExists');
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
   });
 

@@ -1,12 +1,12 @@
 import {expect,it,vi} from "vitest";
-import {createHandbookService,type HandbookPorts} from "@erpx/collaboration-server/application/handbook";
+import {createHandbookService} from "@erpx/collaboration-server/application/handbook";
 import type {Article} from "@erpx/collaboration-server/domain/handbook";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {createHandbookCommands} from '@erpx/collaboration-ui/lib/handbook-command';
 import {handbookCreateHref,handbookCreateReturn} from '@erpx/collaboration-ui/lib/handbook-navigation';
 function only<T>(values:Partial<T>):T{return new Proxy(values,{get(target,name){if(name in target)return Reflect.get(target,name);throw Error(`Unexpected port ${String(name)}`);}}) as T;}
-type Ports=HandbookPorts;
+type Ports=Parameters<typeof createHandbookService>[0];
 const actor={userId:"editor",companyId:"company",branchId:null,departmentId:null} as WorkContext;
 const article:Article={id:"article",company_id:"company",version:2,draft_revision:2,published_revision:1,archived:0,created_by:"editor",updated_at:10};
 function service(override:Partial<Ports>={}){return createHandbookService(only<Ports>({purchaseAccess:async()=>undefined,error:(s,c,m)=>new ApiError(s,c,m),companyMember:async()=>true,serviceOwner:async()=>true,requireServiceOwner:async()=>{},...override}));}

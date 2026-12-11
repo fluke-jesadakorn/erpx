@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
 vi.mock("@erpx/platform-shared-ui/lib/destination-router",()=>({useRouter:()=>({push:vi.fn(),refresh:vi.fn()})}));
-import type { Asset } from "@erpx/assets-server/domain/assets";
+import type { Row } from "@erpx/commerce-server/public/commerce";
+// Local mirror of the retired assets domain Asset (lane 243): native owner
+// owns the register; this shape keeps the historical command pins intact.
+type Asset = Row & { finance_asset_id: string | null; finance_asset_version: number | null; id: string; version: number; lifecycle_status: string; condition: string; placement: string | null; custodian_id: string | null; retirement_reason: string | null; created_by: string; updated_at: number };
 import { createMaintenanceApplication, type MaintenanceRepository } from "@erpx/maintenance-server/application/work";
 
 function repository<Repository extends object>(operations: Partial<Repository>): Repository {

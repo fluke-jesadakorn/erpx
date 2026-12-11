@@ -5,63 +5,13 @@ import {executeNativeAll,executeNativeFirst,executeNativeRun,nativeStatement} fr
 import type {SqlDatabase,SqlResult,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 
-/** Allow-listed read kinds resolved by the mounted owner routes. */
-export const RD_ALERT_HOLD_ID = "quality_rd_alert_hold_id";
-export const RD_HOLD_EXISTS = "quality_rd_hold_exists";
-export const RD_SPEC_EXISTS = "quality_rd_spec_exists";
-export const RD_ATTACH_SPEC_CAS = "quality_rd_attach_spec_cas";
-export const RD_ATTACHMENT_DESCRIPTOR = "quality_rd_attachment_descriptor";
-export const RD_LEGACY_ATTACHMENT_SCOPE = "quality_rd_legacy_attachment_scope";
-export const RD_ATTACHMENT_SPEC_SCOPE = "quality_rd_attachment_spec_scope";
-export const RD_HOLD_SOURCE = "quality_rd_hold_source";
-export const RD_HOLD_SOURCE_ROOT = "quality_rd_hold_source_root";
-export const RD_CURRENT_SCOPE = "quality_rd_current_scope";
-export const RD_PRODUCT_ENTRY_SOURCE = "quality_rd_product_entry_source";
-export const RD_ALERTS = "quality_rd_alerts";
-export const RD_ATTACHMENT_PURCHASE_HOLD_SOURCE = "quality_rd_attachment_purchase_hold_source";
-export const RD_ATTACHMENT_PURCHASE_SPEC_SOURCE = "quality_rd_attachment_purchase_spec_source";
-export const RD_ATTACHMENT_IMAGE_HOLD = "quality_rd_attachment_image_hold";
-export const RD_ATTACHMENT_IMAGE_SPEC = "quality_rd_attachment_image_spec";
-export const RD_HOLD_EVIDENCE_PARENT = "quality_rd_hold_evidence_parent";
-export const RD_INSPECTION_EVIDENCE = "quality_rd_inspection_evidence";
-export const RD_MANUFACTURING_OBLIGATIONS = "quality_rd_manufacturing_obligations";
-export const RD_EXEC_METRIC_QUALITY_HOLDS_DEFAULT = "quality_rd_exec_metric_quality_holds_default";
-export const RD_EXEC_METRIC_QUALITY_HOLDS_MONTH = "quality_rd_exec_metric_quality_holds_month";
-export const RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH = "quality_rd_exec_metric_quality_holds_branch";
-export const RD_EXEC_METRIC_QUALITY_RELEASES_MONTH = "quality_rd_exec_metric_quality_releases_month";
-export const RD_EXEC_METRIC_QUALITY_RELEASES_STATUS = "quality_rd_exec_metric_quality_releases_status";
-export const RD_EXEC_METRIC_QUALITY_RELEASES_BRANCH = "quality_rd_exec_metric_quality_releases_branch";
-export const RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED = "quality_rd_exec_metric_quality_releases_released";
-export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT = "quality_rd_exec_metric_inspection_pass_rate_default";
-export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH = "quality_rd_exec_metric_inspection_pass_rate_month";
-export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH = "quality_rd_exec_metric_inspection_pass_rate_branch";
-export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT = "quality_rd_exec_evidence_quality_holds_default";
-export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR = "quality_rd_exec_evidence_quality_holds_cursor";
-export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY = "quality_rd_exec_evidence_quality_holds_query";
-export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR = "quality_rd_exec_evidence_quality_holds_query_cursor";
-export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT = "quality_rd_exec_evidence_quality_releases_default";
-export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR = "quality_rd_exec_evidence_quality_releases_cursor";
-export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY = "quality_rd_exec_evidence_quality_releases_query";
-export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR = "quality_rd_exec_evidence_quality_releases_query_cursor";
-export const RD_CALENDAR_QUALITY_FACTS_OPEN = "quality_rd_calendar_quality_facts_open";
-export const RD_CALENDAR_QUALITY_FACTS_ENFORCED = "quality_rd_calendar_quality_facts_enforced";
-export const RD_SUPPLY_PACKAGE_OBLIGATIONS = "quality_rd_supply_package_obligations";
-export const RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN = "quality_rd_attachment_read_current_scope_plain";
-export const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY = "quality_rd_attachment_read_current_scope_authority";
-export const RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT = "quality_rd_attachment_read_current_scope_hrseat";
-export const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT = "quality_rd_attachment_read_current_scope_authority_hrseat";
-export const RD_ATTACHMENT_SPEC_VERSION_STEP = "quality_rd_attachment_spec_version_step";
-export const RD_ATTACHMENT_PURCHASE_GUARD_HOLD_INSPECT = "quality_rd_attachment_purchase_guard_hold_inspect";
-export const RD_ATTACHMENT_PURCHASE_GUARD_HOLD_RELEASE = "quality_rd_attachment_purchase_guard_hold_release";
-export const RD_ATTACHMENT_PURCHASE_GUARD_HOLD_HOLD = "quality_rd_attachment_purchase_guard_hold_hold";
-export const RD_ATTACHMENT_PURCHASE_GUARD_SPEC_RELEASE = "quality_rd_attachment_purchase_guard_spec_release";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed
  * by the exact `(Host, holding_slug)` pair, so a committed read must name the
  * Holding it belongs to instead of guessing one.
  */
-export type QualityHolding=Readonly<{holdingId:string;holdingSlug:string}>;
+type QualityHolding=Readonly<{holdingId:string;holdingSlug:string}>;
 type Holding=Readonly<{origin:string;holdingSlug:string;holdingId?:string}>;
 type Settings=Readonly<{base:string;timeoutMs:number;holdings:readonly Holding[]}>;
 
@@ -126,7 +76,7 @@ function failure(status:number,value:unknown):ApiError{
  * SQL, accepts none from a caller and keeps no TypeScript fallback. Missing
  * configuration, an unregistered Holding or a failed request fails closed.
  */
-export async function nativeQualityReadAll<T>(kind:string,values:readonly unknown[],holding:QualityHolding):Promise<T[]>{
+async function nativeQualityReadAll<T>(kind:string,values:readonly unknown[],holding:QualityHolding):Promise<T[]>{
   const cfg=config();
   const target=cfg.holdings.find(item=>item.holdingSlug===holding.holdingSlug&&item.holdingId===holding.holdingId);
   if(!target)return fail("QUALITY_NATIVE_READ_UNAVAILABLE");

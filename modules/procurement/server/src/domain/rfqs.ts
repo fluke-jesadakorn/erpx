@@ -8,7 +8,7 @@ import type {RecordScope} from '@erpx/operations-server/public/staff-policy';
 import type {RequestKind} from '@erpx/people-payroll-ui/lib/employee-services';
 import type {orderSchema} from '@erpx/commerce-server/public/commerce';
 export type RfqRow=Record<string,string|number|null>;
-export type RfqRequest = RecordScope & {
+type RfqRequest = RecordScope & {
     engagement_id?: string | null;
     id: string;
     kind: RequestKind;
@@ -51,9 +51,9 @@ export const rfqActionSchema=z.discriminatedUnion('action',[
 ]);
 export type RfqCreate=z.infer<typeof rfqCreateSchema>;export type RfqAction=z.infer<typeof rfqActionSchema>;
 export type RfqDetail={rfq:RfqRow;currentRequestVersion:number|null;sourceBlocked:boolean;lines:RfqRow[];offers:RfqRow[];current:RfqRow[];offerLines:RfqRow[];events:RfqRow[];canPrepare:boolean;canApprove:boolean};
-export type RfqMapping={ordinal:number;requestMilli:number;requestUnit:string;factorMilli:number};
+type RfqMapping={ordinal:number;requestMilli:number;requestUnit:string;factorMilli:number};
 export type RfqDemand={ordinal:number;input:RfqCreate["lines"][number];product:RfqRow;quantityMilli:number;mapping:RfqMapping|null};
-export type RfqOfferLine={i:number;l:Extract<RfqAction,{action:"offer"}>["lines"][number];price:number;subtotal:number;tax:number};
+type RfqOfferLine={i:number;l:Extract<RfqAction,{action:"offer"}>["lines"][number];price:number;subtotal:number;tax:number};
 export function sourceBlocked(rfq:RfqRow,source:RfqRow|null){return !!rfq.request_id&&rfq.status!=="ordered"&&(!source||source.state!=="in_progress"||Number(source.evidence_version)!==Number(rfq.request_evidence_version)||source.items_json!==rfq.request_items_json||JSON.parse(String(source.approval_json)).decision!=="approved");}
 export function currentRfqOffers(offers:RfqRow[]){return offers.filter((offer,i,list)=>list.findIndex(prior=>prior.supplier_id===offer.supplier_id)===i);}
 export function independentRfqReviewer(rfq:RfqRow,offers:RfqRow[],samePerson:(id:unknown)=>boolean){const selected=offers.find(offer=>offer.id===rfq.selected_offer_id);return !samePerson(rfq.created_by)&&!samePerson(rfq.submitted_by)&&(!selected||!samePerson(selected.recorded_by));}

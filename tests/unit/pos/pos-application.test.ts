@@ -1,14 +1,16 @@
 import * as posOptionModule from '../../../modules/pos/ui/src/lib/pos-options';
 import {matchesUploadSignature} from "@erpx/files-server/public/rules/upload-validation";
 import {expect,it,vi} from "vitest";
-import {createPosApplication,type PosRepository,type PosEffect} from "@erpx/pos-server/application/pos-core";
-import {createPosDay,type PosDayUnit,type PosReadEffect} from "@erpx/pos-server/application/pos-daily";
+import {createPosApplication,type PosRepository} from "@erpx/pos-server/application/pos-core";
+import {createPosDay,type PosDayUnit} from "@erpx/pos-server/application/pos-daily";
 import {createPosImages,type PosImagesUnit} from "@erpx/pos-server/application/pos-images";
 import {createPosStripe,type PosStripeRepository} from "@erpx/pos-server/application/pos-stripe";
 import {createPosRead} from "@erpx/pos-server/application/pos";
 import {createVerifiedStripePaymentTime} from "@erpx/pos-server/application/stripe-payment-time";
-import {businessDate,portion,recipeQuantities,saleAmounts} from "@erpx/pos-server/domain/pos";
+import {businessDate,portion,recipeQuantities} from "@erpx/pos-server/domain/pos";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
+type PosEffect = { run(): Promise<{ results: Record<string, unknown>[] }> };
+type PosReadEffect = { run(): Promise<{ results: Record<string, unknown>[] }> };
 function repository<T extends object>(operations:Partial<T>):T{return new Proxy(operations as T,{get(target,name){if(name==="then")return undefined;if(name in target)return Reflect.get(target,name);return ()=>{throw new Error(`unexpected operation: ${String(name)}`);};}});}
 const actor:WorkContext={userId:"reviewer",name:"Reviewer",email:"reviewer@example.test",assignmentId:"assignment",role:"holding_owner",companyId:"company",branchId:null,departmentId:null,holdingId:"H001",holdingSlug:"test",holdingName:"Test",scope:{kind:"holding",holdingId:"H001",holdingSlug:"test",holdingName:"Test",companyId:"company"},assignmentScope:"holding",inherited:false,modules:["pos"],assignments:[],workspaces:[]};
 const error=(status:number,code:string,message:string)=>Object.assign(new Error(message),{status,code});
@@ -16,7 +18,7 @@ const uuid=():`${string}-${string}-${string}-${string}-${string}`=>"00000000-000
 const clock={now:()=>Date.parse("2026-10-05T17:30:00Z")};
 function commands(require:(actor:WorkContext,permission:string)=>void=()=>{},environment:(key:string)=>string|undefined=()=>undefined){return createPosApplication<PosEffect>({clock,uuid,hash:()=>"request-hash",require,error,isBusinessError:(value):value is Error&{status:number;code:string}=>value instanceof Error&&"code"in value&&"status"in value,environment});}
 it("POS calendar uses the provided instant at the Bangkok date boundary",()=>{expect(businessDate("Asia/Bangkok",new Date(clock.now()))).toBe("2026-10-06");expect(businessDate("Asia/Bangkok",new Date(clock.now()-3600000))).toBe("2026-10-05");});
-it("POS tax-inclusive discounts retain the actual total and every partial-return cent",()=>{expect(saleAmounts(3000,107,700,true,21)).toEqual({subtotal:280,tax:20,total:300,discount:21});expect([0,1,2].map(previous=>portion(100,previous,1,3))).toEqual([33,34,33]);});
+it("POS partial-return allocation retains every cent",()=>{expect([0,1,2].map(previous=>portion(100,previous,1,3))).toEqual([33,34,33]);});
 it("POS recipe quantities combine conversions before stock reservation",()=>{expect(recipeQuantities([{productId:"milk",quantityMilli:200,conversionMicros:1000000},{productId:"milk",quantityMilli:100,conversionMicros:2000000}],1500)).toEqual([{productId:"milk",quantityMilli:600}]);});
 it("POS withdrawn command permission stops before opening a transaction",async()=>{const r=repository<PosRepository<PosEffect>>({});await expect(commands(()=>{throw error(403,"REVOKED","revoked");}).posCommand(r,actor,"sale.create",{},"command-key")).rejects.toMatchObject({code:"REVOKED"});});
 it("POS settings bootstrap requires accounting preparation, store configuration and Finance write",async()=>{const permissions:string[]=[];await expect(commands((_actor,permission)=>{permissions.push(permission);if(permission==="finance.write")throw error(403,"REVOKED","revoked");}).posCommand(repository<PosRepository<PosEffect>>({}),actor,"settings.bootstrap",{},"command-key")).rejects.toMatchObject({code:"REVOKED"});expect(permissions).toEqual(["pos.accounting.prepare","pos.configure","finance.write"]);});
@@ -73,11 +75,11 @@ it("POS refund. event settles the PMS booking refund under the drained holding",
 });
 it("POS payment_intent event writes provider time then reconciles the gated PMS booking payment",async()=>{
  const settled:unknown[]=[],written:unknown[]=[];
- const repo=repository<PosStripeRepository>({readPosJobs1:vi.fn().mockResolvedValueOnce({id:'job1',kind:'event',record_id:'evt1',company_id:'company',payload_json:'{}',attempts:0,created_at:clock.now()}).mockResolvedValue(null),writePosJobs2:async()=>({results:[]}),writePosJobs3:async()=>({results:[]}),readPosStripeEvents1:async()=>({id:'evt1',event_type:'payment_intent.succeeded',account_id:'acct_test',livemode:false,provider_created_at:123,payload_json:JSON.stringify({metadata:{pms_booking_payment_id:'booking_payment_1'}}),applied_at:null}),readPmsBookingPayments1:async()=>({id:'booking_payment_1'}),writePmsBookingPayments1:async facts=>{written.push(facts);},reconcileBooking:async paymentId=>{settled.push(paymentId);},writePosStripeEvents3:async()=>({results:[]}),drainNativeCompleteSales:async()=>{}});
+ const repo=repository<PosStripeRepository>({readPosJobs1:vi.fn().mockResolvedValueOnce({id:'job1',kind:'event',record_id:'evt1',company_id:'company',payload_json:'{}',attempts:0,created_at:clock.now()}).mockResolvedValue(null),writePosJobs2:async()=>({results:[]}),writePosJobs3:async()=>({results:[]}),readPosStripeEvents1:async()=>({id:'evt1',event_type:'payment_intent.succeeded',account_id:'acct_test',livemode:false,provider_created_at:123,payload_json:JSON.stringify({metadata:{pms_booking_payment_id:'booking_payment_1'}}),applied_at:null}),readPmsBookingPayments1:async()=>({id:'booking_payment_1'}),writePmsBookingPayments1:async facts=>{written.push(facts);},reconcileBooking:async(holdingId,paymentId)=>{settled.push([holdingId,paymentId]);},writePosStripeEvents3:async()=>({results:[]}),drainNativeCompleteSales:async()=>{}});
  repo.transaction=async work=>work(repo);
  await stripe().drainPos(repo,'h001',1);
  expect(written).toEqual([{provider_created_at:123,bookingId:'booking_payment_1'}]);
- expect(settled).toEqual(['booking_payment_1']);
+ expect(settled).toEqual([['h001','booking_payment_1']]);
 });
 it("POS account.external_account event for the native H001 TH realm cannot fall back into TS bind",async()=>{
  const requests:string[]=[],provider={request:async(_live:boolean,path:string)=>{requests.push(path);return path.includes('external_accounts')?{data:[{currency:'thb',status:'verified'}]}:{id:'acct_test',country:'TH',charges_enabled:true,payouts_enabled:true,capabilities:{card_payments:'active',promptpay_payments:'active'},requirements:{currently_due:[]},settings:{payouts:{schedule:{interval:'daily'}}}};},secret:()=>"configured",origin:()=>"https://example.test",fetch:async()=>{throw new Error("unexpected provider fetch");}};

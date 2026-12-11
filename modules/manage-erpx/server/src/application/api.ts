@@ -27,7 +27,7 @@ recoverPostTask(id:string | undefined):Promise<{ task_id: string }|null>;
 prepareFeedback(key:string,companyId:string,userId:string,body:string,month:number):Promise<Effect>;
 prepareRevocations(month:number,user:string,companyId:string):Effect;
 prepareMembershipRemoval(user:string):Promise<Effect>;commit<Result>(actor:WorkContext,key:string,operation:string,input:unknown,id:string,version:number,result:Result,effects:Effect[]):Promise<Result>;authorityGuard(key:string,actor:WorkContext,roles:string[]):Effect;}
-export interface BetaApiPorts<Effect>{repository:BetaApiRepository<Effect>;clock:Clock;schemas:{postDraftSchema:typeof postDraftSchema;postContentSchema:typeof postContentSchema;mentionsSchema:typeof mentionsSchema;taskSourceSchema:typeof taskSourceSchema;taskSchema:typeof taskSchema;aiRequest:typeof aiRequestSchema};services:{homePosts:WithoutDatabase<typeof homePosts>;
+interface BetaApiPorts<Effect>{repository:BetaApiRepository<Effect>;clock:Clock;schemas:{postDraftSchema:typeof postDraftSchema;postContentSchema:typeof postContentSchema;mentionsSchema:typeof mentionsSchema;taskSourceSchema:typeof taskSourceSchema;taskSchema:typeof taskSchema;aiRequest:typeof aiRequestSchema};services:{homePosts:WithoutDatabase<typeof homePosts>;
 postAction:WithoutDatabase<typeof postAction>;
 postView:WithoutDatabase<typeof postView>;
 publishPost:WithoutDatabase<typeof publishPost>;

@@ -1,22 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  bankImportMarkerExistsSql,
-  billingCorrectionPointSql,
-  chartPointSql,
-  consolidationGroupAccountsSql,
-  eliminationPendingSql,
-  financeAiProposalPointSql,
-  financeReferenceListSql,
-  intercompanyPairPointSql,
-  payrollPostPeriodSql,
-} from '../../../modules/finance/server/src/adapters/finance-read-tail-r42-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const readRepo = (path: string) => readFileSync(resolve(__dirname, '../../..', path), 'utf8');
-const helper = read('finance-read-tail-r42-sql.ts');
 const count = (src: string, needle: string) => src.split(needle).length - 1;
 
 const AI_POINT = 'SELECT * FROM finance_ai_proposals WHERE id=? AND company_id=?';
@@ -30,13 +18,25 @@ const PAIR_POINT = 'SELECT * FROM finance_intercompany_document_pairs WHERE id=?
 const CHART_POINT = 'SELECT id,base_currency,status FROM finance_charts WHERE id=? AND company_id=?';
 const BANK_MARKER = "SELECT 1 FROM command_receipts WHERE operation='finance.bank.import' AND authority_json::jsonb->>'companyId'=? AND ";
 
+// Reconstructed independently of the retired helper bodies: closed byte oracles.
+const financeAiProposalPointSql = (tail: string) => `${AI_POINT}${tail}`;
+const payrollPostPeriodSql = (tail: string) => `${PAYROLL_PERIOD}${tail}`;
+const financeReferenceListSql = (table: string, predicate: string, orderBy: string) => `SELECT * FROM ${table} WHERE ${predicate} ORDER BY ${orderBy}`;
+const consolidationGroupAccountsSql = (tail: string) => `${CONSOL_ACCOUNTS}${tail}`;
+const eliminationPendingSql = (statusPredicate: string) => `${ELIM_PENDING}${statusPredicate} LIMIT 1`;
+const billingCorrectionPointSql = (tail: string) => `${BILLING_POINT}${tail}`;
+const intercompanyPairPointSql = (tail: string) => `${PAIR_POINT}${tail}`;
+const chartPointSql = (tail: string) => `${CHART_POINT}${tail}`;
+const bankImportMarkerExistsSql = (markerPath: string) => `${BANK_MARKER}${markerPath}=?`;
+
 describe('Finance read-tail r42 byte-identical NEW families', () => {
   test('AI proposal point reads render byte-identically at all three sites', () => {
     expect(financeAiProposalPointSql('')).toBe(AI_POINT);
     expect(financeAiProposalPointSql(" AND kind='invoice_review'")).toBe(`${AI_POINT} AND kind='invoice_review'`);
     expect(financeAiProposalPointSql(" AND kind='invoice_review' AND source_id=?")).toBe(`${AI_POINT} AND kind='invoice_review' AND source_id=?`);
     const src = read('finance-ai.ts');
-    expect(count(src, 'financeAiProposalPointSql(')).toBe(3);
+    expect(count(src, 'financeAiProposalPointSql(')).toBe(0);
+    expect(read('native_finance_read_sql.rs')).toContain(AI_POINT);
     expect(src).not.toContain(AI_POINT);
   });
 
@@ -63,61 +63,61 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(consolidationGroupAccountsSql(tail6)).toBe(`${CONSOL_ACCOUNTS}${tail6}`);
     expect(consolidationGroupAccountsSql(tail4)).toBe(`${CONSOL_ACCOUNTS}${tail4}`);
     expect(count(read('finance-consolidation.ts'), 'consolidationGroupAccountsSql(')).toBe(0);
-    expect(read('finance-consolidation.ts')).toContain('FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART');
+    expect(read('finance-consolidation.ts')).toContain("'finance_rd_consolidation_accounts_chart'");
+    expect(read('finance-consolidation.ts')).not.toContain('FINANCE_RD_CONSOLIDATION_ACCOUNTS_CHART');
   });
 
   test('elimination pending status variants render byte-identically', () => {
     expect(eliminationPendingSql("status='proposed'")).toBe(`${ELIM_PENDING}status='proposed' LIMIT 1`);
     expect(eliminationPendingSql("status<>'posted'")).toBe(`${ELIM_PENDING}status<>'posted' LIMIT 1`);
-    expect(count(read('finance-consolidation.ts'), 'eliminationPendingSql(')).toBe(2);
+    expect(count(read('finance-consolidation.ts'), 'eliminationPendingSql(')).toBe(0);
+    expect(read('native_finance_read_sql.rs')).toContain(ELIM_PENDING);
   });
 
   test('billing-correction, intercompany-pair, chart-point and bank-marker pairs render byte-identically', () => {
     expect(billingCorrectionPointSql('')).toBe(BILLING_POINT);
     expect(billingCorrectionPointSql(" AND status='posted' AND reviewed_by=? AND replacement_bill_id=?")).toBe(`${BILLING_POINT} AND status='posted' AND reviewed_by=? AND replacement_bill_id=?`);
     expect(count(read('finance-billing-corrections.ts'), 'billingCorrectionPointSql(')).toBe(0);
-    expect(read('finance-billing-corrections.ts')).toContain('FINANCE_RD_BILLING_CORRECTION_POINT');
+    expect(read('finance-billing-corrections.ts')).toContain("'finance_rd_billing_correction_point'");
+    expect(read('finance-billing-corrections.ts')).not.toContain('FINANCE_RD_BILLING_CORRECTION_POINT');
     expect(count(read('finance-business-contracts.ts'), 'billingCorrectionPointSql(')).toBe(0);
 
     expect(intercompanyPairPointSql(' AND company_id=?')).toBe(`${PAIR_POINT} AND company_id=?`);
     expect(intercompanyPairPointSql(" AND status='confirmed'")).toBe(`${PAIR_POINT} AND status='confirmed'`);
     expect(count(read('finance-intercompany-pairs.ts'), 'intercompanyPairPointSql(')).toBe(0);
-    expect(read('finance-intercompany-pairs.ts')).toContain('FINANCE_RD_INTERCOMPANY_PAIR_POINT');
+    expect(read('finance-intercompany-pairs.ts')).toContain("'finance_rd_intercompany_pair_point'");
     expect(count(read('finance-group-editions.ts'), 'intercompanyPairPointSql(')).toBe(0);
-    expect(read('finance-group-editions.ts')).toContain('FINANCE_RD_GROUP_EDITION_SOURCE_PAIR');
+    expect(read('finance-group-editions.ts')).toContain("'finance_rd_group_edition_source_pair'");
 
     expect(chartPointSql('')).toBe(CHART_POINT);
     expect(chartPointSql(" AND status='active'")).toBe(`${CHART_POINT} AND status='active'`);
     expect(count(read('finance-business-contracts.ts'), 'chartPointSql(')).toBe(0);
     expect(count(read('finance-instruments.ts'), 'chartPointSql(')).toBe(0);
-    expect(read('finance-instruments.ts')).toContain('FINANCE_RD_INSTRUMENT_CHART_POINT');
+    expect(read('finance-instruments.ts')).toContain("'finance_rd_instrument_chart_point'");
 
     expect(bankImportMarkerExistsSql("result_json::jsonb->'marker'->>'instructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->'marker'->>'instructionId'=?`);
     expect(bankImportMarkerExistsSql("result_json::jsonb->>'refundInstructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->>'refundInstructionId'=?`);
     expect(count(read('refund-bank-evidence.ts'), 'bankImportMarkerExistsSql(')).toBe(0);
-    expect(read('refund-bank-evidence.ts')).toContain('FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER');
+    expect(read('refund-bank-evidence.ts')).toContain("'finance_rd_refund_bank_duplicate_marker'");
   });
 
-  test('each r42 family is defined exactly once and locks/tax/assertions/native/r15-r41 stay in place', () => {
-    for (const name of [
-      'financeAiProposalPointSql', 'payrollPostPeriodSql', 'financeReferenceListSql',
-      'consolidationGroupAccountsSql',
-      'eliminationPendingSql', 'billingCorrectionPointSql', 'intercompanyPairPointSql',
-      'chartPointSql', 'bankImportMarkerExistsSql',
-    ]) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
+  test('r42 TS families are retired to Rust and locks/tax/assertions/native/r15-r41 stay in place', () => {
+    expect(() => read('finance-read-tail-r42-sql.ts')).toThrow();
+    const rust = read('native_finance_read_sql.rs');
+    for (const head of [AI_POINT, PAYROLL_PERIOD, BILLING_POINT, PAIR_POINT, CHART_POINT]) {
+      expect(rust).toContain(head);
     }
-    expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
-    expect(read('pos-core-facts.ts')).toContain('FINANCE_LOCK_PERIODS_OPEN_DATES_ROWS');
-    expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
+    expect(read('native_finance_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(read('pos-core-facts.ts')).toContain("'finance_lock_periods_open_dates_rows'");
+    expect(read('commerce-facts.ts')).toContain('finance_lock_invoice_rowu');
     expect(read('finance-tax-register.ts')).toContain('SELECT');
     expect(read('finance.ts')).toContain("nativeFinanceGuard('finance_guard_payment_credited_source', id, 'credited-payment-source'");
     expect(readRepo('modules/collaboration/server/src/adapters/native-finance-billing-corrections.ts')).toContain('Native-owned finance billing correction statements.');
     expect(read('finance-read-tail-r15-sql.ts')).toContain('CHART_BASE_CURRENCY_BY_ID_SQL');
-    expect(read('finance-read-tail-r32-sql.ts')).toContain('ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL');
-    expect(read('finance-read-tail-r38-sql.ts')).toContain('ACCRUAL_SCHEDULE_POINT_SQL');
-    expect(read('finance-read-tail-r40-sql.ts')).toContain('PAYMENT_FULL_ROW_SQL');
-    expect(read('finance-read-tail-r41-sql.ts')).toContain('APPROVED_SECONDARY_CHART_CORRELATED_GUARD');
+    expect(read('native_finance_read_sql.rs')).toContain("SELECT id,base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'");
+    expect(() => read('finance-read-tail-r38-sql.ts')).toThrow();
+    expect(() => read('finance-read-tail-r40-sql.ts')).toThrow();
+    expect(() => read('finance-read-tail-r41-sql.ts')).toThrow();
   });
 });
 

@@ -74,14 +74,15 @@ mod tests {
     }
 
     #[test]
-    fn typescript_helper_carries_no_statement_token() {
-        let helper = include_str!("read-tail-r45-source-sql.ts");
+    fn native_port_carries_no_statement_token() {
+        // Successor of the deleted r45 TS helper: pin the Rust native port.
+        let port = include_str!("../public/events_sets_head.rs");
         for token in ["SELECT", "INSERT", "DELETE", "UPDATE "] {
-            assert!(!helper.contains(token));
+            assert!(!port.contains(token));
         }
-        assert!(helper.contains("events-sets-head-sources.json"));
-        assert!(!helper.contains("prepare("));
-        assert!(!helper.contains(".bind("));
+        assert!(port.contains("EVENTS_SETS_HEAD_SOURCES_JSON"));
+        assert!(!port.contains("prepare("));
+        assert!(!port.contains(".bind("));
     }
 
     #[test]

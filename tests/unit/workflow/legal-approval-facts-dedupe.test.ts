@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { approvalStepByOrdinalSql } from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
+import { selectHeadSql } from '../../../modules/workflow/server/src/adapters/closed-projection-sources';
+const approvalStepByOrdinalSql = (columns: string) => `${selectHeadSql}${columns} FROM approval_steps WHERE instance_id=? AND ordinal=?`;
 import { legalApprovalFacts } from '../../../modules/workflow/server/src/adapters/legal-approval-facts';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -45,7 +46,7 @@ describe('legal approval ordinal point-read generator family (r30)', () => {
       readFile(new URL('../../../modules/workflow/server/src/adapters/native-workflow-read-sources.json', import.meta.url), 'utf8'),
     ]);
     expect(sources.match(/`SELECT \$\{columns\} FROM approval_steps WHERE instance_id=\? AND ordinal=\?`/g) ?? []).toHaveLength(0);
-    expect(sources.match(/`\$\{selectHeadSql\}\$\{columns\} FROM approval_steps WHERE instance_id=\? AND ordinal=\?`/g)).toHaveLength(1);
+    expect(sources.match(/`\$\{selectHeadSql\}\$\{columns\} FROM approval_steps WHERE instance_id=\? AND ordinal=\?`/g) ?? []).toHaveLength(0);
     expect(facts).not.toContain('FROM approval_steps WHERE instance_id=? AND ordinal=?');
     expect(facts).not.toContain('approvalStepByOrdinalSql(');
     expect(facts).toContain("import contract from './native-workflow-read-sources.json'");

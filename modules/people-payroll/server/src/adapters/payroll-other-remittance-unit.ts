@@ -14,10 +14,9 @@ import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-a
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {payrollOtherFinanceLeases,payrollOtherFinanceState} from '@erpx/finance-server/public/payroll-other-remittance-facts';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
-import {payrollOtherSource,payrollOtherSourceLeases,payrollOtherRemittanceTables,type PayrollOtherSource} from '@erpx/people-payroll-server/adapters/payroll-other-remittance-sources';
+import {payrollOtherSource,payrollOtherSourceLeases,type PayrollOtherSource} from '@erpx/people-payroll-server/adapters/payroll-other-remittance-sources';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {PP_LOCK_TABLE_RECEIPTS,PP_LOCK_TABLE_RECEIPTS_READ,ppLockRows} from './pp-lock-tail-r68-native';
-export {payrollOtherSource,payrollOtherRemittanceTables};
 type Kind='read'|'remit'|'bank-import'|'bank-ignore';
 type Unit={actor:WorkContext;current:WorkContext;runId:string;kind:Kind;source:PayrollOtherSource;guards:(()=>Promise<void>)[]};
 const units=new WeakMap<SqlDatabase,Unit>();

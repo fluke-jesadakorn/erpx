@@ -1,10 +1,6 @@
 import "server-only";
 import { nativeSupportRuntime } from "@erpx/support-server/adapters/command-runtime";
-import {
-  nativeSupportReadAll,
-  SUPPORT_RD_CALENDAR_SUPPORT_INCIDENTS,
-  SUPPORT_RD_CALENDAR_SUPPORT_TICKETS,
-} from "@erpx/support-server/adapters/native-support-read";
+import { nativeSupportReadAll } from "@erpx/support-server/adapters/native-support-read";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 
@@ -43,7 +39,7 @@ export function calendarSupportSupportFacts(db: SqlDatabase) {
             owner_name: string | null;
             sla_due_at: number | null;
             source_record_json: string | null;
-        }>(SUPPORT_RD_CALENDAR_SUPPORT_TICKETS, [
+        }>('support_rd_calendar_support_tickets', [
           facts.value1, facts.value2, facts.value3, facts.value3, facts.value4, facts.value4,
           facts.value5, a.assignmentId, a.userId, a.role,
           facts.value6, facts.value7, facts.value8, facts.value9, facts.value9,
@@ -72,7 +68,7 @@ export function calendarSupportSupportFacts(db: SqlDatabase) {
             version: number;
             branch_id: string;
             department_id: string | null;
-        }>(SUPPORT_RD_CALENDAR_SUPPORT_INCIDENTS, [
+        }>('support_rd_calendar_support_incidents', [
           facts.value1, facts.value2, facts.value2, facts.value3, facts.value3, facts.value4,
           a.assignmentId, a.userId, a.role,
           facts.value5, facts.value6, facts.value7, facts.value8, facts.value8,

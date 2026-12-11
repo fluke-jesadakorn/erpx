@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { LegalWrite } from "@erpx/legal-server/application/service";
 export type LegalTrustMaterial = { id: string; state: string; version: number; created_by: string };
-export type LegalTrustAddition = { kind: "root" | "intermediate" | "crl" | "ocsp"; name: string; source: string; content: string };
-export type LegalTrustRepository = {
+type LegalTrustAddition = { kind: "root" | "intermediate" | "crl" | "ocsp"; name: string; source: string; content: string };
+type LegalTrustRepository = {
   view(): Promise<Record<string, unknown>[]>; replay(key: string, operation: string, raw: unknown): Promise<Record<string, unknown> | null>;
   lock(): LegalWrite; material(id: string | undefined): Promise<LegalTrustMaterial | null>;
   addition(key: string, input: LegalTrustAddition, base64: string, checksum: string, now: number): Promise<LegalWrite[]>;

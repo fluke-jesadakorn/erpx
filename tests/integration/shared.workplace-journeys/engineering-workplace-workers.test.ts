@@ -11,7 +11,7 @@ import {enrollEngineeringVerification} from "@erpx/platform-administration-serve
 import {saveMaster,saveOrder,orderSchema} from '@erpx/commerce-server/public/commerce';
 import {getSupportTicket} from '@erpx/support-server/public/support';
 import {seedSupportTicket} from '../../support/helpers/support-ticket-seed';
-import {startSupportClock} from "@erpx/support-server/public/rules/support-clock";
+import {addBusinessTime,type BusinessCalendar} from "@erpx/platform-shared-ui/lib/business-time";
 import {seedSupportClock,seedSupportPolicy} from "../../support/helpers/support-sla-seed";
 import {savePostDraft,publishPost,postView} from '@erpx/collaboration-server/public/social-home';
 import {drainSocialAgent} from "@erpx/collaboration-server/public/social-agent";
@@ -38,12 +38,13 @@ async function production(){
  vi.stubEnv('NODE_ENV','production');vi.stubEnv('ERPX_ENVIRONMENT','local');vi.stubEnv('PORT','3104');vi.stubEnv('ERPX_BROWSER_SIMULATION_PORT','3104');vi.stubEnv('ERPX_ENGINEERING_VERIFICATION_RUN',run);vi.stubEnv('ERPX_DATA_DIR',directory);
  await enrollEngineeringVerification(db,{run,sourceFingerprint:source,softwareVersion:version,fileManifestSha256:manifestSha,companyIds:[f.company],disabledCompanyIds:[disabled.company]});
 }
+const fixtureClock=(snapshot:{calendar:BusinessCalendar;targetMinutes:number;pauseWhileWaiting:boolean},now:number)=>{const remainingMs=snapshot.targetMinutes*60000;return {snapshot,remainingMs,startedAt:now,dueAt:addBusinessTime(snapshot.calendar,now,remainingMs),state:'running' as const,breachedAt:null};};
 async function supportTicket(company:typeof f){
  const {owner,head,manager}=company;for(const [actor,role] of [[head,'support_agent'],[manager,'support_manager']] as const){actor.role=role;actor.assignmentId=await company.grant(actor,role);actor.branchId=null;actor.departmentId=null;}
  const customer=await saveMaster(owner,'parties',null,{kind:'customer',code:key(),name:'Fictional SLA customer'},key()),warehouse=await saveMaster(owner,'warehouses',null,{branchId:company.branch,code:key(),name:'Fictional SLA warehouse'},key()),product=await saveMaster(owner,'products',null,{sku:key(),name:'Fictional SLA equipment',price:'10'},key());
  const order=await saveOrder(owner,null,orderSchema.parse({kind:'quote',partyId:customer.id,warehouseId:warehouse.id,orderDate:'2026-09-20',dueDate:'2026-09-23',lines:[{productId:product.id,quantity:'1',price:'10',taxBps:0}]}),key());
  const ticket=await seedSupportTicket(db,owner,{orderId:String(order.id),title:'Fictional overdue support ticket',issue:'Retain the linked native customer request',ownerId:head.userId,dueDate:'2026-10-10'}),policyDefinition={calendar:{timezone:'Asia/Bangkok',weekdays:[0,1,2,3,4,5,6],opensAtMinute:0,closesAtMinute:1440,holidays:[]},targetMinutes:1,pauseWhileWaiting:true},policy=await seedSupportPolicy(db,owner,{name:'Fictional one-minute engineering SLA',policy:policyDefinition});
- const clock=vi.spyOn(Date,'now').mockReturnValue(Date.now()-3600000);try{await seedSupportClock(db,String(ticket.id),{policyId:policy.id,policyVersion:2,clock:startSupportClock(policyDefinition,Date.now()-3600000),actorId:owner.userId,reason:'Declared historical fixture clock'});}finally{clock.mockRestore();}
+ const clock=vi.spyOn(Date,'now').mockReturnValue(Date.now()-3600000);try{await seedSupportClock(db,String(ticket.id),{policyId:policy.id,policyVersion:2,clock:fixtureClock(policyDefinition,Date.now()-3600000),actorId:owner.userId,reason:'Declared historical fixture clock'});}finally{clock.mockRestore();}
  return String(ticket.id);
 }
 async function social(company:typeof f){

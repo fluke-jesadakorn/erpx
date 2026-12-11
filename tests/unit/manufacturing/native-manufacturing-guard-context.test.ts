@@ -28,11 +28,11 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: workflow.assertion,
 }));
 
-// Minimal stubs so the real Collaboration guard flush (runGuardEffects) can
-// load; only the flush itself is exercised below.
+// Minimal stubs so the real Collaboration commit (nativeCollaborationCommit)
+// can load; only the guard flush inside it is exercised below.
 vi.mock('@erpx/identity-access-server/public/iam-store', () => ({ iamMutationGuards: () => [] }));
 vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
-  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => { throw new Error('unused'); } }),
+  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => ({ run: async () => workflow.result }) }),
   workflowActiveContext: async () => null,
   workflowActiveGrant: async () => false,
 }));
@@ -57,14 +57,10 @@ vi.mock('@erpx/collaboration-server/adapters/native-collaboration-command', () =
 import {
   nativeManufacturingGuard,
   nativeManufacturingLockEffect,
-  MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
-  MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
-  MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
-  MANUFACTURING_LOCK_ORDER,
 } from '../../../modules/manufacturing/server/src/adapters/native-manufacturing-read';
 import { OperationalAttachmentManufacturingFacts } from '../../../modules/manufacturing/server/src/adapters/attachments-operational-facts';
 import { attachmentServiceManufacturingFacts } from '../../../modules/manufacturing/server/src/adapters/attachments-service-facts';
-import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
+import { nativeCollaborationCommit } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
@@ -109,8 +105,8 @@ function fakeDb(label: string) {
 
 const asDb = (db: ReturnType<typeof fakeDb>) => db as unknown as SqlDatabase;
 const guard = (database: ReturnType<typeof fakeDb>, key = 'orig-key') =>
-  nativeManufacturingGuard(asDb(database), key, 'approved-specification', MANUFACTURING_GUARD_APPROVED_SPECIFICATION, SCOPE) as unknown as Guard;
-const actor = { companyId: 'company-1' } as unknown as Parameters<typeof runGuardEffects>[2];
+  nativeManufacturingGuard(asDb(database), key, 'approved-specification', 'guard-approved-specification', SCOPE) as unknown as Guard;
+const actor = { companyId: 'company-1' } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
 
 const bodies: unknown[] = [];
 const originalConfig = process.env.ERPX_NATIVE_MANUFACTURING_READ_CONFIG;
@@ -130,7 +126,7 @@ beforeEach(() => {
     bodies.push(body);
     const value = String(url).endsWith('/manufacturing/lock-plan')
       ? { data: { statements: [{ sql: LOCK_SQL, values: ['order-1'] }] } }
-      : { data: { kind: MANUFACTURING_GUARD_APPROVED_SPECIFICATION, caller: 'planning.scenarios', statement: { sql: GUARD_SQL, values: GUARD_VALUES } } };
+      : { data: { kind: 'guard-approved-specification', caller: 'planning.scenarios', statement: { sql: GUARD_SQL, values: GUARD_VALUES } } };
     return new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
 });
@@ -148,7 +144,7 @@ describe('nativeManufacturingGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard(captured).withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflow.result);
-    expect(bodies).toEqual([{ kind: MANUFACTURING_GUARD_APPROVED_SPECIFICATION, scope: SCOPE }]);
+    expect(bodies).toEqual([{ kind: 'guard-approved-specification', scope: SCOPE }]);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]).toMatchObject({
       id: 'caller-key',
@@ -215,12 +211,73 @@ describe('nativeManufacturingGuard caller context', () => {
   });
 });
 
+// Through-guard equivalents of the former direct nativeManufacturingGuardPlan
+// pins (bogus kind, non-guard response, 24576 cap, oversized scope): the guard
+// descriptor defers to the same owner planning at run(), so each case keeps
+// the exact error code and adds the fail-closed witnesses (no fetch recorded
+// in bodies, no Workflow assertion planned).
+describe('nativeManufacturingGuard plan negatives', () => {
+  const runGuard = (database: ReturnType<typeof fakeDb>, kind: string, scope: Parameters<typeof nativeManufacturingGuard>[4]) =>
+    (nativeManufacturingGuard(asDb(database), 'neg-key', 'neg-step', kind, scope) as unknown as Guard).run();
+
+  it('rejects a bogus guard kind before any fetch', async () => {
+    const db = fakeDb('bogus');
+    await expect(runGuard(db, 'bogus.guard', SCOPE))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_GUARD_PLAN_INVALID' });
+    expect(bodies).toEqual([]);
+    expect(workflow.calls).toHaveLength(0);
+  });
+
+  it('rejects a non-guard read-kind owner response as unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      data: {
+        kind: 'specifications',
+        caller: 'manufacturing.workspace',
+        statement: { sql: 'SELECT o.* FROM manufacturing_orders o WHERE o.company_id=?', values: ['company-1'] },
+      },
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const db = fakeDb('non-guard');
+    await expect(runGuard(db, 'guard-approved-specification', SCOPE))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_UNAVAILABLE' });
+    expect(workflow.calls).toHaveLength(0);
+  });
+
+  it('admits the 22578-char attachment guard within the 24576 cap and rejects beyond it', async () => {
+    let largeGuardSql = `EXISTS(SELECT 1 FROM t WHERE ${Array.from({ length: 24 }, () => 'a=?').join(' AND ')}`;
+    while (largeGuardSql.length < 22578) largeGuardSql += ' AND TRUE';
+    largeGuardSql += ')';
+    const largeValues = Array.from({ length: 24 }, () => 'v');
+    const respond = (sql: string) => vi.fn(async () => new Response(JSON.stringify({
+      data: { kind: 'guard-attachment-purchase-source', caller: 'files.attachments|manufacturing.files', statement: { sql, values: largeValues } },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', respond(largeGuardSql));
+    const db = fakeDb('large');
+    await runGuard(db, 'guard-attachment-purchase-source', { witness: 'w', modulesJson: '[]' });
+    expect(workflow.calls).toHaveLength(1);
+    expect(workflow.calls[0]!.plan.sql).toBe(largeGuardSql);
+    expect(workflow.calls[0]!.plan.sql.length).toBeGreaterThan(16 * 1024);
+
+    vi.stubGlobal('fetch', respond(`${largeGuardSql.slice(0, -1)}${' '.repeat(3000)})`));
+    await expect(runGuard(db, 'guard-attachment-purchase-source', { witness: 'w', modulesJson: '[]' }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_UNAVAILABLE' });
+    expect(workflow.calls).toHaveLength(1);
+  });
+
+  it('rejects an oversized witness scope before any fetch', async () => {
+    const db = fakeDb('wide');
+    await expect(runGuard(db, 'guard-attachment-purchase-source', { witness: 'w'.repeat(16385), modulesJson: '[]' }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_GUARD_PLAN_INVALID' });
+    expect(bodies).toEqual([]);
+    expect(workflow.calls).toHaveLength(0);
+  });
+});
+
 describe('nativeManufacturingGuard through the Collaboration guard flush', () => {
   it('runs on the flush caller unit (not the creation database) via withContext', async () => {
     const captured = fakeDb('captured');
     const caller = fakeDb('caller');
     const effects = [guard(captured)] as unknown as SqlStatement[];
-    await runGuardEffects(asDb(caller), effects, actor, 'flush-key');
+    await nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]!.db).toBe(asDb(caller));
     expect(workflow.calls[0]!.id).toBe('flush-key');
@@ -236,7 +293,7 @@ describe('nativeManufacturingGuard through the Collaboration guard flush', () =>
     const caller = fakeDb('caller');
     const foreign = fakeDb('foreign');
     const effects = [foreign.prepare('foreign-sql'), guard(captured)] as unknown as SqlStatement[];
-    await expect(runGuardEffects(asDb(caller), effects, actor, 'flush-key')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    await expect(nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects)).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
     expect(workflow.calls).toHaveLength(0);
   });
 });
@@ -246,13 +303,13 @@ describe('nativeManufacturingLockEffect caller context', () => {
     const captured = fakeDb('captured');
     const first = fakeDb('first');
     const second = fakeDb('second');
-    const effect = nativeManufacturingLockEffect(MANUFACTURING_LOCK_ORDER, ['order-1'], asDb(captured)) as unknown as Guard;
+    const effect = nativeManufacturingLockEffect('manufacturing_lock_order', ['order-1'], asDb(captured)) as unknown as Guard;
     await effect.withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(first), now: 1 }).withContext({ db: asDb(second) }).run();
     expect(second.batched).toEqual([LOCK_SQL]);
     expect(first.batched).toEqual([]);
     expect(captured.batched).toEqual([]);
 
-    await nativeManufacturingLockEffect(MANUFACTURING_LOCK_ORDER, ['order-1'], asDb(captured)).run();
+    await nativeManufacturingLockEffect('manufacturing_lock_order', ['order-1'], asDb(captured)).run();
     expect(captured.batched).toEqual([LOCK_SQL]);
   });
 });
@@ -271,7 +328,7 @@ describe('manufacturing attachment facts version guard/step (inlined helpers)', 
     const guardStatement = facts.versionGuard('cmd-1', 'manufacturing_spec', 'spec-1', 'company-1', 3, 0) as unknown as Guard;
     await guardStatement.run();
     expect(bodies).toEqual([{
-      kind: MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
+      kind: 'guard-attachment-specification-version',
       scope: { id: 'spec-1', companyId: 'company-1', version: 3 },
     }]);
     expect(workflow.calls[0]).toMatchObject({ id: 'cmd-1', step: 'attachment-owner-0' });
@@ -289,7 +346,7 @@ describe('manufacturing attachment facts version guard/step (inlined helpers)', 
     const guardStatement = facts.versionGuard('cmd-1', 'production_run', 'order-1', serviceActor, 2, 0) as unknown as Guard;
     await guardStatement.run();
     expect(bodies).toEqual([{
-      kind: MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
+      kind: 'guard-attachment-order-version',
       scope: { id: 'order-1', companyId: 'company-1', version: 2 },
     }]);
     expect(workflow.calls[0]).toMatchObject({ id: 'cmd-1', step: 'attachment-owner-0' });

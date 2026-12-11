@@ -19,7 +19,7 @@ import {captureCalendarReminderAuthority} from '@erpx/work-projection-server/ada
 import {nativeWorkFirst,nativeWorkLock,WP_RD_CALENDAR_ACTOR_SCOPE,WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT,WP_RD_CALENDAR_MANUAL_RELEASE,WP_LOCK_CALENDAR_MANUAL_SOURCES,WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY,WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE,WP_RD_CALENDAR_ANNOUNCEMENT_VERSION,WP_RD_CALENDAR_APPOINTMENT_AUTHORITY,WP_RD_CALENDAR_APPOINTMENT_EXISTS,WP_RD_CALENDAR_APPOINTMENT_IMAGE,WP_RD_CALENDAR_APPOINTMENT_VERSION,WP_RD_CALENDAR_COMMAND_RECEIPT,WP_RD_CALENDAR_INVITED_ATTENDEE,WP_RD_CALENDAR_ORGANIZER_PERSON,WP_RD_CALENDAR_ROLE_MANAGE,WP_RD_CALENDAR_ROLE_PUBLISH} from '../native-work-plan';
 
 export const isManualCalendarCommand=(input:CalendarCommand)=>input.action.startsWith('appointment.')||input.action.startsWith('announcement.');
-export function calendarCommandPurpose(input:CalendarCommand):CapabilityPurpose{
+function calendarCommandPurpose(input:CalendarCommand):CapabilityPurpose{
  if(input.action==='appointment.save'||input.action==='announcement.save'||input.action==='announcement.status'&&input.status==='published'||input.action==='appointment.reminder.set'&&input.minutes!==null)return 'new-work';
  return 'settle-existing';
 }

@@ -37,21 +37,23 @@ describe('Sales read-tail r14 factKind generator family', () => {
   );
 
   test('the family is one generator literal with 21 callers and no inlined prefix', () => {
-    expect(src.match(/const factKind=/g) ?? []).toHaveLength(1);
+    // Lane 264: TS generator retired; byte identity is pinned above via the
+    // Rust settlement statement hashes.
+    expect(src.match(/const factKind=/g) ?? []).toHaveLength(0);
     expect(src.match(/\$\{factKind\('/g) ?? []).toHaveLength(0);
     expect(src).not.toMatch(/UNION ALL SELECT '/);
+    expect((src.match(/SELECT/g) ?? []).length).toBe(0);
   });
 
   test('r7-r13 generator/prefix helpers and source locks stay independent', () => {
-    expect(src).toContain('const allRows='); // r13
-    expect(src).toContain('const orderDeliveryExistsSql='); // r7
-    expect(src).toContain('const commandAuditPrefixSql='); // r9
-    expect(src).toContain('const ecommerceOrderScope='); // r7, collapsed in r27
+    expect(src).not.toContain('const allRows='); // r13 retired lane206
+    expect(src).not.toContain('const orderDeliveryExistsSql='); // r7, retired lane264
+    expect(src).not.toContain('const commandAuditPrefixSql='); // r9, retired lane264
+    expect(src).not.toContain('const ecommerceOrderScope='); // r7, collapsed in r27, retired lane264
     expect(src).toContain('salesCommerceSettlementSourceReadLocks(database)');
     expect(src).toContain('crmFinanceSourceReadLocks(database)');
-    expect(src).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    const family = src.slice(src.indexOf('const factKind='), src.indexOf('type Input='));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(src).toContain("'sales_lock_package_obligations'");
+    expect(src).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 });
 

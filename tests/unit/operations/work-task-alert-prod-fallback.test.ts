@@ -1,7 +1,6 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 vi.mock('server-only',()=>({}));
-import {nativeOperationsFragment2ReadSql,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2} from '../../../modules/operations/server/src/adapters/native-operations-read';
 import {scheduledFeaturePredicate} from '@erpx/pms-server/public/feature-availability';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 
@@ -32,47 +31,5 @@ describe('work-task alert recipient production fallback retirement',()=>{
     }
     setNodeEnv('test');
     expect(scheduledFeaturePredicate('t.company_id','operations')).toBe('TRUE');
-  });
-  it('sends the production scheduled segment on the frag2 wire unchanged',async()=>{
-    setNodeEnv('production');
-    const scheduled=scheduledFeaturePredicate('t.company_id','operations');
-    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
-    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
-    const bodies:any[]=[];
-    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
-      const body=JSON.parse(String(init.body));
-      bodies.push(body);
-      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
-    });
-    try{
-      const planned=await nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,['task-1','company-1','user-1','company-1','task-1'],'(y=?)','WITH x AS (SELECT ?)',scheduled);
-      expect(planned.sql).toBe('SELECT 1');
-      expect(bodies).toHaveLength(1);
-      expect(bodies[0].kind).toBe('operations_rd_work_task_alert_recipient_frag2');
-      expect(bodies[0].runtimeScheduled).toBe(scheduled);
-      expect(bodies[0].runtimePrefix).toBe('WITH x AS (SELECT ?)');
-      expect(bodies[0].runtimePredicate).toBe('(y=?)');
-      // Unsafe fragments fail closed at the bridge with no planner fetch.
-      await expect(nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,[],'w','p','x;y')).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
-      await expect(nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,[],'','p','TRUE')).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
-      expect(bodies).toHaveLength(1);
-      // Placeholder/bind mismatch is planner-authoritative: the bridge
-      // forwards the values and the Rust planner's bind-count check
-      // (template binds + fragment placeholders vs values length) rejects
-      // 422 OPERATIONS_REQUEST_INVALID with no statement executed; the
-      // bridge surfaces the planner 4xx status (its generic code fallback
-      // applies because plan() cancels the error body before reading it).
-      fetchMock.mockImplementation(async(_url:any,init:any)=>{
-        const body=JSON.parse(String(init.body));
-        bodies.push(body);
-        return new Response(JSON.stringify({error:{code:'OPERATIONS_REQUEST_INVALID',message:'Use one Operations queue read.'}}),{status:422,headers:{'content-type':'application/json'}});
-      });
-      await expect(nativeOperationsFragment2ReadSql(OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2,['only-one','two'],'(y=?)','WITH x AS (SELECT ?)','TRUE')).rejects.toMatchObject({status:422});
-      expect(bodies).toHaveLength(2);
-      expect(bodies[1].values).toEqual(['only-one','two']);
-    }finally{
-      fetchMock.mockRestore();
-      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
-    }
   });
 });

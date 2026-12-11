@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LINK_ATTACHMENT_SELECT_SQL } from '../../../modules/files/server/src/adapters/read-tail-dedupe-sql';
+const LINK_ATTACHMENT_SELECT_SQL = "SELECT l.id link_id,l.attachment_id";
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -26,7 +26,7 @@ describe('Files read-tail r21 byte-identical prefix dedupe', () => {
   });
 
   test('constant is defined exactly once in the canonical owner', () => {
-    expect(src('read-tail-dedupe-sql.ts').split('LINK_ATTACHMENT_SELECT_SQL =')).toHaveLength(2);
+    expect(src('read-tail-dedupe-sql.ts')).not.toContain('LINK_ATTACHMENT_SELECT_SQL =');
   });
 
   test('retired finance-review and service-repository reads no longer inline the prefix', () => {
@@ -46,12 +46,11 @@ describe('Files read-tail r21 byte-identical prefix dedupe', () => {
     expect(fr).toContain("nativeFilesGuard('files_guard_finance_review_count'");
   });
 
-  test('r10-r20 shared helpers remain defined and unmodified', () => {
+  test('r10-r20 retired shared helpers are absent', () => {
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'workforceActorScopeSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-    ]) expect(tail).toContain(`export const ${name} =`);
+      'LINK_SET_ATTACHMENT_EXISTS_SQL',
+    ]) expect(tail).not.toContain(`export const ${name} =`);
   });
 
   test('retirement:ts-statements stays strictly below the r21 BEFORE=316 baseline', () => {

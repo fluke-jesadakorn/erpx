@@ -1,16 +1,14 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { commercialOwnerProjectionSources } from '../../../modules/sales/server/src/adapters/commercial-owner-projection-sources';
-import { finalRootOwnerProjectionSources } from '../../../modules/sales/server/src/adapters/final-root-owner-projection-sources';
-
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
-const src = readFileSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'), 'utf8');
-const commercialSrc = readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8');
+const src = existsSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'))
+  ? readFileSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'), 'utf8') : '';
+const commercialSrc = existsSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'))
+  ? readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8') : '';
 
 // Pre-dedupe literals copied from HEAD, used only as the byte-identity oracle.
 const pre = {
@@ -23,36 +21,28 @@ describe('Sales read-tail r15 tableRead family', () => {
   test.each(Object.entries(pre) as [keyof typeof pre, string][])(
     '%s stays byte-identical to the pre-dedupe literal',
     (key, literal) => {
-      const actual = finalRootOwnerProjectionSources[key];
-      expect(actual).toBe(literal);
-      expect(createHash('sha256').update(actual).digest('hex')).toBe(
-        createHash('sha256').update(literal).digest('hex'),
-      );
+      // Lane 206: the final-root TS projection is retired (file deleted);
+      // its literal must not reappear in TypeScript.
+      expect(existsSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'))).toBe(false);
+      expect(src).not.toContain(literal);
+      expect(src).not.toContain(key);
     },
   );
 
-  test('the family is one generator literal with three callers and no inlining', () => {
-    expect(src.match(/const tableRead\s*=/g) ?? []).toHaveLength(1);
-    expect(src.match(/tableRead\('/g) ?? []).toHaveLength(3);
-    expect(src).not.toMatch(/^  (customer_contact_note_history|customer_contact_notes|customer_followup_events): "SELECT /m);
-    const family = src.slice(src.indexOf('const tableRead='), src.indexOf('export const finalRootOwnerProjectionSources'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('the family generator and its commercial callers stay retired (lane 400)', () => {
+    expect(src.match(/const tableRead\s*=/g) ?? []).toHaveLength(0);
+    expect(src.match(/tableRead\(/g) ?? []).toHaveLength(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'))).toBe(false);
+    expect(commercialSrc).not.toMatch(/^  (commerce_customer_notifications|customer_followups): "SELECT /m);
   });
 
-  test('r3 cross-file aliases and their shared-composed commercial literals stay untouched', () => {
+  test('r3 cross-file aliases stay retired with the sales commercial projection (lane 400)', () => {
     for (const key of ['commerce_customer_notifications', 'customer_followups'] as const) {
-      expect(commercialSrc).toContain(`${key}: tableRead(`);
-      expect(commercialSrc).not.toMatch(new RegExp(`^  ${key}: "SELECT `, 'm'));
-      expect(src).toContain(`${key}: commercialOwnerProjectionSources.${key},`);
-      expect(finalRootOwnerProjectionSources[key]).toBe(commercialOwnerProjectionSources[key]);
+      expect(commercialSrc).not.toContain(`${key}: tableRead(`);
+      expect(src).not.toContain(`commercialOwnerProjectionSources.${key}`);
     }
-    expect(Object.keys(finalRootOwnerProjectionSources)).toEqual([
-      'commerce_customer_notifications',
-      'customer_contact_note_history',
-      'customer_contact_notes',
-      'customer_followup_events',
-      'customer_followups',
-    ]);
+    expect(existsSync(resolve(srcRoot, 'public/commercial-owner-projection-sources.ts'))).toBe(false);
   });
 
   test('source locks stay independent and untouched', () => {
@@ -61,7 +51,7 @@ describe('Sales read-tail r15 tableRead family', () => {
     const obligations = readFileSync(resolve(srcRoot, 'adapters/package-obligations.ts'), 'utf8');
     expect(followup).not.toContain("LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE");
     expect(pricing).not.toContain("LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE ROW EXCLUSIVE MODE");
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
     expect(src).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
   });
 });

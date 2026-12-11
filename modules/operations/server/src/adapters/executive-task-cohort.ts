@@ -14,7 +14,7 @@ import {OPERATIONS_PROJECTION_FROM_SOURCE} from './read-tail-r58-sources';
 /** Canonical overdue-alert notification probe shared by the cohort visibility
  * and executive evidence readers. Projection/alias/separator text is
  * parameterized so each caller renders byte-identical SQL; binds unchanged. */
-export const operationsOverdueAlertSql = (
+const operationsOverdueAlertSql = (
   projection: string,
   alias: string,
   whereSep = ' ',

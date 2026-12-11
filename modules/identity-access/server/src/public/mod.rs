@@ -175,6 +175,7 @@ pub mod control_read_plan {
         SQL_EMPLOYEE_REQUEST_LIST, SQL_LIFECYCLE_WORK_REVIEWS,
         SQL_PROJECT_CURRENT_WORK_AUTHORITY, SQL_STAFF_COMPANY_AUTHORITY,
         SQL_QUEUED_ASSIGNMENT_VERSION,
+        PC_POS_HOLDING_ASSIGNMENT_ROLE, SQL_POS_HOLDING_ASSIGNMENT_ROLE,
         SQL_WORKFLOW_ACTIVE_CONTEXT,
         SQL_REVOKED_SESSION, SQL_WORKSPACE_PREFERENCE, list_employee_request_candidate_ids,
         require_queued_permission_authority, QueuedPermissionAuthority, QueuedWorkAuthority,
@@ -217,6 +218,12 @@ pub mod people_account_link {
     };
 }
 pub mod people_access_http;
+pub mod people_snapshot {
+    pub use crate::adapters::people_snapshot_postgres::{
+        load_access_snapshot, load_control_accounts, load_relationships_snapshot,
+    };
+    pub use crate::domain::people_snapshot::PeopleSnapshotScope;
+}
 pub mod people_grants;
 pub mod people_grants_http;
 pub mod recovery;

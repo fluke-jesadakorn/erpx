@@ -11,7 +11,6 @@ import {
   nativeApprovalActiveScope,
   nativeApprovalCanOverride,
   nativeApprovalExpenseEvidence,
-  nativeLane12Configured,
   nativePeopleTemplateActiveRole,
   nativePeopleTemplateAttributes,
   nativePeopleTemplateGroupReferences,
@@ -167,7 +166,6 @@ describe('native lane 12 fails closed', () => {
       });
     }
     vi.stubEnv('ERPX_NATIVE_LANE_12_CONFIG', undefined);
-    expect(nativeLane12Configured()).toBe(false);
     await expect(nativePeopleTemplateAttributes('c1', acme)).rejects.toMatchObject({
       status: 503,
       code: 'NATIVE_LANE_12_READ_CONFIGURATION_REQUIRED',

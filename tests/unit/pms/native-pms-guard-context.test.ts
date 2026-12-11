@@ -6,12 +6,12 @@ vi.mock('server-only', () => ({}));
 const nativeRequestMock = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: nativeRequestMock.request }));
 
-// Minimal stubs so the real Collaboration guard flush (runGuardEffects) can
-// load; only the flush itself is exercised below.
+// Minimal stubs so the real Collaboration commit (nativeCollaborationCommit)
+// can load; only the guard flush inside it is exercised below.
 const workflowResult = { results: [] as Array<Record<string, unknown>>, success: true, meta: { changes: 1, duration: 0 } };
 vi.mock('@erpx/identity-access-server/public/iam-store', () => ({ iamMutationGuards: () => [] }));
 vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
-  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => { throw new Error('unused'); } }),
+  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => ({ run: async () => workflowResult }) }),
   workflowActiveContext: async () => null,
   workflowActiveGrant: async () => false,
 }));
@@ -36,10 +36,8 @@ vi.mock('@erpx/collaboration-server/adapters/native-collaboration-command', () =
 import {
   nativePmsFeatureGuard,
   nativePmsGuard,
-  PMS_GUARD_FEATURE_ROLLOUT_BUILT,
-  PMS_GUARD_ROLLOUT_VERSION,
 } from '../../../modules/pms/server/src/adapters/native-pms-read';
-import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
+import { nativeCollaborationCommit } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 // Owner-planned statement returned by the stubbed native transport (values
@@ -79,8 +77,8 @@ function fakeDb(label: string) {
 
 const asDb = (db: ReturnType<typeof fakeDb>) => db as unknown as SqlDatabase;
 const guard = (key = 'orig-key') =>
-  nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION, key, 'feature-rollout-version', VALUES) as unknown as Guard;
-const actor = { companyId: 'company-1' } as unknown as Parameters<typeof runGuardEffects>[2];
+  nativePmsGuard('pms_guard_rollout_version', key, 'feature-rollout-version', VALUES) as unknown as Guard;
+const actor = { companyId: 'company-1' } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
 
 const bodies: Array<Record<string, unknown>> = [];
 const idempotencyKeys: unknown[] = [];
@@ -119,7 +117,7 @@ describe('nativePmsGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard().withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflowResult);
-    expect(bodies).toEqual([{ kind: PMS_GUARD_ROLLOUT_VERSION, values: VALUES, operation: 'feature-rollout-version' }]);
+    expect(bodies).toEqual([{ kind: 'pms_guard_rollout_version', values: VALUES, operation: 'feature-rollout-version' }]);
     expect(idempotencyKeys).toEqual(['caller-key']);
     expect(caller.prepared).toEqual([{ sql: GUARD_SQL, values: VALUES }]);
   });
@@ -153,10 +151,10 @@ describe('nativePmsGuard caller context', () => {
 describe('nativePmsFeatureGuard caller context', () => {
   it('binds the effective key as the first planned values and executes on the caller db', async () => {
     const caller = fakeDb('caller');
-    await nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_BUILT, 'orig-key', 'feature-rollout-built', VALUES)
+    await nativePmsFeatureGuard('pms_guard_feature_rollout_built', 'orig-key', 'feature-rollout-built', VALUES)
       .withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key' })
       .run();
-    expect(bodies).toEqual([{ kind: PMS_GUARD_FEATURE_ROLLOUT_BUILT, values: ['caller-key', 'feature-rollout-built', ...VALUES], operation: 'feature-rollout-built' }]);
+    expect(bodies).toEqual([{ kind: 'pms_guard_feature_rollout_built', values: ['caller-key', 'feature-rollout-built', ...VALUES], operation: 'feature-rollout-built' }]);
     expect(idempotencyKeys).toEqual(['caller-key']);
     expect(caller.prepared[0]?.sql).toBe(GUARD_SQL);
   });
@@ -166,7 +164,7 @@ describe('nativePmsGuard through the Collaboration guard flush', () => {
   it('runs on the flush caller unit via withContext', async () => {
     const caller = fakeDb('caller');
     const effects = [guard()] as unknown as SqlStatement[];
-    await runGuardEffects(asDb(caller), effects, actor, 'flush-key');
+    await nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects);
     expect(caller.prepared).toEqual([{ sql: GUARD_SQL, values: VALUES }]);
     expect(idempotencyKeys).toEqual(['flush-key']);
   });
@@ -175,7 +173,7 @@ describe('nativePmsGuard through the Collaboration guard flush', () => {
     const caller = fakeDb('caller');
     const foreign = fakeDb('foreign');
     const effects = [foreign.prepare('foreign-sql'), guard()] as unknown as SqlStatement[];
-    await expect(runGuardEffects(asDb(caller), effects, actor, 'flush-key')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    await expect(nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects)).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
     expect(caller.prepared).toEqual([]);
     expect(bodies).toEqual([]);
   });

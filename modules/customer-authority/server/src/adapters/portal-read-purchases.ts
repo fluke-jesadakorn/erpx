@@ -1,12 +1,9 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commercePackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {purchasedCapabilityPredicate,packageClockSql} from '@erpx/commercial-server/public/purchased-capability-sql';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
-import {selectOneProbe} from './customer-authority-read-sql';
 import {portalReleaseAllowed} from './portal-release-gate';
-import {CA_RD_PORTAL_PURCHASE_HISTORY,CA_RD_PORTAL_PURCHASE_NEW_WORK,CA_RD_PORTAL_PURCHASE_SETTLE_EXISTING,nativePortalReadFirst} from './native-owner-read';
+import {nativePortalReadFirst} from './native-owner-read';
 
 /**
  * Fixed portal purchase port. Callers no longer construct or interpolate a
@@ -29,16 +26,7 @@ export async function customerPortalPurchaseAllowed(database:SqlDatabase,company
   if(mode==='disabled')return true;
   if(!await portalReleaseAllowed(database,companyId))return false;
   if(mode==='shadow')return true;
-  const kind=purpose==='new-work'?CA_RD_PORTAL_PURCHASE_NEW_WORK:purpose==='settle-existing'?CA_RD_PORTAL_PURCHASE_SETTLE_EXISTING:CA_RD_PORTAL_PURCHASE_HISTORY;
+  const kind=purpose==='new-work'?'customer_authority_rd_portal_purchase_new_work':purpose==='settle-existing'?'customer_authority_rd_portal_purchase_settle_existing':'customer_authority_rd_portal_purchase_history';
   return !!(await nativePortalReadFirst<boolean>(kind,[companyId],database,'allowed'));
 }
 
-/** @deprecated Dynamic SQL-fragment form retained only until the Files callers
- * and the wave3 grant-audit ingress switch to {@link customerPortalPurchaseAllowed}.
- * New code must not interpolate this predicate. The alias and purpose remain
- * code-owned; readers keep original verified identity, approved binding,
- * expiry, actual order and private file policy. */
-export async function customerPortalPurchaseScope(_database:SqlDatabase,alias:'b'|'binding',purpose:CapabilityPurpose='history'){
-  const mode=await commercePackageEnforcementMode();if(mode==='disabled')return 'TRUE';
-  const release=scheduledFeaturePredicate(`${alias}.company_id`,'customer_authority');return mode==='shadow'?release:`(EXISTS(WITH portal_purchase_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) ${selectOneProbe(`FROM portal_purchase_clock WHERE ${purchasedCapabilityPredicate(`${alias}.company_id`,'sales.portal',purpose,'portal_purchase_clock.now_ms')}`)}) AND ${release})`;
-}

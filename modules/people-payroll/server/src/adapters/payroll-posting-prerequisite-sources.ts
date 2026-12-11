@@ -1,7 +1,7 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {nativePpLock} from './native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PAYROLL_POSTING_GROUP,PEOPLE_PAYROLL_RD_PAYROLL_POSTING_MAPPING} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 
 type Group={id:string;name:string;currency:string;status:'draft'|'active'|'archived';source:string};
 /** Named Finance setup composes these original Payroll facts in its actual
@@ -11,8 +11,8 @@ export function payrollPostingPrerequisiteSourceLocks(database:SqlDatabase){
 }
 export async function payrollPostingPrerequisiteSources(database:SqlDatabase,companyId:string){
  const [groups,mappings]=await Promise.all([
-  nativePeoplePayrollReadAll<Group>(PEOPLE_PAYROLL_RD_PAYROLL_POSTING_GROUP,[companyId],database),
-  nativePeoplePayrollReadAll<{id:string;source:string}>(PEOPLE_PAYROLL_RD_PAYROLL_POSTING_MAPPING,[companyId],database),
+  nativePeoplePayrollReadAll<Group>('people_payroll_rd_payroll_posting_group',[companyId],database),
+  nativePeoplePayrollReadAll<{id:string;source:string}>('people_payroll_rd_payroll_posting_mapping',[companyId],database),
  ]);
  return {groups:groups.results,image:JSON.stringify([groups.results.map(row=>row.source),mappings.results.map(row=>row.source)])};
 }

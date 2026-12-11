@@ -40,8 +40,8 @@ describe('People Payroll round-4 by-id/by-company probe family', () => {
     expect(r23).not.toContain('PP_RD23_HR_ENGAGEMENTS_ID_COMPANY_EXISTS');
     expect(src('payroll-readiness.ts')).not.toContain('SELECT timezone FROM hr_pay_groups WHERE id=? AND company_id=?');
     const leave = src('leave-self-service.ts');
-    expect(leave).toContain('PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS');
-    expect(leave).toContain('PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS');
+    expect(leave).toContain('people_payroll_rd_leave_type_id_company_exists');
+    expect(leave).toContain('people_payroll_rd_hr_engagement_id_company_exists');
     const canonical = src('pp-read-tail-round4-sources.ts');
     expect((canonical.match(/export const /g) ?? []).length).toBe(1);
     expect((canonical.match(/SELECT /g) ?? []).length).toBe(1);

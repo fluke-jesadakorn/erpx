@@ -20,17 +20,15 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
     expect(sha(stubFragment)).toBe('2a47be030e953fdaa1fe031cee5e9505c6a91265ffc4eb790cf62d9547b8d77f');
   });
 
-  it('renders the calendar head byte-identically through aliasRowsSql', async () => {
-    const { aliasRowsSql } = await import('../../../modules/maintenance/server/src/adapters/read-tail-r30-alias-rows');
-    const { maintenanceOwnerName } = await import('../../../modules/maintenance/server/src/adapters/maintenance-owner-name');
+  it('retires the TS alias-row and owner-name heads; the calendar read stays native-planned', async () => {
+    await expect(src('read-tail-r30-alias-rows.ts')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(src('record-image-sources.ts')).rejects.toMatchObject({ code: 'ENOENT' });
+    const readHead = await src('read_head.rs');
+    expect(readHead).toContain('render_alias_rows');
+    expect(readHead).toContain('render_record_image');
+    await expect(src('maintenance-owner-name.ts')).rejects.toMatchObject({ code: 'ENOENT' });
     const { calendarMaintenanceMaintenanceFacts } =
       await import('../../../modules/maintenance/server/src/adapters/calendar-maintenance-facts');
-
-    expect(aliasRowsSql('s', '')).toBe(head);
-    const owner = maintenanceOwnerName('s');
-    const fragment = `SELECT s.*,${owner} owner_name`;
-    expect(aliasRowsSql('s', `,${owner} owner_name`)).toBe(fragment);
-    expect(sha(fragment)).toBe('10200a37ade3b3dcf34ba6c8ca397cf4928cd0e05566be1d7b4449bb63d7d3c1');
 
     // The calendar read now plans through the native registry (kind pinned in
     // native_read_sql.rs, census sha 58dc6028... for the true shape); with no
@@ -47,18 +45,16 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
       value7: 'mine', value8: '', value9: null, value10: '', value11: 1,
     })).rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE' });
     expect(prepared).toBe('');
-    for (const text of [head, fragment]) {
+    for (const text of [head]) {
       expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
   it('keeps one head definition, the calendar caller and no inline alias-qualified head', async () => {
-    const helper = await src('read-tail-r30-alias-rows.ts');
+    await expect(src('read-tail-r30-alias-rows.ts')).rejects.toMatchObject({ code: 'ENOENT' });
     const calendar = await src('calendar-maintenance-facts.ts');
-    expect(helper.match(/SELECT/g)).toBeNull();
-    expect(helper).toContain('renderHead(heads.aliasRows');
     expect((JSON.parse(await src('read-head-sources.json')) as { aliasRows: string }).aliasRows).toBe('SELECT {alias}.*{tail}');
-    expect(calendar).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+    expect(calendar).toContain('maintenance_rd_calendar_facts_true');
     expect(calendar).toContain('nativeMaintenanceReadAll');
     expect(calendar.match(/SELECT/g)).toBeNull();
     expect(calendar).not.toContain('  SELECT s.*,');
@@ -72,20 +68,21 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
       'executive-metric-projections.ts', 'work.ts',
     ];
     const texts = await Promise.all(names.map(src));
-    expect(texts[0]).toContain('MAINTENANCE_RD_PACKAGE_FACTS');
+    expect(texts[0]).toContain('maintenance_rd_package_facts');
     expect(texts[0]).not.toContain('export const factRow=');
     expect(texts[0]).not.toContain('LOCK TABLE');
-    expect(texts[1]).toContain('export const settlementRefSource');
-    expect(texts[1]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
-    expect(texts[2]).toContain('export const projectionHead');
-    expect(texts[2]).toContain('export const existsGuardPrefix');
-    expect(texts[3]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
+    expect(texts[1]).not.toContain('settlementRefSource');
+    expect(texts[1]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_settlement_refs",[])');
+    expect(texts[2]).not.toContain('projectionHead =');
+    expect(texts[2]).not.toContain('existsGuardPrefix =');
+    expect(texts[2]).toContain('export const subqueryHead');
+    expect(texts[3]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_purchase_sources",[])');
     expect(texts[4]).toContain('const journalLineSum=');
-    expect(texts[4]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_FINANCE_SOURCES,[])');
-    expect(texts[5]).toContain('MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT');
+    expect(texts[4]).toContain('nativeMaintenanceLockEffect(database,"maintenance_lk_finance_sources",[])');
+    expect(texts[5]).toContain('maintenance_rd_exec_metric_asset_downtime_open_default');
     expect(texts[5]).toContain('nativeMaintenancePlan');
     expect(texts[6]).not.toContain('SELECT');
-    expect(texts[6]).toContain('MAINTENANCE_RD_WORK_DOWNTIME');
+    expect(texts[6]).toContain('maintenance_rd_work_downtime');
     for (const text of texts) {
       expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
     }

@@ -5,8 +5,8 @@ pub use crate::application::quality::{
     QualityDetailCoreData, QualityDetailData, QualityDisposition, QualityFuture, QualityHold,
     QualityHoldProduct, QualityHoldView, QualityInspection, QualityLot, QualityMeasurement,
     QualityProduct, QualityReadRepository, QualitySpecification, QualityStock, QualityWorkspace,
-    QualityWorkspaceData, cancel_quality_hold, evaluate_inspection,
-    normalize_quality_cancellation, plan_for_locked_hold, quality_detail,
+    QualityWorkspaceData, cancel_quality_hold,
+    normalize_quality_cancellation, quality_detail,
     quality_detail_core_from_source, quality_workspace, quality_detail_core_with_same_person,
     quality_workspace_with_same_person, quality_detail_with_same_person,
 };

@@ -1,1 +1,1 @@
-export {salesServiceProductFinanceLeases,salesServiceProductFinanceSource,salesServiceProductMoneySource,salesServiceProductMoneyMatches,type SalesServiceProductMoney} from '@erpx/finance-server/adapters/sales-service-product-sources';
+export {salesServiceProductFinanceLeases,salesServiceProductFinanceSource,salesServiceProductMoneySource,salesServiceProductMoneyMatches} from '@erpx/finance-server/adapters/sales-service-product-sources';

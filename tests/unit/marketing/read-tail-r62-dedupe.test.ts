@@ -35,7 +35,15 @@ describe('marketing read-tail r62 form-asset head cutover', () => {
   });
 
   it('keeps the native form-row consumer wiring', async () => {
-    expect(await src('purchases.ts')).toContain('MARKETING_RD_FORM_ASSET_ROW');
+    expect(await src('purchases.ts')).not.toContain('MARKETING_RD_FORM_ASSET_ROW');
+    // Lane 331: the form-asset-row kind retired from the TS transport; the
+    // Rust registry owns its wire value.
+    expect(await src('native-marketing-read.ts')).not.toContain('form-asset-row');
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('pub const RD_FORM_ASSET_ROW: &str = "form-asset-row";');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=8 at 6 after r63', async () => {

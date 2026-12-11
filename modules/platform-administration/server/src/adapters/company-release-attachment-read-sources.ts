@@ -3,10 +3,10 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {foundationAttachmentOrganizationSourceLocks,foundationAttachmentOrganizationSourceImage} from '@erpx/organization-server/public/attachment-read-sources';
 import {readNativeReleaseChildImage} from './native-lane-33/client';
-import {nativePlatformLock,PL_LOCK_RELEASE_ATTACHMENT_SOURCES} from './native-platform-lock';
+import {nativePlatformLock} from './native-platform-lock';
 
 export function isCompanyReleaseAttachmentReadTarget(target:string){return target==='company_release_acceptance';}
-export function companyReleaseAttachmentReadSourceLocks(database:SqlDatabase){return [...foundationAttachmentOrganizationSourceLocks(database),nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)];}
+export function companyReleaseAttachmentReadSourceLocks(database:SqlDatabase){return [...foundationAttachmentOrganizationSourceLocks(database),nativePlatformLock(database,'pl_lock_release_attachment_sources')];}
 /** The Company's original release evidence is not Platform-provider authority.
  * The release-owned acceptance/child image is read by the native owner; only
  * the cross-owner organization company projection remains a TypeScript read. */

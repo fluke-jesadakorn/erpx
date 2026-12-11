@@ -89,7 +89,7 @@ import {ProductLinkEnvironment} from "@erpx/platform-workplace/components/produc
 import {canonicalUiHref} from "@erpx/work-projection-ui/lib/destination-registry";
 import {FeatureNavigationContext} from "@erpx/platform-shared-ui/components/features/feature-environment";
 import {JournalAction} from "@erpx/finance-ui/components/ledger-controls";
-import type {FinancePurchaseControls} from "@erpx/finance-server/public/rules/purchase-controls";
+import type {FinancePurchaseControls} from "@erpx/finance-server/domain/purchase-controls";
 const mockedNavigation=vi.hoisted(()=>({pathname:"/holdings/acme/finance/invoices/invoice"}));
 vi.mock("next/navigation",()=>({forbidden:()=>{throw Error("FORBIDDEN");},useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn()}),usePathname:()=>mockedNavigation.pathname,useSearchParams:()=>new URLSearchParams()}));
 afterEach(()=>{vi.unstubAllGlobals();mockedNavigation.pathname="/holdings/acme/finance/invoices/invoice";});

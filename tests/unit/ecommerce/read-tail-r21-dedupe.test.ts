@@ -119,9 +119,10 @@ describe('Ecommerce read-tail r21 fact-arm, gate and scope-row dedupe', () => {
   });
 
   test('native code and r1-r20 frame sites stay intact', () => {
-    for (const token of ['ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence', 'ecommerceReleaseGate']) {
+    for (const token of ['ecommerceModuleAssignment', 'ecommerceScopeRow', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceListingEvidence', 'ecommerceReleaseGate']) {
       expect(shared).toContain(`export const ${token} =`);
     }
+    expect(shared).not.toContain('ecommerceSourceIdentity');
     expect(po).toContain('const receiptAuditGuard=');
     expect(po).toContain('const cartHasCheckout=');
     expect(po).toContain("${reviewReceiptGuard('listing')}");

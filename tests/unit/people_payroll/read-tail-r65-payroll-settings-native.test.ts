@@ -2,11 +2,9 @@ import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { readFileSync, readdirSync } from 'node:fs';
 import { ppReadConfig, startNativeTransport, wireRequests, type NativeRequest, type NativeTransport } from '../../support/native-transport/server';
-import {
-  PEOPLE_PAYROLL_RD_COUNTRY_PACKS,
-  PEOPLE_PAYROLL_RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
-  PEOPLE_PAYROLL_RD_THAI_STATUTORY_EMPLOYEES,
-} from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-read';
+const PEOPLE_PAYROLL_RD_COUNTRY_PACKS = 'people_payroll_rd_country_packs';
+const PEOPLE_PAYROLL_RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS = 'people_payroll_rd_payroll_posting_account_mappings';
+const PEOPLE_PAYROLL_RD_THAI_STATUTORY_EMPLOYEES = 'people_payroll_rd_thai_statutory_employees';
 import {
   countryPacks,
   payrollPostingAccountMappings,
@@ -146,6 +144,6 @@ describe('People Payroll r65 payroll-settings native read family', () => {
     walk(root);
     const total = files.reduce((n, path) => n + (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1137);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

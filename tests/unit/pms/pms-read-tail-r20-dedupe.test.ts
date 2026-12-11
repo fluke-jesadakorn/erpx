@@ -8,7 +8,6 @@ const REGISTRY = 'adapters/native_read_sql.rs';
 const CALL_SITES = [
   'adapters/platform-owner-projection-sources.ts',
   'adapters/hospitality-owner-projection-sources.ts',
-  'adapters/commercial-owner-projection-sources.ts',
 ];
 // File-text forms: inner column quotes are backslash-escaped in the TS source.
 const PROPERTIES = String.raw`SELECT \"id\",\"company_id\",\"branch_id\",\"name\",\"business_date\",\"state\",\"config_json\",\"version\",\"created_by\",\"updated_at\" FROM pms_properties`;
@@ -49,7 +48,7 @@ describe('pms read-tail r20 byte-identical owner-projection dedupe', () => {
     expect(hospitality).toContain('pms_postings: PMS_POSTINGS_PROJECTION_SQL');
     expect(hospitality).toContain('pms_sources: "SELECT \\"property_id\\",\\"source_key\\",\\"record_id\\" FROM pms_sources"');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     expect(await src(REGISTRY)).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
   });
@@ -58,7 +57,7 @@ describe('pms read-tail r20 byte-identical owner-projection dedupe', () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
     // r21 deduped the 4x parameterized recipient cross-join fragment below r20 after=477.
-    expect(count).toBe(116);
+    expect(count).toBe(60);
     expect(count).toBeLessThan(481);
   });
 });

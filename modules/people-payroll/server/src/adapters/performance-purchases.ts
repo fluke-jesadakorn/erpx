@@ -19,12 +19,12 @@ import {peopleEvaluationProjectSourceLocks,peopleEvaluationProjectSourceImage} f
 import {peopleEvaluationLearningSourceLocks,peopleEvaluationLearningSourceImage} from '@erpx/learning-server/public/people-evaluation-facts';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {nativePpLock} from './native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_PERFORMANCE_SOURCE_IMAGE,PEOPLE_PAYROLL_RD_PERFORMANCE_DEFINITION_CYCLE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 
 
 /** Evaluation/compensation source writer leases establish no data snapshot. */
 export function performanceSourceReadLocks(database:SqlDatabase){return [nativePpLock('pp_lock_performance_source_tables',[]).withContext({db:database})];}
-export function performanceSourceImage(database:SqlDatabase,companyId:string){return nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_PERFORMANCE_SOURCE_IMAGE,Array(14).fill(companyId),database).then(result=>result.results[0]?.image??null);}
+export function performanceSourceImage(database:SqlDatabase,companyId:string){return nativePeoplePayrollReadAll<{image:string}>('people_payroll_rd_performance_source_image',Array(14).fill(companyId),database).then(result=>result.results[0]?.image??null);}
 async function referenceSourceLeases(database:SqlDatabase){await peopleEvaluationTaskSourceLocks(database);await database.batch([...peopleEvaluationProjectSourceLocks(database),...peopleEvaluationLearningSourceLocks(database)]);}
 async function referenceSourceImage(database:SqlDatabase,actor:WorkContext){const tasks=await peopleEvaluationTaskSourceImage(database,actor),projects=await peopleEvaluationProjectSourceImage(database,actor),learning=await peopleEvaluationLearningSourceImage(database,actor);return JSON.stringify({tasks,projects,learning});}
 async function completeSourceImage(database:SqlDatabase,actor:WorkContext){return JSON.stringify({native:await performanceSourceImage(database,actor.companyId),references:await referenceSourceImage(database,actor)});}
@@ -58,7 +58,7 @@ export async function performanceDefinitionPurpose(database:SqlDatabase,actor:Wo
  if(!hasPermission(actor,'organization.manage')||!hasPermission(actor,'people.manage'))return 'new-work';
  if(!input||typeof input!=='object'||!('id'in input)||typeof input.id!=='string'||!('kind'in input)||input.kind!=='cycle'||!('data'in input)||!input.data||typeof input.data!=='object')return 'new-work';
  const data=input.data;if(!('status'in data)||data.status!=='closed')return 'new-work';
- const row=await nativePeoplePayrollReadAll<{payload_json:string;unfinished:boolean}>(PEOPLE_PAYROLL_RD_PERFORMANCE_DEFINITION_CYCLE,[input.id,actor.companyId],database).then(result=>result.results[0]??null);if(!row)return 'new-work';
+ const row=await nativePeoplePayrollReadAll<{payload_json:string;unfinished:boolean}>('people_payroll_rd_performance_definition_cycle',[input.id,actor.companyId],database).then(result=>result.results[0]??null);if(!row)return 'new-work';
  const prior:unknown=JSON.parse(row.payload_json);if(!prior||typeof prior!=='object'||!('status'in prior))return 'new-work';
  const stable=(value:object)=>JSON.stringify(Object.entries(value).filter(([key])=>key!=='status').sort(([a],[b])=>a.localeCompare(b)));
  if(stable(prior)!==stable(data))return 'new-work';

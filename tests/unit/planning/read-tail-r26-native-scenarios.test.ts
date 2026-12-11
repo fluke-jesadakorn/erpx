@@ -15,9 +15,9 @@ const nativeBinds = (sql: string) =>
 describe('Planning r26 scenarios-list native cutover', () => {
   test('scenarios is served by the owner route and emits no TS SQL', () => {
     const caller = src('production-command-sources-read.ts');
-    expect(caller).toContain('nativePlanningReadAll<Row>(PLANNING_RD_SCENARIOS,[companyId,branchId,branchId2],db)');
+    expect(caller).toContain("nativePlanningReadAll<Row>('command-sources.scenarios',[companyId,branchId,branchId2],db)");
     expect(caller).not.toContain('nativeScenarios(');
-    expect(caller).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_SCENARIO,[id,companyId,branchId,branchId],db)'); // singular scenario is RD-transport native-owned
+    expect(caller).toContain('nativePlanningLane36Scenario(companyId,branchId,id)'); // singular scenario is lane-36 native-owned
     expect(caller).not.toContain('nativeScenario(');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-list-sql.ts'))).toBe(false);
     expect(caller).not.toContain('p.*,s.name specification_name');
@@ -26,10 +26,10 @@ describe('Planning r26 scenarios-list native cutover', () => {
 
   test('the RD transport admits scenarios as a closed list kind; the lane-36 branch is retired', () => {
     const read = src('native-planning-read.ts');
-    expect(read).toContain("export const PLANNING_RD_SCENARIOS = 'command-sources.scenarios';");
-    expect(read).toContain('PLANNING_RD_SCENARIOS,');
-    expect(read).toContain("export const PLANNING_RD_SCENARIO = 'command-sources.scenario';");
-    expect(read).toContain('PLANNING_RD_SCENARIO,');
+    expect(read).not.toContain('PLANNING_RD_SCENARIOS'); expect(read).toContain("'command-sources.scenarios',");
+    expect(read).not.toContain("export const PLANNING_RD_SCENARIO = 'command-sources.scenario';"); // singular RD token retired zero-caller; lane-36 rows route owns the scenario row
+    expect(read).not.toContain('PLANNING_RD_SCENARIO,');
+    expect(pub('read_source.rs')).not.toContain('pub const RD_SCENARIO: &str = "command-sources.scenario";'); // Rust kind retired with the TS token (lane 199 lead)
     const client = src('native-lane-36/client.ts');
     expect(client).not.toContain('nativeScenarios');
     expect(client).not.toContain("| 'scenarios'");

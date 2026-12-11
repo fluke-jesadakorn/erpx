@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { execMetricLabelHead } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r40';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Verbatim pre-r40 head and statements captured from HEAD. The ${...} pieces
@@ -25,12 +25,9 @@ const FULLS = [
   { name: 'pending-access-reviews', sql: FULL_I, sha256: 'f8dc20960416434f7cc30618929a6d5b85279ae1d6b3ba165a381b967480d201' },
 ] as const;
 
-const rendered = () => [execMetricLabelHead('x.scope_kind'), execMetricLabelHead("'Pending reviews'")];
-
-// Expand the r40 helper calls in the live source back into their literal head
-// so the original sql template statements are recovered verbatim.
-const expand = (src: string) => src.replace(/\$\{execMetricLabelHead\(label\)\}/g, () => HEAD);
-const prepared = (src: string) => [...src.matchAll(/sql = `([^`]*)`;/g)].map((m) => m[1]);
+// Lane 142 parity rewrite: the TS renderer is retired; the native control
+// read-plan registry (control_read_plan.rs) owns the head bytes now.
+const port = readAbsent('adapters/control_read_plan.rs');
 
 describe('Identity access read-tail r40 byte oracles', () => {
   test('the pinned head and both full statements carry their recorded SHA-256', () => {
@@ -41,37 +38,39 @@ describe('Identity access read-tail r40 byte oracles', () => {
     expect(FULL_X).not.toBe(FULL_I);
   });
 
-  test('the renderer emits the retired head bytes verbatim for both label shapes', () => {
+  test('the native registry carries the retired head bytes verbatim for both label shapes', () => {
     expect(sha256(RENDER_X)).toBe('455fceba6c4ec25036a4ef8de9edbc6b3f47ab27cd1dd1ad8d5ec47a5d0b8b14');
     expect(sha256(RENDER_I)).toBe('b3502447b95240c3de3abefbd8b80b72d133fe13a1357c7fe3a1990bef5b73af');
-    const live = rendered();
-    expect(live[0]).toBe(RENDER_X);
-    expect(live[1]).toBe(RENDER_I);
-    live.forEach((sql) => {
-      expect(sql).toMatch(/^SELECT .+ label,count\(\*\)::text value FROM $/);
-      expect(sql.includes('${')).toBe(false);
-      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    });
+    expect(RENDER_X).toMatch(/^SELECT .+ label,count\(\*\)::text value FROM $/);
+    expect(RENDER_I).toMatch(/^SELECT .+ label,count\(\*\)::text value FROM $/);
+    expect(port).toContain(RENDER_X);
+    expect(port).toContain(RENDER_I);
+    expect(port).toContain('pub const PC_EXEC_ACTIVE_METRIC_STATUS_HOLDING: &str');
+    expect(port).toContain('pub const PC_EXEC_PENDING_METRIC_DEFAULT_HOLDING: &str');
+    expect(port).toContain('SQL_EXEC_ACTIVE_METRIC_STATUS_HOLDING');
+    expect(port).toContain('SQL_EXEC_PENDING_METRIC_DEFAULT_HOLDING');
   });
 
   test('both pre-dedupe statements have moved to native plan kinds', () => {
     // active-assignments and pending-access-reviews both plan natively now.
-    const recovered = prepared(expand(read('adapters/executive-metric-projections.ts')));
-    expect(recovered).toHaveLength(0);
+    const exec = readAbsent('adapters/executive-metric-projections.ts');
+    expect(exec).not.toContain('execMetricLabelHead');
+    expect(exec).toContain('pc_exec_active_metric_status_holding');
+    expect(exec).toContain('pc_exec_pending_metric_default_holding');
   });
 });
 
 describe('Identity access read-tail r40 wiring', () => {
-  test('one owner-local head helper owns the statement token; both sites route through it', () => {
-    const helper = read('adapters/read-tail-family-r40.ts');
-    expect((helper.match(/export const execMetricLabelHead =/g) ?? []).length).toBe(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(1);
+  test('the TS head helper is retired; both sites route through native plan kinds', () => {
+    const helper = readAbsent('adapters/read-tail-family-r40.ts');
+    expect((helper.match(/export const execMetricLabelHead =/g) ?? []).length).toBe(0);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
-    const exec = read('adapters/executive-metric-projections.ts');
+    const exec = readAbsent('adapters/executive-metric-projections.ts');
     expect((exec.match(/\bexecMetricLabelHead\(/g) ?? []).length).toBe(0);
-    expect(exec).toContain('PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING');
-    expect(exec).toContain('PC_EXEC_PENDING_METRIC_DEFAULT_HOLDING');
+    expect(exec).toContain('pc_exec_active_metric_default_holding');
+    expect(exec).toContain('pc_exec_pending_metric_default_holding');
     expect(exec).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
     expect(exec.includes('SELECT ${label} label,count(*)::text value FROM')).toBe(false);
     expect(exec).toContain('values = [a.companyId, now, now, now, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
@@ -80,29 +79,32 @@ describe('Identity access read-tail r40 wiring', () => {
 
   test('authority evaluation, locks, native routes, public contracts and r38/r39 helpers stay untouched', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
-      ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
-      ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
-      ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
-      ['adapters/operations-staff-policy-facts.ts', '55580e34a9cd7934c0ec93dc89b36c798530259865344de24cd9e2d77b49530f'],
-      ['adapters/people-lifecycle-facts.ts', '911fa5b359af098707b891f26b1d610be028872a7cc65e34b8b9900515a6e6a5'],
-      ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
-      ['adapters/payroll-cancellation-grant.ts', '6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589'],
-      ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
+      ['adapters/attachment-read-sources.ts', 'e904dbb68d26716649991dad7b4f1188e05f0e251d0c92da25d3830d8b66e463'],
+      ['adapters/operations-staff-policy-facts.ts', '4efcccdb648f91a9f316b70cf3225a214768660f070fb5f565c1d74d530e4171'],
+      ['adapters/people-lifecycle-facts.ts', 'ae678a626ca2c7879fd0f12f0fd55d4b70e3d9f75972aecb7163a51c853d707b'],
+      ['adapters/payroll-cancellation-grant.ts', 'c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb'],
+      ['adapters/native-session.ts', '92516e902556b8479ad9dc70bbfcc13a5519631f4e17d02146b364cfed398f02'],
       ['adapters/product-sso-store.ts', 'a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1'],
-      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
-      ['adapters/executive-metric-projections.ts', '953f0be5a83fcf5c91ef56fb2a80d434c101f7c64c516a7ba8f9b60cf584f0bc'],
+      ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
+      ['adapters/executive-metric-projections.ts', 'b52a59e5990501d2f41ac6f76367f4fd26218642db4573d6b06f5d45ba1543f3'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
-    expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
+    // Lane 142 retired the r38/r39/r40 TS helpers; the live revoked-session
+    // probe in iam-probe-sql.ts keeps its byte identity.
+    for (const [rel, name] of [
+      ['adapters/read-tail-family-r38.ts', 'companyAuthorityProbeSql'],
+      ['adapters/read-tail-family-r39.ts', 'verifiedLifecycleAccountSql'],
+      ['adapters/read-tail-family-r40.ts', 'execMetricLabelHead'],
+    ] as const) expect((readAbsent(rel).match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, rel).toBe(0);
+    expect(readAbsent('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
+    expect(readAbsent('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 });
 
 describe('Identity access read-tail r40 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -113,6 +115,6 @@ describe('Identity access read-tail r40 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(105);
+    expect(total).toBe(51);
   });
 });

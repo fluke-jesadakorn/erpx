@@ -5,7 +5,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { calendarLeavePeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-leave-facts";
 import { createCalendarLeave, type CalendarLeaveUnit } from "@erpx/work-projection-server/application/calendar/leave";
 const service = createCalendarLeave();
-export function calendarLeaveUnit(db: SqlDatabase): CalendarLeaveUnit {
+function calendarLeaveUnit(db: SqlDatabase): CalendarLeaveUnit {
     return { read1: facts => calendarLeavePeoplePayrollFacts(db).read1(facts),
         read2: facts => calendarLeavePeoplePayrollFacts(db).read2(facts) };
 }

@@ -35,7 +35,7 @@ import {
  * `CROSS_DATABASE_TRANSACTION`. Marker descriptors receive the caller
  * database explicitly through `withContext` before they run.
  */
-export async function runGuardEffects(database: SqlDatabase, effects: SqlStatement[], actor: CommandActor, key: string): Promise<void> {
+async function runGuardEffects(database: SqlDatabase, effects: SqlStatement[], actor: CommandActor, key: string): Promise<void> {
   const pending: SqlStatement[] = [];
   const flush = async () => { if (pending.length) await database.batch(pending.splice(0)); };
   for (const item of effects) {
@@ -172,7 +172,3 @@ export async function nativeCollaborationCommit<Result>(
   return result;
 }
 
-/** Whether a native Collaboration command transport is configured. */
-export function nativeCollaborationCommitAvailable(): boolean {
-  return process.env.ERPX_NATIVE_COLLABORATION_CONFIG !== undefined;
-}

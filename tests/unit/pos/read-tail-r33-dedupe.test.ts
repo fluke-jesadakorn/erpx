@@ -24,7 +24,7 @@ describe('POS read-tail r33 by-id payment native cutover', () => {
     // No new by-id payment kind was added by r33; r35 mounted four Stripe
     // keyed reads and r36 mounted two day-planner sale-child reads, so the
     // registry length now pins the r36 value of 197.
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 276)');
   });
 
   test('owner registry already holds the retired literal byte-identically with its FOR UPDATE lock', () => {
@@ -49,12 +49,15 @@ describe('POS read-tail r33 by-id payment native cutover', () => {
     // r37 folded the fulfillment/register by-id lock heads and r38 folded the sales
     // by-id lock pair into owner-local renderers (still byte-identical, still locked);
     // 17 literal locks remain.
-    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(17);
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect(core).toContain('FOR UPDATE OF rp,r');
-    expect(core).toContain("SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))");
-    expect(core).toContain('${pmsProjectionSources.pms_properties}');
-    expect(pos).toContain('${pmsProjectionSources.pms_sources}');
+    expect((core.match(/FOR UPDATE/g) ?? []).length).toBe(0);
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect(core).not.toContain('FOR UPDATE OF rp,r');
+    expect(core).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
+    expect(core).not.toContain('${pmsProjectionSources.pms_properties}');
+    expect(core).toContain('nativePosPmsPropertyStatement(db, facts)');
+    expect(pos).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(pos).toContain('nativePosPmsSourceReversalStatement(db, facts)');
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
   });
@@ -69,7 +72,7 @@ describe('POS read-tail r33 by-id payment native cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(105);
+    expect(total).toBe(62);
     expect(total).toBeLessThan(189);
   });
 });

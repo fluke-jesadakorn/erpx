@@ -667,7 +667,7 @@ pub trait PmsPublicBookingRepository: PmsBookingMailRepository {
         quotes: &'a [PmsMoneyQuote],
     ) -> PmsBoardFuture<'a, (), Self::Error>;
 
-    /// Insert the committed receipt (`pms_w028`/`pms_w030` share the row).
+    /// Insert the committed receipt.
     #[allow(clippy::too_many_arguments)]
     fn insert_receipt<'a>(
         &'a mut self,
@@ -885,6 +885,59 @@ pub trait PmsPublicBookingRepository: PmsBookingMailRepository {
         Box::pin(async { Err(change_settlement_unavailable().into()) })
     }
 
+    /// Due attempt ids for one drain turn
+    /// (`PMS_RD_BOOKING_PAYMENT_PENDING`, binds `now - 300000` then
+    /// `now - 30d`, `ORDER BY updated_at LIMIT 20`). Default fails closed
+    /// until the adapter binds it.
+    fn read_due_booking_payment_ids<'a>(
+        &'a mut self,
+        _pending_updated_before: i64,
+        _expired_expires_after: i64,
+    ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+        Box::pin(async { Err(booking_drain_unavailable().into()) })
+    }
+
+    /// Due refund attempt ids for one drain turn
+    /// (`PMS_RD_BOOKING_PAYMENT_REFUNDS`, no binds, `LIMIT 20`). Default
+    /// fails closed until the adapter binds it.
+    fn read_due_booking_refund_ids<'a>(
+        &'a mut self,
+    ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+        Box::pin(async { Err(booking_drain_unavailable().into()) })
+    }
+
+    /// Clear one drained attempt's error (`pms_w039`). Default fails
+    /// closed until the adapter binds it.
+    fn mark_payment_drained<'a>(
+        &'a mut self,
+        _attempt_id: &'a str,
+        _now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async { Err(booking_drain_unavailable().into()) })
+    }
+
+    /// Record one attempt's drain failure (`pms_w040`). Default fails
+    /// closed until the adapter binds it.
+    fn mark_payment_drain_failed<'a>(
+        &'a mut self,
+        _attempt_id: &'a str,
+        _code: &'a str,
+        _now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async { Err(booking_drain_unavailable().into()) })
+    }
+
+    /// Record one attempt's refund drain failure on its open refund
+    /// requests (`pms_w041`). Default fails closed until bound.
+    fn mark_refund_drain_failed<'a>(
+        &'a mut self,
+        _attempt_id: &'a str,
+        _code: &'a str,
+        _now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async { Err(booking_drain_unavailable().into()) })
+    }
+
     /// Committed creation receipt response for this attempt
     /// (`PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT`), for the status read's
     /// management token.
@@ -1046,6 +1099,65 @@ impl PmsPublicBookingStripeReader for UnavailablePmsBookingStripeReader {
 pub struct PmsBookingSettlementOutcome {
     pub status: String,
     pub paid: bool,
+}
+
+/// Outcome counters for one bounded booking-payment drain turn.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PmsBookingPaymentDrainReport {
+    pub reconciled: usize,
+    pub reconcile_failed: usize,
+    pub refunds_processed: usize,
+    pub refunds_failed: usize,
+}
+
+fn booking_drain_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "PMS_BOOKING_DRAIN_UNAVAILABLE",
+        "Booking payment drain is not available yet.",
+    )
+}
+
+/// Retained drain failure code: a business error's code, else the
+/// phase fallback (`PMS_PAYMENT_REVIEW` / `PMS_REFUND_REVIEW`).
+pub trait PmsBookingFailureCode {
+    fn failure_code(&self, fallback: &str) -> String;
+}
+
+impl PmsBookingFailureCode for BusinessError {
+    fn failure_code(&self, _fallback: &str) -> String {
+        self.code.to_owned()
+    }
+}
+
+/// Retained `String(code).slice(0, 100)` bound on recorded failures.
+fn drain_failure_text(code: &str) -> String {
+    code.chars().take(100).collect()
+}
+
+/// Retained `processBookingRefund` port for one due refund attempt.
+/// Composition binds the retained request headers and Holding id; this
+/// module mints no refund result.
+pub trait PmsBookingRefundProcessor: Send + Sync {
+    fn process_booking_refund<'a>(
+        &'a self,
+        payment_id: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), BusinessError>;
+}
+
+/// Fail-closed default processor: no refund is ever minted.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnavailablePmsBookingRefundProcessor;
+
+impl PmsBookingRefundProcessor for UnavailablePmsBookingRefundProcessor {
+    fn process_booking_refund<'a>(
+        &'a self,
+        _payment_id: &'a str,
+        _now: i64,
+    ) -> PmsBoardFuture<'a, (), BusinessError> {
+        Box::pin(async { Err(booking_drain_unavailable()) })
+    }
 }
 
 fn payment_not_found() -> BusinessError {
@@ -5195,6 +5307,87 @@ where
     })
 }
 
+const BOOKING_PAYMENT_DRAIN_EXPIRED_RETRY_MS: i64 = 300_000;
+const BOOKING_PAYMENT_DRAIN_WINDOW_MS: i64 = 30 * 86_400_000;
+
+/// Drain one bounded booking-payment turn (retained
+/// `drainBookingPayments`, `pms-booking.ts:642-667`): reconcile every due
+/// attempt in list order, then process every due refund in list order.
+/// The selection is the adapter's retained list (`LIMIT 20` each):
+/// `payment_pending` attempts, plus `expired` attempts with a checkout
+/// whose `updated_at` is at least five minutes old and whose expiry is
+/// inside the trailing thirty days. One attempt's failure never stops
+/// the turn: its code (truncated to 100 chars) is recorded on the
+/// attempt and its open refund requests, exactly as retained, and the
+/// next attempt runs. Only the selection reads and the failure marks
+/// themselves abort the turn. Idempotency stays with
+/// `reconcile_booking_payment` (terminal attempts are untouched) and
+/// the drained marks, whose `updated_at` touch rotates the window.
+pub async fn drain_pending_booking_payments<R, S, C, F>(
+    repository: &mut R,
+    stripe: &S,
+    cipher: &C,
+    config: &PmsBookingMailConfig,
+    refunds: &F,
+    now: i64,
+) -> Result<PmsBookingPaymentDrainReport, R::Error>
+where
+    R: PmsPublicBookingRepository,
+    R::Error: PmsBookingFailureCode,
+    S: PmsPublicBookingStripeReader + ?Sized,
+    C: PmsBookingMailCipher + ?Sized,
+    F: PmsBookingRefundProcessor + ?Sized,
+{
+    let due = repository
+        .read_due_booking_payment_ids(
+            now.saturating_sub(BOOKING_PAYMENT_DRAIN_EXPIRED_RETRY_MS),
+            now.saturating_sub(BOOKING_PAYMENT_DRAIN_WINDOW_MS),
+        )
+        .await?;
+    let mut report = PmsBookingPaymentDrainReport::default();
+    for payment_id in &due {
+        let outcome =
+            match reconcile_booking_payment(repository, stripe, cipher, config, payment_id, now).await {
+                Ok(_) => repository.mark_payment_drained(payment_id, now).await,
+                Err(error) => Err(error),
+            };
+        match outcome {
+            Ok(()) => report.reconciled += 1,
+            Err(error) => {
+                let code = drain_failure_text(&error.failure_code("PMS_PAYMENT_REVIEW"));
+                repository
+                    .mark_payment_drain_failed(payment_id, &code, now)
+                    .await?;
+                repository
+                    .mark_refund_drain_failed(payment_id, &code, now)
+                    .await?;
+                report.reconcile_failed += 1;
+            }
+        }
+    }
+    let due_refunds = repository.read_due_booking_refund_ids().await?;
+    for payment_id in &due_refunds {
+        let outcome = match refunds.process_booking_refund(payment_id, now).await {
+            Ok(()) => repository.mark_payment_drained(payment_id, now).await,
+            Err(error) => Err(R::Error::from(error)),
+        };
+        match outcome {
+            Ok(()) => report.refunds_processed += 1,
+            Err(error) => {
+                let code = drain_failure_text(&error.failure_code("PMS_REFUND_REVIEW"));
+                repository
+                    .mark_payment_drain_failed(payment_id, &code, now)
+                    .await?;
+                repository
+                    .mark_refund_drain_failed(payment_id, &code, now)
+                    .await?;
+                report.refunds_failed += 1;
+            }
+        }
+    }
+    Ok(report)
+}
+
 // ---------------------------------------------------------------------------
 // Public booking changes (retained `publicChangeQuote` /
 // `confirmBookingChange` / `cancelPublicReservation`,
@@ -6267,6 +6460,14 @@ mod tests {
         expired_changes: Vec<(String, i64)>,
         inserted_changes: Vec<PmsPublicBookingChangeInsert>,
         inserted_change_payments: Vec<PmsPublicBookingChangePaymentInsert>,
+        due_payments: Vec<String>,
+        due_refunds: Vec<String>,
+        due_read_error: Option<BusinessError>,
+        drain_reads: Vec<(i64, i64)>,
+        refund_reads: usize,
+        drained_ok: Vec<(String, i64)>,
+        payment_drain_failed: Vec<(String, String, i64)>,
+        refund_drain_failed: Vec<(String, String, i64)>,
     }
 
     impl PmsBookingMailRepository for FakeRepository {
@@ -6715,6 +6916,64 @@ mod tests {
         ) -> PmsBoardFuture<'a, (), Self::Error> {
             self.booking_refund_calls
                 .push((payment_id.to_owned(), stay_id.to_owned(), amount_minor));
+            Box::pin(async { Ok(()) })
+        }
+
+        fn read_due_booking_payment_ids<'a>(
+            &'a mut self,
+            pending_updated_before: i64,
+            expired_expires_after: i64,
+        ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+            self.drain_reads
+                .push((pending_updated_before, expired_expires_after));
+            if let Some(error) = &self.due_read_error {
+                let error = error.clone();
+                return Box::pin(async move { Err(error) });
+            }
+            let due = self.due_payments.clone();
+            Box::pin(async move { Ok(due) })
+        }
+
+        fn read_due_booking_refund_ids<'a>(
+            &'a mut self,
+        ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+            self.refund_reads += 1;
+            if let Some(error) = &self.due_read_error {
+                let error = error.clone();
+                return Box::pin(async move { Err(error) });
+            }
+            let due = self.due_refunds.clone();
+            Box::pin(async move { Ok(due) })
+        }
+
+        fn mark_payment_drained<'a>(
+            &'a mut self,
+            attempt_id: &'a str,
+            now: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.drained_ok.push((attempt_id.to_owned(), now));
+            Box::pin(async { Ok(()) })
+        }
+
+        fn mark_payment_drain_failed<'a>(
+            &'a mut self,
+            attempt_id: &'a str,
+            code: &'a str,
+            now: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.payment_drain_failed
+                .push((attempt_id.to_owned(), code.to_owned(), now));
+            Box::pin(async { Ok(()) })
+        }
+
+        fn mark_refund_drain_failed<'a>(
+            &'a mut self,
+            attempt_id: &'a str,
+            code: &'a str,
+            now: i64,
+        ) -> PmsBoardFuture<'a, (), Self::Error> {
+            self.refund_drain_failed
+                .push((attempt_id.to_owned(), code.to_owned(), now));
             Box::pin(async { Ok(()) })
         }
 
@@ -8161,6 +8420,195 @@ mod tests {
             .code,
             "PMS_PAYMENT_TOKEN"
         );
+    }
+
+    struct FakeRefundProcessor {
+        calls: std::sync::Mutex<Vec<String>>,
+        fail_id: String,
+        fail_code: &'static str,
+    }
+
+    impl PmsBookingRefundProcessor for FakeRefundProcessor {
+        fn process_booking_refund<'a>(
+            &'a self,
+            payment_id: &'a str,
+            _now: i64,
+        ) -> PmsBoardFuture<'a, (), BusinessError> {
+            self.calls.lock().unwrap().push(payment_id.to_owned());
+            if payment_id == self.fail_id {
+                let fail_code = self.fail_code;
+                return Box::pin(async move {
+                    Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        fail_code,
+                        "Refund needs Finance review",
+                    ))
+                });
+            }
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn drain_selects_with_retained_bounds_on_empty_turn() {
+        let now = public_now();
+        let mut repository = settlement_repo(now + 3_600_000);
+        let reader = settlement_reader("paid", "complete", now + 1_000);
+        let refunds = FakeRefundProcessor {
+            calls: std::sync::Mutex::new(Vec::new()),
+            fail_id: String::new(),
+            fail_code: "PMS_REFUND_EXAMPLE",
+        };
+        let report = drain_pending_booking_payments(
+            &mut repository,
+            &reader,
+            &ReverseCipher,
+            &config(),
+            &refunds,
+            now,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report, PmsBookingPaymentDrainReport::default());
+        assert_eq!(
+            repository.drain_reads,
+            vec![(now - 300_000, now - 30 * 86_400_000)]
+        );
+        assert_eq!(repository.refund_reads, 1);
+        assert!(repository.drained_ok.is_empty());
+        assert!(refunds.calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn drain_isolates_per_item_failure_and_confirms_the_rest() {
+        let now = public_now();
+        let mut repository = settlement_repo(now + 3_600_000);
+        let mut second = settlement_payment(now + 3_600_000);
+        second.id = "attempt-2".into();
+        repository.payments.insert("attempt-2".into(), second);
+        // The retained order is preserved: the mismatched attempt runs
+        // first and fails, the matching attempt still settles.
+        repository.due_payments = vec!["attempt-2".into(), "attempt-1".into()];
+        let reader = settlement_reader("paid", "complete", now + 1_000);
+        let refunds = FakeRefundProcessor {
+            calls: std::sync::Mutex::new(Vec::new()),
+            fail_id: String::new(),
+            fail_code: "PMS_REFUND_EXAMPLE",
+        };
+        let report = drain_pending_booking_payments(
+            &mut repository,
+            &reader,
+            &ReverseCipher,
+            &config(),
+            &refunds,
+            now,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.reconciled, 1);
+        assert_eq!(report.reconcile_failed, 1);
+        assert_eq!(report.refunds_processed, 0);
+        assert_eq!(report.refunds_failed, 0);
+        assert_eq!(repository.drained_ok, vec![("attempt-1".to_owned(), now)]);
+        assert_eq!(
+            repository.payment_drain_failed,
+            vec![(
+                "attempt-2".to_owned(),
+                "PMS_PAYMENT_MISMATCH".to_owned(),
+                now
+            )]
+        );
+        assert_eq!(
+            repository.refund_drain_failed,
+            vec![(
+                "attempt-2".to_owned(),
+                "PMS_PAYMENT_MISMATCH".to_owned(),
+                now
+            )]
+        );
+        assert_eq!(repository.payments["attempt-1"].status, "confirmed");
+        assert_eq!(repository.payments["attempt-2"].status, "payment_pending");
+    }
+
+    #[tokio::test]
+    async fn drain_processes_due_refunds_and_isolates_their_failures() {
+        let now = public_now();
+        let mut repository = settlement_repo(now + 3_600_000);
+        repository.due_refunds = vec!["attempt-1".into(), "attempt-2".into()];
+        let reader = settlement_reader("paid", "complete", now + 1_000);
+        let refunds = FakeRefundProcessor {
+            calls: std::sync::Mutex::new(Vec::new()),
+            fail_id: "attempt-2".into(),
+            fail_code: "PMS_REFUND_EXAMPLE",
+        };
+        let report = drain_pending_booking_payments(
+            &mut repository,
+            &reader,
+            &ReverseCipher,
+            &config(),
+            &refunds,
+            now,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.refunds_processed, 1);
+        assert_eq!(report.refunds_failed, 1);
+        assert_eq!(
+            refunds.calls.lock().unwrap().clone(),
+            vec!["attempt-1".to_owned(), "attempt-2".to_owned()]
+        );
+        assert_eq!(repository.drained_ok, vec![("attempt-1".to_owned(), now)]);
+        assert_eq!(
+            repository.payment_drain_failed,
+            vec![(
+                "attempt-2".to_owned(),
+                "PMS_REFUND_EXAMPLE".to_owned(),
+                now
+            )]
+        );
+        assert_eq!(
+            repository.refund_drain_failed,
+            vec![(
+                "attempt-2".to_owned(),
+                "PMS_REFUND_EXAMPLE".to_owned(),
+                now
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn drain_propagates_selection_failure_without_reconciling() {
+        let now = public_now();
+        let mut repository = settlement_repo(now + 3_600_000);
+        repository.due_payments = vec!["attempt-1".into()];
+        repository.due_read_error = Some(booking_drain_unavailable());
+        let reader = settlement_reader("paid", "complete", now + 1_000);
+        let refunds = FakeRefundProcessor {
+            calls: std::sync::Mutex::new(Vec::new()),
+            fail_id: String::new(),
+            fail_code: "PMS_REFUND_EXAMPLE",
+        };
+        let error = drain_pending_booking_payments(
+            &mut repository,
+            &reader,
+            &ReverseCipher,
+            &config(),
+            &refunds,
+            now,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_BOOKING_DRAIN_UNAVAILABLE");
+        assert_eq!(repository.payments["attempt-1"].status, "payment_pending");
+        assert!(repository.drained_ok.is_empty());
+        assert!(repository.payment_drain_failed.is_empty());
+    }
+
+    #[test]
+    fn drain_failure_text_truncates_to_one_hundred_chars() {
+        let long = "P".repeat(150);
+        assert_eq!(drain_failure_text(&long).chars().count(), 100);
+        assert_eq!(drain_failure_text("PMS_PAYMENT_MISMATCH"), "PMS_PAYMENT_MISMATCH");
     }
 
     fn change_proposal() -> Value {

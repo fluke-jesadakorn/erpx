@@ -7,8 +7,8 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {learningPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {actorScopeExistsProbe,clockedSourceCte,keyedRowRead,nativeSourceProbe,scopeRow} from "./learning-read-sql";
-import {LEARNING_RD_NATIVE_SOURCE_IDENTITY,LEARNING_RD_RECORD_READ_DEV_DENIED,LEARNING_RD_RECORD_READ_DEV_PERMITTED,LEARNING_RD_RECORD_READ_PROD_DENIED,LEARNING_RD_RECORD_READ_PROD_PERMITTED,LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,nativeLearningReadFirst} from "./native-learning-plan";
+import {actorScopeExistsProbe,clockedSourceCte,nativeSourceProbe} from "./learning-read-sql";
+import {nativeLearningReadFirst} from "./native-learning-plan";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 function visible(actor:WorkContext,id:string,company:string){
  const permitted=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read'),capabilities=['learn.courses','learn.assignments','learn.results','learn.certificates'];
@@ -25,7 +25,7 @@ export async function learningSourceReadScope(database:SqlDatabase,actor:WorkCon
 export async function requireLearningWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await learningPackageEnforcementMode();if(mode==='disabled')return;
  if(moduleId==='learning'){const access=await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'learn.assignments'});if(!access.history)throw new ApiError(403,'PACKAGE_REQUIRED','Learning history is unavailable.');}
- if(!await nativeLearningReadFirst<Record<string,unknown>>(LEARNING_RD_NATIVE_SOURCE_IDENTITY,[id],database))return;
+ if(!await nativeLearningReadFirst<Record<string,unknown>>('learning_rd_native_source_identity',[id],database))return;
  if(mode==='shadow'){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'learn.assignments'});return;}
  const scope=visible(actor,'learning_record.id','learning_record.company_id');
  // Scheduled dispatch (people-eval precedent): the segment is recomputed
@@ -37,7 +37,7 @@ export async function requireLearningWorkspaceRecordRead(database:SqlDatabase,ac
  // exists for this predicate. Any other render plans kind '' and fails
  // closed in the bridge.
  const permitted=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read'),scheduled=scheduledFeaturePredicate('learning_source.company_id','learning');
- const kind=scheduled==='TRUE'?(permitted?LEARNING_RD_RECORD_READ_DEV_PERMITTED:LEARNING_RD_RECORD_READ_DEV_DENIED):scheduled==='FALSE'?(permitted?LEARNING_RD_RECORD_READ_PROD_PERMITTED:LEARNING_RD_RECORD_READ_PROD_DENIED):scheduled.startsWith('(SEL'+'ECT (FALSE OR (')?(permitted?LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED:LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED):'';
+ const kind=scheduled==='TRUE'?(permitted?'learning_rd_record_read_dev_permitted':'learning_rd_record_read_dev_denied'):scheduled==='FALSE'?(permitted?'learning_rd_record_read_prod_permitted':'learning_rd_record_read_prod_denied'):scheduled.startsWith('(SEL'+'ECT (FALSE OR (')?(permitted?'learning_rd_record_read_scheduled_eng_permitted':'learning_rd_record_read_scheduled_eng_denied'):'';
  const eng=scheduled!=='TRUE'&&scheduled!=='FALSE'&&kind!=='';
  const allowed=(await nativeLearningReadFirst<{allowed:boolean}>(kind,[...scope.args,id,actor.companyId,...(eng?[scheduled]:[])] as (string|number|null)[],database))?.allowed;
  if(!allowed)throw new ApiError(403,'LEARNING_SOURCE_FORBIDDEN','This Learning source is unavailable in the current assignment.');

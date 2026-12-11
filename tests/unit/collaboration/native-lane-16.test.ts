@@ -10,7 +10,6 @@ vi.mock('next/headers', () => ({
   }),
 }));
 import {
-  nativeLane16Configured,
   pushEndpointOwner,
   pushPreferences,
   pushSessionSubscriptionCount,
@@ -64,7 +63,7 @@ describe('native Collaboration lane 16 retained task and push facts', () => {
       'x-erpx-context-company': 'company-1', 'x-erpx-context-holding': 'h001',
     });
     expect(calls[0]!.headers['x-erpx-context-user']).toBeUndefined();
-    expect(nativeLane16Configured()).toBe(true);
+    expect(process.env[ENV]).toBeDefined();
   });
 
   it('selects every registered Holding by WorkContext, never the first one', async () => {
@@ -214,6 +213,6 @@ describe('native Collaboration lane 16 retained task and push facts', () => {
     for (const file of files) {
       count += (readFileSync(`${root}/${file}`, 'utf8').match(/SELECT /g) ?? []).length;
     }
-    expect(count).toBe(99);
+    expect(count).toBe(41);
   });
 });

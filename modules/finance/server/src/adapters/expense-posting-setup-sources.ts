@@ -1,8 +1,6 @@
-import {BOOKS_AGGREGATE_IMAGE_SQL} from './finance-read-tail-r43-sql';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
-import {expensePostingSetupNativeSources} from '@erpx/people-payroll-server/public/expense-posting-setup-sources';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -11,8 +9,8 @@ import type {ExpensePostingSetupInput} from '@erpx/commerce-server/public/expens
 import {salesGoodsPostingFinanceState,salesGoodsPostingEffectiveService} from '@erpx/finance-server/adapters/sales-goods-posting-setup';
 import {validateCommercePostingFinanceReferences} from '@erpx/finance-server/adapters/commerce-posting-setup';
 import {approvedSalesPostingDefaultMatches} from '@erpx/finance-server/adapters/approved-sales-posting-defaults';
-import {nativeFinanceReadFirst,FINANCE_RD_EXPENSE_POSTING_SETUP_STATE} from './native-finance-read';
-import {nativeFinanceLockEffect,FINANCE_LOCK_POSTING_SETUP_READ_SHARE} from './native-finance-lock';
+import {nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceLockEffect} from './native-finance-lock';
 
 /** Original Company Finance setup authority; no Supply/Sales/Stock module or
  * purchase is inferred from the physical Commerce mapping table. */
@@ -23,11 +21,11 @@ export async function requireExpensePostingFinanceAuthority(database:SqlDatabase
  if(current.scope.kind!=='holding'||current.branchId||current.departmentId||current.companyId!==actor.companyId)throw new ApiError(403,'COMPANY_FINANCE_REQUIRED','Use the original Company Finance assignment.');
  for(const feature of ['people_payroll','finance'])await assertProductionModuleEnabled(database,actor.companyId,feature);return current;
 }
-export function expensePostingFinanceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect(FINANCE_LOCK_POSTING_SETUP_READ_SHARE,[],database)];}
+export function expensePostingFinanceReadLocks(database:SqlDatabase){return [nativeFinanceLockEffect('finance_lock_posting_setup_read_share',[],database)];}
 export async function expensePostingFinanceState(database:SqlDatabase,actor:WorkContext){
  const [original,expense]=await Promise.all([
   salesGoodsPostingFinanceState(database,actor),
-  nativeFinanceReadFirst<{economics:boolean;image:string}>(FINANCE_RD_EXPENSE_POSTING_SETUP_STATE,[actor.companyId],database),
+  nativeFinanceReadFirst<{economics:boolean;image:string}>('finance_rd_expense_posting_setup_state',[actor.companyId],database),
  ]);
  if(!expense)throw Error('Original Expense Finance source unavailable.');return {...original,expenseEconomics:expense.economics,retainedExpenseFinancialImage:expense.image,image:JSON.stringify([original.image,original.expectedSalesDefaults,expense.image])};
 }

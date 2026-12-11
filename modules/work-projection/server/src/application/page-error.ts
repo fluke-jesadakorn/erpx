@@ -1,7 +1,7 @@
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import {workspaceHref,type WorkspaceScope} from "@erpx/work-projection-ui/lib/workspace";
 import {safeReturnPath,type AccessProblem} from "@erpx/platform-shared-ui/lib/access-problem";
-export type PageApiError=Error&{code:string;status:number};
+type PageApiError=Error&{code:string;status:number};
 export function createPageErrorService(ports:{headers():Promise<Pick<Headers,"get">>;requestedHoldingScope(slug:string):Promise<WorkspaceScope>;forbidden():never;notFound():never;redirect(path:string):never;unstableRethrow(error:unknown):void;isApiError(error:unknown):error is PageApiError}) {
 async function currentPagePath(holdingSlug?: string) {
   const h = await ports.headers();

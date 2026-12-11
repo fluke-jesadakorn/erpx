@@ -16,7 +16,6 @@ import {
   readLane17Rows,
   readLane17ReplenishmentRows,
   readLane17CountRows,
-  nativeInventoryLane17Configured,
 } from "../../../modules/inventory/server/src/adapters/native-lane-17/client";
 
 const ROOT = new URL("../../../", import.meta.url).pathname.replace(/\/$/, "");
@@ -161,9 +160,11 @@ describe("native Inventory lane 17 transport", () => {
     });
   });
 
-  test("exposes the configuration switch without starting a fallback reader", () => {
-    expect(nativeInventoryLane17Configured(env())).toBe(true);
-    expect(nativeInventoryLane17Configured({})).toBe(false);
+  test("configuration switch retired to the native lane 17 owner", () => {
+    const client = readFileSync(resolve(ROOT, "modules/inventory/server/src/adapters/native-lane-17/client.ts"), "utf8");
+    expect(client).not.toContain("nativeInventoryLane17Configured");
+    const rust = readFileSync(resolve(ROOT, "modules/inventory/server/src/adapters/native_lane_17/domain.rs"), "utf8");
+    expect(rust).toContain('"/api/v1/holdings/{holding_slug}/inventory/native-lane-17/read"');
   });
 
   test("order-scoped reads carry no SQL and an owner-side company witness", async () => {
@@ -302,6 +303,9 @@ describe("native lane 17 slice evidence", () => {
     walk(resolve(ROOT, "modules/inventory/server/src"));
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    // Lane 272 retires the dead final-root owner projection adapter: 79 -> 78.
+    // Lane 296 retires the dead generated eligible/ambiguous predicates and
+    // the dead inventoryReadProjection reserved-stock fragment: 78 -> 68.
+    expect(total).toBe(51);
   });
 });

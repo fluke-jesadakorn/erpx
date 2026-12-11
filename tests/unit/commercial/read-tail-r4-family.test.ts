@@ -10,7 +10,7 @@ describe('Commercial read-tail r4 purchase-fact and coverage retirement', () => 
     expect(() => src('commercial-read-tail-r4-sources.ts')).toThrow();
     expect(() => src('commercial-read-tail-r26-sources.ts')).toThrow();
     const grants = src('package-grants.ts');
-    expect(grants).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS)');
+    expect(grants).toContain("nativeCommercialOwnerRead('purchase.facts')");
     expect(grants).not.toContain('purchaseFactAgg');
     expect(grants).not.toContain('jsonb_agg(to_jsonb(g)');
   });
@@ -20,7 +20,7 @@ describe('Commercial read-tail r4 purchase-fact and coverage retirement', () => 
     expect(owner).toContain('pub const PURCHASE_FACTS: &str = "purchase.facts";');
     expect(owner).toContain('pub const PRINCIPAL_COVERAGE: &str = "projection.principal-coverage";');
     const projection = src('projection.ts');
-    expect(projection).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PRINCIPAL_COVERAGE)');
+    expect(projection).toContain("nativeCommercialOwnerRead('projection.principal-coverage')");
     expect(projection).not.toContain('coverageProbe');
     const rust = src('../public/native_read.rs');
     expect(rust).toContain('"SELECT since_at FROM billing_principal_status_coverage WHERE singleton=TRUE"');

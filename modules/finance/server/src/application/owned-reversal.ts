@@ -1,7 +1,7 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { FinanceError } from "@erpx/finance-server/domain/invoice-line-revision";
 export type OwnedJournalSource = "book_adjustment" | "business_recognition" | "instrument_payment" | "asset_policy_depreciation";
-export type OwnedReversalInput = {
+type OwnedReversalInput = {
     periodId: string;
     entryDate: string;
     reason: string;

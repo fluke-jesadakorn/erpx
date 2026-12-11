@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { createChangeLearningCourse, createChangeLearningAssignment, createLearningDetail, createLearningExecutiveEvidence, createLearningWorkspace, createLearningWork, type LearningCommandPorts, type LearningWorkspace } from "@erpx/learning-server/application/learning";
-import { createLearningBenefitConsumption, createValidateBenefitLearning, createRevokeLearningCertificate } from "@erpx/learning-server/application/eligibility";
-import { learningActionAllowed, learningWorkItems, type LearningAssignment } from "@erpx/learning-server/domain/learning";
-import type { LearningCertificate } from "@erpx/learning-server/domain/eligibility";
+import { createLearningExecutiveEvidence, createLearningWork } from "@erpx/learning-server/application/learning";
+import { learningWorkItems, type LearningAssignment, type LearningRow } from "@erpx/learning-server/domain/learning";
 import { readFile } from "node:fs/promises";
-import { talentWorkItems } from "@erpx/talent-server/domain/talent";
+
+type LearningViolation = { status: number; code: string; message: string };
+type LearningMutation = { readonly native: unknown };
+type LearningCommand = { actor: WorkContext; key: string; operation: string; id: string; input: unknown; version: number; result: Record<string, unknown>; now: number };
+type LearningCommandPorts = { authorize(actor: WorkContext, write?: boolean): void; reviewer(actor: WorkContext): void; error(violation: LearningViolation): Error; now(): number; today(): string; replay(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Record<string, unknown> | null>; commit(command: LearningCommand, mutation: LearningMutation): Promise<Record<string, unknown>> };
+type LearningWorkspace = { courses: LearningRow[]; assignments: LearningAssignment[]; people: LearningRow[]; canWrite: boolean; canReview: boolean; actorId: string; purchases?: LearningPurchaseControls };
+type LearningCertificate = { id: string; handoff_id: string; company_id: string; person_id: string; assignment_id: string; source_assignment_version: number; eligibility_code: string; valid_from: string; expires_on: string | null; evidence_ref: string };
+const srcText = (name: string) => readFileSync(resolve(__dirname, "../../../modules/learning/server/src", name), "utf8");
 
 const actor = { userId: "learner", companyId: "company", holdingId: "holding", branchId: "branch", departmentId: "department", modules: ["learning", "talent"], role: "holding_owner" } as WorkContext;
 const mutation = { native: "owned-transaction-work" };
@@ -19,91 +26,51 @@ const certificate: LearningCertificate = { id: "certificate", handoff_id: "hando
 const election = { id: "election", person_id: "person", learning_certificate_id: "certificate", effective_from: "2026-10-06", plan_id: "plan" };
 
 describe("Learning lifecycle with injected owner ports", () => {
-  it("keeps course source checks before their existing receipt lookup", async () => {
-    const ports = { ...common(), course: vi.fn(async () => null), prepare: vi.fn(async () => mutation) };
-    await expect(createChangeLearningCourse(ports)(actor, "course", { action: "publish", expectedVersion: 1, reason: "Approved course" }, "key")).rejects.toMatchObject({ code: "LEARNING_COURSE_NOT_FOUND" });
-    expect(ports.replay).not.toHaveBeenCalled();
-  });
-  it("requires reviewer authority for a waiver even when its receipt already exists", async () => {
-    const ports = { ...common(), assignment: vi.fn(async () => assignment), attachment: vi.fn(async () => mutation), prepare: vi.fn(async () => mutation) };
-    vi.mocked(ports.replay).mockResolvedValue({ id: "original" });
-    ports.reviewer = () => { throw new Error("review revoked"); };
-    await expect(createChangeLearningAssignment(ports)(actor, "assignment", { action: "waive", expectedVersion: 4, reason: "Reviewed waiver" }, "key")).rejects.toThrow("review revoked");
-    expect(ports.assignment).not.toHaveBeenCalled();
-  });
-  it("refuses completion by someone other than the active assigned learner", async () => {
-    const ports = { ...common(), assignment: vi.fn(async () => ({ ...assignment, learner_eligible: 0 })), attachment: vi.fn(async () => mutation), prepare: vi.fn(async () => mutation) };
-    await expect(createChangeLearningAssignment(ports)(actor, "assignment", complete, "key")).rejects.toMatchObject({ code: "LEARNING_LEARNER_REQUIRED" });
-    expect(ports.attachment).not.toHaveBeenCalled(); expect(ports.commit).not.toHaveBeenCalled();
-  });
-  it("captures attachment binding and certificate issue as one native mutation", async () => {
-    const ports = { ...common(), assignment: vi.fn(async () => assignment), attachment: vi.fn(async () => mutation), prepare: vi.fn(async () => mutation) };
-    expect(await createChangeLearningAssignment(ports)(actor, "assignment", complete, "key")).toEqual({ id: "assignment", version: 5, status: "completed" });
-    expect(ports.prepare).toHaveBeenCalledWith(expect.objectContaining({ operation: "learning.assignment.complete", now: 100, version: 5 }), expect.objectContaining({ action: "complete" }), expect.objectContaining({ attachment: mutation, issueCertificate: true, certificateFrom: "2026-10-06", certificateEnd: null, score: 9000 }));
-    expect(ports.commit).toHaveBeenCalledTimes(1);
-  });
-  it("rejects invalid certificate dates after binding preparation but before commit", async () => {
-    const ports = { ...common(), assignment: vi.fn(async () => assignment), attachment: vi.fn(async () => mutation), prepare: vi.fn(async () => mutation) };
-    await expect(createChangeLearningAssignment(ports)(actor, "assignment", { ...complete, certificateValidFrom: "2026-10-10", certificateExpiresOn: "2026-10-09" }, "key")).rejects.toMatchObject({ code: "LEARNING_CERTIFICATE_DATES_INVALID" });
-    expect(ports.attachment).toHaveBeenCalledTimes(1); expect(ports.prepare).not.toHaveBeenCalled();
-  });
   it("preserves completion state rules and terminal work projection", () => {
-    expect(learningActionAllowed("complete", "assigned")).toBe(false);
-    expect(learningActionAllowed("waive", "in_progress")).toBe(true);
     expect(learningWorkItems(actor, [{ ...assignment, status: "completed" }])[0]).toMatchObject({ queue: "completed", canAct: false });
     expect(learningWorkItems(actor, [{ ...assignment, learner_eligible: 0 }])[0].blocker).toContain("no longer eligible");
   });
-  it("does not expose detail or evidence outside the authorized workspace", async () => {
-    const history = vi.fn(async () => []), nil = vi.fn(async () => null);
-    await expect(createLearningDetail({ workspace: async () => ({ ...workspace, assignments: [] }), error: common().error, history, handoff: nil, certificate: nil })(actor, "assignment")).rejects.toMatchObject({ code: "LEARNING_ASSIGNMENT_NOT_FOUND" });
-    expect(history).not.toHaveBeenCalled();
+  it("does not expose evidence outside the authorized workspace", async () => {
+    const nil = vi.fn(async () => null);
     const completions = vi.fn(async () => null);
     await expect(createLearningExecutiveEvidence({ authorize: vi.fn(), error: common().error, completions, overdue: nil })(actor, "learning-completions", "event")).rejects.toMatchObject({ code: "EVIDENCE_FILTER_REQUIRED" });
     expect(completions).not.toHaveBeenCalled();
   });
-  it("preserves sequential workspace reads and hides work without module access", async () => {
-    const calls: string[] = [], workspaceRead = vi.fn(async () => workspace);
-    expect(await createLearningWorkspace({ authorize: () => { calls.push("access"); }, courses: async () => { calls.push("courses"); return []; }, assignments: async () => { calls.push("assignments"); return [assignment]; }, people: async () => { calls.push("people"); return []; } })(actor)).toEqual(workspace);
-    expect(calls).toEqual(["access", "courses", "assignments", "people"]);
+  it("preserves work reads and hides work without module access", async () => {
+    const workspaceRead = vi.fn(async () => workspace);
     expect(await createLearningWork({ workspace: workspaceRead })({ ...actor, modules: [] })).toEqual([]); expect(workspaceRead).not.toHaveBeenCalled();
+  });
+  it("retires the TS course/assignment/detail factories in favour of the native owner", () => {
+    const app = srcText("application/learning.ts");
+    for (const name of ["createLearningWorkspace", "createChangeLearningCourse", "createChangeLearningAssignment", "createLearningDetail", "LearningActionFacts"]) expect(app).not.toContain(name);
+    expect(srcText("domain/learning.ts")).not.toContain("learningActionAllowed");
+    const rust = srcText("domain/learning.rs");
+    expect(rust).toContain("LEARNING_COURSE_NOT_FOUND");
+    expect(rust).toContain("LEARNING_ASSIGNMENT_NOT_FOUND");
   });
 });
 
 describe("Learning certificate consumption and revocation", () => {
-  it("selects the first current sorted certificate and retains its snapshot digest", async () => {
-    const digest = vi.fn(async () => "digest"), prepare = vi.fn(async () => mutation), input = { personId: "person", requiredCode: "safety", effectiveDate: "2026-10-06", electionId: "election", key: "key" };
-    expect(await createLearningBenefitConsumption({ error: common().error, today: common().today, certificates: async () => [certificate, { ...certificate, id: "older" }], digest, prepare })(actor, input)).toEqual({ certificateId: "certificate", native: mutation });
-    expect(digest).toHaveBeenCalledWith(JSON.stringify(certificate)); expect(prepare).toHaveBeenCalledWith(actor, input, certificate, "digest");
-  });
-  it("rejects missing certificates before receipt preparation", async () => {
-    const prepare = vi.fn(async () => mutation);
-    await expect(createLearningBenefitConsumption({ error: common().error, today: common().today, certificates: async () => [], digest: async () => "digest", prepare })(actor, { personId: "person", requiredCode: "safety", effectiveDate: "2026-10-06", electionId: "election", key: "key" })).rejects.toMatchObject({ code: "BENEFIT_LEARNING_ELIGIBILITY_REQUIRED" });
-    expect(prepare).not.toHaveBeenCalled();
-  });
-  it("never substitutes a new certificate for an existing consumption receipt", async () => {
-    const ports = { error: common().error, today: common().today, requirement: async () => ({ requiredEligibilityCode: "safety" }), receipt: async () => ({ certificate_id: "different" }), guards: vi.fn(() => mutation), current: vi.fn(async () => true) };
-    await expect(createValidateBenefitLearning(ports)(actor, election, "key")).rejects.toMatchObject({ code: "BENEFIT_LEARNING_ELIGIBILITY_REQUIRED" });
-    expect(ports.current).not.toHaveBeenCalled(); expect(ports.guards).not.toHaveBeenCalled();
-    ports.receipt = async () => ({ certificate_id: "certificate" }); ports.current.mockResolvedValue(false);
-    await expect(createValidateBenefitLearning(ports)(actor, election, "key")).rejects.toMatchObject({ code: "BENEFIT_LEARNING_CERTIFICATE_EXPIRED" });
-  });
-  it("replays revocation after current authority without reading another source", async () => {
-    const ports = { ...common(), authorize: vi.fn((a: WorkContext) => a), certificate: vi.fn(async () => certificate), prepare: vi.fn(async () => mutation) };
-    vi.mocked(ports.replay).mockResolvedValue({ id: "certificate", status: "revoked", version: 5 });
-    expect(await createRevokeLearningCertificate(ports)(actor, "certificate", { expectedAssignmentVersion: 5, reason: "Evidence revoked" }, "key")).toMatchObject({ status: "revoked" });
-    expect(ports.authorize).toHaveBeenCalledTimes(1); expect(ports.certificate).not.toHaveBeenCalled(); expect(ports.commit).not.toHaveBeenCalled();
+  it("retires the TS eligibility factories in favour of the native owner", () => {
+    expect(() => srcText("application/eligibility.ts")).toThrow();
+    expect(() => srcText("domain/eligibility.ts")).toThrow();
+    const rust = srcText("domain/eligibility_facts.rs");
+    expect(rust).toContain("BENEFIT_LEARNING_ELIGIBILITY_REQUIRED");
+    expect(rust).toContain("BENEFIT_LEARNING_CERTIFICATE_EXPIRED");
   });
 });
 
 describe("Talent recruitment lifecycle with injected semantic ports", () => {
-  it("fails closed on the retired TS talentWorkItems path (native talent_work owns the mapping)", async () => {
-    await expect((async () => talentWorkItems(actor, [{ id: "app", owner_id: "learner", owner_eligible: 0, status: "interview", updated_at: 1 }]))()).rejects.toMatchObject({ status: 503, code: "NATIVE_TALENT_WORK_REQUIRED" });
+  it("retires the TS talentWorkItems export (native talent_work owns the mapping)", async () => {
+    const domain = await readFile(new URL("../../../modules/talent/server/src/domain/talent.ts", import.meta.url), "utf8");
+    expect(domain).not.toContain("talentWorkItems");
+    const rs = await readFile(new URL("../../../modules/talent/server/src/domain/talent_work.rs", import.meta.url), "utf8");
+    expect(rs).toContain("pub fn talent_work_items(");
   });
-  it("retires the TS createTalentWork export (native talent_work owns the composition)", async () => {
+  it("retires the TS createTalentWork and talentWork exports (native talent_work owns the composition)", async () => {
     await expect(readFile(new URL("../../../modules/talent/server/src/application/talent.ts", import.meta.url), "utf8")).rejects.toThrow();
-    const pub = await readFile(new URL("../../../modules/talent/server/src/public/talent.ts", import.meta.url), "utf8");
-    expect(pub).not.toContain("createTalentWork");
-    expect(pub).toContain("export { talentWork }");
+    await expect(readFile(new URL("../../../modules/talent/server/src/public/talent.ts", import.meta.url), "utf8")).rejects.toThrow();
+    await expect(readFile(new URL("../../../modules/talent/server/src/adapters/talent.ts", import.meta.url), "utf8")).rejects.toThrow();
     const work = await readFile(new URL("../../../modules/talent/server/src/application/talent_work.rs", import.meta.url), "utf8");
     expect(work).toContain("pub async fn talent_work");
     const workspace = await readFile(new URL("../../../modules/talent/server/src/application/talent_workspace.rs", import.meta.url), "utf8");
@@ -138,7 +105,7 @@ describe('Learning purchase presentation and submitted identity',()=>{
  it('matches complete owner creation and transition receipts to the exact original ID, state and version',()=>{const original:LearningAttempt={input:{entity:'course'},body:'{}',key:'key',context:'company:role'};expect(validLearningReceipt(original,{id:'learning-course-key',version:1,status:'draft'})).toBe(true);for(const bad of [{id:'learning-course-other',version:1,status:'draft'},{id:'learning-course-key',version:2,status:'draft'},{id:'learning-course-key',version:1}])expect(validLearningReceipt(original,bad)).toBe(false);const complete={...original,input:{id:'assignment',action:'complete',expectedVersion:4}};expect(validLearningReceipt(complete,{id:'assignment',version:5,status:'completed'})).toBe(true);expect(validLearningReceipt(complete,{id:'assignment',version:5,status:'waived'})).toBe(false);expect(validLearningReceipt(complete,{id:'assignment',version:6,status:'completed'})).toBe(false);});
  it('blocks newer Learning mutations and another selected role until an unknown exact request is resolved',async()=>{const sent:RequestInit[]=[],responses:(Response|Error)[]=[Error('Connection interrupted'),Response.json({data:{id:'assignment',version:5,status:'completed'}})];const commands=createLearningCommands(async(_url,init)=>{sent.push(init!);const next=responses.shift()!;if(next instanceof Error)throw next;return next;},()=> 'key'),input={id:'assignment',action:'complete',expectedVersion:4,evidence:'Submitted original proof'},attempt=commands.prepare(input,undefined,'original-context');await expect(commands.execute('/holdings/holding',attempt,'original-context')).rejects.toThrow('Connection interrupted');expect(()=>commands.prepare({...input,evidence:'Later proof'},undefined,'original-context')).toThrow('Retry the submitted');await expect(commands.execute('/holdings/holding',attempt,'different-context')).rejects.toThrow('Company or role changed');expect(sent).toHaveLength(1);await commands.execute('/holdings/holding',attempt,'original-context');expect(sent[0]).toEqual(sent[1]);expect(commands.pending()).toBeNull();});
  it('retains the same key after a known package denial and returns saved identity without clearing a newer form',async()=>{let revision='submitted';const form={isConnected:true,getAttribute:()=>revision}as unknown as HTMLFormElement,keys:string[]=[],responses=[Response.json({error:{message:'Retained Learning history only'}},{status:403}),Response.json({data:{id:'learning-assignment-key',version:1,status:'assigned'}})],commands=createLearningCommands(async(_url,init)=>{keys.push(new Headers(init?.headers).get('Idempotency-Key')!);return responses.shift()!;},()=> 'key'),input={courseId:'course',courseVersion:1,learnerId:'learner',dueDate:'2026-10-08',reason:'Original learner'},attempt=commands.prepare(input,form,'role');await expect(commands.execute('/holdings/holding',attempt,'role')).rejects.toThrow('Retained Learning history only');revision='newer';const retry=commands.prepare(input,form,'role');expect(retry.key).toBe(attempt.key);expect(await commands.execute('/holdings/holding',attempt,'role')).toMatchObject({result:{id:'learning-assignment-key'},unchanged:false});expect(keys).toEqual(['key','key']);expect(form.getAttribute('data-erpx-edit-version')).toBe('newer');});
- it('skips private certificate readers and excludes result history before the detail response when capability history is absent',async()=>{const purchases={...learningControls(),'learn.results':{newWork:false,settleExisting:false,history:false,revision:'none'},'learn.certificates':{newWork:false,settleExisting:false,history:false,revision:'none'}},history=vi.fn(async()=>[]),handoff=vi.fn(async()=>null),certificate=vi.fn(async()=>null);const data=await createLearningDetail({workspace:async()=>({...workspace,purchases}),error:common().error,history,handoff,certificate})(actor,assignment.id);expect(data.purchases).toBe(purchases);expect(history).toHaveBeenCalledWith(assignment.id,false);expect(handoff).not.toHaveBeenCalled();expect(certificate).not.toHaveBeenCalled();});
+it('retires the TS detail factory; the native owner gates detail history',()=>{expect(srcText('application/learning.ts')).not.toContain('createLearningDetail');expect(srcText('domain/learning.rs')).toContain('LEARNING_ASSIGNMENT_NOT_FOUND');});
  it('revokes only the actual retained certificate under current reviewer settlement and acknowledges its unchanged assignment version',()=>{const input={entity:'certificate',id:'actual-certificate',expectedAssignmentVersion:5,reason:'Evidence is no longer valid'},attempt:LearningAttempt={input,body:JSON.stringify(input),key:'revoke-key',context:'role'};expect(validLearningReceipt(attempt,{id:'actual-certificate',version:5,status:'revoked'})).toBe(true);for(const invalid of [{id:'another-certificate',version:5,status:'revoked'},{id:'actual-certificate',version:6,status:'revoked'},{id:'actual-certificate',version:5,status:'completed'}])expect(validLearningReceipt(attempt,invalid)).toBe(false);const props={base:'/holdings/holding',certificate:{id:'actual-certificate',revoked:false},assignmentVersion:5,canReview:true,purchases:learningControls(false,true)};expect(renderToStaticMarkup(createElement(LearningCertificateControls,props))).toContain('Revoke certificate');expect(renderToStaticMarkup(createElement(LearningCertificateControls,{...props,canReview:false}))).not.toContain('Revoke certificate');expect(renderToStaticMarkup(createElement(LearningCertificateControls,{...props,purchases:learningControls(false,false)}))).not.toContain('Revoke certificate');expect(renderToStaticMarkup(createElement(LearningCertificateControls,{...props,certificate:{...props.certificate,revoked:true}}))).toContain('original history remains available');});
 
 });

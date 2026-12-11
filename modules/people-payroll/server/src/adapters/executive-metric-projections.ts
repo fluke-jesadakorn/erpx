@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import "server-only";
@@ -7,7 +7,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { nativePeoplePayrollReadPlan, PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH, PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT, PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT, PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH, PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT, PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT, PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_BRANCH, PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_DEFAULT, PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_DEPARTMENT, PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_LEVEL, PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT, PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH } from './native-people-payroll-read';
+import { nativePeoplePayrollReadPlan } from './native-people-payroll-read';
 /** Executive metric reads are native owner plans (12 census statements in
  * `native_read_sql.rs`: per metric, the collapsed breakdown labels —
  * headcount default/branch/department/level, approved-leave-duration
@@ -24,19 +24,19 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     let kind = '', values: unknown[] = [];
     const referenceAtOverride: number | null = null;
     if (id === "headcount") {
-        kind = breakdown === "branch" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_BRANCH : breakdown === "department" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_DEPARTMENT : breakdown === "level" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_LEVEL : PEOPLE_PAYROLL_RD_EXEC_METRIC_HEADCOUNT_DEFAULT;
+        kind = breakdown === "branch" ? 'people_payroll_rd_exec_metric_headcount_branch' : breakdown === "department" ? 'people_payroll_rd_exec_metric_headcount_department' : breakdown === "level" ? 'people_payroll_rd_exec_metric_headcount_level' : 'people_payroll_rd_exec_metric_headcount_default';
         values = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
     }
     if (id === "approved-leave-duration") {
-        kind = breakdown === "branch" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_BRANCH : breakdown === "department" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEPARTMENT : PEOPLE_PAYROLL_RD_EXEC_METRIC_APPROVED_LEAVE_DURATION_DEFAULT;
+        kind = breakdown === "branch" ? 'people_payroll_rd_exec_metric_approved_leave_duration_branch' : breakdown === "department" ? 'people_payroll_rd_exec_metric_approved_leave_duration_department' : 'people_payroll_rd_exec_metric_approved_leave_duration_default';
         values = [a.companyId, f.from, f.to, a.branchId, a.branchId, a.departmentId, a.departmentId, a.userId, a.userId, a.userId, a.assignmentId, a.userId, a.assignmentId];
     }
     if (id === "authorized-overtime-duration") {
-        kind = breakdown === "branch" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_BRANCH : breakdown === "department" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEPARTMENT : PEOPLE_PAYROLL_RD_EXEC_METRIC_AUTHORIZED_OVERTIME_DURATION_DEFAULT;
+        kind = breakdown === "branch" ? 'people_payroll_rd_exec_metric_authorized_overtime_duration_branch' : breakdown === "department" ? 'people_payroll_rd_exec_metric_authorized_overtime_duration_department' : 'people_payroll_rd_exec_metric_authorized_overtime_duration_default';
         values = [a.companyId, f.from, f.to, a.branchId, a.branchId, a.departmentId, a.departmentId, a.userId, a.userId, a.assignmentId];
     }
     if (id === "payroll-summary") {
-        kind = breakdown === "month" ? PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH : PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_DEFAULT;
+        kind = breakdown === "month" ? 'people_payroll_rd_exec_metric_payroll_summary_month' : 'people_payroll_rd_exec_metric_payroll_summary_default';
         values = [a.companyId, f.currency, f.from, f.to];
     }
     const planned = await nativePeoplePayrollReadPlan(kind, values);

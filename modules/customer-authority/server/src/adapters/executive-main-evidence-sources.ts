@@ -3,10 +3,6 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { DuplicateReviewEvidenceRow, IdentityChangeEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import {
-    CA_RD_EXEC_DUPLICATE_READ,
-    CA_RD_EXEC_DUPLICATE_SEARCH,
-    CA_RD_EXEC_IDENTITY_READ,
-    CA_RD_EXEC_IDENTITY_SEARCH,
     nativeOwnerReadAll,
     nativeOwnerReadFirst,
 } from './native-owner-read';
@@ -32,7 +28,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const query = input.query || null, at = cursor?.updatedAt ?? null, cursorId = cursor?.id ?? null;
             const rows = (await nativeOwnerReadAll<DuplicateReviewEvidenceRow>(
-                CA_RD_EXEC_DUPLICATE_SEARCH,
+                'customer_authority_rd_exec_duplicate_search',
                 [actor.companyId, query, query, at, at, at, cursorId, input.limit + 1],
                 db,
                 actor.holdingSlug,
@@ -42,7 +38,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: DuplicateReviewEvidenceRow | null;
         }> {
             const row = await nativeOwnerReadFirst<DuplicateReviewEvidenceRow>(
-                CA_RD_EXEC_DUPLICATE_READ,
+                'customer_authority_rd_exec_duplicate_read',
                 [actor.companyId, id],
                 db,
                 actor.holdingSlug,
@@ -66,7 +62,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }> {
             const query = input.query || null, at = cursor?.at ?? null, cursorId = cursor?.id ?? null;
             const rows = (await nativeOwnerReadAll<IdentityChangeEvidenceRow>(
-                CA_RD_EXEC_IDENTITY_SEARCH,
+                'customer_authority_rd_exec_identity_search',
                 [
                     actor.companyId,
                     Date.parse(input.filters.from),
@@ -91,7 +87,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: IdentityChangeEvidenceRow | null;
         }> {
             const row = await nativeOwnerReadFirst<IdentityChangeEvidenceRow>(
-                CA_RD_EXEC_IDENTITY_READ,
+                'customer_authority_rd_exec_identity_read',
                 [actor.companyId, Date.parse(filters.from), Date.parse(filters.to) + 86400000, id],
                 db,
                 actor.holdingSlug,

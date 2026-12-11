@@ -32,11 +32,11 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: workflow.assertion,
 }));
 
-// Minimal stubs so the real Collaboration guard flush (runGuardEffects) can
-// load; only the flush itself is exercised below.
+// Minimal stubs so the real Collaboration commit (nativeCollaborationCommit)
+// can load; only the guard flush inside it is exercised below.
 vi.mock('@erpx/identity-access-server/public/iam-store', () => ({ iamMutationGuards: () => [] }));
 vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
-  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => { throw new Error('unused'); } }),
+  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => ({ run: async () => workflow.result }) }),
   workflowActiveContext: async () => null,
   workflowActiveGrant: async () => false,
 }));
@@ -62,11 +62,8 @@ import {
   nativeMaintenanceGuard,
   nativeMaintenanceLockEffect,
   nativeMaintenanceWrite,
-  MAINTENANCE_GD_ATTACHMENT_WORK,
-  MAINTENANCE_LK_PACKAGE_SOURCES,
-  MAINTENANCE_WR_ATTACHMENT_WORK_VERSION,
 } from '../../../modules/maintenance/server/src/adapters/native-maintenance-plan';
-import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
+import { nativeCollaborationCommit } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 // Owner-planned statements returned by the stubbed native transport.
@@ -107,8 +104,8 @@ function fakeDb(label: string) {
 
 const asDb = (db: ReturnType<typeof fakeDb>) => db as unknown as SqlDatabase;
 const guard = (database: ReturnType<typeof fakeDb>, key = 'orig-key') =>
-  nativeMaintenanceGuard(asDb(database), key, 'attachment-owner-0', MAINTENANCE_GD_ATTACHMENT_WORK, VALUES, { companyId: 'company-1' }) as unknown as Guard;
-const actor = { companyId: 'company-1' } as unknown as Parameters<typeof runGuardEffects>[2];
+  nativeMaintenanceGuard(asDb(database), key, 'attachment-owner-0', 'maintenance_gd_attachment_work', VALUES, { companyId: 'company-1' }) as unknown as Guard;
+const actor = { companyId: 'company-1' } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
 
 const bodies: Array<{ kind?: string; values?: unknown[] }> = [];
 const originalConfig = process.env.ERPX_NATIVE_MAINTENANCE_CONFIG;
@@ -125,9 +122,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as { kind?: string; values?: unknown[] };
     bodies.push(body);
-    const statement = body.kind === MAINTENANCE_WR_ATTACHMENT_WORK_VERSION
+    const statement = body.kind === 'maintenance_wr_attachment_work_version'
       ? { sql: WRITE_SQL, values: WRITE_VALUES, class: 'write' }
-      : body.kind === MAINTENANCE_LK_PACKAGE_SOURCES
+      : body.kind === 'maintenance_lk_package_sources'
         ? { sql: LOCK_SQL, values: [], class: 'lock' }
         : { sql: GUARD_SQL, values: VALUES, class: 'guard' };
     return new Response(JSON.stringify({ data: { statements: [statement] } }), {
@@ -148,7 +145,7 @@ describe('nativeMaintenanceGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard(captured).withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflow.result);
-    expect(bodies).toEqual([{ kind: MAINTENANCE_GD_ATTACHMENT_WORK, values: VALUES }]);
+    expect(bodies).toEqual([{ kind: 'maintenance_gd_attachment_work', values: VALUES }]);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]).toMatchObject({
       id: 'caller-key',
@@ -220,7 +217,7 @@ describe('nativeMaintenanceGuard through the Collaboration guard flush', () => {
     const captured = fakeDb('captured');
     const caller = fakeDb('caller');
     const effects = [guard(captured)] as unknown as SqlStatement[];
-    await runGuardEffects(asDb(caller), effects, actor, 'flush-key');
+    await nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]!.db).toBe(asDb(caller));
     expect(workflow.calls[0]!.id).toBe('flush-key');
@@ -236,7 +233,7 @@ describe('nativeMaintenanceGuard through the Collaboration guard flush', () => {
     const caller = fakeDb('caller');
     const foreign = fakeDb('foreign');
     const effects = [foreign.prepare('foreign-sql'), guard(captured)] as unknown as SqlStatement[];
-    await expect(runGuardEffects(asDb(caller), effects, actor, 'flush-key')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    await expect(nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects)).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
     expect(workflow.calls).toHaveLength(0);
   });
 });
@@ -246,21 +243,21 @@ describe('nativeMaintenanceWrite and nativeMaintenanceLockEffect caller context'
     const captured = fakeDb('captured');
     const first = fakeDb('first');
     const second = fakeDb('second');
-    const write = nativeMaintenanceWrite(asDb(captured), MAINTENANCE_WR_ATTACHMENT_WORK_VERSION, WRITE_VALUES, { companyId: 'company-1' }) as unknown as Guard;
+    const write = nativeMaintenanceWrite(asDb(captured), 'maintenance_wr_attachment_work_version', WRITE_VALUES, { companyId: 'company-1' }) as unknown as Guard;
     await write.withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(first), now: 1 }).withContext({ db: asDb(second) }).run();
     expect(second.prepared).toEqual([WRITE_SQL]);
     expect(first.prepared).toEqual([]);
     expect(captured.prepared).toEqual([]);
 
-    await nativeMaintenanceWrite(asDb(captured), MAINTENANCE_WR_ATTACHMENT_WORK_VERSION, WRITE_VALUES, { companyId: 'company-1' }).run();
+    await nativeMaintenanceWrite(asDb(captured), 'maintenance_wr_attachment_work_version', WRITE_VALUES, { companyId: 'company-1' }).run();
     expect(captured.prepared).toEqual([WRITE_SQL]);
 
-    const lock = nativeMaintenanceLockEffect(asDb(captured), MAINTENANCE_LK_PACKAGE_SOURCES, [], { companyId: 'company-1' }) as unknown as Guard;
+    const lock = nativeMaintenanceLockEffect(asDb(captured), 'maintenance_lk_package_sources', [], { companyId: 'company-1' }) as unknown as Guard;
     await lock.withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(first) }).withContext({ db: asDb(second) }).run();
     expect(second.prepared).toEqual([WRITE_SQL, LOCK_SQL]);
     expect(first.prepared).toEqual([]);
 
-    await nativeMaintenanceLockEffect(asDb(captured), MAINTENANCE_LK_PACKAGE_SOURCES, [], { companyId: 'company-1' }).run();
+    await nativeMaintenanceLockEffect(asDb(captured), 'maintenance_lk_package_sources', [], { companyId: 'company-1' }).run();
     expect(captured.prepared).toEqual([WRITE_SQL, LOCK_SQL]);
   });
 });

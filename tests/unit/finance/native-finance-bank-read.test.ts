@@ -181,7 +181,9 @@ describe('native Finance bank workspace transport', () => {
 			code: 'NATIVE_FINANCE_UNAVAILABLE',
 		});
 		delete process.env.ERPX_NATIVE_FINANCE_BANK_CONFIG;
-		await expect(nativeFinanceBankWorkspace(actor, 'acme', {})).resolves.toBeUndefined();
+		await expect(nativeFinanceBankWorkspace(actor, 'acme', {})).rejects.toMatchObject({
+			code: 'NATIVE_FINANCE_CONFIGURATION_REQUIRED',
+		});
 	});
 
 	it('serves the bounded GET envelope and maps configured failures', async () => {

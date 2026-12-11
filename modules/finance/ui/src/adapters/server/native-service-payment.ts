@@ -35,15 +35,15 @@ function workspace(value:unknown,holding:{holdingId:string},input:NativeJournalR
  if(c.holdingId!==holding.holdingId||c.companyId!==input.expected?.companyId||c.assignmentId!==input.expected.assignmentId||c.assignmentVersion!==input.expected.assignmentVersion||c.revision!==input.expected.revision||!integer(c.expiresAt,1)||c.expiresAt<=Date.now())return invalid();
  return value as unknown as Reply;
 }
-/** Only a successful persisted-source legacy verdict returns undefined.
- * Missing configuration, native denial and transport errors never select TS. */
+/** Fail-closed: a persisted-source legacy verdict never selects TS. Missing
+ * configuration, native denial and transport errors also never select TS. */
 export function createNativeServicePaymentReader(raw:string,transport?:NativeFinanceReadTransport){
  const config=nativeFinanceConfiguration(raw),owner=createNativeServiceReceiptRead(config,transport,runtime,'/runtime'),read=createNativeServiceReceiptRead(config,transport,workspace);
- return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string):Promise<NativePaymentView|undefined>=>{
+ return async(actor:NativeJournalPageContext,incoming:Pick<Headers,'get'>,holdingSlug:string,id:string):Promise<NativePaymentView>=>{
   if(!actor.authority||!actor.iam||actor.holdingSlug!==holdingSlug)throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
   const branchSlug=actor.scope.kind==='holding'?undefined:actor.scope.branchSlug,departmentSlug=actor.scope.kind==='department'?actor.scope.departmentSlug:undefined;
   const input={holdingSlug,journalId:id,branchSlug,departmentSlug,expected:{companyId:actor.companyId,assignmentId:actor.assignmentId,revision:actor.authority.revision,assignmentVersion:actor.authority.assignmentVersion}};
-  if(await owner(incoming,input)==='legacy')return undefined;
+  if(await owner(incoming,input)==='legacy')throw new NativeFinanceReadError('NATIVE_FINANCE_UNAVAILABLE',503);
   const result=await read(incoming,input),c=result.context;
   const expected={userId:actor.userId,holdingId:actor.holdingId,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId,branchSlug:branchSlug??null,departmentSlug:departmentSlug??null,assignmentId:actor.assignmentId,assignmentVersion:actor.authority.assignmentVersion,revision:actor.authority.revision,role:actor.role,assignmentScopeKind:actor.assignmentScope};
   if(Object.entries(expected).some(([k,v])=>c[k as keyof FinanceRenderedWorkContext]!==v)||!sameSet(actor.modules,c.modules)||!sameSet(actor.iam.permissions,c.permissions))throw new NativeFinanceReadError('NATIVE_FINANCE_CONTEXT_CHANGED');
@@ -56,14 +56,12 @@ export const nativeServicePaymentWorkspace=cache(async(actor:NativeJournalPageCo
  return createNativeServicePaymentReader(raw)(actor,await headers(),holdingSlug,id);
 });
 
-/** The existing REST read uses the same native projection as SSR. Undefined
- * still means only a successful non-Field verdict, never a failed native read. */
-export async function nativeServicePaymentReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response|undefined>{
+/** The existing REST read uses the same native projection as SSR, fail-closed. */
+export async function nativeServicePaymentReadback(request:Request,actor:NativeJournalPageContext,holdingSlug:string,id:string):Promise<Response>{
  const raw=process.env.ERPX_NATIVE_FINANCE_SERVICE_PAYMENT_CONFIG;
  try{
   if(raw===undefined)throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED',503);
   const data=await createNativeServicePaymentReader(raw)(actor,request.headers,holdingSlug,id);
-  if(!data)return undefined;
   const {nativeFilesMode,nativeSourceOnly,nativePurchaseControls,...wireData}=data;
   void nativeFilesMode;void nativeSourceOnly;void nativePurchaseControls;
   return Response.json({data:wireData},{headers:{'Cache-Control':'private, no-store'}});

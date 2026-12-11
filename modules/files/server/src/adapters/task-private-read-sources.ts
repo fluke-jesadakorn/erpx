@@ -10,6 +10,3 @@ export type TaskPrivateAttachmentSource={targetId:string;purposeKey:string;compo
 export async function taskPrivateAttachmentSource(database:SqlDatabase,companyId:string,linkId:string):Promise<TaskPrivateAttachmentSource|null>{
  return nativeFilesRead<TaskPrivateAttachmentSource>('RD_FILES_TASK_PRIVATE_SOURCE',[linkId,companyId],database,companyId);
 }
-export function taskPrivateAttachmentSourceReadLocks(database:SqlDatabase){
- return nativeFilesLock(FILES_LOCK_TASK_PRIVATE_SOURCES,database);
-}

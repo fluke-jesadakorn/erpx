@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import { ownerColumnProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r25-sources';
-
 const srcRoot = resolve(__dirname, '../../../modules/customer-authority/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const contract = JSON.parse(src('read-head-sources.json')) as { selectHead: string };
+const selectProjection = (projection: string, tail = '') =>
+  contract.selectHead.replace('{projection}', () => projection).replace('{tail}', () => tail);
+const ownerColumnProjection = (columns: string, table: string) => `${selectProjection(columns)} FROM ${table}`;
 
 // Exact pre-dedupe literals copied verbatim from HEAD (r24 baseline, BEFORE=61).
 const BINDINGS_COLS = `"id","company_id","order_id","customer_id","email","expires_at","status","reason","created_by","approved_by","reviewed_at","version","created_at","updated_at"`;
@@ -26,12 +28,12 @@ describe('Customer Authority read-tail r25 column/table projection family', () =
   });
 
   test('one shared literal, no inline copies, and pinned caller arguments', () => {
-    const shared = src('customer-authority-read-tail-r25-sources.ts');
-    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(shared).toContain('export const ownerColumnProjection');
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r25-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-tail-r40-sources.ts'))).toBe(false);
+    expect(src('read_head.rs')).toContain('pub fn render_select');
 
     const caller = src('last-audit-owner-projection-sources.ts');
+    expect(caller).toContain("from './read-head-sources.json' with { type: 'json' }");
     expect(caller).not.toContain(BINDINGS);
     expect(caller).not.toContain(IDENTITIES);
     expect(caller.match(/ownerColumnProjection\(/g) ?? []).toHaveLength(2);
@@ -41,30 +43,19 @@ describe('Customer Authority read-tail r25 column/table projection family', () =
     expect(caller).not.toMatch(/FOR\s+UPDATE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  test('r21-r24 builders, source locks and native kinds stay untouched', () => {
-    const r21 = src('customer-authority-read-sql.ts');
-    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(r21).toContain('export const jsonbAggFact');
-    expect(r21).toContain('export const bindingsExists');
+  test('retired r21/r22 builders stay absent; source locks and native kinds stay untouched', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters', 'customer-authority-read-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters', 'package-obligation-sql.ts'))).toBe(false);
 
-    const r22 = src('package-obligation-sql.ts');
-    expect(r22.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
-    expect(r22).toContain('export const latestSupportVersion');
-    expect(r22).toContain('export const supportAbsent');
-    expect(r22).toContain('export const commandAuditProbe');
-
-    const r23 = src('customer-authority-read-tail-r23-sources.ts');
-    expect(r23.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(r23).toContain('jsonbAggHead(');
-    expect(r23).toContain('export const jsonbImageProjection');
-
-    const r24 = src('customer-authority-read-tail-r24-sources.ts');
-    expect(r24.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(r24).toContain('export const bindingFactProjection');
-
-    const r26 = src('customer-authority-read-tail-r26-sources.ts');
-    expect(r26.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(r26).toContain('export const accessBindingOrderProjection');
+    for (const retired of [
+      'customer-authority-read-tail-r23-sources.ts',
+      'customer-authority-read-tail-r24-sources.ts',
+      'customer-authority-read-tail-r26-sources.ts',
+    ]) expect(existsSync(resolve(srcRoot, 'adapters', retired)), retired).toBe(false);
+    const owner = src('owner_read_sql.rs');
+    expect(owner).toContain('SQL_RD_PORTAL_PROJECTION_CORE');
+    expect(owner).toContain('SQL_RD_PACKAGE_OBLIGATION_FACTS');
+    expect(owner).toContain('o.number,o.state order_state');
 
     // Both closed projection keys are preserved; no fact kind or lock changed.
     const caller = src('last-audit-owner-projection-sources.ts');

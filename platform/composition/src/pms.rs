@@ -18,7 +18,8 @@ use erpx_finance_server::public::pms_money_capture::{
 use erpx_pms_server::public::booking::{
     PgPmsBookingMailRepository, PmsBookingCatalog, PmsBookingEmailClaim, PmsBookingEmailRow,
     PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailFacts, PmsBookingMailKind,
-    PmsBookingMailRepository, PmsBookingPurchaseGuard, PmsBookingTokenRef, PmsBookingTokenRow,
+    PmsBookingMailRepository, PmsBookingPaymentDrainReport, PmsBookingPurchaseGuard,
+    PmsBookingSettlementOutcome, PmsBookingTokenRef, PmsBookingTokenRow,
     PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert,
     PmsPublicBookingChangeLookup, PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
     PmsPublicBookingCheckoutFacts, PmsPublicBookingCheckoutRequest,
@@ -26,9 +27,11 @@ use erpx_pms_server::public::booking::{
     PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
     PmsPublicBookingRepository, PmsPublicBookingSnapshot, PmsPublicBookingStripe,
     PmsPublicBookingStripeReader, PmsPublicOffersHotel, PublicBookingPaymentStatus,
-    PublicBookingResponse, PublicChangeQuoteResponse, PublicQuoteResponse, booking_payment_status,
-    cancel_public_reservation, confirm_booking_change, create_public_reservation, public_change_quote,
-    public_offers, public_quote, queue_booking_mail_on_postgres,
+    PublicBookingResponse, PublicChangeQuoteResponse, PublicQuoteResponse,
+    UnavailablePmsBookingRefundProcessor, booking_payment_status, cancel_public_reservation,
+    confirm_booking_change, create_public_reservation, drain_pending_booking_payments,
+    public_change_quote, public_offers, public_quote, queue_booking_mail_on_postgres,
+    reconcile_booking_payment,
 };
 use erpx_pms_server::public::money_capture::PmsMoneyQuote;
 use erpx_pms_server::public::front_desk::{
@@ -41,7 +44,9 @@ use erpx_pms_server::public::guest_account::{
     pms_guest_account,
 };
 use erpx_pms_server::public::pms_http::{
-    PmsHttpBackend, PmsHttpBookingPaymentStatusRequest, PmsHttpCreateReservationRequest,
+    PmsHttpBackend, PmsHttpBookingDrainRequest, PmsHttpBookingPaymentStatusRequest,
+    PmsHttpBookingReconcileRequest,
+    PmsHttpCreateReservationRequest,
     PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicCancelRequest,
     PmsHttpPublicChangeConfirmRequest, PmsHttpPublicChangeQuoteRequest, PmsHttpPublicOffersRequest,
     PmsHttpPublicQuoteRequest, PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest,
@@ -1301,6 +1306,47 @@ impl<C: Clock + Send + Sync + 'static> PmsPublicBookingRepository for CapturingB
         row: &'a PmsPublicBookingChangePaymentInsert,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
         self.inner.insert_change_payment(row)
+    }
+
+    fn read_due_booking_payment_ids<'a>(
+        &'a mut self,
+        pending_updated_before: i64,
+        expired_expires_after: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Vec<String>, Self::Error> {
+        self.inner
+            .read_due_booking_payment_ids(pending_updated_before, expired_expires_after)
+    }
+
+    fn read_due_booking_refund_ids<'a>(
+        &'a mut self,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Vec<String>, Self::Error> {
+        self.inner.read_due_booking_refund_ids()
+    }
+
+    fn mark_payment_drained<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_payment_drained(attempt_id, now)
+    }
+
+    fn mark_payment_drain_failed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        code: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_payment_drain_failed(attempt_id, code, now)
+    }
+
+    fn mark_refund_drain_failed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        code: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_refund_drain_failed(attempt_id, code, now)
     }
 }
 
@@ -2803,6 +2849,87 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
             .map_err(business)?;
         unit.commit().await.map_err(|_| unavailable())?;
         Ok(status)
+    }
+
+    /// Pool-bound booking-payment reconcile by payment id (POS Stripe
+    /// drain caller, like the poll above): settlement reconcile on the
+    /// Holding pool unit, with the capture-bound repository, the real
+    /// Stripe reader, the booking-mail cipher and config bound exactly
+    /// as at the payment-status call site. The retained settle-existing
+    /// purchase authority stays with this pool unit wrapper
+    /// (`booking.rs` reconcile note); fails closed without pool, mail
+    /// config or cipher env.
+    pub async fn reconcile_booking_payment_pooled(
+        &self,
+        payment_id: String,
+    ) -> Result<PmsBookingSettlementOutcome, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = CapturingBookingRepository::new(
+            PgPmsBookingMailRepository::new(&mut unit),
+            Arc::clone(&self.clock),
+        );
+        let stripe = PmsBookingStripeReaderImpl::from_env();
+        let now = self.clock.now().get();
+        let outcome =
+            reconcile_booking_payment(&mut repository, &stripe, &cipher, &config, &payment_id, now)
+                .await
+                .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(outcome)
+    }
+
+    /// Pool-bound booking-payment drain turn (Holding jobs caller, like
+    /// the reconcile above): one bounded turn on the Holding pool unit —
+    /// reconcile every due attempt, then process every due refund — with
+    /// the capture-bound repository, the real Stripe reader, the
+    /// booking-mail cipher and config bound exactly as at the
+    /// payment-status call site. The refund leg stays fail-closed
+    /// (`UnavailablePmsBookingRefundProcessor`): no system-actor Finance
+    /// effects binding exists for the pooled worker yet, so each due
+    /// refund records its failure code and stays due instead of minting
+    /// a settlement here. Fails closed without pool, mail config or
+    /// cipher env.
+    pub async fn drain_booking_payments_pooled(
+        &self,
+    ) -> Result<PmsBookingPaymentDrainReport, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = CapturingBookingRepository::new(
+            PgPmsBookingMailRepository::new(&mut unit),
+            Arc::clone(&self.clock),
+        );
+        let stripe = PmsBookingStripeReaderImpl::from_env();
+        let refunds = UnavailablePmsBookingRefundProcessor;
+        let now = self.clock.now().get();
+        let report = drain_pending_booking_payments(
+            &mut repository,
+            &stripe,
+            &cipher,
+            &config,
+            &refunds,
+            now,
+        )
+        .await
+        .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(report)
     }
 
     /// Pool-bound public reservation creation (anonymous, like the
@@ -4495,6 +4622,43 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
             }
             Ok(PmsHttpResponse {
                 data: Value::Object(data),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn reconcile_booking_payment<'a>(
+        &'a self,
+        request: PmsHttpBookingReconcileRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let outcome = self
+                .service
+                .reconcile_booking_payment_pooled(request.payment_id)
+                .await?;
+            Ok(PmsHttpResponse {
+                data: serde_json::json!({
+                    "status": outcome.status,
+                    "paid": outcome.paid,
+                }),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn drain_booking_payments<'a>(
+        &'a self,
+        _request: PmsHttpBookingDrainRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let report = self.service.drain_booking_payments_pooled().await?;
+            Ok(PmsHttpResponse {
+                data: serde_json::json!({
+                    "reconciled": report.reconciled,
+                    "reconcileFailed": report.reconcile_failed,
+                    "refundsProcessed": report.refunds_processed,
+                    "refundsFailed": report.refunds_failed,
+                }),
                 context: serde_json::json!({}),
             })
         })

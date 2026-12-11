@@ -8,7 +8,7 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
 import type { JournalInput, JournalLineInput } from '@erpx/finance-server/domain/finance';
 import type { assetCarryingEvidence, AssetCarryBasis } from '@erpx/finance-server/public/finance-asset-carrying';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
-export interface OwnerCommands<Effect> {
+interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>): Promise<Result>;
 }

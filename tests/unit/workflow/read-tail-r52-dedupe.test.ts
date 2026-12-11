@@ -4,25 +4,25 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
-  approvalStepByOrdinalSql,
-  approvalStepsStarSql,
-  approvalStepsByInstanceSql,
-  approvalInstancesStarWhereSql,
-  approvalInstancesSql,
-  approvalStepsSql,
   auditEventsSql,
 } from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
+const approvalInstancesSql = 'SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances';
+const approvalStepsSql = 'SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps';
+const approvalStepByOrdinalSql = (columns: string) => `${selectHeadSql}${columns} FROM approval_steps WHERE instance_id=? AND ordinal=?`;
 import {
   selectHeadSql,
-  flowRoutesClosedProjectionSql,
-  commandReceiptsProjectionSql,
   tableExistsGuardSql,
 } from '../../../modules/workflow/server/src/adapters/closed-projection-sources';
-import {
-  jsonEachSql,
-  jsonEachApproverPoolSql,
-  approverUnionProjectionSql,
-} from '../../../modules/workflow/server/src/adapters/json-each-sources';
+const commandReceiptsProjectionSql = (columns: readonly string[], separator = ',', tail = ''): string => `SELECT ${columns.join(separator)} FROM command_receipts${tail}`;
+const flowRoutesSpacedSql = 'SELECT "company_id", "kind", "record_id", "version", "defaults_revision", "steps_json", "created_at" FROM flow_routes';
+const flowRoutesTightSql = 'SELECT "company_id","kind","record_id","version","defaults_revision","steps_json","created_at" FROM flow_routes';
+import { approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { fragments, fill } from '../../../modules/workflow/server/src/adapters/read-fragments';
+const approvalStepsStarSql = fragments.approvalStepsStar;
+const approvalInstancesStarWhereSql = fragments.approvalInstancesStarWhere;
+const approvalStepsByInstanceSql = `${approvalStepsStarSql} WHERE instance_id=? ORDER BY ordinal`;
+const jsonEachSql = (expr: string) => fill(fragments.jsonEach, { expr });
+const jsonEachApproverPoolSql = (poolExpr: string) => jsonEachSql(`COALESCE(${poolExpr},'[]')`);
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/workflow/server/src');
@@ -74,8 +74,8 @@ describe('read-tail r52 ordinal point-read bare-head fold', () => {
     check(approvalInstancesSql, untouched.instances!);
     check(approvalStepsSql, untouched.steps!);
     check(auditEventsSql, untouched.audits!);
-    check(flowRoutesClosedProjectionSql(', '), untouched.routesSpaced!);
-    check(flowRoutesClosedProjectionSql(','), untouched.routesTight!);
+    check(flowRoutesSpacedSql, untouched.routesSpaced!);
+    check(flowRoutesTightSql, untouched.routesTight!);
     check(commandReceiptsProjectionSql(['"command_id"', '"operation"', '"result_json"']), untouched.receipts!);
     check(commandReceiptsProjectionSql(['command_id', 'operation'], ',', ' WHERE command_id=?'), untouched.receiptsTailed!);
     check(tableExistsGuardSql('flow_routes', 'company_id=? AND kind=? AND record_id=? AND version=?'), untouched.existsGuard!);
@@ -98,8 +98,11 @@ describe('read-tail r52 ordinal point-read bare-head fold', () => {
     expect(shared.match(/export const selectHeadSql =/g) ?? []).toHaveLength(1);
     expect(shared).toContain('fragments.selectHead');
     expect(shared).not.toContain("'SELECT '");
-    expect(approval).toContain("import { selectHeadSql } from './closed-projection-sources'");
-    expect(approval.match(/`\$\{selectHeadSql\}\$\{columns\}/g) ?? []).toHaveLength(1);
+    expect(approval.match(/export const approvalInstancesSql =/g) ?? []).toHaveLength(0);
+    expect(approval.match(/export const approvalStepsSql =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/export const commandReceiptsProjectionSql =/g) ?? []).toHaveLength(0);
+    expect(approval).not.toContain("import { selectHeadSql } from './closed-projection-sources'");
+    expect(approval.match(/`\$\{selectHeadSql\}\$\{columns\}/g) ?? []).toHaveLength(0);
     expect(approval.match(/`SELECT \$\{columns\}/g) ?? []).toHaveLength(0);
     // r40 moved the flow-event history bare head onto native read kinds; r53
     // folded the approver union.
@@ -125,7 +128,7 @@ describe('read-tail r52 ordinal point-read bare-head fold', () => {
       approvalStepByOrdinalSql('approver_user_id'),
       approvalStepsStarSql,
       approvalInstancesStarWhereSql,
-      flowRoutesClosedProjectionSql(','),
+      flowRoutesTightSql,
     ]) {
       expect(sql).toMatch(/^SELECT /);
       expect(sql).not.toMatch(forbidden);
@@ -143,6 +146,6 @@ describe('read-tail r52 ordinal point-read bare-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

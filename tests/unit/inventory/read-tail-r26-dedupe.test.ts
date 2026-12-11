@@ -43,11 +43,11 @@ describe('Inventory read-tail r26 source-row scope projection dedupe', () => {
     expect(landedRecord).toContain("sourceScopeRowsSql(landedCostPurchaseSourceRows,'s')");
     expect(landedAttachment).not.toContain(landedInline);
     expect(landedAttachment).not.toContain('sourceScopeRowsSql(');
-    expect(landedAttachment).toContain('INVENTORY_RD_LANDED_ATTACHMENT_IMAGE');
-    expect(landedAttachment).toContain('INVENTORY_RD_LANDED_ATTACHMENT_FILE_SCOPE');
+    expect(landedAttachment).toContain('inventory_rd_landed_attachment_image');
+    expect(landedAttachment).toContain('inventory_rd_landed_attachment_file_scope');
     expect(quality).not.toContain(qualityInline);
     expect(quality).not.toContain('sourceScopeRowsSql');
-    expect(quality).toContain('INVENTORY_RD_QUALITY_PRODUCT_ENTRY');
+    expect(quality).toContain('inventory_rd_quality_product_entry');
     expect(landedRecord.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(1);
     expect(landedAttachment.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(0);
     expect(quality.match(/sourceScopeRowsSql\(/g) ?? []).toHaveLength(0);

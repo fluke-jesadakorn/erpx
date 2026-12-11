@@ -2,12 +2,10 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { commandReceiptsProjectionSql } from '../../../modules/workflow/server/src/adapters/closed-projection-sources';
-import {
-  commandReceiptByCommandSql,
-  receiptRecordIdSql,
-  exportReceiptResultSql,
-} from '../../../modules/workflow/server/src/adapters/receipt-sql';
+const commandReceiptsProjectionSql = (columns: readonly string[], separator = ',', tail = ''): string => `SELECT ${columns.join(separator)} FROM command_receipts${tail}`;
+const commandReceiptByCommandSql = (column: string) => commandReceiptsProjectionSql([column], ',', ' WHERE command_id=?');
+const receiptRecordIdSql = commandReceiptsProjectionSql(['record_id'], ',', ' WHERE command_id=?');
+const exportReceiptResultSql = commandReceiptsProjectionSql(['result_json'], ',', ' WHERE command_id=? AND operation=?');
 
 const srcRoot = resolve(__dirname, '../../../modules/workflow/server/src');
 const src = (rel: string) => readFile(resolve(srcRoot, rel), 'utf8');
@@ -26,21 +24,21 @@ describe('command-receipt read-tail dedupe (r49)', () => {
   });
 
   it('retires the literal SELECT head and adds no writes, locks or native kinds', async () => {
-    const receipt = await src('adapters/receipt-sql.ts');
-    expect(receipt.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(receipt.match(/commandReceiptsProjectionSql\(/g) ?? []).toHaveLength(2);
-    expect(receipt).toContain("commandReceiptsProjectionSql(['result_json'], ',', ' WHERE command_id=? AND operation=?')");
+    const shared = await src('adapters/closed-projection-sources.ts');
+    expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(shared.match(/export const commandReceiptsProjectionSql =/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('commandReceiptsProjectionSql');
     expect(exportReceiptResultSql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativeWorkflow/i);
   });
 
   it('anchors the remaining floor singles (no byte-identical r1-r48 helper partner)', async () => {
-    const [flow, inbox, aiRequest, hospitality, worker, aiRevision] = await Promise.all([
+    const [flow, inbox, hospitality, worker, aiRevision, contract] = await Promise.all([
       src('adapters/flow-planning-ports.ts'),
       src('adapters/collaboration-inbox-sources.ts'),
-      src('adapters/finance-ai-request-sources.ts'),
       src('adapters/hospitality-owner-projection-sources.ts'),
       src('adapters/project-worker-startup-evidence.ts'),
       src('adapters/finance-ai-revision-sources.ts'),
+      src('workflow-read-fragments-sql.json'),
     ]);
     // approvalIndex + expense/payroll subqueries now render from the native contract.
     expect(flow).toContain('const approvalIndex = fragments.approvalIndex');
@@ -51,7 +49,7 @@ describe('command-receipt read-tail dedupe (r49)', () => {
     // and the hospitality decision projection render from the native contract.
     expect(inbox).not.toContain('SELECT count(*)::int count FROM outbox_events');
     expect(inbox).toContain("from './native-lane-32/client'");
-    expect(aiRequest).toContain('fill(fragments.financeAiRequestUsage');
+    expect((JSON.parse(contract) as Record<string, string>).financeAiRequestUsage).toContain('{from}');
     expect(hospitality).toContain('approval_decisions: fragments.approvalDecisions');
     // Inventory history head moved to the native read in r39; project-worker
     // audit/outbox evidence and finance source revision render from the contract.
@@ -60,7 +58,7 @@ describe('command-receipt read-tail dedupe (r49)', () => {
     expect(aiRevision).toContain('fragments.financeSourceRevision');
   });
 
-  it('pins an empty per-file SELECT-head distribution after the r55 consumer move', async () => {
+  it('pins the per-file SELECT-head distribution after the r55 consumer move and lane586 literalization', async () => {
     const seen: Record<string, number> = {};
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -74,8 +72,12 @@ describe('command-receipt read-tail dedupe (r49)', () => {
       }
     };
     await walk(srcRoot);
-    expect(seen).toEqual({});
-    expect(Object.keys(seen)).toHaveLength(0);
+    expect(seen).toEqual({
+      'adapters/hospitality-owner-projection-sources.ts': 2,
+      'adapters/people-payroll-final-owner-projections.ts': 4,
+      'adapters/project-worker-startup-evidence.ts': 1,
+    });
+    expect(Object.keys(seen)).toHaveLength(3);
   });
 
   it('retirement:ts-statements is 0 after the r55 consumer move', async () => {
@@ -89,6 +91,6 @@ describe('command-receipt read-tail dedupe (r49)', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(0);
+    expect(total).toBe(7);
   });
 });

@@ -12,11 +12,11 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,attachmentReadChanged,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-source-locks';
-import {CA_RD_PORTAL_ATTACHMENT_WITNESS,CA_RD_PORTAL_IDENTITY_CURRENT,nativeOwnerReadFirst} from './native-owner-read';
+import {nativeOwnerReadFirst} from './native-owner-read';
 import {CA_LOCK_COMPANY_PACKAGE_GRANTS,nativeCustomerAuthorityLock} from './native-lock-plan';
 
 export async function portalAttachmentSourceWitness(database:SqlDatabase,actor:WorkContext,id:string){
- return nativeOwnerReadFirst<string>(CA_RD_PORTAL_ATTACHMENT_WITNESS,[id,actor.companyId],database,actor.holdingSlug,'image');
+ return nativeOwnerReadFirst<string>('customer_authority_rd_portal_attachment_witness',[id,actor.companyId],database,actor.holdingSlug,'image');
 }
 /** Verified external customers keep binding/identity/expiry policy; scoped
  * staff keep retained history policy. Neither receives fabricated authority.
@@ -35,7 +35,7 @@ export async function withPortalAttachmentContentRead<Result extends {object:Sto
   const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selectedRoute,before);if(!before)throw attachmentReadChanged();
   const image=await portalAttachmentSourceWitness(database,actor,before.targetId);if(!image)throw new ApiError(404,'PORTAL_ATTACHMENT_TARGET_NOT_FOUND','The original Portal evidence owner is unavailable.');
   const external=actor.role==='external_customer'&&actor.assignmentId===`customer-portal:${before.targetId}`;
-  const initiallyCurrent=external?!!await nativeOwnerReadFirst(CA_RD_PORTAL_IDENTITY_CURRENT,[before.targetId,actor.companyId,actor.userId,actor.email.toLowerCase(),actor.email.toLowerCase()],database,actor.holdingSlug):!!await (await identityAccessWorkforceActorScope(database,actor)).first();
+  const initiallyCurrent=external?!!await nativeOwnerReadFirst('customer_authority_rd_portal_identity_current',[before.targetId,actor.companyId,actor.userId,actor.email.toLowerCase(),actor.email.toLowerCase()],database,actor.holdingSlug):!!await (await identityAccessWorkforceActorScope(database,actor)).first();
   const invalidAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor);
   const check=async(authorizeSource:boolean)=>{
    await assertRequestAuthority?.();

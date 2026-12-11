@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
-const SHARED = 'adapters/pms-read-tail-r25-sql.ts';
-
 const FRAGMENTS = [
   { constant: 'PMS_GUEST_ACCOUNT_ID_MEMBER_SQL', sql: "AND r.data_json::jsonb->>'guestAccountId' IN (SELECT id FROM account_ids)", retired: true },
   { constant: 'PMS_GUEST_ACCOUNT_CASHIER_MEMBER_SQL', sql: "WHERE r.property_id=q.property_id AND r.kind='guest_account' AND r.id IN (SELECT id FROM account_ids)", retired: true },
@@ -25,10 +23,12 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('pms read-tail r25 byte-identical scoped member predicate dedupe', () => {
-  it('declares the surviving SQL text once and no retired fragment', async () => {
-    const shared = await src(SHARED);
-    for (const { constant, sql, retired } of FRAGMENTS) {
-      expect(shared.split(sql).length - 1, constant).toBe(retired ? 0 : 1);
+  it('retires the surviving SQL text to the native related-records kind', async () => {
+    const names = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names).not.toContain('pms-read-tail-r25-sql.ts');
+    const registry = await src('adapters/native_read_sql.rs');
+    for (const { constant, sql } of FRAGMENTS) {
+      expect(registry.split(sql).length - 1, constant).toBeGreaterThan(0);
     }
   });
 
@@ -40,7 +40,7 @@ describe('pms read-tail r25 byte-identical scoped member predicate dedupe', () =
     expect(pms.split('PMS_GUEST_ACCOUNT_CASHIER_MEMBER_SQL').length - 1).toBe(0); // r28 native port removed all uses and the import
     expect(pms.split('PMS_RESERVATION_ID_MEMBER_SQL').length - 1).toBe(0); // r28 native port removed all uses and the import
     expect(repo.split('PMS_GUEST_STAYS_CHOSEN_MEMBER_SQL').length - 1).toBe(0)
-    expect(repo).toContain('PMS_RD_OPERATION_RELATED_RECORDS'); // import + 1 use after r48
+    expect(repo).toContain("'pms_rd_operation_related_records'");
     for (const { sql } of FRAGMENTS) {
       expect(pms).not.toContain(sql);
       expect(repo).not.toContain(sql);
@@ -52,36 +52,33 @@ describe('pms read-tail r25 byte-identical scoped member predicate dedupe', () =
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     const pms = await src(PMS);
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command'");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     const rollout = await src('adapters/feature-availability.ts');
-    expect(rollout).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(rollout).toContain("nativePmsLockStatement('pms_lock_feature_rollout'");
     expect(rollout).not.toContain('FOR SHARE');
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('FOR UPDATE OF p');
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(registry).toContain('SELECT module_id FROM company_feature_rollouts WHERE company_id=? AND module_id=? FOR SHARE');
     const prior = [
-      ['adapters/native-pms-read.ts', 'PMS_RD_WRITE_CONTEXT'],
-      ['adapters/pms-read-tail-r18-sql.ts', 'PMS_BOOKING_PAYMENT_BY_ID_SQL'],
-      ['adapters/pms-read-tail-r19-sql.ts', 'PMS_IMPORT_BATCHES_FROM_SQL'],
       ['adapters/pms-read-tail-r20-sql.ts', 'PMS_PROPERTIES_PROJECTION_SQL'],
       ['adapters/pms-read-tail-r21-sql.ts', 'PMS_RECIPIENT_CROSS_JOIN_SQL'],
-      ['adapters/pms-read-tail-r22-sql.ts', 'PMS_STRIPE_REFUND_COLUMNS_SQL'],
-      ['adapters/pms-read-tail-r24-sql.ts', 'PMS_RECORDS_PROJECTION_PREFIX_SQL'],
     ];
     for (const [file, constant] of prior) {
       expect((await src(file)).split(constant).length - 1).toBe(1);
     }
+    expect((await src('adapters/native-pms-read.ts')).split('PMS_RD_WRITE_CONTEXT').length - 1).toBe(0);
+    expect((await src('adapters/pms-read-tail-r22-sql.ts')).split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(0);
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r24 after=420 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(116);
+    expect(count).toBe(60);
     expect(count).toBeLessThan(420);
   });
 });

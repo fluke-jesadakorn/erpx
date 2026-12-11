@@ -1,6 +1,6 @@
 import "server-only";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
-import { stripeEntrypointFacts } from "@erpx/pos-server/public/stripe-entrypoint-facts";
+import { stripeEntrypointFacts } from "@erpx/pos-server/adapters/stripe-entrypoint-facts";
 
 type ReadArguments<F extends (...args: never[]) => unknown> = Parameters<F> extends [unknown, ...infer Rest] ? Rest : never;
 

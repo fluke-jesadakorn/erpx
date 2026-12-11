@@ -8,17 +8,17 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assetsPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {ASSETS_RD_ASSET_EXISTS,ASSETS_RD_PLAN_EXISTS,ASSETS_RD_RECORD_ASSET_SOURCE,ASSETS_RD_RECORD_PLAN_SOURCE,ASSETS_RD_RECORD_WORK_SOURCE,ASSETS_RD_WORK_EXISTS,nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";
+import {nativeAssetsClockScalar,nativeAssetsReadFirst} from "./native-assets-read";
 
-export type AssetSourceKind="asset"|"maintenance_work"|"maintenance_plan";
-const definitions={asset:{table:"operational_assets",module:"assets",capability:"assets.register",kind:ASSETS_RD_ASSET_EXISTS,record:ASSETS_RD_RECORD_ASSET_SOURCE},maintenance_work:{table:"maintenance_work_orders",module:"maintenance",capability:"assets.maintenance",kind:ASSETS_RD_WORK_EXISTS,record:ASSETS_RD_RECORD_WORK_SOURCE},maintenance_plan:{table:"maintenance_preventive_plans",module:"maintenance",capability:"assets.preventive",kind:ASSETS_RD_PLAN_EXISTS,record:ASSETS_RD_RECORD_PLAN_SOURCE}} as const;
+type AssetSourceKind="asset"|"maintenance_work"|"maintenance_plan";
+const definitions={asset:{table:"operational_assets",module:"assets",capability:"assets.register",kind:"asset-source-exists",record:"asset-record-source-read"},maintenance_work:{table:"maintenance_work_orders",module:"maintenance",capability:"assets.maintenance",kind:"maintenance-work-source-exists",record:"maintenance-work-record-source-read"},maintenance_plan:{table:"maintenance_preventive_plans",module:"maintenance",capability:"assets.preventive",kind:"maintenance-plan-source-exists",record:"maintenance-plan-record-source-read"}} as const;
 /** Canonical owner-local fixed row-existence probe for Assets. Visibility,
  * record-source, clock-purchase and package-settlement EXISTS checks share this
  * one literal so the TS read tail carries no duplicate statement. The head is
  * the owner-local `assetProjectionFromSql` literal, from which this probe renders
  * byte-identically. Callers pass only owner-owned FROM and predicate fragments;
  * no SQL or relation name is accepted from a request. */
-export const assetSourceProbeSql=(from:string,where:string)=>assetProjectionFromSql("1",` ${from}`,` WHERE ${where}`);
+const assetSourceProbeSql=(from:string,where:string)=>assetProjectionFromSql("1",` ${from}`,` WHERE ${where}`);
 const assetSourceVisibleSql=(table:string,alias:string,idValue:string,tail="")=>`EXISTS(${assetSourceProbeSql(`${table} ${alias}`,`${alias}.id=${idValue}${tail}`)})`;
 /** Fixed owner kinds select the actual source table. Project/Learning worker
  * references and generic records do not acquire an Assets purchase rule. */

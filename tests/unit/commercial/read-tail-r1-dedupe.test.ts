@@ -10,11 +10,10 @@ describe('Commercial read-tail r1 change-set existence probe retirement', () => 
     expect(() => src('commercial-read-tail-r5-sources.ts')).toThrow();
     expect(domain()).toContain('pub const CHANGE_SET_EXISTS: &str = "package-grants.change-set-exists";');
     const grants = src('package-grants.ts');
-    expect(grants).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_EXISTS)');
+    expect(grants).toContain("nativeCommercialOwnerRead('package-grants.change-set-exists')");
     expect(grants).not.toContain('SELECT 1 FROM company_package_change_sets');
-    const lifecycle = src('company-package-lifecycle.ts');
-    expect(lifecycle.match(/nativeCommercialOwnerRead\(COMMERCIAL_RD_CHANGE_SET_EXISTS\)/g)).toHaveLength(2);
-    expect(lifecycle).not.toContain('receiptProbe');
+    expect(() => src('company-package-lifecycle.ts')).toThrow();
+    expect(domain()).toContain('pub const CHANGE_SET_EXISTS: &str = "package-grants.change-set-exists";');
   });
 
   test('the native plan registry owns the exact bytes and one bind', () => {

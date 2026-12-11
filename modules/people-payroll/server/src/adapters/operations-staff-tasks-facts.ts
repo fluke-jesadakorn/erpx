@@ -1,8 +1,8 @@
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { type TaskDetail } from '@erpx/operations-server/public/staff-tasks-contract';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 export function StaffTasksPeoplePayrollFacts(database: SqlDatabase) {
     return { readTaskDetailDelegationHistory(companyId: string, id: string) {
-            return nativePeoplePayrollReadAll<TaskDetail["delegationHistory"][number]>(PEOPLE_PAYROLL_RD_OPERATIONS_STAFF_TASK_DELEGATION_HISTORY, [companyId, id], database);
+            return nativePeoplePayrollReadAll<TaskDetail["delegationHistory"][number]>('people_payroll_rd_operations_staff_task_delegation_history', [companyId, id], database);
         } };
 }

@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingTeamAccessSql, messagingMemberExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 247 retired messagingMemberExists; local oracle pins the retired bytes.
+const messagingMemberExists = (table: string, groupCol: string, groupRef: string) => `EXISTS(SELECT 1 FROM ${table} m WHERE m.${groupCol}=${groupRef} AND m.user_id=?)`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -19,9 +20,13 @@ const TEAM_MEMBER = messagingMemberExists('messaging_team_members','team_id','t.
 const TEAM_BY_ID = 'SELECT t.* FROM messaging_teams t WHERE t.id=? AND t.company_id=? AND ((NOT t.organization_managed AND ' + TEAM_MEMBER + ') OR (t.organization_managed AND MANAGED_SQL))';
 
 describe('Collaboration read-tail r31 parameterized family', () => {
-  test('retains the scoped Team point reader and moves the Overview list to Axum', () => {
-    expect(messagingTeamAccessSql('t.id=? AND ', MANAGED, '')).toBe(TEAM_BY_ID);
-    expect(shared.match(/export const messagingTeamAccessSql=/g) ?? []).toHaveLength(1);
+  // messagingTeamAccessSql retired: the scoped team reader is owned by the
+  // native messaging_team_read kind and the Overview list by Axum; no TS
+  // generator remains.
+  test('messagingTeamAccessSql is absent from the shared fragment file', () => {
+    expect(shared.match(/messagingTeamAccessSql/g) ?? []).toHaveLength(0);
+    expect(shared.match(/messagingMemberExists/g) ?? []).toHaveLength(0);
+    expect(TEAM_BY_ID).toContain('FROM messaging_teams t WHERE t.id=?');
     expect(messaging).toContain("nativeOwnerReadFirst<MessagingTeam>(db, companyId, 'messaging_team_read', [id, companyId, userId, userId2])");
     expect((messaging.match(/messagingTeamAccessSql\(/g) ?? []).length).toBe(0);
     const native = readFileSync(resolve(__dirname, "../../../platform/composition/src/collaboration.rs"), "utf8");
@@ -35,7 +40,8 @@ describe('Collaboration read-tail r31 parameterized family', () => {
 describe('Collaboration read-tail r31 lock/notification isolation', () => {
   test('lock statements and notification helpers stay untouched', () => {
     const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/;
-    expect(lockRe.test(messagingTeamAccessSql('', MANAGED, ''))).toBe(false);
+    expect(lockRe.test(TEAM_BY_ID)).toBe(false);
+    expect(shared).not.toContain('messagingTeamAccessSql');
     expect(messagingPurchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(messagingPurchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
     expect(src('work-social-purchases.ts')).toContain("'work_social_unclaimable_pick'");

@@ -1,11 +1,15 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
+vi.mock('next/headers', () => ({
+  headers: async () =>
+    new Headers({ host: 'acme.example.test', cookie: '__Host-erpx-product=session' }),
+}));
 import {
-  createNativeCrmActivityWorkspaceClient,
-  nativeCrmActivityWorkspaceConfiguration,
-  NativeCrmActivityWorkspaceError,
+  nativeCrmActivityWork,
+  nativeCrmActivityWorkspace,
 } from '../../../modules/crm/server/src/adapters/native-activity-workspace';
 
 const config = JSON.stringify({
@@ -20,11 +24,6 @@ const config = JSON.stringify({
     },
   ],
 });
-const incoming = () =>
-  new Headers({
-    host: 'acme.example.test',
-    cookie: '__Host-erpx-product=session',
-  });
 const actor = {
   userId: 'user',
   holdingId: 'h001',
@@ -110,34 +109,60 @@ const workData = [
     relationships: ['assigned'],
   },
 ];
-const ok = (data: unknown) =>
-  new Response(JSON.stringify({ data, context }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
+type Responder = (req: IncomingMessage, res: ServerResponse) => void;
+const reply =
+  (status: number, body: string): Responder =>
+  (_req, res) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(body);
+  };
+const okReply = (data: unknown): Responder => reply(200, JSON.stringify({ data, context }));
+let server: Server;
+let responder: Responder = reply(500, '{}');
+let lastRequest: { url: string; headers: IncomingMessage['headers'] } | undefined;
+const unavailable = { status: 503, code: 'NATIVE_CRM_ACTIVITY_WORKSPACE_UNAVAILABLE' };
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    lastRequest = { url: req.url ?? '', headers: req.headers };
+    responder(req, res);
   });
-const client = (transport: any) =>
-  createNativeCrmActivityWorkspaceClient(nativeCrmActivityWorkspaceConfiguration(config), transport);
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address() as { port: number };
+  process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG = JSON.stringify({
+    ...JSON.parse(config),
+    privateBaseUrl: `http://127.0.0.1:${port}`,
+  });
+});
+
+afterAll(async () => {
+  delete process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG;
+  server.closeAllConnections?.();
+  await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+});
 
 describe('native CRM activity workspace strict client', () => {
   it('forwards the registered Holding, session and CAS context and validates workspace', async () => {
-    const transport = vi.fn().mockResolvedValue(ok(workspaceData));
-    const result = await client(transport).workspace(incoming(), actor, 'lead-1');
+    responder = okReply(workspaceData);
+    lastRequest = undefined;
+    const result = await nativeCrmActivityWorkspace(actor, 'lead-1');
     expect(result.lead.id).toBe('lead-1');
     expect(result.items[0].activity_type).toBe('call');
     expect(result.purchase?.revision).toBe('7');
-    const [url, headers] = transport.mock.calls[0] as [URL, Headers];
+    const url = new URL(lastRequest!.url, 'http://127.0.0.1');
     expect(url.pathname).toBe('/api/v1/holdings/acme/crm/activities');
     expect(url.searchParams.get('leadId')).toBe('lead-1');
-    expect(headers.get('host')).toBe('acme.example.test');
-    expect(headers.get('cookie')).toBe('__Host-erpx-product=session');
-    expect(headers.get('x-erpx-context-company')).toBe('company');
-    expect(headers.get('x-erpx-context-revision')).toBe('7');
+    expect(lastRequest!.headers.host).toBe('acme.example.test');
+    expect(lastRequest!.headers.cookie).toBe('__Host-erpx-product=session');
+    expect(lastRequest!.headers['x-erpx-context-company']).toBe('company');
+    expect(lastRequest!.headers['x-erpx-context-revision']).toBe('7');
   });
 
   it('requests the work route without query and accepts optional canAct', async () => {
-    const transport = vi.fn().mockResolvedValue(ok([{ ...workData[0], canAct: false }]));
-    const result = await client(transport).work(incoming(), actor);
-    const [url] = transport.mock.calls[0] as [URL, Headers];
+    responder = okReply([{ ...workData[0], canAct: false }]);
+    lastRequest = undefined;
+    const result = await nativeCrmActivityWork(actor);
+    const url = new URL(lastRequest!.url, 'http://127.0.0.1');
     expect(url.pathname).toBe('/api/v1/holdings/acme/crm/activities/work');
     expect(url.search).toBe('');
     expect(result[0].canAct).toBe(false);
@@ -149,37 +174,38 @@ describe('native CRM activity workspace strict client', () => {
     ['wrong lead id', { ...workspaceData, lead: { ...workspaceData.lead, id: 'other' } }],
     ['cross-company row', { ...workspaceData, items: [{ ...row, company_id: 'other' }] }],
   ])('rejects %s without falling back', async (_name, data) => {
-    const transport = vi.fn().mockResolvedValue(ok(data));
-    await expect(client(transport).workspace(incoming(), actor, 'lead-1')).rejects.toBeInstanceOf(
-      NativeCrmActivityWorkspaceError,
-    );
+    responder = okReply(data);
+    await expect(nativeCrmActivityWorkspace(actor, 'lead-1')).rejects.toMatchObject(unavailable);
   });
 
   it('rejects a changed context and a non-200 reply', async () => {
-    const changed = ok(workspaceData);
-    const wrong = new Response(JSON.stringify({ data: workspaceData, context: { ...context, revision: 9 } }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
+    responder = reply(
+      200,
+      JSON.stringify({ data: workspaceData, context: { ...context, revision: 9 } }),
+    );
+    await expect(nativeCrmActivityWorkspace(actor, 'lead-1')).rejects.toMatchObject({
+      status: 409,
+      code: 'WORK_CONTEXT_CHANGED',
     });
-    await expect(
-      client(() => Promise.resolve(wrong)).workspace(incoming(), actor, 'lead-1'),
-    ).rejects.toMatchObject({ code: 'NATIVE_CRM_ACTIVITY_CONTEXT_CHANGED' });
-    await expect(
-      client(() => Promise.resolve(new Response('{}', { status: 503 }))).work(incoming(), actor),
-    ).rejects.toBeInstanceOf(NativeCrmActivityWorkspaceError);
-    void changed;
+    responder = reply(503, '{}');
+    await expect(nativeCrmActivityWork(actor)).rejects.toMatchObject(unavailable);
   });
 
-  it('fails closed on invalid configuration', () => {
-    const reservedPort = nativeCrmActivityWorkspaceConfiguration(
-      JSON.stringify({ ...JSON.parse(config), privateBaseUrl: 'http://127.0.0.1:3100' }),
-    );
-    expect(() => createNativeCrmActivityWorkspaceClient(reservedPort)).toThrow(
-      NativeCrmActivityWorkspaceError,
-    );
-    expect(() =>
-      nativeCrmActivityWorkspaceConfiguration(JSON.stringify({ privateBaseUrl: 'nope' })),
-    ).toThrow(NativeCrmActivityWorkspaceError);
+  it('fails closed on invalid configuration', async () => {
+    const valid = process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG;
+    try {
+      process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG = JSON.stringify({
+        ...JSON.parse(config),
+        privateBaseUrl: 'http://127.0.0.1:3100',
+      });
+      await expect(nativeCrmActivityWorkspace(actor, 'lead-1')).rejects.toMatchObject(unavailable);
+      process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG = JSON.stringify({
+        privateBaseUrl: 'nope',
+      });
+      await expect(nativeCrmActivityWorkspace(actor, 'lead-1')).rejects.toMatchObject(unavailable);
+    } finally {
+      process.env.ERPX_NATIVE_CRM_ACTIVITY_WORKSPACE_CONFIG = valid;
+    }
   });
 });
 
@@ -193,17 +219,35 @@ describe('CRM activity workspace TS authority retirement', () => {
   const sql = /SELECT\s|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET/i;
 
   it('keeps the replaced reader and the native transport SQL-free', () => {
-    expect(src('activities.ts')).not.toMatch(sql);
+    expect(existsSync(resolve(owner, 'adapters', 'activities.ts'))).toBe(false);
     expect(src('native-activity-workspace.ts')).not.toMatch(sql);
   });
 
   it('routes both reads through the native client with no TypeScript fallback', () => {
-    const reader = src('activities.ts');
-    expect(reader).toContain(
-      "import { nativeCrmActivityWorkspace, nativeCrmActivityWork } from './native-activity-workspace'",
+    const transport = src('native-activity-workspace.ts');
+    expect(existsSync(resolve(owner, 'adapters', 'activity_workspace.rs'))).toBe(true);
+    expect(transport).toContain('export async function nativeCrmActivityWorkspace(');
+    expect(transport).toContain('export async function nativeCrmActivityWork(');
+    expect(src('leads.ts')).toContain(
+      "import { nativeCrmActivityWork } from './native-activity-workspace'",
     );
-    expect(reader).toContain('return nativeCrmActivityWorkspace(a, id)');
-    expect(reader).toContain('return nativeCrmActivityWork(a)');
+    expect(src('leads.ts')).toContain('activityWork:async()=>nativeCrmActivityWork(a)');
+  });
+
+  it('exports only the prod-called workspace surface', () => {
+    const transport = src('native-activity-workspace.ts');
+    expect(transport).toContain('export type NativeCrmActivityWorkspaceData');
+    for (const dead of [
+      'export type NativeCrmActivityPurchase',
+      'export type NativeCrmActivityRow',
+      'export type NativeCrmWorkItem',
+      'export type NativeCrmActivityWorkspaceConfiguration',
+      'export type NativeCrmActivityWorkspaceTransport',
+      'export class NativeCrmActivityWorkspaceError',
+      'export function nativeCrmActivityWorkspaceConfiguration(',
+      'export function createNativeCrmActivityWorkspaceClient(',
+    ])
+      expect(transport).not.toContain(dead);
   });
 
   it('does not regrow owner TS statements past the integrated floor of 23', () => {

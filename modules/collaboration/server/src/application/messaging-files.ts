@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
 import { metadata } from '@erpx/collaboration-server/domain/messaging-files';
-export interface MessageFileCommands<Effect> {
+interface MessageFileCommands<Effect> {
     replay<Result>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[]): Promise<Result>;
 }

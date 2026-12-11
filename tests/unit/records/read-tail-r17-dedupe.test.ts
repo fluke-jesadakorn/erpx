@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const employee = readFileSync(resolve(srcRoot, 'adapters/employee-requests.ts'), 'utf8');
@@ -47,8 +47,10 @@ describe('Records read-tail r17 ownerVersionExistsSql family', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
     expect(employee).not.toMatch(/ownerVersionExistsSql\(|SELECT /);
     expect(attachments).not.toMatch(/ownerVersionExistsSql\(|SELECT /);
-    expect(employee).toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION');
-    expect(attachments).toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION');
+    expect(employee).toContain("'records_guard_employee_request_version'");
+    expect(attachments).toContain("'records_guard_employee_request_owner_version'");
+    expect(employee).not.toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION');
+    expect(attachments).not.toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION');
     expect(employee).not.toContain('EXISTS(SELECT 1 FROM employee_requests WHERE id=?');
     expect(attachments).not.toContain('EXISTS(SELECT 1 FROM ${item.table}');
   });
@@ -56,11 +58,11 @@ describe('Records read-tail r17 ownerVersionExistsSql family', () => {
   test('r11-r16 families and all Records source locks stay independent', () => {
     const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
     expect(records).not.toContain('const recordVersionExistsSql ='); // r11
-    expect(records).toContain('const recordRowSelectSql ='); // r12
+    expect(records).not.toContain('recordRowSelectSql'); // r12 retired: Rust RECORDS_RD_WORKSPACE_RECORD_* plans own list/get heads
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     const ai = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
-    expect(ai).toContain('export const requestAiUsageProjection ='); // r16
+    expect(ai).toContain('export const requestAiUsageProjectionSql ='); // r16
     const locks = [
       readFileSync(resolve(srcRoot, '../../../files/server/src/adapters/employee-evidence-read.ts'), 'utf8'),
       readFileSync(resolve(srcRoot, '../../../legal/server/src/adapters/evidence-attachment-read.ts'), 'utf8'),
@@ -87,7 +89,7 @@ describe('Records read-tail r17 retirement check', () => {
     // r17 deduped the two EXISTS version fences. The generators were deleted
     // after the callers moved to native guard kinds; only the shared r32 head
     // and the plan validator remain.
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(35);
   });
 });

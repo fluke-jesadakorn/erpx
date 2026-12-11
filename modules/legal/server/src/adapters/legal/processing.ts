@@ -10,10 +10,10 @@ import {nativeLegalCommandCommit} from "../native-legal-command";
 import {createLegalProcessingApplication,type LegalProcessingKind} from "@erpx/legal-server/application/processing";
 import { legalTrustProcessing } from '@erpx/collaboration-server/public/native/native-legal-trust-processing';
 import { nativeInspectionSourceRead } from '../native-legal-auxiliary';
-import { nativeLegalGuard, LEGAL_GUARD_PROCESSING_RATE } from '../native-legal-read';
+import { nativeLegalGuard } from '../native-legal-read';
 function application(db:SqlDatabase,a:WorkContext){return createLegalProcessingApplication({actor:()=>a,access:(actor,id)=>access(db,actor,id),documents:{access:(actor,id)=>documentAccess(db,actor,id)},clock:{now:()=>Date.now()},error:(status,code,message)=>new ApiError(status,code,message),repository:{
  queue:(d,item,kind,key,rateSince,created)=>withLegalPurchasedCommand(db,a,{key,id:item.id,operation:`legal.processing.${kind}`,purpose:"new-work",permission:"legal.read",additional:["legal.documents"]},async owner=>nativeLegalCommandCommit(owner,a,key,`legal.processing.${kind}`,{documentId:d.id,kind},item.id,item.version,{id:item.id,jobId:key,state:"queued"},[
- ...guards(owner,a,item.id,item.version,key),nativeLegalGuard(LEGAL_GUARD_PROCESSING_RATE,key,"processing-rate",[a.companyId,rateSince],owner),
+ ...guards(owner,a,item.id,item.version,key),nativeLegalGuard('legal_guard_processing_rate',key,"processing-rate",[a.companyId,rateSince],owner),
  await legalTrustProcessing(owner,a.companyId,a.userId).job({ key, itemId: item.id, documentId: d.id, checksum: d.checksum, kind, actorJson: JSON.stringify(a), created })])),
  }});}
 // Native owner read: the axum/sqlx port owns the document-to-item SQL and binds

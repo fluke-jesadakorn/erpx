@@ -2,7 +2,7 @@ import type { OwnerCommandFlowTarget } from "@erpx/platform-contracts/command-fl
 import type {CommandActor} from '@erpx/workflow-server/domain/commands';
 import {flowCommandTarget} from '@erpx/workflow-server/domain/flow-routing';
 import type {FlowKind} from "@erpx/platform-shared-ui/lib/flow";
-export interface CommandPolicyPorts<Effect>{
+interface CommandPolicyPorts<Effect>{
  financeReview(actor:CommandActor,operation:string,recordId:string,version:number,input:unknown,key:string):Promise<Effect[]>;
  invoiceTarget(actor:CommandActor,recordId:string):Promise<OwnerCommandFlowTarget|null>;
  expensePaymentTarget(actor:CommandActor,operation:string,recordId:string):Promise<OwnerCommandFlowTarget|null>;

@@ -11,7 +11,9 @@ import type {HandbookPurchaseControls} from '@erpx/collaboration-server/public/h
 import {DraftFormDrawer} from '@erpx/platform-ui/components/draft-form-drawer';
 import {useEffect,useRef,useState} from 'react';
 import {registerUnsavedWork} from '@erpx/work-projection-ui/lib/context-switch';
-import type { HandbookRevision, handbookEditorOptions } from "@erpx/platform-runtime-server/public/handbook";
+import type { HandbookRevision } from "@erpx/collaboration-server/public/handbook";
+import type { createHandbookService } from "@erpx/collaboration-server/application/handbook";
+type handbookEditorOptions = ReturnType<typeof createHandbookService>["handbookEditorOptions"];
 import styles from "@erpx/platform-workplace/components/services.module.css";
 import { Card } from "@erpx/platform-ui/components/foundation";
 export function HandbookEditor({

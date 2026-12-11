@@ -19,11 +19,11 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativeOperationsReadFirst,OPERATIONS_RD_TASK_ATTACHMENT_IMAGE} from './native-operations-read';
+import {nativeOperationsReadFirst} from './native-operations-read';
 import {nativeOperationsLock,OPERATIONS_LOCK_TASK_ATTACHMENT_READ_SOURCES} from './native-operations-plan';
 
 async function taskImage(database:SqlDatabase,actor:WorkContext,id:string){
- return nativeOperationsReadFirst<{image:string}>(OPERATIONS_RD_TASK_ATTACHMENT_IMAGE,[id,actor.companyId],database).then(row=>row?.image??null);
+ return nativeOperationsReadFirst<{image:string}>('operations_rd_task_attachment_image',[id,actor.companyId],database).then(row=>row?.image??null);
 }
 function changed(){return new ApiError(409,'WORK_TASK_FILE_READ_CHANGED','The private task evidence, source or current authority changed while the file was being read.');}
 async function current(database:SqlDatabase,actor:WorkContext){

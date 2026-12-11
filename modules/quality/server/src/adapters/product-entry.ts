@@ -12,17 +12,17 @@ import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {nativeQualityHoldDetail} from '../../../ui/src/public/server';
-import {nativeQualityPlanFirst,RD_PRODUCT_ENTRY_SOURCE} from "./native-quality-read";
+import {nativeQualityPlanFirst} from "./native-quality-read";
 /** Read-only role candidate discovery. Entry never creates a WorkContext,
  * chooses an assignment or returns a private source/purchase snapshot. */
 export async function qualityProductSourceEntry(database:SqlDatabase,scope:QualityProductEntryScope,target:QualitySourceEntry){
  if(scope.departmentId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  if(target.kind==="count")return salesQualityCountProductEntry(database,scope,target.id);
- const row=await nativeQualityPlanFirst<{kind:string}>(RD_PRODUCT_ENTRY_SOURCE,[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database);
+ const row=await nativeQualityPlanFirst<{kind:string}>("quality_rd_product_entry_source",[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database);
  return row?{capability:row.kind==="customer-return"?"sales.orders":row.kind==="receipt"?"supply.receiving":"supply.quality",purchasePurpose:"history" as const}:null;
 }
 
-export type QualitySourceBackdrop={kind:QualitySourceEntry["kind"];title:string;description:string;status:string};
+type QualitySourceBackdrop={kind:QualitySourceEntry["kind"];title:string;description:string;status:string};
 async function strictSourceScope(database:SqlDatabase,actor:WorkContext,target:QualitySourceEntry,captured?:QualityProductEntryScope){
   // Current assignment, Company/branch scope, permission and purchase history
   // are verified inside the native detail_core owner unit by the caller's

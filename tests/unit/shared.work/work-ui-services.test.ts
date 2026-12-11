@@ -1,5 +1,5 @@
 import {expect,it,vi} from "vitest";
-import {createFrontAppService,type FrontPorts} from "@erpx/work-projection-server/application/front-app";
+import {createFrontAppService} from "@erpx/work-projection-server/application/front-app";
 import {createFrontQuickAccessService} from "@erpx/work-projection-server/application/front-quick-access";
 import {createListPageReader} from "@erpx/work-projection-server/application/list-page";
 import {createStaffApiService,type StaffApiPorts} from "@erpx/work-projection-server/application/staff-api";
@@ -8,14 +8,16 @@ import {createNavigationContextService} from "@erpx/work-projection-server/appli
 import {createNavigationCountService} from "@erpx/work-projection-server/application/navigation-counts";
 import {createStorefrontIconService} from "@erpx/work-projection-server/application/front-icon";
 import {createPageLayoutService,type PageLayoutUnit} from "@erpx/work-projection-server/application/page-layouts";
-import {createFlowSettingsHubQuery,type FlowSettingsHubPorts} from "@erpx/work-projection-server/application/flow-settings-hub";
-import {createRequestAdministrationQuery,type RequestAdministrationPorts} from "@erpx/records-server/application/request-administration";
+import {createFlowSettingsHubQuery} from "@erpx/work-projection-server/application/flow-settings-hub";
+import {createRequestAdministrationQuery} from "@erpx/records-server/application/request-administration";
 import type {WorkContext,AccountAccessContext} from "@erpx/identity-access-server/public/authorization";
 import type {ActiveWorkSelection} from "@erpx/work-projection-server/domain/work-role-store";
 import type {WorkspaceHoldingChoice} from "@erpx/work-projection-ui/lib/workspace-choice";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {nativeSocialPageDataSSR} from "@erpx/collaboration-server/public/native-social-page";
 import * as nativeHttp from "@erpx/platform-runtime-server/public/native-http";
+type FrontPorts = Parameters<typeof createFrontAppService>[0];
+type FlowSettingsHubPorts = Parameters<typeof createFlowSettingsHubQuery>[0];
 function only<T>(values:Partial<T>):T {return new Proxy(values,{get(target,name){if(name==="then")return undefined;if(name in target)return Reflect.get(target,name);throw Error(`Unexpected port ${String(name)}`);}}) as T;}
 const actor={userId:"user",sessionId:"session",companyId:"company",holdingId:"holding",holdingSlug:"acme",role:"owner",assignmentId:"assignment",scope:{kind:"holding",holdingSlug:"acme"}} as unknown as WorkContext;
 const error=(status:number,code:string,message:string)=>new ApiError(status,code,message);
@@ -148,7 +150,7 @@ it("prepares the Flow repository before evaluating current authority", async () 
   expect(calls).toEqual(["prepare", "access", "authority"]);
 });
 it("denies request administration before reading request or route data", async () => {
-  const app = createRequestAdministrationQuery(only<RequestAdministrationPorts>({ prepare: async () => undefined, owner: async () => false }));
+  const app = createRequestAdministrationQuery(only<Parameters<typeof createRequestAdministrationQuery>[0]>({ prepare: async () => undefined, owner: async () => false }));
   expect(await app("private-request")).toBeNull(); expect(await app()).toBeNull();
 });
 const nativeSocialActor = { ...actor, authority: { sessionId: "session", revision: 1, assignmentVersion: 2 } };
@@ -186,26 +188,26 @@ it("recovers Home personal-summary failure without hiding either feed stream", a
 });
 
 it("filters inactive request routing and loads resource candidates only for blocked equipment work", async () => {
-  type Request = Awaited<ReturnType<RequestAdministrationPorts["list"]>>[number];
-  type Detail = Awaited<ReturnType<RequestAdministrationPorts["detail"]>>;
+  type Request = Awaited<ReturnType<Parameters<typeof createRequestAdministrationQuery>[0]["list"]>>[number];
+  type Detail = Awaited<ReturnType<Parameters<typeof createRequestAdministrationQuery>[0]["detail"]>>;
   const requests = ([
     { id: "draft", kind: "equipment", state: "draft" },
     { id: "blocked-equipment", kind: "equipment", state: "awaiting_approval" },
     { id: "blocked-service", kind: "service", state: "received" },
     { id: "healthy-service", kind: "service", state: "received" },
   ] satisfies Pick<Request, "id" | "kind" | "state">[]).map(request => only<Request>(request));
-  const detail = vi.fn<RequestAdministrationPorts["detail"]>(async id => only<Detail>({ request: requests.find(request => request.id === id)!, blockedReason: id.startsWith("blocked-") ? "Coverage unavailable" : null }));
-  const route = vi.fn<RequestAdministrationPorts["route"]>(async () => ({ scope: { company_id: "company", branch_id: null, department_id: null }, steps: [], blockedReason: null }));
+  const detail = vi.fn<Parameters<typeof createRequestAdministrationQuery>[0]["detail"]>(async id => only<Detail>({ request: requests.find(request => request.id === id)!, blockedReason: id.startsWith("blocked-") ? "Coverage unavailable" : null }));
+  const route = vi.fn<Parameters<typeof createRequestAdministrationQuery>[0]["route"]>(async () => ({ scope: { company_id: "company", branch_id: null, department_id: null }, steps: [], blockedReason: null }));
   const issues = await createRequestAdministrationQuery({ prepare: async () => undefined, owner: async () => true, list: async () => requests, detail, route })();
   expect(detail.mock.calls.map(([id]) => id)).toEqual(["blocked-equipment", "blocked-service", "healthy-service"]);
   expect(issues?.map(issue => issue.request.id)).toEqual(["blocked-equipment", "blocked-service"]);
   expect(route).toHaveBeenCalledTimes(1); expect(route.mock.calls[0][0]).toBe(requests[1]); expect(issues?.[1].route).toBeNull();
 });
 it("retains a specifically requested healthy routing record instead of requiring a blocker", async () => {
-  type Detail = Awaited<ReturnType<RequestAdministrationPorts["detail"]>>;
+  type Detail = Awaited<ReturnType<Parameters<typeof createRequestAdministrationQuery>[0]["detail"]>>;
   const request = only<Detail["request"]>({ id: "selected-service", kind: "service", state: "received" });
-  const detail = vi.fn<RequestAdministrationPorts["detail"]>(async () => only<Detail>({ request, blockedReason: null }));
-  const issues = await createRequestAdministrationQuery(only<RequestAdministrationPorts>({ prepare: async () => undefined, owner: async () => true, detail }))("selected-service");
+  const detail = vi.fn<Parameters<typeof createRequestAdministrationQuery>[0]["detail"]>(async () => only<Detail>({ request, blockedReason: null }));
+  const issues = await createRequestAdministrationQuery(only<Parameters<typeof createRequestAdministrationQuery>[0]>({ prepare: async () => undefined, owner: async () => true, detail }))("selected-service");
   expect(detail).toHaveBeenNthCalledWith(1, "selected-service"); expect(detail).toHaveBeenNthCalledWith(2, "selected-service");
   expect(issues?.[0].request).toBe(request); expect(issues?.[0].route).toBeNull();
 });

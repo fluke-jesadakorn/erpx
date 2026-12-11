@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
-const file = new URL('../../../modules/talent/server/src/adapters/metric-purchases.ts', import.meta.url);
+const file = new URL('../../../modules/talent/server/src/adapters/native-metric-gate.ts', import.meta.url);
+const retired = new URL('../../../modules/talent/server/src/adapters/metric-purchases.ts', import.meta.url);
 const util = new URL('../../../modules/talent/server/src/adapters/talent-read-tail-r32-sources.ts', import.meta.url);
 const rust = new URL('../../../modules/talent/server/src/adapters/native_talent_read_sql.rs', import.meta.url);
 const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
@@ -20,9 +21,10 @@ async function tsFiles(directory: URL): Promise<string[]> {
   }
   return found;
 }
-// The TS rows ternary is deleted: talentMetricSource no longer composes
-// SQL (its returned sql had no consumer; both exec callers execute the
-// native RD_EXEC_* kinds and read only source.args).
+// The TS rows ternary is deleted: the retired metric-purchases gate no
+// longer composes SQL (its returned sql had no consumer; both exec callers
+// execute the native RD_EXEC_* kinds and read only source.args). The gate
+// itself is now native-metric-gate.ts over the RD_METRIC_HISTORY plan.
 
 describe('talent read-tail r28 metric source-row family dedupe', () => {
   it('retires the r32 helper and the TS metric SQL; native kinds own both source rows', async () => {
@@ -31,6 +33,7 @@ describe('talent read-tail r28 metric source-row family dedupe', () => {
     // the native RD_EXEC_METRIC_* / RD_EXEC_EVIDENCE_* statements own the
     // same two source rows, clock, assignment reads and purchase predicate.
     expect(existsSync(util)).toBe(false);
+    expect(existsSync(retired)).toBe(false);
     expect(t.split('talentSourceRows').length - 1).toBe(0);
     expect(t.split('${selectProjection(').length - 1).toBe(0);
     expect(t).not.toContain("from './talent-read-tail-r37-sources'");
@@ -42,24 +45,30 @@ describe('talent read-tail r28 metric source-row family dedupe', () => {
     expect(rustText).toContain("SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id");
   });
 
-  it('keeps only the access gate and enforced binds in talentMetricSource', async () => {
+  it('retires the metric source gate now that the native route runs it', async () => {
     const t = await readFile(file, 'utf8');
+    // Lane 892: talentMetricSourceFromNative deleted. The mounted native
+    // evidence router runs the same authority/history witnesses and the
+    // METRIC_UNSUPPORTED / METRIC_SOURCE_UNAVAILABLE codes owner-side;
+    // this file keeps only the history-access verdict for the catalogue.
     for (const ref of [
-      'export async function talentMetricSource',
+      'talentMetricSourceFromNative',
       'METRIC_UNSUPPORTED',
       'METRIC_SOURCE_UNAVAILABLE',
-      'return {args:(await talentPackageEnforcementMode())==="enforced"?[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]:[]',
-    ]) expect(t, ref).toContain(ref);
+      'verdict.mode==="enforced"?[actor.assignmentId',
+    ]) expect(t, ref).not.toContain(ref);
+    expect(t).toContain('"talent_rd_metric_history"');
     expect(t).not.toContain('{sql:');
     expect(t).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
 
   it('keeps source consumers, purchase gates and locks unchanged', async () => {
     const text = await readFile(file, 'utf8');
-    for (const ref of [
-      'export async function talentMetricHistoryAccess',
-      'export async function talentMetricSource',
-    ]) expect(text, ref).toContain(ref);
+    expect(text).toContain('export async function talentMetricHistoryAccessFromNative');
+    expect(text).not.toContain('export async function talentMetricSourceFromNative');
+    expect(text).not.toContain('export async function talentMetricHistoryAccess(');
+    expect(text).not.toContain('export async function talentMetricSource(');
+    expect(text).not.toContain('readPurchasedAccesses');
     expect(text).not.toContain('purchasedCapabilityPredicate("talent_metric_owned.company_id"');
     expect(text).not.toContain('assignmentReadSql("talent_metric_owned","records.read")');
     expect(text).not.toContain('assignmentReadSql("talent_metric_owned","records.review")');

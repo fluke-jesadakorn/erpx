@@ -9,7 +9,6 @@
     "./adapters/calendar-maintenance-facts": "./src/adapters/calendar-maintenance-facts.ts",
     "./adapters/executive-metric-projections": "./src/adapters/executive-metric-projections.ts",
     "./adapters/work": "./src/adapters/work.ts",
-    "./adapters/native-downtime-evidence": "./src/adapters/native-downtime-evidence.ts",
     "./adapters/finance-record-sources": "./src/adapters/finance-record-sources.ts",
     "./adapters/asset-settlement-refs": "./src/adapters/asset-settlement-refs.ts",
     "./adapters/attachments-policy-facts": "./src/adapters/attachments-policy-facts.ts",
@@ -20,7 +19,6 @@
     "./public/purchase-sources": "./src/public/purchase-sources.ts",
     "./public/calendar-maintenance-facts": "./src/public/calendar-maintenance-facts.ts",
     "./public/maintenance-preventive": "./src/public/maintenance-preventive.ts",
-    "./public/native-downtime-evidence": "./src/public/native-downtime-evidence.ts",
     "./public/executive-metric-projections": "./src/public/executive-metric-projections.ts",
     "./public/asset-maintenance": "./src/public/asset-maintenance.ts",
     "./public/finance-record-sources": "./src/public/finance-record-sources.ts",
@@ -30,10 +28,7 @@
     "./public/attachments-operational-facts": "./src/public/attachments-operational-facts.ts",
     "./public/package-obligations": "./src/public/package-obligations.ts",
     "./application/work": "./src/application/work.ts",
-    "./application/preventive-plan": "./src/application/preventive-plan.ts",
-    "./domain/work": "./src/domain/work.ts",
-    "./domain/recurrence": "./src/domain/recurrence.ts",
-    "./domain/preventive-plan": "./src/domain/preventive-plan.ts"
+    "./domain/work": "./src/domain/work.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

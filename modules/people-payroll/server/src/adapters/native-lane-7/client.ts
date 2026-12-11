@@ -36,7 +36,7 @@ export const AUTHORITY_APPOINTEE_SQL_ORACLE_SHA256 = "f579db98f3ccd908d63b13ef6c
 export const AUTHORITY_RESPONSE_ORACLE_SHA256 = "e8888517d3fb5b2ba2f6b6c3de973ed39168d86f1efa8b80e7b594e30ec1c3b9";
 
 /** Owner-projected payment row; keys are the original Finance column names. */
-export type WorkspacePaymentRow = {
+type WorkspacePaymentRow = {
   id: string;
   source_type: string;
   source_id: string;
@@ -58,7 +58,7 @@ export type AuthorityQuery =
       selfCeo: boolean;
     };
 
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
@@ -197,7 +197,7 @@ function selectTarget(config: Config, actor: Lane7Actor | undefined, companyId: 
   return matches[0]!;
 }
 
-export async function direct(url: URL, headers: Headers, signal: AbortSignal): Promise<Response> {
+async function direct(url: URL, headers: Headers, signal: AbortSignal): Promise<Response> {
   return nativeRequest(url, {
     method: "GET",
     headers: Object.fromEntries(headers),

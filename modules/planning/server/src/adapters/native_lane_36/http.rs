@@ -544,12 +544,14 @@ mod tests {
             .read(&headers("company-1"), "acme", "executive-bogus", None)
             .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-        // Retired lane-36 kinds fail closed; resources/calendar reads are
-        // served by the registered RD plans, not this route.
+        // Unknown kinds fail closed; the resources/calendar scoped lists are
+        // closed lane-36 kinds served by this route.
         for kind in ["resources", "calendar"] {
             let response = state.read(&headers("company-1"), "acme", kind, None).await;
-            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{kind}");
+            assert_eq!(response.status(), StatusCode::OK, "{kind}");
         }
+        let response = state.read(&headers("company-1"), "acme", "warehouses", None).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         let response = state
             .read(
                 &headers("company-1"),

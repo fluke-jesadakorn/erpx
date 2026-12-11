@@ -1,6 +1,6 @@
 import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/index";
 import { recoveryDeliveryCancellation, recoveryDeliveryFailure, recoveryEmailProduct, type RecoveryDeliveryJob } from "@erpx/identity-access-server/domain/account-recovery";
-export type RecoveryQueueRequest = {
+type RecoveryQueueRequest = {
     id: string;
     userId: string;
     verificationIdentifier: string;

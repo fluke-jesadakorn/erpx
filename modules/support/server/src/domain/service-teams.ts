@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { serviceCategories } from "@erpx/people-payroll-ui/lib/employee-services";
 const category = z.enum(serviceCategories.map(([id]) => id));
-export const serviceTeamSchema = z.object({
+const serviceTeamSchema = z.object({
     name: z.string().trim().min(2).max(160),
     active: z.boolean().default(true),
     expectedVersion: z.number().int().positive().default(1),

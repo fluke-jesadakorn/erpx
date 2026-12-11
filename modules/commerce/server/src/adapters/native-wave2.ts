@@ -77,7 +77,7 @@ function config(): NativeConfig {
   };
 }
 
-export class NativeCommerceWave2Error extends Error {
+class NativeCommerceWave2Error extends Error {
   readonly code: string;
   readonly status: number;
   constructor(code: string, status: number, message: string) {
@@ -91,7 +91,7 @@ export class NativeCommerceWave2Error extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export type NativeWarehouseSaveFields = Readonly<{
+type NativeWarehouseSaveFields = Readonly<{
   id: string | null;
   record: string;
   companyId: string;

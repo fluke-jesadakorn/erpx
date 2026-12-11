@@ -2,9 +2,6 @@ import 'server-only';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {packageSettlementSource,type PackageSettlementSourceLock} from '@erpx/commercial-server/public/package-settlement-sources';
-import {scansAggSql, PACKAGE_OBLIGATION_SCOPE_SQL} from './read-tail-dedupe-sql';
-import {packageFileLinkJoinSql} from './read-tail-r29-source-sql';
-import {scanPendingSql} from './scan-pending-dedupe-sql';
 import {nativeFilesReadAll} from './native-files-command';
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockPerformanceFilePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){

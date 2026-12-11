@@ -1,9 +1,8 @@
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { acquisitionReadSql, acquisitionVersionGuardSql } from './finance-read-tail-r48-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
-import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_ROW,FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED,FINANCE_RD_GROUP_ACQUISITION_ROW,FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED,FINANCE_RD_GROUP_OWNERSHIP_LIST,FINANCE_RD_GROUP_OWNERSHIP_LIST_ENFORCED,FINANCE_RD_GROUP_ACQUISITION_LIST,FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_RD_GROUP_ENTITIES_PAIR,FINANCE_RD_GROUP_ENTITIES_ACTIVE,FINANCE_RD_ACQUISITION_SOURCE_EFFECT,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,FINANCE_RD_GROUP_CALC_RUN_PREPARED,FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,FINANCE_GUARD_ACQUISITION_DRAFT_VERSION} from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -29,15 +28,15 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
     let historySql: (company:string)=>string = inheritedHistory ?? (()=>"TRUE");
     const repository: FinanceGroupOwnershipRepository<SqlStatement> = { readGetRow(id: string, holdingId: string, companyId: string, table: "finance_ownership_interests" | "finance_acquisitions") {
             const kind = table === "finance_ownership_interests"
-                ? (historySql("ownership") === "TRUE" ? FINANCE_RD_GROUP_OWNERSHIP_ROW : FINANCE_RD_GROUP_OWNERSHIP_ROW_ENFORCED)
-                : (historySql("acquisition") === "TRUE" ? FINANCE_RD_GROUP_ACQUISITION_ROW : FINANCE_RD_GROUP_ACQUISITION_ROW_ENFORCED);
+                ? (historySql("ownership") === "TRUE" ? 'finance_rd_group_ownership_row' : 'finance_rd_group_ownership_row_enforced')
+                : (historySql("acquisition") === "TRUE" ? 'finance_rd_group_acquisition_row' : 'finance_rd_group_acquisition_row_enforced');
             return nativeFinanceReadFirst<Row>(kind, [id, holdingId, companyId], database);
         },
         readOwnershipSourceEntities(holdingId: string, investorCompanyId: string, investeeCompanyId: string) {
-            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_ENTITIES_PAIR,[holdingId, investorCompanyId, investeeCompanyId],database);
+            return nativeFinanceReadAll<Row>('finance_rd_group_entities_pair',[holdingId, investorCompanyId, investeeCompanyId],database);
         },
         readOwnershipSourceOverlap(holdingId: string, id: string | number | null, id2: string | number | null, value: string | number, value2: string, effectiveFrom: string) {
-            return nativeFinanceReadFirst(FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP, [holdingId, id, id2, value, value2, effectiveFrom], database);
+            return nativeFinanceReadFirst('finance_rd_group_ownership_source_overlap', [holdingId, id, id2, value, value2, effectiveFrom], database);
         },
         async stagePrepareOwnershipEditionEffect(id: string, holdingId: string, companyId: string, value: string | null, id2: string | number | null, id3: string | number | null, method: "subsidiary" | "equity" | "cost" | "excluded", ownershipBps: number, votingBps: number, controlAssessment: string, effectiveFrom: string, value2: string | null, userId: string, now: number, now2: number, hash: string, value3: string, reason: string) {
             return await nativeFinanceOwnerWriteSystem(database, companyId, 'ownership_interest_insert', [id, holdingId, companyId, value, id2, id3, method, ownershipBps, votingBps, controlAssessment, effectiveFrom, value2, userId, now, now2, hash, value3, reason]);
@@ -46,13 +45,13 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'ownership_interest_retire', [end, now, id, version]);
         },
         guard6(key: string, value: "ownership-version", id: string, holdingId: string, companyId: string, expectedVersion: number) {
-            return nativeFinanceGuard(FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION, key, value, [id, holdingId, companyId, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_group_ownership_draft_version', key, value, [id, holdingId, companyId, expectedVersion]);
         },
         async stageDecideOwnershipEditionEffect2(value: "approved" | "rejected", userId: string, now: number, id: string) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'ownership_interest_decide', [value, userId, now, id]);
         },
         readAcquisitionSourceEffect(companyId: string, ownershipId: string, acquisitionDate: string, currency: string, value: string | number, currentId: string) {
-            return nativeFinanceReadFirst(FINANCE_RD_ACQUISITION_SOURCE_EFFECT,[companyId, ownershipId, acquisitionDate, currency, value, currentId],database);
+            return nativeFinanceReadFirst('finance_rd_acquisition_source_effect',[companyId, ownershipId, acquisitionDate, currency, value, currentId],database);
         },
         async stagePrepareAcquisitionEditionEffect(calcId: string, companyId: string, holdingId: string, currency: string, calcHash: string, value: string, value2: string, value3: string, userId: string, now: number, now2: number) {
             return await nativeFinanceOwnerWriteSystem(database, companyId, 'group_calc_run_insert', [calcId, companyId, holdingId, currency, calcHash, value, value2, value3, userId, now, now2]);
@@ -64,16 +63,16 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, companyId, 'acquisition_insert', [id, holdingId, companyId, ownershipId, investee_entity_id, acquisitionDate, currency, value, value2, nciMeasurement, value3, value4, value5, value6, value7, cguReference, calcId, userId, now, now2, hash, value8, reason, value9, value10]);
         },
         readDecideAcquisitionEditionCalc(calculation_run_id: string | number | null, companyId: string, holdingId: string) {
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_CALC_RUN_PREPARED,[calculation_run_id, companyId, holdingId],database);
+            return nativeFinanceReadFirst<Row>('finance_rd_group_calc_run_prepared',[calculation_run_id, companyId, holdingId],database);
         },
         guard13(key: string, value: "acquisition-parent", id: string | number | null, companyId: string, holdingId: string, value2: number) {
-            return nativeFinanceGuard(FINANCE_GUARD_ACQUISITION_APPROVED_VERSION,key,value,[id, companyId, holdingId, value2]);
+            return nativeFinanceGuard('finance_guard_acquisition_approved_version',key,value,[id, companyId, holdingId, value2]);
         },
         async stageDecideAcquisitionEditionEffect(now: number, id: string | number | null) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'acquisition_supersede', [now, id]);
         },
         guard15(key: string, value: "acquisition-version", id: string, companyId: string, holdingId: string, expectedVersion: number) {
-            return nativeFinanceGuard(FINANCE_GUARD_ACQUISITION_DRAFT_VERSION,key,value,[id, companyId, holdingId, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_acquisition_draft_version',key,value,[id, companyId, holdingId, expectedVersion]);
         },
         async stageDecideAcquisitionEditionEffect2(status: "approved" | "rejected", userId: string, now: number, id: string) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'acquisition_decide', [status, userId, now, id]);
@@ -85,15 +84,15 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'group_calc_event_decide', [value, calculation_run_id, action, userId, reason, value2, now]);
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities(holdingId: string, companyId: string) {
-            const kind = historySql("ownership") === "TRUE" ? FINANCE_RD_GROUP_OWNERSHIP_LIST : FINANCE_RD_GROUP_OWNERSHIP_LIST_ENFORCED;
+            const kind = historySql("ownership") === "TRUE" ? 'finance_rd_group_ownership_list' : 'finance_rd_group_ownership_list_enforced';
             return nativeFinanceReadAll<Row>(kind, [holdingId, companyId], database);
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities2(holdingId: string, companyId: string) {
-            const kind = historySql("acquisition") === "TRUE" ? FINANCE_RD_GROUP_ACQUISITION_LIST : FINANCE_RD_GROUP_ACQUISITION_LIST_ENFORCED;
+            const kind = historySql("acquisition") === "TRUE" ? 'finance_rd_group_acquisition_list' : 'finance_rd_group_acquisition_list_enforced';
             return nativeFinanceReadAll<Row>(kind, [holdingId, companyId], database);
         },
         readGroupOwnershipWorkspaceOwnershipacquisitionsentities3(holdingId: string) {
-            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_ENTITIES_ACTIVE,[holdingId],database);
+            return nativeFinanceReadAll<Row>('finance_rd_group_entities_active',[holdingId],database);
         } };
     return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();

@@ -11,7 +11,6 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
 type Holding = Readonly<{ origin: string; host: string; holdingSlug: string; holdingId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 type Row = Readonly<{ name: string; version: number; status: string }>;
-type HistoryRow = Readonly<{ title: string; version: number; actor: string; at: number; kind: string }>;
 
 const ENV = 'ERPX_NATIVE_PEOPLE_PAYROLL_LEAVE_POLICIES_CONFIG';
 const reservedPorts = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
@@ -93,25 +92,5 @@ export async function nativeActiveLeavePolicySettings(
   return body.map((item) => {
     if (!record(item) || !text(item.name) || !Number.isSafeInteger(item.version) || !text(item.status)) return unavailable();
     return { name: item.name, version: item.version as number, status: item.status };
-  });
-}
-
-export async function nativeLeavePolicySettingsHistory(
-  actor: WorkContext,
-  send: Sender = nativeRequest,
-): Promise<HistoryRow[]> {
-  const response = await get(actor, 'leave-policy-history', send);
-  const body: unknown = await response.json().catch((): unknown => null);
-  if (!Array.isArray(body)) return unavailable();
-  return body.map((item) => {
-    if (!record(item) || !text(item.title) || !Number.isSafeInteger(item.version)
-      || !text(item.actor) || !Number.isSafeInteger(item.at) || !text(item.kind)) return unavailable();
-    return {
-      title: item.title,
-      version: item.version as number,
-      actor: item.actor,
-      at: item.at as number,
-      kind: item.kind,
-    };
   });
 }

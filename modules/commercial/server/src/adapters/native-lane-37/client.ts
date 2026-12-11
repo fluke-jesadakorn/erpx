@@ -10,12 +10,12 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * a missing/malformed configuration, transport failure, non-200 response or
  * malformed payload fails closed with an explicit 503.
  */
-export type SeatInterval = [number, number];
-export type HoldingSeatMeter = {
+type SeatInterval = [number, number];
+type HoldingSeatMeter = {
   coverage: "measured" | "unavailable";
   users: { userId: string; intervals: SeatInterval[] }[];
 };
-export type SeatHistoryRows = {
+type SeatHistoryRows = {
   historyStartedAt: number | null;
   assignments: {
     readonly eventId: number;
@@ -41,7 +41,7 @@ export type SeatHistoryRows = {
     readonly stateJson: string | null;
   }[];
 };
-export type NativeSeatHistory = { rows: SeatHistoryRows; meter: HoldingSeatMeter };
+type NativeSeatHistory = { rows: SeatHistoryRows; meter: HoldingSeatMeter };
 
 export type ProjectionFacts = {
   snapshots: {
@@ -430,9 +430,4 @@ export async function readNativeProjectionFacts(
   return payload;
 }
 
-/** True when the native lane 37 consumer switch is configured. */
-export function nativeLane37Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}
+

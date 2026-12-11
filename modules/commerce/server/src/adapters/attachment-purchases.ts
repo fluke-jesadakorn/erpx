@@ -12,7 +12,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuthority} from "@erpx/commerce-server/adapters/purchase-boundary";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {COMMERCE_LOCK_ASSIGNMENT_SHARE,COMMERCE_LOCK_FULFILLMENT_SHARE,COMMERCE_LOCK_ORDER_SHARE,COMMERCE_LOCK_ORDER_SOURCE_SHARE,COMMERCE_LOCK_RETURN_SHARE,nativeCommerceLock} from "./native-commerce-lock";
-import {nativeCommerceGuard,nativeCommerceReadFirst,RD_ATTACHMENT_WITNESS_FULFILLMENT,RD_ATTACHMENT_WITNESS_ORDER,RD_ATTACHMENT_WITNESS_RETURN,RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,RD_GUARD_ATTACHMENT_SOURCE_ORDER,RD_GUARD_ATTACHMENT_SOURCE_RETURN,RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE,RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE,RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE,RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES} from "./native-commerce-read";
+import {nativeCommerceGuard,nativeCommerceReadFirst} from "./native-commerce-read";
 
 type Target={type:"order"|"fulfillment"|"return";id:string};
 export type CommerceAttachmentPurchase={companyId:string;capability:string;purpose:CapabilityPurpose;actor:WorkContext;target:Target;source:{id:string;company_id:string;branch_id:string|null;department_id:string|null;kind:"quote"|"sales"|"purchase"};witness:string;permissions:readonly string[]};
@@ -20,11 +20,11 @@ function targetFor(type:string,id:string):Target|null{
  return ["commerce_order","commerce_order_delivery","purchase_order","purchase_receipt"].includes(type)?{type:"order",id}:type==="commerce_fulfillment"?{type:"fulfillment",id}:type==="commerce_return"?{type:"return",id}:null;
 }
 async function witness(database:SqlDatabase,target:Target){
- const kind=target.type==="order"?RD_ATTACHMENT_WITNESS_ORDER:target.type==="fulfillment"?RD_ATTACHMENT_WITNESS_FULFILLMENT:RD_ATTACHMENT_WITNESS_RETURN;
+ const kind=target.type==="order"?'commerce_rd_attachment_witness_order':target.type==="fulfillment"?'commerce_rd_attachment_witness_fulfillment':'commerce_rd_attachment_witness_return';
  return (await nativeCommerceReadFirst<{witness:string}>(kind,[target.id],database))?.witness??null;
 }
 function sourceGuard(database:SqlDatabase,key:string,target:Target,record:CommerceAttachmentPurchase["source"],witness:string){
- const kind=target.type==="order"?RD_GUARD_ATTACHMENT_SOURCE_ORDER:target.type==="fulfillment"?RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT:RD_GUARD_ATTACHMENT_SOURCE_RETURN;
+ const kind=target.type==="order"?'commerce_rd_guard_attachment_source_order':target.type==="fulfillment"?'commerce_rd_guard_attachment_source_fulfillment':'commerce_rd_guard_attachment_source_return';
  return nativeCommerceGuard(database,key,"commerce-file-source",kind,[target.id,witness,record.id,record.company_id,record.kind,record.branch_id,record.department_id]);
 }
 function targetLock(database:SqlDatabase,target:Target){
@@ -58,7 +58,7 @@ export async function commerceAttachmentCommandBoundary(database:SqlDatabase,sco
  const boundaries=unique.map(scope=>{const key=`commerce-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
  const guards=(phase:string)=>unique.flatMap(scope=>{
   const key=`commerce-file-${phase}:${randomUUID()}`,actor=scope.actor,record=scope.source;
-  const guardKind=scope.permissions.length===1&&scope.permissions[0]==="inventory.prepare"?RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE:scope.permissions.length===2&&scope.permissions[0]==="inventory.prepare"&&scope.permissions[1]==="commerce.purchase"?RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE:scope.permissions.length===1&&scope.permissions[0]==="commerce.purchase"?RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE:scope.permissions.length===1&&scope.permissions[0]==="commerce.sales"?RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES:null;
+  const guardKind=scope.permissions.length===1&&scope.permissions[0]==="inventory.prepare"?'commerce_rd_guard_attachment_file_scope_inventory_prepare':scope.permissions.length===2&&scope.permissions[0]==="inventory.prepare"&&scope.permissions[1]==="commerce.purchase"?'commerce_rd_guard_attachment_file_scope_inventory_prepare_purchase':scope.permissions.length===1&&scope.permissions[0]==="commerce.purchase"?'commerce_rd_guard_attachment_file_scope_purchase':scope.permissions.length===1&&scope.permissions[0]==="commerce.sales"?'commerce_rd_guard_attachment_file_scope_sales':null;
   if(!guardKind)throw new ApiError(503,"COMMERCE_ATTACHMENT_GUARD_PLAN_INVALID","The native Commerce attachment guard plan is invalid.");
   return [nativeCommerceLock(COMMERCE_LOCK_ORDER_SHARE,database,[record.id,record.company_id]),targetLock(database,scope.target),nativeCommerceLock(COMMERCE_LOCK_ASSIGNMENT_SHARE,database,[actor.assignmentId,actor.companyId]),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
    nativeCommerceGuard(database,key,"commerce-file-assignment",guardKind,[...scope.permissions.flatMap(()=>[actor.assignmentId,actor.userId,actor.role]),record.company_id,record.branch_id,record.department_id]),

@@ -9,13 +9,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * bridge emits no SQL and has no fallback reader; missing config, an unmatched
  * work context, a transport failure or a drifted reply all fail closed.
  */
-export type ExecMetricKind =
-  | "open-ecommerce-carts"
-  | "completed-ecommerce-checkouts"
-  | "ecommerce-return-links"
-  | "ecommerce-fulfillment-links";
-
-export type ExecMetricRequest = Readonly<{
+type ExecMetricRequest = Readonly<{
   companyId: string;
   branchId?: string | null;
   departmentId?: string | null;
@@ -25,17 +19,17 @@ export type ExecMetricRequest = Readonly<{
   to: string;
 }>;
 
-export type NativeMetricRow = Readonly<{ label: string; value: string }>;
-export type NativeBind = string | number | null;
+type NativeMetricRow = Readonly<{ label: string; value: string }>;
+type NativeBind = string | number | null;
 
-export type NativeExecSnapshot = Readonly<{
+type NativeExecSnapshot = Readonly<{
   raw: readonly NativeMetricRow[];
   values: readonly NativeBind[];
 }>;
 
-export type ExecMetricActor = Pick<WorkContext, "holdingId" | "holdingSlug">;
+type ExecMetricActor = Pick<WorkContext, "holdingId" | "holdingSlug">;
 
-export type NativeExecHolding = Readonly<{
+type NativeExecHolding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
@@ -43,7 +37,7 @@ export type NativeExecHolding = Readonly<{
   companyId?: string;
 }>;
 
-export type NativeExecTransport = (url: URL, init: RequestInit) => Promise<Response>;
+type NativeExecTransport = (url: URL, init: RequestInit) => Promise<Response>;
 
 type Settings = Readonly<{
   base: string;
@@ -51,7 +45,7 @@ type Settings = Readonly<{
   holdings: readonly NativeExecHolding[];
 }>;
 
-export const EXEC_METRIC_CONFIG_ENV = "ERPX_NATIVE_ECOM_EXEC_METRIC_CONFIG";
+const EXEC_METRIC_CONFIG_ENV = "ERPX_NATIVE_ECOM_EXEC_METRIC_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const MAX_ID_LEN = 200;
 const MAX_ROWS = 1000;
@@ -73,9 +67,6 @@ const validId = (value: unknown): value is string =>
   value.length > 0 &&
   value.length <= MAX_ID_LEN &&
   !/[\u0000-\u001f\u007f/\\'"\s]/.test(value);
-const safeInt = (value: unknown, min = 0): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= min;
-
 const unavailable = (): never => {
   throw new ApiError(503, "ECOMMERCE_EXEC_METRIC_UNAVAILABLE", "The native Ecommerce executive metric service is unavailable.");
 };
@@ -183,12 +174,6 @@ function selectHolding(config: Settings, actor: ExecMetricActor | undefined): Na
   return holding;
 }
 
-export function nativeEcomExecMetricConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[EXEC_METRIC_CONFIG_ENV] !== undefined;
-}
-
 function bounds(request: ExecMetricRequest): readonly [number, number] {
   const from = Date.parse(request.from);
   const to = Date.parse(request.to) + 86_400_000;
@@ -273,7 +258,7 @@ async function boundedJson(reply: Response, signal: AbortSignal): Promise<unknow
 const direct: NativeExecTransport = (url, init) => fetch(url, init);
 
 /** Build the executive metric client. `transport` is injectable for tests. */
-export function createExecMetricEcomClient(
+function createExecMetricEcomClient(
   raw: string | undefined,
   transport: NativeExecTransport = direct,
 ) {

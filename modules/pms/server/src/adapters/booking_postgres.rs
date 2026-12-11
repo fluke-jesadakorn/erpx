@@ -9,7 +9,8 @@
 //! authority. The delivery claim is the retained single-statement
 //! `FOR UPDATE SKIP LOCKED` lease.
 use crate::application::booking::{
-    PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingMailRepository, PmsPosConnection,
+    PmsBookingCatalog, PmsBookingCatalogRow, PmsBookingFailureCode, PmsBookingMailRepository,
+    PmsPosConnection,
     PmsPublicBookingAllocationInsert, PmsPublicBookingChangeInsert, PmsPublicBookingChangeLookup,
     PmsPublicBookingChangePaymentInsert, PmsPublicBookingChangeRow,
     PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentRow, PmsPublicBookingReceipt,
@@ -34,6 +35,20 @@ use serde_json::Value;
 use sqlx::{PgConnection, Row, postgres::PgRow};
 
 type Error = PgTransactionError<BusinessError>;
+
+/// Drain failure code for composition's pooled drain turn: a business
+/// error keeps its code; a persistence failure has none and takes the
+/// retained phase fallback (`PMS_PAYMENT_REVIEW` / `PMS_REFUND_REVIEW`).
+/// The impl lives here, in the crate that owns the trait, because the
+/// runtime crate cannot name it without a dependency cycle.
+impl PmsBookingFailureCode for Error {
+    fn failure_code(&self, fallback: &str) -> String {
+        match self {
+            Error::Business(error) => error.code.to_string(),
+            Error::Persistence(_) => fallback.to_owned(),
+        }
+    }
+}
 
 const MAX_ROOM_TYPES: usize = 500;
 
@@ -497,8 +512,8 @@ impl PmsBookingMailRepository for PgPmsBookingMailRepository<'_> {
 /// Every statement mirrors its retained owner plan: the Property row lock
 /// (`pms_lock_property_point`), the full record read
 /// (`pms_rd_booking_records`), the receipt/payment writes and reads
-/// (`pms_w028`/`pms_w029`/`pms_w031`, `pms_rd_booking_receipt_by_key` /
-/// `pms_rd_booking_payment_by_id`), the records batch (`pms_w097`, the same
+/// (`pms_w031`, `pms_rd_booking_payment_by_id`), the records batch
+/// (`pms_w097`, the same
 /// plan the import persist executes) plus the property touch (`pms_w025`),
 /// and the POS owner reads (`stripe_readposbookingconnection_528`,
 /// `core_readpossettingsaccounts_525`). Money-snapshot capture stays
@@ -1404,6 +1419,108 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
             Ok(())
         })
     }
+
+    fn read_due_booking_payment_ids<'a>(
+        &'a mut self,
+        pending_updated_before: i64,
+        expired_expires_after: i64,
+    ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+        Box::pin(async move {
+            // `SQL_BOOKING_PAYMENT_PENDING` (native_read_sql.rs): pending
+            // attempts, plus expired attempts with a checkout at least
+            // five minutes stale inside the trailing thirty days.
+            let rows = sqlx::query(
+                "SELECT id FROM pms_booking_payments WHERE status='payment_pending' \
+                 OR (status='expired' AND checkout_id IS NOT NULL AND updated_at<$1 AND expires_at>$2) \
+                 ORDER BY updated_at LIMIT 20",
+            )
+            .bind(pending_updated_before)
+            .bind(expired_expires_after)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            Ok(rows
+                .iter()
+                .map(|row| row.try_get("id"))
+                .collect::<Result<Vec<String>, _>>()?)
+        })
+    }
+
+    fn read_due_booking_refund_ids<'a>(
+        &'a mut self,
+    ) -> PmsBoardFuture<'a, Vec<String>, Self::Error> {
+        Box::pin(async move {
+            // `SQL_BOOKING_PAYMENT_REFUNDS` (native_read_sql.rs).
+            let rows = sqlx::query(
+                "SELECT id FROM pms_booking_payments WHERE id IN \
+                 (SELECT payment_id FROM pms_booking_refund_requests \
+                  WHERE state IN ('approved','processing','requires_action')) \
+                 ORDER BY updated_at LIMIT 20",
+            )
+            .fetch_all(&mut *self.connection)
+            .await?;
+            Ok(rows
+                .iter()
+                .map(|row| row.try_get("id"))
+                .collect::<Result<Vec<String>, _>>()?)
+        })
+    }
+
+    fn mark_payment_drained<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w039`
+            sqlx::query("UPDATE pms_booking_payments SET last_error=NULL,updated_at=$1 WHERE id=$2")
+                .bind(now)
+                .bind(attempt_id)
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn mark_payment_drain_failed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        code: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w040`
+            sqlx::query(
+                "UPDATE pms_booking_payments SET last_error=$1,updated_at=$2 WHERE id=$3",
+            )
+            .bind(code)
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn mark_refund_drain_failed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        code: &'a str,
+        now: i64,
+    ) -> PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // `pms_w041`
+            sqlx::query(
+                "UPDATE pms_booking_refund_requests SET last_error=$1,updated_at=$2 \
+                 WHERE payment_id=$3 AND state IN ('approved','processing','requires_action')",
+            )
+            .bind(code)
+            .bind(now)
+            .bind(attempt_id)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
+        })
+    }
 }
 
 /// Queue a retained private link on the caller's connection. Convenience for
@@ -1931,6 +2048,42 @@ mod tests {
             assert_eq!(payment.checkout_id.as_deref(), Some("cs_1"));
             assert_eq!(payment.checkout_url.as_deref(), Some("https://checkout.stripe.com/c/pay/1"));
             assert!(repository.read_payment("attempt-absent").await.unwrap().is_none());
+
+            // Booking-payment drain selection and marks (`pms_w039`-`pms_w041`):
+            // the pending attempt is due, no refund request is open, and
+            // the failure/drained marks rotate `last_error`/`updated_at`.
+            assert_eq!(
+                repository.read_due_booking_payment_ids(0, 0).await.unwrap(),
+                vec!["attempt-1".to_owned()]
+            );
+            assert!(repository.read_due_booking_refund_ids().await.unwrap().is_empty());
+            repository
+                .mark_payment_drain_failed("attempt-1", "PMS_PAYMENT_MISMATCH", 40)
+                .await
+                .unwrap();
+            repository
+                .mark_refund_drain_failed("attempt-1", "PMS_PAYMENT_MISMATCH", 40)
+                .await
+                .unwrap();
+            let failed: Option<String> =
+                sqlx::query_scalar("SELECT last_error FROM pms_booking_payments WHERE id='attempt-1'")
+                    .fetch_one(pool.raw())
+                    .await
+                    .unwrap();
+            assert_eq!(failed.as_deref(), Some("PMS_PAYMENT_MISMATCH"));
+            repository.mark_payment_drained("attempt-1", 50).await.unwrap();
+            let cleared: Option<String> =
+                sqlx::query_scalar("SELECT last_error FROM pms_booking_payments WHERE id='attempt-1'")
+                    .fetch_one(pool.raw())
+                    .await
+                    .unwrap();
+            assert_eq!(cleared, None);
+            let drained_at: i64 =
+                sqlx::query_scalar("SELECT updated_at FROM pms_booking_payments WHERE id='attempt-1'")
+                    .fetch_one(pool.raw())
+                    .await
+                    .unwrap();
+            assert_eq!(drained_at, 50);
 
             // POS reads on an unseeded company stay absent; money capture
             // fails closed until composition binds the Finance port.

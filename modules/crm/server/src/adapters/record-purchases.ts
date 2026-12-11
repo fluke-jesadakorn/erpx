@@ -11,7 +11,7 @@ import {crmPurchaseLeadRows,crmPurchaseActivityRows,crmPurchaseAccountRows,crmPu
 import {crmClockedSourceScopeSql} from './read-tail-r33-sql';
 import {crmLeadRowSourceSql} from './read-tail-r40-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
-import {nativeCrmReadAll,nativeCrmReadFirst,CRM_RD_NATIVE_IDENTITY_EXISTS,CRM_RD_WORKSPACE_RECORD_SOURCE,CRM_RD_ANALYTICS_WORK_FILTER,CRM_RD_ANALYTICS_WORK_FILTER_PMS_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED_PMS_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_PMS_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED_PMS_DENIED} from './native-crm-read';
+import {nativeCrmReadAll,nativeCrmReadFirst} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 import {crmUnionAllSql} from './read-tail-r44-sql';
 const crmNativeIdSql=(table:string)=>`SELECT id FROM ${table}`;
@@ -39,9 +39,9 @@ export async function crmSourceReadScope(database:SqlDatabase,actor:WorkContext,
 }
 export async function requireCRMWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
  if(await commercePackageEnforcementMode()==='disabled')return;
- const row=await nativeCrmReadFirst<{kind:CRMPurchaseTarget['kind'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database);
+ const row=await nativeCrmReadFirst<{kind:CRMPurchaseTarget['kind'];target_id:string}>('crm_rd_workspace_record_source',[id,actor.companyId],database);
  if(row){await requireCRMPurchasedRead(database,actor,{kind:row.kind,id:row.target_id});if(row.kind==='guest-link'&&!await crmReferenceHistory(database,actor,'pms.reservations'))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original Hotel identity source is unavailable.');}
- else if(await nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original CRM source is unavailable in this workspace.');
+ else if(await nativeCrmReadFirst('crm_rd_native_identity_exists',[id],database))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original CRM source is unavailable in this workspace.');
 }
 /** Calendar and Sales customer readers retain their original scopes and apply
  * current CRM source/authority/purchase before grouping or limiting rows. */
@@ -53,7 +53,7 @@ export async function crmLeadProjectionScope(database:SqlDatabase,actor:WorkCont
 export async function filterCRMPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  const selected=items.filter(item=>item.type==='crm_lead'||item.type==='crm_activity');if(!selected.length||await commercePackageEnforcementMode()!=='enforced')return items;
  const ids=[...new Set(selected.map(item=>item.id))],visible=scope(actor,'crm_work.id','crm_work.company_id'),purchase=(await readPurchasedAccesses(database,'enforced',actor.companyId,['sales.crm']))['sales.crm'];
- const kind=hasPermission(actor,'commerce.sales')?(hasPermission(actor,'commerce.read')?(hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER:CRM_RD_ANALYTICS_WORK_FILTER_PMS_DENIED):hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED:CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED_PMS_DENIED):hasPermission(actor,'commerce.read')?(hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED:CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_PMS_DENIED):hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED:CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED_PMS_DENIED;
+ const kind=hasPermission(actor,'commerce.sales')?(hasPermission(actor,'commerce.read')?(hasPermission(actor,'pms.read')?'crm_rd_analytics_work_filter':'crm_rd_analytics_work_filter_pms_denied'):hasPermission(actor,'pms.read')?'crm_rd_analytics_work_filter_read_denied':'crm_rd_analytics_work_filter_read_denied_pms_denied'):hasPermission(actor,'commerce.read')?(hasPermission(actor,'pms.read')?'crm_rd_analytics_work_filter_sales_denied':'crm_rd_analytics_work_filter_sales_denied_pms_denied'):hasPermission(actor,'pms.read')?'crm_rd_analytics_work_filter_sales_denied_read_denied':'crm_rd_analytics_work_filter_sales_denied_read_denied_pms_denied';
  const rows=(await nativeCrmReadAll<{id:string;kind:string;can_act:boolean}>(kind,[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(','),...visible.args],database)).results,map=new Map(rows.map(row=>[`${row.kind}:${row.id}`,row]));
  return items.flatMap(item=>{if(item.type!=='crm_lead'&&item.type!=='crm_activity')return [item];const row=map.get(`${item.type==='crm_lead'?'lead':'activity'}:${item.id}`);if(!row)return [];if(purchase.settleExisting&&row.can_act)return [item];return [{...item,canAct:false,actionKind:'work' as const,queue:item.queue==='completed'?'completed' as const:'waiting' as const,nextAction:'Review retained CRM source',flow:item.flow?{...item.flow,canAct:false,canManage:false}:undefined,relationships:(item.relationships??[]).filter(value=>!['assigned','approval'].includes(value))}];});
 }

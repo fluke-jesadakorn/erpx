@@ -31,8 +31,9 @@ describe('Platform Administration latest-release row parameterized-family dedupe
     expect(heads.selectRowByPredicate).toBe('SELECT {columns} FROM {table} WHERE {predicate}{suffix}');
     expect(predicate).toContain('fillReadHead(platformReadHeads.selectRowByPredicate, { columns, predicate, suffix, table });');
     expect(predicate).toContain("releaseAcceptanceRowSql(columns, `company_id=? ${idPredicate}`, ' ORDER BY created_at DESC,id DESC LIMIT 1')");
-    expect(acceptance).toContain("latestReleaseRowSql('*', releaseId?'AND id=?':'AND scope_version=?')");
-    expect(acceptance).toContain("latestReleaseRowSql('id','AND scope_version=?')");
+    expect(acceptance).toContain('nativeReleaseAcceptanceRow(companyId,releaseId,scope)');
+    expect(acceptance).toContain('nativeReleaseAcceptanceLatest(companyId,scope)');
+    expect(acceptance).not.toContain('latestReleaseRowSql(');
     expect(acceptance).not.toContain(preRow('AND id=?'));
     expect(acceptance).not.toContain(preRow('AND scope_version=?'));
     expect(acceptance).not.toContain(preLatest);
@@ -40,12 +41,15 @@ describe('Platform Administration latest-release row parameterized-family dedupe
 
   test('locks, the r1-r12 helpers and the latestReleaseId scalar subquery are untouched', () => {
     const predicate = source('adapters/release-predicate.ts');
-    expect(source('adapters/release-acceptance.ts')).toContain("nativePlatformLock(db,PL_LOCK_RELEASE_ROW,[actor.companyId,id])");
-    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,PL_LOCK_RELEASE_ACCEPTANCE_SHARE,[release.release.id])');
-    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain('nativePlatformLock(database,PL_LOCK_RELEASE_ATTACHMENT_SOURCES)');
-    for (const helper of ['thbCurrencyProbeSql', 'releaseAcceptanceExistsSql', 'latestReleaseIdSql', 'activeBranchCountSql', 'businessAcceptanceSetupSql', 'releaseRevisionReadSql', 'releaseRevisionShareLockSql']) {
+    expect(source('adapters/release-acceptance.ts')).toContain('nativePlatformLock(db,"pl_lock_release_row",[actor.companyId,id])');
+    expect(source('adapters/pms-rollout-guards.ts')).toContain('nativePlatformLock(db,"pl_lock_release_acceptance_share",[release.release.id])');
+    expect(source('adapters/company-release-attachment-read-sources.ts')).toContain("nativePlatformLock(database,'pl_lock_release_attachment_sources')");
+    for (const helper of ['releaseAcceptanceExistsSql', 'latestReleaseIdSql', 'activeBranchCountSql', 'businessAcceptanceSetupSql', 'releaseRevisionReadSql']) {
       expect(predicate).toContain(`export function ${helper}`);
     }
+    expect(predicate).toContain('function thbCurrencyProbeSql');
+    expect(predicate).not.toContain('export function thbCurrencyProbeSql');
+    expect(predicate).not.toContain('releaseRevisionShareLockSql');
   });
 
   test('retirement:ts-statements stays strictly below the r13 BEFORE=35 baseline', () => {

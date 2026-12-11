@@ -31,7 +31,7 @@ type Reply = Readonly<{
   data?: { kind?: unknown; rows?: unknown };
   error?: { code?: string; message?: string };
 }>;
-export type NativePeoplePayrollResult = Readonly<{
+type NativePeoplePayrollResult = Readonly<{
   rows: Record<string, unknown>[];
   rowCount: number;
   kind: string;
@@ -39,7 +39,7 @@ export type NativePeoplePayrollResult = Readonly<{
 
 /** Workflow-compatible receipt envelope carried by one native write. The kind
  * still selects the owner SQL; these fields only supply replay identity. */
-export type NativePpReceiptEnvelope = Readonly<{
+type NativePpReceiptEnvelope = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;
@@ -48,7 +48,7 @@ export type NativePpReceiptEnvelope = Readonly<{
 }>;
 
 /** One fixed follow-up statement in a bounded owner command family. */
-export type NativePpFollowup = Readonly<{ kind: string; values: readonly unknown[] }>;
+type NativePpFollowup = Readonly<{ kind: string; values: readonly unknown[] }>;
 
 /** The caller's already-open unit. Native writes are planned by the owner and
  * executed here so the caller transaction keeps the write, guards and source
@@ -60,7 +60,7 @@ export function withPpCallerUnit<Result>(database: SqlDatabase, ledger: boolean,
 }
 
 const nativeWrite = Symbol("nativePpWrite");
-export type NativePpWrite = Readonly<{ kind: string; values: unknown[] }>;
+type NativePpWrite = Readonly<{ kind: string; values: unknown[] }>;
 
 /** Identify the single owner-native write inside a prepared effect list. */
 export function nativePpWriteOf(value: unknown): NativePpWrite | null {
@@ -172,11 +172,6 @@ async function post(url: URL, headers: Record<string, string>, body: string, tim
   return reply(await response.json().catch((): unknown => null));
 }
 
-/** Whether the native write transport is configured for this process. */
-export function nativePeoplePayrollAvailable(): boolean {
-  return process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG !== undefined;
-}
-
 function receiptFields(receipt: NativePpReceiptEnvelope): Record<string, unknown> {
   if (
     !/^[A-Za-z0-9_.-]{1,180}$/.test(receipt.operation) ||
@@ -213,7 +208,7 @@ function planned(value: unknown): Planned[] {
 }
 
 /** Plan one owner write family in Rust; execute it on the caller's open unit. */
-export async function nativePpPlan(
+async function nativePpPlan(
   actor: WorkContext,
   kind: string,
   values: readonly unknown[],
@@ -235,7 +230,7 @@ export async function nativePpPlan(
 }
 
 /** System variant for workers holding only a Company id. */
-export async function nativePpPlanSystem(
+async function nativePpPlanSystem(
   companyId: string,
   kind: string,
   values: readonly unknown[],
@@ -316,7 +311,7 @@ export async function nativePpCommand(
 }
 
 /** Company-keyed system variant for workers holding no browser WorkContext. */
-export async function nativePpCommandSystem(
+async function nativePpCommandSystem(
   companyId: string,
   kind: string,
   values: unknown[],

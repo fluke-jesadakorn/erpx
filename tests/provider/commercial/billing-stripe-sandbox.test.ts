@@ -3,7 +3,7 @@ import { env, applyMigrations } from "../../support/runtime-env";
 import {
   billingCommand,
   type BillingInput,
-} from "@erpx/billing-server/public/billing";
+} from "../../support/billing-public-oracle";
 import { drainBilling } from "@erpx/billing-server/public/billing-jobs";
 import type { InvoiceLine } from "@erpx/billing-ui/lib/billing";
 import { billingStripe, testObject } from "@erpx/billing-server/public/billing-stripe";

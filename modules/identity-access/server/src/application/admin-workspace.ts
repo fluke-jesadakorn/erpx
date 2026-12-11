@@ -4,8 +4,8 @@ import {assignmentApplies} from '@erpx/identity-access-server/domain/workspace-a
 import {adminWorkspaceTarget,adminTargetAllowed,type AdminWorkspaceInput} from '@erpx/identity-access-server/domain/admin-workspace';
 import type {ActiveWorkSelection} from '@erpx/work-projection-server/public/work-role-store';
 
-export type AdminWorkRoleOption={assignmentId:string;assignmentVersion:number;role:string;label:string;target:string};
-export type AdminWorkspacePorts={
+type AdminWorkRoleOption={assignmentId:string;assignmentVersion:number;role:string;label:string;target:string};
+type AdminWorkspacePorts={
  access(input:AdminWorkspaceInput):Promise<AccountAccessContext>;
  destinations(access:AccountAccessContext,assignment:WorkAssignment):Promise<readonly {path:string;label:string}[]>;
  management(access:AccountAccessContext,assignment:WorkAssignment):Promise<boolean>;

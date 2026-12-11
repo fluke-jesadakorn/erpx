@@ -49,7 +49,7 @@ export interface HandoverRepository<Effect> {
         })[];
     }>;
 }
-export interface HandoverPorts<Effect> {
+interface HandoverPorts<Effect> {
     repository: HandoverRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

@@ -5,14 +5,11 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 
 import {
-  nativeLane37Configured,
   readNativeProjectionFacts,
   readNativeSeatHistory,
   type Lane37Actor,
-  type NativeSeatHistory,
   type ProjectionFacts,
 } from '../../../modules/commercial/server/src/adapters/native-lane-37/client';
-import { nativeFactsToRepository } from '../../../modules/commercial/server/src/adapters/projection';
 
 const ENV = 'ERPX_NATIVE_LANE37_COMMERCIAL_CONFIG';
 /** Exact development env value for the three registered Holding hosts. */
@@ -85,7 +82,7 @@ const config = (overrides: Record<string, unknown> = {}) => {
   const value = JSON.parse(DEV_ENV_JSON) as Record<string, unknown>;
   return JSON.stringify({ ...value, ...overrides });
 };
-const result: NativeSeatHistory = {
+const result: Awaited<ReturnType<typeof readNativeSeatHistory>> = {
   rows: {
     historyStartedAt: 100,
     assignments: [
@@ -182,6 +179,7 @@ describe('native lane 37 Commercial seat-history transport', () => {
     expect(client).toContain('holding.holdingId === actor.holdingId');
     expect(client).toContain('holding.holdingSlug === actor.holdingSlug');
     expect(client).not.toContain('database.prepare');
+    expect(client).not.toContain('nativeLane37Configured');
     expect(client).toContain('/commercial/usage-projection-facts?month=');
     expect(client.match(/readNativeProjectionFacts\(/g) ?? []).toHaveLength(1);
   });
@@ -208,7 +206,6 @@ describe('native lane 37 Commercial seat-history transport', () => {
     process.env[ENV] = config();
     const fetch = vi.fn().mockImplementation(async () => ok(result));
     vi.stubGlobal('fetch', fetch);
-    expect(nativeLane37Configured()).toBe(true);
     expect(await readNativeSeatHistory(ACME, 100, 200, true)).toEqual(result);
     expect(fetch).toHaveBeenCalledTimes(1);
     let [url, init] = fetch.mock.calls[0] as [URL, RequestInit];
@@ -287,31 +284,13 @@ describe('native lane 37 Commercial seat-history transport', () => {
     });
   });
 
-  it('maps owner camelCase facts onto the application snake_case rows without coercion', () => {
-    const mapped = nativeFactsToRepository(facts, facts);
-    expect(mapped.snapshots[0]).toEqual({
-      holding_id: 'h002', ai_coverage: 'measured', storage_coverage: 'partial',
-      seat_coverage: 'measured', seat_source_count: 1, unreconciled_originals: 0,
-      active_seat_count: 3, active_seat_observed_at: 1760000000000,
-    });
-    expect(mapped.sourceRows[0]).toEqual({
-      holding_id: 'h002', month: '2026-11', source_key: 'meter-1',
-      company_id: 'company-northstar', company_name: 'Northstar',
-      branch_id: null, branch_name: null, meter_kind: 'ai',
-      funding_source: 'erpx', pricing_status: 'unpriced', quantity: 10,
-      input_tokens: 20, output_tokens: 5, average_daily_bytes: 0,
-      active_at_period_end: false, request_status: 'succeeded',
-      gateway_status: 'succeeded', provider: 'openai', model: 'gpt',
-      units_json: '{}', cost_status: 'verified', verified_cost_satang: 42,
-      cost_evidence_key: 'evidence-1', cost_reconciled_at: 1760000000001,
-      active_from: 1760000000000, active_until: null, byte_milliseconds: '0',
-    });
-    expect(mapped.currentSnapshots[0]).toEqual({
-      holding_id: 'h002', active_seat_count: 4, active_seat_observed_at: 1760000000002,
-    });
-    // No camelCase key leaks into the application-facing row shapes.
-    expect(JSON.stringify(mapped)).not.toContain('holdingId');
-    expect(JSON.stringify(mapped)).not.toContain('activeAtPeriodEnd');
+  it('the camelCase facts mapper is internal to the projection adapter', () => {
+    const projectionSource = readFileSync(
+      resolve(process.cwd(), 'modules/commercial/server/src/adapters/projection.ts'),
+      'utf8',
+    );
+    expect(projectionSource).not.toContain('export function nativeFactsToRepository');
+    expect(projectionSource).toContain('function nativeFactsToRepository(facts:ProjectionFacts,current:ProjectionFacts)');
   });
 
   it('reads projection facts from the selected Holding with a bounded month', async () => {
@@ -382,6 +361,5 @@ describe('native lane 37 Commercial seat-history transport', () => {
       status: 503,
       code: 'LANE37_CONFIGURATION_REQUIRED',
     });
-    expect(nativeLane37Configured()).toBe(false);
   });
 });

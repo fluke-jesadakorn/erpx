@@ -11,7 +11,7 @@ import {POST} from '@erpx/product-legal-portal-ui/routes/api/legal-portal/[holdi
 import {createAuth} from '@erpx/identity-access-server/public/auth';
 import {legalCommand,detail} from '@erpx/legal-server/public/legal/service';
 import {access} from '@erpx/legal-server/public/legal/access';
-import {inspectDocument} from '@erpx/legal-server/public/legal/documents';
+import {inspectDocument} from '@erpx/legal-server/adapters/legal/documents';
 import {measureReads} from '@erpx/platform-runtime-server/public/runtime/read-metrics';
 const holding=env.H001_DB,control=env.CONTROL_DB,issuer='https://account-dev-erpx.jesadakorn.com',portal='https://legal-portal-dev-erpx.jesadakorn.com';
 beforeAll(async()=>{await applyMigrations(control,env.CONTROL_TEST_MIGRATIONS);await applyMigrations(holding,env.STAFF_TEST_MIGRATIONS);vi.stubEnv('ERPX_ENVIRONMENT','local');vi.stubEnv('ERPX_PRODUCT_ENVIRONMENT','development');vi.stubEnv('ERPX_PRODUCT_ROUTING','enabled');vi.stubEnv('ERPX_PRODUCT_SSO','enabled');vi.stubEnv('ERPX_LEGAL_PACKAGE_ENFORCEMENT','disabled');});

@@ -13,7 +13,7 @@ import {projectPackageObligations} from "@erpx/projects-server/public/package-ob
 import {listProjects} from "@erpx/projects-server/public/staff-projects";
 import {getTask} from '@erpx/operations-server/public/staff-task-read';
 import {listTasks,taskDetail} from '@erpx/operations-server/public/staff-tasks';
-import {getStaffWork} from "@erpx/work-projection-server/public/domain-work";
+import {getStaffWork} from "@erpx/work-projection-server/adapters/domain-work";
 import {enrichFlowWork} from "@erpx/workflow-server/public/flow-work";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 let f:Awaited<ReturnType<typeof expenseFixture>>;

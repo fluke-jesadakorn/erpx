@@ -1,1 +1,1 @@
-export {salesQualitySettlementSources,salesQualitySettlementSourceReadLocks} from '@erpx/quality-server/adapters/sales-package-sources';
+export {salesQualitySettlementSourceReadLocks} from '@erpx/quality-server/adapters/sales-package-sources';

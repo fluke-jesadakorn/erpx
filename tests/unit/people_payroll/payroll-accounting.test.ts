@@ -1,5 +1,6 @@
 import { afterEach, describe, expect,it, vi } from "vitest";
-import { payrollAccountingLines, payrollNetCostShares } from "@erpx/people-payroll-server/public/payroll-accounting";
+import { existsSync, readFileSync } from 'node:fs';
+import { payrollAccountingLines, payrollNetCostShares } from "@erpx/people-payroll-server/adapters/payroll-accounting";
 import {createElement, type ComponentType} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {createPayrollCommandFetch, payrollFormUnchanged, validPayrollAcknowledgement} from "@erpx/people-payroll-ui/lib/payroll-command-fetch";
@@ -26,6 +27,13 @@ const item={
   ]}}),
 };
 const accounts={expenseAccountId:"wages",bonusExpenseAccountId:"bonus",employerExpenseAccountId:"sso-expense",netPayableAccountId:"net",taxPayableAccountId:"tax",socialSecurityPayableAccountId:"sso",advanceReceivableAccountId:"advances"};
+
+it("retires the public payroll-accounting barrel to the Rust domain",()=>{
+  expect(existsSync(new URL("../../../modules/people-payroll/server/src/public/payroll-accounting.ts",import.meta.url))).toBe(false);
+  const rs=readFileSync(new URL("../../../modules/people-payroll/server/src/domain/payroll_accounting.rs",import.meta.url),'utf8');
+  expect(rs).toContain('pub fn payroll_accounting_lines');
+  expect(rs).toContain('pub fn payroll_net_cost_shares');
+});
 
 it("separates wage, bonus, employer cost, statutory liabilities and advance repayment by cost unit",()=>{
   const accrual=payrollAccountingLines([item],accounts);

@@ -85,6 +85,26 @@ impl SentNoticeRead for PgSentNoticeRead {
             .transpose()
         })
     }
+
+    fn notice_delivery_count<'a>(
+        &'a self,
+        company: &'a str,
+        event_key: &'a str,
+    ) -> LaneReadFuture<'a, Option<i64>> {
+        let pool = self.pool.clone();
+        let company = company.to_owned();
+        let event_key = event_key.to_owned();
+        Box::pin(async move {
+            let sql = render_sql(SQL_NOTICE_DELIVERY_COUNT);
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .bind(company.as_str())
+                .bind(event_key.as_str())
+                .fetch_one(pool.raw())
+                .await
+                .map_err(|_| unavailable())?;
+            Ok(Some(n))
+        })
+    }
 }
 
 /// Exact retired TypeScript literal for the push preferences read.
@@ -92,6 +112,11 @@ pub const SQL_PUSH_PREFERENCES: &str =
     "SELECT * FROM push_preferences WHERE company_id=? AND user_id=?";
 /// Exact retired TypeScript literal for the per-session subscription count.
 pub const SQL_PUSH_SESSION_COUNT: &str = "SELECT count(*)::int n FROM push_subscriptions WHERE company_id=? AND user_id=? AND session_id=?";
+/// Exact retired TypeScript literal for the sent-notice delivery count. The
+/// line break before `WHERE` is retained byte for byte from the retired
+/// TypeScript literal (132 bytes, two binds).
+pub const SQL_NOTICE_DELIVERY_COUNT: &str = "SELECT count(*)::int n FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id
+        WHERE e.company_id=? AND e.event_key=?";
 /// Exact retired TypeScript literal for the endpoint owner lookup.
 pub const SQL_PUSH_ENDPOINT_OWNER: &str =
     "SELECT id,user_id,session_id FROM push_subscriptions WHERE company_id=? AND endpoint_hash=?";
@@ -228,6 +253,18 @@ mod tests {
         assert_eq!(
             render_sql(SQL_PUSH_SESSION_COUNT),
             "SELECT count(*)::int n FROM push_subscriptions WHERE company_id=$1 AND user_id=$2 AND session_id=$3"
+        );
+    }
+
+    #[test]
+    fn notice_delivery_sql_oracle_is_pinned() {
+        assert_eq!(
+            hash(SQL_NOTICE_DELIVERY_COUNT),
+            "8265283da494d34215995a25b8abec42b1ae3ec63d27ce1daef3bd49a72852e1"
+        );
+        assert_eq!(
+            render_sql(SQL_NOTICE_DELIVERY_COUNT),
+            "SELECT count(*)::int n FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id\n        WHERE e.company_id=$1 AND e.event_key=$2"
         );
     }
 }

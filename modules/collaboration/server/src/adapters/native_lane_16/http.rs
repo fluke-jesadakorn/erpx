@@ -73,6 +73,8 @@ struct ProjectionRequest {
     company_id: Option<String>,
     #[serde(default)]
     task_id: Option<String>,
+    #[serde(default)]
+    event_key: Option<String>,
 }
 
 /// A registered target and the owner reader bound to its pool.
@@ -334,7 +336,8 @@ async fn read(
         let request = ReadRequest {
             company,
             kind,
-            task_id: body.task_id.ok_or_else(invalid)?,
+            task_id: body.task_id,
+            event_key: body.event_key,
         };
         let data = target.service.read(request).await?;
         Ok::<_, BusinessError>(json!({"data": data}))
@@ -541,6 +544,13 @@ mod tests {
         ) -> LaneReadFuture<'a, Option<super::super::domain::TaskOrigin>> {
             Box::pin(async { Ok(None) })
         }
+        fn notice_delivery_count<'a>(
+            &'a self,
+            _company: &'a str,
+            _event_key: &'a str,
+        ) -> LaneReadFuture<'a, Option<i64>> {
+            Box::pin(async { Ok(Some(0)) })
+        }
     }
 
     /// Records the Company each reader was asked to load, proving the per-target
@@ -556,6 +566,13 @@ mod tests {
             _task: &'a str,
         ) -> LaneReadFuture<'a, Option<super::super::domain::TaskOrigin>> {
             self.seen.lock().unwrap().push(company.to_owned());
+            Box::pin(async { Ok(None) })
+        }
+        fn notice_delivery_count<'a>(
+            &'a self,
+            _company: &'a str,
+            _event_key: &'a str,
+        ) -> LaneReadFuture<'a, Option<i64>> {
             Box::pin(async { Ok(None) })
         }
     }
@@ -773,6 +790,21 @@ mod tests {
         .await;
         assert_eq!(response.status(), Code::OK);
         assert!(response.headers().get(header::CACHE_CONTROL).is_some());
+    }
+
+    #[tokio::test]
+    async fn notice_delivery_count_returns_the_native_envelope() {
+        let response = read(
+            State(state()),
+            Path("acme".into()),
+            request("notice-delivery-count", Some(("eventKey", "event-1"))),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(
+            json_body(response).await,
+            json!({"data": {"kind": "notice-delivery-count", "n": 0}})
+        );
     }
 
     #[tokio::test]

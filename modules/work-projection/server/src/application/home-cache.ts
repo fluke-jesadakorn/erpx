@@ -4,7 +4,7 @@ import type { WorkCacheUnit } from "@erpx/work-projection-server/application/wor
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 
 export type HomeFill = { result: Promise<unknown>; validUntil: number };
-export type HomeCachePorts = {
+type HomeCachePorts = {
   clock: Clock; results: Map<string, CachedResult>; pending: Map<string, HomeFill>;
   hash(value: string): string; bytes(value: string): number;
   configuration(): { environment: string; databaseManifest?: string; deploymentId: string };
@@ -15,13 +15,13 @@ export type HomeCachePorts = {
 };
 
 /** Trusted authorized contexts only; HTTP/RSC callers resolve access before this reader. */
-export function homeCacheIdentity(actor: WorkContext) {
+function homeCacheIdentity(actor: WorkContext) {
   return [actor.holdingId, actor.companyId, actor.userId, actor.assignmentId,
     actor.assignments?.find(item => item.id === actor.assignmentId),
     actor.scope, actor.assignmentScope, actor.branchId, actor.departmentId, actor.inherited,
     actor.role, actor.beta, actor.inspection, actor.modules, actor.iam, actor.authority];
 }
-export function homeAuthorityDeadline(actor: WorkContext) {
+function homeAuthorityDeadline(actor: WorkContext) {
   return Math.min(actor.iam?.freshUntil ?? Infinity, actor.iam?.emergencyUntil ?? Infinity,
     actor.assignments?.find(item => item.id === actor.assignmentId)?.validUntil ?? Infinity);
 }

@@ -9,8 +9,8 @@ describe('Commercial read-tail r9 projection snapshot retirement', () => {
   test('the projection header lock and history read are native kinds', () => {
     expect(() => src('commercial-read-tail-r9-sources.ts')).toThrow();
     const projection = src('projection.ts');
-    expect(projection).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_SNAPSHOT_HEADER_LOCK)');
-    expect(projection).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_HISTORY_MONTHS)');
+    expect(projection).toContain("nativeCommercialOwnerRead('projection.snapshot-header-lock')");
+    expect(projection).toContain("nativeCommercialOwnerRead('projection.history-months')");
     expect(projection).not.toContain('holdingSnapshotReadSql');
     expect(projection).not.toContain(' FOR UPDATE');
   });

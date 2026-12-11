@@ -1,5 +1,5 @@
 import 'server-only';
-import {FINANCE_RD_TAX_SIGNATURE_APPROVAL,FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE,FINANCE_RD_TAX_SIGNATURE_APPROVAL_IMAGE,FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION,FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE,FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthorityWitness} from '@erpx/identity-access-server/public/private-file-denial-authority';
@@ -12,7 +12,7 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {inFinanceSignatureParent,financeSignatureParent,deferFinanceSignatureRead} from '@erpx/finance-server/adapters/tax-signature-read-parent';
 
 async function identityImage(database:SqlDatabase,actor:WorkContext,id:string,approval:boolean){
- return nativeFinanceReadScalarFirst<string>(approval?FINANCE_RD_TAX_SIGNATURE_APPROVAL_IMAGE:FINANCE_RD_TAX_SIGNATURE_IDENTITY_IMAGE,[id,actor.companyId],database,'image');
+ return nativeFinanceReadScalarFirst<string>(approval?'finance_rd_tax_signature_approval_image':'finance_rd_tax_signature_identity_image',[id,actor.companyId],database,'image');
 }
 /** A registered parent lends its exact already-preleased SQL unit. The child
  * buffers bytes and queues final checks after the complete normal command;
@@ -26,8 +26,8 @@ export async function withFinanceTaxSignatureAttachmentContentRead<Result extend
   const approval=command.operation==='finance.tax-identity.approve';if(approval&&command.signatureRecordId!==selectedRoute.targetId)throw attachmentReadChanged();
   const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selectedRoute,before);if(!before)throw attachmentReadChanged();
   const image=await identityImage(database,actor,before.targetId,approval);if(!image)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Company Tax identity is unavailable.');
-  const version=await nativeFinanceReadScalarFirst<number>(FINANCE_RD_TAX_SIGNATURE_IDENTITY_VERSION,[before.targetId,actor.companyId],database,'version');
-  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=standalone&&!!await nativeFinanceReadFirst<Record<string,unknown>>(actor.authority?FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE_CONTEXT:FINANCE_RD_TAX_SIGNATURE_ACTOR_SCOPE,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database);
+  const version=await nativeFinanceReadScalarFirst<number>('finance_rd_tax_signature_identity_version',[before.targetId,actor.companyId],database,'version');
+  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=standalone&&!!await nativeFinanceReadFirst<Record<string,unknown>>(actor.authority?'finance_rd_tax_signature_actor_scope_context':'finance_rd_tax_signature_actor_scope',[actor.companyId,actor.branchId,actor.departmentId,...current.args],database);
   const invalidAuthority=standalone&&!initiallyCurrent?await privateFileDenialAuthorityWitness(database,actor):null;
   const checkpoint=standalone?new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id)):null;let result:Result;
   try{result=await read(database);}catch(error){
@@ -43,7 +43,7 @@ export async function withFinanceTaxSignatureAttachmentContentRead<Result extend
   const bytes=await result.object.arrayBuffer();
   deferFinanceSignatureRead(database,actor,async()=>{
    if(await identityImage(database,actor,before.targetId,approval)!==image)throw attachmentReadChanged();
-   if(approval&&!await nativeFinanceReadFirst(FINANCE_RD_TAX_SIGNATURE_APPROVAL,[command.key,before.targetId,actor.companyId,actor.userId,linkId,Number(version)+1],database))throw attachmentReadChanged();
+   if(approval&&!await nativeFinanceReadFirst('finance_rd_tax_signature_approval',[command.key,before.targetId,actor.companyId,actor.userId,linkId,Number(version)+1],database))throw attachmentReadChanged();
    const completed=await identityImage(database,actor,before.targetId,false);
    return async()=>{
     await requirePrivateAttachmentReaderCurrent(database,actor);await authorize(database,before);

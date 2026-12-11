@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { grantProbeSql } from '../../../modules/identity-access/server/src/adapters/iam-probe-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
@@ -9,31 +8,42 @@ const sqlSrc = read('adapters/iam-probe-sql.ts');
 const cancelSrc = read('adapters/payroll-cancellation-grant.ts');
 const recoverSrc = read('adapters/payroll-recovery-grant.ts');
 
+// Lane 142 parity rewrite: the TS wrapper is retired; this local builder
+// keeps the historical render, pinned against the payroll grant kinds in
+// control_read_plan.rs (both carry the SELECT 1 WHERE EXISTS wrapper).
+const grantProbeSql = (grant: string) => `SELECT 1 WHERE ${grant}`;
+
 describe('Identity access read-tail r17 active-grant probe family', () => {
   test('renders byte-identical SQL to both pre-dedupe wrapper literals', () => {
     const grant = 'EXISTS(SELECT 1 FROM assignments a WHERE a.id=?)';
     expect(grantProbeSql(grant)).toBe(`SELECT 1 WHERE ${grant}`);
   });
 
-  test('is one owner helper with two callers and no inline wrapper left behind', () => {
-    expect((sqlSrc.match(/export const grantProbeSql =/g) ?? []).length).toBe(1);
-    expect((cancelSrc.match(/\bgrantProbeSql\(/g) ?? []).length).toBe(1);
-    expect((recoverSrc.match(/\bgrantProbeSql\(/g) ?? []).length).toBe(1);
+  test('the TS wrapper is retired with no callers and no inline wrapper left behind', () => {
+    expect((sqlSrc.match(/export const grantProbeSql =/g) ?? []).length).toBe(0);
+    expect((cancelSrc.match(/\bgrantProbeSql\(/g) ?? []).length).toBe(0);
+    expect((recoverSrc.match(/\bgrantProbeSql\(/g) ?? []).length).toBe(0);
+    expect(cancelSrc).toContain('pc_payroll_cancellation_grant');
+    expect(recoverSrc).toContain('pc_payroll_recovery_grant');
     expect(cancelSrc).not.toContain('SELECT 1 WHERE ');
     expect(recoverSrc).not.toContain('SELECT 1 WHERE ');
   });
 
-  test('introduces no write or lock, and leaves lock statements and earlier round helpers untouched', () => {
-    const family = sqlSrc.slice(sqlSrc.indexOf('export const grantProbeSql'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    // The duplicate FOR SHARE lock family stays inline in both callers.
-    expect(cancelSrc).toContain('PC_PAYROLL_CANCELLATION_LOCK');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
+  test('introduces no write or lock, and leaves lock statements untouched; earlier helpers retired with lane 142', () => {
+    expect(sqlSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    // The FOR SHARE lock family now lives in the native control read plan.
+    expect(read('adapters/control_read_plan.rs')).toContain('PC_PAYROLL_CANCELLATION_LOCK');
+    expect(read('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',
       'memberForShareSql', 'protectedMigrationIdentitySql', 'activeRecipientsSql',
       'idNameByUserIdsSql', 'verifiedUserEmailSql', 'idNameEmailByUserIdsSql', 'publishedRoleSql',
-    ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length).toBe(1);
+    ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length).toBe(0);
+    expect((sqlSrc.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    const port = read('adapters/control_read_plan.rs');
+    expect(port).toContain('SELECT 1 WHERE EXISTS(SELECT 1 FROM assignments a');
+    expect(port).toContain('SQL_PAYROLL_CANCELLATION_GRANT');
+    expect(port).toContain('SQL_PAYROLL_RECOVERY_GRANT');
   });
 });
 

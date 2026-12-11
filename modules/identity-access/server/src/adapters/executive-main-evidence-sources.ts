@@ -4,7 +4,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ActiveAssignmentEvidenceRow, PendingAccessReviewEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_EXEC_ACTIVE_EVIDENCE_BRANCH, PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT, PC_EXEC_ACTIVE_EVIDENCE_HOLDING, PC_EXEC_ACTIVE_EVIDENCE_SEARCH, PC_EXEC_PENDING_EVIDENCE_BRANCH, PC_EXEC_PENDING_EVIDENCE_DEPARTMENT, PC_EXEC_PENDING_EVIDENCE_HOLDING, PC_EXEC_PENDING_EVIDENCE_SEARCH, PC_USER_ID_NAME_JSON, planIdentityControlRead } from './native-control-read-plan';
+import { planIdentityControlRead } from './native-control-read-plan';
 function identityAccessScope(actor: WorkContext) {
     if (actor.departmentId)
         return { values: [actor.branchId, actor.departmentId] };
@@ -19,7 +19,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 const rows = (await executeNativeAll<{
                     id: string;
                     name: string;
-                }>(control, await planIdentityControlRead(PC_USER_ID_NAME_JSON, [JSON.stringify(ids)]))).results;
+                }>(control, await planIdentityControlRead('pc_user_id_name_json', [JSON.stringify(ids)]))).results;
                 return new Map(rows.map((row) => [row.id, row.name]));
             }
             catch (error) {
@@ -59,13 +59,13 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 input.query || null, input.query || null,
                 cursor?.userId ?? null, cursor?.userId ?? null, cursor?.userId ?? null, cursor?.role ?? null, cursor?.role ?? null, cursor?.recordId ?? null,
                 input.limit + 1];
-            const rows = (await executeNativeAll<ActiveAssignmentEvidenceRow>(db, await planIdentityControlRead(PC_EXEC_ACTIVE_EVIDENCE_SEARCH, values))).results;
+            const rows = (await executeNativeAll<ActiveAssignmentEvidenceRow>(db, await planIdentityControlRead('pc_exec_active_evidence_search', values))).results;
             return { rows };
         }, async factsReadActiveAssignmentEvidence(actor: WorkContext, now: number, id: string): Promise<{
             row: ActiveAssignmentEvidenceRow | null;
         }> {
             const scope = identityAccessScope(actor);
-            const kind = actor.departmentId ? PC_EXEC_ACTIVE_EVIDENCE_DEPARTMENT : actor.branchId ? PC_EXEC_ACTIVE_EVIDENCE_BRANCH : PC_EXEC_ACTIVE_EVIDENCE_HOLDING;
+            const kind = actor.departmentId ? 'pc_exec_active_department' : actor.branchId ? 'pc_exec_active_branch' : 'pc_exec_active_holding';
             const row = await executeNativeFirst<ActiveAssignmentEvidenceRow>(db, await planIdentityControlRead(kind, [actor.companyId, now, now, now, ...scope.values, id]));
             return { row };
         }, async factsSearchPendingAccessReviewEvidence(actor: WorkContext, cursor: {
@@ -96,13 +96,13 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 input.query || null, input.query || null,
                 cursor?.createdAt ?? null, cursor?.createdAt ?? null, cursor?.createdAt ?? null, cursor?.recordId ?? null,
                 input.limit + 1];
-            const rows = (await executeNativeAll<PendingAccessReviewEvidenceRow>(db, await planIdentityControlRead(PC_EXEC_PENDING_EVIDENCE_SEARCH, values))).results;
+            const rows = (await executeNativeAll<PendingAccessReviewEvidenceRow>(db, await planIdentityControlRead('pc_exec_pending_evidence_search', values))).results;
             return { rows };
         }, async factsReadPendingAccessReviewEvidence(actor: WorkContext, id: string): Promise<{
             row: PendingAccessReviewEvidenceRow | null;
         }> {
             const scope = identityAccessScope(actor);
-            const kind = actor.departmentId ? PC_EXEC_PENDING_EVIDENCE_DEPARTMENT : actor.branchId ? PC_EXEC_PENDING_EVIDENCE_BRANCH : PC_EXEC_PENDING_EVIDENCE_HOLDING;
+            const kind = actor.departmentId ? 'pc_exec_pending_department' : actor.branchId ? 'pc_exec_pending_branch' : 'pc_exec_pending_holding';
             const row = await executeNativeFirst<PendingAccessReviewEvidenceRow>(db, await planIdentityControlRead(kind, [actor.companyId, ...scope.values, id]));
             return { row };
         } };

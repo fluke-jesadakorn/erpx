@@ -9,7 +9,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * the scope shape. No SQL, no fallback: any absent or invalid configuration,
  * unmatched identity, rejected response or malformed payload fails closed.
  */
-export type Holding = Readonly<{
+type Holding = Readonly<{
   holdingId: string;
   holdingSlug: string;
   host: string;
@@ -23,20 +23,20 @@ export type HoldingIdentity = Readonly<{
   holdingSlug: string;
 }>;
 
-export type HoldingsConfig = Readonly<{
+type HoldingsConfig = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
 
-export type OwnerScopeRow = Readonly<{
+type OwnerScopeRow = Readonly<{
   companyId: string;
   branchId: string | null;
   departmentId: string | null;
   version: number;
 }>;
 
-export type Transport = (
+type Transport = (
   url: URL,
   headers: Record<string, string>,
   body: string,
@@ -140,7 +140,7 @@ function configuration(raw: string | undefined): HoldingsConfig {
  * holdingId and holdingSlug; without one the caller must name a registered
  * origin. Never fall back to a positional or first Holding.
  */
-export function selectHolding(
+function selectHolding(
   config: HoldingsConfig,
   context?: HoldingIdentity,
   origin?: string,
@@ -172,7 +172,7 @@ export function selectHolding(
 const nullableText = (value: unknown): value is string | null =>
   value === null || text(value, 200);
 
-export function validateOwnerScope(value: unknown): OwnerScopeRow | null {
+function validateOwnerScope(value: unknown): OwnerScopeRow | null {
   if (value === null) return null;
   if (
     !record(value) ||
@@ -205,12 +205,6 @@ async function directHttp(
   });
   if (response.redirected) return unavailable();
   return response;
-}
-
-export function nativeLane35HoldingsConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
 }
 
 /** Read one legacy attachment owner scope through the selected Holding. */

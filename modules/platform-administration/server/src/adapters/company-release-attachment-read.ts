@@ -1,20 +1,18 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
+import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import {executeNativeFirst} from '@erpx/platform-runtime-server/public/native-plan';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 
-import {isCompanyReleaseAttachmentReadTarget,companyReleaseAttachmentReadSourceImage,companyReleaseAttachmentReadSourceLocks} from '@erpx/platform-administration-server/adapters/company-release-attachment-read-sources';
-import {platformReadHeads} from './platform-read-heads';
+import {isCompanyReleaseAttachmentReadTarget,companyReleaseAttachmentReadSourceImage,companyReleaseAttachmentReadSourceLocks} from './company-release-attachment-read-sources';
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'COMPANY_RELEASE_FILE_READ_CHANGED','The original CompanyRelease evidence, native source or current account changed during its private read.');}
 /** Foundation evidence keeps its original Company policy. Package leases only
@@ -29,7 +27,7 @@ export async function withCompanyReleaseAttachmentContentRead<Result extends {ob
   await database.batch([...companyReleaseAttachmentReadSourceLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await companyReleaseAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await executeNativeFirst(database,{sql:`${platformReadHeads.workforceScopeProbe}${currentScope.where}`,values:[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args]});
+  const before=await companyReleaseAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first();
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

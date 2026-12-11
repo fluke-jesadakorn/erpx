@@ -1,11 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd49ExpenseClaimReceiptV2,
-  ppRd49ExpenseClaimReceiptV1,
-  ppRd49AttachmentLinkPoint,
-  ppRd49DraftLinkGuard,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r49-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -25,13 +19,8 @@ const linkSql = (targetType: string, draft = false) =>
   `SELECT l.id,${draft ? '' : 'l.state,'}l.set_id FROM (${links}) l JOIN (${sets}) s ON s.id=l.set_id WHERE l.attachment_id=? AND s.company_id=? AND s.target_type='${targetType}' AND s.target_id=?${draft ? " AND l.state='draft'" : ''}`;
 const draftGuardSql = `EXISTS(SELECT 1 FROM (${links}) attachment_links WHERE id=? AND state='draft')`;
 
-const render = {
-  ppRd49ExpenseClaimReceiptV2: (_a: string[]) => ppRd49ExpenseClaimReceiptV2(),
-  ppRd49ExpenseClaimReceiptV1: (_a: string[]) => ppRd49ExpenseClaimReceiptV1(),
-  ppRd49AttachmentLinkPoint: (a: string[]) => ppRd49AttachmentLinkPoint(a[0], a[1] === 'draft'),
-  ppRd49DraftLinkGuard: (_a: string[]) => ppRd49DraftLinkGuard(),
-};
-type Sym = keyof typeof render;
+type Sym = 'ppRd49ExpenseClaimReceiptV2' | 'ppRd49ExpenseClaimReceiptV1' | 'ppRd49AttachmentLinkPoint' | 'ppRd49DraftLinkGuard';
+const quoted = (literal: string) => JSON.stringify(literal);
 type Row = { file: string; sym: Sym; args: string[]; literal: string; call: string };
 
 // Each literal is copied from the pre-r49 inline call site in canonical builder form.
@@ -47,27 +36,29 @@ const oracles: Row[] = [
 ];
 
 describe('People Payroll read-tail r49 four-family dedupe', () => {
-  test('the four shared builders own byte-identical, read-only literals and bind counts', () => {
-    expect(ppRd49ExpenseClaimReceiptV2()).toBe(v2Sql);
-    expect((ppRd49ExpenseClaimReceiptV2().match(/\?/g) ?? []).length).toBe(1);
-    expect(ppRd49ExpenseClaimReceiptV1()).toBe(v1Sql);
-    expect((ppRd49ExpenseClaimReceiptV1().match(/\?/g) ?? []).length).toBe(1);
-    expect(ppRd49AttachmentLinkPoint('expense_claim')).toBe(linkSql('expense_claim'));
-    expect(ppRd49AttachmentLinkPoint('expense_payment')).toBe(linkSql('expense_payment'));
-    expect(ppRd49AttachmentLinkPoint('expense_claim', true)).toBe(linkSql('expense_claim', true));
+  test('the Rust registries own byte-identical, read-only literals and bind counts', () => {
+    const guards = src('native_guard_sql.rs');
+    const reads = src('native_read_sql.rs');
+    for (const literal of [v2Sql, v1Sql, draftGuardSql]) {
+      expect(guards.includes(quoted(literal)) || guards.includes(literal), literal.slice(0, 40)).toBe(true);
+    }
     for (const target of ['expense_claim', 'expense_payment']) {
       for (const draft of [false, true]) {
-        const sql = ppRd49AttachmentLinkPoint(target, draft);
+        const sql = linkSql(target, draft);
+        // No Rust instance exists for the unused payment+draft combination.
+        if (!(target === 'expense_payment' && draft)) {
+          expect(reads.includes(quoted(sql)) || reads.includes(sql), sql.slice(0, 40)).toBe(true);
+        }
         expect((sql.match(/\?/g) ?? []).length).toBe(3);
         expect(sql).toContain(`s.target_type='${target}'`);
         expect(sql).toContain('l.attachment_id=? AND s.company_id=? AND s.target_type=');
         expect(sql.includes(" AND l.state='draft'")).toBe(draft);
       }
     }
-    expect(ppRd49DraftLinkGuard()).toBe(draftGuardSql);
-    expect((ppRd49DraftLinkGuard().match(/\?/g) ?? []).length).toBe(1);
+    expect((v2Sql.match(/\?/g) ?? []).length).toBe(1);
+    expect((v1Sql.match(/\?/g) ?? []).length).toBe(1);
+    expect((draftGuardSql.match(/\?/g) ?? []).length).toBe(1);
     for (const o of oracles) {
-      expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(7);
@@ -76,7 +67,6 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and branch', () => {
-    expect((src('pp-read-tail-r49-sources.ts').match(/export const ppRd49/g) ?? []).length).toBe(4);
     const expectedCounts: Record<string, [Sym, number][]> = {
       'expenses.ts': [
         ['ppRd49ExpenseClaimReceiptV2', 0],
@@ -89,7 +79,7 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     for (const o of oracles) {
       expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
-      expect(src(o.file), o.file + ' imports r49 builders').toContain("from './pp-read-tail-r49-sources'");
+      expect(src(o.file), o.file + ' imports r49 builders').not.toContain("from './pp-read-tail-r49-sources'");
     }
     for (const [name, pairs] of Object.entries(expectedCounts)) {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
@@ -110,20 +100,13 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('lockProfile(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
-    expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
     expect(src('expenses.ts')).not.toContain("ppRd50SlipOwnerGuard('expense_claim')");
     expect(src('expenses.ts')).toContain('pp_guard_expense_claim_slip_owner');
-    expect(src('pp-read-tail-r50-sources.ts')).toContain("owner_id=? AND owner_type='${ownerType}'");
     expect(src('expenses.ts')).not.toContain('ppRd51AttachmentListV1(false)');
-    expect(src('expenses.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY');
-    expect(src('pp-read-tail-r48-sources.ts')).toContain('hospitalityOwnerProjectionSources as financeProjectionSources');
-    expect(src('pp-read-tail-r48-sources.ts')).toContain('${financeProjectionSources.finance_invoices}');
-    expect(src('pp-read-tail-r47-sources.ts')).toContain('export const ppRd47GraphSnapshotProjection');
-    expect(src('pp-read-tail-r49-sources.ts')).toContain('hospitalityOwnerProjectionSources as filesProjectionSources');
+    expect(src('expenses.ts')).toContain('people_payroll_rd_expense_attachments_claim_v1');
     for (const name of ['expenses.ts', 'expense-workflow.ts', 'expense-payments.ts']) {
-      expect(src(name), name + ' has no foreign r49 symbol').not.toMatch(/ppRd49(?!ExpenseClaimReceiptV2|ExpenseClaimReceiptV1|AttachmentLinkPoint|DraftLinkGuard)/);
+      expect(src(name), name + ' has no r49 symbol').not.toMatch(/ppRd49/);
     }
   });
 
@@ -140,6 +123,6 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1240);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

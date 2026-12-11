@@ -3,7 +3,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { PmsReadSelection } from "@erpx/pms-ui/lib/pms-read-selection";
 import type { PmsSetupFacts } from "@erpx/pms-ui/lib/pms-read";
 import { decodePmsRecord, type PmsStoredRecord } from "@erpx/pms-server/domain/stored-record";
-import { nativePmsReadAll, PMS_RD_INVENTORY_COMMAND, PMS_RD_SECTION_RELATED_RECORDS, PMS_RD_DASHBOARD_RECORDS, PMS_RD_RECORD_DETAIL, PMS_RD_PMS_CHOICES, PMS_RD_PMS_CHOICES_BLOCK, PMS_RD_OPERATION_RELATED_RECORDS, PMS_RD_OPERATIONS_PAGE, PMS_RD_SECTION_PAGE, PMS_RD_ALL_RECORDS, PMS_RD_CONFIGURATION_RECORDS, PMS_RD_CALENDAR_RECORDS } from "../native-pms-read";
+import { nativePmsReadAll } from "../native-pms-read";
 import { propertyReadinessFacts, type LaneActor } from "../native-lane-20/client";
 import { roomSummaryFacts } from "../native-lane-20/room-summary-client";
 import * as application from "@erpx/pms-server/application/read-repository";
@@ -44,7 +44,7 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
             q: string;
             q2: string;
             offset: number;
-        }) => nativePmsReadAll<{ id: string }>(PMS_RD_OPERATIONS_PAGE, [facts.propertyId, facts.kind, facts.status, facts.status2, facts.status3, facts.businessDate, facts.status4, facts.businessDate2, facts.status5, facts.to, facts.from, facts.to2, facts.from2, facts.q, facts.q2, facts.offset], db),
+        }) => nativePmsReadAll<{ id: string }>('pms_rd_operations_page', [facts.propertyId, facts.kind, facts.status, facts.status2, facts.status3, facts.businessDate, facts.status4, facts.businessDate2, facts.status5, facts.to, facts.from, facts.to2, facts.from2, facts.q, facts.q2, facts.offset], db),
         sectionPage: (facts: {
             propertyId: string;
             kind: "shift" | "room" | "guest" | "guest_account" | "item" | "night";
@@ -58,7 +58,7 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
             from: string;
             to: string;
             offset: number;
-        }) => nativePmsReadAll<{ id: string }>(PMS_RD_SECTION_PAGE, [facts.propertyId, facts.kind, facts.status, facts.status2, facts.q, facts.q2, facts.building, facts.building, facts.floor, facts.floor, facts.typeId, facts.typeId, facts.from, facts.to, facts.offset], db),
+        }) => nativePmsReadAll<{ id: string }>('pms_rd_section_page', [facts.propertyId, facts.kind, facts.status, facts.status2, facts.q, facts.q2, facts.building, facts.building, facts.floor, facts.floor, facts.typeId, facts.typeId, facts.from, facts.to, facts.offset], db),
         // Setup/stay readiness is owned by the native axum reader. No SQL is
         // issued here; the owner scopes by Company and projects the booleans.
         setupFacts: async (facts: {
@@ -82,17 +82,17 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
         },
         allRecords: (facts: {
             propertyId: string;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_ALL_RECORDS, [facts.propertyId], db).then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_all_records', [facts.propertyId], db).then(rows => rows.results.map(decodePmsRecord)),
         configuration: (facts: {
             propertyId: string;
             propertyId2: string;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_CONFIGURATION_RECORDS, [facts.propertyId, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_configuration_records', [facts.propertyId, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord)),
         operationRelatedRecords: (facts: {
             propertyId: string;
             seedsJson: string;
             propertyId2: string;
             propertyId3: string;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_OPERATION_RELATED_RECORDS, [facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3], db).then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_operation_related_records', [facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3], db).then(rows => rows.results.map(decodePmsRecord)),
         sectionRelatedRecords: (facts: {
             propertyId: string;
             seedsJson: string;
@@ -121,7 +121,7 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
             fact24: boolean;
             nightView3: boolean;
             nightView4: boolean;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_SECTION_RELATED_RECORDS, [facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3, facts.roomView, facts.inventoryView, facts.nightView, facts.businessDate, facts.propertyId4, facts.roomView2, facts.propertyId5, facts.inventoryView2, facts.from, facts.to, facts.from2, facts.to2, facts.propertyId6, facts.inventoryView3, facts.inventoryView4, facts.propertyId7, facts.roomView3, facts.nightView2, facts.roomView4, facts.roomView5, facts.fact24, facts.nightView3, facts.nightView4, facts.propertyId6], db)
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_section_related_records', [facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3, facts.roomView, facts.inventoryView, facts.nightView, facts.businessDate, facts.propertyId4, facts.roomView2, facts.propertyId5, facts.inventoryView2, facts.from, facts.to, facts.from2, facts.to2, facts.propertyId6, facts.inventoryView3, facts.inventoryView4, facts.propertyId7, facts.roomView3, facts.nightView2, facts.roomView4, facts.roomView5, facts.fact24, facts.nightView3, facts.nightView4, facts.propertyId6], db)
             .then(rows => rows.results.map(decodePmsRecord)),
         dashboard: (facts: {
             propertyId: string;
@@ -130,7 +130,7 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
             propertyId2: string;
             date3: string;
             date4: string;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_DASHBOARD_RECORDS, [facts.propertyId, facts.date, facts.date2, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_dashboard_records', [facts.propertyId, facts.date, facts.date2, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord)),
         calendar: (facts: {
             propertyId: string;
             to: string;
@@ -139,12 +139,12 @@ function repository(db: SqlDatabase, actor: LaneActor = {}): application.PmsRead
             from2: string;
             to3: string;
             from3: string;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_CALENDAR_RECORDS, [facts.propertyId, facts.to, facts.from, facts.to2, facts.from2, facts.to3, facts.from3], db).then(rows => rows.results.map(decodePmsRecord)),
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_calendar_records', [facts.propertyId, facts.to, facts.from, facts.to2, facts.from2, facts.to3, facts.from3], db).then(rows => rows.results.map(decodePmsRecord)),
         detail: (facts: {
             propertyId: string;
             id: string;
             propertyId2: string;
-        }) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_RECORD_DETAIL, [facts.propertyId, facts.id, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord))
+        }) => nativePmsReadAll<PmsStoredRecord>('pms_rd_record_detail', [facts.propertyId, facts.id, facts.propertyId2], db).then(rows => rows.results.map(decodePmsRecord))
     };
 }
 export function readAllPmsRecords(db: SqlDatabase, propertyId: string) { return application.readAllPmsRecords(repository(db), propertyId); }
@@ -155,7 +155,7 @@ export function readPmsOperationsList(db: SqlDatabase, propertyId: string, busin
 /** Bounded selector facts only; callers retain Property scope and permission checks. */
 export async function readPmsChoices(db:SqlDatabase,propertyId:string,selection:Extract<PmsReadSelection,{view:'choices'}>){
  const rows=await nativePmsReadAll<PmsStoredRecord>(
-  selection.kind==='block'?PMS_RD_PMS_CHOICES_BLOCK:PMS_RD_PMS_CHOICES,
+  selection.kind==='block'?'pms_rd_pms_choices_block':'pms_rd_pms_choices',
   [propertyId,selection.kind,selection.q,selection.q,propertyId,selection.kind,selection.selectedId??''], db);
  return rows.results.map(decodePmsRecord);
 }
@@ -167,6 +167,6 @@ export function readPmsDetail(db: SqlDatabase, propertyId: string, id: string) {
 /** Authoritative configuration command facts; the caller owns Property scope/version/lock.
  * The owner plans this exact statement in Rust; no TypeScript SQL remains. */
 export function readPmsInventoryCommand(db: SqlDatabase, propertyId: string) {
-    return nativePmsReadAll<PmsStoredRecord>(PMS_RD_INVENTORY_COMMAND, [propertyId, propertyId], db)
+    return nativePmsReadAll<PmsStoredRecord>('pms_rd_inventory_command', [propertyId, propertyId], db)
         .then(rows=>rows.results.map(decodePmsRecord));
 }

@@ -1,6 +1,6 @@
 import 'server-only';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD} from './native-finance-read';
-import {FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
+import {nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {nativeFinanceLock} from './native-finance-lock';
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -25,7 +25,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_SRE,account:FINANCE_LOCK_WRITER_ACCOUNT_SRE,period:FINANCE_LOCK_WRITER_PERIOD_SRE,rate:FINANCE_LOCK_WRITER_RATE_SRE} as const;
+const writerLocks={chart:'finance_lock_writer_chart_sre',account:'finance_lock_writer_account_sre',period:'finance_lock_writer_period_sre',rate:'finance_lock_writer_rate_sre'} as const;
 const capabilities=['manufacturing.materials','manufacturing.costs','inventory.stock-core','finance.production-costing'] as const;
 type Request={expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -34,9 +34,9 @@ type Rate=Native&{currency:string;effective_date:string;currency_per_usd:string;
 async function references(database:SqlDatabase,actor:WorkContext){
  const [finance,periods,rates,money]=await Promise.all([
   commercePostingFinanceReferences(database,actor),
-  nativeFinanceReadAll<Period>(FINANCE_RD_POSTING_PREREQ_PERIODS,[actor.companyId],database),
-  nativeFinanceReadAll<Rate>(FINANCE_RD_POSTING_PREREQ_FX_RATES,[actor.companyId],database),
-  nativeFinanceReadAll<{kind:string;source:string}>(FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,[actor.companyId,actor.companyId],database),
+  nativeFinanceReadAll<Period>('finance_rd_posting_prereq_periods',[actor.companyId],database),
+  nativeFinanceReadAll<Rate>('finance_rd_posting_prereq_fx_rates',[actor.companyId],database),
+  nativeFinanceReadAll<{kind:string;source:string}>('finance_rd_posting_prereq_money_image',[actor.companyId,actor.companyId],database),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results};
 }
@@ -48,7 +48,7 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:'fina
 async function owner(actor:WorkContext){const write=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Manufacturing posting prerequisites require their owned Holding transaction.');return write;}
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(kind){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
+ if(kind){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock('finance_lock_command_receipts_sre', [], database));await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
  await database.batch([...manufacturingPostingCommerceReadLocks(database),...manufacturingPostingSourceReadLocks(database,false),...manufacturingPostingInventorySourceLocks(database),...manufacturingPostingFinanceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(kind)await database.batch(purchase.slice(1));
 }
@@ -58,7 +58,6 @@ async function postingState(database:SqlDatabase,actor:WorkContext){
 }
 /** Closed private reference snapshot for the Manufacturing-owned profile unit. */
 export async function manufacturingPostingProfileReferenceSnapshot(database:SqlDatabase,actor:WorkContext){const rows=await references(database,actor),state=await postingState(database,actor);return {rows,state,image:JSON.stringify([rows,state])};}
-
 const unavailable=(companyId:string,reason:ManufacturingPostingPrerequisitesView['unavailableReason']):ManufacturingPostingPrerequisitesView=>({companyId,available:false,configured:null,contextKey:null,canCreateChart:false,canCreateAccount:false,canCreatePeriod:false,canConfirmRate:false,functionalCurrency:'THB',unsupportedExistingMapping:false,charts:[],accounts:[],periods:[],rates:[],unavailableReason:reason});
 export async function manufacturingPostingPrerequisites(actor:WorkContext):Promise<ManufacturingPostingPrerequisitesView>{
  const permission=hasPermission(actor,'finance.write')?'finance.write':'finance.approve';
@@ -98,7 +97,7 @@ export async function withManufacturingPostingPrerequisiteCommand<Result extends
  const write=await owner(actor),operation=operations[kind],permission=kind==='rate'?'finance.approve':'finance.write';
  try{return await write.transaction(async database=>{
   await leases(database,actor.companyId,kind);const current=await authority(database,actor,permission);
-  const receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database);
+  const receipt=await nativeFinanceReadFirst<{record_id:string}>('finance_rd_posting_receipt_record',[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,guard=`manufacturing-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));

@@ -1,4 +1,4 @@
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 import { withExpensePurchasedRead } from "@erpx/people-payroll-server/adapters/expense-purchases";
 
 import { createExpensePaymentReader } from "@erpx/people-payroll-server/application/expense-projections";
@@ -17,10 +17,10 @@ export async function paymentDraft(actor: WorkContext, id: string, editable = fa
   const write = provided ?? (await holdingResources(actor.holdingId)).write;
   return paymentFromDatabase(write, actor, id, editable);
 }
-export function nativeExpensePaymentReader(write: SqlDatabase) {
+function nativeExpensePaymentReader(write: SqlDatabase) {
   return createExpensePaymentReader({
     error: violation => new ApiError(violation.status, violation.code, violation.message),
-    draft: (actor, id) => nativePeoplePayrollReadAll<ExpenseRow>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY, [id, actor.companyId], write).then(result => result.results[0] ?? null),
+    draft: (actor, id) => nativePeoplePayrollReadAll<ExpenseRow>('people_payroll_rd_expense_payment_draft_by_id_company', [id, actor.companyId], write).then(result => result.results[0] ?? null),
     expense: (actor, id) => expenseFromDatabase(write, actor, id),
     payers: row => expensePayers(write, row),
   });

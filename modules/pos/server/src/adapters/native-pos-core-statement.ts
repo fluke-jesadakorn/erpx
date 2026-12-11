@@ -29,7 +29,7 @@ export async function nativePosCashMovementsStatement(db: SqlDatabase, scope: Sc
 }
 
 /** Exact row shape of the retired startup register projection. */
-export type PosStartupRegisterRow = Readonly<{
+type PosStartupRegisterRow = Readonly<{
   id: string;
   branch_id: string;
   warehouse_id: string;
@@ -55,7 +55,7 @@ export async function nativePosStartupRegistersStatement(
   ]) as Promise<PosStartupRegisterRow[]>;
 }
 
-export type PosSalesEvidenceScope = {
+type PosSalesEvidenceScope = {
   id: string;
   company: string;
   branch: string | null;
@@ -89,6 +89,211 @@ export async function nativePosSalesEvidenceStatement(db: SqlDatabase, facts: Po
  */
 export async function nativePosSaleByIdStatement(db: SqlDatabase, saleId: unknown): Promise<SqlValueRow | null> {
   return nativePosOne(db, '', 'core_readpossalesbyid_521', [saleId]);
+}
+
+/**
+ * Owner-issued by-id sale row with the caller's row lock. The SQL lives in
+ * the native POS owner registry (`erpx-server-pos::adapters::owner_writes`,
+ * kind `core_readpossaleslock_542`) and is byte-identical to the shared
+ * by-id sale lock head retired from the `readPosSales1`/`readPosSales2`
+ * call sites in `pos-core.ts` (lane822). The registry statement carries
+ * the row lock, which this bridge binds and executes on the caller's own
+ * serializable unit, so the lock semantics are unchanged. No TypeScript
+ * SQL, mirror or fallback reader remains for this family.
+ */
+export async function nativePosSaleByIdLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  saleId: unknown,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readpossaleslock_542', [saleId]);
+}
+
+/**
+ * Owner-issued by-id fulfillment row with the caller's row lock (lane876).
+ * Byte-identical to the retired `posFulfillmentByIdLockSql` renderer head in
+ * `pos-core.ts` (`readPosFulfillments1`); executes on the caller's unit.
+ */
+export async function nativePosFulfillmentByIdLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  itemId: unknown,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readposfulfillmentslock_543', [itemId]);
+}
+
+/**
+ * Owner-issued by-id register row with the caller's row lock (lane876).
+ * Byte-identical to the retired `posRegisterByIdLockSql` renderer head in
+ * `pos-core.ts` (`readPosRegisters3`); executes on the caller's unit.
+ */
+export async function nativePosRegisterByIdLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  registerId: unknown,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readposregisterslock_544', [registerId]);
+}
+
+/**
+ * Owner-issued by-id room-charge reversal request row with the caller's row
+ * lock (lane876). Byte-identical to the retired `reversalRequest` literal in
+ * `pos-core.ts`; executes on the caller's unit.
+ */
+export async function nativePosReversalRequestLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  requestId: unknown,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_reversalrequestlock_545', [requestId]);
+}
+
+/**
+ * Owner-issued settings company-id row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosSettings2` literal in `pos-core.ts`.
+ */
+export async function nativePosSettingsCompanyLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readpossettings2lock_546', [company]);
+}
+
+/**
+ * Owner-issued register list by Company/mode with the caller's row lock
+ * (lane876). Byte-identical to the retired `readPosRegisters1` literal in
+ * `pos-core.ts`; binds stay in the retired Company, mode order.
+ */
+export async function nativePosRegistersByCompanyModeLockStatement(
+  db: SqlDatabase,
+  company: string,
+  mode: string,
+): Promise<SqlValueRow[]> {
+  return nativePosAll(db, company, 'core_readposregisters1lock_547', [company, mode]);
+}
+
+/**
+ * Owner-issued settings row by Company with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosSettings3` literal in `pos-core.ts`.
+ */
+export async function nativePosSettingsByCompanyLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readpossettings3lock_548', [company]);
+}
+
+/**
+ * Owner-issued catalog row by product/Company with the caller's row lock
+ * (lane876). Byte-identical to the retired `readPosCatalog1` literal.
+ */
+export async function nativePosCatalogByProductCompanyLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  productId: string,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readposcatalog1lock_549', [productId, company]);
+}
+
+/**
+ * Owner-issued catalog row by product with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosCatalog2` literal in `pos-core.ts`.
+ */
+export async function nativePosCatalogByProductLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  productId: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readposcatalog2lock_550', [productId]);
+}
+
+/**
+ * Owner-issued checkout job state row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosJobs1` literal in `pos-core.ts`.
+ */
+export async function nativePosCheckoutJobLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  recordId: unknown,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readposjobs1lock_551', [recordId]);
+}
+
+/**
+ * Owner-issued ready connection row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosConnections2` literal in `pos-core.ts`.
+ */
+export async function nativePosReadyConnectionLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readposconnections2lock_552', [company]);
+}
+
+/**
+ * Owner-issued unmapped settlement row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosSettlements1` literal in `pos-core.ts`.
+ */
+export async function nativePosUnmappedSettlementLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  settlementId: string,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readpossettlements1lock_553', [settlementId, company]);
+}
+
+/**
+ * Owner-issued paid payout settlement row with the caller's row lock
+ * (lane876). Byte-identical to the retired `readPosSettlements3` literal.
+ */
+export async function nativePosPaidPayoutSettlementLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  settlementId: string,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readpossettlements3lock_554', [settlementId, company]);
+}
+
+/**
+ * Owner-issued exception job row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosJobs2` literal in `pos-core.ts`.
+ */
+export async function nativePosExceptionJobLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  jobId: string,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'core_readposjobs2lock_555', [jobId, company]);
+}
+
+/**
+ * Owner-issued refund-payment join row with the caller's `FOR UPDATE OF rp,r`
+ * lock (lane876). Byte-identical to the retired `readPosRefundPayments3`
+ * literal in `pos-core.ts`; binds stay in the retired order.
+ */
+export async function nativePosRefundPaymentJoinLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  recordId: unknown,
+  company: string,
+  company2: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, String(company ?? ''), 'core_readposrefundpayments3lock_556', [recordId, company, company2]);
+}
+
+/**
+ * Owner-issued by-id refund-payment row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosRefundPayments5` literal.
+ */
+export async function nativePosRefundPaymentByIdLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  refundPaymentId: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readposrefundpayments5lock_557', [refundPaymentId]);
+}
+
+/**
+ * Owner-issued by-id refund row with the caller's row lock (lane876).
+ * Byte-identical to the retired `readPosRefunds2` literal in `pos-core.ts`.
+ */
+export async function nativePosRefundByIdLockStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  refundId: unknown,
+): Promise<T | null> {
+  return nativePosOne<T>(db, '', 'core_readposrefunds2lock_558', [refundId]);
 }
 
 /**
@@ -459,18 +664,6 @@ export async function nativePosOpenShiftByRegisterStatement<T = SqlValueRow>(
   return nativePosOne<T>(db, '', 'pos_core_open_shift_by_register', [registerId]);
 }
 
-/**
- * Owner-issued table-by-register/name read. The SQL lives in the native POS
- * owner registry (`erpx-server-pos::adapters::core_reads`, kind
- * `pos_core_table_by_name`); this bridge sends only the typed kind and the
- * positional values. Caller-transaction, lock-free; no local SQL or fallback.
- */
-export async function nativePosTableByNameStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  facts: { registerId: string; name: string },
-): Promise<T | null> {
-  return nativePosOne<T>(db, '', 'pos_core_table_by_name', [facts.registerId, facts.name]);
-}
 
 /**
  * Owner-issued register-id list scoped by Company/branch/kind. The SQL lives in
@@ -747,7 +940,7 @@ export async function nativePosRecordSourceSaleLock(
   return nativePosLock(db, company, 'pos_lock_record_source_sale', [saleId, company]);
 }
 
-export type PosRecordSourceSaleFacts = {
+type PosRecordSourceSaleFacts = {
   id: string;
   company: string;
   branch: string | null;
@@ -795,7 +988,7 @@ export function nativePosRecordSourceSaleGuard(
   ]);
 }
 
-export type PosMetricHistoryScopeFacts = {
+type PosMetricHistoryScopeFacts = {
   assignmentId: string;
   userId: string;
   role: string;
@@ -822,7 +1015,7 @@ export async function nativePosMetricHistoryScopeStatement<T = SqlValueRow>(
   ]);
 }
 
-export type PosStartupEntryFacts = {
+type PosStartupEntryFacts = {
   companyId: string;
   branchId: string | null;
   assignmentId: string;
@@ -845,7 +1038,7 @@ export type PosStartupEntryFacts = {
  * never executed as binds. Caller-transaction read; binds stay in
  * retired order.
  */
-export type PosStartupEntryEngFacts = {
+type PosStartupEntryEngFacts = {
   run: string;
   sourceFingerprint: string;
   softwareVersion: string;
@@ -860,12 +1053,12 @@ export type PosStartupEntryEngFacts = {
   } | null;
 };
 
-export type PosStartupEntryDeployment = {
+type PosStartupEntryDeployment = {
   production: boolean;
   engineering: PosStartupEntryEngFacts | null;
 };
 
-export type PosStartupEntryAutoFacts = PosStartupEntryFacts & { deployment: PosStartupEntryDeployment };
+type PosStartupEntryAutoFacts = PosStartupEntryFacts & { deployment: PosStartupEntryDeployment };
 
 export async function nativePosStartupEntryAutoStatement<T = SqlValueRow>(
   db: SqlDatabase,
@@ -925,16 +1118,7 @@ export async function nativePosExecutiveMetricPlan(
 
 import { nativePosPlan } from './native-owner-write';
 
-export const POS_EXEC_POS_SALES_STATUS_KIND = 'pos_read_exec_metric_pos_sales_status';
-export const POS_EXEC_POS_SALES_BRANCH_KIND = 'pos_read_exec_metric_pos_sales_branch';
-export const POS_EXEC_POS_SALES_MONTH_KIND = 'pos_read_exec_metric_pos_sales_month';
-export const POS_EXEC_NET_POS_SALES_BRANCH_KIND = 'pos_read_exec_metric_net_pos_sales_branch';
-export const POS_EXEC_NET_POS_SALES_MONTH_KIND = 'pos_read_exec_metric_net_pos_sales_month';
-export const POS_EXEC_POS_PAYMENT_MIX_BRANCH_KIND = 'pos_read_exec_metric_pos_payment_mix_branch';
-export const POS_EXEC_POS_PAYMENT_MIX_MONTH_KIND = 'pos_read_exec_metric_pos_payment_mix_month';
-export const POS_EXEC_POS_PAYMENT_MIX_DEFAULT_KIND = 'pos_read_exec_metric_pos_payment_mix_default';
-
-export type PosAttachmentPolicyProductFacts = {
+type PosAttachmentPolicyProductFacts = {
   targetId: string;
   companyId: string;
   departmentId: string | null;

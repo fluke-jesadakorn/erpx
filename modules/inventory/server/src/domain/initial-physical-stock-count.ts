@@ -18,7 +18,6 @@ export type InitialPhysicalStockCountInput=z.input<typeof initialPhysicalStockCo
 export type InitialPhysicalStockCountAction='submit'|'approve'|'post'|'reject'|'cancel';
 export type InitialPhysicalStockCountActionInput=z.input<typeof initialPhysicalStockCountActionSchema>;
 export type InitialPhysicalStockCountSelection=z.input<typeof initialPhysicalStockCountSelectionSchema>;
-export type InitialPhysicalStockCountResult={id:string;status:string;version:number;journalId?:string|null};
 export type InitialPhysicalStockCountRecord={
  sourceKind:'initial-physical-stock-count';
  id:string;number:string;status:string;version:number;countDate:string;reason:string;
@@ -40,4 +39,3 @@ export type InitialPhysicalStockCountView={
 };
 
 export const initialPhysicalStockCountFlowSchema=z.object({stepKey:z.string().min(1).max(100),userId:z.string().min(1).max(180),expectedVersion:z.number().int().min(0),recordVersion:z.number().int().positive(),reason:z.string().trim().min(3).max(2000),saveDefault:z.literal(false).default(false)}).strict();
-export type InitialPhysicalStockCountFlowInput=z.input<typeof initialPhysicalStockCountFlowSchema>;

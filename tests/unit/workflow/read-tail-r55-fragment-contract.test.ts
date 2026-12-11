@@ -13,18 +13,23 @@ vi.mock('@erpx/collaboration-server/adapters/native-workflow-notification', () =
 import { workflowFinalOwnerProjections as identityaccess } from '@erpx/identity-access-server/public/workflow-final-owner-projections';
 import { workflowFinalOwnerProjections as commerce } from '@erpx/commerce-server/public/workflow-final-owner-projections';
 import { workflowFinalOwnerProjections as peoplepayroll } from '@erpx/people-payroll-server/public/workflow-final-owner-projections';
-import { workflowFinalOwnerProjections as records } from '@erpx/records-server/public/workflow-final-owner-projections';
-import { fragments } from '../../../modules/workflow/server/src/adapters/read-fragments';
-import * as project from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
-import { jsonEachSql, jsonEachApproverPoolSql, approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+import { requestAiUsageProjectionSql } from '../../../modules/records/server/src/adapters/ai-usage-projection';
+import { fragments, fill } from '../../../modules/workflow/server/src/adapters/read-fragments';
+import { selectHeadSql } from '../../../modules/workflow/server/src/adapters/closed-projection-sources';
+import { approverUnionProjectionSql } from '../../../modules/workflow/server/src/adapters/json-each-sources';
+const jsonEachSql = (expr: string) => fill(fragments.jsonEach, { expr });
+const jsonEachApproverPoolSql = (poolExpr: string) => jsonEachSql(`COALESCE(${poolExpr},'[]')`);
+const approvalStepsByInstanceSql = `${fragments.approvalStepsStar} WHERE instance_id=? ORDER BY ordinal`;
+const approvalStepByOrdinalSql = (columns: string) => `${selectHeadSql}${columns} FROM approval_steps WHERE instance_id=? AND ordinal=?`;
 import { participantSql } from '../../../modules/workflow/server/src/adapters/approval-participant-projection';
-import { workApprovalSettlementSources, lockWorkApprovalSettlementSources, workTaskApprovalSourceLocks } from '../../../modules/workflow/server/src/adapters/work-package-obligation-sources';
+import { lockWorkApprovalSettlementSources, workTaskApprovalSourceLocks } from '../../../modules/workflow/server/src/adapters/work-package-obligation-sources';
+const workApprovalSettlementSources = { instances: `${fragments.approvalInstancesStarWhere}record_type='task'`, steps: fragments.approvalStepsStar, decisions: fragments.workSettlementDecisions, routineOutbox: fragments.workSettlementRoutineOutbox, routineAudits: fragments.workSettlementRoutineAudits } as const;
 import { expenseNativeEffects } from '../../../modules/workflow/server/src/adapters/expense-native-effects';
 import { clearAssertionSql } from '../../../modules/workflow/server/src/adapters/native-command-assertion-sql';
 import { projectWorkerCommandEvidence } from '../../../modules/workflow/server/src/adapters/project-worker-startup-evidence';
 import { hospitalityOwnerProjectionSources } from '../../../modules/workflow/server/src/adapters/hospitality-owner-projection-sources';
 import { financeSourceRevisionSql } from '../../../modules/workflow/server/src/adapters/finance-ai-revision-sources';
-import { financeAiRequestUsageSql } from '../../../modules/workflow/server/src/adapters/finance-ai-request-sources';
+const financeAiRequestUsageSql = fill(fragments.financeAiRequestUsage, { from: `FROM (${requestAiUsageProjectionSql}) request_ai_usage` });
 import { nativeFlowPlanningPorts } from '../../../modules/workflow/server/src/adapters/flow-planning-ports';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -68,6 +73,11 @@ const contractOracles: Record<string, Oracle> = {
   payrollPaymentBatch: ['2a8aebed131f5f41f738fd2bb9990739fc7186d7a432b33baf7918cdc5e6c4ff', 255, 0],
   financeSourceRevision: ['42dd5c64614ccc6ffee4486464e43775ecac48015e4bba59124eccba2faeaadc', 316, 1],
   financeAiRequestUsage: ['06cf16d1ee1bd3184d75045f923163d0ec01e956f9de51125aa90755743d31a5', 30, 0],
+  payrollCancellationFlowRoutesFrom: ['2dd40b31ce9f7af5581a9ab7f6c56804c0ec11e2b01d43673da13c9bc416d2b9', 120, 0],
+  peopleLifecycleCommandReceiptsFrom: ['997135dc314cc6b9702482d0a85f240c573e6906612a2bc4619f2e3e3e2a776b', 159, 0],
+  workflowApprovalsStepsFrom: ['910d557f97e4c40b2f3c754ae8e3518dab1b862f04e492afd135e4e974383b5c', 183, 0],
+  workflowApprovalsInstancesFrom: ['c2325764446a7e07f7fc747168da877ac159a115741bf5fcfb43e6d3f16ca533', 277, 0],
+  projectWorkerReceipts: ['3016f19e0afb66da46057451225ff90292f486b9cbdebbba3ae1dc5358043401', 95, 0],
 };
 
 const renderedOracles: Record<string, Oracle> = {
@@ -131,15 +141,13 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
 
   it('keeps consumers on the contract and removes all owner TS statement literals', async () => {
     const consumers: Record<string, string[]> = {
-      'adapters/approval-projection-sources.ts': ['approvalInstances', 'approvalSteps', 'approvalStepsStar', 'approvalInstancesStarWhere', 'auditEvents'],
+      'adapters/approval-projection-sources.ts': ['auditEvents'],
       'adapters/hospitality-owner-projection-sources.ts': ['approvalDecisions'],
       'adapters/project-worker-startup-evidence.ts': ['projectWorkerAudit', 'projectWorkerOutbox'],
-      'adapters/work-package-obligation-sources.ts': ['workSettlementDecisions', 'workSettlementRoutineOutbox', 'workSettlementRoutineAudits'],
       'adapters/json-each-sources.ts': ['jsonEach'],
       'adapters/approval-participant-projection.ts': ['participant', 'participantRoleCheck'],
       'adapters/flow-planning-ports.ts': ['orderFulfilledExists', 'flowDefaultsMaxRevision', 'approvalIndex', 'expensePolicyExists', 'payrollPaymentBatch'],
       'adapters/finance-ai-revision-sources.ts': ['financeSourceRevision'],
-      'adapters/finance-ai-request-sources.ts': ['financeAiRequestUsage'],
     };
     for (const [file, keys] of Object.entries(consumers)) {
       const text = await src(file);
@@ -159,7 +167,7 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
 
   it('emits the rendered fragment family byte-identically', () => {
     const rows: [keyof typeof renderedOracles, string][] = [
-      ['approvalStepsByInstance', project.approvalStepsByInstanceSql],
+      ['approvalStepsByInstance', approvalStepsByInstanceSql],
       ['jsonEachStep', jsonEachSql("COALESCE(ast.approver_pool_json,'[]')")],
       ['jsonEachPlain', jsonEachApproverPoolSql('approver_pool_json')],
       ['approverUnionStep', approverUnionProjectionSql('step')],
@@ -188,7 +196,7 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
     }
     expect(participantSql('leave', 'd', '?', 'aa1')).toContain(identityaccess().approval_participant_projection_assignments_aa_from);
     expect(participantSql('leave', 'd', '?', 'aa1')).toContain('FROM assignments) aa');
-    expect(financeAiRequestUsageSql).toContain(records().finance_ai_request_sources_request_ai_usage_from);
+    expect(financeAiRequestUsageSql).toContain(`FROM (${requestAiUsageProjectionSql}) request_ai_usage`);
     expect(financeAiRequestUsageSql).toContain('FROM request_ai_usage) request_ai_usage');
     for (const copied of [
       'FROM (SELECT "id","user_id","role"',
@@ -233,9 +241,9 @@ describe('native read-source contract consumers (retire.workflow.next-read-famil
       readJson('native-workflow-read-sources.json'),
       readJson('native-workflow-assertion-conditions.json'),
     ]);
-    expect(contract.approvalStepsByInstance).toBe(project.approvalStepsByInstanceSql);
-    expect(contract.approvalStepByOrdinal).toBe(project.approvalStepByOrdinalSql('*'));
-    expect(contract.approvalStepApproverByOrdinal).toBe(project.approvalStepByOrdinalSql('approver_user_id'));
+    expect(contract.approvalStepsByInstance).toBe(approvalStepsByInstanceSql);
+    expect(contract.approvalStepByOrdinal).toBe(approvalStepByOrdinalSql('*'));
+    expect(contract.approvalStepApproverByOrdinal).toBe(approvalStepByOrdinalSql('approver_user_id'));
     expect(conditions.overrideIndependent).toBe("NOT iam_same_person(?, ?, ?) AND (?::text IS NULL OR NOT iam_same_person(?, ?, ?)) AND NOT EXISTS(SELECT 1 FROM approval_steps s WHERE s.instance_id=? AND s.ordinal<? AND s.state='approved' AND iam_same_person(s.approver_user_id,?,?))");
   });
 

@@ -19,13 +19,6 @@ import {
  */
 const MAX_GROUPS = 10_000;
 
-/** SHA-256 of the owner Rust `SQL_PAY_GROUP_OPTIONS` constant. */
-export const SQL_ORACLE_SHA256 =
-  "d53d068a7d9d7a7a5f1ccaf34026302bf253cfb15128adc8c7cd6d9aa5aeda43";
-/** SHA-256 of the pinned native response payload. */
-export const RESPONSE_ORACLE_SHA256 =
-  "dce62e6f1ebac21b311cd31edd02c69b8e6f2c8e62d0d7104718a378e692a29d";
-
 const fail = (code: string, status = 503): never => {
   throw new ApiError(status, code, "The native People Payroll pay-group options service is unavailable.");
 };
@@ -123,4 +116,3 @@ export async function nativePayGroupOptions(
   });
 }
 
-export type { Lane9Actor, Transport } from "./native-lane-9/client";

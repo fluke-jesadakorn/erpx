@@ -1,12 +1,8 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
-vi.mock('server-only', () => ({}));
-import { commercialOwnerProjectionSources as commerceProjectionSources } from '../../../modules/commerce/server/src/public/commercial-owner-projection-sources';
-import { crmCommerceOrderReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r32-sql';
+import { describe, expect, test } from 'vitest';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
-const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'utf8');
 const totalSelects = () => {
   let total = 0;
   for (const rel of readdirSync(owner, { recursive: true })) {
@@ -16,68 +12,16 @@ const totalSelects = () => {
   return total;
 };
 
-const ORDERS = commerceProjectionSources.commerce_orders;
-
-/** Retired inline SQL, exactly as it read before r32. */
-const retired: Array<[string, string, string]> = [
-  ['quotes',
-    crmCommerceOrderReadSql('o.id,o.number,o.version,o.state', 'o', `WHERE o.company_id=? AND o.party_id=? AND o.branch_id=? AND o.department_id IS NOT DISTINCT FROM ?::text AND o.kind='quote' AND o.state='confirmed' ORDER BY o.updated_at DESC`),
-    `SELECT o.id,o.number,o.version,o.state FROM (${ORDERS}) o WHERE o.company_id=? AND o.party_id=? AND o.branch_id=? AND o.department_id IS NOT DISTINCT FROM ?::text AND o.kind='quote' AND o.state='confirmed' ORDER BY o.updated_at DESC`],
-  ['sales',
-    crmCommerceOrderReadSql('id,number,version,state', 'commerce_orders', `WHERE company_id=? AND source_id=? AND kind='sales' AND state IN ('confirmed','partially_fulfilled','fulfilled') ORDER BY updated_at DESC`),
-    `SELECT id,number,version,state FROM (${ORDERS}) commerce_orders WHERE company_id=? AND source_id=? AND kind='sales' AND state IN ('confirmed','partially_fulfilled','fulfilled') ORDER BY updated_at DESC`],
-  ['source orders',
-    crmCommerceOrderReadSql('id,number,kind,state,order_date', 'commerce_orders', `WHERE company_id=? AND party_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY updated_at DESC LIMIT 50`),
-    `SELECT id,number,kind,state,order_date FROM (${ORDERS}) commerce_orders WHERE company_id=? AND party_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) ORDER BY updated_at DESC LIMIT 50`],
-];
-
-describe('crm read-tail r32 byte-identical commerce-order read-head family', () => {
-  test.each(retired)('%s renders byte-identical read-only SQL', (_name, rendered, expected) => {
-    expect(rendered).toBe(expected);
-    expect(rendered).toContain('SELECT ');
-    expect(rendered).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-  });
-
-  test('owns the head renderer once and composes it at all three retired call sites', () => {
-    const helper = src('read-tail-r32-sql.ts');
-    expect(helper.match(/crmCommerceOrderReadSql =/g)).toHaveLength(1);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
-
-    const leads = src('leads.ts');
-    expect(leads).not.toContain('CRM_RD_LEAD_QUOTES');
-    expect(leads).not.toContain('CRM_RD_LEAD_SALES');
-    expect(leads).not.toContain('CRM_RD_LEAD_SOURCE_ORDERS');
-    expect(leads).not.toContain('crmCommerceOrderReadSql(');
-
-    expect(leads).not.toContain('SELECT o.id,o.number,o.version,o.state FROM (${commerceProjectionSources.commerce_orders})');
-    expect(leads).not.toContain('SELECT id,number,version,state FROM (${commerceProjectionSources.commerce_orders})');
-    expect(leads).not.toContain('SELECT id,number,kind,state,order_date FROM (${commerceProjectionSources.commerce_orders})');
-  });
-
-  test('leaves locks, command receipts, native kinds and r8-r31 helpers untouched', () => {
-    const purchases = src('purchases.ts'), analytics = src('analytics.ts'), ledger = src('leads.ts');
-    expect(purchases).toContain('scopeReadKind(currentScopeReads,permission)');
-    expect(purchases).toContain('scopeReadKind(referenceReads,permission)');
-    expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
-    expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
-    expect(purchases).toContain('export const crmAssignmentModuleExists=');
-    expect(purchases).toContain('crmAssignmentScopeExistsSql');
-    for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(ledger).toContain(kind);
-    for (const [file, token] of [
-      ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
-      ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
-      ['read-tail-r26-sql.ts', 'export const crmGuestLinkReservationSourceSql'],
-      ['read-tail-r27-sql.ts', 'const crmOpportunityOwnerAnchor ='],
-      ['read-tail-r28-sql.ts', 'export const crmCaseEventReadSql'],
-      ['read-tail-r29-sql.ts', 'const crmAccountReadAnchor ='],
-      ['read-tail-r30-sql.ts', 'export const crmCurrentScopeAllowedSql'],
-      ['read-tail-r31-sql.ts', 'export const crmRevenueJournalHeadSql'],
-    ] as const) expect(src(file)).toContain(token);
-  });
-
-  test('retirement:ts-statements stays strictly below the recorded BEFORE=122', () => {
-    expect(totalSelects()).toBe(13);
-    expect(totalSelects()).toBeLessThan(122);
+/** wave16 lane273: the TS helper retired with zero prod consumers; the Rust
+ * owner registry owns the SQL. Pin absence in TS and presence in Rust. */
+describe('crm read-tail r32 retired to Rust', () => {
+  test('TS helper and symbol are absent; Rust successor owns the read', () => {
+    expect(existsSync(resolve(owner, 'adapters', 'read-tail-r32-sql.ts'))).toBe(false);
+    for (const rel of readdirSync(owner, { recursive: true })) {
+      if (!String(rel).endsWith('.ts')) continue;
+      expect(readFileSync(resolve(owner, String(rel)), 'utf8'), String(rel)).not.toContain('crmCommerceOrderReadSql');
+    }
+    expect(readFileSync(resolve(owner, 'adapters', 'native_read_records_sql.rs'), 'utf8')).toContain('crm_leads');
+    expect(totalSelects()).toBe(10);
   });
 });

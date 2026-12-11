@@ -23,7 +23,7 @@ import {inventoryTransferSources as commerceSources} from '@erpx/commerce-server
 import {inventoryTransferSources as workflowSources} from '@erpx/workflow-server/public/inventory-transfers-sources';
 import {nativeTransferList} from './native-transfer-list-read';
 import {nativeTransferDetail} from './native-transfer-detail-read';
-import {INVENTORY_RD_TRANSFER_OPTION_LOTS,INVENTORY_RD_TRANSFER_DETAIL_LINES,INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS,INVENTORY_RD_TRANSFER_DETAIL_DECISIONS,nativeInventoryReadAll} from './native-inventory-read';
+import {nativeInventoryReadAll} from './native-inventory-read';
 export {transferSchema,transferActionSchema,canPrepareTransfers,canEditTransfer,canReviewTransfer} from '@erpx/inventory-server/domain/transfers';
 export type {TransferRow} from '@erpx/inventory-server/domain/transfers';
 type TransferCommandResult={id:string;status:string;version:number};
@@ -43,11 +43,11 @@ export async function transfersPage(actor:WorkContext,query:{q?:string;status?:s
  *  port without injecting a SQL unit, so no caller can read the detail row off
  *  its own transaction. A missing native target fails closed with 503. */
 export async function getTransfer(actor:WorkContext,id:string){readable(actor);const {write}=await holdingResources(actor.holdingId);await requireTransferPurchasedRead(write,actor,{kind:"transfer",id});return exposed(async()=>{const row=await nativeTransferDetail(actor,id);if(!row)throw new BusinessRuleError(404,"TRANSFER_NOT_FOUND","Transfer not found in this workspace.");return row;});}
-export async function transferOptions(actor:WorkContext){requirePermission(actor,"inventory.prepare");readable(actor);const {write}=await holdingResources(actor.holdingId);await requireTransferPurchasedRead(write,actor);return exposed(async()=>{const commerce=commerceSources(write);const[warehouses,stock,lots]=await Promise.all([commerce.activeWarehouses(actor.companyId),commerce.availableStock(actor.companyId,actor.branchId,actor.branchId),nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_OPTION_LOTS,[actor.companyId,actor.branchId,actor.branchId],write)]);return {warehouses:warehouses.results,sources:warehouses.results.filter(w=>!actor.branchId||actor.branchId===w.branch_id),stock:stock.results,lots:lots.results};});}
+export async function transferOptions(actor:WorkContext){requirePermission(actor,"inventory.prepare");readable(actor);const {write}=await holdingResources(actor.holdingId);await requireTransferPurchasedRead(write,actor);return exposed(async()=>{const commerce=commerceSources(write);const[warehouses,stock,lots]=await Promise.all([commerce.activeWarehouses(actor.companyId),commerce.availableStock(actor.companyId,actor.branchId,actor.branchId),nativeInventoryReadAll<TransferRow>('inventory_rd_transfer_option_lots',[actor.companyId,actor.branchId,actor.branchId],write)]);return {warehouses:warehouses.results,sources:warehouses.results.filter(w=>!actor.branchId||actor.branchId===w.branch_id),stock:stock.results,lots:lots.results};});}
 export async function transferDetail(actor:WorkContext,id:string){return exposed(async()=>{const transfer=await getTransfer(actor,id);const {write}=await holdingResources(actor.holdingId);const workflow=workflowSources(write);const[lines,allocations,decisions,history]=await Promise.all([
- nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_DETAIL_LINES,[transfer.source_warehouse_id,id],write),
- nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS,[transfer.source_warehouse_id,id],write),
- nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_DETAIL_DECISIONS,[actor.companyId,id],write),
+ nativeInventoryReadAll<TransferRow>('inventory_rd_transfer_detail_lines',[transfer.source_warehouse_id,id],write),
+ nativeInventoryReadAll<TransferRow>('inventory_rd_transfer_detail_allocations',[transfer.source_warehouse_id,id],write),
+ nativeInventoryReadAll<TransferRow>('inventory_rd_transfer_detail_decisions',[actor.companyId,id],write),
  workflow.transferHistory(actor.companyId,id)]);return {transfer,lines:lines.results,allocations:allocations.results,decisions:decisions.results,history:history.results};});}
 /** Writers are native-only. These retained names fail closed instead of returning to SQL effects. */
 export async function saveTransfer(..._input:unknown[]):Promise<TransferCommandResult>{void _input;throw new ApiError(503,'NATIVE_INVENTORY_TRANSFER_REQUIRED','The native warehouse transfer command is required.');}

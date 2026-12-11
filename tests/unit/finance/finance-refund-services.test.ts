@@ -55,7 +55,7 @@ import {refundCommandWithinSource,refundSourceCapabilities} from "@erpx/finance-
 import {financeDocumentFormUnchanged} from "@erpx/finance-ui/lib/document-post-control";
 import {RefundConsole} from "@erpx/finance-ui/components/refund-console";
 import {FinancePurchaseProvider} from "@erpx/finance-ui/components/purchase-context";
-import type {FinancePurchaseControls} from "@erpx/finance-server/public/rules/purchase-controls";
+import type {FinancePurchaseControls} from "@erpx/finance-server/domain/purchase-controls";
 vi.mock("next/navigation",()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn()}),usePathname:()=>"/holdings/acme/finance/refunds/obligation",useSearchParams:()=>new URLSearchParams()}));
 afterEach(()=>vi.unstubAllGlobals());
 

@@ -48,16 +48,16 @@ describe('Inventory read-tail r29 record-id existence probes', () => {
   test('r11-r28 native helpers, count source adapters and lock statements stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql',
-      'packageObligationDocumentRowsSql',
+      
+      
       'sourceScopeRowsSql',
-      'scopeExistsSql',
+      
       'journalAccountLineExistsSql',
       'nativeRecordExistsSql',
       'branchScopeTupleSql',
-      'pendingLossSumSql',
-      'transitLossDecisionPendingSql',
-      'evidencePositionRowsSql',
+      
+      
+      
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

@@ -3,7 +3,7 @@ export type LifecycleEngagementFacts=Record<string,unknown>&{status:string;versi
   const get=(part:string)=>parts.find(item=>item.type===part)?.value??"";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
-export const placementFields = [
+const placementFields = [
   "position_id", "branch_id", "department_id", "level_id",
   "manager_person_id", "job_title", "status", "start_date", "end_date",
 ] as const;

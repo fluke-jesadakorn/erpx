@@ -6,8 +6,7 @@ import type {FinanceAiPolicy,FinanceAiProposal} from "@erpx/finance-server/domai
 import type {AiProviderSnapshot} from "@erpx/agent-server/domain/providers";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {financeAiDateAt} from "@erpx/finance-server/domain/ai-contracts";
-import {agentFinanceDatedUsage,agentFinanceMonthlyUsage} from "@erpx/finance-server/adapters/agent-ai-usage-projection";
-import {recordsFinanceUsageSql} from "@erpx/finance-server/adapters/records-ai-usage-projection";
+import {readFileSync} from 'node:fs';
 it('formats the supplied Finance business date in the selected timezone',()=>{
  const now=new Date('2026-10-06T18:00:00Z');
  expect(financeAiDateAt('Asia/Bangkok',now)).toBe('2026-10-07');
@@ -67,9 +66,12 @@ describe('Finance AI bounded opted-in automatic scan and cleanup',()=>{
  it('runs pending lease work in order then performs native exhausted-reservation cleanup',async()=>{const claim=vi.fn(async(id:string)=>{void id;return null}),c=context({pending:async()=>[{id:'first'},{id:'second'}],claim});await c.run.drainFinanceAi();expect(claim.mock.calls.map(x=>x[0])).toEqual(['first','second']);expect(c.ports.exhausted).toHaveBeenCalledOnce()});
 });
 describe('Finance AI owner-local fixed usage source dedupe',()=>{
- it('shares one canonical monthly usage SQL between agent and records projections',()=>{
-  expect(agentFinanceMonthlyUsage()).toBe(recordsFinanceUsageSql);
-  expect(recordsFinanceUsageSql).toBe('SELECT company_id,month FROM finance_ai_usage');
-  expect(agentFinanceDatedUsage()).toBe('SELECT company_id,created_at FROM finance_ai_usage');
+ it('retires the TS agent and records projections to the Rust quota owners',()=>{
+  const quota=readFileSync(new URL('../../../modules/finance/server/src/adapters/assistant_quota_sql.rs',import.meta.url),'utf8');
+  const native=readFileSync(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs',import.meta.url),'utf8');
+  expect(quota).toContain('SELECT company_id,created_at FROM finance_ai_usage');
+  expect(native).toContain('SELECT company_id,month FROM finance_ai_usage');
+  expect(()=>readFileSync(new URL('../../../modules/finance/server/src/adapters/agent-ai-usage-projection.ts',import.meta.url),'utf8')).toThrow();
+  expect(()=>readFileSync(new URL('../../../modules/finance/server/src/adapters/records-ai-usage-projection.ts',import.meta.url),'utf8')).toThrow();
  });
 });

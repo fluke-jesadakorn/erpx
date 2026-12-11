@@ -1,53 +1,30 @@
-import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { billMatchProjection } from '../../../modules/procurement/server/src/adapters/read-tail-r40';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
-const src = (name: string) => readFileSync(
-  new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url), 'utf8',
-);
+const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
+const src = (name: string) => readFileSync(adapters(name), 'utf8');
 
-describe('Procurement read-tail r40 parameterized family dedupe', () => {
-  test('billMatchProjection renders the point-read and workspace prefixes byte-identically', () => {
-    expect(billMatchProjection('f.version fulfillment_version', 'PARTIES', 'ORDERS', '\n    WHERE m.id=?'))
-      .toBe('    SELECT m.*,p.name supplier_name,o.number order_number,f.version fulfillment_version'
-        + '\n    FROM procurement_bill_matches m'
-        + '\n    JOIN (PARTIES) p ON p.id=m.supplier_id'
-        + '\n    JOIN (ORDERS) o ON o.id=m.order_id'
-        + '\n    WHERE m.id=?');
-    expect(billMatchProjection('\n      COALESCE((SELECT 1),\'[]\') receipt_ids_json', 'PARTIES', 'ORDERS', '\n    WHERE ${scope}'))
-      .toBe('    SELECT m.*,p.name supplier_name,o.number order_number,'
-        + '\n      COALESCE((SELECT 1),\'[]\') receipt_ids_json'
-        + '\n    FROM procurement_bill_matches m'
-        + '\n    JOIN (PARTIES) p ON p.id=m.supplier_id'
-        + '\n    JOIN (ORDERS) o ON o.id=m.order_id'
-        + '\n    WHERE ${scope}');
-  });
-
-  test('both supplier-bill reads are fixed native reads and keep no inline projection head', () => {
+describe('Procurement read-tail r40 retired (lane 147)', () => {
+  test('read-tail-r40.ts is retired: the caller plans in Rust and no TS fragment remains', () => {
+    expect(existsSync(adapters('read-tail-r40.ts'))).toBe(false);
     const file = src('supplier-bills.ts');
-    expect(file).toContain('PROCUREMENT_RD_SUPPLIER_BILL_POINT');
-    expect(file).toContain('PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE');
+    expect(file).toContain('procurement_rd_supplier_bill_point');
+    expect(file).toContain('procurement_rd_supplier_bill_workspace');
     expect(file).not.toContain('billMatchProjection(');
     expect(file).not.toContain('SELECT m.*,p.name supplier_name,o.number order_number,f.version');
-    expect(file).not.toContain('SELECT m.*,p.name supplier_name,o.number order_number,\n      COALESCE');
-    expect(src('read-tail-r40.ts')).toContain('export const billMatchProjection =');
   });
 
-  test('no write, lock, command_receipts or r17-r39 helper was touched', () => {
-    expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('read-tail-sql.ts')).toContain('export const pointRead =');
-    expect(src('read-tail-sql.ts')).toContain('export const orderedRead =');
-    for (const [n, e] of [
-      ['r19', 'tableRead'], ['r20', 'receiptCount'], ['r21', 'jsonbAggBy'], ['r22', 'jsonbAggJoinBy'],
-      ['r23', 'billReceiptBinding'], ['r24', 'eligiblePurchaseCount'], ['r25', 'foreignBillReceiptWitness'],
-      ['r26', 'fulfillmentLinesBy'], ['r27', 'settingsRead'], ['r28', 'attachmentVersionWitness'],
-      ['r29', 'policyVersionGuard'], ['r30', 'orderScopedAggregate'], ['r31', 'sourceImage'],
-      ['r32', 'progressOrderAggregate'], ['r33', 'quotedProjection'], ['r34', 'calendarScopedListRead'],
-      ['r35', 'quotedFromSource'], ['r38', 'lineSourceWitness'], ['r39', 'actualSourceExists'],
-    ] as const) expect(src(`read-tail-${n}.ts`)).toContain(`export const ${e} =`);
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+  test('no write, lock, command_receipts or live helper was touched', () => {
+    expect(existsSync(adapters('read-tail-sql.ts'))).toBe(false); // lane 168 retired
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
+    expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
+    expect(src('read-tail-r25.ts')).toContain('export const foreignBillReceiptWitness =');
+    expect(src('read-tail-r33.ts')).toContain('export const quotedProjection =');
+    expect(existsSync(adapters('read-tail-r35.ts'))).toBe(false); // lane 254 retired quotedFromSource
+    expect(src('read-tail-r39.ts')).toContain('export const actualSourceExists =');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=108', () => {

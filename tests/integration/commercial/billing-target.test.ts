@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from "vitest";
 import { applyMigrations, env } from "../../support/runtime-env";
-import { billingCommand, type BillingActor } from "@erpx/billing-server/public/billing";
+import { billingCommand, type BillingActor } from "../../support/billing-public-oracle";
 import { readTargetBillingPeriod } from "@erpx/billing-server/public/billing-target";
-import { readTargetRolloutReadiness } from "@erpx/billing-server/public/billing-target-rollout";
+import { readTargetRolloutReadiness } from "../../support/billing-oracle/adapters-billing-target-rollout";
 import { monthBounds } from "@erpx/billing-ui/lib/billing";
 
 const db = env.CONTROL_DB;

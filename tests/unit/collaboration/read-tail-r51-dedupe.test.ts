@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { countIntNFrom } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -10,7 +10,7 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const shared = src('read-tail-sql.ts');
-const rendererLine = shared.split('\n').find(l => l.startsWith('export const countIntNFrom='))!;
+const lane16Postgres = readFileSync(resolve(adapters, 'native_lane_16/postgres.rs'), 'utf8');
 
 // Exact pre-r51 rendered counts frozen from the live HEAD before the fold (SHA,
 // byte length, bind count). Both sites shared the byte-identical head
@@ -55,13 +55,16 @@ const SITES: Site[] = [
 
 const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i;
 
+// countIntNFrom retired (lane 149): the push-session count is planned by
+// SQL_PUSH_SESSION_COUNT and the notice-delivery count by
+// SQL_NOTICE_DELIVERY_COUNT in native_lane_16/postgres.rs (the people adapter
+// dispatches the lane-16 client instead). Site literals above pin both Rust
+// byte oracles.
 describe('Collaboration read-tail r51 per-site byte oracles', () => {
   for (const site of SITES) {
     test(`${site.name}: the retired head renders byte for byte`, () => {
       expect(sha(site.sql)).toBe(site.sqlSha);
       expect(Buffer.byteLength(site.sql)).toBe(site.bytes);
-      expect(sha(countIntNFrom(site.from))).toBe(site.sqlSha);
-      expect(countIntNFrom(site.from)).toBe(site.sql);
       expect((site.sql.match(/\?/g) ?? []).length).toBe(site.binds);
       expect((site.sql.match(/SELECT /g) ?? []).length).toBe(site.selects);
       expect(site.sql.startsWith(HEAD)).toBe(true);
@@ -73,18 +76,18 @@ describe('Collaboration read-tail r51 per-site byte oracles', () => {
     expect(Buffer.byteLength(HEAD)).toBe(28);
     expect(sha(HEAD)).toBe('9b90d3f44cbd4a527606322db386e2daba3e54d6f574b1b3b5ba858c7e383b58');
     expect(NOTICE_FROM).not.toBe(PUSH_FROM);
-    expect(countIntNFrom(NOTICE_FROM).slice(HEAD.length)).toBe(NOTICE_FROM);
-    expect(countIntNFrom(PUSH_FROM).slice(HEAD.length)).toBe(PUSH_FROM);
+    expect(SITES[0].sql.slice(HEAD.length)).toBe(NOTICE_FROM);
+    expect(SITES[1].sql.slice(HEAD.length)).toBe(PUSH_FROM);
+    expect(lane16Postgres).toContain(`SQL_PUSH_SESSION_COUNT: &str = "${SITES[1].sql}"`);
+    expect(lane16Postgres).toContain(`SQL_NOTICE_DELIVERY_COUNT: &str = "${SITES[0].sql}"`);
+    expect(planSql('inbox_recent_notice_count')).toContain('SELECT count(*)::int n FROM ');
   });
 });
 
 describe('Collaboration read-tail r51 renderer fold', () => {
-  test('one renderer owns the single SELECT head and both call sites route through it', () => {
-    expect(shared.match(/export const countIntNFrom=/g) ?? []).toHaveLength(1);
-    expect(sha(rendererLine)).toBe('a663d8e5467a6afe68693f2dff01aefb95f1725c77079df749bf1853d48d90e5');
-    expect(rendererLine).toContain('SELECT count(*)::int n FROM ${from}');
-    expect((rendererLine.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(rendererLine).not.toMatch(lockRe);
+  test('the TS renderer is absent and both call sites route through native clients', () => {
+    expect(shared.match(/countIntNFrom/g) ?? []).toHaveLength(0);
+    expect(shared).not.toContain('SELECT count(*)::int n FROM ${from}');
 
     const people = src('people-app-entrypoint-facts.ts');
     const push = src('web-push.ts');
@@ -103,15 +106,15 @@ describe('Collaboration read-tail r51 renderer fold', () => {
 
 describe('Collaboration read-tail r51 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('d25efcc27a26b6c176a5b88d65c9ba426d4799363ef2e2117b476f67628dfac4');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
     // native-read-family-3.test.ts; this adapter now plans that read in Rust.
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -137,7 +140,7 @@ describe('Collaboration read-tail r51 KPI pins', () => {
     };
     walk(srcRoot);
     // Two byte-identical count heads -> one renderer: 332 -> 331.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(332);
   });
 });

@@ -220,11 +220,11 @@ export interface SocialHomeRepository<Effect> {
     prepareReport(value: string, id: string, userId: string, value2: string, now: number): Effect;
     moderate(now: number, id: string): Effect;
 }
-export interface OwnerCommands<Effect> {
+interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: StaffActor, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     commit<Result>(actor: StaffActor, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>): Promise<Result>;
 }
-export interface SocialHomePorts<Effect> {
+interface SocialHomePorts<Effect> {
     repository: SocialHomeRepository<Effect>;
     commands: OwnerCommands<Effect>;
     clock: Clock;

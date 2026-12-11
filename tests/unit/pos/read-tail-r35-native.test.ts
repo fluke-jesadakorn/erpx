@@ -135,7 +135,7 @@ describe('POS read-tail r35 native Stripe keyed reads', () => {
     const owner = read('owner_writes.rs');
     expect(registry).toContain('assert_eq!(KINDS.len(), 14)');
     expect(registry).toContain('assert_eq!(EXPECTED.len(), 14)');
-    expect(owner).toContain('assert_eq!(KINDS.len(), 247)');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 276)');
     expect(owner).toContain('assert_eq!(crate::adapters::stripe_reads::KINDS.len(), 14)');
     expect(owner).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     for (const name of ['STRIPE_EVENT_BY_ID', 'CONNECTIONS_READY', 'SALE_NUMBER_BY_ID', 'REFUND_PAYMENT_BY_REFUND'])
@@ -150,7 +150,7 @@ describe('POS read-tail r35 native Stripe keyed reads', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(105);
+    expect(total).toBe(62);
     expect(total).toBeLessThan(188);
   });
 
@@ -162,7 +162,8 @@ describe('POS read-tail r35 native Stripe keyed reads', () => {
     expect(readFileSync(resolve(srcRoot, 'application/pos-stripe.ts'), 'utf8')).toContain("await db.drainNativeCompleteSales(holdingId)");
     expect(stripe).not.toContain("SELECT to_regclass('pos_jobs') name");
     expect(stripe).not.toContain('nativePosStripeJobsContextStatement');
-    expect(stripe).toContain("SELECT * FROM pos_oauth_states WHERE id=? AND company_id=? AND user_id=? AND used_at IS NULL AND expires_at>? FOR UPDATE");
+    expect(stripe).not.toContain("SELECT * FROM pos_oauth_states WHERE id=? AND company_id=? AND user_id=? AND used_at IS NULL AND expires_at>? FOR UPDATE");
+    expect(stripe).toContain('nativePosOauthStateLockStatement(db, facts)');
     const owner = read('owner_writes.rs');
     expect(owner).toContain('crate::adapters::day_report_reads::SETTLEMENTS');
     expect(owner).toContain('STRIPE_READPOSPAYMENTSBYID_527 => r#"SELECT * FROM pos_payments WHERE id=? FOR UPDATE"#');

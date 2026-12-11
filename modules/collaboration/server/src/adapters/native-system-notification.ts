@@ -15,7 +15,7 @@ function configuration(): Settings {
 
 export type NativeOwnerPlan = Readonly<{ sql: string; values: unknown[] }>;
 
-export type NativeSystemNotificationInput = {
+type NativeSystemNotificationInput = {
   userId: string;
   recordType: string;
   recordId: string;

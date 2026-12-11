@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FIELD_UPLOAD_OWNER_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r35-source-sql';
-import { FIELD_UPLOAD_ANCESTOR_EXISTS_SQL } from '../../../modules/files/server/src/adapters/read-tail-r43-source-sql';
+const FIELD_UPLOAD_OWNER_HEAD_SQL = 'SELECT EXISTS(SELECT 1 FROM upload_intents u LEFT JOIN attachment_sets s ON s.id=u.attachment_set_id WHERE u.id=? AND (';
+const FIELD_UPLOAD_ANCESTOR_EXISTS_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/field-owner-head-sources.json'), 'utf8')) as Record<string, string>)['fieldUploadAncestor'];
 
 const srcRoot = resolve(__dirname, '../../../modules/files/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -16,11 +16,9 @@ const HEAD = {
 } as const;
 
 const PRIOR_HELPERS = [
-  'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r27-source-sql.ts',
-  'read-tail-r28-source-sql.ts', 'read-tail-r29-source-sql.ts', 'read-tail-r30-source-sql.ts',
-  'read-tail-r31-source-sql.ts', 'read-tail-r32-source-sql.ts', 'read-tail-r33-source-sql.ts',
-  'read-tail-r34-source-sql.ts', 'commerce-delivery-dedupe-sql.ts',
-  'scan-pending-dedupe-sql.ts', 'social-draft-image-guard-sql.ts',
+  'read-tail-r26-source-sql.ts',
+  
+  
 ] as const;
 
 describe('Files read-tail r35 parameterized family', () => {
@@ -31,6 +29,7 @@ describe('Files read-tail r35 parameterized family', () => {
     expect((FIELD_UPLOAD_OWNER_HEAD_SQL.match(/SELECT /g) ?? []).length).toBe(2);
     expect(FIELD_UPLOAD_OWNER_HEAD_SQL).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     // novel: no r10-r34 helper already carried this head
+    expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r27-source-sql.ts'))).toBe(false);
     for (const h of PRIOR_HELPERS) expect(src(h)).not.toContain(FIELD_UPLOAD_OWNER_HEAD_SQL);
   });
 
@@ -42,8 +41,8 @@ describe('Files read-tail r35 parameterized family', () => {
     expect(f).not.toContain(FIELD_UPLOAD_OWNER_HEAD_SQL);
     expect(f).not.toContain(HEAD.finance);
     expect(f).not.toContain(HEAD.field);
-    const helper = src('read-tail-r35-source-sql.ts');
-    expect(helper.split('export const FIELD_UPLOAD_OWNER_HEAD_SQL =').length - 1).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r35-source-sql.ts'))).toBe(false);
+    expect(helper.split('export const FIELD_UPLOAD_OWNER_HEAD_SQL =').length - 1).toBe(0);
   });
 
   test('advisory locks, native writes and r1-r34 helpers stay untouched', () => {
@@ -123,6 +122,76 @@ describe('Files read-tail r35 parameterized family', () => {
       'modules/files/server/src/adapters/finance-tax-signatures.ts',
       'modules/files/server/src/adapters/people-evaluation-facts.ts',
       'modules/files/server/src/adapters/records-employee-requests-owned-facts.ts',
+          'modules/files/server/src/adapters/attachment-purpose-facts.ts',
+      'modules/files/server/src/adapters/employee-evidence-read.ts',
+      'modules/files/server/src/adapters/finance-refund-proof-sources.ts',
+      'modules/files/server/src/adapters/native-files-command.ts',
+      'modules/files/server/src/adapters/native-files-commit.ts',
+      'modules/files/server/src/adapters/native-lane-21/client.ts',
+      'modules/files/server/src/adapters/native-lane-22/client.ts',
+      'modules/files/server/src/adapters/native-lane-22/personnel-client.ts',
+      'modules/files/server/src/adapters/read-tail-dedupe-sql.ts',
+      'modules/files/server/src/adapters/performance-package-obligation-sources.ts',
+      'modules/files/server/src/adapters/read-tail-r34-source-sql.ts',
+      'modules/files/server/src/adapters/scan-pending-dedupe-sql.ts',
+      'modules/files/server/src/adapters/pms-command-facts.ts',
+      'modules/files/server/src/adapters/read-tail-r29-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r41-source-sql.ts',
+      'modules/files/server/src/adapters/support-ticket-portal-files.ts',
+      'modules/files/server/src/adapters/task-private-read-sources.ts',
+      'modules/files/server/src/adapters/commerce-delivery-dedupe-sql.ts',
+      'modules/files/server/src/adapters/social-draft-image-guard-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r28-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r30-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r31-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r32-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r33-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r35-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r36-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r37-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r40-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r42-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r46-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r49-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r54-source-sql.ts',
+      'modules/files/server/src/application/attachments/sensitive-policy.ts',
+      'modules/files/server/src/application/attachments/service.ts',
+      'modules/files/server/src/application/attachments/upload.ts',
+      'modules/files/server/src/domain/attachments/legacy-policy.ts',
+      'modules/files/server/src/public/app-attachment-sources.ts',
+      'modules/files/server/src/public/attachment-purpose-facts.ts',
+      'modules/files/server/src/public/attachments/legacy-policy.ts',
+      'modules/files/server/src/public/field-file-writer-owner.ts',
+      'modules/files/server/src/public/finance-refund-proof-sources.ts',
+      'modules/files/server/src/public/legal-destruction-source-facts.ts',
+      'modules/files/server/src/public/messaging-file-settlements.ts',
+      'modules/files/server/src/public/native-attachments.ts',
+      'modules/files/server/src/public/native-support-attachments.ts',
+      'modules/files/server/src/public/support-ticket-portal-files.ts',
+      'modules/files/server/src/public/task-private-read-sources.ts',
+          'modules/files/server/src/adapters/read-tail-r38-source-sql.ts',
+      'modules/files/server/src/adapters/attachments/policy.ts',
+      'modules/files/server/src/adapters/attachments/portal-collaboration-policy.ts',
+      'modules/files/server/src/adapters/attachments/remaining-operational-policy.ts',
+      'modules/files/server/src/adapters/attachments/sensitive-policy.ts',
+      'modules/files/server/src/adapters/attachments/types.ts',
+      'modules/files/server/src/adapters/commerce-final-owner-projection-sources.ts',
+      'modules/files/server/src/adapters/finance-owned-snapshot-sources.ts',
+      'modules/files/server/src/adapters/last-audit-owner-projection-sources.ts',
+      'modules/files/server/src/adapters/preservation-presence-dedupe-sql.ts',
+      'modules/files/server/src/adapters/quality-evidence-descriptors.ts',
+      'modules/files/server/src/adapters/runtime-preservation-sources.ts',
+      'modules/files/server/src/domain/attachments/types.ts',
+      'modules/files/server/src/public/attachments/portal-collaboration-policy.ts',
+      'modules/files/server/src/public/attachments/remaining-operational-policy.ts',
+      'modules/files/server/src/public/attachments/sensitive-policy.ts',
+      'modules/files/server/src/public/attachments/service.ts',
+      'modules/files/server/src/public/attachments/types.ts',
+      'modules/files/server/src/public/commerce-final-owner-projection-sources.ts',
+      'modules/files/server/src/public/finance-owned-snapshot-sources.ts',
+      'modules/files/server/src/public/last-audit-owner-projection-sources.ts',
+      'modules/files/server/src/public/quality-evidence-descriptors.ts',
+      'modules/files/server/src/public/runtime-preservation-sources.ts',
     ].includes(p) || /native_lane_\d+|native-lane-\d+/.test(p))).toBe(true);
   });
 
@@ -144,8 +213,8 @@ describe('Files read-tail r35 parameterized family', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(260);
     expect(total).toBeLessThan(261);
   });

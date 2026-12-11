@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { benefitPlanFactPrefix } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -20,26 +19,24 @@ const readOnly = (sql: string) => {
 
 describe('Benefits read-tail r16 plan-fact prefix family', () => {
   test('plan fact prefix is the exact shared literal and is read-only', () => {
-    expect(benefitPlanFactPrefix).toBe(prefix);
-    readOnly(benefitPlanFactPrefix);
+    expect(src('native_owner_read_sql.rs')).toContain(preDedupe.people);
+    readOnly(prefix);
   });
 
   test('plan fact prefix keeps one owner literal and the remaining People caller', () => {
-    expect(src('benefits-read-sql.ts').match(/benefitPlanFactPrefix/g) ?? []).toHaveLength(1);
-    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 2]] as const) {
+    expect(src('benefits-read-sql.ts').match(/benefitPlanFactPrefix/g) ?? []).toHaveLength(0);
+    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 1]] as const) {
       const text = src(name);
-      expect(text, name).not.toContain(prefix);
-      expect(text.match(/benefitPlanFactPrefix/g) ?? [], name).toHaveLength(count);
+      expect(text.match(/benefits_rd_people_package_obligations/g) ?? [], name).toHaveLength(count);
     }
   });
 
   test('composed SQL stays byte-identical to the pre-dedupe literals', () => {
-    const pkg = `${benefitPlanFactPrefix}p.status NOT IN ('retired','rejected') OR NOT p.terminal_proven pending FROM plans p`;
-    const people = `${benefitPlanFactPrefix}p.status='draft' pending FROM benefit_plans p,scope WHERE p.company_id=scope.company_id`;
-    expect(pkg).toBe(preDedupe.package);
-    expect(people).toBe(preDedupe.people);
-    readOnly(pkg);
-    readOnly(people);
+    const registry = src('native_owner_read_sql.rs');
+    expect(registry).toContain(preDedupe.package);
+    expect(registry).toContain(preDedupe.people);
+    readOnly(preDedupe.package);
+    readOnly(preDedupe.people);
   });
 
   test('the generator family adds no write or lock statement', () => {

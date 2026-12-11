@@ -2,16 +2,15 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
 import type { FunctionalFxEvidence } from "@erpx/finance-server/public/commerce-journal-contracts";
-export type Row = Record<string, string | number | null>;
-export type CommerceRows<Row> = {
+type CommerceRows<Row> = {
     results: Row[];
 };
-export type CommerceAttachmentBinding<Effect> = {
+type CommerceAttachmentBinding<Effect> = {
     manifest: AttachmentManifestItem[];
     guards: Effect[];
     steps: Effect[];
 };
-export type CommerceJournal<Effect> = {
+type CommerceJournal<Effect> = {
     steps: Effect[];
     guards: Effect[];
     preparedLines: Array<{
@@ -114,7 +113,7 @@ export type LocalInvoice = {
     stripe_id: string;
     total_satang: number;
 };
-export type Credit = {
+type Credit = {
     id: string;
     pre: number;
     post: number;

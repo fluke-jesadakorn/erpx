@@ -4,9 +4,9 @@ import { currentSession } from '@erpx/identity-access-server/adapters/authorizat
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 
-export type QuickAccessPreference = { pinnedIds: string[] | null; version: number };
+type QuickAccessPreference = { pinnedIds: string[] | null; version: number };
 export type QuickAccessChange = { pinnedIds: string[] | null; expectedVersion: number; requestKey: string };
-export type NativePreferenceScope = { surface: string; contextKey: string; availableIds: string[] };
+type NativePreferenceScope = { surface: string; contextKey: string; availableIds: string[] };
 type CommandConfiguration = Readonly<{ base: string; host: string; holdingSlug: string; timeoutMs: number }>;
 
 /** The same private loopback transport configuration the native Account

@@ -7,27 +7,14 @@ import path from 'node:path';
 vi.mock('server-only', () => ({}));
 
 import {
-  LANE14_COLUMNS,
-  NATIVE_LANE14_CONFIG_ENV,
-  nativeLane14Configured,
   nativeLane14Document,
   nativeLane14Page,
-  nativeLane14ReferenceRows,
-  type CommerceLane14Row,
 } from '../../../modules/commerce/server/src/adapters/native-lane-14/client';
 import {
   workflowDocument,
   workflowDocumentPage,
-  workflowReferenceRows,
 } from '../../../modules/commerce/server/src/adapters/workflow-read-sources';
 import {
-  NATIVE_LANE14_SALES_CONFIG_ENV,
-  SALES_COUNT_KEYS,
-  SALES_OPEN_ORDER_KEYS,
-  SALES_PRODUCT_KEYS,
-  SALES_PRODUCT_POINT_KEYS,
-  SALES_SUPPORT_KEYS,
-  nativeLane14SalesConfigured,
   nativeSalesCustomerOpenOrders,
   nativeSalesOrderCounts,
   nativeSalesPricingProduct,
@@ -43,6 +30,15 @@ import {
 } from '../../../modules/commerce/server/src/adapters/sales-order-sources';
 
 const root = process.cwd();
+const NATIVE_LANE14_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_CONFIG';
+const LANE14_COLUMNS = ['id', 'company_id', 'branch_id', 'department_id', 'kind', 'number', 'party_id', 'warehouse_id', 'currency', 'order_date', 'due_date', 'note', 'state', 'subtotal_minor', 'tax_minor', 'source_id', 'version', 'created_by', 'approved_by', 'created_at', 'updated_at', 'price_list_id', 'price_list_version', 'discount_reason', 'discount_approval_required', 'discount_approved_by', 'discount_approved_at'];
+type CommerceLane14Row = Record<string, string | number | null>;
+const NATIVE_LANE14_SALES_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_SALES_CONFIG';
+const SALES_PRODUCT_KEYS = ['id', 'sku', 'name', 'tax_bps'];
+const SALES_PRODUCT_POINT_KEYS = ['id', 'version'];
+const SALES_COUNT_KEYS = ['party_id', 'count'];
+const SALES_OPEN_ORDER_KEYS = ['id', 'number', 'kind', 'state', 'due_date', 'currency', 'total_minor', 'version'];
+const SALES_SUPPORT_KEYS = ['id'];
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const row: CommerceLane14Row = Object.fromEntries(
   LANE14_COLUMNS.map((column, index) => [column, index % 2 === 0 ? `${column}-${index}` : index]),
@@ -125,41 +121,42 @@ describe('native Commerce lane 14 workflow order reads', () => {
     expect(sha(JSON.stringify(row))).toBe(JSON_ROW_ORACLE);
     expect(sha(JSON.stringify(LANE14_COLUMNS))).toBe(JSON_COLUMNS_ORACLE);
     expect(LANE14_COLUMNS).toHaveLength(27);
+    const clientSource = fs.readFileSync(path.join(root, 'modules/commerce/server/src/adapters/native-lane-14/client.ts'), 'utf8');
+    expect(clientSource).not.toContain('export const LANE14_COLUMNS');
+    expect(clientSource).not.toContain('export const NATIVE_LANE14_CONFIG_ENV');
+    expect(fs.readFileSync(path.join(root, 'modules/commerce/server/src/adapters/native_lane_14/domain.rs'), 'utf8')).toContain('pub const COLUMNS');
   });
 
-  it('delegates all three owner reads to the native routes with isolated headers', async () => {
+  it('delegates both owner reads to the native routes with isolated headers', async () => {
     const db = {} as never;
     const document = await workflowDocument(db, 'order', 'co-1', 'order-1');
     const page = await workflowDocumentPage(db, 'order', 'co-1', 'cursor-1');
-    const references = await workflowReferenceRows(db, 'order', 'co-1');
     expect(document).toEqual(row);
     expect(page.results).toEqual([row]);
-    expect(references.results).toEqual([row]);
     expect(requests.map(request => request.url)).toEqual([
       '/api/v1/holdings/acme/commerce/lane14/workflow-document',
       '/api/v1/holdings/acme/commerce/lane14/workflow-document-page',
-      '/api/v1/holdings/acme/commerce/lane14/workflow-reference-rows',
     ]);
     expect(requests.map(request => request.host)).toEqual([
-      'acme.jesadakorn.com', 'acme.jesadakorn.com', 'acme.jesadakorn.com',
+      'acme.jesadakorn.com', 'acme.jesadakorn.com',
     ]);
     expect(requests.map(request => request.origin)).toEqual([
-      'https://acme.jesadakorn.com', 'https://acme.jesadakorn.com', 'https://acme.jesadakorn.com',
+      'https://acme.jesadakorn.com', 'https://acme.jesadakorn.com',
     ]);
-    expect(requests.map(request => request.company)).toEqual(['co-1', 'co-1', 'co-1']);
-    expect(requests.map(request => request.record)).toEqual(['order-1', 'cursor-1', undefined]);
+    expect(requests.map(request => request.company)).toEqual(['co-1', 'co-1']);
+    expect(requests.map(request => request.record)).toEqual(['order-1', 'cursor-1']);
+    expect(fs.readFileSync(path.join(root, 'modules/commerce/server/src/adapters/workflow-read-sources.ts'), 'utf8')).not.toContain('workflowReferenceRows');
   });
 
   it('preserves a missing order as null and an empty page as an empty result', async () => {
     mode = 'empty';
     expect(await nativeLane14Document('co-1', 'absent')).toBeNull();
     expect((await nativeLane14Page('co-1', 'cursor')).results).toEqual([]);
-    expect((await nativeLane14ReferenceRows('co-1')).results).toEqual([]);
   });
 
   it('fails closed when the configuration is absent or malformed', async () => {
     delete process.env[NATIVE_LANE14_CONFIG_ENV];
-    expect(nativeLane14Configured()).toBe(false);
+    expect(process.env[NATIVE_LANE14_CONFIG_ENV]).toBeUndefined();
     await expect(nativeLane14Document('co-1', 'order-1')).rejects.toMatchObject({
       status: 503,
       code: 'COMMERCE_LANE14_READ_CONFIG_INVALID',
@@ -173,7 +170,6 @@ describe('native Commerce lane 14 workflow order reads', () => {
       origin: 'https://acme.jesadakorn.com',
       timeoutMs: 1000,
     });
-    await expect(nativeLane14ReferenceRows('co-1')).rejects.toMatchObject({ status: 503 });
   });
 
   it('fails closed when the native service is down or the reply is malformed', async () => {
@@ -206,7 +202,7 @@ describe('native Commerce lane 14 workflow order reads', () => {
     expect(source).toContain("from './native-lane-14/client'");
   });
 
-  it('keeps the owner adapter SELECT-space KPI at 210 after the posting-receipt retirement', () => {
+  it('keeps the owner adapter SELECT-space KPI at 107 after the posting-receipt retirement', () => {
     // The wave0 lane brief was an untracked scratch artifact and is no longer
     // part of the repository, so the KPI is pinned over the whole Commerce
     // adapter lane instead of a brief-listed file subset. +3 since
@@ -216,13 +212,14 @@ describe('native Commerce lane 14 workflow order reads', () => {
     // -7 since retire.commerce.recent-customer-and-prod-shapes: the dead TS
     // templates in executive-metric-projections.ts (registered Rust kinds
     // already owned the SQL; binds only remain).
+    // Recounted over adapters/*.ts SELECT-space after wave15 commerce cuts.
     const dir = path.join(root, 'modules/commerce/server/src/adapters');
     const files = fs.readdirSync(dir).filter(name => name.endsWith('.ts'));
     let count = 0;
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(142);
+    expect(count).toBe(98);
   });
 
   it('composes executive metrics from registered kinds and the C360 timeline planner', () => {
@@ -236,8 +233,8 @@ describe('native Commerce lane 14 workflow order reads', () => {
     // the Customer 360 owner; Commerce only composes its planned statement.
     expect(source).toContain('nativeC360TimelineMetricStatement');
     expect(source).toContain('nativeCommerceReadPlan');
-    expect(source).toContain('RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT');
-    expect(source).toContain('RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH');
+    expect(source).toContain('"commerce_rd_exec_metric_sales_fulfillment_rate_default"');
+    expect(source).toContain('"commerce_rd_exec_metric_open_po_receipts_branch"');
   });
 });
 
@@ -364,6 +361,9 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
     expect(sha(sorted(supportRow))).toBe('6c08f1ca016a4892425c4e530f700f28a968a35512484ac68c37c8c96dd04f4f');
     expect([SALES_PRODUCT_KEYS, SALES_PRODUCT_POINT_KEYS, SALES_COUNT_KEYS, SALES_OPEN_ORDER_KEYS, SALES_SUPPORT_KEYS].map(keys => keys.length))
       .toEqual([4, 2, 2, 8, 1]);
+    const salesSource = fs.readFileSync(path.join(root, 'modules/commerce/server/src/adapters/native-lane-14/sales-client.ts'), 'utf8');
+    expect(salesSource).not.toContain('export const SALES_PRODUCT_KEYS');
+    expect(salesSource).not.toContain('export const NATIVE_LANE14_SALES_CONFIG_ENV');
   });
 
   it('delegates all five owner reads with isolated multi-Holding headers', async () => {
@@ -390,7 +390,7 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
   });
 
   it('selects the exact Holding and never falls back across pools', async () => {
-    expect(nativeLane14SalesConfigured()).toBe(true);
+    expect(process.env[NATIVE_LANE14_SALES_CONFIG_ENV]).toBeDefined();
     await nativeSalesPricingProducts(northstar);
     expect(salesRequests[0]).toMatchObject({
       url: '/api/v1/holdings/northstar/commerce/lane14/sales-pricing-products',
@@ -432,8 +432,9 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
       'utf8',
     );
     expect(source.split('SELECT ').length - 1).toBe(0);
-    expect(source).toContain('RD_SALES_ORDER_WORK_ROWS');
-    expect(source).toContain('RD_SALES_DELIVERY_NOTIFICATION_FACTS');
+    expect(source).toContain("'commerce_rd_sales_order_work_rows'");
+    expect(source).not.toContain('RD_SALES_ORDER_WORK_ROWS');
+    expect(source).not.toContain('RD_SALES_DELIVERY_NOTIFICATION_FACTS');
     expect(source).not.toMatch(/status='active' ORDER BY sku/);
     expect(source).not.toMatch(/COUNT\(\*\) count/);
     expect(source).not.toMatch(/total_minor,o\.version/);

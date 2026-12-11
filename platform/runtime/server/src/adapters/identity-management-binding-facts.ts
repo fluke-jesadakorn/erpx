@@ -1,5 +1,5 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import { holdingBindingsSql } from './read-tail-sql';
-export function diagnosedHoldingBinding(db: SqlDatabase, slug: string) { return db.prepare(holdingBindingsSql('holding_id,status',' WHERE slug=?')).bind(slug).first<{holding_id: string; status: string}>(); }
-export function onboardingSlugBinding(db: SqlDatabase, slug: string) { return db.prepare(holdingBindingsSql('1',' WHERE slug=?')).bind(slug).first(); }
+import {planRuntimeControlPlane} from './native-runtime-control-plane';
+export async function diagnosedHoldingBinding(db: SqlDatabase, slug: string) { const plan = await planRuntimeControlPlane('runtime_rd_holding_binding_by_slug', [slug]); return db.prepare(plan.sql).bind(...plan.values).first<{holding_id: string; status: string}>(); }
+export async function onboardingSlugBinding(db: SqlDatabase, slug: string) { const plan = await planRuntimeControlPlane('runtime_rd_holding_slug_exists', [slug]); return db.prepare(plan.sql).bind(...plan.values).first(); }

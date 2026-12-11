@@ -113,11 +113,6 @@ function configuration(): Configuration {
   return { base, holdings, timeout: value.timeoutMs as number };
 }
 
-/** The native owner service hosts the Position GPO ingress when configured. */
-export function nativePositionGpoAvailable(): boolean {
-  return process.env.ERPX_NATIVE_IDENTITY_ACCESS_CONFIG !== undefined;
-}
-
 function holdingFor(
   source: Headers,
   holdingSlug: string,
@@ -207,15 +202,6 @@ export function nativePositionGpoOverview(
 ): Promise<unknown> {
   const config = configuration();
   return requestHolding(request.headers, holdingFor(request.headers, holdingSlug, config), '', 'GET');
-}
-
-/** Browser-header variant for presenters that already own the request headers. */
-export function nativePositionGpoOverviewFromHeaders(
-  source: Headers,
-  holdingSlug: string,
-): Promise<unknown> {
-  const config = configuration();
-  return requestHolding(source, holdingFor(source, holdingSlug, config), '', 'GET');
 }
 
 /** Server-side transport by the selected Holding identity (no browser slug). */

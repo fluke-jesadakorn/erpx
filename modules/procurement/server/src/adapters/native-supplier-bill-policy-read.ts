@@ -16,7 +16,7 @@ type Row = Record<string, unknown>;
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export type NativeSupplierBillPolicyEvent = {
+type NativeSupplierBillPolicyEvent = {
   id: string;
   company_id: string;
   version: number;
@@ -27,7 +27,7 @@ export type NativeSupplierBillPolicyEvent = {
   created_at: number;
   actor_name: string | null;
 };
-export type NativeSupplierBillPolicyPurchase = {
+type NativeSupplierBillPolicyPurchase = {
   newWork: boolean;
   settleExisting: boolean;
   history: boolean;
@@ -35,7 +35,7 @@ export type NativeSupplierBillPolicyPurchase = {
 };
 
 /** Exact `supplierInvoicePolicy` `data` payload projected by the owner. */
-export type NativeSupplierBillPolicy = {
+type NativeSupplierBillPolicy = {
   matchingMode: 'optional' | 'required';
   version: number;
   updatedByName: string | null;

@@ -5,7 +5,7 @@ import { nativeAccountHttp } from "./native-account-http";
 type Send = (request: Request) => Promise<Response>;
 const MAXIMUM_BODY_BYTES = 256 * 1024;
 
-export type EmergencyAccessSeed = {
+type EmergencyAccessSeed = {
   access: {
     companyId: string;
     holdingSlug: string | null;
@@ -125,7 +125,7 @@ async function call(
 
 /** Native emergency-access transport. Identity always comes from the presented
  * Account session; the body only selects scope and reason. */
-export function createNativeEmergencyAccess(send: Send = nativeAccountHttp) {
+function createNativeEmergencyAccess(send: Send = nativeAccountHttp) {
   return {
     active: async (request: Request) =>
       seed(await call(send, request, "/api/v1/account/iam/emergency/active", { method: "GET" })),

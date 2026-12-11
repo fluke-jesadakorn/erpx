@@ -1,5 +1,4 @@
-import{nativeSocialUploadReadRepository,socialUploadOwner}from '@erpx/collaboration-server/adapters/social-home-read';
-export{socialUploadOwner};
+import{nativeSocialUploadReadRepository}from '@erpx/collaboration-server/adapters/social-home-read';
 import { cachedHomeRead } from "@erpx/work-projection-server/public/home-cache";
 import 'server-only';
 import { z } from 'zod';
@@ -270,7 +269,6 @@ export function postAction(db: SqlDatabase, actor: Actor, id: string, input: {
     commentDraftId?: string;
     editDraftId?: string;
 }, key: string) { const purpose=input.action==='edit'||input.action==='edit_comment'||(input.action==='appreciate'||input.action==='follow')&&input.active?'new-work':input.action==='comment'?'settle-existing':'history';return withWorkSocialCommand(db,actor,{key,operation:`social.post.${input.action}`,type:'post',id,purpose},async tx=>exposed(() => workSocialReadScope(tx,actor).then(scope=>application(tx,scope).postAction(actor, id, input, key)))); }
-export { postContentSchema, postPurposeSchema, postAudienceSchema, postSourceSchema, postDraftSchema } from '@erpx/collaboration-server/domain/social-home';
-export type { PostContent, PostPurpose, PostAudience, PostSource, PostDraft } from '@erpx/collaboration-server/domain/social-home';
+export { postContentSchema, postDraftSchema } from '@erpx/collaboration-server/domain/social-home';
+export type { PostContent } from '@erpx/collaboration-server/domain/social-home';
 export type HomePost = Awaited<ReturnType<typeof postView>>;
-export type { PostRow } from '@erpx/collaboration-server/domain/social-source';

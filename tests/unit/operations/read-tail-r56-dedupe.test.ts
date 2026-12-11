@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {
-  OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE, nativeOperationsReadFirst,
+  nativeOperationsReadFirst,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
 import { OPERATIONS_EXISTS_HEAD } from '../../../modules/operations/server/src/adapters/read-tail-r55-sources';
 
@@ -31,8 +31,7 @@ describe('operations read-tail r56 bare select head is kind-fetch owned', () => 
         new Response(JSON.stringify({ data: { statements: [{ sql: retired, values }] } }), { status: 200, headers: { 'content-type': 'application/json' } }),
       );
       try {
-        const row = await nativeOperationsReadFirst(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE, values, db);
-        expect(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE).toBe('operations_rd_metric_routine_project_probe_true');
+        const row = await nativeOperationsReadFirst('operations_rd_metric_routine_project_probe_true', values, db);
         expect(row).toEqual({ allowed: 1 });
         const call = fetchMock.mock.calls[0]!;
         expect(String(call[0])).toContain('/operations/command-plan');
@@ -53,7 +52,7 @@ describe('operations read-tail r56 bare select head is kind-fetch owned', () => 
     delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
     try {
       const db = { prepare: vi.fn(), batch: vi.fn() } as unknown as SqlDatabase;
-      await expect(nativeOperationsReadFirst(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE, ['company-1'], db))
+      await expect(nativeOperationsReadFirst('operations_rd_metric_routine_project_probe_true', ['company-1'], db))
         .rejects.toMatchObject({ status: 503, code: 'OPERATIONS_NATIVE_READ_UNAVAILABLE' });
       expect(db.prepare).not.toHaveBeenCalled();
       expect(db.batch).not.toHaveBeenCalled();
@@ -66,7 +65,7 @@ describe('operations read-tail r56 bare select head is kind-fetch owned', () => 
     expect(existsSync(new URL('../../../modules/operations/server/src/adapters/read-tail-r56-sources.ts', import.meta.url))).toBe(false);
     const [native, rust] = await Promise.all([src('native-operations-read.ts'), src('native_operations_read_sql.rs')]);
     expect(native).not.toContain('OPERATIONS_SELECT_1_FROM');
-    expect(native).toContain('OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
+    expect(native).not.toContain('OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
     expect(rust).toContain('pub const RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
     expect(rust).toContain(retired);
     expect(OPERATIONS_EXISTS_HEAD()).toBe('EXISTS(SELECT 1 FROM ');

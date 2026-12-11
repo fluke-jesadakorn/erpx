@@ -7,7 +7,7 @@ import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http'
 import { z } from 'zod';
 
 /** Strict owner transport for the native Collaboration messaging reads. */
-export type NativeMessagingConfiguration = Readonly<{
+type NativeMessagingConfiguration = Readonly<{
   privateBaseUrl: string;
   timeoutMs: number;
 }>;
@@ -348,26 +348,6 @@ export function nativeCreateChannel(
   return command(request, holdingSlug, `/teams/${encodeURIComponent(teamId)}/channels`, body, key);
 }
 
-export function nativeManageRoom(
-  request: Request,
-  holdingSlug: string,
-  roomId: string,
-  body: unknown,
-  key: string,
-) {
-  return command(request, holdingSlug, `/rooms/${encodeURIComponent(roomId)}`, body, key);
-}
-
-export function nativeManageTeam(
-  request: Request,
-  holdingSlug: string,
-  teamId: string,
-  body: unknown,
-  key: string,
-) {
-  return command(request, holdingSlug, `/teams/${encodeURIComponent(teamId)}`, body, key);
-}
-
 export async function nativeMessagingFileContent(
   request: Request,
   actor: WorkContext,
@@ -414,7 +394,7 @@ export async function nativeMessagingOverview(request: Request, holdingSlug: str
   return overviewPayload(await read(request, holdingSlug, ''));
 }
 
-export type MessagingPerson = { id: string; name: string; email: string };
+type MessagingPerson = { id: string; name: string; email: string };
 
 /** Native, complete people picker. The owner executes the SQL and returns the
  *  whole array; a malformed reply fails closed instead of falling back to the

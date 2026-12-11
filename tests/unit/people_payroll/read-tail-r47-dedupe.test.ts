@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {ppRd42FourColOwnerProjection} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r42-sources';
 import {ppRd46NamedJoinSource} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r46-sources';
-import {ppRd47GraphSnapshotProjection} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r47-sources';
 import {platformOwnerProjectionSources} from '../../../modules/people-payroll/server/src/adapters/platform-owner-projection-sources';
-import {collaborationNotificationSnapshotSources} from '../../../modules/people-payroll/server/src/adapters/collaboration-notification-snapshot-sources';
-import {organizationGraphSnapshotSources} from '../../../modules/people-payroll/server/src/adapters/organization-graph-snapshot-sources';
+const orgRust = () => readFileSync(new URL('../../../modules/organization/server/src/adapters/organization_owner_write.rs', import.meta.url), 'utf8');
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -17,9 +15,8 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbo
 const render = {
   ppRd42FourColOwnerProjection: (a: string[]) => ppRd42FourColOwnerProjection(a[0], a[1]),
   ppRd46NamedJoinSource: (a: string[]) => ppRd46NamedJoinSource(a[0], a[1], a[2]),
-  ppRd47GraphSnapshotProjection: (a: string[]) => ppRd47GraphSnapshotProjection(a[0], a[1]),
 };
-type Sym = keyof typeof render;
+type Sym = keyof typeof render | 'ppRd47GraphSnapshotProjection';
 type Row = { file: string; sym: Sym; args: string[]; literal: string; call: string };
 
 // Each literal is copied verbatim from the pre-r47 inline call site. Byte-identity
@@ -117,20 +114,6 @@ const oracles: Row[] = [
     call: `ppRd42FourColOwnerProjection('"id","company_id","branch_id","department_id","week_start","timezone","state","version","created_by","published_by","created_at","updated_at"','people_roster_weeks')`,
   },
   {
-    file: 'collaboration-notification-snapshot-sources.ts',
-    sym: 'ppRd46NamedJoinSource',
-    args: ['"id", "week_id", "template_id", "name", "local_date", "start_time", "end_time", "starts_at", "ends_at", "capacity", "state", "version"', 'people_roster_shifts', 's'],
-    literal: 'JOIN (SELECT "id", "week_id", "template_id", "name", "local_date", "start_time", "end_time", "starts_at", "ends_at", "capacity", "state", "version" FROM people_roster_shifts) s',
-    call: `ppRd46NamedJoinSource('"id", "week_id", "template_id", "name", "local_date", "start_time", "end_time", "starts_at", "ends_at", "capacity", "state", "version"','people_roster_shifts','s')`,
-  },
-  {
-    file: 'collaboration-notification-snapshot-sources.ts',
-    sym: 'ppRd46NamedJoinSource',
-    args: ['"id", "company_id", "branch_id", "department_id", "week_start", "timezone", "state", "version", "created_by", "published_by", "created_at", "updated_at"', 'people_roster_weeks', 'w'],
-    literal: 'JOIN (SELECT "id", "company_id", "branch_id", "department_id", "week_start", "timezone", "state", "version", "created_by", "published_by", "created_at", "updated_at" FROM people_roster_weeks) w',
-    call: `ppRd46NamedJoinSource('"id", "company_id", "branch_id", "department_id", "week_start", "timezone", "state", "version", "created_by", "published_by", "created_at", "updated_at"','people_roster_weeks','w')`,
-  },
-  {
     file: 'organization-graph-snapshot-sources.ts',
     sym: 'ppRd47GraphSnapshotProjection',
     args: ['person', 'hr_people'],
@@ -152,41 +135,42 @@ describe('People Payroll read-tail r47 three-family dedupe', () => {
     expect(ppRd42FourColOwnerProjection('a,b,c,d', 't').match(/\?/g)).toBeNull();
     expect(ppRd46NamedJoinSource('"a"', 't', 'x')).toBe('JOIN (SELECT "a" FROM t) x');
     expect(ppRd46NamedJoinSource('"a"', 't', 'x').match(/\?/g)).toBeNull();
-    expect(ppRd47GraphSnapshotProjection('p', 'hr_people')).toBe('SELECT p.id,p.company_id,to_jsonb(p) snapshot FROM hr_people p');
-    expect(ppRd47GraphSnapshotProjection('p', 'hr_people').match(/\?/g)).toBeNull();
     for (const o of oracles) {
-      expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
+      if (o.sym === 'ppRd47GraphSnapshotProjection') {
+        // Successor lives in the Organization owner-write Rust registry.
+        expect(orgRust(), o.file + ' ' + o.call).toContain(o.literal);
+      } else {
+        expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
+      }
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(17);
+    expect(oracles.length).toBe(15);
   });
 
   test('the three exported sources still emit the captured bytes at runtime', () => {
     const p = platformOwnerProjectionSources as Record<string, string>;
-    const c = collaborationNotificationSnapshotSources() as Record<string, string>;
-    const g = organizationGraphSnapshotSources as Record<string, string>;
     const actual: Record<string, Record<string, string>> = {
       'platform-owner-projection-sources.ts': p,
-      'collaboration-notification-snapshot-sources.ts': c,
-      'organization-graph-snapshot-sources.ts': g,
     };
-    for (const o of oracles) expect(Object.values(actual[o.file]), o.file + ' byte oracle').toContain(o.literal);
+    for (const o of oracles) {
+      if (o.file === 'organization-graph-snapshot-sources.ts') expect(orgRust(), o.file + ' byte oracle').toContain(o.literal);
+      else expect(Object.values(actual[o.file]), o.file + ' byte oracle').toContain(o.literal);
+    }
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds', () => {
-    expect((src('pp-read-tail-r47-sources.ts').match(/export const ppRd47/g) ?? []).length).toBe(1);
     const expectedCounts: Record<string, [Sym, number][]> = {
       'platform-owner-projection-sources.ts': [['ppRd42FourColOwnerProjection', 13]],
-      'collaboration-notification-snapshot-sources.ts': [['ppRd46NamedJoinSource', 2]],
-      'organization-graph-snapshot-sources.ts': [['ppRd47GraphSnapshotProjection', 2]],
     };
     for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
-      expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
+      if (o.file === 'organization-graph-snapshot-sources.ts') expect(orgRust(), o.file + ' byte oracle').toContain(o.literal);
+      else {
+        expect(src(o.file), o.file + ' builder call').toContain(o.call);
+        expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
+      }
     }
     expect(src('platform-owner-projection-sources.ts')).toContain("from './pp-read-tail-r42-sources'");
-    expect(src('collaboration-notification-snapshot-sources.ts')).toContain("from './pp-read-tail-r46-sources'");
-    expect(src('organization-graph-snapshot-sources.ts')).toContain("from './pp-read-tail-r47-sources'");
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/collaboration-notification-snapshot-sources.ts', import.meta.url))).toBe(false);
     for (const [name, pairs] of Object.entries(expectedCounts)) {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
     }
@@ -197,15 +181,13 @@ describe('People Payroll read-tail r47 three-family dedupe', () => {
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('platform-owner-projection-sources.ts')).toContain('ppRd45CompRevisionProjection');
     expect(src('platform-owner-projection-sources.ts')).toContain('PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
-    expect(src('collaboration-notification-snapshot-sources.ts')).toContain('ppRd44NamedSourceProjection');
-    expect(src('collaboration-notification-snapshot-sources.ts')).toContain('PP_RD20_HR_ENGAGEMENTS_FROM_SQL');
+    expect(existsSync(new URL('../../../modules/people-payroll/server/src/adapters/collaboration-notification-snapshot-sources.ts', import.meta.url))).toBe(false);
     expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42FourColOwnerProjection');
     expect(src('pp-read-tail-r46-sources.ts')).toContain('export const ppRd46NamedJoinSource');
     expect(src('pp-read-tail-r45-sources.ts')).toContain('export const ppRd45CompRevisionProjection');
-    for (const name of ['platform-owner-projection-sources.ts', 'collaboration-notification-snapshot-sources.ts', 'organization-graph-snapshot-sources.ts']) {
+    for (const name of ['platform-owner-projection-sources.ts']) {
       expect(src(name), name + ' has no foreign r47 symbol').not.toMatch(/ppRd47(?!GraphSnapshotProjection)/);
     }
   });
@@ -223,6 +205,6 @@ describe('People Payroll read-tail r47 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1261);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

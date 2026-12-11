@@ -53,15 +53,17 @@ describe('legal read-tail r43 parameterized envelope/signer read head family', (
       expect(text).not.toContain(HEAD);
     }
     const portal = await src('legal/portal.ts');
-    expect(portal).toContain('LEGAL_RD_PORTAL_ENVELOPES');
-    expect(portal).toContain('LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE');
-    expect(await src('legal/operations.ts')).toContain('LEGAL_RD_OPS_ENVELOPES');
+    expect(portal).toContain('legal_rd_portal_envelopes');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_ENVELOPES');
+    expect(portal).toContain('legal_rd_portal_actionable_envelope');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE');
+    expect(await src('legal/operations.ts')).toContain('legal_rd_ops_envelopes');
+    expect(await src('legal/operations.ts')).not.toContain('LEGAL_RD_OPS_ENVELOPES');
   });
 
   it('leaves the corpus/citation/lock-bearing reads intact', async () => {
-    const [corpus, citations, r9] = await Promise.all([
+    const [corpus, citations] = await Promise.all([
       src('legal/law-corpus.ts'), src('legal/citations.ts'),
-      src('legal-read-tail-r9-sources.ts'),
     ]);
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
@@ -71,23 +73,16 @@ describe('legal read-tail r43 parameterized envelope/signer read head family', (
   });
 
   it('leaves r9/r15/r16/r18-r42 helpers untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
         'legal-read-tail-r29-sources.ts',
-        'legal-read-tail-r32-sources.ts',
-      'legal-read-tail-r36-sources.ts', 'legal-read-tail-r38-sources.ts', 'legal-read-tail-r39-sources.ts', ];
+       ];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql',
-        'legalPurchaseClockCteSql',
-      'legalMemberEditExistsSql',
+    const symbols = [        'legalPurchaseClockCteSql',
        'legalPurchaseClockExistsSql',
-        'legalPointByIdSql',
-       'legalPointByKeySql',
-      'legalReleasedItemGuardSql',   
-      'legalDisposedGuardSql', ];
+       
+      ];
     for (const symbol of symbols) expect(texts.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=216', async () => {

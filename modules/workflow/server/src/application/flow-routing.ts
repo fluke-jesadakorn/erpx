@@ -174,7 +174,7 @@ export interface FlowRoutingRepository<Effect> {
     stageAssignFlowPrimaryEffect3(companyId: string, kind: "expense" | "leave" | "staff_task" | "request" | "stock_count" | "transfer" | "order" | "invoice" | "journal" | "payroll" | "record", key: string, branch_id: string | null, department_id: string | null, userId: string, userId2: string, reason: string, now: number): Effect | Promise<Effect>;
     stageAssignFlowPrimaryEffect4(value: string, key: string, companyId: string, kind: "expense" | "leave" | "staff_task" | "request" | "stock_count" | "transfer" | "order" | "invoice" | "journal" | "payroll" | "record", id: string, key2: string, userId: string, value2: string, value3: string, recordVersion: number, now: number): Effect | Promise<Effect>;
 }
-export interface FlowRoutingPorts<Effect> {
+interface FlowRoutingPorts<Effect> {
     repository: FlowRoutingRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;
@@ -666,7 +666,7 @@ export function createFlowRoutingApplication<Effect>(ports: FlowRoutingPorts<Eff
     return { flowRecord, flowRoleAllowed, resolveFlow, prepareFlowCommand, assignFlowPrimary, flowCommandTarget };
 }
 
-export type FlowRecordReadPorts<Effect>=Pick<FlowPlanningPorts<Effect>,'policyRead'>&{repository:Pick<FlowRoutingRepository<Effect>,'readFlowRecordRow'>};
+type FlowRecordReadPorts<Effect>=Pick<FlowPlanningPorts<Effect>,'policyRead'>&{repository:Pick<FlowRoutingRepository<Effect>,'readFlowRecordRow'>};
 export function createFlowRecordReader<Effect>(ports:FlowRecordReadPorts<Effect>){const r=ports.repository;async function flowRecord(companyId: string, kind: FlowKind, id: string): Promise<Row> {
         const row = await ports.policyRead(JSON.stringify(["flow-record", companyId, kind, id]), () => r.readFlowRecordRow(companyId, id, kind));
         if (!row)

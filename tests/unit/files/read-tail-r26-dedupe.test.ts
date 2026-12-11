@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { preservedObjectExistsSql } from '../../../modules/files/server/src/adapters/read-tail-r26-source-sql';
 
@@ -32,8 +32,8 @@ describe('Files read-tail r26 source/snapshot families', () => {
     expect(helper.match(/SELECT /g) ?? []).toHaveLength(1);
     for (const retired of ['imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])
       expect(helper).not.toContain(`export const ${retired} =`);
-    const rt = src('runtime-preservation-sources.ts');
-    expect(rt.match(/preservedObjectExistsSql\(/g) ?? []).toHaveLength(2);
+    expect(existsSync(resolve(srcRoot, 'adapters/runtime-preservation-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/runtime-preservation-sources.ts'))).toBe(false);
     const minio = src('runtime-minio-preservation-sources.ts');
     expect(minio.match(/preservedObjectExistsSql\(/g) ?? []).toHaveLength(1);
   });
@@ -52,7 +52,7 @@ describe('Files read-tail r26 source/snapshot families', () => {
     expect(quality).not.toContain('qualityProjectionSources');
   });
 
-  test('locks, advisory statements, native writes and r10-r25 helpers stay untouched', () => {
+  test('locks, advisory statements, native writes and r10-r25 retired helpers are absent', () => {
     expect(src('publication-content-read.ts'))
       .toContain("await nativeFilesReadAll('RD_FILES_PUBLICATION_CONTENT_LOCK',[],database)");
     const sr = src('attachments/service-repository.ts');
@@ -63,12 +63,9 @@ describe('Files read-tail r26 source/snapshot families', () => {
     const mig = src('attachments/migration.ts');
     for (const kind of ['MIG_001', 'MIG_012', 'MIG_023']) expect(mig).toContain(`nativeWrite('${kind}'`);
     tail('read-tail-dedupe-sql.ts', [
-      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
-      'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
-      'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
+      'scansAggSql', 'LINK_SET_ATTACHMENT_EXISTS_SQL',
+      'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]);
-    tail('commerce-delivery-dedupe-sql.ts', ['COMMERCE_DELIVERY_GUARD_SQL']);
-    tail('social-draft-image-guard-sql.ts', ['socialDraftImageExistsSql']);
   });
 
   test('retirement:ts-statements stays strictly below the r26 BEFORE=290 baseline', () => {
@@ -87,5 +84,5 @@ describe('Files read-tail r26 source/snapshot families', () => {
 
 function tail(file: string, exports: string[]) {
   const text = src(file);
-  for (const name of exports) expect(text).toContain(`export const ${name} =`);
+  for (const name of exports) expect(text).not.toContain(`export const ${name} =`);
 }

@@ -6,7 +6,7 @@ import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtim
 import type {ConnectionRow} from '@erpx/identity-access-server/domain/directories';
 import {requireDirectoryRoute} from '@erpx/identity-access-server/application/directory-lookup';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_CONNECTION_LOOKUP,PC_CONNECTION_ROUTE} from './native-control-read-plan';
+import {planIdentityControlRead} from './native-control-read-plan';
 
 /**
  * Fail-closed transport for the mounted owner read
@@ -18,10 +18,10 @@ import {planIdentityControlRead,PC_CONNECTION_LOOKUP,PC_CONNECTION_ROUTE} from '
  * unregistered Holding, a transport failure or an invalid reply throws 503
  * instead of reading the connection locally.
  */
-export const NATIVE_CONNECTION_READ_ENV = 'ERPX_NATIVE_IDENTITY_ACCESS_CONFIG';
+const NATIVE_CONNECTION_READ_ENV = 'ERPX_NATIVE_IDENTITY_ACCESS_CONFIG';
 
 type Target = Readonly<{host: string; holdingSlug: string; holdingId: string}>;
-export type NativeConnectionReadConfig = Readonly<{
+type NativeConnectionReadConfig = Readonly<{
     base: string;
     timeoutMs: number;
     targets: readonly Target[];
@@ -58,7 +58,7 @@ const validCompanyId = (value: unknown): value is string =>
 const slug = (value: unknown): value is string =>
     text(value, 128) && /^[a-z0-9_-]+$/.test(value);
 
-export function nativeConnectionReadConfig(raw: string | undefined): NativeConnectionReadConfig {
+function nativeConnectionReadConfig(raw: string | undefined): NativeConnectionReadConfig {
     if (raw === undefined || raw === '') return unavailable('The native Directory connection transport is not configured.');
     let value: Record<string,unknown>;
     try {
@@ -115,7 +115,7 @@ function targetFor(config: NativeConnectionReadConfig, holdingId: string): Targe
 }
 
 /** Validate every column the owner projected from the retired `SELECT *` row. */
-export function parseNativeConnection(value: unknown): ConnectionRow {
+function parseNativeConnection(value: unknown): ConnectionRow {
     if (!record(value) || Object.keys(value).length !== COLUMNS.length ||
         !COLUMNS.every((column) => Object.hasOwn(value, column)))
         return invalidReply();
@@ -185,7 +185,7 @@ export async function nativeConnectionRead(
 /** Resolve the registered Holding/Company route from the owner's Control plan. */
 async function resolveRoute(id: string) {
     const env = await runtimeEnv();
-    const plan = await planIdentityControlRead(PC_CONNECTION_ROUTE,[id]);
+    const plan = await planIdentityControlRead('pc_connection_route',[id]);
     return requireDirectoryRoute(await executeNativeFirst<{
         holding_id: string | null;
         company_id: string;
@@ -212,4 +212,4 @@ export async function routedConnection(id: string) {
     };
 }
 
-export async function connectionById(db: PostgresDatabase, companyId: string, id: string) { return createConnectionLookup({ error: (...args) => new ApiError(...args), lookup: async (companyId, id) => { const plan = await planIdentityControlRead(PC_CONNECTION_LOOKUP, [companyId, id]); const row = await executeNativeFirst<ConnectionRow>(db, plan); const config: unknown = row?.config; return row && typeof config === "string" ? { ...row, config: JSON.parse(config) } : row; } })(companyId, id); }
+export async function connectionById(db: PostgresDatabase, companyId: string, id: string) { return createConnectionLookup({ error: (...args) => new ApiError(...args), lookup: async (companyId, id) => { const plan = await planIdentityControlRead('pc_connection_lookup', [companyId, id]); const row = await executeNativeFirst<ConnectionRow>(db, plan); const config: unknown = row?.config; return row && typeof config === "string" ? { ...row, config: JSON.parse(config) } : row; } })(companyId, id); }

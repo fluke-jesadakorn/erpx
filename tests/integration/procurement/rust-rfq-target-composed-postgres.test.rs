@@ -52,15 +52,12 @@ impl HoldingWorkSourcePreparation for TargetLocks {
 }
 #[tokio::test]
 async fn actual_procurement_actor_is_checked_against_full_rfq_target() {
-    let oracle=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","--import=tsx","-e","(async()=>{const{procurementCommandSourceImage}=require('./modules/procurement/server/src/adapters/command-source.ts');process.stdout.write(await procurementCommandSourceImage('rfq','r'))})()"]).output().unwrap();
-    assert!(
-        oracle.status.success(),
-        "{}",
-        String::from_utf8_lossy(&oracle.stderr)
-    );
+    // Retired TS oracle (lane 254): former command-source.ts
+    // procurementCommandSourceImage('rfq','r') rendered byte-identically
+    // from its jsonbAggBy/jsonbAggJoinBy builders (read-tail r21/r22/r51).
     let ts_query = Arc::new(format!(
         "SELECT ({})::text FROM public.procurement_rfqs r WHERE r.id=$1",
-        String::from_utf8(oracle.stdout).unwrap()
+        "jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))"
     ));
     review::account::with_system(move|system|async move {
         let mut p=review::setup_with_finance(system,false).await;let db=p.system.holdings[0].raw();

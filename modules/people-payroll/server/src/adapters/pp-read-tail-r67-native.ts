@@ -1,47 +1,7 @@
 import 'server-only';
 import { nativePpLock } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
-import {
-  nativePeoplePayrollReadAll,
-  PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_EMPLOYEE,
-  PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_PAID,
-  PEOPLE_PAYROLL_RD_RECOVERY_CONSENT_NAME,
-  PEOPLE_PAYROLL_RD_RECOVERY_RECOGNIZE_MAPPING,
-  PEOPLE_PAYROLL_RD_DRAIN_SCHEDULED_ENGAGEMENTS,
-  PEOPLE_PAYROLL_RD_DRAIN_SCHEDULED_INCOMPLETE,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_PUBLISHED_PACKAGE,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_ENGAGEMENTS,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_BY_KEY,
-  PEOPLE_PAYROLL_RD_RECOVERY_ROW,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_GRANT_UNASSIGNED,
-  PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_HISTORY,
-  PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_CURRENT,
-  PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENT,
-  PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED,
-  PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE,
-  PEOPLE_PAYROLL_RD_HIRE_MATCHES,
-  PEOPLE_PAYROLL_RD_THAI_PROFILES_OPTIONAL,
-  PEOPLE_PAYROLL_RD_THAI_PROFILES_EFFECTIVE,
-  PEOPLE_PAYROLL_RD_RECOVERY_PAGE_ALL,
-  PEOPLE_PAYROLL_RD_RECOVERY_PAGE_OWN,
-  PEOPLE_PAYROLL_RD_LIFECYCLE_PAYROLL_DATE,
-  PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP,
-  PEOPLE_PAYROLL_RD_HIRE_PERSON,
-  PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF,
-  PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF,
-  PEOPLE_PAYROLL_RD_RETIREMENT_TASKS,
-  PEOPLE_PAYROLL_RD_RETIREMENT_CASE_ROW,
-  PEOPLE_PAYROLL_RD_RETIREMENT_CASE_TASKS,
-  PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAYS,
-  PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAY_OPTIONS,
-  PEOPLE_PAYROLL_RD_RETIREMENT_ACCESS_ENDED,
-  PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS,
-  PEOPLE_PAYROLL_RD_TECH_REVIEWER_IS_PERSON,
-  PEOPLE_PAYROLL_RD_TECH_GRANT_USER_IS_PERSON,
-} from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll } from './native-people-payroll-read';
 
 /** Owner-native point-read family (G4 read-tail r67). Each wrapper plans the
  * exact statement in the Rust owner registry and runs it on the caller's open
@@ -113,28 +73,28 @@ export function ppLockFirst<T>(
 }
 
 export function recoveryRequestEmployee<T>(db: SqlDatabase, engagementId: unknown, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_EMPLOYEE, [engagementId, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_recovery_request_employee', [engagementId, companyId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function recoveryRequestPaid<T>(db: SqlDatabase, companyId: string, runId: string, personId: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_PAID, [companyId, runId, personId], db);
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_recovery_request_paid', [companyId, runId, personId], db);
 }
 
 export function recoveryConsentName(db: SqlDatabase, personId: unknown, companyId: string, userId: string) {
-  return nativePeoplePayrollReadAll<{ legal_name: string }>(PEOPLE_PAYROLL_RD_RECOVERY_CONSENT_NAME, [personId, companyId, userId], db)
+  return nativePeoplePayrollReadAll<{ legal_name: string }>('people_payroll_rd_recovery_consent_name', [personId, companyId, userId], db)
     .then(result => result.results[0]?.legal_name ?? null);
 }
 
 export function recoveryRecognizeMapping<T>(db: SqlDatabase, companyId: string, payGroupId: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_RECOGNIZE_MAPPING, [companyId, payGroupId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_recovery_recognize_mapping', [companyId, payGroupId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function drainScheduledEngagements<T>(
   db: SqlDatabase, companyId: string, payGroupId: string, currency: string, periodEnd: string, periodStart: string,
 ): Promise<SqlResult<T>> {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_DRAIN_SCHEDULED_ENGAGEMENTS, [
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_drain_scheduled_engagements', [
     companyId, payGroupId, currency, periodEnd, periodStart,
   ], db);
 }
@@ -143,51 +103,51 @@ export function drainScheduledIncomplete(
   db: SqlDatabase, companyId: string, payGroupId: string, currency: string, periodEnd: string,
   periodStart: string, currency2: string, periodStart2: string, periodEnd2: string,
 ) {
-  return nativePeoplePayrollReadAll<{ count: number }>(PEOPLE_PAYROLL_RD_DRAIN_SCHEDULED_INCOMPLETE, [
+  return nativePeoplePayrollReadAll<{ count: number }>('people_payroll_rd_drain_scheduled_incomplete', [
     companyId, payGroupId, currency, periodEnd, periodStart, currency2, periodStart2, periodEnd2,
   ], db).then(result => result.results[0] ?? null);
 }
 
 export function lifecyclePreparationTasks<T>(db: SqlDatabase, companyId: string, hrView: boolean): Promise<SqlResult<T>> {
   return nativePeoplePayrollReadAll<T>(
-    hrView ? PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS : PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    hrView ? 'people_payroll_rd_lifecycle_preparation_tasks' : 'people_payroll_rd_lifecycle_preparation_tasks_directory',
     [companyId],
     db,
   );
 }
 
 export function lifecyclePublishedPackage<T>(db: SqlDatabase, companyId: unknown, packageId: unknown, revision: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_LIFECYCLE_PUBLISHED_PACKAGE, [companyId, packageId, revision], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_lifecycle_published_package', [companyId, packageId, revision], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function lifecyclePositionEngagements<T>(db: SqlDatabase, companyId: unknown, positionId: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_ENGAGEMENTS, [companyId, positionId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_lifecycle_position_engagements', [companyId, positionId], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function lifecycleRevisionByKey<T>(db: SqlDatabase, companyId: unknown, packageId: unknown, revision: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_BY_KEY, [companyId, packageId, revision], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_lifecycle_revision_by_key', [companyId, packageId, revision], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function recoveryRow<T>(db: SqlDatabase, id: string, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_ROW, [id, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_recovery_row', [id, companyId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function lifecycleGrantUnassigned<T>(db: SqlDatabase, id: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_LIFECYCLE_GRANT_UNASSIGNED, [id], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_lifecycle_grant_unassigned', [id], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function lifecyclePersonUserSame<T>(db: SqlDatabase, companyId: unknown, personId: unknown, userId: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_REVIEWER_IS_PERSON, [companyId, personId, userId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_tech_reviewer_is_person', [companyId, personId, userId], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function lifecyclePersonUserOk<T>(db: SqlDatabase, companyId: unknown, personId: unknown, userId: unknown) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_GRANT_USER_IS_PERSON, [companyId, personId, userId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_tech_grant_user_is_person', [companyId, personId, userId], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
@@ -195,112 +155,112 @@ export function evaluationDefinitionRow<T>(
   db: SqlDatabase, id: string, kind: string, companyId: string, value: readonly unknown[], version: number | undefined,
 ) {
   return nativePeoplePayrollReadAll<T>(
-    version ? PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_HISTORY : PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_CURRENT,
+    version ? 'people_payroll_rd_evaluation_definition_history' : 'people_payroll_rd_evaluation_definition_current',
     version ? [id, kind, companyId, ...value] : [id, kind, companyId],
     db,
   ).then(result => result.results[0] ?? null);
 }
 
 export function evaluationAssessmentRow<T>(db: SqlDatabase, assessmentId: string, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENT, [assessmentId, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_evaluation_assessment', [assessmentId, companyId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function holdingTemplatesAdopted<T>(db: SqlDatabase, companyId: string, holdingId: string | null) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED, [companyId, holdingId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_holding_templates_adopted', [companyId, holdingId], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function holdingTemplate<T>(db: SqlDatabase, id: string, holdingId: string | null) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE, [id, holdingId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_holding_template', [id, holdingId], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function lifecycleCaseSourceImage(db: SqlDatabase, id: string) {
-  return nativePeoplePayrollReadAll<{ image: string }>(PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE, [id], db)
+  return nativePeoplePayrollReadAll<{ image: string }>('people_payroll_rd_lifecycle_case_source_image', [id], db)
     .then(result => result.results[0]?.image ?? null);
 }
 
 export function hireMatches<T>(db: SqlDatabase, companyId: string, email: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HIRE_MATCHES, [companyId, email], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_hire_matches', [companyId, email], db)
     .then(result => ({ results: result.results }));
 }
 
 export function thaiProfilesOptional<T>(db: SqlDatabase, companyId: string, engagementId: string | null, engagementId2: string | null) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_THAI_PROFILES_OPTIONAL, [companyId, engagementId, engagementId2], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_thai_profiles_optional', [companyId, engagementId, engagementId2], db)
     .then(result => ({ results: result.results }));
 }
 
 export function thaiProfilesEffective<T>(db: SqlDatabase, companyId: string, engagementId: string, year: number, payDate: string | undefined, payDate2: string | undefined) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_THAI_PROFILES_EFFECTIVE, [companyId, engagementId, year, payDate, payDate2], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_thai_profiles_effective', [companyId, engagementId, year, payDate, payDate2], db)
     .then(result => ({ results: result.results }));
 }
 
 export function recoveryPageAll<T>(db: SqlDatabase, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_PAGE_ALL, [companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_recovery_page_all', [companyId], db)
     .then(result => ({ results: result.results }));
 }
 
 export function recoveryPageOwn<T>(db: SqlDatabase, companyId: string, employeeUserId: string, userId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_PAGE_OWN, [companyId, employeeUserId, userId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_recovery_page_own', [companyId, employeeUserId, userId], db)
     .then(result => ({ results: result.results }));
 }
 
 export function lifecyclePayrollDate(db: SqlDatabase, value: string) {
-  return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LIFECYCLE_PAYROLL_DATE, [value], db);
+  return nativePeoplePayrollReadAll<Record<string, unknown>>('people_payroll_rd_lifecycle_payroll_date', [value], db);
 }
 
 export function hirePayGroup<T>(db: SqlDatabase, id: string, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP, [id, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_hire_pay_group', [id, companyId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function hirePerson<T>(db: SqlDatabase, id: string, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HIRE_PERSON, [id, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_hire_person', [id, companyId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function techAccessCutoff<T>(db: SqlDatabase, companyId: string, personId: string, now: number) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_ACCESS_CUTOFF, [companyId, personId, now], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_tech_access_cutoff', [companyId, personId, now], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
 }
 
 export function techEffectiveCutoff<T>(db: SqlDatabase, companyId: string, personId: string, now: number) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_EFFECTIVE_CUTOFF, [companyId, personId, now], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_tech_effective_cutoff', [companyId, personId, now], db)
     .then(result => ({ rows: result.results }));
 }
 
 export function clearanceTasks<T>(db: SqlDatabase, companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_TASKS, [companyId, branchId, branchId2, departmentId, departmentId2], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_tasks', [companyId, branchId, branchId2, departmentId, departmentId2], db)
     .then(result => ({ results: result.results }));
 }
 
 export function clearanceCaseRow<T>(db: SqlDatabase, id: string, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_CASE_ROW, [id, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_case_row', [id, companyId], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function clearanceCaseTasks<T>(db: SqlDatabase, id: string, companyId: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_CASE_TASKS, [id, companyId], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_case_tasks', [id, companyId], db)
     .then(result => ({ results: result.results }));
 }
 
 export function clearanceFinalPays<T>(db: SqlDatabase, companyId: string, id: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAYS, [companyId, id], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_final_pays', [companyId, id], db)
     .then(result => ({ results: result.results }));
 }
 
 export function clearanceFinalPayOptions<T>(db: SqlDatabase, companyId: string, id: string) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_FINAL_PAY_OPTIONS, [companyId, id], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_final_pay_options', [companyId, id], db)
     .then(result => ({ results: result.results }));
 }
 
 export function clearanceAccessEnded<T>(db: SqlDatabase, companyId: string, id: string, now: number) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_ACCESS_ENDED, [companyId, id, now], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_access_ended', [companyId, id, now], db)
     .then(result => result.results[0] ?? null);
 }
 
 export function clearanceCountryPacks<T>(db: SqlDatabase) {
-  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RETIREMENT_COUNTRY_PACKS, [], db)
+  return nativePeoplePayrollReadAll<T>('people_payroll_rd_retirement_country_packs', [], db)
     .then(result => ({ results: result.results }));
 }

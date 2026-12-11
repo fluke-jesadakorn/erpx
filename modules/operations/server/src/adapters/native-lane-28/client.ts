@@ -29,12 +29,12 @@ export type Lane28WorkContext = Readonly<{
   companyId?: string;
 }>;
 
-export type NativeStaffLevel = Readonly<{ id: string; rank: number; levelNumber: number }>;
-export type NativeStaffLevelFacts = Readonly<{
+type NativeStaffLevel = Readonly<{ id: string; rank: number; levelNumber: number }>;
+type NativeStaffLevelFacts = Readonly<{
   levels: readonly NativeStaffLevel[];
   activeCount: number;
 }>;
-export type NativeLevelHistoryRow = Readonly<{
+type NativeLevelHistoryRow = Readonly<{
   created_at: number;
   reason: string;
   level_name: string | null;
@@ -273,7 +273,7 @@ export async function nativeLane28LevelHistory(
  *  application port consumes the row unchanged after its source-visibility
  *  check. The native owner executes the statement; this bridge carries only
  *  scope values and rejects any malformed payload without a TS fallback. */
-export type NativeExceptionCandidate = Readonly<{
+type NativeExceptionCandidate = Readonly<{
   id: string;
   company_id: string;
   branch_id: string | null;
@@ -348,7 +348,3 @@ export async function nativeLane28ExceptionCandidates(
   return payload.data.candidates.map(candidate);
 }
 
-/** True when the native lane-28 owner transport is configured. */
-export function nativeLane28Configured(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return environment[ENV] !== undefined;
-}

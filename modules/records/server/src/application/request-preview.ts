@@ -11,7 +11,7 @@ export interface RequestPreviewRepository {
         })[];
     }>;
 }
-export interface RequestPreviewPorts<Effect> {
+interface RequestPreviewPorts<Effect> {
     repository: RequestPreviewRepository;
     clock: Clock;
     identifiers: IdentifierSource;

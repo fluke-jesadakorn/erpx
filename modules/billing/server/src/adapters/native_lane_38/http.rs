@@ -3,13 +3,15 @@
 //! `quality_product_read` reference. No session, actor or Holding authority is
 //! minted here; the caller's private transport supplies the bound context.
 use super::application::{
-    BillingEvidenceRead, BillingWatermarkRead, read_commercial_point, read_commercial_search,
-    read_overdue_point, read_overdue_search, read_watermark_body,
+    BillingEvidenceRead, BillingMetricRead, BillingWatermarkRead, read_commercial_point,
+    read_commercial_search, read_metric_projection, read_overdue_point, read_overdue_search,
+    read_watermark_body,
 };
 use super::domain::{
-    CommercialPointInput, CommercialSearchInput, OverduePointInput, OverdueSearchInput, invalid,
+    CommercialPointInput, CommercialSearchInput, MetricProjectionInput, OverduePointInput,
+    OverdueSearchInput, invalid,
 };
-use super::postgres::{PgBillingEvidenceRead, PgBillingWatermarkRead};
+use super::postgres::{PgBillingEvidenceRead, PgBillingMetricRead, PgBillingWatermarkRead};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
@@ -37,6 +39,7 @@ pub type NativeLane38Target = LaneTarget;
 struct Lane38State {
     targets: BTreeMap<(String, String), SharedWatermarkRead>,
     evidence: BTreeMap<(String, String), Arc<dyn BillingEvidenceRead>>,
+    metrics: BTreeMap<(String, String), Arc<dyn BillingMetricRead>>,
 }
 
 fn missing() -> BusinessError {
@@ -124,6 +127,7 @@ fn build_state(
     Ok(Arc::new(Lane38State {
         targets: configured,
         evidence: BTreeMap::new(),
+        metrics: BTreeMap::new(),
     }))
 }
 
@@ -150,6 +154,31 @@ fn with_evidence(
     Ok(Arc::new(Lane38State {
         targets: state.targets.clone(),
         evidence: configured,
+        metrics: state.metrics.clone(),
+    }))
+}
+
+/// Attach one metric-projection reader per Holding target, keyed exactly like
+/// the watermark and evidence maps.
+fn with_metrics(
+    state: &Lane38State,
+    targets: Vec<(LaneTarget, Arc<dyn BillingMetricRead>)>,
+) -> Result<Arc<Lane38State>, BusinessError> {
+    let mut configured = BTreeMap::new();
+    for (target, reader) in targets {
+        if target.host.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || configured
+                .insert((target.host.clone(), target.holding_slug.clone()), reader)
+                .is_some()
+        {
+            return Err(configuration_invalid());
+        }
+    }
+    Ok(Arc::new(Lane38State {
+        targets: state.targets.clone(),
+        evidence: state.evidence.clone(),
+        metrics: configured,
     }))
 }
 
@@ -174,6 +203,10 @@ fn build_router(state: Arc<Lane38State>) -> Router {
         .route(
             "/api/v1/holdings/{holding_slug}/billing/native-lane-38/evidence/overdue-invoice",
             post(overdue_invoice),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/billing/native-lane-38/executive-metric-projections",
+            post(metric_projection),
         )
         .with_state(state)
 }
@@ -211,6 +244,15 @@ pub fn router(pool: DatabasePool, targets: Vec<LaneTarget>) -> Result<Router, Bu
             })
             .collect::<Vec<_>>(),
     )?;
+    let metric_targets: Vec<(LaneTarget, Arc<dyn BillingMetricRead>)> = targets
+        .iter()
+        .map(|target| {
+            (
+                target.clone(),
+                Arc::new(PgBillingMetricRead::new(pool.clone())) as Arc<dyn BillingMetricRead>,
+            )
+        })
+        .collect();
     let with = with_evidence(
         &state,
         targets
@@ -218,6 +260,7 @@ pub fn router(pool: DatabasePool, targets: Vec<LaneTarget>) -> Result<Router, Bu
             .map(|target| (target, pool.clone()))
             .collect(),
     )?;
+    let with = with_metrics(&with, metric_targets)?;
     Ok(build_router(with))
 }
 
@@ -238,7 +281,17 @@ pub fn router_for_holdings(
             })
             .collect::<Vec<_>>(),
     )?;
+    let metric_targets: Vec<(LaneTarget, Arc<dyn BillingMetricRead>)> = targets
+        .iter()
+        .map(|(target, pool)| {
+            (
+                target.clone(),
+                Arc::new(PgBillingMetricRead::new(pool.clone())) as Arc<dyn BillingMetricRead>,
+            )
+        })
+        .collect();
     let with = with_evidence(&state, targets)?;
+    let with = with_metrics(&with, metric_targets)?;
     Ok(build_router(with))
 }
 
@@ -382,6 +435,33 @@ async fn overdue_invoice(
     }
 }
 
+async fn metric_projection(
+    State(state): State<Arc<Lane38State>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let host = unique_header(request.headers(), header::HOST)?
+            .filter(|host| !host.is_empty())
+            .ok_or_else(missing)?;
+        let reader = state
+            .metrics
+            .get(&(host.to_owned(), slug.clone()))
+            .ok_or_else(missing)?;
+        let company = unique_header(request.headers(), CONTEXT_COMPANY)?
+            .filter(|value| super::domain::valid_holding(value))
+            .ok_or_else(invalid)?
+            .to_owned();
+        let input: MetricProjectionInput = parse_body(request).await?;
+        read_metric_projection(reader.as_ref(), &company, &input).await
+    }
+    .await;
+    match result {
+        Ok(body) => bounded(body),
+        Err(error) => error_response(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,5 +539,101 @@ mod tests {
             super::super::domain::unavailable().kind,
             FailureKind::Unavailable
         );
+    }
+
+    struct FakeMetric;
+    impl BillingMetricRead for FakeMetric {
+        fn metric_projection<'a>(
+            &'a self,
+            holding: &'a str,
+            input: &'a MetricProjectionInput,
+        ) -> Lane38Future<'a, Vec<serde_json::Value>> {
+            let holding = holding.to_owned();
+            let metric_id = input.metric_id.clone();
+            Box::pin(async move {
+                assert_eq!(holding, "acme");
+                assert_eq!(metric_id, "active-subscriptions");
+                Ok(vec![serde_json::json!({"label": "active", "value": "3"})])
+            })
+        }
+    }
+
+    fn metric_router() -> Router {
+        let state = build_state(vec![(
+            target("acme.jesadakorn.com", "acme"),
+            Arc::new(Fake) as SharedWatermarkRead,
+        )])
+        .expect("state");
+        let state = with_metrics(
+            &state,
+            vec![(
+                target("acme.jesadakorn.com", "acme"),
+                Arc::new(FakeMetric) as Arc<dyn BillingMetricRead>,
+            )],
+        )
+        .expect("metrics state");
+        build_router(state)
+    }
+
+    async fn raw_http(addr: std::net::SocketAddr, request: String) -> (u16, serde_json::Value) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        let body = text
+            .split_once("\r\n\r\n")
+            .map(|(_, body)| body)
+            .unwrap_or("");
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    fn metric_request(host: &str, body: &str) -> String {
+        format!(
+            "POST /api/v1/holdings/acme/billing/native-lane-38/executive-metric-projections HTTP/1.1\r\n\
+             Host: {host}\r\n\
+             Content-Type: application/json\r\n\
+             Content-Length: {}\r\n\
+             x-erpx-context-company: acme\r\n\
+             Connection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn native_lane_38_metric_projection_route_is_target_bound() {
+        use erpx_platform_runtime_server::public::http_support::serve;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, metric_router()).await;
+        });
+        let valid = r#"{"metricId":"active-subscriptions","breakdown":"status","fromMs":null,"toExclusiveMs":null,"now":1000}"#;
+        let (status, body) = raw_http(addr, metric_request("acme.jesadakorn.com", valid)).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["rows"][0]["label"], "active");
+        assert_eq!(body["rows"][0]["value"], "3");
+        let (status, body) = raw_http(addr, metric_request("other.jesadakorn.com", valid)).await;
+        assert_eq!(status, 404);
+        assert_eq!(body["error"]["code"], "NOT_FOUND");
+        let invalid_body = r#"{"metricId":"receivables","breakdown":"status","fromMs":null,"toExclusiveMs":null,"now":1000}"#;
+        let (status, body) =
+            raw_http(addr, metric_request("acme.jesadakorn.com", invalid_body)).await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body["error"]["code"],
+            "NATIVE_LANE_38_BILLING_METRIC_REQUEST_INVALID"
+        );
+        server.abort();
     }
 }

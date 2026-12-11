@@ -8,7 +8,10 @@ mod domain;
 mod http;
 mod postgres;
 
-pub use application::{BillingWatermarkRead, Lane38Future, read_watermark_body};
+pub use application::{
+    BillingMetricRead, BillingWatermarkRead, Lane38Future, read_metric_projection,
+    read_watermark_body,
+};
 pub use domain::{BillingWatermark, WatermarkRow};
 pub use http::{LaneTarget, NativeLane38Target, router, router_for_holdings, router_with_reader};
-pub use postgres::{PgBillingWatermarkRead, WATERMARK_SQL};
+pub use postgres::{PgBillingMetricRead, PgBillingWatermarkRead, WATERMARK_SQL};

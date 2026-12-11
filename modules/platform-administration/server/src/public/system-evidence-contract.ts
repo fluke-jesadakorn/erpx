@@ -1,1 +1,1 @@
-export type { SystemEvidenceTarget } from "@erpx/platform-administration-server/domain/system-evidence";
+export type { SystemEvidenceTarget } from "../domain/system-evidence";

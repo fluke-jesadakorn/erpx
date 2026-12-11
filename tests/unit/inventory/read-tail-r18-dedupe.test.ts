@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  activeQualityHoldExistsSql,
-  pendingLossSumSql,
-} from '../../../modules/inventory/server/src/adapters/read-tail-sql';
-
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
 const src = (name: string) => readFileSync(resolve(adapterDir, name), 'utf8');
@@ -32,27 +27,20 @@ const lossExpected = [
 
 describe('Inventory read-tail r18 parameterized EXISTS/agg-family dedupe', () => {
   test('canonical helpers render the exact byte-identical SQL and stay read-only', () => {
-    holdPredicates.forEach((predicate, i) => {
-      expect(activeQualityHoldExistsSql(holdSource, predicate)).toBe(holdExpected[i]);
-      readOnly(holdExpected[i]);
-    });
-    expect(pendingLossSumSql(
-      'e.quantity_milli',
-      'FROM inventory_transit_events e',
-      "e.line_id=l.id AND e.kind='loss_requested' AND " + transitDecision,
-    )).toBe(lossExpected[0]);
-    expect(pendingLossSumSql(
-      'le.quantity_milli',
-      'FROM inventory_transit_lot_events le JOIN inventory_transit_events e ON e.id=le.event_id',
-      "le.transit_lot_id=tl.id AND e.kind='loss_requested' AND " + transitDecision,
-    )).toBe(lossExpected[1]);
-    for (const sql of lossExpected) readOnly(sql);
+    // Retired TS helper: the exact EXISTS composition is owned by the native
+    // lane-17 postgres read (native_lane_17/postgres.rs), predicate 0 verbatim.
+    const shared = src('read-tail-sql.ts');
+    expect(shared).not.toContain('activeQualityHoldExistsSql');
+    const nativeLane17 = readFileSync(resolve(adapterDir, 'native_lane_17/postgres.rs'), 'utf8');
+    expect(nativeLane17).toContain(`NOT EXISTS(SELECT 1 ${holdSource} WHERE ${holdPredicates[0]})`);
+    for (const sql of holdExpected) readOnly(sql);
+    for (const sql of lossExpected) readOnly(sql); // retired pendingLossSumSql literal oracles stay read-only checks
   });
 
   test('each r18 helper literal is defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('EXISTS(SELECT 1 ${source} WHERE ${predicate})')).toHaveLength(2);
-    expect(shared.split('COALESCE((SELECT SUM(${metric}) ${from} WHERE ${where}),0)')).toHaveLength(2);
+    expect(shared).not.toContain('activeQualityHoldExistsSql'); // retired to native lane-17 plan
+    expect(shared).not.toContain('export const pendingLossSumSql'); // retired to INVENTORY_RD_TRANSIT_LINES plan
   });
 
   test('active quality-hold EXISTS is composed, never inlined, in every adapter that still owns the read', () => {
@@ -60,7 +48,7 @@ describe('Inventory read-tail r18 parameterized EXISTS/agg-family dedupe', () =>
     // owner-local quality-hold composition.
     const owners = [
       ['inventory-consumption.ts', 0],
-      ['inventory-read-projections.ts', 1],
+      ['inventory-read-projections.ts', 0],
       ['inventory-transfers.ts', 0],
       ['production-command-sources.ts', 0],
     ] as const;
@@ -70,8 +58,8 @@ describe('Inventory read-tail r18 parameterized EXISTS/agg-family dedupe', () =>
       expect(src(name).match(/activeQualityHoldExistsSql\(/g) ?? [], name).toHaveLength(calls);
     }
     // Both retired callers now use fixed native plans.
-    expect(src('inventory-transfers.ts')).toContain('INVENTORY_RD_TRANSFER_OPTION_LOTS');
-    expect(src('production-command-sources.ts')).toContain('INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS');
+    expect(src('inventory-transfers.ts')).toContain('inventory_rd_transfer_option_lots');
+    expect(src('production-command-sources.ts')).toContain('inventory_rd_production_available_material_lots');
   });
 
   test('pending-loss SUM is composed, never inlined, in the transit adapter', () => {
@@ -79,7 +67,7 @@ describe('Inventory read-tail r18 parameterized EXISTS/agg-family dedupe', () =>
     expect(text).not.toContain('COALESCE((SELECT SUM(e.quantity_milli) FROM inventory_transit_events e WHERE ');
     expect(text).not.toContain('COALESCE((SELECT SUM(le.quantity_milli) FROM inventory_transit_lot_events le ');
     expect(text.match(/pendingLossSumSql\(/g) ?? []).toHaveLength(0);
-    expect(text).toContain('INVENTORY_RD_TRANSIT_LINES');
+    expect(text).toContain("'inventory_rd_transit_lines'");
   });
 
   test('retirement:ts-statements stays strictly below the r18 BEFORE=408 baseline', () => {

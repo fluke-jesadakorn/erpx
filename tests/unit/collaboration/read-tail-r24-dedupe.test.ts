@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostByIdGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -16,17 +16,21 @@ const AUTHOR = 'SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND autho
 const SYSTEM = "SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND kind='system'";
 const INLINE = 'SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND ';
 
+// socialPostByIdGuard and its socialPostScopedRead head retired (lane 149):
+// both guards are planned by the native work_social_handover_author_guard
+// and work_social_system_post kinds; literals above pin the Rust plan bytes.
 describe('Collaboration read-tail r24 parameterized post-by-id guard family', () => {
-  test('socialPostByIdGuard stays byte-identical to both pre-dedupe literals', () => {
-    expect(socialPostByIdGuard('author_id=?')).toBe(AUTHOR);
-    expect(socialPostByIdGuard("kind='system'")).toBe(SYSTEM);
-    // The helper contributes exactly one SELECT; the varying tail adds none.
+  test('the native plans stay byte-identical to both pre-dedupe literals', () => {
+    expect(planSql('work_social_handover_author_guard')).toBe(AUTHOR);
+    expect(planSql('work_social_system_post')).toBe(SYSTEM);
+    // Each guard contributes exactly one SELECT; the varying tail adds none.
     expect(AUTHOR.split('SELECT ').length - 1).toBe(1);
-    expect(socialPostByIdGuard('author_id=?').split('SELECT ').length - 1).toBe(1);
+    expect(SYSTEM.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('the shared fragment is declared once and both purchase sites use owner kinds', () => {
-    expect(shared.match(/export const socialPostByIdGuard=/g) ?? []).toHaveLength(1);
+  test('the TS fragments are absent and both purchase sites use owner kinds', () => {
+    expect(shared.match(/socialPostByIdGuard/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialPostScopedRead/g) ?? []).toHaveLength(0);
     expect(purchases.match(/socialPostByIdGuard/g) ?? []).toHaveLength(0);
     expect(draftPolicy.match(/socialPostByIdGuard/g) ?? []).toHaveLength(0);
     expect(purchases).toContain("'work_social_handover_author_guard'");

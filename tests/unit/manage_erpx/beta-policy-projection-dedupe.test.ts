@@ -75,28 +75,29 @@ const OLD_BOOTSTRAP_SCOPE =
 const OLD_BOOTSTRAP_FENCE = `EXISTS(${OLD_BOOTSTRAP_SCOPE})`;
 
 describe('manage_erpx ai-gateway beta_bootstrap scope read family', () => {
-  it('keeps one parameterized beta_bootstrap head shared by both callers', async () => {
+  it('retires the TypeScript parameterized head; the Rust registry owns the literal', async () => {
     const src = await readFile(adapter('ai-gateway-sources.ts'), 'utf8');
-    const helper = await readFile(adapter('beta-bootstrap-point-sql.ts'), 'utf8');
-    // The IAM gateway fence and the private-loopback scope read reuse one
-    // canonical parameterized head so their holding predicates cannot drift.
+    // The TypeScript head is deleted; the byte-identical statement lives
+    // only in the Rust owner registry behind the registered native kinds.
+    await expect(readFile(adapter('beta-bootstrap-point-sql.ts'), 'utf8')).rejects.toThrow();
+    const rust = await readFile(adapter('native_owner_read_sql.rs'), 'utf8');
+    expect(rust).toContain(`"${OLD_BOOTSTRAP_SCOPE}"`);
     expect(src).not.toMatch(/SELECT 1 FROM beta_bootstrap h WHERE h\.singleton=1 AND h\.holding_id=\?/);
-    expect(src).toContain("betaBootstrapPointSql('1', 'h', ' AND h.holding_id=?')");
-    expect(helper.match(/SELECT \$\{projection\} FROM beta_bootstrap/g)).toHaveLength(1);
+    expect(src).not.toContain('betaBootstrapPointSql');
+    expect(src).not.toContain('FROM beta_bootstrap');
   });
 
   it('delegates both existing callers to the native bootstrap kinds', async () => {
-    const { betaBootstrapScope, aiGatewayBootstrapSources } = await import(
+    const gateway = await import(
       '../../../modules/manage-erpx/server/src/adapters/ai-gateway-sources'
     );
-    expect(betaBootstrapScope).toBe(OLD_BOOTSTRAP_SCOPE);
+    const { aiGatewayBootstrapSources } = gateway;
+    expect('betaBootstrapScope' in gateway).toBe(false);
     nativeRead.mockReset();
     nativeRead.mockResolvedValueOnce({ holding_id: 'h001' }).mockResolvedValueOnce({ ok: 1 });
     const sources = aiGatewayBootstrapSources({} as never);
-    expect(sources.scopeFence).toBe(OLD_BOOTSTRAP_FENCE);
-    expect(sources.statementSource).toBe(
-      'FROM beta_bootstrap h WHERE h.singleton=1 AND h.holding_id=?',
-    );
+    expect('scopeFence' in sources).toBe(false);
+    expect('statementSource' in sources).toBe(false);
     expect(await sources.binding()).toEqual({ holding_id: 'h001' });
     expect(await sources.scope('h001')).toBe(true);
     expect(nativeRead.mock.calls).toEqual([
@@ -109,21 +110,22 @@ describe('manage_erpx ai-gateway beta_bootstrap scope read family', () => {
 const OLD_STORAGE_BYTES_SQL = 'SELECT storage_bytes FROM beta_policy WHERE company_id=?';
 
 describe('manage_erpx beta_policy storage-bytes read pair', () => {
-  it('keeps one fixed-SQL storage-bytes head while both callers use the native kind', async () => {
-    const helper = await readFile(adapter('beta-policy-limit-sql.ts'), 'utf8');
+  it('retires the fixed-SQL storage-bytes head; both callers use the native kind', async () => {
+    await expect(readFile(adapter('beta-policy-limit-sql.ts'), 'utf8')).rejects.toThrow();
     const attachments = await readFile(adapter('attachments-service-facts.ts'), 'utf8');
     const allowance = await readFile(adapter('legal-portal-storage-allowance.ts'), 'utf8');
-    // One canonical head; the doc-page projection still embeds it, while both
-    // fixed readers now resolve the registered native kind.
-    expect(helper.match(/SELECT \$\{projection\} FROM beta_policy WHERE company_id=\?/g)).toHaveLength(1);
+    // The TypeScript head is deleted; both fixed readers resolve the
+    // registered native kind and the document-page projection is Rust-owned.
     expect(attachments).not.toMatch(/SELECT storage_bytes FROM beta_policy WHERE company_id=\?/);
-    expect(attachments).toContain("betaPolicyLimitSql('storage_bytes')");
+    expect(attachments).not.toContain('betaPolicyLimitSql');
+    expect(attachments).not.toContain('betaPolicyStorageBytesSql');
     expect(allowance).not.toMatch(/SELECT storage_bytes FROM beta_policy WHERE company_id=\?/);
-    expect(allowance).toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
+    expect(allowance).toContain("'manage_rd_beta_policy_point_storage'");
+    expect(allowance).not.toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
   });
 
   it('delegates both existing callers to the native storage-bytes kind', async () => {
-    const { ME_RD_BETA_POLICY_POINT_STORAGE } = await import(
+    const ownerRead = await import(
       '../../../modules/manage-erpx/server/src/adapters/native-owner-read'
     );
     const { attachmentServiceManageErpxFacts } = await import(
@@ -132,7 +134,7 @@ describe('manage_erpx beta_policy storage-bytes read pair', () => {
     const { legalPortalStorageAllowance } = await import(
       '../../../modules/manage-erpx/server/src/adapters/legal-portal-storage-allowance'
     );
-    expect(ME_RD_BETA_POLICY_POINT_STORAGE).toBe('manage_rd_beta_policy_point_storage');
+    expect('ME_RD_BETA_POLICY_POINT_STORAGE' in ownerRead).toBe(false);
     nativeRead.mockReset();
     nativeRead.mockResolvedValue({ storage_bytes: 1 });
     const db = {};
@@ -145,21 +147,14 @@ describe('manage_erpx beta_policy storage-bytes read pair', () => {
   });
 });
 
-const OLD_DOCUMENT_PAGE_STORAGE_LIMIT =
-  'COALESCE((SELECT storage_bytes FROM beta_policy WHERE company_id=?),9007199254740991)';
-
 describe('manage_erpx document page storage-limit projection dedupe', () => {
-  it('embeds the one canonical storage-bytes read instead of repeating its SQL', async () => {
-    const src = await readFile(adapter('document-page-storage-limit.ts'), 'utf8');
-    expect(src).not.toMatch(/SELECT storage_bytes FROM beta_policy WHERE company_id=\?/);
-    expect(src).toContain("import {betaPolicyStorageBytesSql} from './attachments-service-facts'");
-  });
-
-  it('preserves the exact SQL consumed by the server-files attachment derivative guard', async () => {
-    const { documentPageStorageLimitSql } = await import(
-      '../../../modules/manage-erpx/server/src/adapters/document-page-storage-limit'
-    );
-    expect(documentPageStorageLimitSql).toBe(OLD_DOCUMENT_PAGE_STORAGE_LIMIT);
+  it('owns the storage-bytes read in Rust only and keeps no TypeScript projection', async () => {
+    await expect(readFile(adapter('document-page-storage-limit.ts'), 'utf8')).rejects.toThrow();
+    const storage = await readFile(adapter('storage_quota.rs'), 'utf8');
+    expect(storage).toContain('SELECT storage_bytes FROM beta_policy WHERE company_id=$1');
+    const rust = await readFile(adapter('native_owner_read_sql.rs'), 'utf8');
+    expect(rust).toContain('"SELECT storage_bytes FROM beta_policy WHERE company_id=?"');
+    expect(rust).toContain('ME_RD_BETA_POLICY_POINT_STORAGE');
   });
 });
 
@@ -191,8 +186,8 @@ describe('manage_erpx beta_policy point-read native family', () => {
     expect(api).toContain('nativeManageOwnerReadFirst(betaPolicyPointKind[\'*\']');
     expect(api).not.toContain('betaPolicyPointSql');
     const team = await readFile(adapter('beta-team.ts'), 'utf8');
-    expect(team).toContain('ME_GD_BETA_MEMBER_CAPACITY');
-    expect(team).toContain('ME_GD_BETA_BRANCH_CAPACITY');
+    expect(team).toContain("'manage_guard_beta_member_capacity'");
+    expect(team).toContain("'manage_guard_beta_branch_capacity'");
     expect(team).not.toContain('betaPolicyPointSql');
     expect(team).not.toMatch(
       /SELECT (?:\*|member_limit|branch_limit) FROM beta_policy WHERE company_id=\?/,

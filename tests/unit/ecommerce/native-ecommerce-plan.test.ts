@@ -9,14 +9,17 @@ import {
   LOCK_ECOMMERCE_SOURCES,
   LOCK_PACKAGE_SOURCES,
   RD_CART,
+  RD_CART_LINES,
+  RD_CHANNEL_REVIEW,
+  RD_CHECKOUT_DETAIL,
+  RD_LISTING,
+  RD_LISTING_REVIEW,
   RD_SOURCE_CART,
   RD_SOURCE_CHANNEL,
   RD_SOURCE_LISTING,
   RD_SOURCE_CHECKOUT,
   ecommerceNativeLock,
-  ecommerceNativePlan,
   ecommerceNativeRead,
-  ecommercePlanSql,
 } from '../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r3-sources';
 import { ecommerceCommerceSourceReadLocks } from '../../../modules/ecommerce/server/src/adapters/commerce-source-locks';
 import { OperationalAttachmentEcommerceFacts } from '../../../modules/ecommerce/server/src/adapters/attachments-operational-facts';
@@ -26,6 +29,25 @@ const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
 const contract = JSON.parse(read('adapters/ecommerce-read-tail-r3-sources.json')) as Record<string, string>;
 const cartScope = 'c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)';
 const cartRead = `SELECT c.* FROM ecommerce_carts c WHERE c.id=? AND ${cartScope}`;
+// The retired plan-SQL accessor now resolves through the JSON contract directly.
+const planKeys: Record<string, string> = {
+  [RD_CART]: 'ecommerceCartRead',
+  [RD_SOURCE_CHANNEL]: 'ecommerceSourceChannelRead',
+  [RD_SOURCE_LISTING]: 'ecommerceSourceListingRead',
+  [RD_SOURCE_CART]: 'ecommerceSourceCartRead',
+  [RD_SOURCE_CHECKOUT]: 'ecommerceSourceCheckoutRead',
+  [LOCK_CART]: 'ecommerceCartLock',
+  [LOCK_CHECKOUT]: 'ecommerceCheckoutLock',
+  [LOCK_COMMERCE_PRODUCTS]: 'ecommerceCommerceProductsLock',
+  [LOCK_ECOMMERCE_SOURCES]: 'ecommerceEcommerceSourcesLock',
+  [LOCK_PACKAGE_SOURCES]: 'ecommercePackageSourcesLock',
+  [RD_LISTING]: 'ecommerceListingRead',
+  [RD_CART_LINES]: 'ecommerceCartLinesRead',
+  [RD_CHANNEL_REVIEW]: 'ecommerceChannelReviewRead',
+  [RD_LISTING_REVIEW]: 'ecommerceListingReviewRead',
+  [RD_CHECKOUT_DETAIL]: 'ecommerceCheckoutDetailRead',
+};
+const ecommercePlanSql = (kind: string): string => contract[planKeys[kind]];
 
 function recorder() {
   const calls: { sql: string; values: unknown[] }[] = [];
@@ -97,11 +119,43 @@ describe('Ecommerce read-tail r3 native plan contract', () => {
     expect(boundary).not.toContain('database.prepare(sql)');
   });
 
+  test('the five repository single-row reads are byte-identical and prepare on the caller unit', () => {
+    expect(ecommercePlanSql(RD_LISTING)).toBe('SELECT l.*,c.company_id,c.status channel_status FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=?');
+    expect(ecommercePlanSql(RD_CART_LINES)).toBe('SELECT * FROM ecommerce_cart_lines WHERE cart_id=? ORDER BY ordinal');
+    // The channel-review frame keeps its retired double space byte-for-byte.
+    expect(ecommercePlanSql(RD_CHANNEL_REVIEW)).toBe('SELECT x.* FROM ecommerce_channels x  WHERE x.id=? AND x.company_id=?');
+    expect(ecommercePlanSql(RD_LISTING_REVIEW)).toBe('SELECT x.*,c.company_id FROM ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id WHERE x.id=? AND c.company_id=?');
+    const detail = ecommercePlanSql(RD_CHECKOUT_DETAIL);
+    expect(detail).toHaveLength(722);
+    expect(detail.startsWith('SELECT x.*,c.channel_id,c.party_id,c.warehouse_id,c.branch_id,c.department_id,o.number,o.state order_state FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (SELECT "id","company_id"')).toBe(true);
+    expect(detail).toContain(' FROM commerce_orders) o ON o.id=x.sales_order_id');
+    expect(detail.endsWith(`WHERE x.id=? AND ${cartScope}`)).toBe(true);
+    const cases = [
+      [RD_LISTING, ['listing-1', 'company']],
+      [RD_CART_LINES, ['cart-1']],
+      [RD_CHANNEL_REVIEW, ['channel-1', 'company']],
+      [RD_LISTING_REVIEW, ['listing-1', 'company']],
+      [RD_CHECKOUT_DETAIL, ['checkout-1', 'company', 'branch', 'branch', 'department', 'department']],
+    ] as const;
+    for (const [kind, values] of cases) {
+      const { db, calls } = recorder();
+      ecommerceNativeRead(db, kind, [...values]);
+      expect(calls).toEqual([{ sql: ecommercePlanSql(kind), values: [...values] }]);
+      expect((ecommercePlanSql(kind).match(/\?/g) ?? []).length).toBe(values.length);
+    }
+    const src = read('adapters/ecommerce.ts');
+    expect(src).not.toContain('.prepare(');
+    expect(src).toContain('ecommerceNativeRead(write, RD_LISTING, [id, a.companyId])');
+    expect(src).toContain('ecommerceNativeRead(write, RD_CART_LINES, [id])');
+    expect(src).toContain('kind === "channel" ? RD_CHANNEL_REVIEW : RD_LISTING_REVIEW');
+    expect(src).toContain('ecommerceNativeRead(write, RD_CHECKOUT_DETAIL, [id, ...scopeValues(a)])');
+  });
+
   test('kind categories and bind arity fail closed', () => {
     const { db } = recorder();
     expect(() => ecommerceNativeRead(db, LOCK_CART, [])).toThrow('ECOMMERCE_NATIVE_READ_KIND_REQUIRED');
     expect(() => ecommerceNativeLock(db, RD_CART)).toThrow('ECOMMERCE_NATIVE_LOCK_KIND_REQUIRED');
-    expect(() => ecommerceNativePlan(db, RD_CART, [])).toThrow('ECOMMERCE_NATIVE_PLAN_BINDS_INVALID');
+    expect(() => ecommerceNativeRead(db, RD_CART, [])).toThrow('ECOMMERCE_NATIVE_PLAN_BINDS_INVALID');
     expect(() => ecommerceNativeLock(db, LOCK_ECOMMERCE_SOURCES, [1])).toThrow('ECOMMERCE_NATIVE_PLAN_BINDS_INVALID');
   });
 
@@ -129,6 +183,11 @@ describe('Ecommerce read-tail r3 native plan contract', () => {
       [LOCK_COMMERCE_PRODUCTS]: 'ecommerceCommerceProductsLock',
       [LOCK_ECOMMERCE_SOURCES]: 'ecommerceEcommerceSourcesLock',
       [LOCK_PACKAGE_SOURCES]: 'ecommercePackageSourcesLock',
+      [RD_LISTING]: 'ecommerceListingRead',
+      [RD_CART_LINES]: 'ecommerceCartLinesRead',
+      [RD_CHANNEL_REVIEW]: 'ecommerceChannelReviewRead',
+      [RD_LISTING_REVIEW]: 'ecommerceListingReviewRead',
+      [RD_CHECKOUT_DETAIL]: 'ecommerceCheckoutDetailRead',
     } as const;
     for (const kind of Object.keys(keys) as (keyof typeof keys)[]) {
       expect(rust).toContain(kind);

@@ -1,16 +1,25 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  NATIVE_SALES_PRICE_LIST_CONFIG_ENV,
-  createPriceListWorkspaceClient,
-  readPriceListWorkspace,
-  type PriceListActor,
-} from '../../../modules/sales/server/src/adapters/native-lane-30/pricing-client';
+import { readPriceListWorkspace } from '../../../modules/sales/server/src/adapters/native-lane-30/pricing-client';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+
+// Lane 326: createPriceListWorkspaceClient, PriceListActor and
+// NATIVE_SALES_PRICE_LIST_CONFIG_ENV retired to intra-file use (zero prod
+// consumers); tests drive the env-backed readPriceListWorkspace entry point.
+const CONFIG_ENV = 'ERPX_NATIVE_SALES_PRICE_LIST_CONFIG';
+type PriceListActor = Parameters<typeof readPriceListWorkspace>[0];
+type PriceListTransport = Parameters<typeof readPriceListWorkspace>[1];
+const createPriceListWorkspaceClient = (rawConfig: string, transport?: PriceListTransport) => {
+  process.env[CONFIG_ENV] = rawConfig;
+  return { read: (a: PriceListActor) => readPriceListWorkspace(a, transport) };
+};
+afterEach(() => { delete process.env[CONFIG_ENV]; });
 
 const config = {
   privateBaseUrl: 'http://127.0.0.1:44998',
@@ -202,25 +211,32 @@ describe('native lane 30 price-list workspace client', () => {
     );
     const offline = createPriceListWorkspaceClient(raw, async () => { throw new Error('offline'); });
     await expect503(() => offline.read(actorFor('h001', 'acme', 'acme-co')));
-    expect(() => createPriceListWorkspaceClient('not json')).toThrow(ApiError);
-    expect(() => createPriceListWorkspaceClient(JSON.stringify({ ...config, holdings: [] }))).toThrow(ApiError);
-    expect(() => createPriceListWorkspaceClient(
+    await expect503(() => createPriceListWorkspaceClient('not json').read(actorFor('h001', 'acme', 'acme-co')));
+    await expect503(() => createPriceListWorkspaceClient(JSON.stringify({ ...config, holdings: [] })).read(actorFor('h001', 'acme', 'acme-co')));
+    await expect503(() => createPriceListWorkspaceClient(
       JSON.stringify({ ...config, holdings: [{ ...config.holdings[0], host: 'evil.example.com' }] }),
-    )).toThrow(ApiError);
+    ).read(actorFor('h001', 'acme', 'acme-co')));
   });
 
   it('fails closed through the environment-backed entry point when unconfigured', async () => {
-    delete process.env[NATIVE_SALES_PRICE_LIST_CONFIG_ENV];
+    delete process.env[CONFIG_ENV];
     await expect503(
       () => readPriceListWorkspace(actorFor('h001', 'acme', 'acme-co')),
       'SALES_NATIVE_PRICE_LIST_CONFIG_REQUIRED',
     );
-    process.env[NATIVE_SALES_PRICE_LIST_CONFIG_ENV] = raw;
+    process.env[CONFIG_ENV] = raw;
     try {
       const result = await readPriceListWorkspace(actorFor('h001', 'acme', 'acme-co'), async () => json(payload));
       expect(result).toEqual(payload);
     } finally {
-      delete process.env[NATIVE_SALES_PRICE_LIST_CONFIG_ENV];
+      delete process.env[CONFIG_ENV];
     }
+  });
+
+  it('pins the retired create-client exports as absent and the Rust route as present (lane 326)', () => {
+    const ts = readFileSync(resolve(__dirname, '../../../modules/sales/server/src/adapters/native-lane-30/pricing-client.ts'), 'utf8');
+    expect(ts).not.toMatch(/export (function createPriceListWorkspaceClient|const NATIVE_SALES_PRICE_LIST_CONFIG_ENV|type PriceListActor)/);
+    const rs = readFileSync(resolve(__dirname, '../../../modules/sales/server/src/adapters/native_lane_30/pricing_http.rs'), 'utf8');
+    expect(rs).toContain('/api/v1/holdings/{holding_slug}/sales/price-list-workspace');
   });
 });

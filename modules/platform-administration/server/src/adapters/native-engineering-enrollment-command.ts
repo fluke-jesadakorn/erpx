@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
  * this client only forwards the already-validated write facts. No SQL and no
  * fallback: a missing transport or invalid reply fails closed.
  */
-export type NativeEngineeringEnrollmentConfig = Readonly<{
+type NativeEngineeringEnrollmentConfig = Readonly<{
   privateBaseUrl: string;
   holdingSlug: string;
   holdingId: string;
@@ -16,7 +16,7 @@ export type NativeEngineeringEnrollmentConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export type NativeEngineeringEnrollmentInput = Readonly<{
+type NativeEngineeringEnrollmentInput = Readonly<{
   run: string;
   sourceFingerprint: string;
   softwareVersion: string;
@@ -126,10 +126,6 @@ function directHttp(
     outgoing.write(body);
     outgoing.end();
   });
-}
-
-export function nativeEngineeringEnrollmentAvailable(): boolean {
-  return process.env.ERPX_NATIVE_PLATFORM_ENGINEERING_CONFIG !== undefined;
 }
 
 /** Execute the already-validated engineering enrollment through the native

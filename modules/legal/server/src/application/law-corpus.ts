@@ -4,7 +4,7 @@ import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/applicat
 import {dateSchema,type LegalItem,type DocumentVersion} from "@erpx/legal-server/domain/model";
 import {chunksSchema,officialLawUrl,type Chunk,type ReviewRow} from "@erpx/legal-server/domain/law-corpus";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
-export type LegalLawCorpusRepository={
+type LegalLawCorpusRepository={
 cleanSourceLink(facts:{attachment_link_id:string | null | undefined;companyId:string;checksum:string;}):Promise<Record<string, unknown> | null>;
 inspection(facts:{inspectionId:string;documentId:string;}):Promise<{ result_json: string; } | null>;
 insertChunk(facts:{identifier:string;companyId:string;itemId:string;documentId:string;checksum:string;revisionId:string | null;reviewId:string | null;page:number;pageMapping:boolean;section:string;text:string;textChecksum:string;}):Promise<LegalWrite>;

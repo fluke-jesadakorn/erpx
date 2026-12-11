@@ -2,14 +2,19 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { ecommerceSourceIdentity } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
+import { ecommerceOrderedList } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
 import {
+  LOCK_CART,
+  LOCK_CHECKOUT,
+  LOCK_COMMERCE_PRODUCTS,
+  LOCK_ECOMMERCE_SOURCES,
+  LOCK_PACKAGE_SOURCES,
+  RD_CART,
   RD_SOURCE_CART,
   RD_SOURCE_CHANNEL,
   RD_SOURCE_CHECKOUT,
   RD_SOURCE_LISTING,
-  ecommercePlanSql,
 } from '../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r3-sources';
 import { commercialOwnerProjectionSources as commerce } from '../../../modules/commerce/server/src/public/commercial-owner-projection-sources';
 import { commercialOwnerProjectionSources as finance } from '../../../modules/finance/server/src/public/commercial-owner-projection-sources';
@@ -39,7 +44,22 @@ const preR27 = {
 const sourceChannel = "SELECT x.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.company_id)::text identity,to_jsonb(x)::text image FROM ecommerce_channels x WHERE x.id=?";
 const sourceListing = `SELECT c.company_id,NULL::text branch_id,NULL::text department_id,x.version,jsonb_build_array(x.id,x.channel_id,x.product_id,c.company_id)::text identity,jsonb_build_array(to_jsonb(x),to_jsonb(c),p.id,p.company_id)::text image FROM ecommerce_listings x JOIN ecommerce_channels c ON c.id=x.channel_id JOIN (<products>) p ON p.id=x.product_id AND p.company_id=c.company_id WHERE x.id=?`;
 
-// The retired source-identity shapes now resolve through closed native kinds.
+// The retired source-identity shapes now resolve through closed native kinds,
+// read straight from the JSON contract (the TS plan-SQL accessor is retired).
+const planContract = JSON.parse(read('adapters/ecommerce-read-tail-r3-sources.json')) as Record<string, string>;
+const planKeys: Record<string, string> = {
+  [RD_CART]: 'ecommerceCartRead',
+  [RD_SOURCE_CHANNEL]: 'ecommerceSourceChannelRead',
+  [RD_SOURCE_LISTING]: 'ecommerceSourceListingRead',
+  [RD_SOURCE_CART]: 'ecommerceSourceCartRead',
+  [RD_SOURCE_CHECKOUT]: 'ecommerceSourceCheckoutRead',
+  [LOCK_CART]: 'ecommerceCartLock',
+  [LOCK_CHECKOUT]: 'ecommerceCheckoutLock',
+  [LOCK_COMMERCE_PRODUCTS]: 'ecommerceCommerceProductsLock',
+  [LOCK_ECOMMERCE_SOURCES]: 'ecommerceEcommerceSourcesLock',
+  [LOCK_PACKAGE_SOURCES]: 'ecommercePackageSourcesLock',
+};
+const ecommercePlanSql = (kind: string): string => planContract[planKeys[kind]];
 const composed = (checkout: boolean) => ecommercePlanSql(checkout ? RD_SOURCE_CHECKOUT : RD_SOURCE_CART);
 
 describe('Ecommerce read-tail r27 source-identity alias fold', () => {
@@ -70,12 +90,9 @@ describe('Ecommerce read-tail r27 source-identity alias fold', () => {
   });
 
   test('the alias parameter is closed and the caller now selects closed native kinds', () => {
-    expect(shared.match(/export const ecommerceSourceIdentity =/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("export const ecommerceSourceIdentity = (columns: string, from: string, alias = 'x') =>");
-    expect(shared).toContain('ecommerceOrderedList(columns, from, `${alias}.id=?`)');
-    expect(ecommerceSourceIdentity('COL', 'FROM')).toBe('SELECT COL FROM FROM WHERE x.id=?');
-    expect(ecommerceSourceIdentity('COL', 'FROM', 'x')).toBe('SELECT COL FROM FROM WHERE x.id=?');
-    expect(ecommerceSourceIdentity('COL', 'FROM', 'c')).toBe('SELECT COL FROM FROM WHERE c.id=?');
+    expect(shared).not.toContain('ecommerceSourceIdentity');
+    expect(ecommerceOrderedList('COL', 'FROM', 'x.id=?')).toBe('SELECT COL FROM FROM WHERE x.id=?');
+    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe('SELECT COL FROM FROM WHERE c.id=?');
     expect(pb).toContain("const kind=target.kind==='channel'?RD_SOURCE_CHANNEL:target.kind==='listing'?RD_SOURCE_LISTING:target.kind==='checkout'?RD_SOURCE_CHECKOUT:RD_SOURCE_CART;");
     expect(pb).toContain('ecommerceNativeRead(database,kind,[target.id])');
     expect(pb.match(/ecommerceSourceIdentity\(/g) ?? []).toHaveLength(0);

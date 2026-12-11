@@ -2,7 +2,7 @@ import{taskWorkState,canAttachTask}from '@erpx/operations-server/public/staff-ta
 export{taskWorkState,canAttachTask};
 import{nativeTaskReadRepository}from '@erpx/operations-server/adapters/staff-task-read';
 
-import { nativeOperationsReadAll, nativeOperationsFragmentReadAll, OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS, OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG } from './native-operations-read';
+import { nativeOperationsReadAll, nativeOperationsFragmentReadAll } from './native-operations-read';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 
 import { getProject } from "@erpx/projects-server/public/staff-projects";
@@ -11,7 +11,7 @@ import {readablePost} from '@erpx/collaboration-server/public/social-source';
 import { taskSourceStatements, type TaskSource } from "@erpx/collaboration-server/public/social-task";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeOperationsGuard,OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT,OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION} from './native-operations-read';
+import {nativeOperationsGuard} from './native-operations-read';
 import {approvalView,closeApprovals,taskRoute} from '@erpx/workflow-server/public/approval-planning';
 
 import { activeStaff, staffGuard, notification, type StaffActor } from "@erpx/operations-server/public/staff-policy";
@@ -43,7 +43,7 @@ function listTaskFragmentKind(fragment: string, args: readonly unknown[]) {
     if (!fragment || fragment.includes(';')) return '';
     if (fragment.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
     if ((fragment.match(/\?/g) ?? []).length !== args.length) return '';
-    return OPERATIONS_RD_STAFF_TASK_READ_LIST_FRAG;
+    return 'operations_rd_staff_task_read_list_frag';
 }
 function listTaskFragmentUnavailable(): never {
     throw new NativeApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
@@ -63,14 +63,14 @@ function application(provided?: SqlDatabase, projectReadWhere='TRUE',workReadArg
             const draft=states.length===1&&states[0]==='draft',revision=states.length===6&&states.every((state,index)=>state===TASK_REVISION_STATES[index]);
             if(!draft&&!revision)
                 throw new NativeApiError(422,'TASK_VERSION_STATES_UNSUPPORTED','Choose one of the registered task version state sets.');
-            return nativeOperationsGuard(database,key,value,draft?OPERATIONS_RD_GUARD_TASK_VERSION_STATES_DRAFT:OPERATIONS_RD_GUARD_TASK_VERSION_STATES_REVISION,[id,version,...states]);
+            return nativeOperationsGuard(database,key,value,draft?'operations_rd_guard_task_version_states_draft':'operations_rd_guard_task_version_states_revision',[id,version,...states]);
         },
         guard13(...args) { return StaffTasksProjectsFacts(database).guard13(...args); },
         stageSaveTaskEffect() { throw new Error("NATIVE_STAFF_WORK_REQUIRED"); },
         stageSaveTaskEffect2() { throw new Error("NATIVE_STAFF_WORK_REQUIRED"); },
         readTaskDetailAttachments(id: string) {
             return nativeOperationsReadAll<TaskDetail["attachments"][number]>(
-                OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS,
+                'operations_rd_task_detail_attachments',
                 [id],
                 database,
             );

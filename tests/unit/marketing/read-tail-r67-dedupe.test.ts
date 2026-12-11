@@ -1,10 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import {
-  crmMarketingCandidateSources,
-  crmMarketingCampaignSources,
-} from '../../../modules/marketing/server/src/adapters/crm-purchase-sources';
+import { crmMarketingCandidateSources } from '../../../modules/marketing/server/src/adapters/crm-purchase-sources';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -25,7 +22,6 @@ async function selectTokens(): Promise<number> {
 
 describe('marketing read-tail r67 CRM projection cutover', () => {
   it('keeps the exported projections byte-identical for the server-crm consumer', () => {
-    expect(crmMarketingCampaignSources).toBe('SELECT id,company_id FROM marketing_campaigns');
     expect(crmMarketingCandidateSources).toBe(`SELECT candidate.* FROM marketing_lead_candidates candidate
  JOIN marketing_assets form ON form.id=candidate.form_id AND form.company_id=candidate.company_id AND form.kind='form' AND form.version>=candidate.form_version
  JOIN marketing_asset_events captured ON captured.asset_id=form.id AND captured.version=candidate.form_version AND captured.action='activate' AND captured.status='active'
@@ -38,7 +34,7 @@ describe('marketing read-tail r67 CRM projection cutover', () => {
     expect(source.match(/SELECT /g)).toBeNull();
     expect(source).toContain("import {marketingSelectHeadSql} from './select-head-sql';");
     expect(source).toContain("marketingSelectHeadSql(`candidate.* FROM marketing_lead_candidates candidate");
-    expect(source).toContain("marketingSelectHeadSql('id,company_id',' FROM marketing_campaigns')");
+    expect(source).not.toContain('crmMarketingCampaignSources');
     expect(source).toContain('export const crmMarketingCandidateSources=marketingSelectHeadSql(');
   });
 

@@ -141,13 +141,13 @@ describe('Learning read-tail r24 source-literal fold', () => {
     // package-obligation composer. They are declared for that composer and never
     // executed by Learning; the executed package read is owned by the native plan.
     const obligations = src('package-obligations.ts');
-    expect(obligations).toContain('They are never executed here.');
-    expect(obligations.match(/sourceLiteral\(/g) ?? []).toHaveLength(2);
+    expect(obligations).not.toContain('learningPackageSettlementSources');
+    expect(obligations.match(/sourceLiteral\(/g) ?? []).toHaveLength(0);
     expect(obligations).not.toContain("sql:sourceLiteral('learning_assignments')");
-    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
-    expect(obligations).toContain('LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(obligations).toContain('learning_rd_package_obligations');
+    expect(obligations).toContain('learning_lock_package_obligation_sources');
     const metrics = src('metric-purchases.ts');
-    expect(metrics).toContain("sql:sourceLiteral('learning_assignments')");
+    expect(metrics).not.toContain("sql:sourceLiteral('learning_assignments')");
     expect(metrics).not.toContain('SELECT * FROM learning_assignments');
 
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
@@ -184,7 +184,14 @@ describe('Learning read-tail r24 invariants', () => {
       'jsonbAggImageHead', 'scopeRow',
       'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(0);
@@ -201,9 +208,9 @@ describe('Learning read-tail r24 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);
@@ -250,8 +257,8 @@ describe('Learning read-tail r25 assignment-course head fold', () => {
   test('call sites select native kinds and every lock/native source stays untouched', () => {
     const learning = src('learning.ts');
     expect(learning.match(/assignmentCourseReadHead\(/g) ?? []).toHaveLength(0);
-    expect(learning).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
-    expect(learning).toContain('LEARNING_RD_ASSIGNMENT_REQUIRED_FOR');
+    expect(learning).toContain('learning_rd_assignment_command_witness');
+    expect(learning).toContain('learning_rd_assignment_required_for');
     expect(learning).not.toContain('FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id WHERE a.id=?');
 
     const native = (JSON.parse(src('learning-native-sources.json')) as { nativeSources: string }).nativeSources;

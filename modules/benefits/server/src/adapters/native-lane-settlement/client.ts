@@ -5,10 +5,10 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 /** Native settlement event-history transport. Carries no SQL, accepts no SQL
  * from a caller and has no TypeScript fallback. A missing, malformed or
  * failing native owner fails closed with ApiError(503). */
-export const NATIVE_BENEFITS_SETTLEMENT_CONFIG = 'ERPX_NATIVE_BENEFITS_SETTLEMENT_CONFIG';
+const NATIVE_BENEFITS_SETTLEMENT_CONFIG = 'ERPX_NATIVE_BENEFITS_SETTLEMENT_CONFIG';
 const RESERVED = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-export type Config = Readonly<{
+type Config = Readonly<{
   base: string;
   host: string;
   holdingSlug: string;
@@ -16,7 +16,7 @@ export type Config = Readonly<{
   timeoutMs: number;
 }>;
 
-export type SettlementEvent = Readonly<{ kind: string; image: string }>;
+type SettlementEvent = Readonly<{ kind: string; image: string }>;
 
 type Transport = (
   url: URL,
@@ -32,7 +32,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const text = (value: unknown, max: number): value is string =>
   typeof value === 'string' && new TextEncoder().encode(value).length <= max;
 
-export function settlementConfiguration(raw: string | undefined): Config {
+function settlementConfiguration(raw: string | undefined): Config {
   if (!raw) return unavailable('BENEFIT_SETTLEMENT_EVENTS_READ_UNAVAILABLE', 'The native Benefits settlement reader is not configured.');
   let value: Record<string, unknown>;
   try {
@@ -121,7 +121,7 @@ function validEvent(value: unknown): value is SettlementEvent {
     && new TextEncoder().encode(value.image).length <= 2_000_000;
 }
 
-export function readSettlementEventsReply(value: unknown): SettlementEvent[] {
+function readSettlementEventsReply(value: unknown): SettlementEvent[] {
   if (
     !record(value) ||
     Object.keys(value).length !== 1 ||
@@ -132,7 +132,7 @@ export function readSettlementEventsReply(value: unknown): SettlementEvent[] {
   return value.events as SettlementEvent[];
 }
 
-export function createSettlementEventsClient(cfg: Config, transport: Transport) {
+function createSettlementEventsClient(cfg: Config, transport: Transport) {
   return async function read(companyId: string): Promise<SettlementEvent[]> {
     if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(companyId))
       return unavailable('BENEFIT_SETTLEMENT_EVENTS_READ_INVALID', 'Use one bounded Benefits settlement event read.');

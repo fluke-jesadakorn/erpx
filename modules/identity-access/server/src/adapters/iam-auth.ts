@@ -1,7 +1,6 @@
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_IAM_AUTH_DIRECTORY_IDENTITY, planIdentityControlRead ,planIdentityStatement,PC_DIRECTORY_USER_NAME_EMAIL} from './native-control-read-plan';
-import { userAttributeByIdExtendedSql } from './identity-user-projection-family-r21';
+import { planIdentityControlRead ,planIdentityStatement} from './native-control-read-plan';
 import { createDirectoryUser, createDirectorySignIn, createDirectoryOidcUserInfo } from '@erpx/identity-access-server/application/directory-auth';
 import { directorySubject } from '@erpx/identity-access-server/domain/auth';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
@@ -20,7 +19,7 @@ async function directoryUser(connectionId: string, externalId: string) {
             const db = routed!.db;
             return await executeNativeFirst<{
                 user_id: string;
-            }>(db, await planIdentityControlRead(PC_IAM_AUTH_DIRECTORY_IDENTITY, [connectionId, externalId, cutoff]));
+            }>(db, await planIdentityControlRead('pc_iam_auth_directory_identity', [connectionId, externalId, cutoff]));
         }, now: Date.now, error: (code, message) => new APIError(code, { message }) })(connectionId, externalId);
 }
 export function directoryAuthPlugin() {
@@ -71,7 +70,7 @@ export async function directoryOidcConfig(id: string): Promise<GenericOAuthConfi
         accountSubject: ({ profile }) => directorySubject(connection.provider, profile),
         getUserInfo: async (tokens) => createDirectoryOidcUserInfo({ decode: decodeJwt, bind: async (subject, externalId) => { await routedConnection(id); return !!await nativePrepare("w_cfbe146d6f66").bind(id, issuer, subject, externalId).first(); }, approved: (externalId) => directoryUser(id, externalId), user: async (userId) => {
                 const env = await runtimeEnv();
-                return planIdentityStatement(env.CONTROL_DB,PC_DIRECTORY_USER_NAME_EMAIL,[userId]).first<{
+                return planIdentityStatement(env.CONTROL_DB,'pc_directory_user_name_email',[userId]).first<{
                     name: string;
                     email: string;
                 }>();

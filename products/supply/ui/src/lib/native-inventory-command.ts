@@ -239,7 +239,7 @@ async function send(
  * Returns `undefined` only when no native target is configured, so the route
  * fails closed instead of returning to a TypeScript writer.
  */
-export async function nativeInventoryCommand(
+async function nativeInventoryCommand(
   request_: Request,
   holdingSlug: string,
   path: string,
@@ -298,24 +298,6 @@ export async function nativeInventoryCommand(
   }
   return Response.json({data}, {status: reply.status, headers: {'Cache-Control': 'private, no-store'}});
 }
-
-export const nativeTransferCommand = (
-  request_: Request,
-  holdingSlug: string,
-  id: string | undefined,
-  action: string | undefined,
-  input: unknown,
-) =>
-  nativeInventoryCommand(
-    request_,
-    holdingSlug,
-    action
-      ? `stock-transfers/${encodeURIComponent(id ?? '')}/${encodeURIComponent(action)}`
-      : id
-        ? `stock-transfers/${encodeURIComponent(id)}`
-        : 'stock-transfers',
-    input,
-  );
 
 export const nativeLandedCostCommand = (
   request_: Request,

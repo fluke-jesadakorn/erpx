@@ -10,7 +10,7 @@ import { nativeHoldingDirectory } from "./native-holding-directory-read";
 import { organizationAccessNativeFirst } from "./native-organization-access";
 
 export { validatePeopleMoveTarget } from "@erpx/people-payroll-server/domain/people-move";
-export type { PeopleMoveKind, PeopleMoveTargetKind, PeopleMoveContext } from "@erpx/people-payroll-server/domain/people-move";
+export type {PeopleMoveKind} from "@erpx/people-payroll-server/domain/people-move";
 
 export async function loadPeopleMove(
   actor: WorkContext, kind: unknown, id: unknown, incoming: Pick<Headers, "get">,

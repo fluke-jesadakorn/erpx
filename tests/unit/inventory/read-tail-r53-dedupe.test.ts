@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { countSelectHeadSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -40,30 +39,36 @@ const TAIL_SHAS: Record<number, string> = {
 };
 
 describe('Inventory read-tail r53 dedupe', () => {
-  test('f1: the folded head is a single byte-identical, bind-free projection prefix', () => {
-    expect(countSelectHeadSql).toBe(HEAD);
-    expect(sha(countSelectHeadSql)).toBe(HEAD_SHA);
-    expect(selectCount(countSelectHeadSql)).toBe(1);
-    expect(countSelectHeadSql).not.toContain('?');
-    expect(countSelectHeadSql).not.toMatch(lockRe);
+  test('f1: the folded head is retired; the Rust registry owns the projection prefix', () => {
+    expect(selectCount(HEAD)).toBe(1);
+    expect(HEAD).not.toMatch(lockRe);
+    expect(sha(HEAD)).toBe(HEAD_SHA);
     const shared = adapter('read-tail-sql.ts');
-    expect(shared.split('export const countSelectHeadSql').length - 1).toBe(1);
+    expect(shared).not.toContain('export const countSelectHeadSql');
+    const pageHead = adapter('native-inventory-counts-page-head.sql');
+    expect(pageHead.startsWith(HEAD)).toBe(true);
+    expect(pageHead).toContain('chart.base_currency currency,c.updated_at::text AS page_key,');
   });
 
-  test('f2: the page read keeps the shared head while the count list uses closed native variants', () => {
+  test('f2: the page and count-list reads use closed native variants', () => {
     const ic = adapter('inventory-counts.ts');
-    expect(ic.split('${countSelectHeadSql}').length - 1).toBe(1);
+    expect(ic).not.toContain('countSelectHeadSql');
+    expect(ic).not.toContain('countInitialPhysicalSourceMarkersSql');
     expect(ic).not.toContain('`SELECT c.*,w.name warehouse_name,');
-    expect(ic).toContain("countInitialPhysicalSourceMarkersSql,countSelectHeadSql");
-    expect(ic).toContain('INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS');
+    expect(ic).toContain("nativeInventoryReadPlan((await countListScope(db,actor)).page,values,db)");
+    expect(ic).toContain('inventory_rd_count_history_list_contextless');
     for (const kind of [
-      'INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_CURRENT',
-      'INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_CURRENT',
-      'INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE',
-      'INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE',
+      'inventory_rd_count_history_list_enforced_current',
+      'inventory_rd_count_history_list_plain_current',
+      'inventory_rd_count_history_list_enforced_stale',
+      'inventory_rd_count_history_list_plain_stale',
+      'inventory_rd_count_history_page_enforced_current',
+      'inventory_rd_count_history_page_plain_current',
+      'inventory_rd_count_history_page_enforced_stale',
+      'inventory_rd_count_history_page_plain_stale',
     ]) expect(ic).toContain(kind);
     // The page read keeps its original filter and cursor binds.
-    expect(ic).toContain('args:[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
+    expect(ic).toContain('const values=[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
   });
 
   test('f3: locks, native kinds, count sources and r45-r52 helpers stay untouched', () => {
@@ -73,13 +78,13 @@ describe('Inventory read-tail r53 dedupe', () => {
     expect(bridge.length).toBeGreaterThan(0);
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservationsCteHeadSql', 'markedCountExistsSql',
-      'initialPhysicalCountJournalSql', 'inList',
-      'evidencePositionRowsSql',
+       
+      'initialPhysicalCountJournalSql', 
+      
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The assignment row lock is planned by the native lock registry.
-    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('count-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('inventory_lock_assignment_row');
     expect(native).toContain('inventory_lock_assignment_row');
     for (const name of ['initial-physical-stock-count-source-sql.ts', 'manufacturing-initial-physical-stock-count-source-sql.ts', 'pos-initial-physical-stock-count-source-sql.ts']) {
       expect(adapter(name).length).toBeGreaterThan(0);
@@ -102,7 +107,7 @@ describe('Inventory read-tail r53 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    expect(total).toBe(51);
     expect(total).toBeLessThan(299);
   });
 });

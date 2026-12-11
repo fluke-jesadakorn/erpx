@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import {
   nativePosChildTailLinesSumStatement,
-  nativePosChildTailCreatedByStatement,
-  nativePosChildTailCompletedLineStatement,
   nativePosChildTailRefundPaymentStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-child-tail';
 import { posOwnerConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
@@ -45,20 +43,6 @@ const cases = [
     bridge: nativePosChildTailLinesSumStatement,
   },
   {
-    name: 'fulfillment line sale creator',
-    kind: 'pos_child_tail_created_by',
-    sql: 'SELECT s.created_by FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.fulfillment_id=? AND s.created_by=? LIMIT 1',
-    values: [facts.id, facts.user],
-    bridge: nativePosChildTailCreatedByStatement,
-  },
-  {
-    name: 'unreturned line of a completed sale',
-    kind: 'pos_child_tail_completed_line',
-    sql: "SELECT l.id FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.fulfillment_id=? AND s.state='completed' AND l.returned_milli<l.quantity_milli",
-    values: [facts.id],
-    bridge: nativePosChildTailCompletedLineStatement,
-  },
-  {
     name: 'unsettled refund payment for a sale',
     kind: 'pos_child_tail_refund_payment',
     sql: "SELECT rp.id FROM pos_refund_payments rp JOIN pos_payments p ON p.id=rp.payment_id WHERE p.sale_id=? AND rp.state<>'succeeded'",
@@ -71,8 +55,7 @@ type Bridge = (db: never, arg: never) => Promise<unknown>;
 const invoke = (item: (typeof cases)[number], db: unknown) =>
   (item.bridge as Bridge)(
     db as never,
-    (item.kind === 'pos_child_tail_refund_payment' ? 'sale-1'
-      : item.kind === 'pos_child_tail_completed_line' ? facts.id : facts) as never,
+    (item.kind === 'pos_child_tail_refund_payment' ? 'sale-1' : facts) as never,
   );
 
 describe('native POS child-tail read bridge (round 30)', () => {
@@ -108,16 +91,30 @@ describe('native POS child-tail read bridge (round 30)', () => {
     expect(core.match(/nativePosChildTail(LinesSum|RefundPayment)Statement\(db/g)).toHaveLength(2);
   });
 
+  it('keeps the retired child-tail kinds only in the Rust registry', () => {
+    const registry = readFileSync(new URL('../../../modules/pos/server/src/adapters/child_tail_reads.rs', import.meta.url), 'utf8');
+    expect(registry).toContain('"pos_child_tail_created_by"');
+    expect(registry).toContain('SELECT s.created_by FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.fulfillment_id=? AND s.created_by=? LIMIT 1');
+    expect(registry).toContain('"pos_child_tail_completed_line"');
+    expect(registry).toContain("SELECT l.id FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.fulfillment_id=? AND s.state='completed' AND l.returned_milli<l.quantity_milli");
+    const bridge = readFileSync(new URL('../../../modules/pos/server/src/adapters/native-pos-child-tail.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('nativePosChildTailCreatedByStatement');
+    expect(bridge).not.toContain('nativePosChildTailCompletedLineStatement');
+  });
+
   it('keeps row locks, PMS fragments and day-report/Stripe registries inline', () => {
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     const pos = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos.ts', import.meta.url), 'utf8');
     const dayReport = readFileSync(new URL('../../../modules/pos/server/src/adapters/native-pos-day-report.ts', import.meta.url), 'utf8');
     const stripe = readFileSync(new URL('../../../modules/pos/server/src/adapters/native-pos-stripe-reads.ts', import.meta.url), 'utf8');
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect(core).toContain("SELECT pg_advisory_xact_lock(hashtextextended('pos-daily:'||?,0))");
-    expect(core).toContain('FOR UPDATE OF rp,r');
-    expect(pos).toContain('${pmsProjectionSources.pms_sources}');
-    expect(core).toContain('${pmsProjectionSources.pms_properties}');
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect(core).toContain("nativePosRun(db, facts.companyId, 'core_writecontext1_559', [facts.companyId])");
+    expect(core).not.toContain('FOR UPDATE OF rp,r');
+    expect(pos).not.toContain('${pmsProjectionSources.pms_sources}');
+    expect(pos).toContain('nativePosPmsSourceReversalStatement(db, facts)');
+    expect(core).not.toContain('${pmsProjectionSources.pms_properties}');
+    expect(core).toContain('nativePosPmsPropertyStatement(db, facts)');
     expect(dayReport).toContain("'pos_day_report_");
     expect(stripe).toContain("'pos_stripe_");
   });

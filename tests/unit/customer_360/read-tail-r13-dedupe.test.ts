@@ -25,7 +25,8 @@ describe('Customer 360 read-tail scoped-projection retirement', () => {
     expect(bridge).not.toContain('const eventRow=');
     expect(bridge).not.toContain('customerTimelineEvents');
     expect(bridge).toContain("import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from './customer-read-sources';");
-    expect(bridge).toContain("export const RD_TIMELINE_EVENTS = rdSeq('timeline_events', 32);");
+    expect(bridge).not.toContain('export const RD_TIMELINE_EVENTS'); // retired export; Rust owns the kind family
+    expect(src('native_360_read_sql.rs')).toContain('pub const RD_TIMELINE_EVENTS_32: &str = "c360_rd_timeline_events_32";');
   });
 
   it('r3-r12 helpers, locks, native reads and cross-owner pins stay untouched', () => {
@@ -33,7 +34,8 @@ describe('Customer 360 read-tail scoped-projection retirement', () => {
     expect(reads).not.toContain('customerVisiblePredicate('); // retired: Rust-owned visibility kinds
     expect(reads).not.toContain('export const companyScopeSource ='); // r18: native read plan
     const obligations = src('package-obligations.ts');
-    expect(obligations).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])'); // r20: whole fact UNION is native
+    expect(obligations).toContain("nativeC360ReadStatement('c360_rd_portal_package_obligations',[input.companyId])"); // r20: whole fact UNION is native
+    expect(obligations).not.toContain('RD_PORTAL_PACKAGE_OBLIGATIONS');
     expect(obligations).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])'); // r20: lock kind
     expect(obligations).toContain('assertPortalAuthorityPackageObligationSources');
     expect(obligations).not.toContain('const supportConclusionExists=');

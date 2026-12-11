@@ -47,7 +47,7 @@ export async function selfServiceSummary(actor: WorkContext, onWorkCount?: (coun
   onWorkCount?.(seed.workCount);
   return seed.data;
 }
-export async function selfServiceSeed(actor: WorkContext): Promise<{
+async function selfServiceSeed(actor: WorkContext): Promise<{
     data: Awaited<ReturnType<ReturnType<typeof application>["selfServiceSummary"]>>;
     workCount: number | null;
 }> {

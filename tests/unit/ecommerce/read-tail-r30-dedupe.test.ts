@@ -3,12 +3,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 import {
-  ecommerceListingFrame,
+  ecommerceListingChannelRow,
+  ecommerceListingEvidence,
   ecommerceOrderedList,
   ecommerceReleaseGate,
   ecommerceScalar,
   ecommerceSelectOne,
-  ecommerceSourceIdentity,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
 
@@ -21,7 +21,7 @@ const ps = read('adapters/package-sources.ts');
 const emp = read('adapters/executive-metric-projections.ts');
 
 const defSlice = (name: string, next: string) =>
-  shared.slice(shared.indexOf(`export const ${name} = `), shared.indexOf(`export const ${next} = `));
+  shared.slice(shared.indexOf(`const ${name} = `), shared.indexOf(`const ${next} = `));
 const binds = (sql: string) => (sql.match(/\?/g) ?? []).length;
 
 // Verbatim pre-r30 interpolation, used only to resolve the byte oracle on both
@@ -118,12 +118,12 @@ describe('Ecommerce read-tail r30 scalar fold', () => {
   });
 
   test('listingFrame composes from ecommerceScalar: trailing-newline projection byte and both binds', () => {
-    expect(ecommerceListingFrame(image)).toBe(preR30.listingFrame_image);
-    expect(ecommerceListingFrame(image, { withProduct: false })).toBe(preR30.listingFrame_image_noProduct);
-    expect(ecommerceListingFrame(witness, { l: 'listing', c: 'channel', p: 'product' })).toBe(preR30.listingFrame_witness);
-    expect(ecommerceListingFrame('l.*,c.company_id,c.status channel_status', { withProduct: false })).toBe(preR30.listingFrame_channelRow);
+    expect(ecommerceListingEvidence(image)).toBe(preR30.listingFrame_image);
+    expect(ecommerceListingChannelRow(image)).toBe(preR30.listingFrame_image_noProduct);
+    expect(ecommerceListingEvidence(witness, 'listing', 'channel', 'product')).toBe(preR30.listingFrame_witness);
+    expect(ecommerceListingChannelRow('l.*,c.company_id,c.status channel_status')).toBe(preR30.listingFrame_channelRow);
     expect(preR30.listingFrame_image).toContain('image\n FROM ecommerce_listings l');
-    expect(ecommerceListingFrame(image)).toContain('image\n FROM ecommerce_listings l');
+    expect(ecommerceListingEvidence(image)).toContain('image\n FROM ecommerce_listings l');
     for (const sql of [preR30.listingFrame_image, preR30.listingFrame_image_noProduct, preR30.listingFrame_witness, preR30.listingFrame_channelRow]) {
       expect(binds(sql)).toBe(2);
     }
@@ -132,9 +132,10 @@ describe('Ecommerce read-tail r30 scalar fold', () => {
   });
 
   test('sourceIdentity stays transitive through the folded orderedList', () => {
-    expect(ecommerceSourceIdentity('COL', 'FROM', 'c')).toBe(preR30.sourceIdentity);
-    expect(shared).toContain('ecommerceOrderedList(columns, from, `${alias}.id=?`)');
-    expect(defSlice('ecommerceSourceIdentity', 'ecommerceListingEvidence')).not.toContain('SELECT ');
+    expect(ecommerceOrderedList('COL', 'FROM', 'c.id=?')).toBe(preR30.sourceIdentity);
+    expect(shared).not.toContain('ecommerceSourceIdentity');
+    expect(shared).toContain('const ecommerceListingFrame = ');
+    expect(shared).not.toContain('export const ecommerceListingFrame = ');
     expect(shared).toContain('ecommerceListingFrame(columns, { withProduct: false })');
     expect(shared).toContain('ecommerceListingFrame(projection, { l, c, p })');
   });
@@ -159,7 +160,6 @@ describe('Ecommerce read-tail r30 retirement check', () => {
       ['ecommerceReleaseGate', 'ecommerceExistsGuard'],
       ['ecommerceOrderedList', 'ecommerceListingFrame'],
       ['ecommerceListingFrame', 'ecommerceListingChannelRow'],
-      ['ecommerceSourceIdentity', 'ecommerceListingEvidence'],
     ]) {
       expect(defSlice(name, next)).not.toContain('SELECT ');
     }

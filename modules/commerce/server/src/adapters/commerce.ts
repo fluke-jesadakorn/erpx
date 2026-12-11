@@ -1,4 +1,4 @@
-import{commercePages,commerceSalesDocuments}from '@erpx/commerce-server/adapters/commerce-pages';
+import{commercePages}from '@erpx/commerce-server/adapters/commerce-pages';
 import { nativeCommerceOwnerWrite, nativeOwnerStatement, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
 import { nativeWarehouseSave } from "@erpx/commerce-server/adapters/native-wave2";
 import { ApiError as NativeApiError } from "@erpx/platform-runtime-server/public/http";
@@ -8,7 +8,6 @@ function nativeOrderStatement(kind: Parameters<typeof nativeOwnerStatement>[0], 
   const statement = nativeOwnerStatement(kind, values, recordId, actorId, key, companyId);
   return { ...statement, async run<T>() { try { return await statement.run<T>(); } catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw new NativeApiError(error.status, error.code, error.message); throw error; } } };
 }
-export{commercePages,commerceSalesDocuments};
 
 import{getOrder,nativeCommerceOrderReadRepository}from '@erpx/commerce-server/adapters/commerce-order-read';
 export{getOrder};
@@ -19,12 +18,10 @@ import { commerceFinalOwnerProjectionSources as procurementProjectionSources } f
 import { commerceFinalOwnerProjectionSources as recordsProjectionSources } from "@erpx/records-server/public/commerce-final-owner-projection-sources";
 import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { COMMERCE_LOCK_RETURN_UPDATE, nativeCommerceLock } from "./native-commerce-lock";
-import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT,RD_COMMERCE_ORDERS_PAGE,RD_EMPLOYEE_REQUEST_ORDER, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_STOCK_VERSION, RD_GUARD_STOCK_WAREHOUSE_EMPTY, RD_GUARD_ORDER_STATE, RD_GUARD_ORDER_STATES, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
-const COMMERCE_PRODUCT_MASTER_ROWS_SQL = "SELECT	* FROM commerce_products WHERE company_id=? ORDER BY sku";
-const COMMERCE_WAREHOUSE_MASTER_ROWS_SQL = "SELECT	* FROM commerce_warehouses WHERE company_id=? AND (?::text IS NULL OR branch_id=?) ORDER BY name";
 
 import { commerceExpensePaymentEffects } from "@erpx/people-payroll-server/public/commerce-expense-payment-effects";
 import { commerceFinancePageSources } from "@erpx/finance-server/public/commerce-page-sources";
@@ -54,7 +51,7 @@ import { createCommerceApplication, type CommerceUnit, type Row } from "@erpx/co
 import { orderSchema, transitionSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema } from "@erpx/commerce-server/domain/commerce";
 import type { Posting } from "@erpx/commerce-server/application/commerce";
 export type { Row } from "@erpx/commerce-server/application/commerce";
-export { orderSchema, transitionSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema, productSchema, partyMasterSchema, warehouseSchema, stockReservationSchema, commercePermissions } from "@erpx/commerce-server/domain/commerce";
+export { orderSchema, transitionSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema, productSchema, warehouseSchema, commercePermissions } from "@erpx/commerce-server/domain/commerce";
 import { receiptQualityHoldSteps } from "@erpx/quality-server/public/quality";
 import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
 import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests-contract';
@@ -105,17 +102,17 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceOrders2: async facts => {
             const kinds=actor?await commerceOrderReadKinds(db,actor):null;
             if(kinds===null)return commerceFinanceJoinedFacts(db).readCommerceOrders2(facts);
-            return {results: await nativeCommerceReadAll<Row>(RD_COMMERCE_ORDERS_PAGE,[...facts.fact0,kinds.join(',')],db)};
+            return {results: await nativeCommerceReadAll<Row>('commerce_rd_commerce_orders_page',[...facts.fact0,kinds.join(',')],db)};
         },
         readCommerceProducts1: async (facts: {
             companyId: string;
-        }) => ({ results: await nativeCommerceReadAll<Row>(RD_PRODUCT_MASTER_ROWS, [facts.companyId], db) }),
+        }) => ({ results: await nativeCommerceReadAll<Row>('commerce_rd_product_master_rows', [facts.companyId], db) }),
         readFinanceParties1: facts => CommerceFinanceFacts(db).readFinanceParties1(facts),
         readCommerceWarehouses1: async (facts: {
             companyId: string;
             branchId: string | null;
             branchId2: string | null;
-        }) => ({ results: await nativeCommerceReadAll<Row>(RD_WAREHOUSE_MASTER_ROWS, [facts.companyId, facts.branchId, facts.branchId2], db) }),
+        }) => ({ results: await nativeCommerceReadAll<Row>('commerce_rd_warehouse_master_rows', [facts.companyId, facts.branchId, facts.branchId2], db) }),
         readInventoryActiveReservations1: facts => CommerceInventoryFacts(db).readInventoryActiveReservations1(facts),
         readInventoryLedger1: facts => CommerceInventoryFacts(db).readInventoryLedger1(facts),
         readOrganizationNodes1: facts => CommerceOrganizationFacts(db).readOrganizationNodes1(facts),
@@ -144,7 +141,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceOrderLines1: (facts: {
             lineId: string;
             id: string;
-        }) => nativeCommerceReadFirst<Row>(RD_ORDER_LINE_BY_ORDER, [facts.lineId, facts.id], db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_order_line_by_order', [facts.lineId, facts.id], db),
         prepareInventoryOrderReservations1: facts => CommerceInventoryFacts(db).prepareInventoryOrderReservations1(facts),
         readInventoryOrderReservations2: facts => CommerceInventoryFacts(db).readInventoryOrderReservations2(facts),
         prepareInventoryOrderReservations2: facts => CommerceInventoryFacts(db).prepareInventoryOrderReservations2(facts),
@@ -156,7 +153,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceFulfillmentLines1: (facts: {
             lineId: string;
             fulfillmentId: string;
-        }) => nativeCommerceReadFirst<Row>(RD_FULFILLMENT_LINE_SOURCE, [facts.lineId, facts.fulfillmentId], db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_fulfillment_line_source', [facts.lineId, facts.fulfillmentId], db),
         readProcurementBillMatchLines1: facts => CommerceProcurementFacts(db).readProcurementBillMatchLines1(facts),
         readCommerceReturnLines2: (facts: {
             id: string | number | null;
@@ -166,14 +163,14 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             subtotal: number;
             tax: number;
             expected_subtotal: number;
-        }>(RD_RETURN_FULFILLMENT_LINE_TOTALS, [facts.id], db),
+        }>('commerce_rd_return_fulfillment_line_totals', [facts.id], db),
         readInventoryFulfillmentLotAllocations1: facts => CommerceInventoryFacts(db).readInventoryFulfillmentLotAllocations1(facts),
         readCommerceReturnLotAllocations3: (facts: {
             id: string | number | null;
         }) => nativeCommerceReadFirst<{
             quantity: number;
             value: number;
-        }>(RD_RETURN_ALLOCATION_TOTALS, [facts.id], db),
+        }>('commerce_rd_return_allocation_totals', [facts.id], db),
         readInventoryLotBalances1: facts => CommerceInventoryFacts(db).readInventoryLotBalances1(facts),
         prepareCommerceReturns1: async (facts: {
             id: string;
@@ -234,7 +231,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readFinanceJournalLines1: facts => CommerceFinanceFacts(db).readFinanceJournalLines1(facts),
         readCommerceReturnLines3: async (facts: {
             returnId: string;
-        }) => ({ results: await nativeCommerceReadAll<Row>(RD_RETURN_LINES_EVIDENCE, [facts.returnId], db) }),
+        }) => ({ results: await nativeCommerceReadAll<Row>('commerce_rd_return_lines_evidence', [facts.returnId], db) }),
         readProcurementBillMatches1: facts => CommerceProcurementFacts(db).readProcurementBillMatches1(facts),
         prepareCommerceReturns3: (facts: {
             returnId: string;
@@ -243,7 +240,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceStock1: (facts: {
             warehouse_id: string | number | null;
             product_id: string | number | null;
-        }) => nativeCommerceReadFirst<Row>(RD_STOCK_BY_WAREHOUSE_PRODUCT,[facts.warehouse_id, facts.product_id],db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_stock_by_warehouse_product',[facts.warehouse_id, facts.product_id],db),
         prepareCommerceStock1: (facts: {
             fact0: string | number | null;
             fact1: string | number | null;
@@ -298,17 +295,17 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             id2: string;
         }) => nativeCommerceReadFirst<{
             id: string;
-        }>(RD_EMPLOYEE_REQUEST_ORDER,[facts.companyId, facts.id, facts.id2],db),
+        }>('commerce_rd_employee_request_order',[facts.companyId, facts.id, facts.id2],db),
         readCommerceWarehouses2: (facts: {
             warehouseId: string;
             companyId: string;
             branchId: string | null;
             branchId2: string | null;
-        }) => nativeCommerceReadFirst<Row>(RD_WAREHOUSE_ACTIVE, [facts.warehouseId, facts.companyId, facts.branchId, facts.branchId2], db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_warehouse_active', [facts.warehouseId, facts.companyId, facts.branchId, facts.branchId2], db),
         readCommerceProducts2: (facts: {
             productId: string;
             companyId: string;
-        }) => nativeCommerceReadFirst<Row>(RD_PRODUCT_ACTIVE, [facts.productId, facts.companyId], db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_product_active', [facts.productId, facts.companyId], db),
         prepareCommerceOrders2: async (facts: {
             partyId: string;
             warehouseId: string | null;
@@ -368,7 +365,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         }) => nativeOrderStatement('order.lines-create', [facts.id, facts.record, facts.productId, facts.name, facts.qty, facts.price, facts.taxBps, facts.subtotal, facts.tax, facts.index, facts.listPrice, facts.discountBps, facts.itemType], facts.id, `commerce:owner-write:order.lines-create:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))),
         readCommerceFulfillments4: (facts: {
             id: string;
-        }) => nativeCommerceReadFirst<Record<string, unknown>>(RD_FULFILLMENT_BY_ORDER, [facts.id], db),
+        }) => nativeCommerceReadFirst<Record<string, unknown>>('commerce_rd_fulfillment_by_order', [facts.id], db),
         prepareInventoryOrderReservations3: facts => CommerceInventoryFacts(db).prepareInventoryOrderReservations3(facts),
         prepareCommerceOrders4: async (facts: {
             state: "draft" | "confirmed" | "cancelled" | "submitted" | "converted";
@@ -402,13 +399,13 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceOrderLines2: (facts: {
             lineId: string;
             id: string;
-        }) => nativeCommerceReadFirst<Row>(RD_ORDER_LINE_PRODUCT, [facts.lineId, facts.id], db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_order_line_product', [facts.lineId, facts.id], db),
         readCommerceFulfillmentLines2: (facts: {
             id: string | number | null;
         }) => nativeCommerceReadFirst<{
             subtotal: number;
             tax: number;
-        }>(RD_ORDER_LINE_FULFILLMENT_TOTALS, [facts.id], db),
+        }>('commerce_rd_order_line_fulfillment_totals', [facts.id], db),
         prepareCommerceStock2: (facts: {
             warehouse_id: string | number | null;
             product_id: string | number | null;
@@ -430,14 +427,14 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         }) => commerceCommerceStockEffects(db).prepareCommerceStockMoves1(facts),
         readCommerceFulfillments5: (facts: {
             fulfillmentId: string;
-        }) => nativeCommerceReadFirst<Row>(RD_FULFILLMENT, [facts.fulfillmentId], db),
+        }) => nativeCommerceReadFirst<Row>('commerce_rd_fulfillment', [facts.fulfillmentId], db),
         readFinanceJournals1: facts => CommerceFinanceFacts(db).readFinanceJournals1(facts),
         readCommerceFulfillmentLines3: (facts: {
             fulfillmentId: string;
         }) => nativeCommerceReadFirst<{
             subtotal: number;
             tax: number;
-        }>(RD_FULFILLMENT_TOTALS, [facts.fulfillmentId], db),
+        }>('commerce_rd_fulfillment_totals', [facts.fulfillmentId], db),
         prepareFinanceInvoices4: facts => CommerceFinanceFacts(db).prepareFinanceInvoices4(facts),
         prepareCommerceFulfillments4: async (facts: {
             invoice: string;
@@ -448,7 +445,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             source_id: string | number | null;
         }) => nativeCommerceReadFirst<{
             order_id: string;
-        }>(RD_FULFILLMENT_ORDER_ID, [facts.source_id], db),
+        }>('commerce_rd_fulfillment_order_id', [facts.source_id], db),
         readFinanceExpenses1: facts => CommerceFinanceFacts(db).readFinanceExpenses1(facts),
         readFinanceSupplierInstructions1: facts => CommerceFinanceFacts(db).readFinanceSupplierInstructions1(facts),
         readAttachmentSets1: facts => CommerceFilesFacts(db).readAttachmentSets1(facts),
@@ -494,36 +491,36 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             values: (string | number)[];
             table: string;
             states: string[];
-        }) => facts.table === "finance_expenses" ? commerceExpensePaymentEffects(db).version(facts.key, facts.guardId, facts.values, facts.states) : facts.table === "finance_invoices" ? CommerceFinanceFacts(db).invoiceVersion(facts.key, facts.guardId, facts.values, facts.states) : nativeCommerceGuard(db, facts.key, facts.guardId, facts.states.length === 1 ? RD_GUARD_ORDER_STATE : facts.states.length === 2 ? RD_GUARD_ORDER_STATES : (() => { throw new ApiError(503, 'COMMERCE_GUARD_UNAVAILABLE', 'The Commerce order-state guard is unavailable.'); })(), facts.values),
+        }) => facts.table === "finance_expenses" ? commerceExpensePaymentEffects(db).version(facts.key, facts.guardId, facts.values, facts.states) : facts.table === "finance_invoices" ? CommerceFinanceFacts(db).invoiceVersion(facts.key, facts.guardId, facts.values, facts.states) : nativeCommerceGuard(db, facts.key, facts.guardId, facts.states.length === 1 ? 'commerce_rd_guard_order_state' : facts.states.length === 2 ? 'commerce_rd_guard_order_states' : (() => { throw new ApiError(503, 'COMMERCE_GUARD_UNAVAILABLE', 'The Commerce order-state guard is unavailable.'); })(), facts.values),
         guardRule2: facts => commerceInventoryJoinedFacts(db).guardRule2(facts),
         guardRule3: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_warehouse_product_active', facts.values),
         guardRule4: facts => commerceFinanceJoinedFacts(db).guardRule4(facts),
         guardRule5: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_LINE_REMAINING, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_return_line_remaining', facts.values),
         guardRule6: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_REQUESTED_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_return_requested_version', facts.values),
         guardRule7: facts => CommerceFinanceFacts(db).guardRule7(facts),
         guardRule8: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_REQUESTED_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_return_requested_version', facts.values),
         guardRule9: facts => CommerceInventoryFacts(db).guardRule9(facts),
         guardRule10: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_STOCK_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_stock_version', facts.values),
         guardRule11: facts => CommerceInventoryFacts(db).guardRule11(facts),
         guardRule12: facts => CommerceInventoryFacts(db).guardRule12(facts),
         guardRule13: facts => CommerceFinanceFacts(db).guardRule13(facts),
@@ -536,7 +533,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_PRODUCT_ACTIVE_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_product_active_version', facts.values),
         guardRule20: facts => CommerceFinanceFacts(db).guardRule20(facts),
         guardRule21: facts => CommerceFinanceFacts(db).guardRule21(facts),
         guardRule22: facts => CommerceFinanceFacts(db).guardRule22(facts),
@@ -545,17 +542,17 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_ORDER_LINE_FULFILLABLE, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_order_line_fulfillable', facts.values),
         guardRule26: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_STOCK_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_stock_version', facts.values),
         guardRule30: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_fulfillment_invoice_absent', facts.values),
         guardRule31: facts => CommerceFinanceFacts(db).guardRule31(facts),
         guardRule32: facts => CommerceFilesFacts(db).guardRule32(facts),
         guardRule33: facts => CommerceFinanceFacts(db).guardRule33(facts),
@@ -577,19 +574,19 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_PRODUCT_COMPANY_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_product_company_version', facts.values),
         guardRule41: facts => CommerceFinanceFacts(db).guardRule41(facts),
         guardRule42: facts => CommerceOrganizationFacts(db).guardRule42(facts),
         guardRule43: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_warehouse_company_branch_version', facts.values),
         guardRule44: (facts: {
             key: string;
             guardId: string;
             values: string[];
-        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_STOCK_WAREHOUSE_EMPTY, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, 'commerce_rd_guard_stock_warehouse_empty', facts.values),
         snapshotMoney: (arg0: WorkContext, arg1: {
             amountUnits: string;
             currencyScale: number;

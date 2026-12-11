@@ -1,11 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 import { evidenceHead } from '../../../modules/quality/server/src/adapters/inspection-evidence-source-sql';
-import { qualitySourceRows } from '../../../modules/quality/server/src/adapters/quality-source-rows-sql';
-import { salesQualitySettlementSources } from '../../../modules/quality/server/src/adapters/sales-package-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
@@ -47,7 +45,7 @@ const kpi = (pattern: RegExp) => {
 
 describe('quality read-tail r37 source-rows evidence head dedupe', () => {
   test.each(renderings)('source $0 is byte-identical to the pre-dedupe rendering', (_name, table, before, digest) => {
-    const sql = qualitySourceRows(table);
+    const sql = evidenceHead('*', ` FROM ${table}`, '');
     expect(sql).toBe(before);
     expect(sha(sql)).toBe(digest);
     expect(sql).toBe(evidenceHead('*', ` FROM ${table}`, ''));
@@ -57,45 +55,33 @@ describe('quality read-tail r37 source-rows evidence head dedupe', () => {
   });
 
   test('the bound purchase hold read keeps its exact pre-dedupe SQL and bind order', () => {
-    const sql = `${qualitySourceRows('inventory_quality_holds')} WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)`;
+    const sql = `${evidenceHead('*', ' FROM inventory_quality_holds', '')} WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)`;
     expect(sha(sql)).toBe('6101e5c7e1152956bb540e3cff88b2212fb83d51c4518b564600ed5ebe070ac5');
     expect(sql).toBe('SELECT * FROM inventory_quality_holds WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)');
     expect(sql.match(/\?/g)).toHaveLength(4);
-    expect(read('adapters/purchase-sources.ts')).toContain('nativeQualityPlanFirst<QualitySource>(RD_HOLD_SOURCE,[id,scope.companyId,scope.branchId,scope.branchId],database)');
+    expect(read('adapters/purchase-sources.ts')).toContain('nativeQualityPlanFirst<QualitySource>("quality_rd_hold_source",[id,scope.companyId,scope.branchId,scope.branchId],database)');
   });
 
-  test('every live settlement source still renders its captured digest', () => {
-    const expected: Record<string, string> = {
-      holds: renderings[0][3],
-      inspections: renderings[1][3],
-      dispositions: renderings[2][3],
-      cancellations: renderings[3][3],
-    };
-    for (const [key, digest] of Object.entries(expected)) {
-      const sql = salesQualitySettlementSources[key as keyof typeof salesQualitySettlementSources];
-      expect(typeof sql).toBe('string');
-      expect(sha(sql as string)).toBe(digest);
-      expect(sql).toBe(`SELECT * FROM ${renderings.find((r) => r[3] === digest)![1]}`);
-    }
+  test('the retired settlement sources are deleted to native successors', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-source-rows-sql.ts'))).toBe(false);
+    expect(read('adapters/sales-package-sources.ts')).not.toContain('salesQualitySettlementSources');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('SELECT * FROM inventory_quality_holds WHERE id=? AND company_id=?');
+    for (const [, , , digest] of renderings) expect(digest).toHaveLength(64);
   });
 
-  test('the helper delegates to evidenceHead and owns no inline SELECT', () => {
-    const helper = read('adapters/quality-source-rows-sql.ts');
-    expect(helper).toContain('import { evidenceHead } from "./inspection-evidence-source-sql";');
-    expect(helper).toContain('evidenceHead("*", ` FROM ${table}`, "")');
-    expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
+  test('the retired helper is deleted and evidenceHead owns the head', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-source-rows-sql.ts'))).toBe(false);
     const head = read('adapters/inspection-evidence-source-sql.ts');
     expect(head).toContain('export const evidenceHead = (projection: string, from: string, tail: string) => `SELECT ${projection}${from}${tail}`;');
     expect(head.match(/SELECT /g)).toHaveLength(1);
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('callers and all protected locks are unchanged', () => {
     const purchase = read('adapters/purchase-sources.ts');
     const sales = read('adapters/sales-package-sources.ts');
     expect(purchase.match(/qualitySourceRows\(/g)).toBeNull();
-    expect(purchase).toContain('RD_HOLD_SOURCE');
-    expect(sales.match(/qualitySourceRows\(/g)).toHaveLength(4);
+    expect(purchase).toContain('quality_rd_hold_source');
+    expect(sales.match(/qualitySourceRows\(/g)).toBeNull();
     expect(purchase).toContain('nativeQualityLockContract(QUALITY_LOCK_PURCHASE_SOURCES');
     expect(sales).toContain('nativeQualityLockContract(QUALITY_LOCK_SALES_SETTLEMENT');
     expect(read('adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');

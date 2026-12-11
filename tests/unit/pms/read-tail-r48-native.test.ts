@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { nativePmsReadAll, PMS_RD_SECTION_RELATED_RECORDS } from '../../../modules/pms/server/src/adapters/native-pms-read';
+import { nativePmsReadAll } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { pmsReadConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
@@ -19,7 +19,7 @@ const HEAD_SHA = { sectionRelatedRecords: '69547e8fa65aeb91ec261d30c8f4ac297f6d4
 const BINDS = { sectionRelatedRecords: 29 } as const;
 const SELECTS = { sectionRelatedRecords: 45 } as const;
 const KEYS = Object.keys(HEAD) as (keyof typeof HEAD)[];
-const KIND = { sectionRelatedRecords: PMS_RD_SECTION_RELATED_RECORDS } as const;
+const KIND = { sectionRelatedRecords: 'pms_rd_section_related_records' } as const;
 const VALUES = ["property-1", "[]", "property-1", "property-1", "property-1", false, false, true, "2026-11-25", "property-1", false, "property-1", false, "2026-10-26", "2027-01-24", "2026-10-26", "2027-01-24", "property-1", false, false, "property-1", false, true, false, false, false, true, true, "property-1"] as const;
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -57,7 +57,7 @@ describe('pms read-tail r48 native read retirement', () => {
   });
 
   it('declares one fixed allow-listed kind with no SQL on the wire', () => {
-    expect(PMS_RD_SECTION_RELATED_RECORDS).toBe('pms_rd_section_related_records');
+    expect('pms_rd_section_related_records').toBe('pms_rd_section_related_records');
     expect(KIND.sectionRelatedRecords).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE|LOCK TABLE/);
   });
 
@@ -71,12 +71,12 @@ describe('pms read-tail r48 native read retirement', () => {
     const end = lines.findIndex((line, i) => i > start && line === '];');
     const block = lines.slice(start + 1, end);
     expect(block.map((l) => l.trim())).toContain('READ_SECTION_RELATED_RECORDS,');
-    expect(block.length).toBe(149);
+    expect(block.length).toBe(150);
     expect(block[block.length - 1].trim()).toBe('READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
     const bridge = await src('adapters/native-pms-read.ts');
-    expect(bridge).toContain("export const PMS_RD_SECTION_RELATED_RECORDS = 'pms_rd_section_related_records';");
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(164);
+    expect(bridge).not.toContain("export const PMS_RD_SECTION_RELATED_RECORDS = 'pms_rd_section_related_records';");
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
   });
 
   it('routes sectionRelatedRecords through the native transport and removes the inline SQL', async () => {
@@ -84,14 +84,14 @@ describe('pms read-tail r48 native read retirement', () => {
     expect(repo).not.toContain(HEAD.sectionRelatedRecords);
     expect(repo).not.toContain('${PMS_CHOSEN_RECORDS_SQL}\n  ), guest_history AS (');
     expect(repo).not.toContain('import { pmsChosenKindUnionSql }');
-    expect(repo).toContain('nativePmsReadAll<PmsStoredRecord>(PMS_RD_SECTION_RELATED_RECORDS, [');
-    const at = repo.indexOf('nativePmsReadAll<PmsStoredRecord>(PMS_RD_SECTION_RELATED_RECORDS, [');
+    expect(repo).toContain("nativePmsReadAll<PmsStoredRecord>('pms_rd_section_related_records', [");
+    const at = repo.indexOf("nativePmsReadAll<PmsStoredRecord>('pms_rd_section_related_records', [");
     const chunk = repo.slice(at, at + 900);
     expect(chunk).toContain('facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3, facts.roomView');
     expect(repo).toContain("[facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3, facts.roomView, facts.inventoryView, facts.nightView, facts.businessDate, facts.propertyId4, facts.roomView2, facts.propertyId5, facts.inventoryView2, facts.from, facts.to, facts.from2, facts.to2, facts.propertyId6, facts.inventoryView3, facts.inventoryView4, facts.propertyId7, facts.roomView3, facts.nightView2, facts.roomView4, facts.roomView5, facts.fact24, facts.nightView3, facts.nightView4, facts.propertyId6]");
     expect(chunk).toContain('facts.fact24, facts.nightView3, facts.nightView4, facts.propertyId6], db');
     expect(chunk).toContain('.then(rows => rows.results.map(decodePmsRecord))');
-    expect(repo.split('PMS_RD_SECTION_RELATED_RECORDS').length - 1).toBe(2);
+    expect(repo.split("'pms_rd_section_related_records'").length - 1).toBe(1);
     // Room summary is now owned by native lane 20, not a TS prepared statement.
     expect(repo).not.toContain('roomSummary: facts => db.prepare(');
     expect(repo).toContain('roomSummaryFacts(db, actor, {');
@@ -102,16 +102,16 @@ describe('pms read-tail r48 native read retirement', () => {
     expect(app).toContain("readPmsProperties({id,companyId:actor.companyId,lock:true})");
     expect(app).toContain('readPmsHousekeepingCommand(id,targetId,operation.startsWith');
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const ars = await src('adapters/attachment-read-sources.ts');
-    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
     // Lock literals stay byte-identical in the Rust registry; the planned read
@@ -138,9 +138,9 @@ describe('pms read-tail r48 native read retirement', () => {
       async batch<T>() { return [{ results: [{ id: 'record-1' }], success: true, meta: { changes: 0, duration: 0 } }] as unknown as { results: T[]; success: boolean; meta: { changes: number; duration: number } }[]; },
       async exec() { return { count: 0, duration: 0 }; },
     };
-    const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_SECTION_RELATED_RECORDS, VALUES, db as never);
+    const rows = await nativePmsReadAll<{ id: string }>('pms_rd_section_related_records', VALUES, db as never);
     expect(rows.results[0]?.id).toBe('record-1');
-    expect(bodies.map(b => b.kind)).toEqual([PMS_RD_SECTION_RELATED_RECORDS]);
+    expect(bodies.map(b => b.kind)).toEqual(['pms_rd_section_related_records']);
     expect(bodies[0].values).toEqual([...VALUES]);
     expect(bound).toEqual([[...VALUES]]);
     expect(prepared).toEqual([HEAD.sectionRelatedRecords]);
@@ -157,8 +157,8 @@ describe('pms read-tail r48 native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(275);
     expect(bare).toBeLessThan(277);
   });

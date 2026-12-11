@@ -2,7 +2,7 @@ import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-accoun
 import { z } from "zod";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { Entry, GuestAccount, Guest, Snapshot } from "@erpx/pms-server/domain/pms-model";
-export type GuestDocumentUnit = {
+type GuestDocumentUnit = {
     authorized(token: string, now: number): Promise<{
         s: Snapshot;
         id: string;

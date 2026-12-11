@@ -18,7 +18,7 @@ import {
   readNativeWorkReport,
   type NativeWorkReportProjection,
 } from "@erpx/work-projection-ui/lib/native-work-report";
-export { reportQuery, workReportCsv } from "@erpx/work-projection-server/application/work-reports";
+export { workReportCsv } from "@erpx/work-projection-server/application/work-reports";
 
 type NativeReport = (
   projection: WorkReportProjection,
@@ -31,7 +31,7 @@ type NativeReport = (
  * read through the private loopback route. There is no SQL or JSON SQL mirror
  * here and no fallback: an unconfigured native reader fails closed.
  */
-export function workReportUnit(db: SqlDatabase, report?: NativeReport): WorkReportUnit {
+function workReportUnit(db: SqlDatabase, report?: NativeReport): WorkReportUnit {
   const pending = new Map<string, Promise<NativeWorkReportProjection>>();
   const native = (projection: WorkReportProjection, exportAll: boolean) => {
     if (!report)

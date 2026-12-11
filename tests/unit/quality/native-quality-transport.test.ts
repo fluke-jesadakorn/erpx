@@ -426,7 +426,8 @@ describe('Quality workspace/detail work-context cutover',()=>{
     }
     for(const text of [barrel,page,contextClient,pageClient])expect(text).not.toContain('statements');
     expect(adapter).not.toContain('hasPermission');
-    expect(adapter).toContain('return (await nativeQualityWork(actor)).items;');
+    expect(adapter).not.toContain('return (await nativeQualityWork(actor)).items;');
+    expect(read('modules/quality/server/src/adapters/quality_work.rs')).toContain('pub fn visible_quality_holds');
     expect(adapter).toContain('return holdRow(detail.hold);');
     expect(barrel).toContain('nativeQualityWork');
     expect(barrel).toContain('nativeQualityHoldDetail');

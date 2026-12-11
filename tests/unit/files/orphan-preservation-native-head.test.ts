@@ -1,12 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource } from './historical-source';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ORPHAN_PRESERVATION_PENDING_SQL,
-  ORPHAN_PRESERVATION_PRESENT_SQL,
-} from '../../../modules/files/server/src/adapters/preservation-presence-dedupe-sql';
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -25,9 +21,10 @@ const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: tru
 });
 
 /** Byte-exact oracles captured from the two retired TypeScript literals. */
+const CONTRACT = JSON.parse(readFileSync(resolve(srcRoot, 'adapters/orphan-preservation-head-sources.json'), 'utf8')) as { presence: string; pending: string };
 const HEADS = [
-  [ORPHAN_PRESERVATION_PRESENT_SQL, '9022c17669f8f302c5338cff0b0ced7b493c81e7e77de316e1fced2f6f7b8a9e', 61, 1],
-  [ORPHAN_PRESERVATION_PENDING_SQL, '6b250eb0f749824ae50868d942a53e34b8dfbcc6a1271551b9510d965ecead73', 195, 2],
+  [CONTRACT.presence, '9022c17669f8f302c5338cff0b0ced7b493c81e7e77de316e1fced2f6f7b8a9e', 61, 1],
+  [CONTRACT.pending, '6b250eb0f749824ae50868d942a53e34b8dfbcc6a1271551b9510d965ecead73', 195, 2],
 ] as const;
 
 describe('Files orphan-preservation witnesses are native-owned', () => {
@@ -41,14 +38,9 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
     }
   });
 
-  test('no statement token remains in the TypeScript helper', () => {
-    const helper = src('adapters/preservation-presence-dedupe-sql.ts');
-    for (const token of ['SELECT', 'INSERT', 'DELETE', 'UPDATE ']) expect(helper).not.toContain(token);
-    expect(helper).toContain('orphan-preservation-head-sources.json');
-    expect(helper).toContain('export const ORPHAN_PRESERVATION_PRESENT_SQL');
-    expect(helper).toContain('export const ORPHAN_PRESERVATION_PENDING_SQL');
-    expect(helper).not.toContain('prepare(');
-    expect(helper).not.toContain('.bind(');
+  test('the TypeScript helper is retired; the bytes live only in the Rust contract', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/preservation-presence-dedupe-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/preservation-presence-dedupe-sql.ts'))).toBe(false);
   });
 
   test('the statement bytes live in the Rust contract and native port', () => {
@@ -70,13 +62,11 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
     // The helper imports retired; the native orphan kinds own the reads now.
     // The historical record keeps the retired import lines.
     for (const rel of [
-      'adapters/runtime-preservation-sources.ts',
       'adapters/runtime-minio-preservation-sources.ts',
       'adapters/attachments/migration.ts',
     ]) expect(count(src(rel), 'preservation-presence-dedupe-sql')).toBe(0);
-    const rps = src('adapters/runtime-preservation-sources.ts');
-    expect(rps).toContain('nativeFilesRead<{present:unknown}>("RD_FILES_ORPHAN_PRESENT",[],db)');
-    expect(rps).toContain('nativeFilesRead("RD_FILES_ORPHAN_PENDING",[key],db)');
+    expect(existsSync(resolve(srcRoot, 'adapters/runtime-preservation-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'public/runtime-preservation-sources.ts'))).toBe(false);
     expect(before('adapters/runtime-preservation-sources.ts')).toContain('import { ORPHAN_PRESERVATION_PENDING_SQL, ORPHAN_PRESERVATION_PRESENT_SQL } from "./preservation-presence-dedupe-sql";');
     const minio = src('adapters/runtime-minio-preservation-sources.ts');
     expect(minio).toContain('ready:()=>nativeFilesRead<{present:unknown}>("RD_FILES_ORPHAN_PRESENT",[],db).then(row=>row?.present??null),');
@@ -96,9 +86,9 @@ describe('Files orphan-preservation witnesses are native-owned', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
       broad += (text.match(/\b(SELECT|INSERT|UPDATE|DELETE)\b/g) ?? []).length;
     }
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
-    expect(broad).toBe(65);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
+    expect(broad).toBe(8);
     expect(literal).toBeLessThan(207);
     expect(total).toBeLessThan(208);
   });

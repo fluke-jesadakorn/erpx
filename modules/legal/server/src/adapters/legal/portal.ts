@@ -15,30 +15,29 @@ import {legalPortalJournal} from "@erpx/workflow-server/public/legal-portal-jour
 import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {hash} from "@erpx/legal-server/adapters/legal/service";
 import {portalAttachmentBytes,stagePortalAttachment} from "@erpx/legal-server/adapters/legal/portal-attachments";
-import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_PORTAL_SHARE_OPEN,LEGAL_RD_PORTAL_SHARE_ENFORCED,LEGAL_RD_PORTAL_SHARES_OPEN,LEGAL_RD_PORTAL_SHARES_ENFORCED,LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,LEGAL_RD_PORTAL_BILLING,LEGAL_RD_PORTAL_COMMENTS,LEGAL_RD_PORTAL_DOCUMENT,LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,LEGAL_RD_PORTAL_ENABLED,LEGAL_RD_PORTAL_ENVELOPES,LEGAL_RD_PORTAL_ITEM,LEGAL_RD_PORTAL_RECEIPT,LEGAL_RD_PORTAL_RETENTION_FROZEN,LEGAL_RD_PORTAL_UPLOAD_RECEIPT} from '../native-legal-read';
+import {nativeLegalReadAll,nativeLegalReadFirst} from '../native-legal-read';
 import type {DocumentVersion} from "@erpx/legal-server/domain/model";
 import {legalPortalActor,type PortalActor} from "@erpx/legal-server/domain/portal";
 import {createLegalPortalApplication,type LegalPortalWrite,type LegalPortalUnit,type LegalPortalRepository,type LegalPortalShare,type LegalPortalShareFacts} from "@erpx/legal-server/application/portal";
 import { legalPortalWrites } from '@erpx/collaboration-server/public/native/native-legal-portal-writes';
-export type {PortalActor} from "@erpx/legal-server/domain/portal";
 export async function portalContext(slug:string){const {session}=await currentSession();const actor=legalPortalActor(session.user,session.session.id,(status,code,message)=>new ApiError(status,code,message)),binding=await holdingBindingBySlug(slug),resources=await holdingResources(binding.id);return {...resources,actor};}
-async function shareRecord(database:SqlDatabase,facts:LegalPortalShareFacts,strictHistory=false){const kind=strictHistory||await legalPackageEnforcementMode()==='enforced'?LEGAL_RD_PORTAL_SHARE_ENFORCED:LEGAL_RD_PORTAL_SHARE_OPEN;return nativeLegalReadFirst<LegalPortalShare>(kind,[facts.id,facts.email,facts.actorId,facts.now],database);}
+async function shareRecord(database:SqlDatabase,facts:LegalPortalShareFacts,strictHistory=false){const kind=strictHistory||await legalPackageEnforcementMode()==='enforced'?'legal_rd_portal_share_enforced':'legal_rd_portal_share_open';return nativeLegalReadFirst<LegalPortalShare>(kind,[facts.id,facts.email,facts.actorId,facts.now],database);}
 function unit(db:SqlDatabase):LegalPortalUnit{const nw=legalPortalWrites(db);const legalNative=legalPortalBindingStatements(db),journal=legalPortalJournal(db),writes=new WeakMap<LegalPortalWrite,SqlStatement>();function stage(statement:SqlStatement):LegalPortalWrite{const write:LegalPortalWrite={owner:"legal"};writes.set(write,statement);return write;}
 return {
-shares:async(facts:{email:string;actorId:string;now:number;})=>nativeLegalReadAll(await legalPackageEnforcementMode()==='enforced'?LEGAL_RD_PORTAL_SHARES_ENFORCED:LEGAL_RD_PORTAL_SHARES_OPEN,[facts.email,facts.actorId,facts.now],db),
+shares:async(facts:{email:string;actorId:string;now:number;})=>nativeLegalReadAll(await legalPackageEnforcementMode()==='enforced'?'legal_rd_portal_shares_enforced':'legal_rd_portal_shares_open',[facts.email,facts.actorId,facts.now],db),
 share:facts=>shareRecord(db,facts),
 uploadRecoveryShare:facts=>shareRecord(db,facts,true),
 uploadRecoverySource:facts=>legalPortalRepository(db).recoverySource(facts),
-retentionFrozen:(facts:{item_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_RETENTION_FROZEN,[facts.item_id],db),
-documentSummary:(facts:{document_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,[facts.document_id],db),
-comments:(facts:{item_id:string;document_id:string;})=>nativeLegalReadAll(LEGAL_RD_PORTAL_COMMENTS,[facts.item_id,facts.document_id],db),
-envelopes:(facts:{item_id:string;document_id:string;actorId:string;})=>nativeLegalReadAll(LEGAL_RD_PORTAL_ENVELOPES,[facts.item_id,facts.document_id,facts.actorId],db),
+retentionFrozen:(facts:{item_id:string;})=>nativeLegalReadFirst('legal_rd_portal_retention_frozen',[facts.item_id],db),
+documentSummary:(facts:{document_id:string;})=>nativeLegalReadFirst('legal_rd_portal_document_summary',[facts.document_id],db),
+comments:(facts:{item_id:string;document_id:string;})=>nativeLegalReadAll('legal_rd_portal_comments',[facts.item_id,facts.document_id],db),
+envelopes:(facts:{item_id:string;document_id:string;actorId:string;})=>nativeLegalReadAll('legal_rd_portal_envelopes',[facts.item_id,facts.document_id,facts.actorId],db),
 viewRead:facts=>(async()=>{await (await nw.accessEvent({...facts,action:facts.fact4})).run();return {results:[]};})(),
-billing:(facts:{item_id:string;actorId:string;})=>nativeLegalReadAll<{id:string;title:string;state:string;data:unknown;version:number}>(LEGAL_RD_PORTAL_BILLING,[facts.item_id,facts.actorId],db),
-document:(facts:{document_id:string;})=>nativeLegalReadFirst<DocumentVersion>(LEGAL_RD_PORTAL_DOCUMENT,[facts.document_id],db),
+billing:(facts:{item_id:string;actorId:string;})=>nativeLegalReadAll<{id:string;title:string;state:string;data:unknown;version:number}>('legal_rd_portal_billing',[facts.item_id,facts.actorId],db),
+document:(facts:{document_id:string;})=>nativeLegalReadFirst<DocumentVersion>('legal_rd_portal_document',[facts.document_id],db),
 downloadRead:facts=>(async()=>{await (await nw.accessEvent({companyId:facts.companyId,identifier:facts.identifier,item_id:facts.item_id,document_id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();return {results:[]};})(),
-receipt:(facts:{key:string;})=>nativeLegalReadFirst<{ user_id: string; request_hash: string; result_json: string }>(LEGAL_RD_PORTAL_RECEIPT,[facts.key],db),
-enabled:(facts:{company_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_ENABLED,[facts.company_id],db),
+receipt:(facts:{key:string;})=>nativeLegalReadFirst<{ user_id: string; request_hash: string; result_json: string }>('legal_rd_portal_receipt',[facts.key],db),
+enabled:(facts:{company_id:string;})=>nativeLegalReadFirst('legal_rd_portal_enabled',[facts.company_id],db),
 acceptShare:facts=>(async()=>{await (await nw.acceptShare(facts)).run();return {results:[]};})(),
 externalComment:facts=>(async()=>{await (await nw.externalComment(facts)).run();return {results:[]};})(),
 counselEntry:facts=>(async()=>{await (await nw.counselEntry(facts)).run();return {results:[]};})(),
@@ -50,13 +49,13 @@ actionableEnvelope:(facts:{envelopeId:string | undefined;item_id:string;document
           viewed_at: number | null;
           consent: string;
           document_hash: string;
-        }>(LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,[facts.envelopeId??null,facts.item_id,facts.document_id,facts.actorId,facts.now],db),
+        }>('legal_rd_portal_actionable_envelope',[facts.envelopeId??null,facts.item_id,facts.document_id,facts.actorId,facts.now],db),
 viewEnvelope:facts=>(async()=>{await (await nw.viewEnvelope(facts)).run();return {results:[]};})(),
 interactionEvent:facts=>(async()=>{await (await nw.interactionEvent(facts)).run();return {results:[]};})(),
 interactionReceipt:facts=>(async()=>{await (await nw.receipt(facts)).run();return {results:[]};})(),
-uploadReceipt:(facts:{key:string;actorId:string;})=>nativeLegalReadFirst<{ request_hash: string; result_json: string }>(LEGAL_RD_PORTAL_UPLOAD_RECEIPT,[facts.key,facts.actorId],db),
-uploadEnabled:(facts:{company_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_ENABLED,[facts.company_id],db),
-uploadReplay:(facts:{key:string;actorId:string;})=>nativeLegalReadFirst<{ request_hash: string; result_json: string }>(LEGAL_RD_PORTAL_UPLOAD_RECEIPT,[facts.key,facts.actorId],db),
+uploadReceipt:(facts:{key:string;actorId:string;})=>nativeLegalReadFirst<{ request_hash: string; result_json: string }>('legal_rd_portal_upload_receipt',[facts.key,facts.actorId],db),
+uploadEnabled:(facts:{company_id:string;})=>nativeLegalReadFirst('legal_rd_portal_enabled',[facts.company_id],db),
+uploadReplay:(facts:{key:string;actorId:string;})=>nativeLegalReadFirst<{ request_hash: string; result_json: string }>('legal_rd_portal_upload_receipt',[facts.key,facts.actorId],db),
 externalUpload:facts=>(async()=>{await (await nw.externalUpload(facts)).run();return {results:[]};})(),
 bindLink:async facts=>stage(await legalNative.bindLink(facts)),
 bindSet:async facts=>stage(await legalNative.bindSet(facts)),
@@ -69,7 +68,7 @@ item:(facts:{itemId:string;})=>nativeLegalReadFirst<{
       branch_id: string | null;
       department_id: string | null;
       version: number;
-    }>(LEGAL_RD_PORTAL_ITEM,[facts.itemId],db),
+    }>('legal_rd_portal_item',[facts.itemId],db),
 audit:facts=>journal.audit(facts),
 outbox:facts=>journal.outbox(facts),lock:companyId=>lock(db,companyId).run(),batch:steps=>db.batch(steps.map(write=>{const statement=writes.get(write);if(!statement)throw new Error("LEGAL_PORTAL_REPOSITORY_MISMATCH");return statement;})),};}
 function application(db:SqlDatabase,a:PortalActor,files?:FileStore,command?:{shareId:string;key:string;assertCurrent?:()=>Promise<void>}){const repository:LegalPortalRepository={...unit(db),transaction:async work=>{if(command&&(command.assertCurrent||await legalPackageEnforcementMode()!=="disabled"))return withLegalPortalPurchasedCommand(db,a,command,tx=>work(unit(tx)),command.assertCurrent);if(!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_TRANSACTION_REQUIRED");return db.transaction(tx=>work(unit(tx)));}};return createLegalPortalApplication({requestUploadReplay:!!command?.assertCurrent,actor:a,repository,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash,decode:bytes=>Buffer.from(bytes).toString(),error:(status,code,message)=>new ApiError(status,code,message),attachments:{read:input=>{if(!files)throw new Error("LEGAL_PORTAL_FILES_REQUIRED");return portalAttachmentBytes(db,files,input);},stage:(actorId,scope,name,mediaType,bytes,key)=>{if(!files||!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_UPLOAD_CONTEXT_REQUIRED");return stagePortalAttachment(db,files,actorId,scope,name,mediaType,bytes,key);}}});}

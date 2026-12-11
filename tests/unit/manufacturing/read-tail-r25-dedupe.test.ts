@@ -83,7 +83,7 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
     const fragments = src('purchases.ts'); // cutover: emitter deleted, native RD plans carry the agg heads (cf. r24/bom-transport); FAMILY originals remain not-contained oracles
     expect(fragments).not.toContain('export const manufacturingJsonbAggSql');
     expect(fragments).not.toContain('SELECT');
-    expect(fragments).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+    expect(fragments).toContain('purchase-workspace-records');
     for (const { original } of FAMILY) {
       expect(fragments).not.toContain(original);
       expect(original).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
@@ -106,7 +106,7 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
     expect(attachment).not.toContain('manufacturingJsonbAggSql');
     expect(attachment).not.toContain('const manufacturingOrderLineageAgg=');
     const postings = src('posting-setup-sources.ts');
-    expect(postings).toContain('MANUFACTURING_RD_POSTING_SOURCE_STATE');
+    expect(postings).toContain("'posting-source-state'");
     expect(postings).not.toContain('manufacturingJsonbAggSql');
     for (const { original } of FAMILY.slice(7, 11)) {
       expect(attachment).not.toContain(original);
@@ -126,9 +126,9 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r22-sql.ts'))).toBe(false); // r22 detail family retired to native owner
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r23-sql.ts'))).toBe(false); // r23 retired to its native RD plans
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r24-sql.ts'))).toBe(false); // r24 retired round 16 to the inline r37 composition in metric/record purchases
-    expect(src('purchases.ts')).toContain('MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE');
-    expect(src('production-command-sources.ts')).toContain('MANUFACTURING_LOCK_ORDER');
-    expect(src('attachment-read.ts')).toContain('MANUFACTURING_LOCK_ATTACHMENT_SOURCES');
+    expect(src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
+    expect(src('production-command-sources.ts')).toContain('manufacturing_lock_order');
+    expect(src('attachment-read.ts')).toContain('manufacturing_lock_attachment_sources');
   });
 
   it('keeps retirement:ts-statements strictly below the r24 BEFORE=70 baseline', () => {
@@ -141,7 +141,7 @@ describe('manufacturing read-tail r25 jsonb_agg helper unification', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(15); // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r24 left 70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs deleted (cf. r24) // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r24 left 70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(60);
   });
 });

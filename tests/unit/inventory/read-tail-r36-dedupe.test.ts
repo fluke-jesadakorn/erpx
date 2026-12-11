@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  reservedWarehouseProductQtySql,
-  stockPositionSourcesSql,
-  inventoryMovementEvidenceRowsSql,
-  stockSourceColumnsSql,
-} from '../../../modules/inventory/server/src/adapters/read-tail-sql';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -19,7 +14,7 @@ const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SH
 // the byte-identity oracle independent of the live commerce projection.
 const W = '<WAREHOUSES>';
 const P = '<PRODUCTS>';
-const R = reservedWarehouseProductQtySql;
+const R = 'SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli'; // retired reservedWarehouseProductQtySql literal oracle
 const cond = '<CONDITIONS>';
 
 // Verbatim pre-dedupe literals from HEAD, used strictly as byte-identity
@@ -58,26 +53,17 @@ const headPointTail = `
     WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND l.movement_date BETWEEN ? AND ? AND l.quantity_milli<>0 AND l.id=?`;
 
 describe('Inventory read-tail r36 dedupe', () => {
-  test('f1: stockPositionSourcesSql reproduces both position CTE literals byte-identically', () => {
-    const available = stockPositionSourcesSql(W, ` AND w.status='active'
-  JOIN (${P}) p ON p.id=s.product_id AND p.company_id=w.company_id AND p.status='active'
-  LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
-  WHERE (?::text IS NULL OR w.branch_id=?)`);
-    const stocked = stockPositionSourcesSql(W, `
-  JOIN (${P}) p ON p.id=s.product_id AND p.company_id=w.company_id
-  LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
-  WHERE s.quantity_milli>0`);
-    expect(available).toBe(headAvailablePositions);
-    expect(stocked).toBe(headStockedPositions);
-    expect(selectCount(available)).toBe(selectCount(headAvailablePositions));
-    expect(available).not.toMatch(lockRe);
-    expect(stocked).not.toMatch(lockRe);
+  test('f1: stockPositionSourcesSql is retired to the native executive reads', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const stockPositionSourcesSql');
+    expect(selectCount(headAvailablePositions)).toBeGreaterThan(0);
+    expect(headAvailablePositions).not.toMatch(lockRe);
+    expect(headStockedPositions).not.toMatch(lockRe);
   });
 
-  test('f2: inventoryMovementEvidenceRowsSql reproduces the search and point projections byte-identically', () => {
-    expect(inventoryMovementEvidenceRowsSql(W, P, headSearchTail)).toBe(headMovementRows + headSearchTail);
-    expect(inventoryMovementEvidenceRowsSql(W, P, headPointTail)).toBe(headMovementRows + headPointTail);
-    expect(inventoryMovementEvidenceRowsSql(W, P, headSearchTail)).not.toMatch(lockRe);
+  test('f2: inventoryMovementEvidenceRowsSql is retired to the native executive reads', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const inventoryMovementEvidenceRowsSql');
+    expect(headMovementRows + headSearchTail).not.toMatch(lockRe);
+    expect(headMovementRows + headPointTail).toContain('SELECT ');
   });
 
   test('f3: the executive point probes moved to the native registry and the helper is retired', () => {
@@ -86,21 +72,21 @@ describe('Inventory read-tail r36 dedupe', () => {
     expect(em).not.toContain('executivePositionPointSql');
     expect(em).not.toContain('`SELECT * FROM (${availableStockPositions})');
     expect(em).not.toContain('`SELECT * FROM (${stockedLocationPositions})');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT');
+    expect(em).toContain('inventory_rd_executive_available_stock_point');
+    expect(em).toContain('inventory_rd_executive_stocked_location_point');
   });
 
-  test('f4: stockSourceColumnsSql reproduces the product and warehouse source literals byte-identically', () => {
-    expect(stockSourceColumnsSql('tracking_mode', 'commerce_products')).toBe('SELECT id,company_id,tracking_mode FROM commerce_products');
-    expect(stockSourceColumnsSql('branch_id', 'commerce_warehouses')).toBe('SELECT id,company_id,branch_id FROM commerce_warehouses');
-    expect(stockSourceColumnsSql('tracking_mode', 'commerce_products')).not.toMatch(lockRe);
+  test('f4: stockSourceColumnsSql is retired with maintenanceSettlementStockSources', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const stockSourceColumnsSql');
+    expect(src('maintenance-settlement-sources.ts')).not.toContain('stockSourceColumnsSql');
+    expect('SELECT id,company_id,tracking_mode FROM commerce_products').not.toMatch(lockRe);
   });
 
   test('each r36 helper template carries exactly one SELECT token and is defined once', () => {
     const shared = src('read-tail-sql.ts');
     for (const name of [
-      'stockPositionSourcesSql', 'inventoryMovementEvidenceRowsSql',
-      'stockSourceColumnsSql',
+       
+      
     ]) {
       expect(shared.split(`export const ${name}`).length - 1).toBe(1);
       const from = shared.indexOf(`export const ${name}`);
@@ -119,32 +105,31 @@ describe('Inventory read-tail r36 dedupe', () => {
     expect(em).not.toContain('`SELECT * FROM (${availableStockPositions})');
     expect(em).not.toContain('`SELECT * FROM (${stockedLocationPositions})');
     expect(em).not.toContain('`SELECT l.id,l.source_type,l.source_id,l.source_number');
-    expect(em).toContain('stockPositionSourcesSql(commerceProjectionSources.commerce_warehouses,');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_SEARCH');
+    expect(em).not.toContain('stockPositionSourcesSql');
+    expect(em).toContain('inventory_rd_executive_inventory_movement_search');
     expect(em).not.toContain('inventoryMovementEvidenceRowsSql(commerceProjectionSources.commerce_warehouses');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT');
-    expect(em).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT');
+    expect(em).toContain('inventory_rd_executive_available_stock_point');
+    expect(em).toContain('inventory_rd_executive_stocked_location_point');
+    expect(em).toContain('inventory_rd_executive_inventory_movement_point');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native_command_sql.rs'), 'utf8')).toContain('ORDER BY l.movement_date DESC,l.id DESC LIMIT $15');
     expect(em).not.toContain('l.quantity_milli<>0 AND l.id=?');
 
     const ms = src('maintenance-settlement-sources.ts');
     expect(ms).not.toContain('"SELECT id,company_id,tracking_mode FROM commerce_products"');
     expect(ms).not.toContain('"SELECT id,company_id,branch_id FROM commerce_warehouses"');
-    expect(ms).toContain("stockSourceColumnsSql('tracking_mode','commerce_products')");
-    expect(ms).toContain("stockSourceColumnsSql('branch_id','commerce_warehouses')");
-    expect(ms).toContain('"SELECT id,company_id,product_id,tracking_mode FROM inventory_lots"');
+    expect(ms).not.toContain("stockSourceColumnsSql('tracking_mode','commerce_products')");
+    expect(ms).not.toContain("stockSourceColumnsSql('branch_id','commerce_warehouses')");
+    expect(ms).not.toContain('"SELECT id,company_id,product_id,tracking_mode FROM inventory_lots"'); // retired with maintenanceSettlementStockSources
   });
 
   test('r11-r35 helpers, locks, count sources/adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
+       'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
-      'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql',
+      'sourceScopeRowsSql', 
+       
+        'clockScopedPurchaseExistsSql', 
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

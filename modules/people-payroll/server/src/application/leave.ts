@@ -61,7 +61,7 @@ export interface LeaveRepository<Effect> {
     stageDecideLeaveCancellationEffect2(value: "pending_approval" | "approved" | "rejected", userId: string, note: string, now: number, id: string): Effect;
     stageBalanceTransitionInsert(value: string, kind: string, multiplier: number, key: string, value2: "Approved cancellation" | "Approved leave" | "Released reservation", actor: string, now: number, id: string, company_id: string, action: "use" | "release" | "reverse"): Effect;
 }
-export interface LeavePorts<Effect> {
+interface LeavePorts<Effect> {
     repository: LeaveRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

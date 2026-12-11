@@ -507,13 +507,13 @@ async fn actual_router_forwards_exact_targets_and_maps_business_errors() {
     }
 }
 
-/// The owner-local read-port ingress behind `ERPX_NATIVE_BRAND_READ_CONFIG`:
-/// registered metric kinds plan on the owner, the retired dormant
-/// workspace-choice planner kind, the lane-39-owned evidence planner kind
-/// and any SQL-bearing/unknown input fail closed, and the backend is never
-/// consulted. Composition/env cutover remains queued.
+/// Lane 933: the dormant `branding/read-port` plan ingress is retired. It
+/// returned `{sql, values}` to the caller for kinds that are now executed by
+/// the owner (`branding/executive-metric` for `RD_METRIC_*`, lane 39 for
+/// evidence search). The planner remains only as an internal byte-parity
+/// oracle in `native_read_sql`; the route itself must 404 and return no SQL.
 #[tokio::test]
-async fn read_port_plans_registered_kinds_and_refuses_dormant_or_sql_input() {
+async fn read_port_route_is_retired_and_returns_no_sql() {
     let router = branding_http_router(vec![target(Arc::new(Noop))]).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -521,89 +521,24 @@ async fn read_port_plans_registered_kinds_and_refuses_dormant_or_sql_input() {
         let _ = serve(listener, router).await;
     });
     let path = "/api/v1/holdings/erpx/branding/read-port";
-    let host = "erpx-internal.example.test";
-    let origin = "https://erpx-internal.example.test";
-
-    let (status, body, _) = http(
-        addr,
-        post(
-            path,
-            host,
-            origin,
-            None,
-            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
-        ),
-    )
-    .await;
-    assert_eq!(status, 200);
-    assert!(body["data"]["sql"]
-        .as_str()
-        .unwrap()
-        .contains("'Configured profiles' label"));
-    assert_eq!(body["data"]["values"], serde_json::json!(["co", "br", "br"]));
-
-    for (payload, code) in [
-        // Evidence search is owner-executed on lane 39; its planner kind is
-        // an internal parity oracle only and is refused on this wire.
-        (
-            r#"{"kind":"brand_rd_evidence_search","values":["co","br","br",26]}"#,
-            "BRAND_READ_PLAN_INVALID",
-        ),
-        // Non-numeric range binds for the metric updates kinds fail closed.
-        (
-            r#"{"kind":"brand_rd_metric_updates_month","values":["co","br","br",null,2]}"#,
-            "BRAND_READ_PLAN_INVALID",
-        ),
-        // Dormant planner kind: workspace choice is owner-executed on lane 39.
-        (
-            r#"{"kind":"brand_rd_workspace_choice","values":["a","b"]}"#,
-            "BRAND_READ_PLAN_INVALID",
-        ),
-        (
-            r#"{"kind":"brand_rd_unknown","values":[]}"#,
-            "BRAND_READ_PLAN_INVALID",
-        ),
-        // Wrong arity for the registered metric kind.
-        (
-            r#"{"kind":"brand_rd_metric_profiles_label","values":["co"]}"#,
-            "BRAND_READ_PLAN_INVALID",
-        ),
-        // No SQL is ever accepted from the wire.
-        (
-            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"],"sql":"SELECT 1"}"#,
-            "BRANDING_REQUEST_INVALID",
-        ),
+    for payload in [
+        r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
+        r#"{"kind":"brand_rd_evidence_search","values":["co","br","br",26]}"#,
+        r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"],"sql":"SELECT 1"}"#,
     ] {
-        let (status, body, _) = http(addr, post(path, host, origin, None, payload)).await;
-        assert_eq!(status, 422, "{payload}");
-        assert_eq!(body["error"]["code"], code, "{payload}");
+        let (status, body, raw) = http(
+            addr,
+            post(
+                path,
+                "erpx-internal.example.test",
+                "https://erpx-internal.example.test",
+                None,
+                payload,
+            ),
+        )
+        .await;
+        assert_eq!(status, 404, "{payload}");
+        assert!(body.get("data").is_none(), "{payload}");
+        assert!(!raw.contains("Configured profiles"), "{payload}");
     }
-
-    let (status, body, _) = http(
-        addr,
-        post(
-            path,
-            "other.example.test",
-            origin,
-            None,
-            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
-        ),
-    )
-    .await;
-    assert_eq!(status, 404);
-    assert_eq!(body["error"]["code"], "NOT_FOUND");
-
-    let (status, body, _) = http(
-        addr,
-        post(
-            path,
-            host,
-            "https://other.example.test",
-            None,
-            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
-        ),
-    )
-    .await;
-    assert_eq!(status, 403);
-    assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
 }

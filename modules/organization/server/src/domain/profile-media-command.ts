@@ -3,7 +3,7 @@ export type ProfileMediaKind = 'avatar' | 'cover';
 export type ProfileMediaResult = {version: number};
 export type ProfileMediaUpload = {kind: ProfileMediaKind; contentType: string | null; contentLength: string | null; version: string | null; commandId: string | null};
 export type ProfileMediaRemoval = {kind: ProfileMediaKind; version: string | null; commandId: string | null};
-export function profileCommandKey(raw: string | null) {
+function profileCommandKey(raw: string | null) {
   const key = raw ?? '';
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key)) throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'A valid Idempotency-Key is required.');
   return key;

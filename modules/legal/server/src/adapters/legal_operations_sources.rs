@@ -3,9 +3,9 @@
 //! The register read and the recursive hold-preview read were the last
 //! TypeScript statement tokens in legal/operations.ts. The exact
 //! templates now live in this owner's JSON contract, bound into Rust with
-//! `include_str!` and imported by the TypeScript adapter. Callers supply only
-//! trusted owner fragments: the register table, the visibility predicate and the
-//! purchase predicate built by the Legal adapters.
+//! `include_str!`; Rust renders and native plan templates mirror these
+//! bytes, and the TypeScript adapter consumes native kinds, not the JSON.
+//! Callers supply only trusted table, visibility and purchase fragments.
 use serde::Deserialize;
 use std::sync::OnceLock;
 

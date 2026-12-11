@@ -2,10 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  imageChildFrame,
-  scopeRow,
-} from '../../../modules/learning/server/src/adapters/learning-read-sql';
+const imageChildFrame = (aggregate: string, source: string, separator = ' ') => `(SELECT ${aggregate}${separator}${source})`;
+const scopeRow = (columns: string) => imageChildFrame(columns, '', '');
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -48,7 +46,7 @@ const pre = [
 
 // imageChildFrame is the shared r15 subquery-frame renderer. Its declaration is
 // unchanged by r23; its own r15 renderings must keep their exact pre-r23 bytes.
-const imageChildDecl = "export const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>\n  `(SELECT ${aggregate}${separator}${source})`;";
+const imageChildDecl = "const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>\n  `(SELECT ${aggregate}${separator}${source})`;";
 const imageOracle = [
   {
     name: 'r15-handoff',
@@ -86,10 +84,13 @@ describe('Learning read-tail r23 scope-row frame fold', () => {
 
   test('scopeRow delegates through imageChildFrame; its inline SELECT is gone', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const scopeRow =/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const imageChildFrame =/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("export const scopeRow = (columns: string) => imageChildFrame(columns, '', '');");
-    const decl = shared.match(/export const scopeRow =[\s\S]*?;\n/)?.[0];
+    expect(shared.match(/export const scopeRow =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const scopeRow =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const imageChildFrame =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const imageChildFrame =/g) ?? []).toHaveLength(1);
+    expect(shared).toContain("const scopeRow = (columns: string) => imageChildFrame(columns, '', '');");
+    expect(shared).not.toContain("export const scopeRow = (columns: string) => imageChildFrame(columns, '', '');");
+    const decl = shared.match(/const scopeRow =[\s\S]*?;\n/)?.[0];
     expect(decl).toBeDefined();
     expect(decl!).not.toContain('SELECT');
     expect(decl!).not.toContain('(SELECT ${columns})');
@@ -120,11 +121,12 @@ describe('Learning read-tail r23 scope-row frame fold', () => {
     expect(shared).toContain('EXISTS(SELECT 1 FROM${spacing}${scopeRow(columns)}${spacing}learning_actor_scope');
     const records = src('record-purchases.ts');
     expect(records.match(/scopeRow\(/g) ?? []).toHaveLength(0);
+    expect(records).not.toContain('scopeRow');
     expect(records).not.toContain('(SELECT ?::text id,?::text company_id)');
     expect(records).toContain('...scope.args,id,actor.companyId');
     const obligations = src('package-obligations.ts');
     expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain('learning_rd_package_obligations');
     // The native owner plan owns the settlement scope as its own CTE head, not as a
     // bare scopeRow frame composed by the TypeScript caller.
     expect((JSON.parse(src('learning-plan-sources.json')) as Record<string, string>)['learning_rd_package_obligations'].startsWith('WITH scope AS(SELECT ?::text company_id),')).toBe(true);
@@ -163,7 +165,14 @@ describe('Learning read-tail r23 invariants', () => {
       'jsonbAggImageHead', 'scopeRow',
       'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(0);
@@ -180,9 +189,9 @@ describe('Learning read-tail r23 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);

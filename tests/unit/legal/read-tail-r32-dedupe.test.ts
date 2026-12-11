@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByIdSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -29,17 +33,19 @@ describe('legal read-tail r32 parameterized family dedupe', () => {
     expect(all).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  it('keeps one definition and no inline family literals in the callers', async () => {
-    const [shared, approval, portal] = await Promise.all([
-      src('legal-read-tail-r32-sources.ts'),
+  it('keeps no TS definition and no inline family literals in the callers', async () => {
+    const [approval, portal] = await Promise.all([
       src('legal/approval.ts'),
       src('legal/portal.ts'),
     ]);
-    expect(shared.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r32-sources.ts'))).toBe(false);
     expect(approval).toContain('legalApprovalFacts');
-    expect(portal).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
-    expect(portal).toContain('LEGAL_RD_PORTAL_RECEIPT');
-    expect(portal).toContain('LEGAL_RD_PORTAL_ITEM');
+    expect(portal).toContain('legal_rd_portal_document_summary');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
+    expect(portal).toContain('legal_rd_portal_receipt');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_RECEIPT');
+    expect(portal).toContain('legal_rd_portal_item');
+    expect(portal).not.toContain('LEGAL_RD_PORTAL_ITEM');
     expect(portal).not.toContain('legalPointByIdSql');
     expect(approval).not.toContain('"SELECT created_by FROM legal_documents WHERE id=?"');
     expect(portal).not.toContain('"SELECT id,name,body,version,checksum,media_type FROM legal_documents WHERE id=?"');
@@ -48,20 +54,18 @@ describe('legal read-tail r32 parameterized family dedupe', () => {
   });
 
   it('leaves corpus/citation, locks and the r9/r16-r31 families untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts', 'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 'legal-read-tail-r29-sources.ts',
+    const names = [      'legal-read-tail-r29-sources.ts',  
+       'legal-read-tail-r29-sources.ts',
       'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = [       'legalItemSelectSql',
-      'legalPurchaseClockCteSql', 'legalPurchaseClockExistsSql', 
-        'legalMemberEditExistsSql', ];
+    const symbols = [      'legalPurchaseClockCteSql', 'legalPurchaseClockExistsSql', 
+        ];
     for (const symbol of symbols) {
       expect(texts.slice(0, 5).join('\n')).toContain(`export const ${symbol}`);
     }
-    expect(texts[5]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(texts[6]).toContain('export function legalCitation');
-    expect(texts[7]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[2]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
+    expect(texts[3]).toContain('export function legalCitation');
+    expect(texts[4]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');

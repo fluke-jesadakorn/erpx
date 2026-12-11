@@ -11,8 +11,8 @@ import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import { ledgerWorkspace } from "@erpx/finance-server/public/ledger";
 import { nativeJournalList } from "@erpx/finance-ui/lib/native-journal-list";
+import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { FilterBar } from "@erpx/platform-ui/components/foundation";
@@ -58,9 +58,12 @@ export default async function AccountingPage({
     actor.holdingSlug,
     { chart: query.chart, status: query.status, cursor: query.cursor },
   ).catch((error) => pageError(error, actor.holdingSlug));
-  const data = native ?? (await ledgerWorkspace(actor, query.chart, query).catch((error) =>
-    pageError(error, actor.holdingSlug),
-  ));
+  const data =
+    native ??
+    (await pageError(
+      new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance journal-list service is unavailable."),
+      actor.holdingSlug,
+    ));
   return (
     <FeaturePage className="ui-page-content" data-source="live">
       <FinanceWorkspace actor={actor}

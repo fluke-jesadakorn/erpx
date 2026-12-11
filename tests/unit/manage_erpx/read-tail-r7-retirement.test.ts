@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { NATIVE_OWNER_WRITE_NOOP_SQL } from '../../../modules/manage-erpx/server/src/adapters/native-owner-write';
 import { audit } from '../../../scripts/testing/ts-sql-execution-audit';
 
 const adapter = (name: string) =>
@@ -90,10 +89,10 @@ describe('manage_erpx read-tail r7 fixed SELECT/guard retirement', () => {
   it('cuts the beta team reads and guards to closed native kinds on the caller client', async () => {
     const team = await readFile(adapter('beta-team.ts'), 'utf8');
     expect(team).toContain(
-      'nativeManageOwnerReadRow<{ok:boolean}>(ME_RD_BETA_TEAM_CAPACITY,[companyId,now],c)',
+      "nativeManageOwnerReadRow<{ok:boolean}>('manage_rd_beta_team_capacity',[companyId,now],c)",
     );
-    expect(team).toContain('ME_GD_BETA_MEMBER_CAPACITY');
-    expect(team).toContain('ME_GD_BETA_BRANCH_CAPACITY');
+    expect(team).toContain("'manage_guard_beta_member_capacity'");
+    expect(team).toContain("'manage_guard_beta_branch_capacity'");
     for (const removed of ['betaMemberCountSql', 'betaPolicyPointSql', 'betaManagementPeopleSources', 'betaManagementOrganizationSources'])
       expect(team, removed).not.toContain(removed);
     expect(team).not.toMatch(/SELECT count\(\*\) FROM beta_members/);
@@ -103,21 +102,22 @@ describe('manage_erpx read-tail r7 fixed SELECT/guard retirement', () => {
   it('cuts the beta AI-usage read and the provisioning version guard without emitted SQL', async () => {
     const api = await readFile(adapter('beta-api.ts'), 'utf8');
     expect(api).toContain(
-      'nativeManageOwnerReadFirst<Record<string,unknown>>(ME_RD_BETA_AI_USAGE,[companyId,month,companyId2,month2],db)',
+      "nativeManageOwnerReadFirst<Record<string,unknown>>('manage_rd_beta_ai_usage',[companyId,month,companyId2,month2],db)",
     );
     for (const removed of ['usageHeadSql', 'aiUsageSource', 'betaManagementPeopleSources'])
       expect(api, removed).not.toContain(removed);
     const finance = await readFile(adapter('attachments-finance-facts.ts'), 'utf8');
     expect(finance).toContain(
-      'nativeManageGuardAssertion(db,commandId,`attachment-owner-${index}`,ME_GD_COMPANY_PROVISIONING_VERSION,[targetId,companyId,version])',
+      "nativeManageGuardAssertion(db,commandId,`attachment-owner-${index}`,'manage_guard_company_provisioning_version',[targetId,companyId,version])",
     );
     expect(finance).not.toContain('companyProvisioningPointSql');
     expect(finance).not.toContain('EXISTS(SELECT 1 FROM company_provisioning');
   });
 
   it('prepares the inert no-op through the shared native statement helper', async () => {
-    expect(NATIVE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
     const transport = await readFile(adapter('native-owner-write.ts'), 'utf8');
+    expect(transport).toContain('const NATIVE_OWNER_WRITE_NOOP_SQL = "SELECT 1"');
+    expect(transport).not.toContain('export const NATIVE_OWNER_WRITE_NOOP_SQL');
     expect(transport).toContain(
       'nativeStatement(db, { sql: NATIVE_OWNER_WRITE_NOOP_SQL, values: [] })',
     );
@@ -135,7 +135,7 @@ describe('manage_erpx read-tail r7 fixed SELECT/guard retirement', () => {
     expect(point).not.toContain('SELECT ');
     expect(point).toContain('betaPolicyPointKind');
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(10);
   });
 });

@@ -6,12 +6,6 @@ import { describe, expect, test, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { commercialOwnerProjectionSources as commerce } from '@erpx/commerce-server/public/commercial-owner-projection-sources';
-import {
-  SALES_RD_PRICING_LIST_BY_ID,
-  SALES_RD_PRICING_LIST_ACTIVE_BY_ID,
-  SALES_RD_PRICING_LIST_ACTIVE,
-  SALES_RD_PRICING_ITEMS_BY_LIST,
-} from '../../../modules/sales/server/src/adapters/native-sales-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -31,10 +25,9 @@ const active = head(`WHERE company_id=? AND status='active' AND currency=${curre
 const items = 'SELECT * FROM sales_price_list_items WHERE price_list_id=?';
 
 const families = [
-  ['byId', SALES_RD_PRICING_LIST_BY_ID, byId, 2, 59, 'e392053f5374623de9070539bc8d485bd767b6358821040b043b54b1f601d5e5'],
-  ['byIdActive', SALES_RD_PRICING_LIST_ACTIVE_BY_ID, byIdActive, 6, 493, '521812b680d2daa33606dc5e046b39e275647262e492e098fac11c21a109f25e'],
-  ['active', SALES_RD_PRICING_LIST_ACTIVE, active, 6, 577, '56372974db963b1381b116eb44c6e341906f1fc5fe6eb66df4d43f92ba635efd'],
-  ['items', SALES_RD_PRICING_ITEMS_BY_LIST, items, 1, 58, '9b0969157e73761ab0092356994690afa36acf6e787ed9aa000c8217c8ccdf4a'],
+  ['byIdActive', 'sales_rd_pricing_list_active_by_id', byIdActive, 6, 493, '521812b680d2daa33606dc5e046b39e275647262e492e098fac11c21a109f25e'],
+  ['active', 'sales_rd_pricing_list_active', active, 6, 577, '56372974db963b1381b116eb44c6e341906f1fc5fe6eb66df4d43f92ba635efd'],
+  ['items', 'sales_rd_pricing_items_by_list', items, 1, 58, '9b0969157e73761ab0092356994690afa36acf6e787ed9aa000c8217c8ccdf4a'],
 ] as const;
 
 describe('native Sales pricing resolution reads', () => {
@@ -50,14 +43,14 @@ describe('native Sales pricing resolution reads', () => {
   });
 
   test('TS transport sends only bounded identities and keeps no SQL head', () => {
-    expect(transport).toContain(`export const SALES_RD_PRICING_LIST_BY_ID = '${SALES_RD_PRICING_LIST_BY_ID}';`);
-    expect(transport).toContain(`export const SALES_RD_PRICING_LIST_ACTIVE_BY_ID = '${SALES_RD_PRICING_LIST_ACTIVE_BY_ID}';`);
-    expect(transport).toContain(`export const SALES_RD_PRICING_LIST_ACTIVE = '${SALES_RD_PRICING_LIST_ACTIVE}';`);
-    expect(transport).toContain(`export const SALES_RD_PRICING_ITEMS_BY_LIST = '${SALES_RD_PRICING_ITEMS_BY_LIST}';`);
-    expect(pricing).toContain('nativeSalesReadFirst<Row>(SALES_RD_PRICING_LIST_BY_ID,[id,actor.companyId],write)');
-    expect(pricing).toContain('nativeSalesReadFirst<Row>(SALES_RD_PRICING_LIST_ACTIVE_BY_ID,[input.priceListId,actor.companyId,actor.companyId,input.orderDate,input.orderDate,input.partyId],db)');
-    expect(pricing).toContain('nativeSalesReadFirst<Row>(SALES_RD_PRICING_LIST_ACTIVE,[actor.companyId,actor.companyId,input.orderDate,input.orderDate,input.partyId,input.partyId],db)');
-    expect(pricing).toContain('nativeSalesReadAll<Row>(SALES_RD_PRICING_ITEMS_BY_LIST,[id],db)');
+    expect(transport).not.toContain('SALES_RD_PRICING_LIST_BY_ID');
+    expect(transport).not.toContain('SALES_RD_PRICING_LIST_ACTIVE_BY_ID');
+    expect(transport).not.toContain('SALES_RD_PRICING_LIST_ACTIVE');
+    expect(transport).not.toContain('SALES_RD_PRICING_ITEMS_BY_LIST');
+    expect(pricing).not.toContain('SALES_RD_PRICING_LIST_BY_ID');
+    expect(pricing).toContain("nativeSalesReadFirst<Row>('sales_rd_pricing_list_active_by_id',[input.priceListId,actor.companyId,actor.companyId,input.orderDate,input.orderDate,input.partyId],db)");
+    expect(pricing).toContain("nativeSalesReadFirst<Row>('sales_rd_pricing_list_active',[actor.companyId,actor.companyId,input.orderDate,input.orderDate,input.partyId,input.partyId],db)");
+    expect(pricing).toContain("nativeSalesReadAll<Row>('sales_rd_pricing_items_by_list',[id],db)");
     expect(pricing).not.toContain('priceListSelect');
     expect(pricing).not.toContain('activeCurrencySql');
     expect(pricing).not.toContain('byKey(');
@@ -68,13 +61,13 @@ describe('native Sales pricing resolution reads', () => {
     for (const literal of [
       'const orderDeliveryExistsSql=',
       'const commandAuditPrefixSql=',
-      'const allRows=',
       'const factKind=',
       'const scopedSource=',
       'const ecommerceOrderScope=',
-    ]) expect(obligations).toContain(literal);
-    expect(read('followup-purchases.ts')).toContain('const followupExists=');
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows=');
+    expect(read('followup-purchases.ts')).not.toContain('const followupExists=');
     expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });

@@ -4,7 +4,6 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type {Work,MaintenanceDowntimeEvidenceRow} from '@erpx/maintenance-server/domain/work';
-export type {MaintenanceDowntimeEvidenceRow} from '@erpx/maintenance-server/domain/work';
 import {createMaintenanceApplication,type MaintenanceRepository} from '@erpx/maintenance-server/application/work';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -14,25 +13,20 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {availableServiceSpares} from '@erpx/inventory-server/public/inventory-consumption';
 import {nativeMaintenanceOrgNodes} from './native-org-nodes';
 import {
- MAINTENANCE_RD_WORK_ASSETS,
- MAINTENANCE_RD_WORK_CONSUMPTIONS,
- MAINTENANCE_RD_WORK_DOWNTIME,
- MAINTENANCE_RD_WORK_HISTORY,
- MAINTENANCE_RD_WORK_ITEMS,
  nativeMaintenanceReadAll,
 } from './native-maintenance-plan';
 const args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];
 function access(a:WorkContext,write=false){requirePermission(a,write?'records.write':'records.read');if(!hasModuleAccess(a.modules,'maintenance'))throw new ApiError(403,'MODULE_FORBIDDEN','Your current role cannot access maintenance.');}
 function bindRepository(write:SqlDatabase,a:WorkContext,canReadParts=true):MaintenanceRepository {
  return {
-  items:async()=>(await nativeMaintenanceReadAll<Work>(MAINTENANCE_RD_WORK_ITEMS,[a.userId,...args(a)],write,a)).results,
-  assets:async()=>(await nativeMaintenanceReadAll<Row>(MAINTENANCE_RD_WORK_ASSETS,args(a),write,a)).results,
+  items:async()=>(await nativeMaintenanceReadAll<Work>('maintenance_rd_work_items',[a.userId,...args(a)],write,a)).results,
+  assets:async()=>(await nativeMaintenanceReadAll<Row>('maintenance_rd_work_assets',args(a),write,a)).results,
   nodes:async()=>nativeMaintenanceOrgNodes(a),
   spares:branchId=>canReadParts?availableServiceSpares(write,a,branchId):Promise.resolve({stock:[],lots:[]}),
-  consumptions:async id=>canReadParts?(await nativeMaintenanceReadAll<Row>(MAINTENANCE_RD_WORK_CONSUMPTIONS,[id],write,a)).results:[],
-  history:async id=>(await nativeMaintenanceReadAll<Row>(MAINTENANCE_RD_WORK_HISTORY,[id],write,a)).results,
+  consumptions:async id=>canReadParts?(await nativeMaintenanceReadAll<Row>('maintenance_rd_work_consumptions',[id],write,a)).results:[],
+  history:async id=>(await nativeMaintenanceReadAll<Row>('maintenance_rd_work_history',[id],write,a)).results,
   async downtime(input){const values:unknown[]=[...args(a),input.to,input.from,input.query||null,input.cursor?.endedAt??null,input.cursor?.id??null,input.recordId||null,input.recordId?1:Math.max(1,Math.min(51,input.limit+1))];
- return (await nativeMaintenanceReadAll<MaintenanceDowntimeEvidenceRow>(MAINTENANCE_RD_WORK_DOWNTIME,values,write,a)).results;
+ return (await nativeMaintenanceReadAll<MaintenanceDowntimeEvidenceRow>('maintenance_rd_work_downtime',values,write,a)).results;
  }
  };
 }

@@ -20,7 +20,7 @@ type Node = {
     company_id: string;
     status: string;
 };
-export interface AccessDiagnosisPorts {
+interface AccessDiagnosisPorts {
     session(): Promise<{
         session: {
             user: {

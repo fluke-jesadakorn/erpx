@@ -1,23 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  staffTaskPointHead,
-  staffProjectByRefHead,
-} from '../../../modules/projects/server/src/adapters/read-tail-r34';
+import { staffProjectByRefHead } from '../../../modules/projects/server/src/adapters/read-tail-r34';
 
 const srcRoot = resolve(__dirname, '../../../modules/projects/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
 // Verbatim pre-dedupe inline heads from HEAD before the r34 edit. Byte-identity
 // oracles only; they are never live query sources.
-const a1 = 'SELECT id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version FROM staff_tasks WHERE id=? AND company_id=?';
-const a2 = "SELECT (to_jsonb(t)-'updated_at')::text image FROM staff_tasks t WHERE id=? AND company_id=?";
-const a3 = `SELECT jsonb_build_object('task',to_jsonb(t),'project',(SELECT to_jsonb(p) FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id),'delegations',(\${orderedImageAggregateHead('d','id')} FROM staff_task_delegations d WHERE d.task_id=t.id AND d.company_id=t.company_id),'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(\${orderedImageAggregateHead('s','id')} FROM approval_steps s WHERE s.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_type='task' AND i.record_id=t.id AND i.company_id=t.company_id),'origin',(SELECT jsonb_agg(jsonb_build_object('origin',to_jsonb(o),'post',to_jsonb(p)) ORDER BY o.post_id) FROM social_task_origins o LEFT JOIN social_posts p ON p.id=o.post_id WHERE o.task_id=t.id))::text image FROM staff_tasks t WHERE t.id=? AND t.company_id=?`;
-const a4 = 'SELECT t.id,t.company_id,t.project_id,t.version,t.title,t.due_at,t.assignee_user_id,t.creator_user_id,t.state,(SELECT p.owner_user_id FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id) project_owner_id FROM staff_tasks t WHERE t.id=? AND t.company_id=? FOR UPDATE OF t';
-const a3Columns = a3.slice('SELECT '.length, -' FROM staff_tasks t WHERE t.id=? AND t.company_id=?'.length);
-const a4Columns = a4.slice('SELECT '.length, -' FROM staff_tasks t WHERE t.id=? AND t.company_id=? FOR UPDATE OF t'.length);
-
 const b1 = 'SELECT to_jsonb(p) FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id';
 const b2 = 'SELECT p.owner_user_id FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id';
 const b3 = '(SELECT pr.title FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id)';
@@ -27,15 +17,9 @@ const b6 = 'SELECT 1 FROM staff_projects hp WHERE hp.id=hs.source_id AND hp.comp
 const b7 = 'SELECT 1 FROM staff_projects pr WHERE pr.id=${alias}.audience_id AND pr.company_id=${alias}.company_id';
 
 describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedupe', () => {
-  test('Family A: one point head reproduces all four former inline heads byte for byte', () => {
-    expect(staffTaskPointHead('id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version')).toBe(a1);
-    expect(staffTaskPointHead("(to_jsonb(t)-'updated_at')::text image", 't')).toBe(a2);
-    expect(staffTaskPointHead(a3Columns, 't', 't.')).toBe(a3);
-    expect(`${staffTaskPointHead(a4Columns, 't', 't.')} FOR UPDATE OF t`).toBe(a4);
-    for (const head of [a1, a2, a3, a4]) {
-      expect(head).toContain(' FROM staff_tasks');
-      expect(head).toMatch(/WHERE (?:t\.)?id=\? AND (?:t\.)?company_id=\?/);
-    }
+  test('Family A: retired staff_tasks point head is gone; reads run native kinds', () => {
+    expect(src('read-tail-r34.ts')).not.toContain('staffTaskPointHead');
+    expect(src('read-tail-r34.ts')).toContain('export const staffProjectByRefHead');
   });
 
   test('Family B: one by-ref head reproduces all seven former inline heads byte for byte', () => {
@@ -55,26 +39,26 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
 
   test('Family A call sites now run native source and lock kinds', () => {
     const tp = src('task-purchases.ts');
-    expect(tp).toContain('PROJECTS_RD_TASK_SOURCE');
-    expect(tp).toContain('PROJECTS_LOCK_TASK_SOURCE');
-    expect(tp).toContain('PROJECTS_RD_TASK_IMAGE');
+    expect(tp).toContain('projects_rd_task_source');
+    expect(tp).toContain('projects_lock_task_source');
+    expect(tp).toContain('projects_rd_task_image');
     expect(tp).not.toContain('staffTaskPointHead(');
     expect(tp).not.toContain('${lock?\' FOR UPDATE\':\'\'}');
 
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
-    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
-    expect(st).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
-    expect(st).toContain('PROJECTS_RD_TASK_ALERT_IMAGE');
+    expect(st).not.toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(st).not.toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).not.toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(st).not.toContain('PROJECTS_RD_TASK_ALERT_IMAGE');
     expect(st).not.toContain('staffTaskPointHead');
     expect(st).not.toContain('FOR UPDATE OF t');
-    expect(st).toContain('.first<{project_id:string|null;version:number;');
+    expect(st).not.toContain('.first<{project_id:string|null;version:number;');
     expect(st).not.toContain('.bind(target.id,target.companyId).first<string>(\'image\')');
   });
 
   test('Family B call sites compose the helper; binds, gaps and tails are unchanged', () => {
     const chp = src('collaboration-home-projections.ts');
-    expect(chp).toContain("staffProjectByRefHead('pr.title','pr','p.audience_id','p.company_id')");
+    expect(chp.trim()).toBe('export {};');
 
     const chs = src('collaboration-home-sources.ts');
     expect(chs).toContain("staffProjectByRefHead('1','audience_project','p.audience_id','p.company_id','\\n      ')");
@@ -97,18 +81,17 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
 
   test('locks, spaced JOINs and r2-r33 helpers stay untouched', () => {
     for (const [file, symbol] of [
-      ['read-tail-r23.ts', 'projectAssignmentAuthorityReadSql'],
-      ['read-tail-r27.ts', 'projectMemberExistsSql'],
-      ['read-tail-r28.ts', 'assignmentViewerSelect'],
-      ['read-tail-r29.ts', 'orderedImageAggregateHead'],
       ['read-tail-r32.ts', 'projectPurchaseSourceHead'],
-      ['read-tail-r33.ts', 'projectPointReadHead'],
     ] as const) expect(src(file)).toContain(symbol);
-    expect(src('package-obligations.ts')).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
-    expect(src('people-evaluation-facts.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
-    expect(src('project-id-source.ts')).toContain('projectIdSql');
+    for (const gone of ['read-tail-r23.ts', 'read-tail-r27.ts', 'read-tail-r28.ts', 'read-tail-r29.ts', 'read-tail-r33.ts']) {
+      expect(() => src(gone)).toThrow();
+    }
+    expect(src('read-tail-r34.ts')).not.toContain('staffTaskPointHead');
+    expect(src('package-obligations.ts')).toContain('projects_lock_package_obligations');
+    expect(src('purchases.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(src('social-purchase-sources.ts')).toContain('projects_lock_project_members_share');
+    expect(src('people-evaluation-facts.ts')).toContain('projects_lock_project_members_share_exclusive');
+    expect(() => src('project-id-source.ts')).toThrow();
     expect(src('clock-cte.ts')).toContain('export const projectsClockCte=');
   });
 
@@ -122,7 +105,8 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
       }
     };
     walk(srcRoot);
-    // r33 left 105. Family A 4->1 removes 3; Family B 7->1 removes 6: 105-9 = 96.
-    expect(total).toBe(4); // Native allocation decisions resolve the project in Rust.
+    // Lane 238 retired the remaining TS heads: only the package-obligations
+    // row-source prefix SELECT remains in TS.
+    expect(total).toBe(0); // Native allocation decisions resolve the project in Rust.
   });
 });

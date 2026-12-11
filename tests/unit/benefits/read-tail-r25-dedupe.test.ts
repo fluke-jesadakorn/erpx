@@ -81,16 +81,16 @@ describe('benefits read-tail r25 source-probe head dedupe', () => {
     for (const name of ['benefits-read-sql.ts', 'record-purchases.ts']) {
       expect(src(name), name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(src('people-package-obligations.ts')).toContain('nativeBenefitLock(database,LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE)');
-    expect(src('purchases.ts')).toContain('nativeBenefitLock(database,LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE)');
-    expect(src('package-obligations.ts')).toContain('nativeBenefitLock(database,LK_PACKAGE_OBLIGATIONS_SHARE)');
+    expect(src('people-package-obligations.ts')).toContain('nativeBenefitLock(database,"benefits_lk_people_package_obligations_share")');
+    expect(src('purchases.ts')).toContain('nativeBenefitLock(database,"benefits_lk_source_read_share_row_exclusive")');
+    expect(src('package-obligations.ts')).toContain('nativeBenefitLock(database,"benefits_lk_package_obligations_share")');
     for (const name of ['people-package-obligations.ts', 'purchases.ts', 'package-obligations.ts']) {
       expect(src(name), name).not.toContain('LOCK TABLE');
     }
   });
 
-  test('retirement:ts-statements is 20, strictly below the r25 BEFORE=35 baseline', () => {
-    expect(kpi()).toBe(24);
+  test('retirement:ts-statements is 14, strictly below the r25 BEFORE=35 baseline', () => {
+    expect(kpi()).toBe(14);
     expect(kpi()).toBeLessThan(35);
   });
 });

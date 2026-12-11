@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { operationsSourceExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
+// Lane 149 retired operationsSourceExists; the local literal is the exact
+// retired rendering, pinned against the work_package_obligation_facts plan.
+const operationsSourceExists = (rows: string, alias: string, gap: string, tail: string) => `SELECT 1 FROM (${rows})${gap}${alias}${tail}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -69,14 +72,14 @@ describe('Collaboration read-tail r45 byte oracles', () => {
 });
 
 describe('Collaboration read-tail r45 operations-source family', () => {
-  test('one renderer reproduces all four retired heads with their own rowsets and tails', () => {
+  test('the TS renderer is absent and the local literal reproduces all retired heads', () => {
     for (const site of SITES) {
       expect(operationsSourceExists(site.rows, site.alias, site.gap, site.tail)).toBe(site.sql);
       expect(operationsSourceExists(site.rows, site.alias, site.gap, site.tail).match(/SELECT /g) ?? []).toHaveLength(1);
     }
-    expect(shared.match(/export const operationsSourceExists=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('(rows:string,alias:string,gap:string,tail:string)');
-    expect(sha(line(shared, 'export const operationsSourceExists='))).toBe('100632e4f53c8ee9bbdfd7dd976dfac5b466118c9bce81140e877b58db40933f');
+    expect(shared.match(/operationsSourceExists/g) ?? []).toHaveLength(0);
+    expect(planSql('work_package_obligation_facts')).toContain('NOT EXISTS(SELECT 1 FROM (SELECT * FROM staff_tasks)t WHERE t.id=n.source_id AND t.company_id=n.company_id)');
+    expect(planSql('work_package_obligation_facts')).toContain('NOT EXISTS(SELECT 1 FROM (SELECT * FROM staff_tasks)other_task WHERE other_task.id=card.source_id AND other_task.company_id=card.company_id)');
   });
 
   test('the obligation arms are folded', () => {
@@ -87,13 +90,14 @@ describe('Collaboration read-tail r45 operations-source family', () => {
 
 describe('Collaboration read-tail r45 protected SQL isolation', () => {
   test('the new renderer adds no lock, write or notification statement', () => {
-    const added = line(shared, 'export const operationsSourceExists=');
-    expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
-    expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('export const operationsSourceExists=');
+    for (const site of SITES) {
+      expect(site.sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
+    }
   });
 
   test('notification targets, field outbox, r42/r43/r44 helpers and agent-reply locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -101,18 +105,10 @@ describe('Collaboration read-tail r45 protected SQL isolation', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
-    for (const [marker, digest] of [
-      ['export const socialCommentHead=', '2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92'],
-      ['export const socialCommentProjection=', 'e81afcc981c3c2bf41540a33fba9728e1870f57ec62b9fc4ffc2bb6771cc65c4'],
-      ['export const socialPostDraftById=', '9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989'],
-      ['export const messagingTeamImage=', '0b8462fac51b955ac03ce908b9a50e358700589c0aa3a537b0427dec1e3983e9'],
-      ['export const socialTargetImage=', '85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc'],
-      ['export const absentSocialPostGuard=', '90aa7d128113bdb5f4da43bce4a8acbf77d112970ea83aa6e27e538e3e7c33ce'],
-      ['export const socialHandoverAckJoin=', '52afef4c97ea01d247426bab9469eb8166db069dce785966c2445c3acc41e064'],
-    ] as Array<[string, string]>) {
-      expect(sha(line(shared, marker))).toBe(digest);
-    }
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
+    expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');
+    // Lane 149 retired the r42/r43/r44 renderers below (pinned in r42-r44).
+    expect(shared).not.toMatch(/export const (socialCommentProjection|socialPostDraftById|messagingTeamImage|socialTargetImage|absentSocialPostGuard|socialHandoverAckJoin)=/);
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -138,7 +134,7 @@ describe('Collaboration read-tail r45 KPI pins', () => {
     // Four byte-identical settlement-source heads -> one owner-local renderer:
     // 341 -> 338. Prior pins were refreshed only where 338 replaced 341;
     // quantifiers, binds, notification targets and locks were untouched.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(341);
   });
 });

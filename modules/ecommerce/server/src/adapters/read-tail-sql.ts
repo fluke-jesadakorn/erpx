@@ -49,19 +49,13 @@ export const ecommerceOrderedList = (columns: string, from: string, where?: stri
  *  binds and source locks are unchanged. r25: the image projection keeps its
  *  trailing newline verbatim. r30: composes from ecommerceScalar; the projection
  *  byte (including its trailing newline) and both binds pass through unchanged. */
-export const ecommerceListingFrame = (projection: string, { l = 'l', c = 'c', p = 'p', withProduct = true }: { l?: string; c?: string; p?: string; withProduct?: boolean } = {}) =>
+const ecommerceListingFrame = (projection: string, { l = 'l', c = 'c', p = 'p', withProduct = true }: { l?: string; c?: string; p?: string; withProduct?: boolean } = {}) =>
   ecommerceScalar(`${projection} FROM ecommerce_listings ${l} JOIN ecommerce_channels ${c} ON ${c}.id=${l}.channel_id${withProduct ? ` JOIN commerce_products ${p} ON ${p}.id=${l}.product_id AND ${p}.company_id=${c}.company_id` : ''} WHERE ${l}.id=? AND ${c}.company_id=?`);
 /** r14: one parameterized listing-channel row read; the repository detail and
  *  attachment-facts callers rebuild byte-identically. Binds unchanged.
  *  r25: composes from the shared listing frame, byte-identically. */
 export const ecommerceListingChannelRow = (columns: string) =>
   ecommerceListingFrame(columns, { withProduct: false });
-/** r14: one parameterized source-identity read; the channel and listing source
- *  callers rebuild byte-identically. r27: closed alias param (default x; cart
- *  variant c) folds the cart/checkout source identity. r29: composes from the
- *  shared ecommerceOrderedList frame. Binds unchanged. */
-export const ecommerceSourceIdentity = (columns: string, from: string, alias = 'x') =>
-  ecommerceOrderedList(columns, from, `${alias}.id=?`);
 /** r15: one parameterized listing-evidence read; the attachment content and
  *  purchase-witness callers rebuild byte-identically. Binds unchanged. The
  *  projection may carry a trailing newline to preserve the caller's line break.

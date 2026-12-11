@@ -17,7 +17,7 @@ type Holding = Readonly<{
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
 /** The owner row shape. Keys stay snake_case so the workflow consumer is unchanged. */
-export type NativeTaskProjectionSource = Readonly<{
+type NativeTaskProjectionSource = Readonly<{
   state: string;
   version: number;
   company_id: string;

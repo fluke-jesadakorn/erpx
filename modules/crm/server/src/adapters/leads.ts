@@ -1,7 +1,7 @@
 import { nativeCrmExecute } from './native-crm-command';
 import { nativeCrmDetail, nativeCrmWorkspace } from './native-crm-workspace-detail';
 import { nativeCrmActivityWork } from './native-activity-workspace';
-import { nativeCrmReadAll, nativeCrmReadFirst, CRM_RD_OPPORTUNITY_LEAD, CRM_RD_LEAD_OPPORTUNITY_EVIDENCE, CRM_RD_LEAD_RECORDS, CRM_RD_LEAD_RECORDS_FILTERED } from './native-crm-read';
+import { nativeCrmReadAll, nativeCrmReadFirst } from './native-crm-read';
 import {commercePackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {filterCRMPurchasedWork} from "@erpx/crm-server/adapters/record-purchases";
 import 'server-only';
@@ -21,12 +21,11 @@ import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createCRMApplication,type CRMRepository,type CRMMutation} from "@erpx/crm-server/application/leads";
 import {crmLeadSchema,crmLeadChangeSchema,crmOpportunitySchema} from "@erpx/crm-server/domain/leads";
 import {requireCRMPurchasedRead,crmSourceAccess,withCRMPurchasedCommand,crmLeadCreateReferences,crmOpportunityReference} from "@erpx/crm-server/adapters/purchases";
-export {crmLeadSchema,crmLeadChangeSchema,crmOpportunitySchema} from "@erpx/crm-server/domain/leads";
-async function records(db:SqlDatabase,a:WorkContext,id?:string){const filtered=await commercePackageEnforcementMode()!=='disabled';return (await nativeCrmReadAll<Row>(filtered?CRM_RD_LEAD_RECORDS_FILTERED:CRM_RD_LEAD_RECORDS,[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,id??null,id??null],db)).results;}
+async function records(db:SqlDatabase,a:WorkContext,id?:string){const filtered=await commercePackageEnforcementMode()!=='disabled';return (await nativeCrmReadAll<Row>(filtered?'crm_rd_lead_records_filtered':'crm_rd_lead_records',[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,id??null,id??null],db)).results;}
 function application(a:WorkContext,provided?:SqlDatabase){let resource:Promise<SqlDatabase>|null=provided?Promise.resolve(provided):null;const database=()=>resource??=holdingResources(a.holdingId).then(x=>x.write);
 return createCRMApplication({actorId:a.userId,canRead:hasPermission(a,'commerce.read'),canSales:hasPermission(a,'commerce.sales'),canApprove:hasPermission(a,'commerce.approve'),clock:{now:()=>Date.now()},authorize:permission=>{requirePermission(a,permission);},activityWork:async()=>nativeCrmActivityWork(a),async repository(){const write=await database();const repository:CRMRepository={
 records:(id)=>records(write,a,id),
-async evidence(id){return nativeCrmReadFirst<Row>(CRM_RD_LEAD_OPPORTUNITY_EVIDENCE,[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,id],write);},
+async evidence(id){return nativeCrmReadFirst<Row>('crm_rd_lead_opportunity_evidence',[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,id],write);},
 
 replay:(key,operation,id,input)=>replayCommand(write,a,key,operation,id,input),commit:(mutation,result)=>commit(write,a,mutation,result),
 };return repository;}});}
@@ -62,7 +61,7 @@ async function commit<Result>(write:SqlDatabase,a:WorkContext,m:CRMMutation,resu
 
 async function translated<Result>(action:()=>Promise<Result>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 export function getCRMLead(a:WorkContext,id:string){return translated(async()=>{const db=(await holdingResources(a.holdingId)).write;await requireCRMPurchasedRead(db,a,{kind:'lead',id});return application(a,db).getLead(id);});}
-export function crmOpportunityEvidenceRow(a:WorkContext,id:string,provided?:SqlDatabase){return translated(async()=>{const db=provided??(await holdingResources(a.holdingId)).write;await requireCRMPurchasedRead(db,a);const source=await nativeCrmReadFirst<{lead_id:string}>(CRM_RD_OPPORTUNITY_LEAD,[id],db);if(source)await requireCRMPurchasedRead(db,a,{kind:'lead',id:source.lead_id});return application(a,db).evidence(id);});}
+export function crmOpportunityEvidenceRow(a:WorkContext,id:string,provided?:SqlDatabase){return translated(async()=>{const db=provided??(await holdingResources(a.holdingId)).write;await requireCRMPurchasedRead(db,a);const source=await nativeCrmReadFirst<{lead_id:string}>('crm_rd_opportunity_lead',[id],db);if(source)await requireCRMPurchasedRead(db,a,{kind:'lead',id:source.lead_id});return application(a,db).evidence(id);});}
 export function crmWorkspace(a:WorkContext){return translated(()=>nativeCrmWorkspace(a));}
 export function crmDetail(a:WorkContext,id:string,options:{includeSupport?:boolean}={}){return translated(()=>nativeCrmDetail(a,id,options));}
 function create(a:WorkContext,raw:unknown,key:string,provided?:SqlDatabase){const input=crmLeadSchema.parse(raw);return withCRMPurchasedCommand(a,{key,operation:'crm.lead.create',target:{kind:'lead',id:`lead-${key}`},purpose:'new-work',eligibleOwner:true,createInput:input,capabilities:[...(input.campaignId||input.sourceKind==='form'?['sales.marketing']:[]),...(input.sourceKind==='pms'?['pms.reservations']:[])]},async db=>{await crmLeadCreateReferences(db,a,input);return application(a,db).create(input,key);},provided);}

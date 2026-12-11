@@ -3,14 +3,14 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {procurementAttachmentCommerceSourceLocks,procurementAttachmentCommerceSourceImage} from '@erpx/commerce-server/public/procurement-attachment-sources';
 import {commerceAttachmentFinanceSourceImage} from '@erpx/finance-server/public/commerce-attachment-sources';
 import {procurementCommerceSourceReadLocks} from '@erpx/procurement-server/adapters/commerce-source-locks';
-import {nativeProcurementReadFirst,PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE,PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE} from './native-procurement-read';
+import {nativeProcurementReadFirst} from './native-procurement-read';
 const targets=['procurement_rfq','supplier_bill_match'] as const;
-export type ProcurementAttachmentReadTarget=typeof targets[number];
+type ProcurementAttachmentReadTarget=typeof targets[number];
 export function isProcurementAttachmentReadTarget(target:string):target is ProcurementAttachmentReadTarget{return (targets as readonly string[]).includes(target);}
 export function procurementAttachmentReadSourceLocks(database:SqlDatabase){return [...procurementAttachmentCommerceSourceLocks(database),...procurementCommerceSourceReadLocks(database)];}
 type Native={image:string;warehouse_id:string|null;product_ids:string[];supplier_ids:string[];order_id:string|null;invoice_id:string|null;receipt_ids:string[]};
 export async function procurementAttachmentReadSourceImage(database:SqlDatabase,companyId:string,target:ProcurementAttachmentReadTarget,id:string){
- const source=await nativeProcurementReadFirst<Native>(target==='procurement_rfq'?PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE:PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE,[id,companyId],database);
+ const source=await nativeProcurementReadFirst<Native>(target==='procurement_rfq'?'procurement_rd_attachment_rfq_source_image':'procurement_rd_attachment_bill_source_image',[id,companyId],database);
  if(!source)return null;
  return JSON.stringify([source.image,await procurementAttachmentCommerceSourceImage(database,{companyId,warehouseId:source.warehouse_id,productIds:source.product_ids,orderId:source.order_id,receiptIds:source.receipt_ids}),await commerceAttachmentFinanceSourceImage(database,{companyId,partyIds:[...new Set(source.supplier_ids)].sort(),invoiceIds:source.invoice_id?[source.invoice_id]:[],journalIds:[]})]);
 }

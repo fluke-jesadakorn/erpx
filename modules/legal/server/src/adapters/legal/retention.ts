@@ -16,9 +16,9 @@ import {promisify} from "node:util";
 import {runtimeResourcePath} from "@erpx/platform-runtime-server/public/runtime/resources";
 import {createLegalRetentionApplication,type LegalDestructionManifest} from "@erpx/legal-server/application/retention";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
-import { legalRetention } from '@erpx/collaboration-server/public/native/native-legal-retention';
+import {legalRetention} from '@erpx/collaboration-server/public/native/native-legal-retention';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_RETENTION_NO_HOLD,LEGAL_GUARD_RETENTION_POLICY_VERSION,LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,LEGAL_RD_RETENTION_DESTRUCTION,LEGAL_RD_RETENTION_POLICY,LEGAL_RD_RETENTION_POLICY_APPROVED} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst} from '../native-legal-read';
 /** Exact projection of the native `retention` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
 type LegalRetentionRead={policies:Record<string,unknown>[];assignment:(Record<string,unknown>&{id:string})|null;requests:(Record<string,unknown>&{id:string})[];};
@@ -47,22 +47,22 @@ policy:(facts:{policyId:string | undefined;companyId:string;})=>nativeLegalReadF
           created_by: string;
           state: string;
           version: number;
-        }>(LEGAL_RD_RETENTION_POLICY,[facts.policyId??null,facts.companyId],db),
+        }>('legal_rd_retention_policy',[facts.policyId??null,facts.companyId],db),
 async decidePolicy(facts){return stage(await nativeRet.decidePolicy(facts));},
-approvedPolicy:(facts:{policyId:string | undefined;companyId:string;})=>nativeLegalReadFirst<{ id: string; days: number; version: number }>(LEGAL_RD_RETENTION_POLICY_APPROVED,[facts.policyId??null,facts.companyId],db),
+approvedPolicy:(facts:{policyId:string | undefined;companyId:string;})=>nativeLegalReadFirst<{ id: string; days: number; version: number }>('legal_rd_retention_policy_approved',[facts.policyId??null,facts.companyId],db),
 async assignRetention(facts){return stage(await nativeRet.assignRetention(facts));},
-eligibleAssignment:(facts:{id:string;now:number;})=>nativeLegalReadFirst<{ policy_id: string; policy_version: number }>(LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,[facts.id,facts.now],db),
+eligibleAssignment:(facts:{id:string;now:number;})=>nativeLegalReadFirst<{ policy_id: string; policy_version: number }>('legal_rd_retention_assignment_eligible',[facts.id,facts.now],db),
 async requestDestruction(facts){return stage(await nativeRet.requestDestruction(facts));},
 destruction:(facts:{requestId:string | undefined;id:string;})=>nativeLegalReadFirst<{
         id: string;
         state: string;
         requested_by: string;
         approved_by: string | null;
-      }>(LEGAL_RD_RETENTION_DESTRUCTION,[facts.requestId??null,facts.id],db),
+      }>('legal_rd_retention_destruction',[facts.requestId??null,facts.id],db),
 async changeDestruction(facts){return stage(await nativeRet.changeDestruction(facts));},
 async advanceRecord(facts){return stage(await nativeRet.advanceRecord({now:facts.now,itemId:facts.id}));},
-requireRetentionPolicyVersion:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_RETENTION_POLICY_VERSION,key,"retention-policy-version",values,db)),
-requireRetentionNoHold:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_RETENTION_NO_HOLD,key,"retention-no-hold",values,db)),
+requireRetentionPolicyVersion:(key,values)=>stage(nativeLegalGuard('legal_guard_retention_policy_version',key,"retention-policy-version",values,db)),
+requireRetentionNoHold:(key,values)=>stage(nativeLegalGuard('legal_guard_retention_no_hold',key,"retention-no-hold",values,db)),
 guardChanges:(id,version,key,edit,allowFrozen)=>guards(db,a,id,version,key,edit,allowFrozen).map(stage),companyLock:()=>stage(lock(db,a.companyId)),event:async(id,action,note,version,identifier,now)=>stage(await nativeRet.event({id,action,note,version,identifier,now})),replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),commit:async(key,operation,input,id,version,result,writes)=>{const receipt=await nativeLegalCommandCommit(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_RETENTION_REPOSITORY_MISMATCH");return statement;}));await recordLegalRetentionExecution(db,a,key,operation,input);return receipt;},
 }});}
 export async function retentionView(db:SqlDatabase,a:WorkContext,id?:string){requirePermission(a,"legal.read");if(await legalPackageEnforcementMode()!=="disabled"){if(id)await requireLegalItemPurchasedRead(db,a,await access(db,a,id),["legal.obligations"]);else if((await legalPurchaseControls(db,a))?.["legal.obligations"]?.history===false)throw new ApiError(403,"PACKAGE_REQUIRED","Legal obligations history is required.");}const view=await nativeLegalAuxiliaryRead<LegalRetentionRead>(a,'retention',id);return application(db,a,view).retentionView(id);}

@@ -69,5 +69,9 @@ name = "production_profiles_http"
 path = "../../../tests/unit/manufacturing/rust-production-profiles-http.test.rs"
 
 [[test]]
+name = "manufacturing_finance_record_sources"
+path = "../../../tests/unit/manufacturing/rust-manufacturing-finance-record-sources.test.rs"
+
+[[test]]
 name = "manufacturing_order_events_http"
 path = "../../../tests/unit/manufacturing/rust-order-events-http.test.rs"

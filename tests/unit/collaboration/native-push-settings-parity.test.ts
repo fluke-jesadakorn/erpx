@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createWebPushApplication, type WebPushPorts } from '@erpx/collaboration-server/application/web-push';
+import { createWebPushApplication } from '@erpx/collaboration-server/application/web-push';
 import type { Preference } from '@erpx/collaboration-server/domain/web-push';
+type WebPushPorts = Parameters<typeof createWebPushApplication>[0];
 
 type Settings = Parameters<ReturnType<typeof createWebPushApplication>['pushSettings']>[0];
 const actor = {

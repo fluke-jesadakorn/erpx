@@ -2,11 +2,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { crmProjectionFromSql, crmSelectBodySql } from '../../../modules/crm/server/src/adapters/read-tail-r46-sql';
-import {
-  crmCaseEventReadSql,
-  crmOpportunityProbeSql,
-} from '../../../modules/crm/server/src/adapters/read-tail-r28-sql';
-import { crmOpportunitySourceAnchorSql } from '../../../modules/crm/server/src/adapters/read-tail-r36-sql';
 import { crmSalesOpportunitySql } from '../../../modules/crm/server/src/adapters/read-tail-r37-sql';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
@@ -29,31 +24,31 @@ const retired = [
   {
     name: 'r28 case-event history head',
     file: 'read-tail-r28-sql.ts',
-    rendered: crmCaseEventReadSql('*', 'lead_id=?', ' ORDER BY created_at DESC,id DESC'),
+    rendered: crmProjectionFromSql('*', 'crm_case_events WHERE lead_id=? ORDER BY created_at DESC,id DESC'),
     sql: 'SELECT * FROM crm_case_events WHERE lead_id=? ORDER BY created_at DESC,id DESC',
   },
   {
     name: 'r28 case-event create snapshot head',
     file: 'read-tail-r28-sql.ts',
-    rendered: crmCaseEventReadSql('snapshot_json::text snapshot_json', "id=? AND lead_id=? AND action='create' AND actor_id=?"),
+    rendered: crmProjectionFromSql('snapshot_json::text snapshot_json', "crm_case_events WHERE id=? AND lead_id=? AND action='create' AND actor_id=?"),
     sql: "SELECT snapshot_json::text snapshot_json FROM crm_case_events WHERE id=? AND lead_id=? AND action='create' AND actor_id=?",
   },
   {
     name: 'r28 opportunity evidence source probe',
     file: 'read-tail-r28-sql.ts',
-    rendered: crmOpportunityProbeSql('lead_id', 'id=?'),
+    rendered: crmProjectionFromSql('lead_id', 'crm_opportunities WHERE id=?'),
     sql: 'SELECT lead_id FROM crm_opportunities WHERE id=?',
   },
   {
     name: 'r28 opportunity existence probe',
     file: 'read-tail-r28-sql.ts',
-    rendered: crmOpportunityProbeSql('1', 'lead_id=?'),
+    rendered: crmProjectionFromSql('1', 'crm_opportunities WHERE lead_id=?'),
     sql: 'SELECT 1 FROM crm_opportunities WHERE lead_id=?',
   },
   {
     name: 'r36 opportunity-with-lead source anchor',
     file: 'read-tail-r36-sql.ts',
-    rendered: crmOpportunitySourceAnchorSql('1', ' AND lead.company_id=?'),
+    rendered: crmProjectionFromSql('1', 'crm_opportunities opportunity JOIN crm_leads lead ON lead.id=opportunity.lead_id AND lead.company_id=?'),
     sql: 'SELECT 1 FROM crm_opportunities opportunity JOIN crm_leads lead ON lead.id=opportunity.lead_id AND lead.company_id=?',
   },
   {
@@ -82,8 +77,8 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
   });
 
   test('consumer helpers route their former inline heads through the one renderer', () => {
-    const r28 = src('read-tail-r28-sql.ts'), r36 = src('read-tail-r36-sql.ts'), r37 = src('read-tail-r37-sql.ts');
-    for (const [name, text] of [['r28', r28], ['r36', r36], ['r37', r37]] as const) {
+    const r37 = src('read-tail-r37-sql.ts');
+    for (const [name, text] of [['r37', r37]] as const) {
       expect(text).toContain('crmProjectionFromSql');
       expect(text).toContain("'./read-tail-r46-sql'");
       expect(text).toContain('crmProjectionFromSql(');
@@ -93,12 +88,7 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
       expect(text).not.toContain('`SELECT ${projection} FROM ${from} WHERE ${tail}`');
       void name;
     }
-    expect(r28.match(/crmProjectionFromSql\(/g)).toHaveLength(2);
-    expect(r36.match(/crmProjectionFromSql\(/g)).toHaveLength(1);
     expect(r37.match(/crmProjectionFromSql\(/g)).toHaveLength(1);
-    // r37 keeps the two read heads it did not retire this round.
-    expect((r28.match(/SELECT /g) ?? []).length).toBe(0);
-    expect((r36.match(/SELECT /g) ?? []).length).toBe(0);
     expect((r37.match(/SELECT /g) ?? []).length).toBe(0);
   });
 
@@ -106,37 +96,38 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts');
     // The lead case-event history read moved to the native owner with the
     // retired projection, single bind and ORDER BY; the purchases snapshot
-    // call site still composes the TS helper.
-    expect(leads).toContain('async history(id){return nativeCrmCaseEventHistory(a,id);}');
+    // call site still composes the TS helper. No TS history bridge remains.
+    expect(leads).not.toContain('nativeCrmCaseEventHistory(a,id)');
     const native = src('crm_case_event_history_postgres.rs');
     expect(native).toContain('e.id,e.lead_id,e.opportunity_id,e.version,e.action,e.actor_id,e.reason,e.snapshot_json,e.created_at');
     expect(native).toContain('FROM crm_case_events e WHERE e.lead_id=$1 ORDER BY e.created_at DESC,e.id DESC');
-    expect(purchases).toContain('CRM_RD_CASE_EVENT_CREATE_SNAPSHOT');
+    expect(purchases).toContain('crm_rd_case_event_create_snapshot');
     expect(purchases).not.toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
-    expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
+    expect(leads).toContain('crm_rd_opportunity_lead');
     expect(leads).not.toContain("crmOpportunityProbeSql('lead_id','id=?')");
-    expect(purchases).toContain('CRM_RD_OPPORTUNITY_LEAD_EXISTS');
+    expect(purchases).toContain('crm_rd_opportunity_lead_exists');
     expect(leads).not.toContain('SELECT * FROM crm_case_events WHERE lead_id=?');
     expect(purchases).not.toContain('SELECT snapshot_json::text snapshot_json FROM crm_case_events');
     expect(leads).not.toContain('SELECT lead_id FROM crm_opportunities WHERE id=?');
     expect(purchases).not.toContain('SELECT 1 FROM crm_opportunities WHERE lead_id=?');
 
-    expect(src('attachment-purchases.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE');
-    expect(src('attachment-read.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
+    expect(src('attachment-purchases.ts')).toContain('crm_rd_attachment_opportunity_source');
+    expect(src('attachment-read.ts')).toContain('crm_rd_attachment_opportunity_image');
     expect(purchases).toContain('crmSalesOpportunitySql(');
-    expect(src('sales-projection.ts')).not.toContain('crmSalesOpportunitySql(');
-    expect(src('sales-projection.ts')).toContain('CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS');
+    expect(src('native-crm-sales-projection.ts')).not.toContain('crmSalesOpportunitySql(');
+    expect(src('native-crm-sales-projection.ts')).toContain('/crm/sales-projection/opportunity-counts');
+    expect(src('sales_projection_postgres.rs')).toContain('COUNTS_SQL');
     expect(src('record-purchases.ts')).not.toContain('crmSalesOpportunitySql(');
-    expect(src('record-purchases.ts')).toContain('CRM_RD_ANALYTICS_WORK_FILTER');
+    expect(src('record-purchases.ts')).toContain('crm_rd_analytics_work_filter');
   });
 
   test('leaves crmSelectOneSql/crmUnionAllSql, locks, receipts and cross-owner exports untouched', () => {
     expect(src('read-tail-r42-sql.ts')).toContain('export const crmSelectOneSql = (body: string) => `SELECT 1 FROM ${body}`');
     expect(src('read-tail-r44-sql.ts')).toContain('export const crmUnionAllSql = (body: string) => `UNION ALL ${crmSelectBodySql(body)}`');
-    expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
+    expect(src('sales-package-obligations.ts')).toContain('crm_rd_sales_package_obligations');
     expect(src('sales-package-obligations.ts')).not.toContain('crm_lead_activity_events event JOIN command_receipts receipt');
-    expect(src('purchases.ts')).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
+    expect(src('purchases.ts')).toContain('crm_lock_purchase_sources');
+    expect(src('purchases.ts')).toContain('crm_rd_command_receipt_exists');
     expect(src('purchases.ts')).toContain('@erpx/pms-server/public/crm-purchase-sources');
   });
 
@@ -152,14 +143,14 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
 
   test('the lead records reader is a native owner read', () => {
     const leads = src('leads.ts');
-    expect(leads).toContain('CRM_RD_LEAD_RECORDS');
+    expect(leads).toContain('crm_rd_lead_records');
     expect(leads).not.toContain('db.prepare(');
     expect(leads).not.toContain('crmSelectBodySql(');
     expect((leads.match(/SELECT /g) ?? []).length).toBe(0);
   });
 
   test('retirement:ts-statements folds the projection/FROM head (40 -> 39)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(40);
   });
 });

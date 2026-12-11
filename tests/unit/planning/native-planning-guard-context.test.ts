@@ -36,11 +36,11 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: workflow.assertion,
 }));
 
-// Minimal stubs so the real Collaboration guard flush (runGuardEffects) can
-// load; only the flush itself is exercised below.
+// Minimal stubs so the real Collaboration commit (nativeCollaborationCommit)
+// can load; only the guard flush inside it is exercised below.
 vi.mock('@erpx/identity-access-server/public/iam-store', () => ({ iamMutationGuards: () => [] }));
 vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
-  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => { throw new Error('unused'); } }),
+  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => ({ run: async () => workflow.result }) }),
   workflowActiveContext: async () => null,
   workflowActiveGrant: async () => false,
 }));
@@ -65,10 +65,8 @@ vi.mock('@erpx/collaboration-server/adapters/native-collaboration-command', () =
 import {
   nativePlanningGuard,
   nativePlanningWrite,
-  PLANNING_GUARD_RESOURCE_VERSION,
-  PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP,
 } from '../../../modules/planning/server/src/adapters/native-planning-read';
-import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
+import { nativeCollaborationCommit } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 // Owner-planned statements returned by the stubbed native transport.
@@ -108,8 +106,8 @@ function fakeDb(label: string) {
 
 const asDb = (db: ReturnType<typeof fakeDb>) => db as unknown as SqlDatabase;
 const guard = (database: ReturnType<typeof fakeDb>, key = 'orig-key') =>
-  nativePlanningGuard(asDb(database), key, 'resource-version', PLANNING_GUARD_RESOURCE_VERSION, VALUES) as unknown as Guard;
-const actor = { companyId: 'company-acme' } as unknown as Parameters<typeof runGuardEffects>[2];
+  nativePlanningGuard(asDb(database), key, 'resource-version', 'resources.guard-resource-version', VALUES) as unknown as Guard;
+const actor = { companyId: 'company-acme' } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
 
 const ENV = 'ERPX_NATIVE_PLANNING_LANE36_CONFIG';
 const originalConfig = process.env[ENV];
@@ -134,7 +132,7 @@ beforeEach(() => {
   nativeRequestMock.request.mockImplementation(async (_url: unknown, init: { body?: string }) => {
     const body = JSON.parse(String(init?.body)) as { kind?: string; values?: unknown[] };
     bodies.push(body);
-    const statement = body.kind === PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP
+    const statement = body.kind === 'attachments.planning-scenario-version-step'
       ? { sql: WRITE_SQL, values: WRITE_VALUES }
       : { sql: GUARD_SQL, values: VALUES };
     return new Response(JSON.stringify({ data: { statements: [statement] } }), {
@@ -154,7 +152,7 @@ describe('nativePlanningGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard(captured).withContext({ holdingId: 'holding-9', companyId: 'company-acme', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflow.result);
-    expect(bodies).toEqual([{ kind: PLANNING_GUARD_RESOURCE_VERSION, values: VALUES }]);
+    expect(bodies).toEqual([{ kind: 'resources.guard-resource-version', values: VALUES }]);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]).toMatchObject({
       id: 'caller-key',
@@ -226,7 +224,7 @@ describe('nativePlanningGuard through the Collaboration guard flush', () => {
     const captured = fakeDb('captured');
     const caller = fakeDb('caller');
     const effects = [guard(captured)] as unknown as SqlStatement[];
-    await runGuardEffects(asDb(caller), effects, actor, 'flush-key');
+    await nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]!.db).toBe(asDb(caller));
     expect(workflow.calls[0]!.id).toBe('flush-key');
@@ -242,7 +240,7 @@ describe('nativePlanningGuard through the Collaboration guard flush', () => {
     const caller = fakeDb('caller');
     const foreign = fakeDb('foreign');
     const effects = [foreign.prepare('foreign-sql'), guard(captured)] as unknown as SqlStatement[];
-    await expect(runGuardEffects(asDb(caller), effects, actor, 'flush-key')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    await expect(nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects)).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
     expect(workflow.calls).toHaveLength(0);
   });
 });
@@ -252,13 +250,13 @@ describe('nativePlanningWrite caller context', () => {
     const captured = fakeDb('captured');
     const first = fakeDb('first');
     const second = fakeDb('second');
-    const write = nativePlanningWrite(PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP, WRITE_VALUES, asDb(captured)) as unknown as Guard;
+    const write = nativePlanningWrite('attachments.planning-scenario-version-step', WRITE_VALUES, asDb(captured)) as unknown as Guard;
     await write.withContext({ holdingId: 'holding-9', companyId: 'company-acme', db: asDb(first), now: 1 }).withContext({ db: asDb(second) }).run();
     expect(second.prepared).toEqual([WRITE_SQL]);
     expect(first.prepared).toEqual([]);
     expect(captured.prepared).toEqual([]);
 
-    await nativePlanningWrite(PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP, WRITE_VALUES, asDb(captured)).run();
+    await nativePlanningWrite('attachments.planning-scenario-version-step', WRITE_VALUES, asDb(captured)).run();
     expect(captured.prepared).toEqual([WRITE_SQL]);
   });
 });

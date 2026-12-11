@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import {
   nativePosEvidenceDetail,
-  type NativePosEvidenceDetailRow,
 } from '../../../modules/pos/server/src/adapters/native-lane-25/detail-client';
+
+type NativePosEvidenceDetailRow = NonNullable<Awaited<ReturnType<typeof nativePosEvidenceDetail>>>;
 
 const ENV = 'ERPX_NATIVE_POS_LANE25_CONFIG';
 const previous = process.env[ENV];

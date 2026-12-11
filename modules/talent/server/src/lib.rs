@@ -15,6 +15,8 @@
 //!   handoff) executed by a native sqlx adapter behind an axum owner route;
 //! - executive-evidence point read (open requisition and bounded application
 //!   row) executed by a native sqlx adapter behind an axum owner route;
+//! - executive evidence search and metric rows (enforced/open variants with
+//!   the metric authority/history gate) on the same mounted evidence router;
 //! - talent work-queue rows (`talent_rd_work_applications` plan) exposed as
 //!   a bounded public port on a caller `PgConnection` for Work Projection
 //!   binding, with the retained presentation and purchase redaction.

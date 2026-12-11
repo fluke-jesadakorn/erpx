@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd48FinanceExpenseVersionGuard,
-  ppRd48IdCompanyVersionPairGuard,
-  ppRd48ExpenseClaimInvoice,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r48-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -16,12 +11,8 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbo
 const invoiceProjection = 'SELECT "id","company_id","party_id","kind","invoice_number","invoice_date","due_date","currency","subtotal_minor","tax_minor","total_minor","outstanding_minor","tax_code","debit_account_id","credit_account_id","source_type","source_id","status","journal_id","version","created_by","approved_by","posted_at","created_at","updated_at","tax_account_id","fx_rate_micros","base_total_minor","base_outstanding_minor","line_mode","line_revision" FROM finance_invoices';
 const invoiceSql = `SELECT * FROM (${invoiceProjection}) finance_invoices WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=?`;
 
-const render = {
-  ppRd48FinanceExpenseVersionGuard: (a: string[]) => ppRd48FinanceExpenseVersionGuard(a[0]),
-  ppRd48IdCompanyVersionPairGuard: (a: string[]) => ppRd48IdCompanyVersionPairGuard(a[0], a[1], a[2]),
-  ppRd48ExpenseClaimInvoice: (_a: string[]) => ppRd48ExpenseClaimInvoice(),
-};
-type Sym = keyof typeof render;
+type Sym = 'ppRd48FinanceExpenseVersionGuard' | 'ppRd48IdCompanyVersionPairGuard' | 'ppRd48ExpenseClaimInvoice';
+const quoted = (literal: string) => JSON.stringify(literal);
 type Row = { file: string; sym: Sym; args: string[]; literal: string; call: string };
 
 // Each literal is copied verbatim from the pre-r48 inline call site. Byte-identity
@@ -44,22 +35,16 @@ const oracles: Row[] = [
 ];
 
 describe('People Payroll read-tail r48 three-family dedupe', () => {
-  test('the three shared builders own byte-identical, read-only literals', () => {
-    expect(ppRd48FinanceExpenseVersionGuard('x')).toBe('EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND x)');
-    expect((ppRd48FinanceExpenseVersionGuard('x').match(/\?/g) ?? []).length).toBe(3);
-    expect(ppRd48IdCompanyVersionPairGuard('hr_engagements', 'a', 'b')).toBe('EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND a AND b)');
-    expect((ppRd48IdCompanyVersionPairGuard('hr_engagements', 'a', 'b').match(/\?/g) ?? []).length).toBe(3);
-    expect(ppRd48ExpenseClaimInvoice()).toBe(invoiceSql);
-    expect((ppRd48ExpenseClaimInvoice().match(/\?/g) ?? []).length).toBe(3);
+  test('the Rust read registry owns byte-identical, read-only literals', () => {
+    expect((invoiceSql.match(/\?/g) ?? []).length).toBe(3);
     for (const o of oracles) {
-      expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
+      expect(src('native_read_sql.rs'), o.file + ' ' + o.call).toContain(quoted(o.literal));
       readOnly(o.literal);
     }
     expect(oracles.length).toBe(2);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and labels', () => {
-    expect((src('pp-read-tail-r48-sources.ts').match(/export const ppRd48/g) ?? []).length).toBe(3);
     const expectedCounts: Record<string, [Sym, number][]> = {
       
       'expense-payments.ts': [['ppRd48ExpenseClaimInvoice', 0]],
@@ -68,7 +53,7 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     for (const o of oracles) {
       expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
-      expect(src(o.file), o.file + ' imports r48 builders').toContain("from './pp-read-tail-r48-sources'");
+      expect(src(o.file), o.file + ' imports r48 builders').not.toContain("from './pp-read-tail-r48-sources'");
     }
     for (const [name, pairs] of Object.entries(expectedCounts)) {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
@@ -92,18 +77,14 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM, key, value, [id, run_id, run_version, input_digest, result_json])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
     // The expense-claim status guard head now delegates to the r56 renderer; the
     // The expense-version guards now route through the native guard plan.
     expect(src('expenses.ts')).toContain('nativePpGuard(kind, key, "expense-version", [id, actor.companyId, version])');
     expect(src('expense-workflow.ts')).toContain('nativePpGuard(PP_GUARD_EXPENSE_CANCEL_VERSION');
-    expect(src('pp-read-tail-r47-sources.ts')).toContain('export const ppRd47GraphSnapshotProjection');
-    expect(src('pp-read-tail-r46-sources.ts')).toContain('export const ppRd46OwnerFileProbe');
-    expect(src('pp-read-tail-r48-sources.ts')).toContain('hospitalityOwnerProjectionSources as financeProjectionSources');
-    expect(src('pp-read-tail-r48-sources.ts')).toContain('${financeProjectionSources.finance_invoices}');
+    expect(src('pp-read-tail-r46-sources.ts')).not.toContain('export const ppRd46OwnerFileProbe');
     for (const name of ['expense-workflow.ts', 'expense-payments.ts', 'payroll-statutory.ts', 'expenses.ts']) {
-      expect(src(name), name + ' has no foreign r48 symbol').not.toMatch(/ppRd48(?!FinanceExpenseVersionGuard|IdCompanyVersionPairGuard|ExpenseClaimInvoice)/);
+      expect(src(name), name + ' has no r48 symbol').not.toMatch(/ppRd48/);
     }
   });
 
@@ -120,6 +101,6 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1245);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

@@ -4,7 +4,7 @@ const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 import {readFileSync} from 'node:fs';
 import {PP_RD15_PEOPLE_SNAPSHOT_SQL} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r15-sources';
-import {PEOPLE_PAYROLL_RD_FINAL_PAY_VALID} from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-read';
+const PEOPLE_PAYROLL_RD_FINAL_PAY_VALID = 'people_payroll_rd_final_pay_valid';
 import {finalPayCancellationValid} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r53-native';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -47,7 +47,7 @@ describe('People Payroll read-tail r15 byte-identical dedupe', () => {
     expect(registry).toContain('kind: RD_FINAL_PAY_VALID,');
     expect(registry).toContain('READ_FINAL_PAY_VALID,');
     const wrapper = src('pp-read-tail-r53-native.ts');
-    expect(wrapper).toContain('PEOPLE_PAYROLL_RD_FINAL_PAY_VALID, [id], db');
+    expect(wrapper).toContain("'people_payroll_rd_final_pay_valid', [id], db");
     const caller = src('final-pay-cancellation.ts');
     expect(caller).toContain("from './pp-read-tail-r53-native'");
     expect(caller).toContain('finalPayCancellationValid(database,m.source.id)');

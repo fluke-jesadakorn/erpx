@@ -861,12 +861,10 @@ describe('talent offer/candidate native read port cutover', () => {
   });
 
   it('keeps the offer and candidate detail reads on the native client only', async () => {
-    const [talent, sensitive, bridge] = await Promise.all([
-      src('talent.ts'), src('attachments-sensitive-facts.ts'), src('native-talent-read.ts'),
+    const [sensitive, bridge] = await Promise.all([
+      src('attachments-sensitive-facts.ts'), src('native-talent-read.ts'),
     ]);
-    expect(talent).not.toContain("nativeTalentReadFirst<Row>('talent_rd_offers',[id],await database())");
-    expect(talent).not.toContain("nativeTalentReadFirst<Row>('talent_rd_hire_handoffs',[offerId],await database())");
-    expect(talent).not.toContain('NATIVE_TALENT_DETAIL_UNAVAILABLE');
+    await expect(src('talent.ts')).rejects.toThrow();
     expect(sensitive).toContain("'talent_rd_sensitive_offer'");
     expect(sensitive).toContain('[facts.targetId,facts.companyId],db)');
     expect(bridge).not.toMatch(/SELECT\s/);
@@ -1162,11 +1160,8 @@ describe('native-only Talent application detail GET cutover', () => {
   });
 
   it('deletes the compatibility detail reader; page consumers use the mounted owner route', async () => {
-    const source = await readFile(readerUrl, 'utf8');
-    expect(source).not.toContain('talentDetail');
-    expect(source).not.toContain('NATIVE_TALENT_DETAIL_UNAVAILABLE');
-    const publicSource = await readFile(new URL('../../../modules/talent/server/src/public/talent.ts', import.meta.url), 'utf8');
-    expect(publicSource).not.toContain('talentDetail');
+    await expect(readFile(readerUrl, 'utf8')).rejects.toThrow();
+    await expect(readFile(new URL('../../../modules/talent/server/src/public/talent.ts', import.meta.url), 'utf8')).rejects.toThrow();
     const pageSource = await readFile(new URL('../../../modules/talent/server/src/public/native-talent-detail-page.ts', import.meta.url), 'utf8');
     expect(pageSource).toContain('/talent/applications/${encodeURIComponent(id)}/detail');
     expect(pageSource).not.toContain('SELECT');

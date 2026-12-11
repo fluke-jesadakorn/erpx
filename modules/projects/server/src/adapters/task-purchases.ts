@@ -12,15 +12,15 @@ import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {deferProjectOwnerCheck,inProjectOwnerUnit,projectPurchaseControls,readReceiptOperation,requireProjectPurchasedRead,withProjectPurchasedCommand} from "@erpx/projects-server/adapters/purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativeProjectLock,nativeProjectReadFirst,PROJECTS_LOCK_TASK_SOURCE,PROJECTS_RD_TASK_IMAGE,PROJECTS_RD_TASK_SOURCE} from './native-projects-read';
+import {nativeProjectLock,nativeProjectReadFirst} from './native-projects-read';
 
 type TaskSource={id:string;company_id:string;branch_id:string|null;department_id:string|null;creator_user_id:string;assignee_user_id:string;project_id:string|null;template_id:string|null;schedule_id:string|null;state:string;version:number};
 const taskCommands=new WeakMap<SqlDatabase,{id:string;userId:string}>();
-export function projectTaskOwnsAttachmentAction(database:SqlDatabase,actor:StaffActor,id:string){const command=taskCommands.get(database);return command?.id===id&&command.userId===actor.userId;}
+
 async function taskSource(database:SqlDatabase,actor:StaffActor,id:string,lock=false){
  return lock
-  ? (await nativeProjectLock(PROJECTS_LOCK_TASK_SOURCE,[id,actor.companyId],database)).first<TaskSource>()
-  : nativeProjectReadFirst<TaskSource>(PROJECTS_RD_TASK_SOURCE,[id,actor.companyId],database);
+  ? (await nativeProjectLock('projects_lock_task_source',[id,actor.companyId],database)).first<TaskSource>()
+  : nativeProjectReadFirst<TaskSource>('projects_rd_task_source',[id,actor.companyId],database);
 }
 /** Actual task.project_id chooses this foundation. Ordinary Work/routine tasks
  * keep their owner; a requested project label never licenses an existing task. */
@@ -54,7 +54,7 @@ export async function withProjectTaskPurchasedCommand<Result>(owner:SqlDatabase,
   const expectedAssignee=replay||!command.configure?before?.assignee_user_id:command.assigneeUserId;
   const projects=[...new Set([before?.project_id,expectedProject].filter((id):id is string=>!!id))];
   let acknowledgement:Record<string,unknown>|undefined,completedImage:string|null=null;
-  const taskImage=async()=>(await nativeProjectReadFirst<{image:string}>(PROJECTS_RD_TASK_IMAGE,[command.id,actor.companyId],database))?.image??null;
+  const taskImage=async()=>(await nativeProjectReadFirst<{image:string}>('projects_rd_task_image',[command.id,actor.companyId],database))?.image??null;
   const key=`project-task-source:${randomUUID()}`;
   deferProjectOwnerCheck(database,actor.companyId,async()=>{
    const after=await taskSource(database,actor,command.id);

@@ -1,7 +1,7 @@
-import {serviceInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockMarkedRows,serviceInitialPhysicalStockSourceImages} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
-import {posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockMarkedRows,posInitialPhysicalStockSourceImages} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source-sql';
+import {serviceInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockMarkedRows} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
+import {posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockMarkedRows} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source-sql';
 import {supplyInventoryTerminalReceipts} from '@erpx/inventory-server/adapters/supply-terminal-receipts';
-import {manufacturingInitialPhysicalStockCountSourceRows,manufacturingInitialPhysicalStockMarkedRows,manufacturingInitialPhysicalStockSourceImages} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source-sql';
+import {manufacturingInitialPhysicalStockCountSourceRows,manufacturingInitialPhysicalStockMarkedRows} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source-sql';
 import {initialPhysicalStockCountSourceRows,initialPhysicalStockMarkedRows} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source-sql';
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import "server-only";
@@ -10,7 +10,7 @@ import {INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,nativeInventoryLockContract} fro
 import {qualityDisposalCountRows} from "@erpx/inventory-server/adapters/quality-count-purchases";
 import {qualityPurchaseSourceReadLocks} from "@erpx/quality-server/public/purchase-sources";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {clockCteSql,countMarkedJournalSql,allInitialPhysicalStockMarkedRowsSql,initialPhysicalCountJournalSql,initialPhysicalCountFinanceImagesSql,journalAccountLineExistsSql,terminalReceiptMatchSql,journalLineSumSql} from './read-tail-sql';
+import {clockCteSql,countMarkedJournalSql,allInitialPhysicalStockMarkedRowsSql,initialPhysicalCountJournalSql,journalAccountLineExistsSql,terminalReceiptMatchSql,journalLineSumSql} from './read-tail-sql';
 
 /** r11: the posted-count journal tail is byte-identical for the manufacturing,
  * pos and service initial-physical-count variants. Only the literal text is
@@ -51,9 +51,4 @@ export const inventoryFinanceRecordSources={serviceInitialPhysicalCountJournal,s
  * Company source. Files/Finance may then inspect stable actual relationships. */
 export function inventoryFinanceSourceReadLocks(database:SqlDatabase){return [...qualityPurchaseSourceReadLocks(database),...landedCostSourceReadLocks(database),...nativeInventoryLockContract(INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,database)];}
 
-/** Full private proof for Finance byte readers; original tables only. */
-export const manufacturingInitialPhysicalCountFinanceImages=initialPhysicalCountFinanceImagesSql(manufacturingInitialPhysicalStockSourceImages);
 
-export const posInitialPhysicalCountFinanceImages=initialPhysicalCountFinanceImagesSql(posInitialPhysicalStockSourceImages);
-
-export const serviceInitialPhysicalCountFinanceImages=initialPhysicalCountFinanceImagesSql(serviceInitialPhysicalStockSourceImages);

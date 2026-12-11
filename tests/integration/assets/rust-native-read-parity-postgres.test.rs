@@ -142,7 +142,6 @@ fn cross_owner_fragments_match_typescript_authority() {
     assert!(TS_PLACEMENTS.contains("'id,company_id,branch_id,kind,status','organization_nodes'"));
     assert!(TS_FINANCIAL.contains(financial!()));
     assert!(TS_REFS.contains("settlementRefSource(\"company_id,asset_id\",\"maintenance_preventive_plans\")"));
-    assert!(TS_REFS.contains("maintenanceSettlementConsumptions"));
     assert!(TS_CONSUMPTIONS.contains(consumptions!()));
 }
 
@@ -216,14 +215,14 @@ fn retired_statements_are_absent_from_typescript_authority() {
         !TS_PKG.contains("LOCK TABLE"),
         "the Assets package adapter must not inline a LOCK TABLE literal"
     );
-    assert!(TS_PKG.contains("nativeAssetsLock(ASSETS_LK_PACKAGE_OBLIGATION"));
+    assert!(TS_PKG.contains("nativeAssetsLock(\"asset-lock-package-obligation\""));
     assert_eq!(
         plans::plan(plans::LK_PACKAGE_OBLIGATION).expect("registered lock plan").sql,
         "LOCK TABLE operational_assets,operational_asset_events,operational_asset_finance_links IN SHARE MODE"
     );
     assert!(TS_PKG.contains("throw Error(\"ASSETS_PACKAGE_OBLIGATION_SOURCE_REQUIRED\")"));
     assert!(TS_PKG.contains("throw Error(\"ASSETS_PACKAGE_OBLIGATION_SCOPE_REQUIRED\")"));
-    assert!(TS_PKG.contains("export const assetPackageSettlementSources={assets:"));
+
 }
 
 /// The registry must hold the exact frozen native statements.

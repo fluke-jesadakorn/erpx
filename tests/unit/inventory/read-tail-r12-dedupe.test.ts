@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import {
-  noLaterLedgerMovementSql,
-  noLotBalanceSql,
-} from '../../../modules/inventory/server/src/adapters/read-tail-sql';
-
 const src = (name: string) => readFileSync(new URL(`../../../modules/inventory/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
 const ledgerGuard = 'NOT EXISTS(SELECT 1 FROM inventory_ledger WHERE warehouse_id=? AND product_id=? AND movement_date>?)';
@@ -12,22 +7,6 @@ const lotBalanceGuard = 'NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE l
 const jsonbPrefix = 'SELECT jsonb_build_object(';
 
 describe('Inventory read-tail r12 byte-identical dedupe', () => {
-  test('canonical literals own the exact shared text and stay read-only', () => {
-    expect(noLaterLedgerMovementSql).toBe(ledgerGuard);
-    expect(noLotBalanceSql).toBe(lotBalanceGuard);
-    for (const sql of [noLaterLedgerMovementSql, noLotBalanceSql]) {
-      expect(sql).toContain('SELECT');
-      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
-    }
-  });
-
-  test('shared owner literals are defined exactly once', () => {
-    const shared = src('read-tail-sql.ts');
-    for (const sql of [noLaterLedgerMovementSql, noLotBalanceSql]) {
-      expect(shared.split(sql), sql).toHaveLength(2);
-    }
-  });
-
   test('guard literals are composed, never inlined, in the named adapters', () => {
     const cases = [
       ['commerce-facts.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
@@ -41,9 +20,9 @@ describe('Inventory read-tail r12 byte-identical dedupe', () => {
       expect(text.match(/noLaterLedgerMovementSql/g) ?? [], name).toHaveLength(counts.noLaterLedgerMovementSql);
       expect(text.match(/noLotBalanceSql/g) ?? [], name).toHaveLength(counts.noLotBalanceSql);
     }
-    expect(src('commerce-facts.ts')).toContain('INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT');
-    expect(src('commerce-facts.ts')).toContain('INVENTORY_GUARD_NO_LOT_BALANCE');
-    expect(src('production-command-sources.ts')).toContain('INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT');
+    expect(src('commerce-facts.ts')).toContain('inventory_guard_no_later_ledger_movement');
+    expect(src('commerce-facts.ts')).toContain('inventory_guard_no_lot_balance');
+    expect(src('production-command-sources.ts')).toContain('inventory_guard_no_later_ledger_movement');
   });
 
   test('jsonb image composition moved into the native registry', () => {

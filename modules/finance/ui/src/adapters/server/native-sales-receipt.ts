@@ -256,7 +256,7 @@ export async function nativeSalesReceiptIssue(
   paymentId: string,
 ): Promise<Response | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return closed(503, 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE', 'Unable to issue the receipt.');
   const settings = configuration(raw);
   const host = request.headers.get('host');
   const target = settings.holdings.find(

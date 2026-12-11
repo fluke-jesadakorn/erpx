@@ -7,7 +7,7 @@ import {commercePackageEnforcementMode,readPurchasedAccess,checkPurchasedCapabil
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {supplierBillOwnerPredicate} from "@erpx/procurement-server/adapters/bill-source-sql";
-import {nativeProcurementReadFirst,PROCUREMENT_RD_RECORD_BILL_DENIED,PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS,PROCUREMENT_RD_RECORD_BILL_SCOPED,PROCUREMENT_RD_RECORD_RFQ_DENIED,PROCUREMENT_RD_RECORD_RFQ_EXISTS,PROCUREMENT_RD_RECORD_RFQ_SCOPED} from "./native-procurement-read";
+import {nativeProcurementReadFirst} from "./native-procurement-read";
 import {sourceVisible} from './read-tail-r25';
 import {actualSourceExists} from './read-tail-r39';
 
@@ -44,10 +44,10 @@ export async function procurementSourceReadScope(database:SqlDatabase,actor:Work
 }
 export async function requireProcurementWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await commercePackageEnforcementMode();if(moduleId!=="procurement"||mode==="disabled")return;
- const bill=!!await nativeProcurementReadFirst(PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS,[id],database);
- if(!bill&&!await nativeProcurementReadFirst(PROCUREMENT_RD_RECORD_RFQ_EXISTS,[id],database))return;
+ const bill=!!await nativeProcurementReadFirst('procurement_rd_record_bill_match_exists',[id],database);
+ if(!bill&&!await nativeProcurementReadFirst('procurement_rd_record_rfq_exists',[id],database))return;
  const scope=await (bill?supplierBillSourcePredicate:procurementSourcePredicate)(database,actor,"r",false);
- const kind=bill?(scope.args.length?PROCUREMENT_RD_RECORD_BILL_SCOPED:PROCUREMENT_RD_RECORD_BILL_DENIED):(scope.args.length?PROCUREMENT_RD_RECORD_RFQ_SCOPED:PROCUREMENT_RD_RECORD_RFQ_DENIED);
+ const kind=bill?(scope.args.length?'procurement_rd_record_bill_scoped':'procurement_rd_record_bill_denied'):(scope.args.length?'procurement_rd_record_rfq_scoped':'procurement_rd_record_rfq_denied');
  if(!await nativeProcurementReadFirst(kind,[id,...scope.args],database))throw new ApiError(404,bill?"SUPPLIER_BILL_NOT_FOUND":"RFQ_NOT_FOUND","The actual Procurement source was not found in this workspace.");
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"supply.purchasing",purpose:"history"});
 }

@@ -87,10 +87,10 @@ export function nativeFinanceConfiguration(raw: string): NativeFinanceReadConfig
   return record as NativeFinanceReadConfiguration;
 }
 
-/** Explicit opt-in; an invalid configuration or failed native read never falls back. */
+/** Native-only read; an absent, invalid configuration or failed native read never falls back. */
 export async function nativeJournalPageWorkspace(actor: NativeJournalPageContext, holdingSlug: string, journalId: string): Promise<FinanceJournalRecordWorkspace | undefined> {
   const raw = process.env.ERPX_NATIVE_FINANCE_JOURNAL_CONFIG;
-  if (raw === undefined) return undefined;
+  if (raw === undefined) throw new NativeFinanceReadError('NATIVE_FINANCE_CONFIGURATION_REQUIRED');
   const configuration = nativeFinanceConfiguration(raw);
   const read = createNativeJournalWorkspaceClient(configuration);
   const fieldHistory = createNativeFieldHistoryWorkspaceClient(configuration);

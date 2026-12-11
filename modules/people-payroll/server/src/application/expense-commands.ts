@@ -5,12 +5,12 @@ import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 
 export type ExpenseRecord = ExpenseRecordFacts;
-export type ExpenseAccountingInput = { expectedVersion: number; categoryAccountId: string; tax: string; entryDate: string; periodId: string; note: string };
+type ExpenseAccountingInput = { expectedVersion: number; categoryAccountId: string; tax: string; entryDate: string; periodId: string; note: string };
 export type ExpensePostingInput = { expectedVersion: number; periodId: string; entryDate: string };
 export type ExpensePaymentInput = { expectedVersion: number; date: string; amount: string; reference: string };
-export type ExpenseDraftInput = { expectedVersion: number; payeePartyId?: string; requestKind?: "expense" | "payment"; personId?: string; expenseDate?: string; merchant?: string; receiptReference?: string; businessPurpose?: string; currency?: string; amount?: string; tax?: string; categoryAccountId?: string };
-export type ExpenseStaff = { user_id: string; person_id: string; legal_name: string; engagement_id: string; branch_id: string | null; department_id: string | null };
-export type ExpenseScope = { companyId: string; branchId: string | null; departmentId: string | null };
+type ExpenseDraftInput = { expectedVersion: number; payeePartyId?: string; requestKind?: "expense" | "payment"; personId?: string; expenseDate?: string; merchant?: string; receiptReference?: string; businessPurpose?: string; currency?: string; amount?: string; tax?: string; categoryAccountId?: string };
+type ExpenseStaff = { user_id: string; person_id: string; legal_name: string; engagement_id: string; branch_id: string | null; department_id: string | null };
+type ExpenseScope = { companyId: string; branchId: string | null; departmentId: string | null };
 export type ExpenseCommandActor = Pick<WorkContext, "userId" | "assignmentId" | "role" | "companyId" | "branchId" | "departmentId" | "authority" | "iam">;
 
 /** A native adapter owns the transaction work. Application code cannot inspect SQL. */
@@ -109,7 +109,7 @@ export function createExpensePaymentCommands(ports: ExpensePaymentPorts) {
   };
 }
 
-export type ExpenseDraftFacts = {
+type ExpenseDraftFacts = {
   recordId: string; current: ExpenseRecord | null; claimant: string; claimantName: string; personId: string | number | null;
   staff: ExpenseStaff | null; amount: number | null; tax: number; category: string | null; currency: string | null;
   requestKind: string | number; payeePartyId: string | number | null;
@@ -166,8 +166,8 @@ function recordScope(row: ExpenseRecord): ExpenseScope {
 
 export type ExpenseTransitionInput = { expectedVersion: number; reason?: string; override?: boolean };
 export type ExpenseTransitionAction = "submit" | "approve" | "reject" | "cancel";
-export type ExpenseApprovalRoute = { blockedReason?: string | null; steps: { stage?: string }[]; native: unknown };
-export type ExpenseApprovalDecision = { next?: { stage?: string | null } | null; native: unknown };
+type ExpenseApprovalRoute = { blockedReason?: string | null; steps: { stage?: string }[]; native: unknown };
+type ExpenseApprovalDecision = { next?: { stage?: string | null } | null; native: unknown };
 export interface ExpenseTransitionPorts extends ExpenseCommandPort {
   now(): number;
   requirements(row: ExpenseRecord): Promise<string[]>;

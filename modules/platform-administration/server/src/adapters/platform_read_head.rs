@@ -27,8 +27,6 @@ pub struct PlatformReadHeads {
     pub select_projection_from: String,
     #[serde(rename = "selectRowByPredicate")]
     pub select_row_by_predicate: String,
-    #[serde(rename = "recordsUsageProjection")]
-    pub records_usage_projection: String,
     #[serde(rename = "workforceScopeProbe")]
     pub workforce_scope_probe: String,
     #[serde(rename = "databaseIdentityRead")]
@@ -63,11 +61,6 @@ pub fn projection_from_head() -> &'static str {
 /// Frozen parameterized row head template.
 pub fn row_by_predicate() -> &'static str {
     &platform_read_heads().select_row_by_predicate
-}
-
-/// Frozen records usage projection head.
-pub fn records_usage_projection() -> &'static str {
-    &platform_read_heads().records_usage_projection
 }
 
 /// Frozen workforce current-scope probe head.
@@ -155,12 +148,6 @@ mod tests {
                 1,
             ),
             (
-                records_usage_projection(),
-                "460cf931cc51787bfe4780401f61da23ff511ef5edd7572c15f21c07a595ac0c",
-                103,
-                1,
-            ),
-            (
                 workforce_scope_probe(),
                 "5ae735fab867f20e27d643e5768ee82ffc9511a7c70a17c3fd66b15974c69091",
                 108,
@@ -217,7 +204,6 @@ mod tests {
         assert!(select_one_from_where().contains("{from}"));
         assert!(projection_from_head().contains("{projection}"));
         assert!(row_by_predicate().contains("{predicate}"));
-        assert!(!records_usage_projection().contains('{'));
         assert!(!workforce_scope_probe().contains('{'));
         assert!(!database_identity_read().contains('{'));
     }
@@ -233,10 +219,6 @@ mod tests {
         let owner_write = include_str!("native-owner-write.ts");
         assert!(owner_write.contains("platformReadHeads.selectOne"));
         assert!(!owner_write.contains("SELECT 1"));
-
-        let records = include_str!("records-ai-usage-projection.ts");
-        assert!(records.contains("platformReadHeads.recordsUsageProjection"));
-        assert!(!records.contains("SELECT company_id"));
 
         let attachment = include_str!("company-release-attachment-read.ts");
         assert!(attachment.contains("platformReadHeads.workforceScopeProbe"));
@@ -270,7 +252,6 @@ mod tests {
             "select_one_from_where",
             "projection_from_head",
             "row_by_predicate",
-            "records_usage_projection",
             "workforce_scope_probe",
             "database_identity_read",
             "render_select_one_from_where",

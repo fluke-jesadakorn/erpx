@@ -82,12 +82,6 @@ export type IamReviewItemFact = IamAssignmentFact & {
     created_by: string;
     decision: string;
 };
-export type IamCampaignFact = {
-    id: string;
-    status: string;
-    version: number;
-    created_by: string;
-};
 export type IamScopeNodeFact = {
     id: string;
     kind: string;
@@ -97,7 +91,6 @@ export type IamMemberFact = {
     status: string;
     login_policy: string;
 };
-export type RoleInput = z.infer<typeof roleInput>;
 export type GrantInput = z.infer<typeof grantInput>;
 export type ReviewInput = z.infer<typeof reviewInput>;
 

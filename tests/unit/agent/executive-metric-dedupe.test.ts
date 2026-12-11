@@ -16,16 +16,16 @@ describe('Agent read-tail r14 executive metric count family dedupe', () => {
     // closed kind dispatch and carries no SELECT literal.
     const source = await src('adapters/executive-metric-projections.ts');
     expect(source).not.toContain('agentMetricCountSql');
-    expect(source).toContain('AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS');
-    expect(source).toContain('AGENT_RD_EXEC_METRIC_INVOCATION_STATUS');
-    expect(source).toContain('AGENT_RD_EXEC_METRIC_INVOCATION_MONTH');
+    expect(source).toContain("'ag_rd_exec_metric_approved_versions'");
+    expect(source).toContain("'ag_rd_exec_metric_invocation_status'");
+    expect(source).toContain("'ag_rd_exec_metric_invocation_month'");
     expect(source.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 
   it('routes both metric reads through the shared projection with their own source and binds', async () => {
     const source = await src('adapters/executive-metric-projections.ts');
-    expect(source).toContain('kind = AGENT_RD_EXEC_METRIC_APPROVED_VERSIONS;');
-    expect(source).toContain('breakdown === "status" ? AGENT_RD_EXEC_METRIC_INVOCATION_STATUS : AGENT_RD_EXEC_METRIC_INVOCATION_MONTH');
+    expect(source).toContain("kind = 'ag_rd_exec_metric_approved_versions';");
+    expect(source).toContain('breakdown === "status" ? \'ag_rd_exec_metric_invocation_status\' : \'ag_rd_exec_metric_invocation_month\'');
     expect(source.match(/nativeAgentReadPlan\(kind, values\)/g)).toHaveLength(1);
     expect(source).toContain('values = [a.companyId];');
     expect(source).toContain('values = [a.companyId, Date.parse(f.from), Date.parse(f.to) + 86400000];');
@@ -46,7 +46,7 @@ describe('Agent read-tail r14 executive metric count family dedupe', () => {
   it('leaves the translation guard and the lock statements untouched', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
     expect(assistant).toContain('guardTranslationQuota(id:string,companyId:string,value:number,month:string)');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
     const governance = await src('adapters/agent-governance.ts');
     const nativeLocks = await src('adapters/native_lock_sql.rs');
     expect(governance).toContain('AGENT_LOCK_PRIVATE_SESSION');

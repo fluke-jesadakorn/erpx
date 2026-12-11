@@ -3,9 +3,20 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalItemKeyHeadSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r54-sources';
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
-import { legalDisposedGuardSql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r39-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r54 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer composed exactly as the retired delegate did. */
+const legalItemKeyHeadSql = (
+  columns: string,
+  table: string,
+  key2?: 'instance_id' | 'document_id' | 'created_by',
+) => legalPointByKeySql(columns, table, 'item_id') + (key2 ? ` AND ${key2}=?` : '');
+/** Lane 266: TS r39 fragment retired (zero prod consumers); byte oracle is
+ * the JSON contract rendered exactly as the Rust disposed-guard renderer. */
+import disposedContract58 from '../../../modules/legal/server/src/adapters/legal-read-tail-r39-sources.json' with { type: 'json' };
+const legalDisposedGuardSql = (alias: string, ref: string) =>
+  disposedContract58.disposedGuard.split('{alias}').join(alias).split('{ref}').join(ref);
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -32,31 +43,27 @@ describe('legal read-tail r58 destruction manifest documents head reuse', () => 
   });
 
   it('adds zero tokens: both bases already carry their counted SELECT', async () => {
-    const [r54, r36] = await Promise.all([
-      src('legal-read-tail-r54-sources.ts'), src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r54).not.toContain('SELECT ');
-    expect(r54.match(/export const legalItemKeyHeadSql/g) ?? []).toHaveLength(1);
-    expect(r54).toContain("from './legal-read-tail-r36-sources'");
-    expect(r36).toContain('export const legalPointByKeySql');
-    expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
+        expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r54-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('removes the inline holder and leaves protected and excluded reads intact', async () => {
-    const [nativeReads, citations, r39] = await Promise.all([
+    const [nativeReads, citations, r39, plan] = await Promise.all([
       src('native-legal-read.ts'), src('legal/citations.ts'),
-      src('legal-read-tail-r39-sources.ts'),
+      src('legal_read_tail_r39.rs'), src('native_read_plan.rs'),
     ]);
     expect(nativeReads).not.toContain(documentsSql);
     expect(nativeReads).not.toContain(`SELECT ${columns} FROM legal_documents WHERE item_id=?`);
-    expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(nativeReads).toContain('LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT');
+    expect(plan).toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS'); expect(plan).toContain('LEGAL_RD_DESTRUCTION_UPLOAD_CURRENT'); expect(nativeReads).not.toContain('LEGAL_RD_DESTRUCTION_DOCUMENTS');
     // Destruction reads are native-owned; retired TS SQL heads are gone from this adapter.
     expect(nativeReads).not.toMatch(/legalItemKeyHeadSql|legalDisposedGuardSql|legalExternalUploadShareJoinHead|legalCleanDocumentGuardHead/);
     expect(citations).toContain('export function legalCitation');
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
-    expect(r39).toContain('export const legalDisposedGuardSql');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r39-sources.ts'))).toBe(false);
+    expect(r39).toContain('render_legal_disposed_guard');
+    expect(r39).toContain('include_str!("legal-read-tail-r39-sources.json")');
   });
 
   it('retirement:ts-statements is BEFORE=142 -> AFTER=141', async () => {

@@ -1,6 +1,6 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {planIdentityStatement,PC_ACTIVE_HOLDING_PROFILE_MEMBER} from './native-control-read-plan';
+import {planIdentityStatement} from './native-control-read-plan';
 export async function activeHoldingProfileMember(write:SqlDatabase,userId:string,now:number){
-  return !!await planIdentityStatement(write,PC_ACTIVE_HOLDING_PROFILE_MEMBER,[userId,now,now,now,now]).first();
+  return !!await planIdentityStatement(write,'pc_active_holding_profile_member',[userId,now,now,now,now]).first();
 }

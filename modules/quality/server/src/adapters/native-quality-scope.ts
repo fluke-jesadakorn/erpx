@@ -9,7 +9,7 @@ import {nativeQualityPlanFirst} from "./native-quality-read";
  * writes; this module only sends the closed kind and positional values, then
  * validates the returned row. No TypeScript fallback, no SQL text, no
  * caller-supplied predicate. */
-export type QualityScopeRow={company_id:string;branch_id:string|null;department_id:string|null;version:number;};
+type QualityScopeRow={company_id:string;branch_id:string|null;department_id:string|null;version:number;};
 const invalid=():never=>{throw new ApiError(502,"QUALITY_NATIVE_SCOPE_RESPONSE_INVALID","The native Quality attachment scope is invalid.");};
 export async function readNativeQualityScope(kind:string,values:readonly unknown[],db:SqlDatabase):Promise<QualityScopeRow|null>{
  const row=await nativeQualityPlanFirst<Record<string,unknown>>(kind,values,db);

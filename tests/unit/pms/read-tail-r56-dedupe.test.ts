@@ -30,10 +30,8 @@ async function tsFiles(directory: URL): Promise<string[]> {
 describe('pms read-tail r56 retirement after the hotelMetrics native cut', () => {
   it('deletes the renderer file and both dead count fragments', async () => {
     expect(await exists(RETIRED_SOURCE)).toBe(false);
-    const r38 = await src('adapters/pms-read-tail-r38-sql.ts');
-    for (const fragment of RETIRED_FRAGMENTS) expect(r38).not.toContain(fragment);
-    const r41 = await src('adapters/pms-read-tail-r41-sql.ts');
-    for (const fragment of RETIRED_FRAGMENTS) expect(r41).not.toContain(fragment);
+    expect(await exists('adapters/pms-read-tail-r38-sql.ts')).toBe(false);
+    expect(await exists('adapters/pms-read-tail-r41-sql.ts')).toBe(false);
     for (const ts of await tsFiles(new URL('adapters/', dir))) {
       const text = await readFile(ts, 'utf8');
       for (const fragment of RETIRED_FRAGMENTS) expect(text).not.toContain(fragment);
@@ -45,26 +43,26 @@ describe('pms read-tail r56 retirement after the hotelMetrics native cut', () =>
     expect(rust).toContain('pub const PMS_RD_HOTEL_METRICS: &str = "pms_rd_hotel_metrics";');
     for (const bytes of RETIRED_BYTES) expect(rust).toContain(bytes);
     const bridge = await src('adapters/native-pms-read.ts');
-    expect(bridge).toContain("export const PMS_RD_HOTEL_METRICS = 'pms_rd_hotel_metrics';");
+    expect(bridge).not.toContain("export const PMS_RD_HOTEL_METRICS = 'pms_rd_hotel_metrics';");
     const home = await src('adapters/pms/home.ts');
     expect(home).toContain('nativeHomeMetrics({');
   });
 
   it('leaves locks, the native registry, cross-owner families and prior helpers untouched', async () => {
     const pms = await src('adapters/pms.ts');
-    expect(pms).toContain('nativePmsLockFirst<PropertyRow>(PMS_LOCK_PROPERTY_COMMAND, [facts.id, facts.id, facts.companyId], db)');
+    expect(pms).toContain("nativePmsLockFirst<PropertyRow>('pms_lock_property_command', [facts.id, facts.id, facts.companyId], db)");
     expect(pms).not.toContain('FOR UPDATE OF p');
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)");
     expect(stripe).not.toContain('FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db)');
+    expect(fa).toContain("nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db)");
     expect(fa).not.toContain('FOR SHARE');
     const ars = await src('adapters/attachment-read-sources.ts');
-    expect(ars).toContain('nativePmsLockStatement(PMS_LOCK_ATTACHMENT_READ_SOURCES,[],database)');
+    expect(ars).toContain("nativePmsLockStatement('pms_lock_attachment_read_sources',[],database)");
     expect(ars).not.toContain('LOCK TABLE');
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(149);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
     // Lock literals stay byte-identical in the Rust registry; only the TS call sites moved.
     expect(rust).toContain('WHERE p.id=? AND p.company_id=? FOR UPDATE OF p');
     expect(rust).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
@@ -72,11 +70,11 @@ describe('pms read-tail r56 retirement after the hotelMetrics native cut', () =>
     expect(rust).toContain('LOCK TABLE pms_properties,pms_records IN SHARE ROW EXCLUSIVE MODE');
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(164);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
     // The pms_properties family has cross-owner consumers and stays inline.
     expect(await src('adapters/pms-read-tail-r20-sql.ts')).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT');
-    expect(await src('adapters/pms-read-tail-r29-sql.ts')).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 49, 50, 51, 53]) {
+    expect(await src('adapters/pms-read-tail-r29-sql.ts')).not.toContain('PMS_PROPERTIES_TEN_COL_JOIN_SQL');
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44, 45, 49, 50, 53]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
   });
@@ -88,8 +86,8 @@ describe('pms read-tail r56 retirement after the hotelMetrics native cut', () =>
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(243);
     expect(bare).toBeLessThan(245);
   });

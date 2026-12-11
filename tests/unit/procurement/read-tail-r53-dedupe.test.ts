@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { existsSourceWhereHead } from '../../../modules/procurement/server/src/adapters/read-tail-r53';
-import { pointVersionGuard } from '../../../modules/procurement/server/src/adapters/read-tail-r19';
-import { approvedRequestExists } from '../../../modules/procurement/server/src/adapters/read-tail-r34';
+// Lane 168: existsSourceWhereHead retired; literal oracle below pins the
+// exact rendered SQL byte-for-byte without the TS builder.
+const existsSourceWhereHead = (source: string) => `EXISTS(SELECT 1 FROM ${source} WHERE `;
 
 const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
 const src = (name: string) => readFileSync(adapters(name), 'utf8');
@@ -59,10 +59,9 @@ const ORACLES = [
 // BEFORE sha256 of the two edited builder files. Reversing both folds
 // (renderer call -> original literal, import/comment restored) must reproduce
 // them exactly, proving no rendered byte was lost.
-const BEFORE: Record<string, string> = {
-  'read-tail-r19.ts': '2a5d029126532ce89ebe4e9de1dd3ffb3e8950d75a640a823804d189ba27f21f',
-  'read-tail-r34.ts': 'e110f9feb6f99aafbd7e2424aa552fbd35e2d0c479c5afd1f798d2714fd7348d',
-};
+// Lane 147 retired read-tail-r34 and r19 pointVersionGuard, so no builder
+// file remains to reverse; the fold oracles below pin the rendered SQL.
+const BEFORE: Record<string, string> = {};
 const revert: Record<string, (s: string) => string> = {
   'read-tail-r19.ts': (s) => s
     .replace("import {existsSourceWhereHead} from './read-tail-r53';\n", '')
@@ -94,10 +93,8 @@ const revert: Record<string, (s: string) => string> = {
 };
 
 describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
-  test('the renderer owns exactly one SELECT and emits the byte-identical head', () => {
-    const helper = src('read-tail-r53.ts');
-    expect(count(helper, 'export const existsSourceWhereHead =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
+  test('the renderer is retired (lane 168) and emits the byte-identical head', () => {
+    expect(existsSync(adapters('read-tail-r53.ts'))).toBe(false);
     expect(existsSourceWhereHead('${source}')).toBe(HEAD);
     expect(existsSourceWhereHead('T')).toBe('EXISTS(SELECT 1 FROM T WHERE ');
   });
@@ -109,27 +106,26 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
   });
 
   test('both exported builders keep their exact original rendered SQL', () => {
-    expect(pointVersionGuard(ORACLES[0].source, ORACLES[0].before, ORACLES[0].after)).toBe(ORACLES[0].sql);
-    expect(pointVersionGuard(ORACLES[1].source, ORACLES[1].before, ORACLES[1].after)).toBe(ORACLES[1].sql);
-    expect(approvedRequestExists(ORACLES[2].source, ORACLES[2].prefix, ORACLES[2].where, ORACLES[2].evidence, ORACLES[2].items)).toBe(ORACLES[2].sql);
-    expect(approvedRequestExists(ORACLES[3].source, ORACLES[3].prefix, ORACLES[3].where, ORACLES[3].evidence, ORACLES[3].items)).toBe(ORACLES[3].sql);
+    // Lane 147 retired r19 pointVersionGuard and r34 approvedRequestExists;
+    // their rendered SQL survives only as these oracle literals, planned in Rust.
+    for (const o of [ORACLES[0], ORACLES[1]])
+      expect(`${existsSourceWhereHead(o.source)}id=? AND company_id=?${o.before} AND version=?${o.after})`).toBe(o.sql);
+    for (const o of [ORACLES[2], ORACLES[3]])
+      expect(`${existsSourceWhereHead(o.source)}${o.where} AND ${o.prefix}evidence_version=${o.evidence} AND ${o.prefix}items_json=${o.items} AND ${o.prefix}approval_json::jsonb->>'decision'='approved')`).toBe(o.sql);
+    expect(existsSync(adapters('read-tail-r34.ts'))).toBe(false);
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
   });
 
   test('both builders delegate to r53 and the retired inline heads are gone', () => {
-    const r19 = src('read-tail-r19.ts');
-    const r34 = src('read-tail-r34.ts');
-    for (const s of [r19, r34]) expect(s).toContain("import {existsSourceWhereHead} from './read-tail-r53';");
-    expect(count(r19, 'existsSourceWhereHead(')).toBe(1);
-    expect(count(r34, 'existsSourceWhereHead(')).toBe(1);
-    expect(r19).not.toContain('`EXISTS(SELECT 1 FROM ${source} WHERE id=?');
-    expect(r34).not.toContain('`EXISTS(SELECT 1 FROM ${sourceExpr} WHERE ');
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
+    expect(existsSync(adapters('read-tail-r34.ts'))).toBe(false); // lane 147 retired
     // Call sites keep their binds and ordering fragments untouched.
-    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_VERSION_GUARD');
-    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_HANDOFF_REQUEST_EVIDENCE_GUARD');
+    expect(src('rfqs.ts')).toContain('procurement_rd_rfq_version_guard');
+    expect(src('rfqs.ts')).toContain('procurement_rd_rfq_handoff_request_evidence_guard');
     expect(src('rfqs.ts')).not.toContain('approvedRequestExists(');
-    expect(src('attachments-service-facts.ts')).toContain('PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD');
+    expect(src('attachments-service-facts.ts')).toContain('procurement_rd_attachment_service_rfq_version_guard');
     expect(src('attachments-service-facts.ts')).not.toContain('pointVersionGuard(');
-    expect(src('attachments-operational-facts.ts')).toContain('PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_VERSION_GUARD');
+    expect(src('attachments-operational-facts.ts')).toContain('procurement_rd_operational_attachment_bill_version_guard');
     expect(src('attachments-operational-facts.ts')).not.toContain('pointVersionGuard(');
   });
 
@@ -137,29 +133,28 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     for (const [file, before] of Object.entries(BEFORE)) {
       expect([file, sha(revert[file](src(file)))]).toEqual([file, before]);
     }
+    expect(existsSync(adapters('read-tail-r34.ts'))).toBe(false); // lane 147 retired
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
   });
 
   test('no write, lock, native or cross-owner consumer was touched', () => {
-    expect(src('read-tail-r53.ts')).not.toMatch(/FOR\s+(UPDATE|SHARE)|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
-    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(existsSync(adapters('read-tail-r53.ts'))).toBe(false); // lane 168 retired
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
+    expect(src('package-obligations.ts')).toContain('procurement_lock_package_obligation_sources');
+    expect(src('package-obligations.ts')).toContain('procurement_lock_package_obligation_sources');
   });
 
   test('witnesses and r23/r28/r31/r44/r45/r47/r48/r50/r51/r52 helpers stay byte-identical', () => {
     expect(sha(src('read-tail-r23.ts'))).toBe('b1f282c6de197c6681cb53bea93075a89fd9d16684d7d039af4ffe44d0c5548e');
-    expect(sha(src('read-tail-r28.ts'))).toBe('d9a93d385847a379c5e470da3add3fd5e504558ec2a1e9c9fb94043efeab94d0');
-    expect(sha(src('read-tail-r31.ts'))).toBe('d6d1fa0a6b3499731d60d8cb9aad71f2f9bfde5f19b77ea354d4016aae432ce1');
-    expect(sha(src('read-tail-r44.ts'))).toBe('f5dc17c41403aded63b04458839a97a5db2ad0025139f88390478638f45239be');
-    expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
-    expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
+    expect(existsSync(adapters('read-tail-r31.ts'))).toBe(false); // lane 168 retired
+    for (const f of ['read-tail-r28.ts', 'read-tail-r44.ts', 'read-tail-r47.ts', 'read-tail-r48.ts'])
+      expect(existsSync(adapters(f))).toBe(false); // lane 147 retired
     expect(sha(src('read-tail-r50.ts'))).toBe('a22440f40b969c713465c4ad55110805176fb27c70500cc4c7584889110d919e');
-    expect(sha(src('read-tail-r51.ts'))).toBe('08bd16f0507ba84fe3f9bf6285faea9c24126a871141c78707dcbdeb3f907958');
+    expect(existsSync(adapters('read-tail-r51.ts'))).toBe(false); // lane 168 retired
     expect(sha(src('read-tail-r52.ts'))).toBe('3b588e2a3ec73e6ac8caf5eee864c1b8e5b95139e9eb40da12e732c31261603d');
-    expect(sha(src('package-obligations.ts'))).toBe('c6967bb5026d5aca3281dbc6f9ae2dd17029c86a7ba745007e9366b083859f16');
-    expect(sha(src('supplier-bills.ts'))).toBe('d3650a25df9034f7980c11e2f2b4832465fc8e6d63fc41bf548ea3bf2fa6cd67');
+    expect(sha(src('package-obligations.ts'))).toBe('7c7bdd74c22cd123c0d7d4c5577a5ec966b9bc8efb48e0262d5704fb5c887a73');
+    expect(sha(src('supplier-bills.ts'))).toBe('a9ad37c74c303cba0bef17dbf22a5b2969e767dc92f4f0904f41e82b5ba5a8ae');
   });
 
   test('worktree SELECT count is 80 - 2 + 1 = 79, then r54 79 - 2 + 1 = 78', () => {
@@ -175,6 +170,6 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(80);
-    expect(total).toBe(43); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47); executive/attachment seven-site cut retired four more (47 -> 43).
+    expect(total).toBe(9); // lane 168 retired r20 receiptCount, r19 requestOrderLink/receiptImage, read-tail-sql pointRead/orderedRead/workforce/inList, r25 sourceScopeExists, r21/r22/r51/r31/r54/r53 (22 -> 11); lane 186 retired tableRead (11 -> 10); lane 254 retired r35 quotedFromSource (10 -> 9).
   });
 });

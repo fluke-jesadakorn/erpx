@@ -2,7 +2,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { companyMembers } from "@erpx/organization-server/public/member-directory";
 import { serviceCategories } from "@erpx/people-payroll-ui/lib/employee-services";
 import type { ServiceTeam, ServiceTeamInput } from "@erpx/support-server/domain/service-teams";
-export interface ServiceTeamOptionPorts {
+interface ServiceTeamOptionPorts {
     owner(actor: WorkContext): Promise<boolean>;
     nodes(actor: WorkContext): Promise<{
         id: string;

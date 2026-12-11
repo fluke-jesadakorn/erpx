@@ -1,28 +1,44 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { followupCustomerOrderRead } from '../../../modules/sales/server/src/adapters/followup-customer-order-read';
-import { followupCustomerOrderTailRead } from '../../../modules/sales/server/src/adapters/followup-customer-order-tail-read';
 import { commercialOwnerProjectionSources as commerceProjectionSources } from '@erpx/commerce-server/public/commercial-owner-projection-sources';
 import { commercialOwnerProjectionSources as financeProjectionSources } from '@erpx/finance-server/public/commercial-owner-projection-sources';
-import { salesRecipientEligibility } from '../../../modules/sales/server/src/adapters/recipient';
-import {
-  SALES_RD_FOLLOWUP_LIST_TRUE,
-  SALES_RD_FOLLOWUP_LIST_PURCHASE_READ,
-  SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY,
-  SALES_RD_CUSTOMER_FOLLOWUPS_TRUE,
-  SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ,
-  SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY,
-} from '../../../modules/sales/server/src/adapters/native-sales-read';
+import { commercialOwnerProjectionSources as identityProjectionSources } from '@erpx/identity-access-server/public/commercial-owner-projection-sources';
+import { commercialOwnerProjectionSources as payrollProjectionSources } from '@erpx/people-payroll-server/public/commercial-owner-projection-sources';
 
+// Lane 264: prod salesRecipientEligibility retired; test-local copy is the
+// byte oracle for the Rust list statements (default 'o'/'c.owner_id').
+const salesRecipientEligibility = () =>
+  `EXISTS(SELECT 1 FROM (${identityProjectionSources.assignments}) a JOIN (${payrollProjectionSources.hr_people}) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (${payrollProjectionSources.hr_engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=o.company_id AND a.user_id=c.owner_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'commerce.sales') AND iam_role_allows(a.role,a.company_id,'commerce.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=o.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=o.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))`;
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
-const orderRead = read('followup-customer-order-read.ts');
-const tailRead = read('followup-customer-order-tail-read.ts');
+// Lane 206: prod generators retired; these test-local copies are retained
+// solely as the byte oracle for the Rust registry/native-owned reads below.
+const followupCustomerOrderRead = (
+  orders: string,
+  columns: string,
+  scope: string,
+  purchaseWhere: string,
+  predicate = '',
+  order = '',
+  extraJoin = '',
+) =>
+  `SELECT ${columns} FROM customer_followups c JOIN (${orders}) o ON o.id=c.order_id AND o.company_id=c.company_id${extraJoin} WHERE ${scope} AND ${purchaseWhere}${predicate ? ` AND ${predicate}` : ''}${order ? ` ${order}` : ''}`;
+const followupCustomerOrderTailRead = (
+  orders: string,
+  columns: string,
+  scope: string,
+  purchaseWhere: string,
+  whereTail: string,
+  order: string,
+  joinTail = '',
+) => followupCustomerOrderRead(orders, columns, scope, purchaseWhere, whereTail, order, joinTail);
+const orderReadExists = existsSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'));
+const tailReadExists = existsSync(resolve(srcRoot, 'adapters/followup-customer-order-tail-read.ts'));
 const followups = read('followups.ts');
 const calendar = read('calendar-customer-followups-facts.ts');
 const purchases = read('followup-purchases.ts');
@@ -109,17 +125,15 @@ describe('Sales read-tail r31 tail-parameterized followup order join', () => {
   test('one primary generator, tail delegator, no inlined head at either caller', () => {
     expect(typeof followupCustomerOrderTailRead).toBe('function');
     expect(followupCustomerOrderTailRead.length).toBe(6);
-    expect((tailRead.match(/export const followupCustomerOrderTailRead\s*=/g) ?? []).length).toBe(1);
-    expect((tailRead.match(/SELECT/g) ?? []).length).toBe(0);
-    expect(tailRead).toContain("import {followupCustomerOrderRead} from './followup-customer-order-read';");
-    expect(tailRead).toContain('followupCustomerOrderRead(orders, columns, scope, purchaseWhere, whereTail, order, joinTail)');
+    expect(tailReadExists).toBe(false);
+    expect(orderReadExists).toBe(false);
     expect(followups).not.toContain('followupCustomerOrderTailRead(');
     // calendar site is native-owned now; generator call retired there.
     expect(calendar).not.toContain('followupCustomerOrderTailRead(');
-    expect(calendar).toContain('SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_READ:SALES_RD_CALENDAR_FOLLOWUPS_PURCHASE_DENY');
+    expect(calendar).toContain("'sales_rd_calendar_followups_purchase_read':'sales_rd_calendar_followups_purchase_deny'");
     expect(followups).not.toContain('`SELECT c.*,${ownerName},o.number order_number');
     expect(calendar).not.toContain('`SELECT c.*,o.branch_id,o.department_id,${ownerName}');
-    for (const source of [tailRead, orderRead, followups, calendar]) {
+    for (const source of [followups, calendar]) {
       expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
   });
@@ -128,8 +142,8 @@ describe('Sales read-tail r31 tail-parameterized followup order join', () => {
     // followups list is native-owned now: the scope helper still runs and its
     // args/permission select the registered variant; binds are unchanged.
     expect(followups).toContain("followupProjectionScope(db,a,'c')");
-    expect(followups).toContain('SALES_RD_FOLLOWUP_LIST_PURCHASE_READ:SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY');
-    expect(followups).toContain('SALES_RD_FOLLOWUP_LIST_TRUE');
+    expect(followups).toContain("'sales_rd_followup_list_purchase_read':'sales_rd_followup_list_purchase_deny'");
+    expect(followups).toContain("'sales_rd_followup_list_true'");
     expect(followups).toContain('hasPermission(a,\'commerce.read\')');
     expect(followups).not.toContain('`c.*,${ownerName},o.number order_number');
     expect(calendar).not.toContain("purchase.where,'ORDER BY c.due_date,c.id LIMIT ?')");
@@ -148,7 +162,7 @@ describe('Sales read-tail r31 single-key family retired', () => {
     expect(registry).toContain('sales_rd_notification_settings');
     expect(registry).toContain('sales_rd_notification_by_fulfillment');
     expect(registry).toContain('sales_rd_followup_events');
-    expect(followups).toContain('SALES_RD_FOLLOWUP_EVENTS');
+    expect(followups).toContain("'sales_rd_followup_events'");
     expect(followups).not.toContain('pointRead(');
   });
 });
@@ -181,19 +195,16 @@ describe('Sales read-tail r31 followup work-projection head', () => {
   );
 
   test('one primary generator with default-empty extras and unchanged binds', () => {
-    expect((orderRead.match(/export const followupCustomerOrderRead\s*=/g) ?? []).length).toBe(1);
-    expect((orderRead.match(/SELECT/g) ?? []).length).toBe(1);
-    expect(orderRead).toContain("predicate = '',");
-    expect(orderRead).toContain("order = '',");
-    expect(orderRead).toContain("extraJoin = '',");
+    expect(typeof followupCustomerOrderRead).toBe('function');
+    expect(orderReadExists).toBe(false);
     // work/heads sites are native-owned now (ANY rewrites, joined bind in the
     // exact former IN-list position); generator calls retired at both sites.
     expect(purchases).not.toContain('followupCustomerOrderRead(');
     expect(purchases).toContain("ids.join(',')");
-    expect(purchases).toContain('SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_SALES:SALES_RD_FOLLOWUP_FILTER_PURCHASE_READ_NOSALES');
+    expect(purchases).toContain("'sales_rd_followup_filter_purchase_read_sales':'sales_rd_followup_filter_purchase_read_nosales'");
     expect(customers).not.toContain('followupCustomerOrderRead(');
-    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY');
-    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY');
+    expect(customers).toContain("'sales_rd_customer_followup_heads_purchase_read':'sales_rd_customer_followup_heads_purchase_deny'");
+    expect(customers).toContain("'sales_rd_customer_followups_purchase_read':'sales_rd_customer_followups_purchase_deny'");
     expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
     expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
     expect(purchases).not.toContain('`SELECT c.id,native.order_kind');
@@ -202,24 +213,24 @@ describe('Sales read-tail r31 followup work-projection head', () => {
 
 describe('Sales read-tail r31 retirement check', () => {
   test('LOCK TABLE, authorityScopeRead and native reads stay untouched', () => {
-    const source = read('followup-source-sql.ts');
+    const source = existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts')) ? read('followup-source-sql.ts') : ''; // lane400 retired
     const obligations = read('package-obligations.ts');
     const pricingPurchases = read('pricing-purchases.ts');
     const native = read('native-sales-read.ts');
     const rustRegistry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
-    expect(source).toContain('export const tableRead=');
+    expect(source).not.toContain('export const tableRead='); // retired lane400
     expect(source).not.toContain('export const clockNowMs=');
     expect(source).not.toContain('export const followupEvidencePrefix=');
     expect(source).not.toContain('export const followupMetricPrefix=');
     expect(source).not.toContain('authorityScopeRead');
-    expect(pricingPurchases).toContain('SALES_RD_PRICING_SCOPE_READ');
+    expect(pricingPurchases).toContain('sales_rd_pricing_scope_read');
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(pricingPurchases).not.toContain('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ACTIVE');
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_ATTEMPT');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
     expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(54);
   });
 
@@ -237,7 +248,8 @@ describe('Sales read-tail r31 retirement check', () => {
     // r33: tail generator delegates to the primary generator (-1).
     // r34: pointRead delegates to the shared tableRead generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired with sales commercial projection (-1).
+    expect(total).toBe(1);
     expect(total).toBeLessThan(50);
   });
 });
@@ -258,9 +270,9 @@ describe('native Sales followup list read (composed owner statement)', () => {
       ` JOIN (${financeProjectionSources.finance_parties}) p ON p.id=o.party_id AND p.company_id=o.company_id`,
     );
   const families = [
-    ['TRUE', SALES_RD_FOLLOWUP_LIST_TRUE, 'SQL_FOLLOWUP_LIST_TRUE', render('TRUE'), 3162, '59cc080c1a37d8341cf620adaa34585846d15fc3dcfa7e6825b6d04fc9144343', 9],
-    ['PURCHASE_READ', SALES_RD_FOLLOWUP_LIST_PURCHASE_READ, 'SQL_FOLLOWUP_LIST_PURCHASE_READ', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_READ')), 6078, '880f300160670a8a879638fc7f704d62f6ceffb145d700996b2a18220623b633', 16],
-    ['PURCHASE_DENY', SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY, 'SQL_FOLLOWUP_LIST_PURCHASE_DENY', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_DENY')), 6079, '81319c94caa8c874d8c620084a7a04ed78d65be7f3418f6c27bbec332c3009ae', 16],
+    ['TRUE', 'sales_rd_followup_list_true', 'SQL_FOLLOWUP_LIST_TRUE', render('TRUE'), 3162, '59cc080c1a37d8341cf620adaa34585846d15fc3dcfa7e6825b6d04fc9144343', 9],
+    ['PURCHASE_READ', 'sales_rd_followup_list_purchase_read', 'SQL_FOLLOWUP_LIST_PURCHASE_READ', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_READ')), 6078, '880f300160670a8a879638fc7f704d62f6ceffb145d700996b2a18220623b633', 16],
+    ['PURCHASE_DENY', 'sales_rd_followup_list_purchase_deny', 'SQL_FOLLOWUP_LIST_PURCHASE_DENY', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_DENY')), 6079, '81319c94caa8c874d8c620084a7a04ed78d65be7f3418f6c27bbec332c3009ae', 16],
   ] as const;
 
   test.each(families)('%s variant is byte-identical in the Rust registry', (_name, kind, constant, rendered, length, hash, binds) => {
@@ -272,7 +284,7 @@ describe('native Sales followup list read (composed owner statement)', () => {
     expect(registry).toContain(`pub const ${constant.replace('SQL_', 'RD_')}: &str = "${kind}";`);
     expect(registry).toContain(`"${escaped}"`);
     expect(registry).toContain(`bind_count: ${binds},`);
-    expect(transport).toContain(`export const ${constant.replace('SQL_', 'SALES_RD_')} = '${kind}';`);
+    expect(transport).not.toContain(`export const ${constant.replace('SQL_', 'SALES_RD_')}`);
     for (const word of ['INSERT', 'UPDATE ', 'DELETE', 'LOCK TABLE']) expect(rendered.toUpperCase()).not.toContain(word);
   });
 
@@ -298,9 +310,9 @@ describe('native Sales customer followups read (composed owner statement)', () =
       'ORDER BY c.due_date,c.id LIMIT 30',
     );
   const families = [
-    ['TRUE', SALES_RD_CUSTOMER_FOLLOWUPS_TRUE, 'SQL_CUSTOMER_FOLLOWUPS_TRUE', render('TRUE'), 745, '3a8c0bb4dbcd28e9878eeb30707ebbece6ff14830b2097bec469f92e3c2def2b', 6],
-    ['PURCHASE_READ', SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ, 'SQL_CUSTOMER_FOLLOWUPS_PURCHASE_READ', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_READ')), 3661, '1b3ac7a47ab92aec4a1cbbd7e82c86da9e283d583621b5561aa01127de3afcc1', 13],
-    ['PURCHASE_DENY', SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY, 'SQL_CUSTOMER_FOLLOWUPS_PURCHASE_DENY', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_DENY')), 3662, '29c4f44a661519e156811cbff2bcdff0a5e8c64537473a06ed91542644de150a', 13],
+    ['TRUE', 'sales_rd_customer_followups_true', 'SQL_CUSTOMER_FOLLOWUPS_TRUE', render('TRUE'), 745, '3a8c0bb4dbcd28e9878eeb30707ebbece6ff14830b2097bec469f92e3c2def2b', 6],
+    ['PURCHASE_READ', 'sales_rd_customer_followups_purchase_read', 'SQL_CUSTOMER_FOLLOWUPS_PURCHASE_READ', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_READ')), 3661, '1b3ac7a47ab92aec4a1cbbd7e82c86da9e283d583621b5561aa01127de3afcc1', 13],
+    ['PURCHASE_DENY', 'sales_rd_customer_followups_purchase_deny', 'SQL_CUSTOMER_FOLLOWUPS_PURCHASE_DENY', render(rustSql(registry, 'SQL_PURCHASE_PROJECTION_C_DENY')), 3662, '29c4f44a661519e156811cbff2bcdff0a5e8c64537473a06ed91542644de150a', 13],
   ] as const;
 
   test.each(families)('%s variant is byte-identical in the Rust registry', (_name, kind, constant, rendered, length, hash, binds) => {
@@ -312,17 +324,17 @@ describe('native Sales customer followups read (composed owner statement)', () =
     expect(registry).toContain(`pub const ${constant.replace('SQL_', 'RD_')}: &str = "${kind}";`);
     expect(registry).toContain(`"${escaped}"`);
     expect(registry).toContain(`bind_count: ${binds},`);
-    expect(transport).toContain(`export const ${constant.replace('SQL_', 'SALES_RD_')} = '${kind}';`);
+    expect(transport).not.toContain(`export const ${constant.replace('SQL_', 'SALES_RD_')}`);
     for (const word of ['INSERT', 'UPDATE ', 'DELETE', 'LOCK TABLE']) expect(rendered.toUpperCase()).not.toContain(word);
   });
 
   test('TS caller selects the variant from the scope helper result with unchanged binds', () => {
-    expect(customers).toContain("const purchase=await followupProjectionScope(write,actor,'c'),kind=purchase.args.length?(hasPermission(actor,'commerce.read')?SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUPS_PURCHASE_DENY):SALES_RD_CUSTOMER_FOLLOWUPS_TRUE");
+    expect(customers).toContain("const purchase=await followupProjectionScope(write,actor,'c'),kind=purchase.args.length?(hasPermission(actor,'commerce.read')?'sales_rd_customer_followups_purchase_read':'sales_rd_customer_followups_purchase_deny'):'sales_rd_customer_followups_true'");
     expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
     expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action");
     // heads site is native-owned now (ANY variants); its dispatch binds are
     // pinned with the registry byte-identity checks in this run's census.
     expect(customers).not.toContain('followupCustomerOrderRead(');
-    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE');
+    expect(customers).toContain("'sales_rd_customer_followup_heads_true'");
   });
 });

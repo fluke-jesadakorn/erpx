@@ -1,7 +1,6 @@
 import { nativePpLock, nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEAVE_DECISION_EVIDENCE_RULE,PEOPLE_PAYROLL_RD_LEAVE_DECISION_ROW,PEOPLE_PAYROLL_RD_LEAVE_CANCELLATION_ROW} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import { PP_LOCK_LEAVE_REQUEST_ROW } from './pp-lock-tail-r68-native';
-import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import{nativeLeaveReadRepository,getLeave}from '@erpx/people-payroll-server/adapters/leave-read';
 export{getLeave};
@@ -48,9 +47,9 @@ function application(provided?: SqlDatabase) {
                 .bind(startDate, days, handoverNote, state, person_id, engagement_id, value, department_id, userId, key, now, id);
         },
         readDecisionEvidencePolicyRule(policy_version_id: string, leave_type_id: string) {
-            return nativePeoplePayrollReadAll<{ evidence_min_units: number | null; evidence_purpose: LeaveEvidencePurpose | null; evidence_min_count: number; evidence_due_stage: "before_submit" | "before_final_approval"; evidence_grace_days: number; evidence_note: string; evidence_privacy: "requester_approvers_hr" }>(PEOPLE_PAYROLL_RD_LEAVE_DECISION_EVIDENCE_RULE,[policy_version_id,leave_type_id],database).then(result=>result.results[0]);
+            return nativePeoplePayrollReadAll<{ evidence_min_units: number | null; evidence_purpose: LeaveEvidencePurpose | null; evidence_min_count: number; evidence_due_stage: "before_submit" | "before_final_approval"; evidence_grace_days: number; evidence_note: string; evidence_privacy: "requester_approvers_hr" }>('people_payroll_rd_leave_decision_evidence_rule',[policy_version_id,leave_type_id],database).then(result=>result.results[0]);
         },
-        readDecideRow(id: string, companyId: string) { return nativePeoplePayrollReadAll<LeaveRequest>(PEOPLE_PAYROLL_RD_LEAVE_DECISION_ROW,[id,companyId],database).then(result=>result.results[0]); },
+        readDecideRow(id: string, companyId: string) { return nativePeoplePayrollReadAll<LeaveRequest>('people_payroll_rd_leave_decision_row',[id,companyId],database).then(result=>result.results[0]); },
         guard11(...args) { return leaveReviewEvidenceFacts(database).guard11(...args); },
         guard12(...args) { return leaveReviewEvidenceFacts(database).guard12(...args); },
         guard13(...args) { return leaveReviewEvidenceFacts(database).guard13(...args); },
@@ -72,7 +71,7 @@ function application(provided?: SqlDatabase) {
             return nativePpStatement('pp_leave_stmt_5')
                 .bind(note, key, now, id);
         },
-        readDecideLeaveCancellationRow(id: string, companyId: string) { return nativePeoplePayrollReadAll<LeaveRequest>(PEOPLE_PAYROLL_RD_LEAVE_CANCELLATION_ROW,[id,companyId],database).then(result=>result.results[0]); },
+        readDecideLeaveCancellationRow(id: string, companyId: string) { return nativePeoplePayrollReadAll<LeaveRequest>('people_payroll_rd_leave_cancellation_row',[id,companyId],database).then(result=>result.results[0]); },
         stageDecideLeaveCancellationEffect(value: "approved" | "cancelled", value2: "approved" | "rejected" | "pending_review", key: string, now: number, id: string) { return nativePpStatement('pp_leave_stmt_6').bind(value, value2, key, now, id); },
         stageDecideLeaveCancellationEffect2(value: "pending_approval" | "approved" | "rejected", userId: string, note: string, now: number, id: string) { return nativePpStatement('pp_leave_stmt_7').bind(value, userId, note, now, id); },
         stageBalanceTransitionInsert(value: string, kind: string, multiplier: number, key: string, value2: "Approved cancellation" | "Approved leave" | "Released reservation", actor: string, now: number, id: string, company_id: string, action: "use" | "release" | "reverse") {

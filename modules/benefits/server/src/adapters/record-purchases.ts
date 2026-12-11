@@ -12,7 +12,7 @@ import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-ser
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {benefitPurchaseControls,benefitAssignmentSelectSql} from "@erpx/benefits-server/adapters/purchases";
 import {benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,nativeBenefitEngReadFirst,validateEngScheduled,RD_NATIVE_SOURCE_PROBE,RD_WORKSPACE_RECORD_ENG_KINDS,RD_WORKSPACE_RECORD_KINDS} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {nativeBenefitReadFirst,nativeBenefitEngReadFirst,validateEngScheduled} from "@erpx/benefits-server/adapters/native-benefit-read";
 /** Byte-identical owner-local source clock projection shared by the generic
  * records read scope and the private employee/reviewer read scope; generated
  * SQL is unchanged. */
@@ -21,7 +21,7 @@ const activeEngagementScope=`EXISTS(${benefitSourceProbe(people.engagements,'e')
 /** Byte-identical owner-local native-source UNION arm generator. The first arm
  * carries the column aliases; person-backed arms add the active-engagement
  * predicate and people snapshot, and the election arm adds its plan join. */
-export const nativeSourceArm=(kind:string,table:string,first=false,person=false,join='')=>{
+const nativeSourceArm=(kind:string,table:string,first=false,person=false,join='')=>{
  const user=person?'p.user_id':'NULL::text';
  const current=person?`p.status='active' AND p.merged_into_id IS NULL AND ${activeEngagementScope}`:'TRUE';
  return `SELECT r.id,r.company_id,'${kind}'${first?' kind':''},${user}${first?' person_user_id':''},${current}${first?' current_person':''} FROM ${table} r${join}${person?` JOIN (${people.people}) p ON p.id=r.person_id AND p.company_id=r.company_id`:''}`;
@@ -31,7 +31,7 @@ const nativeSources=`${nativeSourceArm('plan','benefit_plans',true)}
  UNION ALL ${nativeSourceArm('dependent','benefit_dependents',false,true)}
  UNION ALL ${nativeSourceArm('election','benefit_elections',false,true,' JOIN benefit_plans plan ON plan.id=r.plan_id AND plan.company_id=r.company_id')}`;
 /** Byte-identical owner-local existence probe over the native-source family. */
-export const nativeSourcesProbe=(alias:string)=>benefitSourceProbe(nativeSources,alias);
+const nativeSourcesProbe=(alias:string)=>benefitSourceProbe(nativeSources,alias);
 const benefitActualProbe=`${nativeSourcesProbe('benefit_actual')} WHERE`;
 function visible(actor:WorkContext,id:string,company:string,purchased=true,electionOnly=false){
  const current=currentAssignmentReadScope(actor,"workforce_actor_scope"),read=hasModuleAccess(actor.modules,"benefits")&&hasPermission(actor,"records.read"),review=hasPermission(actor,"benefits.review")?"iam_role_allows(?,?,'benefits.review')":"FALSE",reviewArgs=hasPermission(actor,"benefits.review")?[actor.role,actor.companyId]:[];
@@ -65,7 +65,8 @@ const workspaceRecordKind=(where:string,argsLength:number)=>{
  if(!perm||!review)return '';
  const current=(review==='rev'?{24:'noauth_nohr',28:'noauth_hr',30:'auth_nohr',34:'auth_hr'}:{22:'noauth_nohr',26:'noauth_hr',28:'auth_nohr',32:'auth_hr'} as Record<number,string>)[argsLength]??'';
  if(!current)return '';
- return RD_WORKSPACE_RECORD_KINDS[`${perm}_${review}_${current}` as keyof typeof RD_WORKSPACE_RECORD_KINDS]??'';
+ const kinds:Record<string,string>={perm_rev_noauth_nohr:'benefits_rd_workspace_record_read_perm_rev_noauth_nohr',perm_rev_noauth_hr:'benefits_rd_workspace_record_read_perm_rev_noauth_hr',perm_rev_auth_nohr:'benefits_rd_workspace_record_read_perm_rev_auth_nohr',perm_rev_auth_hr:'benefits_rd_workspace_record_read_perm_rev_auth_hr',perm_norev_noauth_nohr:'benefits_rd_workspace_record_read_perm_norev_noauth_nohr',perm_norev_noauth_hr:'benefits_rd_workspace_record_read_perm_norev_noauth_hr',perm_norev_auth_nohr:'benefits_rd_workspace_record_read_perm_norev_auth_nohr',perm_norev_auth_hr:'benefits_rd_workspace_record_read_perm_norev_auth_hr',noperm_rev_noauth_nohr:'benefits_rd_workspace_record_read_noperm_rev_noauth_nohr',noperm_rev_noauth_hr:'benefits_rd_workspace_record_read_noperm_rev_noauth_hr',noperm_rev_auth_nohr:'benefits_rd_workspace_record_read_noperm_rev_auth_nohr',noperm_rev_auth_hr:'benefits_rd_workspace_record_read_noperm_rev_auth_hr',noperm_norev_noauth_nohr:'benefits_rd_workspace_record_read_noperm_norev_noauth_nohr',noperm_norev_noauth_hr:'benefits_rd_workspace_record_read_noperm_norev_noauth_hr',noperm_norev_auth_nohr:'benefits_rd_workspace_record_read_noperm_norev_auth_nohr',noperm_norev_auth_hr:'benefits_rd_workspace_record_read_noperm_norev_auth_hr'};
+ return kinds[`${perm}_${review}_${current}`]??'';
 };
 const workspaceRecordEngKind=(where:string,argsLength:number)=>{
  const perm=where.includes('AND TRUE AND EXISTS(')?'perm':where.includes('AND FALSE AND EXISTS(')?'noperm':'';
@@ -73,11 +74,12 @@ const workspaceRecordEngKind=(where:string,argsLength:number)=>{
  if(!perm||!review)return '';
  const current=(review==='rev'?{24:'noauth_nohr',28:'noauth_hr',30:'auth_nohr',34:'auth_hr'}:{22:'noauth_nohr',26:'noauth_hr',28:'auth_nohr',32:'auth_hr'} as Record<number,string>)[argsLength]??'';
  if(!current)return '';
- return RD_WORKSPACE_RECORD_ENG_KINDS[`${perm}_${review}_${current}` as keyof typeof RD_WORKSPACE_RECORD_ENG_KINDS]??'';
+ const kinds:Record<string,string>={perm_rev_noauth_nohr:'benefits_rd_workspace_record_eng_perm_rev_noauth_nohr',perm_rev_noauth_hr:'benefits_rd_workspace_record_eng_perm_rev_noauth_hr',perm_rev_auth_nohr:'benefits_rd_workspace_record_eng_perm_rev_auth_nohr',perm_rev_auth_hr:'benefits_rd_workspace_record_eng_perm_rev_auth_hr',perm_norev_noauth_nohr:'benefits_rd_workspace_record_eng_perm_norev_noauth_nohr',perm_norev_noauth_hr:'benefits_rd_workspace_record_eng_perm_norev_noauth_hr',perm_norev_auth_nohr:'benefits_rd_workspace_record_eng_perm_norev_auth_nohr',perm_norev_auth_hr:'benefits_rd_workspace_record_eng_perm_norev_auth_hr',noperm_rev_noauth_nohr:'benefits_rd_workspace_record_eng_noperm_rev_noauth_nohr',noperm_rev_noauth_hr:'benefits_rd_workspace_record_eng_noperm_rev_noauth_hr',noperm_rev_auth_nohr:'benefits_rd_workspace_record_eng_noperm_rev_auth_nohr',noperm_rev_auth_hr:'benefits_rd_workspace_record_eng_noperm_rev_auth_hr',noperm_norev_noauth_nohr:'benefits_rd_workspace_record_eng_noperm_norev_noauth_nohr',noperm_norev_noauth_hr:'benefits_rd_workspace_record_eng_noperm_norev_noauth_hr',noperm_norev_auth_nohr:'benefits_rd_workspace_record_eng_noperm_norev_auth_nohr',noperm_norev_auth_hr:'benefits_rd_workspace_record_eng_noperm_norev_auth_hr'};
+ return kinds[`${perm}_${review}_${current}`]??'';
 };
 export async function requireBenefitWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await peoplePackageEnforcementMode();if(mode==="disabled")return;
- const actual=await nativeBenefitReadFirst(RD_NATIVE_SOURCE_PROBE,[id],database);if(moduleId!=="benefits"&&!actual)return;
+ const actual=await nativeBenefitReadFirst('benefits_rd_native_source_probe',[id],database);if(moduleId!=="benefits"&&!actual)return;
  if(mode==="shadow"){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:"people.benefits"});return;}
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"people.benefits",purpose:"history"});
  if(actual){const source=visible(actor,"benefit_input.id","benefit_input.company_id",false);const kind=workspaceRecordKind(source.sql,source.args.length);if(kind){const row=await nativeBenefitReadFirst<{allowed:boolean}>(kind,[...source.args,id,actor.companyId],database);if(!row?.allowed)throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");}else{const scheduled=scheduledFeaturePredicate('benefit_source.company_id','benefits'),engKind=workspaceRecordEngKind(source.sql,source.args.length);if(!engKind||!validateEngScheduled(scheduled))throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");const row=await nativeBenefitEngReadFirst<{allowed:boolean}>(engKind,[...source.args,id,actor.companyId],scheduled,database);if(!row?.allowed)throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");}}
@@ -105,4 +107,3 @@ export async function benefitMetricSourceScope(actor:WorkContext){
  * evidence additionally retain the private actual-election reader policy. */
 export async function benefitMetricRecordSourceScope(actor:WorkContext){if(await peoplePackageEnforcementMode()!=="enforced")return null;const source=visible(actor,"e.id","e.company_id",true,true);return {where:source.sql,args:source.args};}
 
-export async function benefitEvidenceSourceScope(actor:WorkContext,metric:"active-benefit-elections"|"published-benefit-plans"){const source=visible(actor,metric==="active-benefit-elections"?"e.id":"p.id",metric==="active-benefit-elections"?"e.company_id":"p.company_id",await peoplePackageEnforcementMode()==="enforced",metric==="active-benefit-elections");return {where:source.sql,args:source.args};}

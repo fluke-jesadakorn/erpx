@@ -64,15 +64,15 @@ describe('Agent read-tail r26 dedupe (BEFORE=47)', () => {
     const gov = await src('adapters/agent-governance.ts');
     const rt = await src('adapters/ai-runtime.ts');
     const wa = await src('adapters/workspace-assistant.ts');
-    const intake = await src('adapters/operations-guided-intake-facts.ts');
+    await expect(src('adapters/operations-guided-intake-facts.ts')).rejects.toThrow();
     expect(rt).not.toMatch(/SELECT /);
     expect(wa).not.toMatch(/SELECT /);
-    expect(intake.match(/SELECT /g)).toHaveLength(1);
     expect(gov).not.toMatch(/SELECT /);
-    expect(gov).toContain('AGENT_RD_POLICY_CANDIDATES');
-    expect(rt).toContain('AGENT_RD_AI_COMPANY_SETTINGS');
-    expect(wa).toContain('AGENT_RD_WORKSPACE_CONVERSATION_TURNS');
-    expect(intake).toContain('AGENT_RD_GUIDED_INTAKE_PREVIOUS');
+    expect(gov).toContain("'ag_rd_policy_candidates'");
+    expect(rt).toContain("'ag_rd_ai_company_settings'");
+    expect(wa).toContain("'ag_rd_workspace_conversation_turns'");
+    expect(intake.trim()).toBe('export {};');
+    expect(await src('adapters/native_read_sql.rs')).toContain('ag_rd_guided_intake_previous');
     expect(gov).not.toContain('agentSelectColsFromSql');
   });
 
@@ -89,14 +89,13 @@ describe('Agent read-tail r26 dedupe (BEFORE=47)', () => {
     expect(gov).not.toContain('.bind(companyId)\n          .all<Row>()).results;},');
 
     const wa = await src('adapters/workspace-assistant.ts');
-    expect(wa).toContain('AGENT_RD_WORKSPACE_TURN');
-    expect(wa).toContain('AGENT_RD_WORKSPACE_TURN_STATE');
+    expect(wa).toContain("'ag_rd_workspace_turn'");
+    expect(wa).toContain("'ag_rd_workspace_turn_state'");
     expect(wa).toContain('nativeOwnerWrite(');
-    const intake = await src('adapters/operations-guided-intake-facts.ts');
-    expect(intake).toContain('AGENT_RD_GUIDED_INTAKE_PREVIOUS');
+    await expect(src('adapters/operations-guided-intake-facts.ts')).rejects.toThrow();
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 47 to 7', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(7);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 47 to 2', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(2);
   });
 });

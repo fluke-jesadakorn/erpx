@@ -46,7 +46,8 @@ import {
   prepareBookRule,
   decideBookRule,
 } from "@erpx/finance-server/public/finance-books";
-import { invoiceHistoryCte } from "@erpx/finance-server/public/finance-history";
+import { readFileSync } from "node:fs";
+const invoiceHistoryCte = readFileSync(new URL("../../../modules/finance/server/src/adapters/period_close.rs", import.meta.url), "utf8").split('const INVOICE_HISTORY_CTE: &str = r#"')[1]!.split('"#;')[0]!.replaceAll("$1", "?").replaceAll("$2", "?");
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
   holdingResources: async () => ({ write: env.H001_DB, files: env.H001_FILES }),
   runtimeEnv: async () => env,

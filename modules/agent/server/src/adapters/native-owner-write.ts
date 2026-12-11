@@ -8,7 +8,7 @@ import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/h
 /** Canonical no-op readback statement returned after a successful native owner
  * write. It keeps existing caller batches in shape without carrying any
  * business SQL; every owner adapter shares this one literal. */
-export const nativeOwnerWriteNoopSql = "SELECT 1";
+const nativeOwnerWriteNoopSql = "SELECT 1";
 
 const noops = new WeakSet<object>();
 
@@ -43,14 +43,14 @@ export type OwnerWriteConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export type OwnerWriteOptions = Readonly<{
+type OwnerWriteOptions = Readonly<{
   /** Control-side route (default: caller-bound Holding route). */
   control?: boolean;
   companyId?: string;
   now?: number;
 }>;
 
-export class NativeOwnerWriteError extends Error {
+class NativeOwnerWriteError extends Error {
   readonly status?: number;
   constructor(code: string, status?: number) {
     super('The native Agent owner write could not be completed.');
@@ -144,10 +144,6 @@ function directHttp(
     outgoing.write(body);
     outgoing.end();
   });
-}
-
-export function nativeOwnerWriteAvailable(): boolean {
-  return process.env.ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG !== undefined;
 }
 
 /** Parsed endpoint shared by owner writes and caller-unit read plans. */

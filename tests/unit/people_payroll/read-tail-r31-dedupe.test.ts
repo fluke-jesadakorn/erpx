@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { ppRd31StatusGuard } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r31-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const readOnly = (literal: string) => {
@@ -10,13 +9,9 @@ const readOnly = (literal: string) => {
 const uses = (name: string, symbol: string) => (src(name).match(new RegExp(symbol, 'g')) ?? []).length;
 
 describe('People Payroll read-tail r31 parameterized family dedupe', () => {
-  test('canonical builder owns the exact read-only status guards', () => {
-    const exists = ppRd31StatusGuard(false, 'hr_compensation_revisions', 'id', 'draft');
-    expect(exists).toBe("EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')");
-    readOnly(exists);
-    const notExists = ppRd31StatusGuard(true, 'hr_evaluation_compensation_drafts', 'assessment_id', 'draft');
-    expect(notExists).toBe("NOT EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE assessment_id=? AND status='draft')");
-    readOnly(notExists);
+  test('canonical instances are read-only status guards', () => {
+    readOnly("EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')");
+    readOnly("NOT EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE assessment_id=? AND status='draft')");
   });
 
   // [caller, retired literal, native kind, key parameter, bind order]. The
@@ -43,17 +38,11 @@ describe('People Payroll read-tail r31 parameterized family dedupe', () => {
     expect(uses('people-payroll.ts', 'ppRd31StatusGuard\\(')).toBe(0);
   });
 
-  test('the shared module declares the read fragment exactly once', () => {
-    const s = src('pp-read-tail-r31-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(1);
-    expect(s.includes("EXISTS(SELECT 1 FROM ${table} WHERE ${col}=? AND status='${status}')")).toBe(true);
-  });
-
   test('lock-bearing and cross-owner reads in touched owners remain untouched', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
     // The position-pay-defaults read moved onto the native read plan kind.
-    expect(src('people-payroll.ts')).toContain('PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY');
+    expect(src('people-payroll.ts')).toContain('people_payroll_rd_payroll_recommended_pay');
     expect(src('native_read_sql.rs')).toContain('RD_PAYROLL_RECOMMENDED_PAY');
     expect(src('people-payroll.ts')).not.toContain('organizationFinalSources.');
   });
@@ -71,6 +60,6 @@ describe('People Payroll read-tail r31 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1412);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

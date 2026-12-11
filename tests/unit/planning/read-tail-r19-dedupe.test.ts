@@ -30,8 +30,8 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
 
   test('capacity operations now select the fixed native kind', () => {
     const current = src('capacity.ts');
-    expect(current).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
-    expect(current).toContain('nativePlanningReadAll<CapacityOperation>(PLANNING_RD_CAPACITY_OPERATIONS, [specificationId, companyId], db)');
+    expect(current).toContain('"capacity.operations"');
+    expect(current).toContain('nativePlanningReadAll<CapacityOperation>("capacity.operations", [specificationId, companyId], db)');
     expect(current).not.toContain(NEW_DECL);
     expect(current).not.toContain(ORIG_DECL);
     expect(current).not.toContain('planningSelectFrom(');
@@ -54,10 +54,10 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-calendar-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-resource-allocation-sql.ts'))).toBe(false);
-    expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
-    expect(src('planning-jsonb-agg-sql.ts')).toContain('planningJsonbAggOrdered');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-row-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-jsonb-agg-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-package-fact-sql.ts'))).toBe(false);
-    expect(src('planning-image-source-sql.ts')).toContain('planningSourceRows');
+    expect(existsSync(resolve(srcRoot, 'adapters/planning-image-source-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-from-sql.ts'))).toBe(false);
     expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
@@ -66,17 +66,18 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
     const capacity = src('capacity.ts');
-    expect(capacity).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
-    expect(capacity).toContain('PLANNING_RD_CAPACITY_CALENDAR');
-    expect(capacity).toContain('PLANNING_RD_CAPACITY_ALLOCATED_MINUTES');
+    expect(capacity).toContain('"capacity.operations"');
+    expect(capacity).toContain('"capacity.calendar"');
+    expect(capacity).toContain('"capacity.allocated-minutes"');
     expect(capacity).not.toContain('LOCK TABLE');
     const read = src('production-command-sources-read.ts');
-    expect(read).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_EXECUTIVE_SHORTAGE,[recordId,companyId,branchId,branchId,from,to],db)'); // executive-shortage single row is RD-transport native-owned
+    expect(read).toContain('nativePlanningLane36ExecutiveShortage(companyId,branchId,recordId,from,to)'); // executive-shortage single row is lane-36 native-owned
     expect(read).not.toContain('nativeExecutiveShortage(');
-    expect(read).toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED');
-    expect(read).toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY');
+    expect(read).toContain('nativePlanningLane36ExecutiveRecommendation(companyId,branchId,recordId,from,to,eligibilityKind)');
+    expect(read).not.toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_PROPOSED');
+    expect(read).not.toContain('PLANNING_RD_EXECUTIVE_RECOMMENDATION_CAPACITY');
     expect(read).not.toContain('nativeExecutiveRecommendation(');
-    expect(read).toContain('nativePlanningReadFirst<Row>(PLANNING_RD_COMPARISON,[comparisonScenarioId,companyId,branch_id===null?null:String(branch_id),specificationId],db)');
+    expect(read).toContain('nativePlanningLane36Comparison(companyId,branch_id===null?null:String(branch_id),comparisonScenarioId,specificationId)');
     expect(read).not.toContain('LOCK TABLE');
     const nativeRead = readFileSync(resolve(srcRoot, 'adapters/planning_read.rs'), 'utf8');
     expect(nativeRead).toContain('pub async fn workspace');

@@ -50,9 +50,9 @@ export const WP_RD_LIST_PAGE_CURSOR_ASC = 'wp_rd_list_page_cursor_asc';
 export const WP_RD_LIST_PAGE_CURSOR_DESC = 'wp_rd_list_page_cursor_desc';
 /** Marker spliced by the Rust list-page planner; mirrors
  * `LIST_PAGE_FRAGMENT_MARKER` in `domain/native_read_registry.rs`. */
-export const WP_LIST_PAGE_FRAGMENT_MARKER = '__ERPX_LIST_PAGE_FRAGMENT__';
+const WP_LIST_PAGE_FRAGMENT_MARKER = '__ERPX_LIST_PAGE_FRAGMENT__';
 
-export type NativeWorkPlan = Readonly<{ sql: string; values: unknown[] }>;
+type NativeWorkPlan = Readonly<{ sql: string; values: unknown[] }>;
 
 const unavailable = (): never => {
   throw new ApiError(503, 'NATIVE_WORK_PLAN_UNAVAILABLE', 'The native Work plan is unavailable.');
@@ -95,7 +95,7 @@ export async function nativeWorkAll<T = Record<string, unknown>>(
 /** Byte bound for a list-page inner fragment; mirrors
  * `LIST_PAGE_FRAGMENT_MAX_BYTES` in the Rust registry. The bound keeps the
  * assembled statement inside the 16 KiB reply limit enforced by `plan()`. */
-export const WP_LIST_PAGE_FRAGMENT_MAX_BYTES = 16_000;
+const WP_LIST_PAGE_FRAGMENT_MAX_BYTES = 16_000;
 
 /** Validate a server-composed inner fragment for the list-page planner.
  * Guards mirror the Rust planner exactly (non-empty, bounded, no `;`, `--`

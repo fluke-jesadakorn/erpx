@@ -12,7 +12,7 @@ export type Suggestion = {
     detail: string;
 };
 export const ASSISTANT_ID = "erpx-assistant";
-export const normalizeTag = (tag: string) => tag.normalize("NFC").toLowerCase();
+const normalizeTag = (tag: string) => tag.normalize("NFC").toLowerCase();
 export function hashtags(body: string) {
     return [...body.matchAll(/(?:^|[^\p{L}\p{M}\p{N}_/#])#([\p{L}\p{N}][\p{L}\p{M}\p{N}_-]{0,39})(?![\p{L}\p{M}\p{N}_-])/gu)].map(m => ({ tag: normalizeTag(m[1]), start: m.index! + m[0].length - m[1].length - 1, end: m.index! + m[0].length }));
 }

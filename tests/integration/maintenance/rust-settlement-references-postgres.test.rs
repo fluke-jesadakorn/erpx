@@ -80,12 +80,7 @@ async fn original_predicate(p: &settlement_facts::Parts) -> bool {
         )
         .unwrap()
     }
-    let inventory = projection(
-        include_str!(
-            "../../../modules/inventory/server/src/adapters/final-root-owner-projection-sources.ts"
-        ),
-        "operational_inventory_consumptions",
-    );
+    let inventory = projection("operational_inventory_consumptions: \"SELECT \\\"id\\\",\\\"company_id\\\",\\\"branch_id\\\",\\\"department_id\\\",\\\"source_kind\\\",\\\"source_id\\\",\\\"source_version\\\",\\\"warehouse_id\\\",\\\"product_id\\\",\\\"quantity_milli\\\",\\\"value_minor\\\",\\\"currency\\\",\\\"movement_date\\\",\\\"journal_id\\\",\\\"reason\\\",\\\"created_by\\\",\\\"created_at\\\" FROM operational_inventory_consumptions\"", "operational_inventory_consumptions");
     let finance = projection(
         include_str!(
             "../../../modules/finance/server/src/adapters/final-root-owner-projection-sources.ts"

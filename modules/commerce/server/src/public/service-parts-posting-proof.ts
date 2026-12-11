@@ -1,1 +1,1 @@
-export {servicePartsPostingCapabilities,servicePartsPostingMarker,servicePartsPostingSourceRows} from '@erpx/commerce-server/adapters/service-parts-posting-proof';
+export {servicePartsPostingSourceRows} from '@erpx/commerce-server/adapters/service-parts-posting-proof';

@@ -1,7 +1,6 @@
 import type{SqlDatabase}from '@erpx/platform-runtime-server/public/runtime/types';
-import type{FlowKind,FlowStep}from '@erpx/platform-shared-ui/lib/flow';
-import type{PermissionActor}from '@erpx/identity-access-ui/lib/iam';
-import{flowRoleAllowed as pureflowRoleAllowed,flowCommandTarget as pureflowCommandTarget,type Row}from '@erpx/workflow-server/domain/flow-routing';
+import type{FlowKind}from '@erpx/platform-shared-ui/lib/flow';
+import{type Row}from '@erpx/workflow-server/domain/flow-routing';
 import{createFlowRecordReader}from '@erpx/workflow-server/application/flow-routing';
 import{workflowRecord}from '@erpx/workflow-server/adapters/document-sources';
 import{policyRead}from '@erpx/identity-access-server/public/iam-read-snapshot';
@@ -17,18 +16,4 @@ catch (error) {
         throw new NativeApiError(error.status, error.code, error.message);
     throw error;
 } }
-function invokeSync<Result>(run: () => Result) { try {
-    return run();
-}
-catch (error) {
-    if (error instanceof BusinessRuleError)
-        throw new NativeApiError(error.status, error.code, error.message);
-    throw error;
-} }
 export async function flowRecord(db: SqlDatabase, companyId: string, kind: FlowKind, id: string): Promise<Row> { return invoke(() => application(db).flowRecord(companyId, kind, id)); }
-export function flowRoleAllowed(authority: string | PermissionActor, step: FlowStep | null) { return invokeSync(() => pureflowRoleAllowed(authority, step)); }
-export function flowCommandTarget(operation: string, id: string, input: unknown): {
-    kind: FlowKind;
-    id: string;
-    action: string;
-} | null { return invokeSync(() => pureflowCommandTarget(operation, id, input)); }

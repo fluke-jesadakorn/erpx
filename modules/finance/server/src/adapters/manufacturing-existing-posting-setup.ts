@@ -1,6 +1,6 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeFinanceReadFirst,FINANCE_RD_MANUFACTURING_EXISTING_POSTING_IMAGE} from './native-finance-read';
+import {nativeFinanceReadFirst} from './native-finance-read';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {CommercePostingSetupConfiguration} from '@erpx/commerce-server/public/posting-setup';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -12,7 +12,7 @@ import {manufacturingExistingPostingEconomicReferences} from '@erpx/manufacturin
  * owner rows stay private; no caller SQL, source label or Company-wide scan. */
 export async function manufacturingExistingPostingFinancialHistory(database:SqlDatabase,actor:WorkContext){
  const source=await manufacturingExistingPostingEconomicReferences(database,actor.companyId);
- const state=await nativeFinanceReadFirst<{image:string;invalid:boolean}>(FINANCE_RD_MANUFACTURING_EXISTING_POSTING_IMAGE,[JSON.stringify(source.journalIds),JSON.stringify(source.orderIds),actor.companyId,actor.companyId,actor.companyId],database);
+ const state=await nativeFinanceReadFirst<{image:string;invalid:boolean}>('finance_rd_manufacturing_existing_posting_image',[JSON.stringify(source.journalIds),JSON.stringify(source.orderIds),actor.companyId,actor.companyId,actor.companyId],database);
  if(!state)throw new ApiError(503,'MANUFACTURING_POSTING_SOURCE_UNAVAILABLE','The original Manufacturing financial evidence is unavailable.');
  return {image:JSON.stringify([source.image,state.image]),invalid:source.invalid||state.invalid};
 }

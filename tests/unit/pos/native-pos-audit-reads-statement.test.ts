@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import {
   nativePosAuditChargeToRoomStatement,
-  nativePosAuditKitchenStartStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-audit-reads';
 import { posOwnerConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
@@ -44,14 +43,6 @@ const cases = [
     facts: { id: 'rec_1' },
     values: ['rec_1'],
     bridge: nativePosAuditChargeToRoomStatement,
-  },
-  {
-    name: 'actor that started a kitchen fulfillment',
-    kind: 'pos_audit_actor_kitchen_start',
-    sql: "SELECT actor_id FROM pos_audit WHERE operation='kitchen.start' AND record_id=? ORDER BY created_at DESC LIMIT 1",
-    facts: { id: 'rec_2' },
-    values: ['rec_2'],
-    bridge: nativePosAuditKitchenStartStatement,
   },
 ] as const;
 
@@ -96,12 +87,19 @@ describe('native POS audit actor read bridge', () => {
 
   it('keeps row locks, the day-report registry and the Stripe registry inline', () => {
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
-    expect(core).toContain("const posSaleByIdLockSql = (): string => 'SELECT * FROM pos_sales WHERE id=? FOR UPDATE';");
-    expect(core).toContain("SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE");
+    expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');
+    expect(core).toContain('nativePosSaleByIdLockStatement');
+    expect(core).not.toContain("SELECT * FROM pos_fulfillments WHERE id=? FOR UPDATE");
+    expect(core).toContain("nativePosFulfillmentByIdLockStatement");
     const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
     expect(owner).toContain('crate::adapters::day_report_reads::SETTLEMENTS');
     expect(owner).toContain('crate::adapters::stripe_reads::REFUND_ID_BY_PROVIDER');
     expect(owner).toContain('crate::adapters::audit_reads::AUDIT_ACTOR_CHARGE_TO_ROOM');
     expect(owner).toContain('crate::adapters::audit_reads::AUDIT_ACTOR_KITCHEN_START');
+    const auditReads = readFileSync(new URL('../../../modules/pos/server/src/adapters/audit_reads.rs', import.meta.url), 'utf8');
+    expect(auditReads).toContain('"pos_audit_actor_kitchen_start"');
+    expect(auditReads).toContain("SELECT actor_id FROM pos_audit WHERE operation='kitchen.start' AND record_id=? ORDER BY created_at DESC LIMIT 1");
+    const bridge = readFileSync(new URL('../../../modules/pos/server/src/adapters/native-pos-audit-reads.ts', import.meta.url), 'utf8');
+    expect(bridge).not.toContain('nativePosAuditKitchenStartStatement');
   });
 });

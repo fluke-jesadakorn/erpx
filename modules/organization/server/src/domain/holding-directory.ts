@@ -1,5 +1,5 @@
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
-export type HoldingDirectoryCompany = {
+type HoldingDirectoryCompany = {
   id: string;
   slug: string;
   name: string;
@@ -15,7 +15,7 @@ export type HoldingDirectoryNode = {
   branchId: string | null;
 };
 
-export type HoldingDirectoryLevel = {
+type HoldingDirectoryLevel = {
   id: string;
   companyId: string;
   code: string;
@@ -23,7 +23,7 @@ export type HoldingDirectoryLevel = {
   number: number | null;
 };
 
-export type HoldingDirectoryPosition = {
+type HoldingDirectoryPosition = {
   id: string;
   companyId: string;
   branchId: string | null;

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { crmJsonbAggregateSql } from '../../../modules/crm/server/src/adapters/read-tail-r49-sql';
+import { crmSelectBodySql } from '../../../modules/crm/server/src/adapters/read-tail-r46-sql';
+const crmJsonbAggregateSql = (body: string) => crmSelectBodySql(`jsonb_agg(to_jsonb(${body}`);
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
 const attachment = () => readFileSync(resolve(owner, 'adapters/attachment-read.ts'), 'utf8');
 const workspace = () => readFileSync(resolve(owner, 'adapters/native_read_workspace_sql.rs'), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
-const r49 = () => readFileSync(resolve(owner, 'adapters/read-tail-r49-sql.ts'), 'utf8');
+const r49Exists = () => existsSync(resolve(owner, 'adapters/read-tail-r49-sql.ts'));
 const rustLiteral = (name: string) => workspace().match(new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`))?.[1] ?? '';
 
 describe('crm attachment native-image read family (r13)', () => {
@@ -27,10 +28,9 @@ describe('crm attachment native-image read family (r13)', () => {
     expect(src).not.toContain('nativeImageSql');
     expect(src).not.toContain('crmRelatedAggSql');
     expect(src).not.toContain('crmJsonbAggregateSql');
-    expect(src).toContain('CRM_RD_ATTACHMENT_ACCOUNT_IMAGE');
-    expect(src).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
-    expect(r49().match(/SELECT jsonb_agg\(to_jsonb\(/g)).toBeNull();
-    expect(r49()).toContain("crmSelectBodySql(`jsonb_agg(to_jsonb(${body}`)");
+    expect(src).toContain('crm_rd_attachment_account_image');
+    expect(src).toContain('crm_rd_attachment_opportunity_image');
+    expect(r49Exists()).toBe(false);
   });
 
   it('keeps the owner SELECT KPI strictly below the r13 BEFORE=172 baseline', () => {

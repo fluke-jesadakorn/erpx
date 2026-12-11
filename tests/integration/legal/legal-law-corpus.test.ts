@@ -5,10 +5,12 @@ import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { legalCommand, detail } from "@erpx/legal-server/public/legal/service";
 import { access } from "@erpx/legal-server/public/legal/access";
-import { inspectDocument, uploadDocument } from "@erpx/legal-server/public/legal/documents";
+import { uploadDocument } from "@erpx/legal-server/public/legal/documents";
+import { inspectDocument } from "@erpx/legal-server/adapters/legal/documents";
 import { legalCitation } from "@erpx/legal-server/public/legal/citations";
 import { bangkokSourceCheckDate, drainLegalSourceChecks, lawCorpusCommand, lawCorpusView, officialLawUrl } from "@erpx/legal-server/public/legal/law-corpus";
-import { lawCitation, lawKnowledge, legalKnowledge, retrieveLegalAiEvidence, revalidateLegalAiEvidence, validateLegalAiCitations } from "@erpx/legal-server/public/legal/knowledge";
+import { lawCitation, legalKnowledge } from "@erpx/legal-server/public/legal/knowledge";
+import { lawKnowledge, retrieveLegalAiEvidence, revalidateLegalAiEvidence, validateLegalAiCitations } from "@erpx/legal-server/adapters/legal/knowledge";
 import {seedLawSourceNotice} from '../../support/legal/law-source-notice-fixture';
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({ runtimeEnv: async () => env, holdingResources: async () => ({ write: env.H001_DB, files: env.H001_FILES }) }));
 vi.mock("@erpx/files-server/public/attachments/scanner", () => ({

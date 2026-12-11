@@ -8,7 +8,7 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import {nativeRecordsReadFirst,RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE} from '@erpx/records-server/public/native-records-read';
+import {nativeRecordsReadFirst} from '@erpx/records-server/public/native-records-read';
 import {recordsCallerUnitStatement,RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK,RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK} from '@erpx/records-server/public/native-caller-unit';
 import {legalPeopleAttachmentSourceLocks,legalPeopleAttachmentSourceImage} from '@erpx/people-payroll-server/public/legal-attachment-read-sources';
 import {legalInvoiceAttachmentSourceLocks,legalInvoiceAttachmentSourceImage} from '@erpx/finance-server/public/legal-attachment-read-sources';
@@ -16,11 +16,11 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,attachmentReadChanged,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/adapters/private-attachment-reads';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/adapters/attachment-denied-read-audits';
-export type EmployeeEvidenceAttachmentType='employee_request'|'expense_claim'|'leave_request'|'expense_payment'|'invoice_payment';
+type EmployeeEvidenceAttachmentType='employee_request'|'expense_claim'|'leave_request'|'expense_payment'|'invoice_payment';
 export function isEmployeeEvidenceAttachmentType(kind:string):kind is EmployeeEvidenceAttachmentType{return ['employee_request','expense_claim','leave_request','expense_payment','invoice_payment'].includes(kind);}
 const identity=(actor:WorkContext)=>JSON.stringify([actor.holdingId,actor.companyId,actor.userId,actor.email,actor.assignmentId,actor.role,actor.branchId,actor.departmentId,actor.assignmentScope,actor.scope,actor.modules,actor.authority??null,actor.iam??null]);
 function leases(database:SqlDatabase,companyId:string,kind:EmployeeEvidenceAttachmentType){return kind==='employee_request'?[recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK),recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK)]:kind==='invoice_payment'?legalInvoiceAttachmentSourceLocks(database,companyId):legalPeopleAttachmentSourceLocks(database,kind);}
-function image(database:SqlDatabase,companyId:string,kind:EmployeeEvidenceAttachmentType,id:string){return kind==='employee_request'?nativeRecordsReadFirst<string>(RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,[id,companyId],companyId,database,'image'):kind==='invoice_payment'?legalInvoiceAttachmentSourceImage(database,companyId,id):legalPeopleAttachmentSourceImage(database,companyId,kind,id);}
+function image(database:SqlDatabase,companyId:string,kind:EmployeeEvidenceAttachmentType,id:string){return kind==='employee_request'?nativeRecordsReadFirst<string>('records_rd_legal_request_source_image',[id,companyId],companyId,database,'image'):kind==='invoice_payment'?legalInvoiceAttachmentSourceImage(database,companyId,id):legalPeopleAttachmentSourceImage(database,companyId,kind,id);}
 /** Ordinary self-service and payable evidence keep their original full File
  * owner policy. The lease ports contain native sources only, with no Legal,
  * People or Finance purchase/role inferred from this read constructor. */

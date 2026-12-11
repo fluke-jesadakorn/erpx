@@ -38,8 +38,8 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
     expect(op).not.toContain('planningAttachmentTargetVersionExists');
     expect(op).not.toContain('SELECT ');
     const service = src('attachments-service-facts.ts');
-    expect(service).toContain('PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION');
-    expect(service).toContain('PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP');
+    expect(service).toContain('"attachments.planning-scenario-version-guard"');
+    expect(service).toContain('"attachments.planning-scenario-version-step"');
     expect(service).toContain('[targetId, actor.companyId, version]');
     expect(service).not.toContain('planningAttachmentTargetVersionExists');
     expect(service).not.toContain('SELECT ');

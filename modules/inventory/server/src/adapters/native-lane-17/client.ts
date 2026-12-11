@@ -24,7 +24,7 @@ type Config = Readonly<{
   timeoutMs: number;
   holdings: readonly Holding[];
 }>;
-export type Lane17Actor = Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId">;
+type Lane17Actor = Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId">;
 
 const ENV = "ERPX_NATIVE_INVENTORY_LANE17_READ_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
@@ -37,7 +37,7 @@ export const LANE17_RD_REORDER_POLICIES = "reorder_policies";
 export const LANE17_RD_SERVICE_SPARES = "service_spares";
 export const LANE17_RD_COUNT_LOT_LINES = "count_lot_lines";
 
-export type Lane17Kind =
+type Lane17Kind =
   | typeof LANE17_RD_LANDED_COST_SCOPED
   | typeof LANE17_RD_LANDED_COSTS_FOR_ORDER
   | typeof LANE17_RD_LANDED_COST_MOVED_STOCK
@@ -45,7 +45,7 @@ export type Lane17Kind =
   | typeof LANE17_RD_REORDER_POLICIES
   | typeof LANE17_RD_SERVICE_SPARES
   | typeof LANE17_RD_COUNT_LOT_LINES;
-export type Lane17Value = string | number | null;
+type Lane17Value = string | number | null;
 
 const KINDS: ReadonlySet<string> = new Set([
   LANE17_RD_LANDED_COST_SCOPED,
@@ -286,9 +286,3 @@ export function readLane17CountRows<T = Record<string, unknown>>(
   return readLane17Rows<T>(kind, values, actor, environment);
 }
 
-/** True when the native lane 17 read consumer switch is configured. */
-export function nativeInventoryLane17Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

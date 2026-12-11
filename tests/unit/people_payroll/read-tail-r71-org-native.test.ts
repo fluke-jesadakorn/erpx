@@ -3,12 +3,31 @@ vi.mock('server-only', () => ({}));
 const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 import { readFileSync } from 'node:fs';
-import { authoritySeatHolderGuard } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r48';
-import { authoritySeatExistsSql } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r57';
-import { activeLevelAbsent } from '../../../modules/organization/server/src/adapters/organization-column-alias-families-r30';
-import { leavePolicyVersionLookup } from '../../../modules/organization/server/src/adapters/organization-column-alias-families-r37';
-import { nodeTreeCte } from '../../../modules/organization/server/src/adapters/organization-column-alias-families';
-import { personEngagementJoin } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r55';
+/* Local oracles for the retired organization read-tail helpers (lane 262):
+ * bodies byte-identical to the former adapter literals; native owners now
+ * own the statements. */
+const authoritySeatHolderGuard = (people: string, engagements: string, tail: string) =>
+  `EXISTS(SELECT 1 FROM authority_seats s JOIN (${people}) p ON p.id=s.person_id AND p.company_id=s.company_id JOIN (${engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.${tail})`;
+const authoritySeatExistsSql = (tail: string) =>
+  `EXISTS(SELECT 1 FROM authority_seats ${tail})`;
+const activeLevelAbsent = (engagementSource: string, predicate: string) =>
+  `SELECT 1 FROM (${engagementSource}) e LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id WHERE ${predicate}`;
+const leavePolicyVersionLookup = (
+  leavePolicyVersions: string,
+  companyPlaceholder: string,
+  levelPlaceholder: string,
+) =>
+  `SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (${leavePolicyVersions}) p ON p.id=d.policy_version_id WHERE d.company_id=${companyPlaceholder} AND d.level_id=${levelPlaceholder} ORDER BY d.version DESC LIMIT 1`;
+const nodeTreeCte = (
+  cte: string,
+  anchorColumns: string,
+  unionColumns: string,
+  parentAlias: string,
+  joinOn: string,
+) =>
+  `WITH RECURSIVE ${cte} AS (\n    SELECT ${anchorColumns} FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT ${unionColumns} FROM organization_nodes n JOIN ${cte} ${parentAlias} ON ${joinOn} WHERE n.company_id=? AND n.status='active')`;
+const personEngagementJoin = (tail: string) =>
+  `SELECT 1 FROM (${people.hr_people}) p JOIN (${people.hr_engagements}) e ON e.person_id=p.id AND e.company_id=p.company_id ${tail}`;
 import { verifiedLifecycleAccountSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r39';
 import { iamMemberByCompanyPersonSql } from '../../../modules/identity-access/server/src/adapters/read-tail-family-r41';
 import { platformOwnerProjectionSources as people } from '../../../modules/people-payroll/server/src/adapters/platform-owner-projection-sources';
@@ -20,16 +39,11 @@ import {
   identityLifecycleLinkedAccounts,
   identityLifecyclePreparation,
   identityServicePeopleScope,
-  organizationActiveReservationDepartment,
   organizationAuthoritySeatOverview,
   organizationEngagementActiveLevelAbsent,
   organizationEngagementLevelActiveGuard,
   organizationFlowPublisherGuard,
-  organizationHrSeatPersonGuard,
-  organizationLevelPolicyVersion,
-  organizationManagerLevelCompare,
   organizationPositionPackageByPosition,
-  organizationRosterNotifyManagers,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r71-org-native';
 
 const read = (name: string) => readFileSync(
@@ -147,17 +161,26 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
   test('public entries export every new wrapper', () => {
     const owners = read('public/organization-owner-reads.ts');
     const iam = read('public/iam-subject-facts.ts');
+    const adapter = read('adapters/pp-read-tail-r71-org-native.ts');
     for (const name of [
       'organizationAuthoritySeatOverview', 'organizationFlowPublisherGuard', 'organizationEngagementActiveLevelAbsent',
-      'organizationEngagementLevelActiveGuard', 'organizationPositionPackageByPosition', 'organizationManagerLevelCompare',
+      'organizationEngagementLevelActiveGuard', 'organizationPositionPackageByPosition',
+    ]) expect(owners, name).toContain(name);
+    // Retired barrel entries: zero prod consumers in organization-owner-reads;
+    // wrappers are deleted from the adapter; kinds stay registry-pinned above.
+    for (const name of [
+      'organizationManagerLevelCompare',
       'organizationLevelPolicyVersion', 'organizationHrSeatPersonGuard', 'organizationRosterNotifyManagers',
       'organizationActiveReservationDepartment',
-    ]) expect(owners, name).toContain(name);
+    ]) {
+      expect(owners, name).not.toContain(name);
+      expect(adapter, name).not.toContain(name);
+    }
     for (const name of [
       'identityServicePeopleScope', 'identityLifecycleCases', 'identityLifecyclePreparation',
       'identityLifecycleClearanceOwners', 'identityLifecycleLinkedAccounts',
     ]) {
-      expect(owners, name).toContain(name);
+      expect(owners, name).not.toContain(name);
       expect(iam, name).toContain(name);
     }
   });
@@ -167,9 +190,6 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       ['people_payroll_rd_org_authority_seat_overview', db => organizationAuthoritySeatOverview(db, 'company')],
       ['people_payroll_rd_org_engagement_active_level_absent', db => organizationEngagementActiveLevelAbsent(db, 'engagement', 'company')],
       ['people_payroll_rd_org_position_package_by_position', db => organizationPositionPackageByPosition(db, 'company', 'position')],
-      ['people_payroll_rd_org_level_policy_version', db => organizationLevelPolicyVersion(db, 'company', 'level')],
-      ['people_payroll_rd_org_roster_notify_managers', db => organizationRosterNotifyManagers(db, 'department', 'company', 'company', 'company', 10, 11, 'branch', '{a,b}')],
-      ['people_payroll_rd_org_active_reservation_department', db => organizationActiveReservationDepartment(db, 'company', 'department')],
       ['people_payroll_rd_iam_service_people_scope', db => identityServicePeopleScope(db, 'company', true, 'node')],
       ['people_payroll_rd_iam_lifecycle_cases_hr', db => identityLifecycleCases(db, 'company', null, null, null, null, true)],
       ['people_payroll_rd_iam_lifecycle_cases_restricted', db => identityLifecycleCases(db, 'company', null, null, null, null, false)],
@@ -197,19 +217,14 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
     }
   });
 
-  test('manager level compare preserves $n placeholders on the caller client', async () => {
-    nativeRequest.mockImplementationOnce(async () => new Response(JSON.stringify({
-      data: { statements: [{ sql: 'SELECT 1 WHERE l.level_number<target.level_number', values: ['manager', 'company', 'level'] }] },
-    }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    const query = vi.fn(async () => ({ rows: [{ ok: true }] }));
-    await organizationManagerLevelCompare({ query } as never, 'manager', 'company', 'level');
-    expect(query).toHaveBeenCalledWith('SELECT 1 WHERE l.level_number<target.level_number', ['manager', 'company', 'level']);
+  test('retired manager level compare wrapper is absent; its kind stays registry-pinned', () => {
+    expect(read('adapters/pp-read-tail-r71-org-native.ts')).not.toContain('organizationManagerLevelCompare');
+    expect(read('adapters/native_read_sql.rs')).toContain('pub const RD_ORG_MANAGER_LEVEL_COMPARE: &str = "people_payroll_rd_org_manager_level_compare";');
   });
 
   test('guards keep their caller step and bind order', () => {
     for (const statement of [
       organizationFlowPublisherGuard('key-12345678', 'company', 'head', 'department', 'user'),
-      organizationHrSeatPersonGuard('key-12345678', 'appointed-approval', 'company', 'person', 'user'),
       organizationEngagementLevelActiveGuard('key-12345678', 'engagement'),
     ]) expect(statement).toBeTypeOf('object');
   });

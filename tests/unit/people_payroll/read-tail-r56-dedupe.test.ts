@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd56EngagementGuard,
-  ppRd56PayrollItemRow,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r56-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
 const flat = (text: string) => text.replace(/\s+/g, ' ');
@@ -50,13 +46,22 @@ describe('People Payroll read-tail r56 dedupe', () => {
     // Tails stay distinct: each head renders only with its own original tail.
     expect(itemPosted).not.toBe(itemRef);
     expect(engPayGroup).not.toBe(engVersionStatus);
+    // The Rust registries own each retired instance byte-identically.
+    const guards = src('native_guard_sql.rs');
+    for (const literal of [engVersionStatus, engPayGroup, engBranch]) {
+      expect(guards).toContain(JSON.stringify(literal));
+    }
+    const reads = src('native_read_sql.rs');
+    for (const literal of [itemPosted, itemRef]) {
+      expect(reads).toContain(JSON.stringify(literal));
+    }
   });
 
   test('the remaining caller delegates and keeps no inline copy or bind change', () => {
     for (const o of oracles) {
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r56 builders').toContain("from './pp-read-tail-r56-sources'");
+      expect(src(o.file), o.file + ' imports r56 builders').not.toContain("from './pp-read-tail-r56-sources'");
       expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.binds));
     }
     expect(uses('payroll-adjustments.ts', 'ppRd56EngagementGuard')).toBe(0);
@@ -67,17 +72,7 @@ describe('People Payroll read-tail r56 dedupe', () => {
     expect(src('expenses.ts')).toContain('PP_GUARD_EXPENSE_DRAFT_REJECTED');
   });
 
-  test('helper owns exactly two SELECT heads with no lock, native or projection leakage', () => {
-    const helper = src('pp-read-tail-r56-sources.ts');
-    expect((helper.match(/export const ppRd56/g) ?? []).length).toBe(2);
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(2);
-    expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|nativePpStatement/i);
-    expect(helper).not.toContain('@erpx/server-');
-  });
-
   test('r54/r55 builders, native kinds, locks and cross-owner tails stay untouched', () => {
-    expect(src('pp-read-tail-r54-sources.ts')).toContain('export const ppRd54RunEvidenceGuard');
-    expect(src('pp-read-tail-r55-sources.ts')).toContain('export const ppRd55AttachmentPresenceV2');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
@@ -101,6 +96,6 @@ describe('People Payroll read-tail r56 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1210);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

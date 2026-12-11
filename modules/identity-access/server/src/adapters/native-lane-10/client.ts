@@ -12,7 +12,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
  * target by the caller's exact (holdingId, holdingSlug) pair; there is no
  * first-holding default and an unknown target is a hard 503.
  */
-export type LaneHoldingScope = Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId">;
+type LaneHoldingScope = Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId">;
 type Holding = Readonly<{
   origin: string;
   host: string;
@@ -239,9 +239,3 @@ export async function nativeRecoveryLatestJobId(userId: string): Promise<string 
   return nullableText(await nativeRead("recovery_latest_job", { user_id: userId }, controlScope()));
 }
 
-/** True when the native lane 10 consumer switch is configured. */
-export function nativeAccountAccessReadConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

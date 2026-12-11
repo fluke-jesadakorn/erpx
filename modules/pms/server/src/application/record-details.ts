@@ -5,7 +5,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { PmsRecord, Snapshot } from "@erpx/pms-server/domain/pms-model";
 import type { PmsHotelOverview } from "@erpx/pms-server/domain/home";
-export type PmsFinancialRows<Row> = {
+type PmsFinancialRows<Row> = {
     results: Row[];
 };
 export type PmsRecordDetailsRepository = {

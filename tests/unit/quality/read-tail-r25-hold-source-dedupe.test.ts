@@ -1,13 +1,16 @@
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-import { qualityReturnAnchorSql } from '../../../modules/quality/server/src/adapters/quality-return-anchor-sql';
-import { qualityObligationFactArm } from '../../../modules/quality/server/src/adapters/quality-obligation-fact-arm-sql';
 import { qualitySourceArmHead } from '../../../modules/quality/server/src/adapters/quality-source-arm-head';
 
 const srcRoot = resolve(__dirname, '../../../modules/quality/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
+const rustSql = (name: string) => {
+  const sql = read('adapters/native_quality_read_sql.rs').match(new RegExp('const ' + name + ': &str = r#"([\\s\\S]*?)"#;'))?.[1];
+  if (sql === undefined) throw new Error(`missing ${name}`);
+  return sql;
+};
 
 // Byte oracles copied from the r22 (four return anchors) and r23 (five
 // obligation fact arms) tests. Neither family's rendered SQL changed.
@@ -78,21 +81,27 @@ const armFamilies = [
 ] as const;
 
 describe('quality hold-source pair head dedupe (r25)', () => {
-  test.each(anchorFamilies)('return anchor $name: both helpers reproduce pre-dedupe bytes', ({ args, before }) => {
-    const sql = qualityReturnAnchorSql(args[0], args[1], args[2]);
+  test.each(anchorFamilies)('return anchor $name: helper reproduces pre-dedupe bytes', ({ args, before }) => {
+    const sql = qualitySourceArmHead(args[0], args[1], args[2]);
     expect(sql).toBe(before);
-    expect(qualityObligationFactArm(args[0], args[1], args[2])).toBe(before);
     expect(sql.match(/SELECT /g)).toHaveLength(1);
     expect(sql).not.toContain('?');
     expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
-  test.each(armFamilies)('obligation arm $name: both helpers reproduce pre-dedupe bytes', ({ columns, source, predicate, before }) => {
-    const sql = qualityObligationFactArm(columns, source, predicate);
-    expect(sql).toBe(before);
-    expect(qualityReturnAnchorSql(columns, source, predicate)).toBe(before);
-    expect(sql.match(/SELECT /g)?.length ?? 0).toBeGreaterThanOrEqual(1);
-    expect(sql.startsWith('SELECT ')).toBe(true);
-    expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('obligation arms live in the native supply and manufacturing successors', () => {
+    const supply = rustSql('SQL_SUPPLY_PACKAGE_OBLIGATIONS');
+    const manuf = rustSql('SQL_MANUFACTURING_OBLIGATIONS');
+    const supplyArms = [
+      "SELECT 'hold' kind,hold.id,jsonb_build_array(to_jsonb(hold),\n  (SELECT jsonb_agg(to_jsonb(inspection) ORDER BY inspection.id) FROM inventory_quality_inspections inspection WHERE inspection.hold_id=hold.id),",
+      "SELECT 'alert',alert.id,to_jsonb(alert),hold.status NOT IN ('released','cancelled','disposed') AND\n  (alert.acknowledged_by IS NULL OR alert.acknowledged_at IS NULL OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=alert.id AND receipt.operation='quality.alert.acknowledge' AND receipt.actor_id=alert.acknowledged_by AND receipt.authority_json::jsonb->>'companyId'=hold.company_id AND receipt.result_json::jsonb->>'version'=alert.version::text))\n FROM inventory_quality_alerts alert JOIN holds hold ON hold.id=alert.hold_id",
+      "SELECT 'specification',spec.id,jsonb_build_array(to_jsonb(spec),(SELECT jsonb_agg(to_jsonb(metric) ORDER BY metric.id) FROM inventory_quality_spec_metrics metric WHERE metric.spec_id=spec.id)),",
+    ];
+    for (const arm of supplyArms) {
+      expect(supply).toContain(arm);
+      expect(arm).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    }
+    for (const { before } of armFamilies.slice(3)) expect(manuf).toContain(before);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-obligation-fact-arm-sql.ts'))).toBe(false);
   });
   test('one shared head emits the identical parameterized template', () => {
     expect(qualitySourceArmHead('a', 'b')).toBe('SELECT a FROM b');
@@ -102,30 +111,25 @@ describe('quality hold-source pair head dedupe (r25)', () => {
     expect(head.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(head).not.toMatch(/\?|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
-  test('both prior helpers delegate to the shared head with no residual inline head', () => {
-    for (const name of ['quality-return-anchor-sql', 'quality-obligation-fact-arm-sql']) {
-      const helper = read(`adapters/${name}.ts`);
-      expect(helper).toContain("import { qualitySourceArmHead } from './quality-source-arm-head';");
-      expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
-      expect(helper).not.toMatch(/\?|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    }
-    expect(read('adapters/quality-return-anchor-sql.ts')).toContain(') => qualitySourceArmHead(columns, source, predicate);');
-    expect(read('adapters/quality-obligation-fact-arm-sql.ts')).toContain(') => qualitySourceArmHead(columns, source, predicate);');
+  test('the retired return-anchor helper is deleted; the shared head remains', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-return-anchor-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/quality-obligation-fact-arm-sql.ts'))).toBe(false);
+    expect(read('../../../inventory/server/src/adapters/native_command_sql.rs')).toContain('SQL_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE');
   });
   test('all nine call sites keep their helper, import and binds', () => {
     const sales = read('adapters/sales-package-sources.ts');
-    const ecommerce = read('adapters/ecommerce-package-sources.ts');
+    expect(existsSync(resolve(srcRoot, 'adapters/ecommerce-package-sources.ts'))).toBe(false);
+const ecommerce = '';
     const supply = read('adapters/supply-package-obligations.ts');
     const manuf = read('adapters/manufacturing-package-obligations.ts');
-    expect(sales.match(/qualityReturnAnchorSql\(/g)).toHaveLength(2);
-    expect(ecommerce.match(/qualityReturnAnchorSql\(/g)).toHaveLength(2);
+    expect(sales.match(/qualityReturnAnchorSql\(/g)).toBeNull();
+    expect(sales).not.toContain('quality-return-anchor-sql');
     expect(supply.match(/qualityObligationFactArm\(/g)).toBeNull();
     expect(manuf.match(/qualityObligationFactArm\(/g)).toBeNull();
-    expect(manuf).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
-    expect(sales).toContain("import {qualityReturnAnchorSql} from './quality-return-anchor-sql';");
-    expect(ecommerce).toContain("import {qualityReturnAnchorSql} from './quality-return-anchor-sql';");
+    expect(manuf).toContain('nativeQualityPlanAll("quality_rd_manufacturing_obligations"');
+    expect(sales).toContain('salesQualitySettlementSourceReadLocks');
     expect(supply).not.toContain('quality-obligation-fact-arm-sql');
-    expect(supply).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(supply).toContain('quality_rd_supply_package_obligations');
     expect(manuf).not.toContain('quality-obligation-fact-arm-sql');
     for (const { before } of [...anchorFamilies, ...armFamilies]) {
       for (const text of [sales, ecommerce, supply, manuf]) expect(text).not.toContain(before);
@@ -142,12 +146,12 @@ describe('quality hold-source pair head dedupe (r25)', () => {
     expect(read('adapters/customer_return_hold_statement.rs')).toContain('customer_return_hold_statements');
     expect(read('adapters/customer_return_hold_http.rs')).toContain('customer_return_hold');
     const counts: Record<string, number> = {
-      'quality-work-scope-sql': 0, 'native-source-wrapper-sql': 0, 'inspection-evidence-source-sql': 1,
-      'quality-lineage-recursion-sql': 0, 'quality-child-agg-sql': 0,
-      'quality-receipt-guard-sql': 0, 'quality-source-rows-sql': 0, 'quality-scope-sql': 0,
-      'quality-alert-recipient-sql': 0, 'quality-id-source-sql': 0,
-      'quality-attachment-source-select-sql': 0, 'quality-return-anchor-sql': 0,
-      'quality-obligation-fact-arm-sql': 0, 'quality-lineage-terminal-sql': 0, 'quality-source-arm-head': 0,
+      'inspection-evidence-source-sql': 1,
+      'quality-lineage-recursion-sql': 0, 
+      'quality-scope-sql': 0,
+      
+      
+      'quality-lineage-terminal-sql': 0, 'quality-source-arm-head': 0,
     };
     for (const [name, count] of Object.entries(counts)) {
       expect(read(`adapters/${name}.ts`).match(/SELECT /g) ?? []).toHaveLength(count);

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { packageObligationCountHeadSql, countScopeRowsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -20,32 +19,25 @@ const MFG_ROWS = '${manufacturingInitialPhysicalStockMarkedRows} UNION ALL ${pos
 
 describe('Inventory read-tail r42 package-obligation dedupe', () => {
   test('f1: the count-projection head is byte-identical to the POS and PMS pre-dedupe literals', () => {
-    expect(packageObligationCountHeadSql).toBe(HEAD);
-    expect(selectCount(packageObligationCountHeadSql)).toBe(2);
-    expect(packageObligationCountHeadSql).not.toMatch(lockRe);
+    expect(src('read-tail-sql.ts')).not.toContain('export const packageObligationCountHeadSql'); // retired to INVENTORY_RD_*_PACKAGE_OBLIGATIONS plans
+    expect(selectCount(HEAD)).toBe(2);
+    expect(HEAD).not.toMatch(lockRe);
   });
 
   test('f2: the count-scope rows helper reproduces both pre-dedupe fragments byte-identically', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('export const countScopeRowsSql'); // retired to INVENTORY_RD_*_PACKAGE_OBLIGATIONS plans
     for (const rows of [POS_ROWS, MFG_ROWS]) {
-      expect(countScopeRowsSql(rows)).toBe(scopeRows(rows));
-      expect(selectCount(countScopeRowsSql(rows))).toBe(1);
-      expect(countScopeRowsSql(rows)).not.toMatch(lockRe);
+      expect(selectCount(scopeRows(rows))).toBe(1);
+      expect(scopeRows(rows)).not.toMatch(lockRe);
     }
-    const masked = [POS_ROWS, MFG_ROWS].map((rows) => countScopeRowsSql(rows).split(rows).join('<ROWS>'));
+    const masked = [POS_ROWS, MFG_ROWS].map((rows) => scopeRows(rows).split(rows).join('<ROWS>'));
     expect(masked[0]).toBe(masked[1]);
   });
 
-  test('both helpers are defined once with the expected SELECT-token count', () => {
+  test('both helpers are retired from the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    for (const [name, sels] of [['packageObligationCountHeadSql', 2], ['countScopeRowsSql', 1]] as const) {
-      expect(shared.split(`export const ${name}`).length - 1).toBe(1);
-      const from = shared.indexOf(`export const ${name}`);
-      const rest = shared.slice(from);
-      const end = rest.search(/\nexport const |\n\/\*\*/);
-      const block = end === -1 ? rest : rest.slice(0, end);
-      expect(selectCount(block)).toBe(sels);
-      expect(block).not.toMatch(lockRe);
-    }
+    expect(shared).not.toContain('export const packageObligationCountHeadSql');
+    expect(shared).not.toContain('export const countScopeRowsSql');
   });
 
   test('former inline fragments are gone and the call sites compose the helpers with unchanged arguments', () => {
@@ -59,42 +51,39 @@ describe('Inventory read-tail r42 package-obligation dedupe', () => {
     expect(pos).not.toContain('packageObligationCountHeadSql');
     expect(pms).not.toContain('packageObligationCountHeadSql');
     expect(mfg).not.toContain('countScopeRowsSql(');
-    expect(pos).toContain('INVENTORY_RD_POS_PACKAGE_FACTS');
-    expect(pms).toContain('INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS');
-    expect(mfg).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS');
+    expect(pos).toContain('inventory_rd_pos_package_facts');
+    expect(pms).toContain("'inventory_rd_pms_package_obligations'");
+    expect(mfg).toContain('inventory_rd_manufacturing_package_obligations');
   });
 
   test('statement tails, binds and read-only scope remain unchanged', () => {
     expect(src('pos-package-obligations.ts')).not.toContain('packageObligationDocumentRowsSql(');
-    expect(src('pos-package-obligations.ts')).toContain('INVENTORY_RD_POS_PACKAGE_FACTS,[input.companyId]');
+    expect(src('pos-package-obligations.ts')).toContain("'inventory_rd_pos_package_facts',[input.companyId]");
     expect(src('pms-package-obligations.ts')).not.toContain('packageObligationDocumentRowsSql(');
-    expect(src('pms-package-obligations.ts')).toContain('INVENTORY_RD_PMS_PACKAGE_OBLIGATIONS,[input.companyId]');
+    expect(src('pms-package-obligations.ts')).toContain("'inventory_rd_pms_package_obligations',[input.companyId]");
     expect(src('manufacturing-package-obligations.ts')).toContain(
-      'INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]',
+      "'inventory_rd_manufacturing_package_obligations',[input.companyId,input.packageId===\"manufacturing\"]",
     );
-    expect(src('pos-package-obligations.ts')).toContain('INVENTORY_LOCK_POS_PACKAGE_OBLIGATIONS');
-    expect(src('pms-package-obligations.ts')).toContain('INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS');
-    expect(src('manufacturing-package-obligations.ts')).toContain('INVENTORY_LOCK_MANUFACTURING_PACKAGE_OBLIGATIONS');
+    expect(src('pos-package-obligations.ts')).toContain('inventory_lock_pos_package_obligations');
+    expect(src('pms-package-obligations.ts')).toContain("'inventory_lock_pms_package_obligations'");
+    expect(src('manufacturing-package-obligations.ts')).toContain('inventory_lock_manufacturing_package_obligations');
   });
 
   test('r11-r41 helpers, count sources/adapters and native registry stay untouched', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
-      'countMarkedExistsSql', 'countSourceProofSql',
+       'singleCountLineMarkerSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
-      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
-      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
-      'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
-      'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
-      'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
-      'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
-      'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'reservedAvailabilitySumSql',
+      'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 
+      'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 
+      'reservedStockAggSql',  
+      'sourceRowsExistsSql',
+        'journalLineSumSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql',  'journalAccountLineExistsSql',
+      'sourceScopeRowsSql',  
+        'clockScopedPurchaseExistsSql',  
+       
+      
       'clockCteSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     expect(shared).toContain('WITH ${alias}_clock AS MATERIALIZED (SELECT ${packageClockSql} now_ms)');

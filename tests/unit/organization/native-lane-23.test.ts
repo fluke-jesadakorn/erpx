@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
-import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { canonicalDestinationLinks } from '@erpx/work-projection-ui/lib/destination-links';
 
 vi.mock('server-only', () => ({}));
@@ -11,15 +10,8 @@ const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 
 import {
-  configuration,
-  holdingFor,
-  nativeDirectoryHierarchy,
   nativeExecutiveEvidence,
   nativeNodeReferences,
-  validateDirectoryHierarchy,
-  validateExecutiveEvidence,
-  validateNodeReferences,
-  type DirectoryHierarchy,
 } from '../../../modules/organization/server/src/adapters/native-lane-23/client';
 
 const ROOT = process.cwd();
@@ -39,52 +31,6 @@ const POSITIONS_SQL = `SELECT p.id,p.company_id,p.branch_id,p.department_id,p.ti
       FROM organization_positions p JOIN organization_nodes c
         ON c.id=p.company_id AND c.kind='company' AND c.status='active'
       WHERE p.active=1 ORDER BY p.company_id,p.title,p.id`;
-
-const PAYLOAD = {
-  data: {
-    nodes: [
-      {
-        id: 'node-1',
-        company_id: 'company-1',
-        kind: 'company',
-        slug: 'acme',
-        display_name: 'Acme',
-        parent_id: null,
-        branch_id: null,
-      },
-      {
-        id: 'node-2',
-        company_id: 'company-1',
-        kind: 'branch',
-        slug: 'nyc',
-        display_name: 'New York',
-        parent_id: 'node-1',
-        branch_id: 'node-2',
-      },
-    ],
-    levels: [
-      {
-        id: 'level-1',
-        company_id: 'company-1',
-        code: 'L1',
-        name: 'Level 1',
-        level_number: 1,
-      },
-    ],
-    positions: [
-      {
-        id: 'pos-1',
-        company_id: 'company-1',
-        branch_id: 'node-2',
-        department_id: null,
-        title: 'CEO',
-        level_id: 'level-1',
-        reports_to_position_id: null,
-        is_ceo: 1,
-      },
-    ],
-  },
-};
 
 const DEV_HOLDINGS = [
   {
@@ -150,64 +96,33 @@ describe('native lane 23 — organization directory hierarchy', () => {
     expect(sha(POSITIONS_SQL)).toBe('00e25fe99020172a9ba538ced87e7c32eea4220f09ebe07c3ec061bf67a1fee9');
   });
 
-  it('pins the native result shape and its oracle hash', () => {
-    const facts: DirectoryHierarchy = validateDirectoryHierarchy(PAYLOAD);
-    expect(facts.nodes[0]!.slug).toBe('acme');
-    expect(facts.positions[0]!.is_ceo).toBe(1);
-    expect(sha(JSON.stringify(facts))).toBe('f48ac71e156c9a4172977bb8e60d785ef2a5bc17b081137cb6cb36efdab12d08');
-  });
-
-  it.each([
-    ['missing data wrapper', { nodes: [], levels: [], positions: [] }],
-    ['unknown top-level field', { data: { ...PAYLOAD.data, extra: 1 } }],
-    ['unknown row field', { data: { ...PAYLOAD.data, nodes: [{ ...PAYLOAD.data.nodes[0], extra: 1 }] } }],
-    ['unknown node kind', { data: { ...PAYLOAD.data, nodes: [{ ...PAYLOAD.data.nodes[0], kind: 'other' }] } }],
-    ['duplicate node ids', { data: { ...PAYLOAD.data, nodes: [PAYLOAD.data.nodes[0], PAYLOAD.data.nodes[0]] } }],
-    ['out-of-range level number', { data: { ...PAYLOAD.data, levels: [{ ...PAYLOAD.data.levels[0], level_number: 9 }] } }],
-    ['invalid is_ceo', { data: { ...PAYLOAD.data, positions: [{ ...PAYLOAD.data.positions[0], is_ceo: 2 }] } }],
-    ['wrong scalar type', { data: { ...PAYLOAD.data, levels: [{ ...PAYLOAD.data.levels[0], code: 12 }] } }],
-  ])('fails closed on %s', (_label, payload) => {
-    expect(() => validateDirectoryHierarchy(payload)).toThrowError(ApiError);
-    try {
-      validateDirectoryHierarchy(payload);
-    } catch (error) {
-      expect(error).toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_INVALID' });
-    }
-  });
-
-  it('fails closed without a native configuration', () => {
+  it('fails closed without a native configuration', async () => {
     delete process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
-    expect(() => configuration(process.env.ERPX_NATIVE_ORGANIZATION_CONFIG)).toThrowError(ApiError);
-    try {
-      configuration(undefined);
-    } catch (error) {
-      expect(error).toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_UNAVAILABLE' });
-    }
+    delete process.env.ERPX_NATIVE_ORGANIZATION_DIRECTORY_CONFIG;
+    await expect(nativeNodeReferences({ holdingId: 'h001', holdingSlug: 'acme' }, { companyId: 'company-1' }))
+      .rejects.toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_UNAVAILABLE' });
   });
 
-  it('fails closed on a rejected transport with no SQL fallback', async () => {
-    useSharedConfig();
-    nativeRequest.mockRejectedValueOnce(new Error('native service down'));
-    const source = new Headers({ host: 'acme.jesadakorn.com' });
-    await expect(nativeDirectoryHierarchy(source)).rejects.toMatchObject({
-      status: 503,
-      code: 'ORGANIZATION_DIRECTORY_HIERARCHY_UNAVAILABLE',
-    });
-    expect(nativeRequest).toHaveBeenCalledTimes(1);
-    expect(transportCall()[0].pathname).toBe('/api/v1/holdings/acme/organization/directory-hierarchy');
+  it('lane692: configuration and holdingFor are private to the bridge', () => {
+    const client = readFileSync(resolve(ROOT, 'modules/organization/server/src/adapters/native-lane-23/client.ts'), 'utf8');
+    expect(client).not.toContain('export function configuration');
+    expect(client).not.toContain('export function holdingFor');
+    expect(client).toContain('function configuration(');
+    expect(client).toContain('function holdingFor(');
   });
 
-  it('accepts a valid native payload over the exact holding route', async () => {
-    useSharedConfig();
-    nativeRequest.mockResolvedValueOnce(jsonResponse(PAYLOAD));
-    const facts = await nativeDirectoryHierarchy(new Headers({ host: 'acme.jesadakorn.com' }));
-    expect(facts).toEqual(validateDirectoryHierarchy(PAYLOAD));
-    const [, init] = transportCall();
-    expect(init.method).toBe('GET');
-    expect(init.headers['host']).toBe('acme.jesadakorn.com');
+  it('retired: TS hierarchy wrapper and validator exports are absent and the native Rust owner keeps the routes', () => {
+    const client = readFileSync(resolve(ROOT, 'modules/organization/server/src/adapters/native-lane-23/client.ts'), 'utf8');
+    expect(client).not.toContain('nativeDirectoryHierarchy');
+    expect(client).not.toContain('export function validateNodeReferences');
+    expect(client).not.toContain('export function validateExecutiveEvidence');
+    const http = readFileSync(resolve(ROOT, 'modules/organization/server/src/adapters/native_lane_23/http.rs'), 'utf8');
+    expect(http).toContain('/directory-hierarchy');
+    expect(http).toContain('/node-references');
+    expect(http).toContain('/executive-evidence');
   });
 
-  it('accepts 1..64 holdings and rejects empty, oversized, duplicate or mismatched entries', () => {
+  it('accepts 1..64 holdings and rejects empty, oversized, duplicate or mismatched entries', async () => {
     const make = (count: number, override: (item: Record<string, unknown>, i: number) => Record<string, unknown> = item => item) =>
       JSON.stringify({
         ...DEV_CONFIG,
@@ -223,22 +138,46 @@ describe('native lane 23 — organization directory hierarchy', () => {
           ),
         ),
       });
-    expect(configuration(make(1)).holdings).toHaveLength(1);
-    expect(configuration(make(64)).holdings).toHaveLength(64);
-    expect(() => configuration(make(0))).toThrowError(ApiError);
-    expect(() => configuration(make(65))).toThrowError(ApiError);
-    expect(() => configuration(make(2, item => ({ ...item, host: 'h0.example.test' })))).toThrowError(ApiError);
-    expect(() => configuration(make(2, item => ({ ...item, holdingId: 'same' })))).toThrowError(ApiError);
-    expect(() => configuration(make(1, item => ({ ...item, host: 'other.example.test' })))).toThrowError(ApiError);
-    expect(() => configuration(make(1, item => ({ ...item, companyId: '' })))).toThrowError(ApiError);
+    const emptyPayload = { data: { node: null, units: [], attachment: null } };
+    useSharedConfig(make(1));
+    nativeRequest.mockResolvedValueOnce(jsonResponse(emptyPayload));
+    await expect(nativeNodeReferences({ holdingId: 'id-0', holdingSlug: 'h-0' }, { companyId: 'company-1' }))
+      .resolves.toEqual({ node: null, units: [], attachment: null });
+    useSharedConfig(make(64));
+    nativeRequest.mockResolvedValueOnce(jsonResponse(emptyPayload));
+    await expect(nativeNodeReferences({ holdingId: 'id-63', holdingSlug: 'h-63' }, { companyId: 'company-1' }))
+      .resolves.toEqual({ node: null, units: [], attachment: null });
+    for (const raw of [
+      make(0),
+      make(65),
+      make(2, item => ({ ...item, host: 'h0.example.test' })),
+      make(2, item => ({ ...item, holdingId: 'same' })),
+      make(1, item => ({ ...item, host: 'other.example.test' })),
+      make(1, item => ({ ...item, companyId: '' })),
+    ]) {
+      useSharedConfig(raw);
+      await expect(nativeNodeReferences({ holdingId: 'id-0', holdingSlug: 'h-0' }, { companyId: 'company-1' }))
+        .rejects.toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_CONFIG_INVALID' });
+    }
+    expect(nativeRequest).toHaveBeenCalledTimes(2);
   });
 
-  it('selects the exact Holding from actor identity, origin or host', () => {
-    const config = configuration(NATIVE_CONFIG);
-    expect(holdingFor({ holdingId: 'h003', holdingSlug: 'erpx' }, config).host).toBe('erpx-internal.jesadakorn.com');
-    expect(holdingFor({ holdingId: 'h002', holdingSlug: 'northstar' }, config).host).toBe('northstar.jesadakorn.com');
-    expect(holdingFor({ origin: 'https://northstar.jesadakorn.com' }, config).holdingId).toBe('h002');
-    expect(holdingFor(new Headers({ host: 'acme.jesadakorn.com' }), config).holdingId).toBe('h001');
+  it('selects the exact Holding from actor identity, origin or host', async () => {
+    useSharedConfig();
+    const emptyPayload = { data: { node: null, units: [], attachment: null } };
+    const cases: Array<[Parameters<typeof nativeNodeReferences>[0], string, string]> = [
+      [{ holdingId: 'h003', holdingSlug: 'erpx' }, '/api/v1/holdings/erpx/organization/node-references?companyId=company-1', 'erpx-internal.jesadakorn.com'],
+      [{ holdingId: 'h002', holdingSlug: 'northstar' }, '/api/v1/holdings/northstar/organization/node-references?companyId=company-1', 'northstar.jesadakorn.com'],
+      [{ origin: 'https://northstar.jesadakorn.com' }, '/api/v1/holdings/northstar/organization/node-references?companyId=company-1', 'northstar.jesadakorn.com'],
+      [new Headers({ host: 'acme.jesadakorn.com' }), '/api/v1/holdings/acme/organization/node-references?companyId=company-1', 'acme.jesadakorn.com'],
+    ];
+    for (const [index, [target, path, host]] of cases.entries()) {
+      nativeRequest.mockResolvedValueOnce(jsonResponse(emptyPayload));
+      await nativeNodeReferences(target, { companyId: 'company-1' });
+      const [url, init] = transportCall(index);
+      expect(`${url.pathname}${url.search}`).toBe(path);
+      expect(init.headers['host']).toBe(host);
+    }
   });
 
   it.each([
@@ -248,59 +187,13 @@ describe('native lane 23 — organization directory hierarchy', () => {
     ['unknown host', new Headers({ host: 'evil.example.test' })],
     ['actor/origin disagreement', { holdingId: 'h001', holdingSlug: 'acme', origin: 'https://northstar.jesadakorn.com' }],
     ['empty selector', {}],
-  ])('fails closed on %s without falling back to the first Holding', (_label, target) => {
-    const config = configuration(NATIVE_CONFIG);
-    expect(() => holdingFor(target, config)).toThrowError(ApiError);
-    try {
-      holdingFor(target, config);
-    } catch (error) {
-      expect(error).toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_TARGET_INVALID' });
-    }
-  });
-
-  it('routes an actor-selected Holding to its own pool path and optional company scope', async () => {
-    useSharedConfig(JSON.stringify({
-      ...DEV_CONFIG,
-      holdings: DEV_HOLDINGS.map((holding, i) => ({
-        ...holding,
-        ...(i === 2 ? { companyId: 'erpx-company' } : {}),
-      })),
-    }));
-    nativeRequest.mockResolvedValueOnce(jsonResponse(PAYLOAD));
-    await nativeDirectoryHierarchy(
-      { holdingId: 'h003', holdingSlug: 'erpx' },
-      new Headers({ cookie: 'session=x' }),
-    );
-    const [url, init] = transportCall();
-    expect(url.pathname).toBe('/api/v1/holdings/erpx/organization/directory-hierarchy');
-    expect(url.href).not.toContain('/holdings/acme/');
-    expect(init.headers['host']).toBe('erpx-internal.jesadakorn.com');
-    expect(init.headers['x-erpx-context-company']).toBe('erpx-company');
-    expect(init.headers['cookie']).toBe('session=x');
-  });
-
-  it('prefers the directory config over the inherited shared config for lane 23', async () => {
-    process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = NATIVE_CONFIG;
-    process.env.ERPX_NATIVE_ORGANIZATION_DIRECTORY_CONFIG = JSON.stringify({
-      ...DEV_CONFIG,
-      privateBaseUrl: 'http://127.0.0.1:3199',
-    });
-    nativeRequest.mockResolvedValueOnce(jsonResponse(PAYLOAD));
-    await nativeDirectoryHierarchy(new Headers({ host: 'northstar.jesadakorn.com' }));
-    const [url, init] = transportCall();
-    expect(url.origin).toBe('http://127.0.0.1:3199');
-    expect(init.headers['host']).toBe('northstar.jesadakorn.com');
-  });
-
-  it('fails closed on an invalid directory config without falling back to the shared config', async () => {
+  ])('fails closed on %s without falling back to the first Holding', async (_label, target) => {
     useSharedConfig();
-    process.env.ERPX_NATIVE_ORGANIZATION_DIRECTORY_CONFIG = '{not-json';
-    await expect(nativeDirectoryHierarchy(new Headers({ host: 'acme.jesadakorn.com' }))).rejects.toMatchObject({
-      status: 503,
-      code: 'ORGANIZATION_DIRECTORY_HIERARCHY_CONFIG_INVALID',
-    });
+    await expect(nativeNodeReferences(target, { companyId: 'company-1' }))
+      .rejects.toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_TARGET_INVALID' });
     expect(nativeRequest).not.toHaveBeenCalled();
   });
+
 });
 
 describe('native lane 23 — organization node references', () => {
@@ -342,8 +235,13 @@ describe('native lane 23 — organization node references', () => {
     expect(sha(REF_SQL.attachment)).toBe('1a550056dc4a644104b5b7fadcdfd2581362ad20ae24a30bfad8a7914021e7c3');
   });
 
-  it('strictly projects the native node-reference payload', () => {
-    const facts = validateNodeReferences(REF_PAYLOAD);
+  it('strictly projects the native node-reference payload through the wrapper', async () => {
+    useSharedConfig();
+    nativeRequest.mockResolvedValueOnce(jsonResponse(REF_PAYLOAD));
+    const facts = await nativeNodeReferences(
+      { holdingId: 'h001', holdingSlug: 'acme' },
+      { companyId: 'company-1', nodeId: 'node-1' },
+    );
     expect(facts.node?.id).toBe('node-1');
     expect(facts.units[0]!.branchId).toBeNull();
     expect(facts.attachment?.version).toBe(3);
@@ -355,13 +253,15 @@ describe('native lane 23 — organization node references', () => {
     ['bad attachment version', { data: { ...REF_PAYLOAD.data, attachment: { ...REF_PAYLOAD.data.attachment, version: 0 } } }],
     ['missing attachment field', { data: { ...REF_PAYLOAD.data, attachment: { company_id: 'c1' } } }],
     ['unknown field', { data: { ...REF_PAYLOAD.data, extra: true } }],
-  ])('fails closed on %s', (_label, payload) => {
-    expect(() => validateNodeReferences(payload)).toThrowError(ApiError);
-    try {
-      validateNodeReferences(payload);
-    } catch (error) {
-      expect(error).toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_INVALID' });
-    }
+  ])('fails closed on %s', async (_label, payload) => {
+    useSharedConfig();
+    nativeRequest.mockResolvedValueOnce(jsonResponse(payload));
+    await expect(
+      nativeNodeReferences(
+        { holdingId: 'h001', holdingSlug: 'acme' },
+        { companyId: 'company-1', nodeId: 'node-1' },
+      ),
+    ).rejects.toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_INVALID' });
   });
 
   it('fails closed on an invalid reference scope with no TS fallback', async () => {
@@ -382,7 +282,7 @@ describe('native lane 23 — organization node references', () => {
       { holdingId: 'h002', holdingSlug: 'northstar' },
       { companyId: 'company-1', nodeId: 'node-1' },
     );
-    expect(facts).toEqual(validateNodeReferences(REF_PAYLOAD));
+    expect(facts).toEqual(REF_PAYLOAD.data);
     const [url, init] = transportCall();
     expect(`${url.pathname}${url.search}`).toBe(
       '/api/v1/holdings/northstar/organization/node-references?companyId=company-1&nodeId=node-1',
@@ -446,10 +346,22 @@ describe('native lane 23 — organization executive evidence', () => {
     expect(sha(EVIDENCE_SQL.pending)).toBe('00ac378a2a99356eb5a98f4b6ff6ad020baa19dc2c9e04fab09f1b0d189664f5');
   });
 
-  it('strictly projects the native evidence payload', () => {
-    expect(validateExecutiveEvidence(EVIDENCE_PAYLOAD).rows).toHaveLength(1);
-    expect(() => validateExecutiveEvidence({ data: { rows: [{}] } })).toThrowError(ApiError);
-    expect(() => validateExecutiveEvidence({ data: { rows: [], extra: true } })).toThrowError(ApiError);
+  it('strictly projects the native evidence payload through the wrapper', async () => {
+    useSharedConfig();
+    nativeRequest.mockResolvedValueOnce(jsonResponse(EVIDENCE_PAYLOAD));
+    const ok = await nativeExecutiveEvidence(
+      { holdingId: 'h001', holdingSlug: 'acme' },
+      { kind: 'node-evidence', companyId: 'company-1' },
+    );
+    expect(ok.rows).toHaveLength(1);
+    nativeRequest.mockResolvedValueOnce(jsonResponse({ data: { rows: [{}] } }));
+    await expect(
+      nativeExecutiveEvidence({ holdingId: 'h001', holdingSlug: 'acme' }, { kind: 'node-evidence', companyId: 'company-1' }),
+    ).rejects.toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_INVALID' });
+    nativeRequest.mockResolvedValueOnce(jsonResponse({ data: { rows: [], extra: true } }));
+    await expect(
+      nativeExecutiveEvidence({ holdingId: 'h001', holdingSlug: 'acme' }, { kind: 'node-evidence', companyId: 'company-1' }),
+    ).rejects.toMatchObject({ status: 503, code: 'ORGANIZATION_DIRECTORY_HIERARCHY_INVALID' });
   });
 
   it('fails closed on an invalid evidence request with no TS fallback', async () => {

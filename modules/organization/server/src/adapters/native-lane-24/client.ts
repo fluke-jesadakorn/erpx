@@ -13,17 +13,17 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * or from the exact browser origin/host for legacy fact callers. There is no
  * first-Holding default; an unknown target never reaches the private service.
  */
-export const LANE24_EVAL_POSITION_BY_LEVEL = 'eval_position_by_level';
-export const LANE24_EVAL_LEVEL_ACTIVE = 'eval_level_active';
-export const LANE24_EVAL_WORKSPACE_POSITIONS = 'eval_workspace_positions';
-export const LANE24_EVAL_WORKSPACE_LEVELS = 'eval_workspace_levels';
-export const LANE24_EVAL_MARKET_LEVELS = 'eval_market_levels';
-export const LANE24_ORG_ACCESS_NODES = 'org_access_nodes';
-export const LANE24_ORG_BRANCH_OPTIONS_ALL = 'org_branch_options_all';
-export const LANE24_ORG_BRANCH_OPTIONS_SCOPED = 'org_branch_options_scoped';
-export const LANE24_ORG_BRANCH_OPTIONS_POS = 'org_branch_options_pos';
+const LANE24_EVAL_POSITION_BY_LEVEL = 'eval_position_by_level';
+const LANE24_EVAL_LEVEL_ACTIVE = 'eval_level_active';
+const LANE24_EVAL_WORKSPACE_POSITIONS = 'eval_workspace_positions';
+const LANE24_EVAL_WORKSPACE_LEVELS = 'eval_workspace_levels';
+const LANE24_EVAL_MARKET_LEVELS = 'eval_market_levels';
+const LANE24_ORG_ACCESS_NODES = 'org_access_nodes';
+const LANE24_ORG_BRANCH_OPTIONS_ALL = 'org_branch_options_all';
+const LANE24_ORG_BRANCH_OPTIONS_SCOPED = 'org_branch_options_scoped';
+const LANE24_ORG_BRANCH_OPTIONS_POS = 'org_branch_options_pos';
 
-export type Holding = Readonly<{
+type Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
@@ -41,7 +41,7 @@ export type Lane24Actor = Readonly<{
 }>;
 
 /** Caller WorkContext, explicit registered host/origin, or inbound browser headers. */
-export type Lane24Target =
+type Lane24Target =
   | Headers
   | Readonly<{ holdingId?: string | null; holdingSlug?: string | null; origin?: string | null; host?: string | null; companyId?: string | null }>;
 
@@ -108,7 +108,7 @@ const originOf = (value: string): string | null => {
 };
 
 /** Parse and strictly validate the 1..64 holding transport configuration. */
-export function configuration(raw: string | undefined): Config {
+function configuration(raw: string | undefined): Config {
   if (raw === undefined) return unavailable();
   let value: { privateBaseUrl?: unknown; timeoutMs?: unknown; holdings?: unknown };
   try { value = JSON.parse(raw) as typeof value; } catch { return configurationInvalid(); }
@@ -167,7 +167,7 @@ export function configuration(raw: string | undefined): Config {
 }
 
 /** Resolve exactly one registered Holding. No first-holding default. */
-export function holdingFor(target: Lane24Target, config: Config): Holding {
+function holdingFor(target: Lane24Target, config: Config): Holding {
   if (headersLike(target)) {
     const fromOrigin = target.get('origin');
     if (fromOrigin) {
@@ -238,8 +238,8 @@ const stringRows = (value: unknown, keys: readonly string[]): Record<string, str
   return rows;
 };
 
-/** Strict projection of one owner payload. Exported for contract tests. */
-export function validateFacts(value: unknown, kind: string): Record<string, unknown> {
+/** Strict projection of one owner payload. */
+function validateFacts(value: unknown, kind: string): Record<string, unknown> {
   if (!record(value) || Object.keys(value).length !== 1 || !record(value.data)) return invalid();
   const data = value.data;
   if (data.kind !== kind) return invalid();

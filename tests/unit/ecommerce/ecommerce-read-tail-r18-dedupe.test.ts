@@ -33,7 +33,9 @@ describe('Ecommerce read-tail r18 EXISTS-head family', () => {
     expect(shared.match(/export const ecommerceExistsGuard = /g) ?? []).toHaveLength(1);
     expect(ao.match(/const attachmentVersionGuardSql = ecommerceExistsGuard;/g) ?? []).toHaveLength(1);
     expect(ao).toContain('ecommerceExistsGuard } from "./read-tail-sql"');
-    expect(ao.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(2);
+    expect(ao.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(1);
+    expect(ao).not.toContain('attachmentVersionGuardSql(table');
+    expect(ao).not.toContain('versionOwners');
     expect(ao).not.toContain('`EXISTS(SELECT 1 FROM ${source} WHERE ${where})`');
     expect(shared).toContain('`EXISTS(${ecommerceSelectOne(`FROM ${table} WHERE ${where}`)})`');
   });

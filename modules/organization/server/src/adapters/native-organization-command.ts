@@ -22,7 +22,7 @@ type Settings = Readonly<{
   holdings: ReadonlyArray<Readonly<{ origin: string; holdingSlug: string; holdingId: string }>>;
 }>;
 
-export type OrganizationReceipt = Readonly<{
+type OrganizationReceipt = Readonly<{
   operation: string;
   recordId: string;
   requestHash: string;
@@ -30,7 +30,7 @@ export type OrganizationReceipt = Readonly<{
   authority: Record<string, unknown>;
 }>;
 
-export type OrganizationBoundary = Readonly<{
+type OrganizationBoundary = Readonly<{
   before?: SqlStatement[];
   after?: SqlStatement[];
   observe?: (results: SqlResult[]) => void;
@@ -134,7 +134,7 @@ function validReceipt(receipt: OrganizationReceipt): boolean {
  * backend from these context headers; the envelope carries the caller's exact
  * workflow receipt identity. Missing or malformed transport fails closed.
  */
-export async function nativeOrganizationCommandReceipt(
+async function nativeOrganizationCommandReceipt(
   actor: WorkContext,
   key: string,
   now: number,

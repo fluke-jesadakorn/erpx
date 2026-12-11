@@ -1,4 +1,4 @@
-export const posInitialPhysicalStockCountLanding="pos/settings/initial-stock";
+const posInitialPhysicalStockCountLanding="pos/settings/initial-stock";
 export type PosInitialPhysicalStockCountEntry={countId?:string};
 /** Pure exact destination only; native owner proof supplies all authority. */
 export function posInitialPhysicalStockCountEntry(destination:string):PosInitialPhysicalStockCountEntry|null{

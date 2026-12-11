@@ -4,11 +4,11 @@ import {expect,it,vi} from "vitest";
 import {pmsPackageCommandAllowed} from "@erpx/pms-ui/lib/package-access";
 import {ApiError,errorResponse} from "@erpx/platform-runtime-server/adapters/http";
 
-import {createGuestBookingDocument,type GuestDocumentUnit} from "@erpx/pms-server/application/guest-document";
+import {createGuestBookingDocument} from "@erpx/pms-server/application/guest-document";
+type GuestDocumentUnit = Parameters<Parameters<typeof createGuestBookingDocument>[0]["repository"]["transaction"]>[0];
 import {createStaffBookingChange} from "@erpx/pms-server/application/staff-booking-changes";
 import {createPmsRollout,type PmsRolloutRepository} from "@erpx/pms-server/application/hospitality-rollout";
 import {createPmsImport,type PmsImportRepository} from "@erpx/pms-server/application/import";
-import {createPmsBookingRefund,type PmsBookingRefundPorts,type PmsBookingRefundRepository} from "@erpx/pms-server/application/pms-booking-refunds";
 import {productionAccepted} from "@erpx/pms-server/application/hospitality-evidence";
 import {pmsSourceAllowed,type PmsSource} from "@erpx/pms-server/domain/source";
 import {newProperty,executePms} from "@erpx/pms-ui/lib/pms-engine";
@@ -104,7 +104,7 @@ for(const [databaseCode,expected] of [['40001','PMS_RETRYABLE_CONFLICT'],['40P01
   const db=repository<PmsUnit<never>>({transaction:async()=>{throw Object.assign(new Error('database fixture'),{code:databaseCode});}});
   await expect(versionApp().pmsCommand(db,actor,{propertyId:'hotel',expectedVersion:1,operation:'guest.save',input:{name:'Guest'}},'key')).rejects.toMatchObject({status:409,code:expected});
  });
-const bookingPorts=(overrides:Partial<Parameters<typeof createPmsBooking<never>>[0]>={})=>repository<Parameters<typeof createPmsBooking<never>>[0]>({clock,uuid:()=>"00000000-0000-4000-8000-000000000001",hash:()=>"digest",error,require:()=>{},isBusinessError:(value):value is Error&{code:string}=>{void value;return false;},liveEnabled:()=>undefined,...overrides});
+const bookingPorts=(overrides:Partial<Parameters<typeof createPmsBooking<never>>[0]>={})=>repository<Parameters<typeof createPmsBooking<never>>[0]>({clock,uuid:()=>"00000000-0000-4000-8000-000000000001",hash:()=>"digest",error,require:()=>{},isBusinessError:(value):value is Error&{code:string}=>{void value;return false;},...overrides});
 it("booking access rejects oversized private tokens before hashing or owner reads",async()=>{await expect(createPmsBooking(bookingPorts()).authorizedBooking(repository<PmsBookingUnit<never>>({}),"x".repeat(201),100)).rejects.toThrow("PMS_LINK_EXPIRED");});
 it("payment access rejects invalid signatures before consulting the provider or receipt",async()=>{const app=createPmsBooking(bookingPorts({sign:()=>"expected",same:(a,b)=>a===b}));await expect(app.bookingPaymentStatus(repository<PmsBookingRepository<never>>({}),"payment.invalid",{secret:"fixture",origin:"https://fictional.example.test"},100)).rejects.toThrow("PMS_PAYMENT_TOKEN");});
 it("booking recovery gives the same non-enumerating response when no guest matches",async()=>{const unit=repository<PmsBookingUnit<never>>({readPmsRecords3:async()=>[]}),repo=repository<PmsBookingRepository<never>>({transaction:async work=>work(unit)});expect(await createPmsBooking(bookingPorts()).recoverBooking(repo,"test",{number:"fictional",email:"guest@example.test"},{secret:"fixture",origin:"https://fictional.example.test"},100)).toEqual({message:"If these details match a booking, an access link will be emailed to you"});});
@@ -367,7 +367,8 @@ it("the actual PMS worker uses Booking for newly reconciled guest mail while pre
  const code=ts.transpileModule(declaration.getText(file).replace(/^export\s+/,''),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/import\(/g,'modules(');
  const db={},payment=vi.fn(async()=>{}),mail=vi.fn(async()=>{}),drain=vi.fn(async()=>{}),stripe=vi.fn(async()=>{}),send=vi.fn();
  const modules=async(name:string)=>{
-  if(name.endsWith('/pms-booking'))return {drainBookingPayments:payment,deliverBookingEmails:mail};
+  if(name.endsWith('/native-public-booking-command'))return {nativeDrainBookingPaymentsCommand:payment};
+  if(name.endsWith('/pms-booking'))return {deliverBookingEmails:mail};
   if(name.endsWith('/simulation-email'))return {simulationBookingEmailProvider:()=>send};
   if(name.endsWith('/pms-stripe'))return {drainPmsStripePayments:stripe};
   if(name.endsWith('/pms'))return {drainPms:drain};
@@ -382,7 +383,7 @@ it("the actual PMS worker uses Booking for newly reconciled guest mail while pre
    vi.stubEnv('ERPX_PRODUCT_ROUTING',enabled?'enabled':'disabled');payment.mockClear();mail.mockClear();
    await run({...base,ERPX_PUBLIC_ORIGIN:origin});
    const forwarded={secret:base.BETTER_AUTH_SECRET,origin:expected,apiKey:base.RESEND_API_KEY,from:base.RESEND_FROM};
-   expect(payment).toHaveBeenCalledExactlyOnceWith(db,forwarded,expect.any(Headers),'H001');expect(mail).toHaveBeenCalledExactlyOnceWith(db,forwarded,send);
+   expect(payment).toHaveBeenCalledExactlyOnceWith(expect.any(Headers),'H001');expect(mail).toHaveBeenCalledExactlyOnceWith(db,forwarded,send);
   }
   expect(drain).toHaveBeenCalledTimes(4);expect(stripe).toHaveBeenCalledTimes(4);expect(send).not.toHaveBeenCalled();
  }finally{vi.unstubAllEnvs();}

@@ -11,20 +11,20 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {transitWorkItem} from '@erpx/inventory-server/domain/transit';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {createInventoryTransitReadApplication,type InventoryTransitReadRepository} from '@erpx/inventory-server/application/transit';
-import {nativeInventoryReadAll,nativeInventoryReadFirst,INVENTORY_RD_TRANSIT_DETAIL_LOTS,INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION,INVENTORY_RD_TRANSIT_LINES,INVENTORY_RD_TRANSIT_LIST,INVENTORY_RD_TRANSIT_SCOPED} from './native-inventory-read';
+import {nativeInventoryReadAll,nativeInventoryReadFirst} from './native-inventory-read';
 import {inventoryTransitSources} from '@erpx/finance-server/public/inventory-transit-sources';
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 function application(db:SqlDatabase){
 const {postingPeriods,lossAccounts}=inventoryTransitSources(db);
-const repository:InventoryTransitReadRepository={async scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return nativeInventoryReadFirst<Row>(INVENTORY_RD_TRANSIT_SCOPED,[id,companyId,branchId,branchId2,branchId3],db);},
-async transits(companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return nativeInventoryReadAll<Row>(INVENTORY_RD_TRANSIT_LIST,[companyId,branchId,branchId2,branchId3],db);},
-async transitLines(id:string){return nativeInventoryReadAll<Row>(INVENTORY_RD_TRANSIT_LINES,[id],db);},
+const repository:InventoryTransitReadRepository={async scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return nativeInventoryReadFirst<Row>('inventory_rd_transit_scoped',[id,companyId,branchId,branchId2,branchId3],db);},
+async transits(companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null){return nativeInventoryReadAll<Row>('inventory_rd_transit_list',[companyId,branchId,branchId2,branchId3],db);},
+async transitLines(id:string){return nativeInventoryReadAll<Row>('inventory_rd_transit_lines',[id],db);},
 /** Owner-native read: planned by `RD_TRANSIT_DETAIL_LOTS` and executed on the
  * caller's unit; this module carries no SQL for it. */
-async transitLots(id:string){return nativeInventoryReadAll<Row>(INVENTORY_RD_TRANSIT_DETAIL_LOTS,[id],db);},
+async transitLots(id:string){return nativeInventoryReadAll<Row>('inventory_rd_transit_detail_lots',[id],db);},
 /** Owner-native read: planned by `RD_TRANSIT_EVENTS_WITH_RESOLUTION` and executed
  * on the caller's unit; this module carries no SQL for it. */
-async transitEvents(id:string){return nativeInventoryReadAll<Row>(INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION,[id],db);},
+async transitEvents(id:string){return nativeInventoryReadAll<Row>('inventory_rd_transit_events_with_resolution',[id],db);},
 postingPeriods,
 lossAccounts,
 };

@@ -3,9 +3,11 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import {
-  legalPointByIdSql,
-} from '../../../modules/legal/server/src/adapters/legal-read-tail-r32-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
+
+/** Lane 209: TS r32 fragment retired (zero prod consumers); byte oracle is the
+ * live r36 renderer with the fixed 'id' key, exactly as the retired delegate rendered. */
+const legalPointByIdSql = (columns: string, table: string) => legalPointByKeySql(columns, table, 'id');
 
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/legal/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -39,41 +41,37 @@ describe('legal read-tail r51 law state guard reuse', () => {
     const corpus = await src('legal/law-corpus.ts');
     expect(corpus).not.toContain(sourceGuardSql);
     expect(corpus).not.toContain(revisionGuardSql);
-    expect(corpus).toContain('LEGAL_RD_LAW_SOURCE_ACTIVE');
-    expect(corpus).toContain('LEGAL_RD_LAW_REVISION_APPROVED');
+    expect(corpus).toContain('legal_rd_law_source_active');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_SOURCE_ACTIVE');
+    expect(corpus).toContain('legal_rd_law_revision_approved');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_REVISION_APPROVED');
     expect(corpus).not.toContain('legalLawStateGuardSql');
   });
 
   it('leaves corpus assertions, advisory locks and r9-r49 helpers intact', async () => {
-    const [corpus, r9, ...helpers] = await Promise.all([
-      src('legal/law-corpus.ts'), src('legal-read-tail-r9-sources.ts'),
+    const [corpus, ...helpers] = await Promise.all([
+      src('legal/law-corpus.ts'),
       ...[
-        'r16', 'r21', 'r25', 'r29', 'r32',
-        'r36', 'r38', 'r39', 'r46', 'r47', 'r48',
+        'r29',
+        
       ].map(round => src(`legal-read-tail-${round}-sources.ts`)),
     ]);
     expect(corpus).toContain('requireLawSourceCurrent:');
     expect(corpus).toContain('requireLawRevisionCurrent:');
     expect(corpus, 'corpus').not.toContain('legalCorpusSourceCleanHead');
-    expect(corpus).toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
+    expect(corpus).toContain('legal_guard_corpus_source_clean');
+    expect(corpus).not.toContain('LEGAL_GUARD_CORPUS_SOURCE_CLEAN');
     expect(corpus, 'corpus').not.toContain('legalDisposedGuardSql');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
-    const symbols = [       'legalManagerAvailableSql', 
-       'legalItemSelectSql', 
-       'legalPurchaseClockCteSql', 
-        'legalMemberEditExistsSql',
+    const symbols = [       'legalPurchaseClockCteSql', 
       'legalPurchaseClockExistsSql', 
-       'legalPointByIdSql', 
-      'legalPointByKeySql',
-      'legalReleasedItemGuardSql',  
-       'legalDisposedGuardSql', 
-      'legalActiveDestructionGuardHead', 
-       'legalAttachmentAvailableSql',
-       'legalMembersWhereHead',];
-    for (const symbol of symbols) expect([r9, ...helpers].join('\n')).toContain(`export const ${symbol}`);
+      
+       ];
+    for (const symbol of symbols) expect(helpers.join('\n')).toContain(`export const ${symbol}`);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('retirement:ts-statements stays strictly below the recorded BEFORE=188 / AFTER=173', async () => {

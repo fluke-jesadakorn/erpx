@@ -14,7 +14,7 @@ import { pmsReadSelectionSchema, type PmsReadSelection } from "@erpx/pms-ui/lib/
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { PmsRecord, Kind } from "@erpx/pms-server/domain/pms-model";
 import type { FunctionalFxEvidence } from "@erpx/finance-server/public/pms-journal-contracts";
-export type ReadSnapshot = Snapshot & {
+type ReadSnapshot = Snapshot & {
     dashboardHasStays?: boolean;
     setupFacts?: PmsSetupFacts;
     listMeta?: Awaited<ReturnType<typeof import("@erpx/pms-server/public/pms/read-repository").readPmsOperationsList>>['listMeta'];
@@ -66,13 +66,13 @@ export type ChargeCorrectionRow = {
     reviewed_at: number | null;
     updated_at: number;
 };
-export type PmsRows<Row> = {
+type PmsRows<Row> = {
     results: Row[];
 };
-export type PmsEffect = {
+type PmsEffect = {
     run(): Promise<PmsRows<Record<string, unknown>>>;
 };
-export type PmsAttachmentBinding<Effect> = {
+type PmsAttachmentBinding<Effect> = {
     guards: Effect[];
     steps: Effect[];
 };
@@ -949,7 +949,7 @@ export type PmsUnit<Effect extends PmsEffect> = {
         departmentId: null;
     }): Promise<Result>;
 };
-export type PmsRepository<Effect extends PmsEffect> = PmsUnit<Effect>;
+type PmsRepository<Effect extends PmsEffect> = PmsUnit<Effect>;
 export function createPmsApplication<Effect extends PmsEffect>(ports: {
     forActor(actor: WorkContext): Promise<PmsUnit<Effect>>;
     clock: Clock;

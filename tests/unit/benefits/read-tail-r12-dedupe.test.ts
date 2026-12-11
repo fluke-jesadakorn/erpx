@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { benefitPackageSettlementSources } from '../../../modules/benefits/server/src/adapters/package-obligations';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -24,24 +23,32 @@ const readOnly = (sql: string) => {
 };
 
 describe('Benefits read-tail r12 MATERIALIZED scope CTE family', () => {
+  // benefitPackageSettlementSources retired (lane 208): the terminal EXISTS
+  // predicate is owned by the native 'benefits_rd_package_obligation_facts' arms.
   test.each([
     ['plans', 'p', 'plan', 'benefit_plan_events', 'benefit_plans'],
     ['windows', 'w', 'window', 'benefit_window_events', 'benefit_enrollment_windows'],
     ['elections', 'e', 'election', 'benefit_election_events', 'benefit_elections'],
-  ] as const)('%s generated CTE stays byte-identical to the pre-dedupe literal', (key, alias, kind, events, table) => {
+  ] as const)('%s terminal predicate stays byte-identical in the native registry', (_key, alias, kind, events, table) => {
     const settlement = `SELECT ${alias}.*,${terminal(events, alias, kind)} terminal_proven FROM ${table} ${alias}`;
-    expect(benefitPackageSettlementSources[key]).toBe(settlement);
     readOnly(settlement);
+    const text = src('package-obligations.ts');
+    expect(text).not.toContain('benefitPackageSettlementSources');
+    expect(text).not.toContain('settlementSource');
+    expect(text).not.toContain('terminal_proven');
+    const plans = registry();
+    expect(plans).toContain(`EXISTS(SELECT 1 FROM ${events} event JOIN command_receipts command ON command.record_id=${alias}.id`);
+    expect(plans).toContain(`WHERE event.${kind === 'window' ? 'window' : kind}_id=${alias}.id AND event.status=${alias}.status AND event.version<=${alias}.version) terminal_proven FROM ${table} ${alias}`);
   });
 
   test('the retired settlement query leaves no CTE generator or inlined MATERIALIZED scope', () => {
     const text = src('package-obligations.ts');
     expect(text).not.toContain('materializedScopeCte');
     expect(text).not.toMatch(/MATERIALIZED\(/);
-    expect(text).toContain('RD_PACKAGE_OBLIGATION_FACTS');
+    expect(text).toContain('benefits_rd_package_obligation_facts');
     expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
     expect(text.match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
-    expect(text).toContain('LK_PACKAGE_OBLIGATIONS_SHARE');
+    expect(text).toContain('benefits_lk_package_obligations_share');
   });
 });
 
@@ -74,8 +81,8 @@ describe('Benefits read-tail r12 sensitive-fact pair', () => {
     expect(text).not.toContain('benefitElectionParticipants');
     expect(text.match(/nativeBenefitReadFirst<SensitiveFact>/g) ?? []).toHaveLength(2);
     expect(text.match(/\[facts\.userId,facts\.targetId,facts\.companyId\]/g) ?? []).toHaveLength(2);
-    expect(text).toContain('RD_ATTACHMENT_BENEFIT_DEPENDENTS');
-    expect(text).toContain('RD_ATTACHMENT_BENEFIT_ELECTIONS');
+    expect(text).toContain('benefits_rd_attachment_benefit_dependents');
+    expect(text).toContain('benefits_rd_attachment_benefit_elections');
     expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 });

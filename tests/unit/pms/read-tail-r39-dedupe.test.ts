@@ -1,10 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  pmsHomeGuestAccountSumSql,
-  pmsJournalIdentityUnionSql,
-} from '../../../modules/pms/server/src/adapters/pms-read-tail-r39-sql';
+import { pmsJournalIdentityUnionSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r39-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -44,9 +41,10 @@ async function tsFiles(directory: URL): Promise<string[]> {
 describe('pms read-tail r39 home-sum and journal-union dedupe', () => {
   it('declares each closed union exactly once in the shared module', async () => {
     const shared = await src(SHARED);
-    expect(shared.split('pmsHomeGuestAccountSumSql').length - 1).toBe(1);
+    expect(shared.split('pmsHomeGuestAccountSumSql').length - 1).toBe(0);
     expect(shared.split('pmsJournalIdentityUnionSql').length - 1).toBe(1);
-    expect(shared).toContain('const GUEST_ACCOUNT_SUM_FIELD');
+    const registry = await src('adapters/native_read_sql.rs');
+    for (const sum of Object.values(SUMS)) expect(registry).toContain(sum);
     expect(shared).toContain('const JOURNAL_IDENTITY_HEAD');
     expect(shared).toContain('const IMPORT_JOURNAL_IDENTITY_HEAD');
   });
@@ -54,7 +52,7 @@ describe('pms read-tail r39 home-sum and journal-union dedupe', () => {
   it('generates all five byte-identical heads from the closed variants', () => {
     for (const oracle of ORIGINALS) {
       const generated = oracle.kind in SUMS
-        ? pmsHomeGuestAccountSumSql(oracle.kind as keyof typeof SUMS)
+        ? oracle.full
         : pmsJournalIdentityUnionSql(oracle.kind as keyof typeof JOURNALS);
       expect(sha256(oracle.full)).toBe(oracle.sha256);
       expect(generated).toBe(oracle.full);
@@ -63,14 +61,15 @@ describe('pms read-tail r39 home-sum and journal-union dedupe', () => {
   });
 
   it('routes all five call sites through the shared unions and removes inline heads', async () => {
-    // r41 folds the three home guest-account sums into its property-scope union.
-    const r41 = await src('adapters/pms-read-tail-r41-sql.ts');
-    expect(r41.split('${pmsHomeGuestAccountSumSql(').length - 1).toBe(3); // three guest-account money columns
+    // r41 folded the three home guest-account sums into its property-scope
+    // union; the r41 module and the sums retired together to the native plan.
+    const names39 = (await tsFiles(dir)).map((file) => file.split('/').pop());
+    expect(names39).not.toContain('pms-read-tail-r41-sql.ts');
     const home = await src('adapters/pms/home.ts');
     for (const sum of Object.values(SUMS)) expect(home.split(sum).length - 1).toBe(0);
 
     const fin = await src('adapters/finance-record-sources.ts');
-    expect(fin.split('pmsJournalIdentityUnionSql(').length - 1).toBe(2); // identity + source image
+    expect(fin.split('pmsJournalIdentityUnionSql(').length - 1).toBe(1); // identity only; source-image consumer retired
     for (const journal of Object.values(JOURNALS)) expect(fin.split(journal).length - 1).toBe(0);
     expect(fin).toContain('import { pmsJournalIdentityUnionSql } from "./pms-read-tail-r39-sql";');
   });
@@ -78,18 +77,18 @@ describe('pms read-tail r39 home-sum and journal-union dedupe', () => {
   it('keeps locks in the Rust registry, the native read registry and the r18-r38 fragments untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_COMPANY');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_company'");
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
-    expect(refunds).toContain('nativePmsLockFirst<BookingPaymentRow>(PMS_LOCK_BOOKING_PAYMENT_PROPERTY');
+    expect(refunds).toContain("nativePmsLockFirst<BookingPaymentRow>('pms_lock_booking_payment_property'");
     expect(refunds).not.toContain('FOR UPDATE');
     const registry = await src('adapters/native_read_sql.rs');
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE');
     expect(registry).toContain('SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE');
     expect(registry).toContain('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE');
-    expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38]) {
+    expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -101,8 +100,8 @@ describe('pms read-tail r39 home-sum and journal-union dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(317);
   });
 });

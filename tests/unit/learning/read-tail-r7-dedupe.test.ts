@@ -4,11 +4,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   actorScopeExistsProbe,
-  assignmentsImage,
-  imageChildFrame,
   moduleGrantAssignmentProbe,
   sourceLiteral,
 } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+
+const assignmentsImage = (projection: string) => `(SELECT jsonb_agg(${projection} ORDER BY a.id) FROM learning_assignments a WHERE a.company_id=?)`;
+const imageChildFrame = (aggregate: string, source: string, separator = ' ') => `(SELECT ${aggregate}${separator}${source})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -59,26 +60,28 @@ describe('Learning read-tail r7 byte-identical families', () => {
 
   test('each family is defined once and composed at every caller', () => {
     const shared = src('learning-read-sql.ts');
-    for (const name of ['moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral']) {
+    for (const name of ['moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'sourceLiteral']) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
+    expect(shared).not.toContain('assignmentsImage');
+    expect(shared.match(/export const imageChildFrame =/g) ?? []).toHaveLength(0);
     for (const [name, helper, count] of [
-      ['evaluation-source-policy.ts', 'moduleGrantAssignmentProbe', 1],
+      ['evaluation-source-policy.ts', 'moduleGrantAssignmentProbe', 0],
       ['purchases.ts', 'moduleGrantAssignmentProbe', 0],
       ['record-purchases.ts', 'actorScopeExistsProbe', 1],
-      ['evaluation-source-policy.ts', 'actorScopeExistsProbe', 1],
+      ['evaluation-source-policy.ts', 'actorScopeExistsProbe', 0],
       // d638334fc moved the purchase target image into the native owner plan.
       ['purchases.ts', 'assignmentsImage', 0],
       ['people-evaluation-facts.ts', 'assignmentsImage', 0],
-      ['metric-purchases.ts', 'sourceLiteral', 1],
-      ['package-obligations.ts', 'sourceLiteral', 2],
+      ['metric-purchases.ts', 'sourceLiteral', 0],
+      ['package-obligations.ts', 'sourceLiteral', 0],
     ] as const) {
       const text = src(name);
       expect(text.match(new RegExp(`${helper}\\(`, 'g')) ?? []).toHaveLength(count);
     }
     // The retired purchase target image is owned by the native plan, not by TS.
-    expect(src('purchases.ts')).toContain('LEARNING_RD_PURCHASE_TARGET_COURSE');
-    expect(src('purchases.ts')).toContain('LEARNING_LOCK_PURCHASE_SOURCES');
+    expect(src('purchases.ts')).toContain('learning_rd_purchase_target_course');
+    expect(src('purchases.ts')).toContain('learning_lock_purchase_sources');
     expect(src('purchases.ts')).not.toContain("SELECT 1 FROM assignments learning_module WHERE");
     expect(src('evaluation-source-policy.ts')).not.toContain('SELECT 1 FROM assignments learning_module_grant WHERE');
     expect(src('record-purchases.ts')).not.toContain('learning_actor_scope WHERE ${assignmentReadSql');
@@ -88,7 +91,14 @@ describe('Learning read-tail r7 byte-identical families', () => {
   test('r1-r6 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe']) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     let locks = 0;
     const walk = (dir: string) => {
@@ -157,18 +167,11 @@ describe('Learning assignments-image family folded into the native byte oracle',
     }
   });
 
-  test('the inline SELECT is gone and the live declaration delegates through imageChildFrame', () => {
+  test('assignmentsImage is retired and imageChildFrame stays owner-local', () => {
     const shared = src('learning-read-sql.ts');
-    const decl = shared.match(/export const assignmentsImage =[\s\S]*?;\n/)?.[0];
-    expect(decl).toBeDefined();
-    expect(decl!).not.toContain('SELECT');
-    expect(decl!).toContain('imageChildFrame(');
-    const build = new Function(
-      'imageChildFrame',
-      `${decl!.replace('export ', '').replace('(projection: string)', '(projection)')}\nreturn assignmentsImage;`,
-    ) as (renderer: (aggregate: string, source: string) => string) => (projection: string) => string;
-    expect(build((aggregate, source) => `<${aggregate}|${source}>`)('to_jsonb(a)'))
-      .toBe('<jsonb_agg(to_jsonb(a) ORDER BY a.id)|FROM learning_assignments a WHERE a.company_id=?>');
+    expect(shared).not.toContain('assignmentsImage');
+    expect(shared.match(/export const imageChildFrame =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const imageChildFrame =/g) ?? []).toHaveLength(1);
   });
 
   test('the native Rust owner pins both rendered byte oracles', () => {
@@ -177,7 +180,7 @@ describe('Learning assignments-image family folded into the native byte oracle',
     for (const p of imagePre) expect(rust).toContain(p.sql);
   });
 
-  test('retirement:ts-statements KPI is 15 (strictly below the BEFORE=29 baseline)', () => {
+  test('retirement:ts-statements KPI is 7 (strictly below the BEFORE=29 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -188,9 +191,9 @@ describe('Learning assignments-image family folded into the native byte oracle',
     };
     walk(srcRoot);
     expect(total).toBeLessThan(30);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
   });
 });

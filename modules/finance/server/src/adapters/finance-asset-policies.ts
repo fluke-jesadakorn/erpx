@@ -1,6 +1,6 @@
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_ASSET_POLICY_ACCOUNTS, FINANCE_RD_ASSET_POLICY_RULE, FINANCE_RD_ASSET_POLICY_MAPPINGS, FINANCE_RD_ASSET_POLICY_POSTED_RUNS, FINANCE_RD_ASSET_POLICY_LEGACY, FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, FINANCE_RD_ASSET_POLICY_DISPOSAL, FINANCE_RD_ASSET_POLICY_GAIN_LOSS, FINANCE_RD_ASSET_POLICY_ASSET, FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING, FINANCE_RD_ASSET_POLICY_EDITION_ROW, FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, FINANCE_RD_ASSET_POLICY_RUN_PENDING, FINANCE_RD_ASSET_POLICY_OPEN_PERIOD, FINANCE_RD_ASSET_POLICY_RUN_ROW, FINANCE_RD_ASSET_POLICY_EDITION_PENDING, FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES, FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS, FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS, FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, FINANCE_GUARD_ASSET_POLICY_RUN_VERSION } from './native-finance-read';
+import {nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import { assetPolicyRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import "server-only";
 import { z } from "zod";
@@ -40,33 +40,33 @@ catch (error) {
 function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlDatabase | undefined, prepare: (holdingId: string) => Promise<void>): AssetPolicyPorts<SqlStatement> {
     const repository: AssetPolicyRepository<SqlStatement> = { async asset(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_ASSET, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_asset_policy_asset', [id, companyId], db);
         }, async pendingDisposal(id: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING, [id], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_disposal_pending', [id], db);
         }, async bookRules(companyId: string, chart_id: string | number | null, date: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_RULE, [companyId, chart_id, date], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_rule', [companyId, chart_id, date], db);
         }, async bookMappings(id: string | number | null, account_id: string | number | null, depreciation_account_id: string | number | null, depreciation_expense_account_id: string | number | null) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_MAPPINGS, [id, account_id, depreciation_account_id, depreciation_expense_account_id], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_mappings', [id, account_id, depreciation_account_id, depreciation_expense_account_id], db);
         }, async bookAccounts(companyId: string, accountIds: string[]) {
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_ACCOUNTS,[companyId,JSON.stringify(accountIds)],read());
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_accounts',[companyId,JSON.stringify(accountIds)],read());
         }, async edition(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_EDITION_ROW, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_asset_policy_edition_row', [id, companyId], db);
         }, async legacyCount(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadScalarFirst<number>(FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, [id], db, 'n');
+            return nativeFinanceReadScalarFirst<number>('finance_rd_asset_policy_legacy_count', [id], db, 'n');
         }, async postedRuns(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_POSTED_RUNS, [id], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_posted_runs', [id], db);
         }, async policyLegacyCount(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadScalarFirst<number>(FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, [id], db, 'n');
+            return nativeFinanceReadScalarFirst<number>('finance_rd_asset_policy_legacy_count', [id], db, 'n');
         }, async pendingRun(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_RUN_PENDING, [id], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_run_pending', [id], db);
         }, async preparePolicy(id: string, companyId: string, assetId: string, value: string | number | null, value2: string, hash: string, userId: string, reason: string, now: number, now2: number, value3: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_policy_edition', [id, companyId, assetId, value, value2, hash, userId, reason, now, now2, value3]);
@@ -75,22 +75,22 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'supersede_policy_edition', [now, id]);
         }, guardPolicyVersion(key: string, value: "asset-policy-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, key, value, [id, companyId, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_asset_policy_edition_version', key, value, [id, companyId, expectedVersion]);
         }, async decidePolicy(value: "active" | "rejected", userId: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_policy_edition', [value, userId, now, id]);
         }, async openPeriod(periodId: string, companyId: string, entryDate: string, entryDate2: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_OPEN_PERIOD, [periodId, companyId, entryDate, entryDate2], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_open_period', [periodId, companyId, entryDate, entryDate2], db);
         }, async runLegacyCount(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadScalarFirst<number>(FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, [id], db, 'n');
+            return nativeFinanceReadScalarFirst<number>('finance_rd_asset_policy_legacy_count', [id], db, 'n');
         }, async prepareRun(runId: string, companyId: string, id: string | number | null, id2: string, ordinal: number, entryDate: string, value: string, value2: string, hash: string, userId: string, reason: string, now: number, now2: number) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_policy_run', [runId, companyId, id, id2, ordinal, entryDate, value, value2, hash, userId, reason, now, now2]);
         }, async run(id: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_RUN_ROW, [id, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_asset_policy_run_row', [id, companyId], db);
         }, async updateAssetCarrying(value: string, now: number, id: string | number | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'update_asset_carrying', [value, now, id]);
@@ -102,16 +102,16 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'asset_depreciation_event', [value, id, companyId, value2, key, value3, userId, now]);
         }, guardRunVersion(key: string, value: "asset-policy-run-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_RUN_VERSION, key, value, [id, companyId, expectedVersion]);
+            return nativeFinanceGuard('finance_guard_asset_policy_run_version', key, value, [id, companyId, expectedVersion]);
         }, async decideRun(value: "posted" | "rejected", userId: string, value2: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_policy_run', [value, userId, value2, now, id]);
         }, async laterRuns(id: string | number | null, ordinal: string | number | null) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_LEGACY, [id, ordinal], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_legacy', [id, ordinal], db);
         }, async pendingPolicy(id: string | number | null) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_EDITION_PENDING, [id], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_edition_pending', [id], db);
         }, async reverseAssetCarrying(value: string, now: number, id: string | number | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'reverse_asset_carrying', [value, now, id]);
@@ -123,34 +123,34 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'reverse_policy_run', [value, entryDate, now, id]);
         }, async workspacePolicies(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_workspace_policies', [companyId], db);
         }, async workspaceRuns(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_workspace_runs', [companyId], db);
         }, async workspaceAssets(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_workspace_assets', [companyId], db);
         }, async workspaceBooks(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_workspace_books', [companyId], db);
         }, async workspacePeriods(companyId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS, [companyId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_workspace_periods', [companyId], db);
         }, async activeDisposalPolicy(assetId: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_DISPOSAL, [assetId, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_asset_policy_disposal', [assetId, companyId], db);
         }, async disposalAsset(assetId: string, companyId: string) {
             const db = read();
-            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, [assetId, companyId], db);
+            return nativeFinanceReadFirst<Row>('finance_rd_asset_policy_disposal_asset', [assetId, companyId], db);
         }, async disposalPendingRun(assetId: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_RUN_PENDING, [assetId], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_run_pending', [assetId], db);
         }, async disposalPendingPolicy(assetId: string) {
             const db = read();
-            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_EDITION_PENDING, [assetId], db);
+            return nativeFinanceReadFirst('finance_rd_asset_policy_edition_pending', [assetId], db);
         }, async disposalBookMappings(ruleId: string | null, gainAccountId: string, lossAccountId: string) {
             const db = read();
-            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_GAIN_LOSS, [ruleId, gainAccountId, lossAccountId], db);
+            return nativeFinanceReadAll<Row>('finance_rd_asset_policy_gain_loss', [ruleId, gainAccountId, lossAccountId], db);
         } };
     return { repository, prepare, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, hash: sha256, requirePermission: (actor, permission) => { try {
             return requirePermission(actor, permission);
@@ -169,7 +169,7 @@ export function prepareAssetPolicyRun(actor: WorkContext, id: string, raw: z.inp
 export function decideAssetPolicyRun(actor: WorkContext, id: string, raw: z.input<typeof assetPolicyDecisionSchema>, action: "post" | "reject", key: string) { return withFinancePurchasedCommand(actor,{key,operation:`finance.asset-policy-run.${action}`,purpose:"settle-existing"},tx=>exposed(() => application(tx).decideAssetPolicyRun(actor, id, raw, action, key))); }
 export function reverseAssetPolicyRun(actor: WorkContext, id: string, raw: z.input<typeof assetPolicyReversalSchema>, key: string) { return withFinancePurchasedCommand(actor,{key,operation:"finance.asset-policy-run.reverse",purpose:"settle-existing"},tx=>exposed(() => application(tx).reverseAssetPolicyRun(actor, id, raw, key))); }
 export function assetPolicyWorkspace(actor: WorkContext) { return withFinancePurchasedRead(actor,db=>exposed(() => application(db).assetPolicyWorkspace(actor))); }
-export function prepareAssetPolicyDisposal(db: SqlDatabase, actor: WorkContext, assetId: string, input: {
+function prepareAssetPolicyDisposal(db: SqlDatabase, actor: WorkContext, assetId: string, input: {
     id: string;
     periodId: string;
     entryDate: string;

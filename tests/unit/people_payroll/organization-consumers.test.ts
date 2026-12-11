@@ -3,10 +3,9 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { OrganizationAccessData } from '@erpx/organization-ui/lib/organization-access';
 import { NativeOrganizationError } from '../../../modules/organization/ui/src/adapters/server/native-organization';
-import {
-  organizationAccessNativeFirst,
-  type PeopleOrganizationAccessDependencies,
-} from '../../../modules/people-payroll/server/src/adapters/native-organization-access';
+import { organizationAccessNativeFirst } from '../../../modules/people-payroll/server/src/adapters/native-organization-access';
+
+type PeopleOrganizationAccessDependencies = NonNullable<Parameters<typeof organizationAccessNativeFirst>[2]>;
 
 const headerState = vi.hoisted(() => {
   const holder = { current: new Headers() };

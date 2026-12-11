@@ -40,9 +40,9 @@ function direct(url: URL, headers: Headers, body: Uint8Array, signal: AbortSigna
     outgoing.once('error', error => { agent.destroy(); reject(error); }); outgoing.end(body);
   });
 }
-/** Exact native POST only. An absent config selects the pre-existing legacy route. */
+/** Exact native POST only. An absent config fails closed; no legacy route is selected. */
 async function nativeJournalCommand(request: Request, holdingSlug: string, journalId: string, operation: 'post' | 'reverse' | 'create' | 'edit' | 'invoice-post' | 'invoice-no-charge'): Promise<Response | undefined> {
-  const settings = config(operation); if (!settings) return undefined;
+  const settings = config(operation); if (!settings) return closed(503,'NATIVE_FINANCE_UNAVAILABLE','Unable to confirm journal posting.');
   const host = request.headers.get('host'); const target = settings.holdings.find(h => new URL(h.origin).host === host && h.holdingSlug === holdingSlug);
   if (!target || operation !== 'create' && (!journalId || journalId.includes('/') || journalId.includes('\\'))) return closed(404,'NOT_FOUND','Journal not found.');
   const origin = request.headers.get('origin'); if (origin !== null && origin !== target.origin) return closed(403,'ORIGIN_FORBIDDEN','Use the application origin.');
@@ -115,7 +115,7 @@ export const nativeJournalPost = (request: Request, holdingSlug: string, journal
 export const nativeJournalReverse = (request: Request, holdingSlug: string, journalId: string) => nativeJournalCommand(request, holdingSlug, journalId, 'reverse');
 /** Re-read through the same real client and full captured context after receipt. */
 async function nativeJournalReadback(request: Request, holdingSlug: string, journalId: string, operation: 'post' | 'reverse' | 'create' | 'edit'): Promise<Response | undefined> {
-  const settings=config(operation);if(!settings)return undefined;
+  const settings=config(operation);if(!settings)return closed(503,'NATIVE_FINANCE_UNAVAILABLE','Unable to confirm journal posting.');
   const company=request.headers.get('x-erpx-context-company'),assignment=request.headers.get('x-erpx-context-assignment'),revision=request.headers.get('x-erpx-context-revision'),version=request.headers.get('x-erpx-context-assignment-version');
   if(!company||!assignment||!revision||!version||!/^\d+$/.test(revision)||!/^\d+$/.test(version)||!Number.isSafeInteger(Number(revision))||!Number.isSafeInteger(Number(version)))return closed(409,'WORK_CONTEXT_CHANGED','Your work role changed. Reload and review before submitting.');
   try {
@@ -129,9 +129,9 @@ export const nativeJournalReverseReadback = (request: Request, holdingSlug: stri
 export const nativeJournalCreateReadback = (request: Request, holdingSlug: string, journalId: string) => nativeJournalReadback(request, holdingSlug, journalId, 'create');
 export const nativeJournalEditReadback = (request: Request, holdingSlug: string, journalId: string) => nativeJournalReadback(request, holdingSlug, journalId, 'edit');
 
-/** During coexistence only an authenticated native observation may select the
- * remaining non-Field writer. Transport errors never select legacy business code.
- * Retire this observation/legacy verdict when Finance invoice posting is native.
+/** Fail-closed: only an authenticated native observation may select the
+ * native invoice writer. A legacy verdict or transport error never selects
+ * legacy business code.
  */
 export async function nativeServiceInvoicePost(request:Request,holdingSlug:string,id:string):Promise<Response|undefined>{
  const settings=config('invoice-post');
@@ -151,7 +151,7 @@ export async function nativeServiceInvoicePost(request:Request,holdingSlug:strin
   if(response.status!==200){const e=value.error;if(response.status>=400&&response.status<=599&&typeof e?.code==='string'&&typeof e.message==='string'&&e.code.length<=100&&e.message.length<=1000)return closed(response.status,e.code,e.message);return closed(502,'NATIVE_FINANCE_UNAVAILABLE','Unable to determine invoice ownership.');}
   const d=value.data;if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).sort().join(',')!=='id,runtime')return closed(502,'NATIVE_FINANCE_UNAVAILABLE','Unable to determine invoice ownership.');
   const observed=d as Record<string,unknown>;if(observed.id!==id||!['rust','legacy'].includes(String(observed.runtime)))return closed(502,'NATIVE_FINANCE_UNAVAILABLE','Unable to determine invoice ownership.');
-  if(observed.runtime==='legacy')return undefined;
+  if(observed.runtime==='legacy')return closed(503,'NATIVE_FINANCE_UNAVAILABLE','Unable to confirm invoice posting.');
  }catch{return closed(503,'NATIVE_FINANCE_UNAVAILABLE','Unable to determine invoice ownership.');}
  finally{clearTimeout(timer);request.signal.removeEventListener('abort',cancel);}
  return (await nativeJournalCommand(request,holdingSlug,id,'invoice-post'))??closed(503,'NATIVE_FINANCE_UNAVAILABLE','Native invoice posting is not configured.');

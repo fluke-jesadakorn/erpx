@@ -1,7 +1,7 @@
 import "server-only";
-import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SHARE,FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE,FINANCE_LOCK_PACKAGE_OBLIGATIONS_SHARE} from './native-finance-lock';
+import {nativeFinanceLock} from './native-finance-lock';
 import {serviceNoChargeSchemaAvailable} from "@erpx/finance-server/adapters/service-no-charge-sources";
-import {nativeFinanceReadAll,FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITH_SERVICE_NO_CHARGE,FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITHOUT_SERVICE_NO_CHARGE,FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED} from './native-finance-read';
+import {nativeFinanceReadAll} from './native-finance-read';
 import { createHash } from "node:crypto";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -14,9 +14,9 @@ const sources = new WeakMap<SqlDatabase, string>();
  * A naked transaction or an earlier serializable snapshot cannot mint this port. */
 export async function lockFinancePackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SHARE, [], database));
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE, [], database));
-  await database.batch(await nativeFinanceLock(FINANCE_LOCK_PACKAGE_OBLIGATIONS_SHARE, [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_command_receipts_share', [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_money_snapshots_share', [], database));
+  await database.batch(await nativeFinanceLock('finance_lock_package_obligations_share', [], database));
   
   sources.set(database, companyId);
 }
@@ -31,9 +31,9 @@ export async function financePackageObligations(owner: PostgresDatabase, databas
   const full = input.packageId === "finance";
   const kind = full
     ? (await serviceNoChargeSchemaAvailable(database)
-      ? FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITH_SERVICE_NO_CHARGE
-      : FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITHOUT_SERVICE_NO_CHARGE)
-    : FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED;
+      ? 'finance_rd_package_obligations_full_with_service_no_charge'
+      : 'finance_rd_package_obligations_full_without_service_no_charge')
+    : 'finance_rd_package_obligations_advanced';
   const facts = (await nativeFinanceReadAll(kind, [input.companyId], database)).results;
   return { companyId: input.companyId, packageId: input.packageId, moduleId: "finance", observedAt: input.now,
     revision: createHash("sha256").update(JSON.stringify({ companyId: input.companyId, packageId: input.packageId, packageVersion: input.packageVersion, facts })).digest("hex"), outstanding: facts.length };

@@ -8,7 +8,7 @@
 use crate::domain::people_access::request_invalid;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::post, serde_json,
+    StatusCode, body::to_bytes, header, routing::{get, post}, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use serde_json::Value;
@@ -24,6 +24,8 @@ pub type PeopleRelationshipsHttpFuture<'a, T> =
 /// `Apply` carries the reviewed token and the caller's Idempotency-Key.
 #[derive(Clone, Debug)]
 pub enum PeopleRelationshipsHttpCommand {
+    /// Company-scoped relationships render snapshot (GET, no body).
+    Snapshot,
     Preview {
         change: Value,
     },
@@ -219,6 +221,10 @@ pub fn people_relationships_http_router(
     }
     Ok(Router::new()
         .route(
+            "/api/v1/holdings/{holding_slug}/iam/people-relationships",
+            get(snapshot),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/iam/people-relationships/preview",
             post(preview),
         )
@@ -229,6 +235,32 @@ pub fn people_relationships_http_router(
         .with_state(Arc::new(PeopleRelationshipsHttpState {
             targets: configured,
         })))
+}
+
+async fn snapshot(
+    State(state): State<Arc<PeopleRelationshipsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        ensure_no_query(&request)?;
+        let headers = request.headers().clone();
+        target
+            .backend
+            .execute(PeopleRelationshipsHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command: PeopleRelationshipsHttpCommand::Snapshot,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn preview(
@@ -341,6 +373,10 @@ mod tests {
                     .get("cookie")
                     .and_then(|value| value.to_str().ok());
                 let seen = match &request.command {
+                    PeopleRelationshipsHttpCommand::Snapshot => format!(
+                        "snapshot|{}|{}|{cookie:?}",
+                        request.host, request.holding_slug,
+                    ),
                     PeopleRelationshipsHttpCommand::Preview { change } => format!(
                         "preview|{}|{}|{}|{cookie:?}",
                         request.host,
@@ -357,6 +393,9 @@ mod tests {
                 };
                 self.seen.lock().unwrap().push(seen);
                 let data = match &request.command {
+                    PeopleRelationshipsHttpCommand::Snapshot => {
+                        serde_json::json!({"subjects":[],"organizations":[],"teams":[],"units":[],"canManage":true})
+                    }
                     PeopleRelationshipsHttpCommand::Preview { .. } => {
                         serde_json::json!({"token":"3f2504e0-4f89-11d3-9a0c-0305e82c3301","summary":"organization: Partner"})
                     }
@@ -448,6 +487,28 @@ mod tests {
              Connection: close\r\n\r\n{body}",
             body.len()
         )
+    }
+
+    #[tokio::test]
+    async fn router_serves_snapshot_get_without_key_or_body() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = people_relationships_http_router(vec![PeopleRelationshipsHttpTarget {
+            backend: Arc::new(Probe { seen: seen.clone() }),
+            ..target()
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let raw = "GET /api/v1/holdings/acme/iam/people-relationships HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n";
+        let (status, value) = http(addr, raw.to_owned()).await;
+        assert_eq!(status, 200);
+        assert_eq!(value["data"]["canManage"], true);
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert!(seen[0].starts_with("snapshot|acme.example.test|acme|"));
     }
 
     #[tokio::test]

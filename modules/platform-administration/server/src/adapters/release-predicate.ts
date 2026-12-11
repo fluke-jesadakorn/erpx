@@ -9,7 +9,6 @@ import "server-only";
 import artifact from "@erpx/platform-catalogue/release-artifact.json";
 import {productionScope,legalProductionScope,criteriaForScope,type ReleaseScopeVersion} from "@erpx/platform-catalogue/production-scope";
 import {fillReadHead,platformReadHeads} from "./platform-read-heads";
-import {lockPlanSql,PL_LOCK_LEGAL_RELEASE_REVISION_SHARE,PL_LOCK_RELEASE_REVISION_SHARE} from "./native-platform-lock";
 
 export function releaseRevisionTable(scope: ReleaseScopeVersion) {
   return scope === legalProductionScope.version ? 'company_legal_release_revisions' : 'company_release_revisions';
@@ -28,7 +27,7 @@ export function releaseAcceptanceExistsSql(where: string) {
  * same head; this one definition renders byte-identical SQL for each and only
  * FROM, WHERE and their separator vary. Fixed-table wrappers, projection reads,
  * row heads, locks and native reads are unchanged. */
-export function selectOneFromWhereSql(from: string, where: string, gap = ' ') {
+function selectOneFromWhereSql(from: string, where: string, gap = ' ') {
   return fillReadHead(platformReadHeads.selectOneFromWhere, { from, gap, where });
 }
 
@@ -55,18 +54,11 @@ export function releaseRevisionReadSql(scope: ReleaseScopeVersion, suffix = '') 
   return releaseAcceptanceRowSql('revision', 'company_id=?', suffix, releaseRevisionTable(scope));
 }
 
-/** The single revision share-lock statement selected from the native owner
- * lock-plan contract. Kept here once so owner guards never repeat the kind
- * mapping in every call site. */
-export function releaseRevisionShareLockSql(scope: ReleaseScopeVersion) {
-  return lockPlanSql(scope === legalProductionScope.version ? PL_LOCK_LEGAL_RELEASE_REVISION_SHARE : PL_LOCK_RELEASE_REVISION_SHARE);
-}
-
 /** The single closed head shared by every owner-projection source read. Kept
  * here once so active-branch counts, Company setup reads and currency probes
  * emit byte-identical SQL from one owner-local definition; only columns,
  * projection, alias and predicate vary per caller. */
-export function projectionSourceHeadSql(columns: string, projection: string, alias: string, predicate: string) {
+function projectionSourceHeadSql(columns: string, projection: string, alias: string, predicate: string) {
   return fillReadHead(platformReadHeads.selectProjectionFrom, { columns, projection, alias, predicate });
 }
 
@@ -114,7 +106,7 @@ export function latestReleaseRowSql(columns: string, idPredicate: string) {
  * here once so this parameterized family has one owner-local definition; each
  * caller supplies only its closed source projection and company predicate. The
  * rendered SQL is byte-identical to the former inline copies. */
-export function thbCurrencyProbeSql(source: string, condition: string) {
+function thbCurrencyProbeSql(source: string, condition: string) {
   return projectionSourceHeadSql('1', source, 'c', `c.company_id=scope_company.id AND ${condition}`);
 }
 

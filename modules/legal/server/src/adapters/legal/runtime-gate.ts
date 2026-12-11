@@ -1,13 +1,13 @@
 import {createLegalRuntimeApplication,type LegalRuntimeTask} from "@erpx/legal-server/application/runtime-gate";
 import 'server-only';
-import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
-import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
+import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
+import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
+import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import contract from "../legal-runtime-gate-sources.json" with {type:"json"};
-import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_RUNTIME_CAPABILITY,LEGAL_RD_RUNTIME_CAPABILITY_AI,LEGAL_RD_RUNTIME_HEALTH} from '../native-legal-read';
+import {nativeLegalReadAll,nativeLegalReadFirst} from '../native-legal-read';
 
-export type LegalCapability = 'operations' | 'documents' | 'ai' | 'sources' | 'invitations';
+type LegalCapability = 'operations' | 'documents' | 'ai' | 'sources' | 'invitations';
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
   for (const [name, value] of Object.entries(values)) {
@@ -29,7 +29,7 @@ export function legalRuntimePredicate(companyExpression: string, capability: Leg
 }
 
 export async function legalCompanyCapabilityReady(db: SqlDatabase, companyId: string, capability: LegalCapability = 'operations') {
-  return !!await nativeLegalReadFirst(capability === 'ai' ? LEGAL_RD_RUNTIME_CAPABILITY_AI : LEGAL_RD_RUNTIME_CAPABILITY, [companyId], db);
+  return !!await nativeLegalReadFirst(capability === 'ai' ? 'legal_rd_runtime_capability_ai' : 'legal_rd_runtime_capability', [companyId], db);
 }
 
-export function legalRuntimeHealth(db:SqlDatabase,actor:WorkContext){return createLegalRuntimeApplication({require:()=>requirePermission(actor,'legal.manage'),tasks:async()=>(await nativeLegalReadAll<LegalRuntimeTask>(LEGAL_RD_RUNTIME_HEALTH,[],db)).results,ready:capability=>legalCompanyCapabilityReady(db,actor.companyId,capability),clock:{now:()=>Date.now()}}).legalRuntimeHealth();}
+export function legalRuntimeHealth(db:SqlDatabase,actor:WorkContext){return createLegalRuntimeApplication({require:()=>requirePermission(actor,'legal.manage'),tasks:async()=>(await nativeLegalReadAll<LegalRuntimeTask>('legal_rd_runtime_health',[],db)).results,ready:capability=>legalCompanyCapabilityReady(db,actor.companyId,capability),clock:{now:()=>Date.now()}}).legalRuntimeHealth();}

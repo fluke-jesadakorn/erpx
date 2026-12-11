@@ -66,8 +66,8 @@ const ok = (sql: string, values: unknown[]) =>
 
 describe('Support read-tail r37 service-team members named kind', () => {
     it('names the kind and its fixed 2-bind arity in the bridge and the Rust registry', () => {
-        expect(bridge).toContain(`SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED = '${kind}'`);
-        expect(bridge).toContain('[SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED]: 2,');
+        expect(bridge).not.toContain('SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED');
+        expect(bridge).toContain("'support_rd_service_team_members_named': 2,");
         expect(registry).toContain(`RD_SERVICE_TEAM_MEMBERS_NAMED: &str = "${kind}"`);
         expect(registry).toContain('kind: RD_SERVICE_TEAM_MEMBERS_NAMED,');
         expect(registry).toContain('    READ_SERVICE_TEAM_MEMBERS_NAMED,\n');
@@ -80,7 +80,7 @@ describe('Support read-tail r37 service-team members named kind', () => {
         expect(registry).toContain('service_team_members_named_read_renders_the_retired_owner_literal_byte_for_byte');
         expect(consumer).not.toContain('SELECT');
         expect(consumer).not.toContain('finalRootOwnerProjectionSources');
-        expect(consumer).toContain('SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED');
+        expect(consumer).toContain('support_rd_service_team_members_named');
         expect(retiredSelect).toContain('COALESCE(p.legal_name,m.user_id) name');
         expect(retiredSelect).toContain('WHERE t.id=? AND t.company_id=? AND t.active=1 ORDER BY m.user_id');
     });
@@ -117,9 +117,9 @@ describe('Support read-tail r37 service-team members named kind', () => {
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok('SELECT 1', []));
         const db = { prepare: vi.fn(() => ({ bind: vi.fn() })), batch: vi.fn() } as unknown as SqlDatabase;
         try {
-            const { nativeSupportReadAll, SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED } =
+            const { nativeSupportReadAll } =
                 await import('@erpx/support-server/adapters/native-support-read');
-            await expect(nativeSupportReadAll(SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED, ['team-1'], db))
+            await expect(nativeSupportReadAll(kind, ['team-1'], db))
                 .rejects.toMatchObject({ status: 422, code: 'SUPPORT_NATIVE_READ_BINDS_INVALID' });
             await expect(nativeSupportReadAll(kind, ['team-1', 'company', 'extra'], db))
                 .rejects.toMatchObject({ status: 422, code: 'SUPPORT_NATIVE_READ_BINDS_INVALID' });
@@ -132,15 +132,15 @@ describe('Support read-tail r37 service-team members named kind', () => {
 
     it('names the work-team coverage kind with its fixed 8-bind arity', () => {
         const workTeam = src('adapters/work-team-coverage-facts.ts');
-        expect(bridge).toContain("SUPPORT_RD_WORK_TEAM_COVERAGE = 'support_rd_work_team_coverage'");
-        expect(bridge).toContain('[SUPPORT_RD_WORK_TEAM_COVERAGE]: 8,');
+        expect(bridge).not.toContain('SUPPORT_RD_WORK_TEAM_COVERAGE');
+        expect(bridge).toContain("'support_rd_work_team_coverage': 8,");
         expect(registry).toContain('RD_WORK_TEAM_COVERAGE: &str = "support_rd_work_team_coverage"');
         expect(registry).toContain('kind: RD_WORK_TEAM_COVERAGE,');
         expect(registry).toContain('    READ_WORK_TEAM_COVERAGE,\n');
         expect(registry).toContain('(RD_WORK_TEAM_COVERAGE, SQL_WORK_TEAM_COVERAGE, 8usize),');
         expect(workTeam).not.toContain('SELECT');
         expect(workTeam).not.toContain('organizationProjectionSources');
-        expect(workTeam).toContain('SUPPORT_RD_WORK_TEAM_COVERAGE');
+        expect(workTeam).toContain("'support_rd_work_team_coverage'");
         expect(workTeamRetired.match(/\?/g) ?? []).toHaveLength(8);
     });
 
@@ -176,10 +176,10 @@ describe('Support read-tail r37 service-team members named kind', () => {
     });
 
     it('pins the KPI: 46->50 registry kinds and 37->31 owner SELECT tokens', () => {
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 68);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 70);');
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(8);
+        expect(selectCount()).toBe(4);
         expect(selectCount()).toBeLessThan(42);
     });
 
@@ -187,10 +187,10 @@ describe('Support read-tail r37 service-team members named kind', () => {
         expect(src('adapters/native_support_lock_sql.rs')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
         expect(src('adapters/native_support_lock_sql.rs')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         for (const kept of [
-            'SUPPORT_RD_TICKET_RECIPIENTS',
-            'SUPPORT_RD_SLA_ALERTS',
-            'SUPPORT_RD_CUSTOMER_CONTACT_NOTES',
-            'SUPPORT_RD_SERVICE_TEAM_COVERAGE',
+            'support_rd_ticket_recipients',
+            'support_rd_sla_alerts',
+            'support_rd_customer_contact_notes',
+            'support_rd_service_team_coverage',
         ]) expect(bridge).toContain(kept);
         for (const kept of [
             'READ_TICKET_RECIPIENTS',

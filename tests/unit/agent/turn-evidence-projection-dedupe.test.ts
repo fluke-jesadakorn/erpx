@@ -20,14 +20,13 @@ describe('Agent read-tail r15 turn-evidence projection family dedupe', () => {
 
   it('routes both residual reads through the shared projection with their own columns, predicates and binds', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
-    const intake = await src('adapters/operations-guided-intake-facts.ts');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_CONVERSATION_TURNS');
-    expect(intake).toContain('AGENT_RD_GUIDED_INTAKE_PREVIOUS');
+    await expect(src('adapters/operations-guided-intake-facts.ts')).rejects.toThrow();
+    expect(assistant).toContain("'ag_rd_workspace_conversation_turns'");
     expect(assistant).not.toContain('agentTurnEvidenceSql');
-    expect(intake).not.toContain('agentTurnEvidenceSql');
     expect(assistant).not.toMatch(/SELECT /);
     expect(intake).not.toContain('FROM ai_workspace_turns t LEFT JOIN ai_invocation_evidence e');
-    expect(intake.match(/SELECT /g)).toHaveLength(1);
+    expect(intake).not.toContain('agentTurnCountGuardSql');
+    expect(intake.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 
   it('renders the exact pre-dedupe statement text for both callers', async () => {
@@ -39,9 +38,9 @@ describe('Agent read-tail r15 turn-evidence projection family dedupe', () => {
   it('leaves the translation guard and the lock statements untouched', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
     expect(assistant).toContain('guardTranslationQuota(id:string,companyId:string,value:number,month:string)');
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN_STATE');
-    expect(assistant).toContain('AGENT_RD_WORKSPACE_TURN');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
+    expect(assistant).toContain("'ag_rd_workspace_turn_state'");
+    expect(assistant).toContain("'ag_rd_workspace_turn'");
     const governance = await src('adapters/agent-governance.ts');
     const nativeLocks = await src('adapters/native_lock_sql.rs');
     expect(governance).toContain('AGENT_LOCK_PRIVATE_SESSION');

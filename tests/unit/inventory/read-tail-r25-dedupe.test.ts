@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { journalAccountLineExistsSql, scopeExistsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
+import { journalAccountLineExistsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -33,10 +33,7 @@ const journalCases: JournalCase[] = [
 
 describe('Inventory read-tail r25 two-predicate EXISTS / journal account-line dedupe', () => {
   test('canonical helpers render byte-identical read-only SQL for every consumer', () => {
-    for (const [table, alias, c1, v1, c2, v2, expected] of scopeCases) {
-      expect(scopeExistsSql(table, alias, c1, v1, c2, v2)).toBe(expected);
-      readOnly(scopeExistsSql(table, alias, c1, v1, c2, v2));
-    }
+    for (const [, , , , , , expected] of scopeCases) readOnly(expected); // retired scopeExistsSql literal oracles
     for (const [key, amount, zero, expected] of journalCases) {
       expect(journalAccountLineExistsSql(key, amount, zero)).toBe(expected);
       readOnly(journalAccountLineExistsSql(key, amount, zero));
@@ -45,7 +42,7 @@ describe('Inventory read-tail r25 two-predicate EXISTS / journal account-line de
 
   test('r25 helper literals are defined exactly once in the canonical owner', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('scopeExistsSql =')).toHaveLength(2);
+    expect(shared).not.toContain('export const scopeExistsSql'); // retired to INVENTORY_RD_*_PACKAGE_OBLIGATIONS plans
     expect(shared.split('journalAccountLineExistsSql =')).toHaveLength(2);
   });
 
@@ -61,9 +58,9 @@ describe('Inventory read-tail r25 two-predicate EXISTS / journal account-line de
     expect(mfg.match(/scopeExistsSql\(/g) ?? []).toHaveLength(0);
     expect(sales.match(/scopeExistsSql\(/g) ?? []).toHaveLength(0);
     expect(supply.match(/scopeExistsSql\(/g) ?? []).toHaveLength(0);
-    expect(mfg).toContain('INVENTORY_RD_MANUFACTURING_PACKAGE_OBLIGATIONS');
-    expect(sales).toContain('INVENTORY_RD_SALES_PACKAGE_OBLIGATIONS_SALES');
-    expect(supply).toContain('INVENTORY_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(mfg).toContain('inventory_rd_manufacturing_package_obligations');
+    expect(sales).toContain('inventory_rd_sales_package_obligations_sales');
+    expect(supply).toContain('inventory_rd_supply_package_obligations');
   });
 
   test('journal account-line EXISTS guards are composed, never inlined, in finance-record-sources', () => {

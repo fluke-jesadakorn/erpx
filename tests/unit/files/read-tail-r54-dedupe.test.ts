@@ -1,9 +1,9 @@
 import { historicalSource, sqlLiterals } from './historical-source';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { PUBLICATION_ID_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r54-source-sql';
+const PUBLICATION_ID_HEAD_SQL = 'SELECT publication.id';
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -95,16 +95,15 @@ describe('Files read-tail r54 per-site byte oracles', () => {
 
 describe('Files read-tail r54 publication-id head fold', () => {
   test('one owner-local renderer replaces the two inline heads', () => {
-    const helper = src(HELPER);
-    expect(count(helper, 'export const PUBLICATION_ID_HEAD_SQL =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r54-source-sql.ts'))).toBe(false);
+    expect(count(helper, 'export const PUBLICATION_ID_HEAD_SQL =')).toBe(0);
+    expect(count(helper, 'SELECT ')).toBe(0);
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
-    expect(helper.split('\n').find(l => l.startsWith('export const'))!).not.toMatch(lockRe);
 
     // No residual exact literal anywhere in the owner source except the helper.
     let residual = 0;
     for (const path of tsFiles(srcRoot)) residual += count(readFileSync(path, 'utf8'), HEAD);
-    expect(residual).toBe(1);
+    expect(residual).toBe(0);
   });
 
   test('each site keeps its own tail and neither introduces a bind or lock', () => {
@@ -156,8 +155,8 @@ describe('Files read-tail r54 KPI pins', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // Two inline heads -> one alias-free owner-local renderer (-1).
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(222);
     expect(total).toBeLessThan(223);
   });

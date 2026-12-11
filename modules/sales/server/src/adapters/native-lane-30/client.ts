@@ -12,15 +12,15 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * the native owner is unavailable or returns anything other than the exact
  * pinned shape.
  */
-export type NativeNoteActor = Pick<
+type NativeNoteActor = Pick<
   WorkContext,
   "holdingId" | "holdingSlug" | "companyId" | "branchId" | "departmentId"
 >;
-export type NativeNoteSource = "order" | "customer";
-export type NativeNoteRow = Record<string, unknown>;
-export type NativeCustomerNotes = Readonly<{ notes: NativeNoteRow[]; history: NativeNoteRow[] }>;
+type NativeNoteSource = "order" | "customer";
+type NativeNoteRow = Record<string, unknown>;
+type NativeCustomerNotes = Readonly<{ notes: NativeNoteRow[]; history: NativeNoteRow[] }>;
 
-export type NativeNoteTransport = (
+type NativeNoteTransport = (
   url: URL,
   headers: Headers,
   signal: AbortSignal,
@@ -35,7 +35,7 @@ type Holding = Readonly<{
 }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-export const NATIVE_SALES_NOTES_CONFIG_ENV = "ERPX_NATIVE_SALES_NOTES_CONFIG";
+const NATIVE_SALES_NOTES_CONFIG_ENV = "ERPX_NATIVE_SALES_NOTES_CONFIG";
 const ROUTE = "/api/v1/holdings/{holding_slug}/sales/customer-notes";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
@@ -221,8 +221,8 @@ function response(value: unknown, actor: NativeNoteActor, id: string, source: Na
 const directFetch: NativeNoteTransport = (url, headers, signal) =>
   fetch(url, { method: "GET", headers, cache: "no-store", redirect: "error", signal });
 
-/** Build the strict native client. `transport` is injectable for owner tests. */
-export function createCustomerNotesClient(
+/** Build the strict native client for the env-backed `readCustomerNotes`. */
+function createCustomerNotesClient(
   rawConfig: string,
   transport: NativeNoteTransport = directFetch,
 ) {
@@ -303,9 +303,4 @@ export async function readCustomerNotes(
   return createCustomerNotesClient(raw).read(actor, source, id);
 }
 
-/** Whether the native Sales note consumer switch is configured. */
-export function nativeCustomerNotesConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[NATIVE_SALES_NOTES_CONFIG_ENV] !== undefined;
-}
+

@@ -9,9 +9,7 @@ use crate::application::quality_alert_queue::{
     QualityAlertQueueFuture, QualityAlertQueuePort, QualityAlertQueueQuery,
 };
 use crate::domain::quality_alert_queue::{AlertPhase, QualityAlertRow};
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
-};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use sqlx::{PgConnection, Row};
 
@@ -126,21 +124,6 @@ fn business(error: Error) -> BusinessError {
             "The Quality escalation queue is unavailable.",
         ),
     }
-}
-
-/// Pooled entry for a composition backend that calls the owner read directly.
-/// The query is cloned into the retryable unit; no value borrows the connection.
-pub async fn read_quality_alert_queue_pooled(
-    pool: DatabasePool,
-    query: QualityAlertQueueQuery,
-) -> Result<Vec<QualityAlertRow>, BusinessError> {
-    PgUnitOfWork::new(pool)
-        .run(TransactionOptions::default(), move |c| {
-            let query = query.clone();
-            Box::pin(async move { read_quality_alert_queue(c, &query).await })
-        })
-        .await
-        .map_err(business)
 }
 
 /// Adapter implementing the owner port on a composition-owned transaction.

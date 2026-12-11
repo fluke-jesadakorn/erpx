@@ -28,6 +28,14 @@ pub const RD_ATTACHMENT_DESCRIPTOR: &str = "asset-attachment-descriptor";
 pub const RD_FINANCIAL_PHYSICAL_SOURCE: &str = "asset-financial-physical-source";
 pub const RD_FINANCIAL_PHYSICAL_LINKS: &str = "asset-financial-physical-links";
 pub const RD_METRIC_PERMISSION: &str = "asset-metric-permission";
+/// Metric source rows retired from the TypeScript `assetMetricSource`
+/// composition (lane 915). Open mode is the fixed all-rows projection;
+/// enforced mode is the metric-clock CTE over current assignment authority
+/// and the history purchase predicate, per source table.
+pub const RD_METRIC_SOURCE_OPEN_ASSETS: &str = "asset-metric-source-open-operational-assets";
+pub const RD_METRIC_SOURCE_OPEN_WORK: &str = "asset-metric-source-open-maintenance-work";
+pub const RD_METRIC_SOURCE_ENFORCED_ASSETS: &str = "asset-metric-source-enforced-operational-assets";
+pub const RD_METRIC_SOURCE_ENFORCED_WORK: &str = "asset-metric-source-enforced-maintenance-work";
 pub const RD_PURCHASE_PERMISSION_READ: &str = "asset-purchase-permission-read";
 pub const RD_PURCHASE_PERMISSION_WRITE: &str = "asset-purchase-permission-write";
 pub const RD_ASSET_EXISTS: &str = "asset-source-exists";
@@ -385,6 +393,26 @@ const PLAN_METRIC_PERMISSION: &str = concat!(
     assignment_read!("asset_metric_scope", "records.read"),
     " allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) asset_metric_scope"
 );
+const PLAN_METRIC_SOURCE_OPEN_ASSETS: &str = "SELECT * FROM operational_assets";
+const PLAN_METRIC_SOURCE_OPEN_WORK: &str = "SELECT * FROM maintenance_work_orders";
+/// Byte-exact enforced metric source retired from TypeScript: metric clock
+/// CTE, assignment-read authority and the history purchase predicate (the
+/// `assets` base package v1 for register, maintenance and downtime alike).
+macro_rules! metric_source_enforced {
+    ($table:literal) => {
+        concat!(
+            "WITH asset_metric_clock AS MATERIALIZED (SELECT ",
+            package_clock!(),
+            " now_ms) SELECT asset_metric_owned.* FROM ",
+            $table,
+            " asset_metric_owned CROSS JOIN asset_metric_clock WHERE ",
+            assignment_read!("asset_metric_owned", "records.read"),
+            " AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))"
+        )
+    };
+}
+const PLAN_METRIC_SOURCE_ENFORCED_ASSETS: &str = metric_source_enforced!("operational_assets");
+const PLAN_METRIC_SOURCE_ENFORCED_WORK: &str = metric_source_enforced!("maintenance_work_orders");
 const PLAN_PURCHASE_PERMISSION_READ: &str = concat!(
     "SELECT ",
     assignment_read!("assets_scope", "records.read"),
@@ -707,6 +735,42 @@ pub const PLAN_METRIC_PERMISSION_READ: ReadPlan = ReadPlan {
     scope: NO_SCOPE,
     cross_owner: &[assignment_read!("asset_metric_scope", "records.read")],
     authority: EMPTY_AUTHORITY,
+};
+pub const PLAN_METRIC_SOURCE_OPEN_ASSETS_READ: ReadPlan = ReadPlan {
+    kind: RD_METRIC_SOURCE_OPEN_ASSETS,
+    caller: "assets.metric-source",
+    sql: PLAN_METRIC_SOURCE_OPEN_ASSETS,
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "operational_assets",
+};
+pub const PLAN_METRIC_SOURCE_OPEN_WORK_READ: ReadPlan = ReadPlan {
+    kind: RD_METRIC_SOURCE_OPEN_WORK,
+    caller: "assets.metric-source",
+    sql: PLAN_METRIC_SOURCE_OPEN_WORK,
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "maintenance_work_orders",
+};
+pub const PLAN_METRIC_SOURCE_ENFORCED_ASSETS_READ: ReadPlan = ReadPlan {
+    kind: RD_METRIC_SOURCE_ENFORCED_ASSETS,
+    caller: "assets.metric-source",
+    sql: PLAN_METRIC_SOURCE_ENFORCED_ASSETS,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read"), package_clock!()],
+    authority: "operational_assets,company_package_grants,company_package_history_rights,assignments",
+};
+pub const PLAN_METRIC_SOURCE_ENFORCED_WORK_READ: ReadPlan = ReadPlan {
+    kind: RD_METRIC_SOURCE_ENFORCED_WORK,
+    caller: "assets.metric-source",
+    sql: PLAN_METRIC_SOURCE_ENFORCED_WORK,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read"), package_clock!()],
+    authority: "maintenance_work_orders,company_package_grants,company_package_history_rights,assignments",
 };
 pub const PLAN_PURCHASE_PERMISSION_READ_READ: ReadPlan = ReadPlan {
     kind: RD_PURCHASE_PERMISSION_READ,
@@ -1154,6 +1218,10 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_FINANCIAL_PHYSICAL_SOURCE_READ,
     PLAN_FINANCIAL_PHYSICAL_LINKS_READ,
     PLAN_METRIC_PERMISSION_READ,
+    PLAN_METRIC_SOURCE_OPEN_ASSETS_READ,
+    PLAN_METRIC_SOURCE_OPEN_WORK_READ,
+    PLAN_METRIC_SOURCE_ENFORCED_ASSETS_READ,
+    PLAN_METRIC_SOURCE_ENFORCED_WORK_READ,
     PLAN_PURCHASE_PERMISSION_READ_READ,
     PLAN_PURCHASE_PERMISSION_WRITE_READ,
     PLAN_ASSET_EXISTS_READ,
@@ -1247,15 +1315,15 @@ mod tests {
 
     #[test]
     fn closed_registry_has_unique_read_guard_and_lock_kinds() {
-        assert_eq!(PLANS.len(), 42);
-        assert_eq!(kinds().count(), 42);
+        assert_eq!(PLANS.len(), 46);
+        assert_eq!(kinds().count(), 46);
         assert_eq!(GUARDS.len(), 7);
         assert_eq!(LOCKS.len(), 5);
         let all = kinds()
             .chain(guard_kinds())
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 54, "kinds must be unique");
+        assert_eq!(all.len(), 58, "kinds must be unique");
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
@@ -1493,5 +1561,44 @@ mod tests {
         assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY).unwrap().sql.matches('?').count(), 25);
         assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_HR).unwrap().sql.matches('?').count(), 23);
         assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR).unwrap().sql.matches('?').count(), 29);
+    }
+
+    #[test]
+    fn metric_source_plans_are_byte_exact_to_the_retired_typescript_composition() {
+        const TS_METRIC: &str = include_str!("../adapters/metric-purchases.ts");
+        assert_eq!(plan(RD_METRIC_SOURCE_OPEN_ASSETS).unwrap().sql, "SELECT * FROM operational_assets");
+        assert_eq!(plan(RD_METRIC_SOURCE_OPEN_WORK).unwrap().sql, "SELECT * FROM maintenance_work_orders");
+        assert!(plan(RD_METRIC_SOURCE_OPEN_ASSETS).unwrap().binds.is_empty());
+        assert!(plan(RD_METRIC_SOURCE_OPEN_WORK).unwrap().binds.is_empty());
+        let enforced_binds: &[BindField] = &[BindField::AssignmentId, BindField::UserId, BindField::Role];
+        for kind in [RD_METRIC_SOURCE_ENFORCED_ASSETS, RD_METRIC_SOURCE_ENFORCED_WORK] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds, enforced_binds, "{kind}");
+            assert_eq!(entry.sql.matches('?').count(), 3, "{kind}");
+            assert!(entry.sql.contains(assignment_read!("asset_metric_owned", "records.read")), "{kind}");
+            assert!(entry.sql.contains(package_clock!()), "{kind}");
+            assert!(entry.sql.ends_with("purchase.package_version=1)))"), "{kind}");
+        }
+        // The enforced assets source is byte-identical to the inner source
+        // subquery of the frozen enforced executive metric plan; the work
+        // variant differs only by its source table.
+        let inner = &PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT[
+            PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT.find("WITH asset_metric_clock").unwrap()
+                ..PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT.find(") a WHERE").unwrap()
+        ];
+        assert_eq!(plan(RD_METRIC_SOURCE_ENFORCED_ASSETS).unwrap().sql, inner);
+        assert_eq!(
+            plan(RD_METRIC_SOURCE_ENFORCED_WORK).unwrap().sql,
+            inner.replacen("FROM operational_assets asset_metric_owned", "FROM maintenance_work_orders asset_metric_owned", 1)
+        );
+        // The TypeScript composition is retired: no cross-owner fragment
+        // helpers, no clock scalar embedding, no all-rows helper.
+        for retired in ["assignmentReadSql", "purchasedCapabilityPredicate", "assetAllRowsSql", "assetProjectionFromSql", "nativeAssetsClockScalar"] {
+            assert!(!TS_METRIC.contains(retired), "metric-purchases.ts still composes via {retired}");
+        }
+        for kind in [RD_METRIC_SOURCE_OPEN_ASSETS, RD_METRIC_SOURCE_OPEN_WORK, RD_METRIC_SOURCE_ENFORCED_ASSETS, RD_METRIC_SOURCE_ENFORCED_WORK] {
+            assert!(TS_METRIC.contains(kind), "metric-purchases.ts missing {kind}");
+        }
+        assert!(TS_METRIC.contains("nativeAssetsPlan"));
     }
 }

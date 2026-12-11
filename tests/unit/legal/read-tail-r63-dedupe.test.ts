@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { legalPointByKeySql } from '../../../modules/legal/server/src/adapters/legal-read-tail-r36-sources';
+const legalPointByKeySql = (columns: string, table: string, key: string) => `SELECT ${columns} FROM ${table} WHERE ${key}=?`;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const srcRoot = resolve(__dirname, '../../../modules/legal/server/src');
@@ -60,10 +60,7 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
 
   it('keeps no r15 definition and r36 the one point-read renderer', async () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r15-sources.ts'))).toBe(false);
-    const r36 = await src('legal-read-tail-r36-sources.ts');
-    expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(r36.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
-    expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id' | 'source_id'");
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('keeps both call sites and their protected lock text unchanged', async () => {
@@ -73,10 +70,11 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     ]);
     // The executed-copies current guard now resolves through the native
     // guard contract; the r15 head remains the byte oracle above.
-    expect(copies).toContain('LEGAL_GUARD_EXECUTED_CURRENT');
+    expect(copies).toContain('legal_guard_executed_current'); expect(copies).not.toContain('LEGAL_GUARD_EXECUTED_CURRENT');
     expect(copies).not.toContain('legalLaterApprovalGuardSql');
     expect(copies).not.toContain(GUARD);
-    expect(documents).toContain('LEGAL_GUARD_EXECUTED_APPROVAL');
+    expect(documents).toContain('legal_guard_executed_approval');
+    expect(documents).not.toContain('LEGAL_GUARD_EXECUTED_APPROVAL');
     expect(documents).not.toContain('legalLaterApprovalGuardSql');
     expect(documents).not.toContain(GUARD);
     expect(copies).toContain('"legal-executed-current"');
@@ -98,6 +96,6 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(136);
     expect(total).toBeLessThanOrEqual(135);
-    expect(total).toBe(21);
+    expect(total).toBe(15);
   });
 });

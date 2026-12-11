@@ -27,7 +27,7 @@ export interface SocialTextRepository<Effect> {
     prepareTopic(tag: string, userId: string, now: number): Promise<Effect>;
     prepareTopicBinding(ownerId: string, tag: string, ownerType: string): Promise<Effect>;
 }
-export interface SocialTextPorts<Effect> {
+interface SocialTextPorts<Effect> {
     repository: SocialTextRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

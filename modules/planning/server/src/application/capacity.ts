@@ -1,7 +1,7 @@
 import { consolidateAllocations, defaultCapacity, nextCapacityDate, type CapacityOperation, type PlanningContext, type ResourceAllocation } from "@erpx/planning-server/domain/capacity";
 
 export type CapacityInput = { specificationId: string; branchId: string; factor: number; startDate: string; dueDate: string };
-export type CapacityRepository = {
+type CapacityRepository = {
   operations(specificationId: string, companyId: string): Promise<CapacityOperation[]>;
   calendar(resourceId: string, date: string): Promise<{ available_minutes: number; version: number } | null>;
   allocatedMinutes(resourceId: string, date: string): Promise<number>;

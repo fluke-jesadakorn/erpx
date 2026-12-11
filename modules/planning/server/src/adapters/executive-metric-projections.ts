@@ -10,26 +10,6 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import { nativePlanningPlan } from "./native-lane-36/client";
-import {
-  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH,
-  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH,
-  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS,
-  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH,
-  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH,
-  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS,
-  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH,
-  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH,
-  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS,
-  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH,
-  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH,
-  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS,
-  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH,
-  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH,
-  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS,
-  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH,
-  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH,
-  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS,
-} from "./native-planning-read";
 /** Census dispatch for the native executive metric reads: breakdown collapses
  * to status/branch/month exactly as the retired label branches did, and the
  * enforced arm is the manufacturing package mode after the purchased-read
@@ -39,14 +19,14 @@ import {
 function execMetricKind(id: MetricId, breakdown: Breakdown, enforced: boolean): string | null {
     const shape = breakdown === "status" ? "STATUS" : breakdown === "branch" ? "BRANCH" : "MONTH";
     if (id === "planning-shortage-scenarios") return enforced
-        ? shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH : PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH
-        : shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH : PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH;
+        ? shape === "STATUS" ? "executive-metrics.planning-shortage-scenarios.enforced.status" : shape === "BRANCH" ? "executive-metrics.planning-shortage-scenarios.enforced.branch" : "executive-metrics.planning-shortage-scenarios.enforced.month"
+        : shape === "STATUS" ? "executive-metrics.planning-shortage-scenarios.open.status" : shape === "BRANCH" ? "executive-metrics.planning-shortage-scenarios.open.branch" : "executive-metrics.planning-shortage-scenarios.open.month";
     if (id === "proposed-planning-recommendations") return enforced
-        ? shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH : PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH
-        : shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH : PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH;
+        ? shape === "STATUS" ? "executive-metrics.proposed-planning-recommendations.enforced.status" : shape === "BRANCH" ? "executive-metrics.proposed-planning-recommendations.enforced.branch" : "executive-metrics.proposed-planning-recommendations.enforced.month"
+        : shape === "STATUS" ? "executive-metrics.proposed-planning-recommendations.open.status" : shape === "BRANCH" ? "executive-metrics.proposed-planning-recommendations.open.branch" : "executive-metrics.proposed-planning-recommendations.open.month";
     if (id === "capacity-feasible-recommendations") return enforced
-        ? shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH : PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH
-        : shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH : PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH;
+        ? shape === "STATUS" ? "executive-metrics.capacity-feasible-recommendations.enforced.status" : shape === "BRANCH" ? "executive-metrics.capacity-feasible-recommendations.enforced.branch" : "executive-metrics.capacity-feasible-recommendations.enforced.month"
+        : shape === "STATUS" ? "executive-metrics.capacity-feasible-recommendations.open.status" : shape === "BRANCH" ? "executive-metrics.capacity-feasible-recommendations.open.branch" : "executive-metrics.capacity-feasible-recommendations.open.month";
     return null;
 }
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {

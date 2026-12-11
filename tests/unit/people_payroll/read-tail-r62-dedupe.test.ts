@@ -96,14 +96,9 @@ describe('People Payroll read-tail r62 dedupe', () => {
 
   test('r54-r61 builders, advisory, locks, native variants and other people reads stay untouched', () => {
     for (const [file, symbol] of [
-      ['pp-read-tail-r54-sources.ts', 'ppRd54RunEvidenceGuard'],
-      ['pp-read-tail-r55-sources.ts', 'ppRd55AttachmentPresenceV2'],
-      ['pp-read-tail-r56-sources.ts', 'ppRd56EngagementGuard'],
       ['pp-read-tail-r57-sources.ts', 'ppRd57PeopleIdGuard'],
       ['pp-read-tail-r58-sources.ts', 'ppRd58RosterShiftsByWeekSql'],
       ['pp-read-tail-r59-sources.ts', 'ppRd59ThaiProfilesByCompanySql'],
-      ['pp-read-tail-r60-sources.ts', 'ppRd60PayGroupsByCompanySql'],
-      ['pp-read-tail-r61-sources.ts', 'ppRd61HolidayCalendarsByCompanySql'],
     ] as const) {
       expect(src(file), file).toContain('export const ' + symbol);
     }

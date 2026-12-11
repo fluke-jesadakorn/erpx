@@ -1,45 +1,33 @@
 import { describe, expect, test } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
-import { ppRdRound3ExistsByIdTwoPred } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-round3-sources';
-import { PP_RD22_ENGAGEMENT_VERSION_GUARD } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r22-sources';
 
 const src = (name: string) => readFileSync(
   new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8',
 );
 
-/** The retired r23 assessment-version guard now lives in the native guard registry. */
+/** The retired r22/r23 guards now live in the native guard registry. Byte-identity oracles only. */
+const engagementGuardLiteral = 'EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=?)';
 const retiredGuardLiteral = 'EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE id=? AND version=? AND status=?)';
 
 describe('People Payroll round-3 by-id/two-predicate exists family', () => {
-  test('one canonical builder renders both former constants byte-identically', () => {
-    expect(ppRdRound3ExistsByIdTwoPred('hr_engagements', 'company_id', 'version')).toBe(
-      'EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=?)',
-    );
-    expect(ppRdRound3ExistsByIdTwoPred('hr_evaluation_assessments', 'version', 'status')).toBe(
-      'EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE id=? AND version=? AND status=?)',
-    );
-    expect(PP_RD22_ENGAGEMENT_VERSION_GUARD).toBe('EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=?)');
+  test('both former constants are owned byte-identically by the native guard registry', () => {
     const gs = src('native_guard_sql.rs');
-    const at = gs.indexOf(`condition: "${retiredGuardLiteral}"`);
-    expect(at).toBeGreaterThanOrEqual(0);
-    expect(gs.slice(at, at + retiredGuardLiteral.length + 120)).toContain('bind_count: 3,');
-    for (const sql of [PP_RD22_ENGAGEMENT_VERSION_GUARD, retiredGuardLiteral]) {
-      expect((sql.match(/\?/g) ?? []).length).toBe(3);
-      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    for (const literal of [engagementGuardLiteral, retiredGuardLiteral]) {
+      const at = gs.indexOf(`condition: "${literal}"`);
+      expect(at, literal).toBeGreaterThanOrEqual(0);
+      expect(gs.slice(at, at + literal.length + 120)).toContain('bind_count: 3,');
+      expect((literal.match(/\?/g) ?? []).length).toBe(3);
+      expect(literal).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
 
-  test('the r22 constant still delegates while the retired r23 guard moved to the native registry', () => {
-    expect(src('pp-read-tail-r22-sources.ts')).toContain("from './pp-read-tail-round3-sources'");
-    expect(src('pp-read-tail-r22-sources.ts')).toContain("ppRdRound3ExistsByIdTwoPred('hr_engagements', 'company_id', 'version')");
+  test('the r22 module no longer delegates and the retired builder is gone', () => {
+    expect(src('pp-read-tail-r22-sources.ts')).not.toContain("from './pp-read-tail-round3-sources'");
+    expect(src('pp-read-tail-r22-sources.ts')).not.toContain('PP_RD22_ENGAGEMENT_VERSION_GUARD');
     const r23 = src('pp-read-tail-r23-sources.ts');
     expect(r23).not.toContain("from './pp-read-tail-round3-sources'");
     expect(r23).not.toContain('PP_RD23_EVAL_ASSESSMENT_VERSION_GUARD');
     expect(src('people-evaluation.ts')).toContain('"pp_guard_eval_assessment_version_status"');
-    const canonical = src('pp-read-tail-round3-sources.ts');
-    expect((canonical.match(/export const /g) ?? []).length).toBe(1);
-    expect((canonical.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(canonical).not.toContain('@erpx/server-');
   });
 
   test('the fold lowers the owner SELECT count below 1145', () => {

@@ -74,7 +74,7 @@ export interface SocialAgentRepository<Effect> {
     failUsage(usageId: string): Promise<Effect>;
     clearFailureAssertions(usageId: string, companyId: string): Promise<Effect>;
 }
-export interface SocialAgentPorts<Effect> {
+interface SocialAgentPorts<Effect> {
     repository: SocialAgentRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

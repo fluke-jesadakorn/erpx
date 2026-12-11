@@ -18,7 +18,8 @@ describe('legal read-tail r28 parameterized family dedupe', () => {
       src('legal/trust.ts'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r28-sources.ts'))).toBe(false);
-    expect(governance).toContain('LEGAL_RD_INTAKE_FORM');
+    expect(governance).toContain('legal_rd_intake_form');
+    expect(governance).not.toContain('LEGAL_RD_INTAKE_FORM');
     expect(governance).not.toContain('legalByIdAndCompanySql');
     // Lane 26 moved the trust-material point read to the native owner; the
     // TypeScript caller now transports only the bounded witness.
@@ -30,20 +31,17 @@ describe('legal read-tail r28 parameterized family dedupe', () => {
   });
 
   it('leaves corpus/citation, locks and the r9/r15-r27 families untouched', async () => {
-    const names = [      'legal-read-tail-r9-sources.ts',  'legal-read-tail-r16-sources.ts',
-      'legal-read-tail-r21-sources.ts',  
-       'legal-read-tail-r25-sources.ts', 
+    const names = [      'legal-read-tail-r29-sources.ts',  
        'legal/law-corpus.ts', 'legal/citations.ts', 'legal/access.ts',];
     const texts = await Promise.all(names.map(src));
-    const symbols = [        'legalItemSelectSql',
-      'legalPurchaseClockCteSql',  
-       'legalMemberEditExistsSql', ];
+    const symbols = [      'legalPurchaseClockCteSql',  
+       ];
     for (const symbol of symbols) {
       expect(texts.slice(0, 4).join('\n')).toContain(`export const ${symbol}`);
     }
-    expect(texts[4]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
-    expect(texts[5]).toContain('export function legalCitation');
-    expect(texts[6]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
+    expect(texts[1]).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
+    expect(texts[2]).toContain('export function legalCitation');
+    expect(texts[3]).toContain('LEGAL_LOCK_COMPANY_ADVISORY');
   });
 
   it('retirement:ts-statements stays strictly below the recorded 246 r27 baseline', async () => {

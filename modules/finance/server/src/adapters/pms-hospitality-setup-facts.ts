@@ -1,5 +1,5 @@
 import { activeAccountListSql } from './finance-read-tail-r51-sql';
-import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
+import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {all} from '@erpx/platform-runtime-server/public/runtime/sql';

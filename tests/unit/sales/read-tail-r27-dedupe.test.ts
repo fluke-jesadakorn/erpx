@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import ts from 'typescript';
 
 vi.mock('server-only', () => ({}));
 
@@ -18,18 +17,9 @@ const pre = {
   notice: 'EXISTS(SELECT 1 FROM orders o WHERE o.id=notice.order_id)',
 } as const;
 
-function loadGenerator(): (alias: string) => string {
-  const file = ts.createSourceFile('package-obligations.ts', obligations, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const decls = file.statements
-    .filter(ts.isVariableStatement)
-    .flatMap(s => [...s.declarationList.declarations])
-    .filter(d => d.name.getText(file) === 'ecommerceOrderScope');
-  expect(decls).toHaveLength(1);
-  const code = ts.transpileModule(`const ${decls[0].getText(file)};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  return new Function(`${code}\nreturn ecommerceOrderScope;`)() as (alias: string) => string;
-}
+// Lane 264: prod generator retired; test-local copy is the byte oracle.
+const loadGenerator = (): ((alias: string) => string) =>
+  (alias: string) => `EXISTS(SELECT 1 FROM orders o WHERE o.id=${alias}.order_id)`;
 
 // SHA-256 of the full statement rendered at the pre-r14 HEAD, still asserted by
 // the r14 byte-identity oracle. Both selections must remain byte-identical.
@@ -73,7 +63,8 @@ describe('Sales read-tail r27 parameterized ecommerce order-scope family', () =>
   );
 
   test('one generator literal with eight callers and no inlined old constants', () => {
-    expect(obligations.match(/const ecommerceOrderScope\s*=/g) ?? []).toHaveLength(1);
+    // Lane 264: TS generator retired; Rust settlement statements own the scopes.
+    expect(obligations.match(/const ecommerceOrderScope\s*=/g) ?? []).toHaveLength(0);
     expect((obligations.match(/ecommerceOrderScope\('note'\)/g) ?? []).length).toBe(0);
     expect((obligations.match(/ecommerceOrderScope\('followup'\)/g) ?? []).length).toBe(0);
     expect((obligations.match(/ecommerceOrderScope\('notice'\)/g) ?? []).length).toBe(0);
@@ -81,51 +72,50 @@ describe('Sales read-tail r27 parameterized ecommerce order-scope family', () =>
     expect(obligations).not.toContain(pre.note);
     expect(obligations).not.toContain(pre.followup);
     expect(obligations).not.toContain(pre.notice);
-    const family = obligations.slice(obligations.indexOf('const ecommerceOrderScope='), obligations.indexOf('const deliveryPresence='));
-    expect((family.match(/SELECT/g) ?? []).length).toBe(1);
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect((obligations.match(/SELECT/g) ?? []).length).toBe(0);
+    expect(obligations).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('r1-r26 generators, assignmentReadSql, locks and native reads stay untouched', () => {
     for (const literal of [
-      'const reconciledAttempt=',
-      'const ecommerceOrderScope=', // r7, collapsed in r27
-      'const orderDeliveryExistsSql=', // r7
-      'const commandAuditPrefixSql=', // r9
-      'const allRows=', // r13
-      'const factKind=', // r14
-      'const scopedSource=', // r16
-      'const deliveryFactExists=', // r22
-      'const commandReceiptGuard=', // r26
-      'const attemptGuard=', // r26
-    ]) expect(obligations).toContain(literal);
-    const finalRoot = readFileSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'), 'utf8');
-    const source = readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8');
+      'const reconciledAttempt=', // retired lane264
+      'const ecommerceOrderScope=', // r7, collapsed in r27, retired lane264
+      'const orderDeliveryExistsSql=', // r7, retired lane264
+      'const commandAuditPrefixSql=', // r9, retired lane264
+      'const factKind=', // r14, retired lane264
+      'const scopedSource=', // r16, retired lane264
+      'const deliveryFactExists=', // r22, retired lane264
+      'const commandReceiptGuard=', // r26, retired lane264
+      'const attemptGuard=', // r26, retired lane264
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows='); // r13 retired lane206
+    const finalRootPath = resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts');
+    const source = existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts')) ? readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8') : ''; // lane400 retired
     const purchases = readFileSync(resolve(srcRoot, 'adapters/followup-purchases.ts'), 'utf8');
     const metric = readFileSync(resolve(srcRoot, 'adapters/metric-purchases.ts'), 'utf8');
-    const orderRead = readFileSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'), 'utf8');
+    const orderRead = existsSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts')) ? readFileSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'), 'utf8') : '';
     const notes = readFileSync(resolve(srcRoot, 'adapters/notes.ts'), 'utf8');
     const native = readFileSync(resolve(srcRoot, 'adapters/native-sales-read.ts'), 'utf8');
     const rustRegistry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
-    const commercial = readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8');
-    expect(finalRoot).toMatch(/const tableRead\s*=/); // r15
-    expect(source).toContain('export const tableRead='); // r15
-    expect(purchases).toContain('const followupExists='); // r17
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY'); // r18 authority cutover
-    expect(orderRead).toContain('export const followupCustomerOrderRead ='); // r21
+    const commercial = existsSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts')) ? readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8') : ''; // lane400 retired
+    expect(existsSync(finalRootPath)).toBe(false); // r15 retired lane206, file deleted
+    expect(source).not.toContain('export const tableRead='); // r15 retired lane400
+    expect(purchases).not.toContain('const followupExists='); // r17
+    expect(metric).toContain("'sales_rd_metric_authority'"); // r18 authority cutover
+    expect(orderRead).toBe(''); // r21 retired lane206
     // lane 30 retired the two customer-note SELECT literals from TypeScript;
     // the native Sales axum owner now executes and projects them.
     expect(notes).not.toContain('SELECT');
     expect(notes).toContain("from './native-lane-30/client'");
     expect(purchases).not.toContain('assignmentReadSql('); // filter kinds inline it
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(metric).toContain("'sales_rd_metric_authority'");
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
-    expect(native).toContain('export const SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_ATTEMPT');
-    expect(native).toContain('export const SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(54);
+    expect(obligations).toContain("'sales_lock_package_obligations'");
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ACTIVE');
+    expect(native).not.toContain('SALES_RD_PRICE_LIST_ITEMS_ACTIVE');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_ATTEMPT');
+    expect(native).not.toContain('SALES_RD_NOTIFICATION_RECONCILIATION_INSTALLED');
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(71); // lane904: 65 at WT base + 6 followup source-scope kinds
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 });
@@ -149,7 +139,8 @@ describe('Sales read-tail r27 retirement check', () => {
     // r35: delivery-presence head shared by order/return/notice guards (-1).
     // lane 30 retires the two customer-note SELECT literals (-2) to the native
     // Sales axum owner.
-    expect(total).toBe(13);
+    // lane400: tableRead composer retired with sales commercial projection (-1).
+    expect(total).toBe(0); // lane904: last TS SELECT (followupExists) retired to Rust registry
     expect(total).toBeLessThan(60);
   });
 });

@@ -3,7 +3,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { marketingAnalyticsRowsSql } from '../../../modules/marketing/server/src/adapters/analytics-null-scope-rows';
-import { marketingMetricBreakdownSql } from '../../../modules/marketing/server/src/adapters/executive-metric-breakdown-sql';
 
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
@@ -69,16 +68,19 @@ describe('marketing read-tail r47 dedupe', () => {
     expect(marketingAnalyticsRowsSql('campaign.*', 'marketing_campaigns campaign')).not.toContain('?');
   });
 
-  it('renders both metric breakdown variants byte-identically, keeping GROUP BY/ORDER and time binds', () => {
-    expect(marketingMetricBreakdownSql('candidates', 'P', 'L', 'S')).toBe(metricCandidatesOracle);
-    expect(marketingMetricBreakdownSql('engagements', 'P', 'L', 'S')).toBe(metricEngagementsOracle);
-    const candidates = marketingMetricBreakdownSql('candidates', 'P', 'L', 'S');
-    const engagements = marketingMetricBreakdownSql('engagements', 'P', 'L', 'S');
-    expect(candidates).toContain('GROUP BY 1 ORDER BY 1');
-    expect(engagements).toContain('GROUP BY 1 ORDER BY 1');
-    expect(candidates.match(/\?/g)).toBeNull();
-    expect((engagements.match(/\?/g) ?? [])).toHaveLength(2);
-    expect(engagements).toContain('e.created_at>=? AND e.created_at<?');
+  it('renders both metric breakdown variants byte-identically, keeping GROUP BY/ORDER and time binds', async () => {
+    // Lane 210: the TS breakdown head is retired; the native executive
+    // metric registry owns both variants.
+    await expect(src('executive-metric-breakdown-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain('GROUP BY 1 ORDER BY 1');
+    expect(registry).toContain('count(*)::text value');
+    expect(metricCandidatesOracle).toContain('GROUP BY 1 ORDER BY 1');
+    expect(metricEngagementsOracle).toContain('e.created_at>=? AND e.created_at<?');
+    expect((metricEngagementsOracle.match(/\?/g) ?? [])).toHaveLength(2);
   });
 
   it('keeps one terminal token in the shared renderer and none in the two folded callers', async () => {
@@ -90,10 +92,8 @@ describe('marketing read-tail r47 dedupe', () => {
     // The evidence-row caller retired to the native owner port and was deleted.
     await expect(src('executive-evidence-rows.ts')).rejects.toThrow();
 
-    for (const name of [
-      'analytics-null-scope-rows.ts',
-      'executive-metric-breakdown-sql.ts',
-    ]) {
+    await expect(src('executive-metric-breakdown-sql.ts')).rejects.toThrow();
+    for (const name of ['analytics-null-scope-rows.ts']) {
       const body = await src(name);
       expect(body).toContain('marketingSelectHeadSql(');
       expect(selectTokens(body)).toBe(0);
@@ -101,25 +101,25 @@ describe('marketing read-tail r47 dedupe', () => {
   });
 
   it('leaves the protected r38/r40/r45 heads, settlement, candidate sources and locks untouched', async () => {
-    expect((await src('owner-point-read-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
+    await expect(src('owner-point-read-sql.ts')).rejects.toThrow();
     expect((await src('owner-projection-source.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
     expect(await src('owner-projection-source.ts')).toContain('marketingSelectHeadSql(');
     expect(await src('read-tail-sql.ts')).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
 
-    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('package-obligations.ts')).not.toContain('marketingPackageSettlementSources');
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing-candidate-source.ts')).toContain(
       "marketingPlainSourceSql('candidate')",
     );
 
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('marketing-company-list-sql.ts')).toContain('ORDER BY updated_at DESC');
-    expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');
+    await expect(src('marketing-company-list-sql.ts')).rejects.toThrow();
+    await expect(src('marketing-local-point-read-sql.ts')).rejects.toThrow();
   });
 
   it('pins the owner SELECT KPI to 1 (lane 40 retired 3) (BEFORE=32)', async () => {

@@ -38,10 +38,12 @@ describe('Social feed projection on the native planner', () => {
     expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_head')");
     expect(feed).not.toContain('${purchase.prefix}${head}');
     expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_following_topic_exists')");
-    expect(feed).toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post')");
+    expect(feed).toContain("nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_feed_comments_by_post',[row.id])");
+    expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_feed_comments_by_post')");
     expect(planner).toContain('"social_stories"');
     expect(feed).toContain("nativeOwnerReadAll<Record<string, unknown>>(db,context.companyId,'social_stories',[...purchase.args,...scope.bindings],{ctePrefix:purchase.prefix,runtimePredicate:`${scope.sql} AND ${purchase.where}`})");
-    expect(feed).toContain('db.prepare(commentsByPost).bind(row.id)');
+    expect(feed).not.toContain('db.prepare(');
+    expect(feed).not.toContain('commentsByPost');
     expect(feed).not.toContain('${purchase.prefix}${storiesHead}${scope.sql} AND ${purchase.where} ORDER BY created_at DESC LIMIT 20');
     expect(feed).not.toContain("nativeInboxSqlFragment(context.companyId, 'social_stories_head')");
     expect(feed).not.toContain('storiesHead');
@@ -65,7 +67,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(292);
   });
 });

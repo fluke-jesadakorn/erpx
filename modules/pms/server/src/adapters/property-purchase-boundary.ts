@@ -9,7 +9,7 @@ import { companyPurchaseReadLocks, readPurchasedAccess, readPurchasedAccesses, p
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import type { PmsPropertyPurchase, PmsPropertyPurchaseRequest } from "@erpx/pms-server/domain/property-purchases";
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
-import { nativePmsLockFirst, nativePmsReadFirst, PMS_RD_PROPERTY_SCOPE, PMS_LOCK_PROPERTY_KEY_SHARE, PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION, PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE } from "./native-pms-read";
+import { nativePmsLockFirst, nativePmsReadFirst } from "./native-pms-read";
 
 const capabilities = ["pms.reservations", "pms.rooms", "pms.guest-accounts", "finance.hotel-posting"] as const;
 async function checkScopes(database: SqlDatabase, mode: Awaited<ReturnType<typeof pmsPackageEnforcementMode>>, companyId: string, purpose: CapabilityPurpose) {
@@ -20,7 +20,7 @@ async function checkScopes(database: SqlDatabase, mode: Awaited<ReturnType<typeo
   }
 }
 async function propertyScope(database: SqlDatabase, propertyId: string) {
-  const property = await nativePmsReadFirst<{ company_id: string; branch_id: string }>(PMS_RD_PROPERTY_SCOPE, [propertyId], database);
+  const property = await nativePmsReadFirst<{ company_id: string; branch_id: string }>('pms_rd_property_scope', [propertyId], database);
   if (!property) throw new ApiError(404, "PMS_NOT_FOUND", "Hotel not found.");
   return property;
 }
@@ -60,12 +60,12 @@ export async function withPmsPropertyPurchasedTransaction<Result>(owner: Transac
     return await owner.transaction(async transaction => {
       await transaction.batch(companyPurchaseReadLocks(transaction, companyId));
       const identity = async () => {
-        const current = await nativePmsLockFirst<{ company_id: string; branch_id: string }>(PMS_LOCK_PROPERTY_KEY_SHARE, [input.propertyId], transaction);
+        const current = await nativePmsLockFirst<{ company_id: string; branch_id: string }>('pms_lock_property_key_share', [input.propertyId], transaction);
         if (current?.company_id !== companyId || input.actor && (input.actor.companyId !== companyId || input.actor.branchId && input.actor.branchId !== current.branch_id || input.actor.departmentId || input.actor.beta)) throw new ApiError(409, "PACKAGE_CAPABILITY_CHANGED", "Hotel scope changed. Review this request again.");
       };
       await identity();
       const replay = input.receipt && !!await nativePmsReadFirst(
-        input.receipt.kind === "reservation" ? PMS_RD_PROPERTY_PURCHASE_REPLAY_RESERVATION : PMS_RD_PROPERTY_PURCHASE_REPLAY_CHANGE,
+        input.receipt.kind === "reservation" ? 'pms_rd_property_purchase_replay_reservation' : 'pms_rd_property_purchase_replay_change',
         [input.receipt.id, input.propertyId], transaction);
       const scopes = capabilities.map(capability => ({ companyId, capability, purpose: replay ? "history" as const : input.purpose }));
       await checkScopes(transaction, mode, companyId, replay ? "history" : input.purpose);

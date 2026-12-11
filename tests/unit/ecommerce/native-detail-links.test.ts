@@ -1,12 +1,20 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 vi.mock("server-only", () => ({}));
-import {
-  createDetailLinkEcomClient,
-  nativeDetailLinksEcomConfigured,
-  type DetailLinkHoldingContext,
-  type DetailLinkTransport,
-} from "../../../modules/ecommerce/server/src/adapters/native-detail-links/client";
+import { nativeDetailLinks } from "../../../modules/ecommerce/server/src/adapters/native-detail-links/client";
+
+const ENV = "ERPX_NATIVE_ECOM_DETAIL_LINKS_CONFIG";
+type Transport = (url: URL, init: RequestInit) => Promise<Response>;
+const install = (transport: Transport) => {
+  process.env[ENV] = raw;
+  vi.stubGlobal("fetch", transport);
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env[ENV];
+});
 
 /** Exact dev value for ERPX_NATIVE_ECOM_DETAIL_LINKS_CONFIG (1..64 holdings). */
 export const DEV_CONFIG = {
@@ -35,7 +43,7 @@ export const DEV_CONFIG = {
 } as const;
 
 const raw = JSON.stringify(DEV_CONFIG);
-const acme: DetailLinkHoldingContext = { holdingId: "h001", holdingSlug: "acme" };
+const acme = { holdingId: "h001", holdingSlug: "acme" };
 const fulfillment = {
   id: "link-1",
   checkout_id: "checkout-1",
@@ -56,7 +64,7 @@ const ok = (value: unknown) =>
 
 describe("Ecommerce native checkout detail-link transport", () => {
   it("posts only the checkout identity to the exact owner route", async () => {
-    const transport: DetailLinkTransport = vi.fn(async (url, init) => {
+    const transport = vi.fn(async (url: URL, init: RequestInit) => {
       expect(url.toString()).toBe(
         "http://127.0.0.1:3199/api/v1/holdings/acme/ecommerce/native-detail-links",
       );
@@ -67,7 +75,8 @@ describe("Ecommerce native checkout detail-link transport", () => {
       expect(headers.get("origin")).toBe("https://acme.jesadakorn.com");
       return ok(links);
     });
-    expect(await createDetailLinkEcomClient(raw, transport).links("checkout-1", acme)).toEqual(links);
+    install(transport);
+    expect(await nativeDetailLinks("checkout-1", acme)).toEqual(links);
   });
 
   it("routes every registered holding by holdingId + holdingSlug", async () => {
@@ -75,26 +84,27 @@ describe("Ecommerce native checkout detail-link transport", () => {
       [{ holdingId: "h002", holdingSlug: "northstar" }, "northstar", "northstar.jesadakorn.com"],
       [{ holdingId: "h003", holdingSlug: "erpx" }, "erpx", "erpx-internal.jesadakorn.com"],
     ] as const) {
-      const transport: DetailLinkTransport = vi.fn(async (url, init) => {
+      const transport = vi.fn(async (url: URL, init: RequestInit) => {
         expect(url.toString()).toBe(
           `http://127.0.0.1:3199/api/v1/holdings/${slug}/ecommerce/native-detail-links`,
         );
         expect((init.headers as Headers).get("host")).toBe(host);
         return ok(links);
       });
-      expect(await createDetailLinkEcomClient(raw, transport).links("checkout-1", actor)).toEqual(links);
+      install(transport);
+      expect(await nativeDetailLinks("checkout-1", actor)).toEqual(links);
     }
   });
 
   it("never falls back to the first holding for an unmatched or absent WorkContext", async () => {
-    const transport: DetailLinkTransport = vi.fn(async () => ok(links));
-    const client = createDetailLinkEcomClient(raw, transport);
+    const transport = vi.fn(async () => ok(links));
+    install(transport);
     for (const actor of [
       undefined,
       { holdingId: "h404", holdingSlug: "acme" },
       { holdingId: "h001", holdingSlug: "northstar" },
     ]) {
-      await expect(client.links("checkout-1", actor)).rejects.toMatchObject({
+      await expect(nativeDetailLinks("checkout-1", actor)).rejects.toMatchObject({
         status: 503,
         code: "ECOMMERCE_DETAIL_LINKS_TARGET_UNAVAILABLE",
       });
@@ -103,11 +113,13 @@ describe("Ecommerce native checkout detail-link transport", () => {
   });
 
   it("fails closed on missing config, bad identity and malformed envelopes", async () => {
-    const transport: DetailLinkTransport = vi.fn(async () => ok(links));
-    expect(() => createDetailLinkEcomClient(undefined, transport)).toThrow(
+    const transport = vi.fn(async () => ok(links));
+    delete process.env[ENV];
+    await expect(nativeDetailLinks("checkout-1", acme)).rejects.toThrow(
       "The native Ecommerce detail link service is unavailable.",
     );
-    await expect(createDetailLinkEcomClient(raw, transport).links("bad id", acme)).rejects.toMatchObject({
+    install(transport);
+    await expect(nativeDetailLinks("bad id", acme)).rejects.toMatchObject({
       code: "ECOMMERCE_DETAIL_LINKS_REQUEST_INVALID",
     });
     for (const body of [
@@ -116,8 +128,8 @@ describe("Ecommerce native checkout detail-link transport", () => {
       { ...links, returnLinks: "not-an-array" },
       { fulfillmentLinks: [] },
     ]) {
-      const client = createDetailLinkEcomClient(raw, vi.fn(async () => ok(body)));
-      await expect(client.links("checkout-1", acme)).rejects.toMatchObject({
+      install(vi.fn(async () => ok(body)));
+      await expect(nativeDetailLinks("checkout-1", acme)).rejects.toMatchObject({
         status: 503,
         code: "ECOMMERCE_DETAIL_LINKS_RESPONSE_INVALID",
       });
@@ -128,7 +140,12 @@ describe("Ecommerce native checkout detail-link transport", () => {
   it("preserves every retired row field and reports configuration presence", () => {
     expect(Object.keys(links.fulfillmentLinks[0])).toHaveLength(6);
     expect(Object.keys(links.returnLinks[0])).toHaveLength(4);
-    expect(nativeDetailLinksEcomConfigured({ [ "ERPX_NATIVE_ECOM_DETAIL_LINKS_CONFIG" ]: raw })).toBe(true);
-    expect(nativeDetailLinksEcomConfigured({})).toBe(false);
+    const clientSrc = readFileSync(
+      resolve(__dirname, "../../../modules/ecommerce/server/src/adapters/native-detail-links/client.ts"),
+      "utf8",
+    );
+    expect(clientSrc).not.toContain("nativeDetailLinksEcomConfigured");
+    expect(clientSrc).not.toContain("export const DETAIL_LINKS_CONFIG_ENV");
+    expect(clientSrc).toContain("process.env[DETAIL_LINKS_CONFIG_ENV]");
   });
 });

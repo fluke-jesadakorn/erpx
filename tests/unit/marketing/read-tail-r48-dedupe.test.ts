@@ -90,10 +90,10 @@ describe('marketing read-tail r48 dedupe', () => {
     const call = sourceCall(text);
     expect(call).toContain('sourceKinds[target.kind]');
     expect(call).toContain('{recordId:target.id,companyId:actor.companyId,branchId:actor.branchId,departmentId:actor.departmentId}');
-    expect(text).toContain('asset:MARKETING_RD_PURCHASE_SOURCE_ASSET');
-    expect(text).toContain('candidate:MARKETING_RD_PURCHASE_SOURCE_CANDIDATE');
-    expect(text).toContain('campaign:MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN');
-    expect(text).toContain('"campaign-cost":MARKETING_RD_PURCHASE_SOURCE_CAMPAIGN_COST');
+    expect(text).toContain("asset:'marketing-purchase-source-asset'");
+    expect(text).toContain("candidate:'marketing-purchase-source-candidate'");
+    expect(text).toContain("campaign:'marketing-purchase-source-campaign'");
+    expect(text).toContain("\"campaign-cost\":'marketing-purchase-source-campaign-cost'");
     const rust = await readFile(
       new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
       'utf8',
@@ -116,7 +116,7 @@ describe('marketing read-tail r48 dedupe', () => {
     // the native owner read port; the caller owns no SQL literal now.
     const purchases = await src('purchases.ts');
     expect(purchases).not.toContain("marketingSelectHeadSql('id,company_id,branch_id,department_id,witness::text witness'");
-    expect(purchases).toContain('MARKETING_RD_PURCHASE_SOURCE_ASSET');
+    expect(purchases).toContain("'marketing-purchase-source-asset'");
     expect(selectTokens(purchases)).toBe(0);
   });
 
@@ -127,12 +127,12 @@ describe('marketing read-tail r48 dedupe', () => {
     expect(await src('read-tail-sql.ts')).toContain("marketingSelectHeadSql('*', ` FROM ${table}${tail}`)");
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
 
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
+    expect(await src('record-purchases.ts')).toContain("'marketing-source-exists'");
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
     expect(await src('native-marketing-read.ts')).toContain('export');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     expect(await src('marketing-company-list-sql.ts')).toContain('ORDER BY updated_at DESC');
     expect(await src('marketing-local-point-read-sql.ts')).toContain('FOR UPDATE');

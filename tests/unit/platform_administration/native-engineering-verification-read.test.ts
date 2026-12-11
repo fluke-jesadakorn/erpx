@@ -5,11 +5,7 @@ import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 
 import {
-  parseNativeEngineeringReadConfig,
   nativeEngineeringPriorRead,
-  nativeEngineeringActiveRead,
-  nativeEngineeringReplyGuard,
-  nativeEngineeringReadAvailable,
 } from '../../../modules/platform-administration/server/src/adapters/native-engineering-verification-read/client';
 
 const srcRoot = resolve(__dirname, '../../../modules/platform-administration/server/src');
@@ -23,14 +19,11 @@ const validRaw = JSON.stringify({
 });
 
 describe('Platform Administration native engineering read binding', () => {
-  test('registered target configuration is parsed strictly and fails closed', () => {
-    expect(parseNativeEngineeringReadConfig(validRaw)).toEqual({
-      privateBaseUrl: 'http://127.0.0.1:4099',
-      holdingSlug: 'acme',
-      holdingId: 'H001',
-      origin: 'http://127.0.0.1:3104',
-      timeoutMs: 1000,
-    });
+  test('registered target configuration is parsed strictly and fails closed', async () => {
+    const client = source('adapters/native-engineering-verification-read/client.ts');
+    expect(client).toContain('function parseNativeEngineeringReadConfig');
+    expect(client).not.toContain('export function parseNativeEngineeringReadConfig');
+    expect(client).not.toContain('nativeEngineeringReadAvailable');
     for (const raw of [
       undefined,
       '',
@@ -41,10 +34,11 @@ describe('Platform Administration native engineering read binding', () => {
       validRaw.replace('"holdingSlug":"acme"', '"holdingSlug":"ACME"'),
       validRaw.replace('http://127.0.0.1:3104', 'http://forged.example.test'),
     ]) {
-      expect(() => parseNativeEngineeringReadConfig(raw)).toThrow();
+      const env = { ERPX_NATIVE_PLATFORM_ENGINEERING_CONFIG: raw } as unknown as NodeJS.ProcessEnv;
+      await expect(nativeEngineeringPriorRead('company-1', 'abcdef123456', env)).rejects.toMatchObject({
+        code: raw === undefined || raw === '' ? 'NATIVE_PLATFORM_ENGINEERING_CONFIG_REQUIRED' : 'NATIVE_PLATFORM_ENGINEERING_CONFIG_INVALID',
+      });
     }
-    expect(nativeEngineeringReadAvailable({ ERPX_NATIVE_PLATFORM_ENGINEERING_CONFIG: validRaw } as unknown as NodeJS.ProcessEnv)).toBe(true);
-    expect(nativeEngineeringReadAvailable({} as unknown as NodeJS.ProcessEnv)).toBe(false);
   });
 
   test('unbounded read inputs fail closed before any transport', async () => {
@@ -53,14 +47,13 @@ describe('Platform Administration native engineering read binding', () => {
     await expect(nativeEngineeringPriorRead('company-1', 'abcdef123456', {} as unknown as NodeJS.ProcessEnv)).rejects.toMatchObject({ code: 'NATIVE_PLATFORM_ENGINEERING_CONFIG_REQUIRED' });
   });
 
-  test('active and reply-guard native clients reject unbounded inputs before transport', async () => {
-    const env = { ERPX_NATIVE_PLATFORM_ENGINEERING_CONFIG: validRaw } as unknown as NodeJS.ProcessEnv;
-    const source = 'a'.repeat(64);
-    await expect(nativeEngineeringActiveRead('', 'abcdef123456', source, `release-${source}`, 'b'.repeat(64), env)).rejects.toMatchObject({ code: 'NATIVE_PLATFORM_ENGINEERING_READ_INPUT_INVALID' });
-    await expect(nativeEngineeringActiveRead('company-1', 'xyz', source, `release-${source}`, 'b'.repeat(64), env)).rejects.toMatchObject({ code: 'NATIVE_PLATFORM_ENGINEERING_READ_INPUT_INVALID' });
-    await expect(nativeEngineeringActiveRead('company-1', 'abcdef123456', source, 'other', 'b'.repeat(64), env)).rejects.toMatchObject({ code: 'NATIVE_PLATFORM_ENGINEERING_READ_INPUT_INVALID' });
-    await expect(nativeEngineeringReplyGuard('', env)).rejects.toMatchObject({ code: 'NATIVE_PLATFORM_ENGINEERING_READ_INPUT_INVALID' });
-    await expect(nativeEngineeringReplyGuard('company-1', {} as unknown as NodeJS.ProcessEnv)).rejects.toMatchObject({ code: 'NATIVE_PLATFORM_ENGINEERING_CONFIG_REQUIRED' });
+  test('active and reply-guard TS clients are retired to the native routes', () => {
+    const client = source('adapters/native-engineering-verification-read/client.ts');
+    expect(client).not.toContain('nativeEngineeringActiveRead');
+    expect(client).not.toContain('nativeEngineeringReplyGuard');
+    const http = source('adapters/native_engineering_verification_read_http.rs');
+    expect(http).toContain('/platform/engineering-verification/read/active');
+    expect(http).toContain('/platform/engineering-verification/read/reply-guard');
   });
 
   test('the TypeScript prior SQL is deleted and the consumer is bound to the native client', () => {
@@ -95,7 +88,7 @@ describe('Platform Administration native engineering read binding', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(8);
+    expect(total).toBe(6);
     expect(total).toBeLessThan(21);
   });
 
@@ -113,7 +106,7 @@ describe('Platform Administration native engineering read binding', () => {
     // SqlStatement callers in server-pms and server-collaboration unchanged.
     expect(engineering).toContain("releaseTableExistsSql('engineering_verification_contexts engineering'");
     expect(engineering).not.toContain('EXISTS(SELECT 1 FROM engineering_verification_contexts engineering');
-    expect(reply).toContain("nativePlatformLock(db,PL_LOCK_ENGINEERING_REPLY,[company])");
+    expect(reply).toContain("nativePlatformLock(db,'pl_lock_engineering_reply',[company])");
     expect(reply).not.toContain('SELECT company_id FROM engineering_verification_contexts');
 
     // Native reads and routes exist; the lead extends the mounted backend.
@@ -121,8 +114,8 @@ describe('Platform Administration native engineering read binding', () => {
     expect(http).toContain('/platform/engineering-verification/read/reply-guard');
     expect(http).toContain('fn active<');
     expect(http).toContain('fn reply_rollout_guard<');
-    expect(client).toContain('nativeEngineeringActiveRead');
-    expect(client).toContain('nativeEngineeringReplyGuard');
+    expect(client).not.toContain('nativeEngineeringActiveRead');
+    expect(client).not.toContain('nativeEngineeringReplyGuard');
     expect(nativeRead).toContain('pub const ACTIVE_SQL');
     expect(nativeRead).toContain('pub const REPLY_ROLLOUT_GUARD_SQL');
     expect(nativeRead).toContain('SELECT company_id FROM engineering_verification_contexts WHERE company_id=$1 FOR SHARE');

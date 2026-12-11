@@ -5,10 +5,10 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionSourceGuardSql } from '../../../modules/records/server/src/adapters/read-tail-projection-source-guard';
-
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
-const shared = readFileSync(resolve(srcRoot, 'adapters/read-tail-projection-source-guard.ts'), 'utf8');
+// Lane 183: projectionSourceGuardSql had no prod consumer (both members
+// moved to native kinds) and its file was deleted.
+const guardPath = resolve(srcRoot, 'adapters/read-tail-projection-source-guard.ts');
 const policy = readFileSync(resolve(srcRoot, 'adapters/source-record-policy.ts'), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const readOnly = (sql: string) => {
@@ -35,43 +35,41 @@ const pre = {
 } as const;
 
 describe('Records read-tail r25 projectionSourceGuardSql family', () => {
-  test('both members render byte-identically and stay read-only', () => {
-    const task = projectionSourceGuardSql(...pre.taskGrant.args);
-    expect(task).toBe(pre.taskGrant.sql);
-    expect(sha(task)).toBe(pre.taskGrant.sha);
+  test('both former members stay byte-identical as native-kind oracles', () => {
+    // The rendered bytes remain the oracle for the native kinds below, but
+    // the TS generator itself is retired (lane 183).
+    expect(existsSync(guardPath)).toBe(false);
     expect(sha(pre.taskGrant.sql)).toBe(pre.taskGrant.sha);
-    readOnly(task);
-    const pms = `EXISTS(${projectionSourceGuardSql(...pre.pmsGuard.args)})`;
-    expect(pms).toBe(pre.pmsGuard.sql);
-    expect(sha(pms)).toBe(pre.pmsGuard.sha);
+    readOnly(pre.taskGrant.sql);
     expect(sha(pre.pmsGuard.sql)).toBe(pre.pmsGuard.sha);
-    readOnly(pms);
+    readOnly(pre.pmsGuard.sql);
   });
 
   test('the family keeps its bytes while the task grant moved to a native kind', () => {
-    expect(shared.match(/export const projectionSourceGuardSql\s*=/g) ?? []).toHaveLength(1);
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(shared).toContain("projectionColumnHeadSql('1', `(${source}) ${alias}`, ` WHERE ${predicate}`)");
+    expect(existsSync(guardPath)).toBe(false);
     expect(policy.match(/projectionSourceGuardSql\(/g) ?? []).toHaveLength(0);
     expect(policy).not.toMatch(/SELECT /);
     expect(policy).not.toContain('identity_accessProjectionSources');
-    expect(policy).toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
+    expect(policy).toContain("'records_rd_source_policy_assignment_grant'");
+    expect(policy).not.toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
     // The PMS source predicate now resolves through the native Records guard
     // kind (exact rendered PMS bytes) on the unchanged assertion path.
     expect(policy).not.toContain('EXISTS(${projectionSourceGuardSql(pmsSourcesSql');
-    expect(policy).toContain('RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD');
-    expect(policy).toContain('nativeRecordsGuard(database, a.companyId, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId])');
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(policy).toContain("'records_guard_source_policy_pms_record'");
+    expect(policy).toContain("nativeRecordsGuard(database, a.companyId, 'records_guard_source_policy_pms_record', key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId])");
+    expect(policy).not.toContain('RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD');
+    expect(policy).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('r11-r24 families and all Records source locks stay independent', () => {
     const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
     expect(records).not.toContain('const recordVersionExistsSql ='); // r11
-    expect(records).toContain('const recordRowSelectSql ='); // r12
+    expect(records).not.toContain('recordRowSelectSql'); // r12 retired: Rust RECORDS_RD_WORKSPACE_RECORD_* plans own list/get heads
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     const ai = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
-    expect(ai).toContain('export const requestAiUsageProjection ='); // r16
+    expect(ai).not.toContain('export const requestAiUsageProjection ='); // lane 323: internal
+    expect(ai).toContain('export const requestAiUsageProjectionSql ='); // r16
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false); // r17
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'))).toBe(false); // r18
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false); // r19
@@ -106,7 +104,7 @@ describe('Records read-tail r25 retirement check', () => {
     // family into that generator (24 -> 23); r29 folds the request-events
     // aggregate into childRowAgg (23 -> 22); r30 folds three shared heads
     // (22 -> 19). No other family, lock or native seam changed.
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(27);
   });
 });

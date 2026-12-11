@@ -3,10 +3,10 @@ import {
   createNativeAgentEvidenceClient,
   nativeAgentEvidenceConfiguration,
   nativeAgentEvidenceFailure,
-  nativeAgentEvidencePageContext,
   NativeAgentEvidenceError,
   type NativeAgentEvidence,
 } from './native-agent-evidence';
+import { nativeAgentEvidencePageContext } from '@erpx/agent-server/adapters/native-agent-evidence';
 
 function client() {
   const raw = process.env.ERPX_NATIVE_AGENT_CONFIG;
@@ -43,9 +43,3 @@ export async function nativeAgentEvidenceFromHeaders(
 }
 
 export { nativeAgentEvidenceFailure, NativeAgentEvidenceError };
-export type {
-  NativeAgentEvidence,
-  NativeAgentInvocation,
-  NativeAgentPageContext,
-  NativeAgentSession,
-} from './native-agent-evidence';

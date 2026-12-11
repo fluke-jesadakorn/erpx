@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -19,10 +19,6 @@ vi.mock('@erpx/support-server/adapters/native-support-read', async (importOrigin
 });
 
 import { serviceMember, companyMember } from '../../../modules/support/server/src/adapters/service-access';
-import {
-    SUPPORT_RD_SERVICE_MEMBER,
-    SUPPORT_RD_COMPANY_MEMBER,
-} from '../../../modules/support/server/src/adapters/native-support-read';
 import { finalRootOwnerProjectionSources } from '@erpx/identity-access-server/public/final-root-owner-projection-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
@@ -58,11 +54,9 @@ describe('Support read-tail r23 active-assignment family', () => {
         expect(await serviceMember(db, scope as never, 'user')).toBe(true);
         expect(await companyMember(db, 'company', 'user')).toBe(true);
         expect(calls).toEqual([
-            { kind: SUPPORT_RD_SERVICE_MEMBER, values: ['company', 'user', 'branch', 'department'] },
-            { kind: SUPPORT_RD_COMPANY_MEMBER, values: ['company', 'user'] },
+            { kind: 'support_rd_service_member', values: ['company', 'user', 'branch', 'department'] },
+            { kind: 'support_rd_company_member', values: ['company', 'user'] },
         ]);
-        expect(SUPPORT_RD_SERVICE_MEMBER).toBe('support_rd_service_member');
-        expect(SUPPORT_RD_COMPANY_MEMBER).toBe('support_rd_company_member');
     });
 
     test('deletes the TypeScript renderer and keeps both native literals byte-identical', () => {
@@ -71,8 +65,8 @@ describe('Support read-tail r23 active-assignment family', () => {
         expect(access).not.toContain('activeAssignmentSql');
         expect(access).not.toContain('serviceMemberSql');
         expect(access).not.toContain('identity_accessProjectionSources');
-        expect(access).toContain('SUPPORT_RD_SERVICE_MEMBER');
-        expect(access).toContain('SUPPORT_RD_COMPANY_MEMBER');
+        expect(access).toContain('support_rd_service_member');
+        expect(access).toContain('support_rd_company_member');
         expect(rustLiteral('SQL_SERVICE_MEMBER')).toBe(beforeMember);
         expect(rustLiteral('SQL_COMPANY_MEMBER')).toBe(beforeCompany);
         expect(beforeMember.match(/\?/g) ?? []).toHaveLength(4);
@@ -81,23 +75,25 @@ describe('Support read-tail r23 active-assignment family', () => {
         expect(registry).toContain('pub const RD_COMPANY_MEMBER: &str = "support_rd_company_member"');
         expect(registry).toContain('(RD_SERVICE_MEMBER, SQL_SERVICE_MEMBER, 4usize)');
         expect(registry).toContain('(RD_COMPANY_MEMBER, SQL_COMPANY_MEMBER, 2usize)');
-        expect(bridge).toContain("SUPPORT_RD_SERVICE_MEMBER = 'support_rd_service_member'");
-        expect(bridge).toContain("SUPPORT_RD_COMPANY_MEMBER = 'support_rd_company_member'");
+        expect(bridge).not.toContain('SUPPORT_RD_SERVICE_MEMBER');
+        expect(bridge).not.toContain('SUPPORT_RD_COMPANY_MEMBER');
+        expect(bridge).toContain("'support_rd_service_member': 4");
+        expect(bridge).toContain("'support_rd_company_member': 2");
         expect(src('public/service-access.ts')).not.toContain('serviceMemberSql');
     });
 
     test('keeps the earlier helpers and the lock/purchase/native kinds intact', () => {
-        expect(access).toContain('SUPPORT_RD_SERVICE_SCOPE_BRANCH');
-        expect(access).toContain('SUPPORT_RD_SERVICE_TEAM_SNAPSHOT');
-        expect(src('adapters/eligibility-projection-sources.ts')).toContain('export const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>');
-        expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/support-incidents.ts')).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
+        expect(access).toContain('support_rd_service_scope_branch');
+        expect(access).toContain('support_rd_service_team_snapshot');
+        expect(existsSync(resolve(srcRoot, 'adapters', 'eligibility-projection-sources.ts'))).toBe(false);
+        expect(src('adapters/ticket-portal.ts')).toContain('support_rd_ticket_portal_decision_replay');
+        expect(src('adapters/ticket-portal-sources.ts')).toContain('support_rd_ticket_portal_valid_bindings');
+        expect(src('adapters/support-incidents.ts')).toContain('support_rd_incident_workspace');
         expect(src('adapters/native_support_read_sql.rs')).toContain('pub const GD_TICKET_VERSION_ACCESS');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
-        expect(src('adapters/support-evidence.ts')).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+        expect(src('adapters/support-evidence.ts')).toContain('support_rd_evidence_eligibility');
         expect(src('adapters/support-ticket-read.ts')).toContain('await runtime.requirePurchase("support.tickets")');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('support_lock_ticket_portal_company');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
     });
 
@@ -113,7 +109,7 @@ describe('Support read-tail r23 active-assignment family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(7);
+        expect(total).toBe(3);
         expect(total).toBeLessThan(30);
     });
 });

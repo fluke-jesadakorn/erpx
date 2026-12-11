@@ -2,10 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  benefitCompanyScopeHead,
-  benefitScopePrefix,
   benefitSourceProbe,
-  benefitSubqueryNotExists,
   workforceActorScopeProbe,
 } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 
@@ -20,7 +17,6 @@ const preDedupeNotExists = (source: string, alias: string, predicate: string) =>
   `NOT EXISTS(SELECT 1 FROM (${source}) ${alias} WHERE ${predicate})`;
 const preDedupeWorkforce = 'SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id';
 const preDedupeScope = 'WITH scope AS(SELECT ?::text company_id,';
-const preDedupeHead = 'SELECT ?::text company_id,';
 
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -31,19 +27,20 @@ describe('Benefits read-tail r24 subquery-probe composition', () => {
   test('benefitSubqueryNotExists composes benefitSourceProbe byte-for-byte', () => {
     for (const source of ['(learning.consumptions)', '(people.people)', 'benefit_source']) {
       expect(benefitSourceProbe(source, 'c')).toBe(`SELECT 1 FROM (${source}) c`);
-      expect(benefitSubqueryNotExists(source, 'c', PRED_C)).toBe(preDedupeNotExists(source, 'c', PRED_C));
-      expect(benefitSubqueryNotExists(source, 'p', PRED_P)).toBe(preDedupeNotExists(source, 'p', PRED_P));
       readOnly(preDedupeNotExists(source, 'c', PRED_C));
       readOnly(preDedupeNotExists(source, 'p', PRED_P));
     }
+    // The people probe is retired into the native registry byte-for-byte.
+    const peopleSnapshot = 'SELECT id,company_id,user_id,status,version,merged_into_id FROM hr_people';
+    expect(src('native_owner_read_sql.rs')).toContain(preDedupeNotExists(peopleSnapshot, 'p', PRED_P));
   });
 
   test('one owner definition of each builder; composed callers unchanged', () => {
     const sql = src('benefits-read-sql.ts');
-    expect(sql.match(/export const benefitSubqueryNotExists\s*=/g) ?? []).toHaveLength(1);
+    expect(sql.match(/export const benefitSubqueryNotExists\s*=/g) ?? []).toHaveLength(0);
     expect(sql.match(/export const benefitSourceProbe\s*=/g) ?? []).toHaveLength(1);
     expect(sql).not.toContain('NOT EXISTS(SELECT 1 FROM (${source})');
-    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 1]] as const) {
+    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 0]] as const) {
       const text = src(name);
       expect(text.match(/benefitSubqueryNotExists\(/g) ?? [], name).toHaveLength(count);
     }
@@ -53,33 +50,33 @@ describe('Benefits read-tail r24 subquery-probe composition', () => {
     expect(src('benefits-read-sql.ts')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     expect(src('package-obligations.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
     expect(src('people-package-obligations.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
-    expect(src('package-obligations.ts')).toContain('LK_PACKAGE_OBLIGATIONS_SHARE');
-    expect(src('people-package-obligations.ts')).toContain('LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE');
+    expect(src('package-obligations.ts')).toContain('benefits_lk_package_obligations_share');
+    expect(src('people-package-obligations.ts')).toContain('benefits_lk_people_package_obligations_share');
   });
 });
 
 describe('Benefits read-tail r24 scope-head extraction', () => {
   test('one head constant renders both probes byte-for-byte', () => {
-    expect(benefitCompanyScopeHead).toBe(preDedupeHead);
     expect(workforceActorScopeProbe).toBe(preDedupeWorkforce);
-    expect(benefitScopePrefix).toBe(preDedupeScope);
+    expect(src('native_owner_read_sql.rs')).toContain(preDedupeScope);
     readOnly(preDedupeWorkforce);
     readOnly(preDedupeScope);
   });
 
   test('one owner definition and two composed consumers; raw heads removed', () => {
     const sql = src('benefits-read-sql.ts');
-    expect(sql.match(/export const benefitCompanyScopeHead\s*=/g) ?? []).toHaveLength(1);
-    expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(3);
+    expect(sql.match(/export const benefitCompanyScopeHead\s*=/g) ?? []).toHaveLength(0);
+    expect(sql.match(/const benefitCompanyScopeHead\s*=/g) ?? []).toHaveLength(1);
+    expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(2);
     expect(sql).not.toContain(preDedupeWorkforce);
     expect(sql).not.toContain(preDedupeScope);
-    for (const name of ['attachment-read.ts', 'record-purchases.ts']) {
-      expect(src(name), name).toContain('workforceActorScopeProbe');
-    }
-    for (const [name, present] of [['package-obligations.ts', false], ['people-package-obligations.ts', true]] as const) {
+    expect(src('attachment-read.ts'), 'attachment-read.ts').toContain('identityAccessWorkforceActorScope');
+    expect(src('record-purchases.ts'), 'record-purchases.ts').toContain('workforceActorScopeProbe');
+    for (const [name, present] of [['package-obligations.ts', false], ['people-package-obligations.ts', false]] as const) {
       if (present) expect(src(name), name).toContain('${benefitScopePrefix}');
       else expect(src(name), name).not.toContain('${benefitScopePrefix}');
     }
+    expect(src('people-package-obligations.ts')).toContain('benefits_rd_people_package_obligations');
   });
 
   test('the extraction adds no write or lock statement', () => {
@@ -88,7 +85,7 @@ describe('Benefits read-tail r24 scope-head extraction', () => {
 });
 
 describe('Benefits read-tail r24 retirement check', () => {
-  test('retirement:ts-statements is 20, strictly below the r24 BEFORE=37 baseline', () => {
+  test('retirement:ts-statements is 14, strictly below the r24 BEFORE=37 baseline', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -98,7 +95,7 @@ describe('Benefits read-tail r24 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(24);
+    expect(total).toBe(14);
     expect(total).toBeLessThan(37);
   });
 });

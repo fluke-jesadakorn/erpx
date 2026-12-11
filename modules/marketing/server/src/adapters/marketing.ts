@@ -27,14 +27,6 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {marketingFormReadiness,marketingPresentationAssertions} from "@erpx/marketing-server/adapters/public-form";
 import {
-  MARKETING_RD_ASSET_LIST,
-  MARKETING_RD_ASSET_POINT,
-  MARKETING_RD_BRANCHES,
-  MARKETING_RD_CANDIDATE_POINT,
-  MARKETING_RD_EVIDENCE_CANDIDATE,
-  MARKETING_RD_EVIDENCE_EVENT,
-  MARKETING_RD_WORK_PENDING,
-  MARKETING_RD_WORK_PENDING_PURCHASED,
   nativeMarketingPlan,
   nativeMarketingReadAll,
   nativeMarketingReadFirst,
@@ -50,7 +42,6 @@ import {crmMarketingCandidateTransaction} from "@erpx/crm-server/public/purchase
 import {marketingActionSchema,marketingCandidateSchema} from "@erpx/marketing-server/domain/marketing";
 import {requireMarketingPurchasedRead,marketingSourceAccess,marketingFinanceHistory,marketingHandoffControls,withMarketingPurchasedCommand} from "@erpx/marketing-server/adapters/purchases";
 import {createMarketingApplication,type MarketingRepository,type MarketingMutation} from "@erpx/marketing-server/application/marketing";
-export type {MarketingExecutiveEvidenceMetric} from "@erpx/marketing-server/domain/marketing";
 import type {MarketingExecutiveEvidenceMetric} from "@erpx/marketing-server/domain/marketing";
 export {createMarketingAsset} from "@erpx/marketing-server/adapters/asset";
 function access(a: WorkContext, write = false) {
@@ -65,13 +56,13 @@ function access(a: WorkContext, write = false) {
 
 function repository(write:SqlDatabase,a:WorkContext,startTransaction:boolean):MarketingRepository<SqlStatement[]>{return {
 ...(startTransaction&&isTransactionalSqlDatabase(write)?{transaction:<Result>(action:(r:MarketingRepository<SqlStatement[]>)=>Promise<Result>)=>write.transaction(tx=>action(repository(tx,a,false)))}:{}),
-async assets(){return (await nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST,{companyId:a.companyId},write)).results;},
+async assets(){return (await nativeMarketingReadAll<Row>('marketing-asset-list',{companyId:a.companyId},write)).results;},
 async candidates(){return readMarketingLane40(LANE40_CANDIDATE_LIST, a, {
         branchId: a.branchId,
         departmentId: a.departmentId,
         enforced: await commercePackageEnforcementMode() === 'enforced',
       });},
-async branches(){return (await nativeMarketingReadAll<Row>(MARKETING_RD_BRANCHES,{companyId:a.companyId,branchId:a.branchId},write)).results;},
+async branches(){return (await nativeMarketingReadAll<Row>('marketing-branches',{companyId:a.companyId,branchId:a.branchId},write)).results;},
 async campaignSummary(){return readMarketingLane40(LANE40_CAMPAIGN_SUMMARY, a, {
         branchId: a.branchId,
         departmentId: a.departmentId,
@@ -81,10 +72,10 @@ async sourceForm(formId,formVersion){
       const rows=await readMarketingLane40(LANE40_ACTIVE_FORM_SOURCE,a,{assetId:formId,version:formVersion});
       const row=rows[0];
       return row&&typeof row.configuration_json==='string'?{configuration_json:row.configuration_json}:null;},
-async asset(id){return nativeMarketingReadFirst<Row>(MARKETING_RD_ASSET_POINT,{assetId:id,companyId:a.companyId},write);},
+async asset(id){return nativeMarketingReadFirst<Row>('marketing-asset-point',{assetId:id,companyId:a.companyId},write);},
 candidate:async(id,lock=false)=>{
-   if(!lock)return nativeMarketingReadFirst<Row>(MARKETING_RD_CANDIDATE_POINT,{recordId:id,companyId:a.companyId},write);
-   const plan=await nativeMarketingPlan(MARKETING_RD_CANDIDATE_POINT,{recordId:id,companyId:a.companyId});
+   if(!lock)return nativeMarketingReadFirst<Row>('marketing-candidate-point',{recordId:id,companyId:a.companyId},write);
+   const plan=await nativeMarketingPlan('marketing-candidate-point',{recordId:id,companyId:a.companyId});
    return executeNativeFirst<Row>(write,{sql:`${plan.sql}FOR UPDATE`,values:plan.values});},
 async detail(id){return (await readMarketingLane40(LANE40_CANDIDATE_DETAIL, a, {
       recordId: id,
@@ -92,8 +83,8 @@ async detail(id){return (await readMarketingLane40(LANE40_CANDIDATE_DETAIL, a, {
       departmentId: a.departmentId,
     }))[0] ?? null;},
 async history(id){return readMarketingLane40(LANE40_CANDIDATE_HISTORY, a, {recordId: id});},
-async workRows(){return (await nativeMarketingReadAll<Row>((await commercePackageEnforcementMode())==='disabled'?MARKETING_RD_WORK_PENDING:MARKETING_RD_WORK_PENDING_PURCHASED,{companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write)).results;},
-async evidence(metric,recordId,range){if(metric==="marketing-lead-candidates")return nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_CANDIDATE,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write);if(!range)return null;return nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_EVENT,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId,userId:String(range.from),role:String(range.toExclusive)},write);},
+async workRows(){return (await nativeMarketingReadAll<Row>((await commercePackageEnforcementMode())==='disabled'?'marketing-work-pending':'marketing-work-pending-purchased',{companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write)).results;},
+async evidence(metric,recordId,range){if(metric==="marketing-lead-candidates")return nativeMarketingReadFirst<Row>('marketing-evidence-candidate',{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write);if(!range)return null;return nativeMarketingReadFirst<Row>('marketing-evidence-event',{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId,userId:String(range.from),role:String(range.toExclusive)},write);},
 
 campaigns:()=>marketingCampaigns(a),costSources:()=>marketingCostSources(a),formReadiness:configuration=>marketingFormReadiness(write,a.holdingSlug,a.companyId,configuration),publications:async(id)=>(await listAttachmentPublications(write,a,'marketing_asset',id)).items,preparePresentation:async (key,configuration)=>marketingPresentationAssertions(write,key,a.companyId,configuration),
 replay:(key,operation,id,input)=>replayCommand(write,a,key,operation,id,input),createCRMLead:(raw,key)=>createCRMLeadInTransaction(write,a,raw,key),commit:(mutation,result)=>commit(write,a,mutation,result),

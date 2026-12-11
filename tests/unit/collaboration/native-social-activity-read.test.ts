@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const src = (f: string) => readFileSync(resolve(root, 'adapters', f), 'utf8');
-const activity = src('social-activity.ts');
+const activityPath = resolve(root, 'adapters', 'social-activity.ts');
 const planner = src('notification_statement.rs');
 const metrics = src('executive-metric-projections.ts');
 const evidence = src('executive-main-evidence-sources.ts');
@@ -26,20 +26,19 @@ describe('Social activity fact union on the native planner', () => {
     }
   });
 
-  it('adapter composes owner bytes around only the registered scope predicate', () => {
-    expect(activity.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(activity).toContain('export async function socialActivityEvents');
-    expect(activity).toContain('${visiblePosts}${scope.sql}${visibleComments}${replyArm}${mentionArm}${finalSelect}');
-    expect(activity).toContain('values: scope.bindings');
-    for (const kind of FRAGMENTS) expect(activity).toContain(`nativeInboxSqlFragment(company, '${kind}')`);
+  // Lane 247 retired socialActivityEvents (zero prod consumers; executive
+  // callers compose the registered fragments in Rust-owned reads).
+  it('adapter no longer composes the activity union in TS', () => {
+    expect(existsSync(activityPath)).toBe(false);
+    for (const kind of FRAGMENTS) expect(planner).toContain(`"${kind}" =>`);
   });
 
   it('executive callers await the owner-planned source', () => {
     expect(metrics).not.toContain('await socialActivityEvents(a)');
-    expect(metrics).toContain('const scope = socialPostScope(a);');
+    expect(metrics).toContain('const scope = await socialPostScope(a);');
     expect(metrics).toContain("'executive_metric_collaboration_thread_activity_month'");
     expect(evidence.match(/await socialActivityEvents\(actor\)/g) ?? []).toHaveLength(0);
-    expect(evidence.match(/const scope = socialPostScope\(actor\);/g) ?? []).toHaveLength(2);
+    expect(evidence.match(/const scope = await socialPostScope\(actor\);/g) ?? []).toHaveLength(2);
     for (const kind of ['social_activity_evidence_search_q0c0', 'social_activity_evidence_search_q1c0', 'social_activity_evidence_search_q0c1', 'social_activity_evidence_search_q1c1', 'social_activity_evidence_read']) expect(planner).toContain(`"${kind}"`);
     expect(evidence).toContain('const kind = `social_activity_evidence_search_q${input.query ? 1 : 0}c${cursor ? 1 : 0}`;');
     expect(evidence).toContain('nativeOwnerReadAll<SocialActivityEvent>(db, actor.companyId, kind, values, { runtimePredicate: scope.sql })');
@@ -58,7 +57,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(297);
   });
 });

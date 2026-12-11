@@ -2,72 +2,87 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import ts from 'typescript';
 
 vi.mock('server-only', () => ({}));
 
+// Lane 904 retired the TS `followupExists` generator: the three EXISTS guards
+// it rendered are now owned by the Rust `command-plan` registry kinds
+// (`sales_rd_followup_source_scope_*`), with the followup_projection EXISTS
+// (FP_READ/FP_DENY) spliced at the retired interpolation point. The expected
+// clauses below are the pre-dedupe renders, byte-for-byte.
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const src = readFileSync(resolve(srcRoot, 'adapters/followup-purchases.ts'), 'utf8');
+const registry = readFileSync(resolve(srcRoot, 'adapters/native_sales_read_sql.rs'), 'utf8');
 
-// Pre-dedupe rendered fragments copied from HEAD. The generator must render the
-// three inlined guards byte-for-byte; no predicate, alias, bind or relation may drift.
-const pre = {
-  native: 'SELECT 1 FROM customer_followups native WHERE native.id=workspace_records.id',
-  projection: 'SELECT 1 FROM customer_followups followup_projection WHERE followup_projection.id=e.source_id AND followup_projection.company_id=e.company_id AND PROJECTION_WHERE',
-  plain: 'SELECT 1 FROM customer_followups WHERE id=?',
-} as const;
-
-function loadGenerator(): (predicate: string, alias?: string) => string {
-  const file = ts.createSourceFile('followup-purchases.ts', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const decls = file.statements
-    .filter(ts.isVariableStatement)
-    .flatMap(s => [...s.declarationList.declarations])
-    .filter(d => d.name.getText(file) === 'followupExists');
-  expect(decls).toHaveLength(1);
-  const code = ts.transpileModule(`const ${decls[0].getText(file)};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  return new Function(`${code}\nreturn followupExists;`)() as (predicate: string, alias?: string) => string;
+function rustSql(constant: string): string {
+  const marker = `const ${constant}: &str = "`;
+  const at = registry.indexOf(marker);
+  expect(at).toBeGreaterThanOrEqual(0);
+  const end = registry.indexOf('";', at + marker.length);
+  expect(end).toBeGreaterThan(at);
+  return registry.slice(at + marker.length, end).replace(/\\n/g, '\n').replace(/\\"/g, '"');
 }
 
-describe('Sales read-tail r17 followupExists generator family', () => {
-  const gen = loadGenerator();
+// Retired generator, kept here as the byte oracle only.
+const followupExists = (predicate: string, alias = '') =>
+  `SELECT 1 FROM customer_followups${alias ? ` ${alias}` : ''} WHERE ${predicate}`;
 
-  test.each([
-    ['native', gen('native.id=workspace_records.id', 'native'), pre.native],
-    ['projection', gen('followup_projection.id=e.source_id AND followup_projection.company_id=e.company_id AND PROJECTION_WHERE', 'followup_projection'), pre.projection],
-    ['plain', gen('id=?'), pre.plain],
-  ] as ['native' | 'projection' | 'plain', string, string][])(
-    '%s guard stays byte-identical to the pre-dedupe render',
-    (_name, actual, expected) => {
-      expect(actual).toBe(expected);
-      expect(createHash('sha256').update(actual).digest('hex')).toBe(
-        createHash('sha256').update(expected).digest('hex'),
-      );
-    },
-  );
+function expectedScopeWhere(surface: 'records' | 'staff' | 'inbox', projectionWhere: string): string {
+  const id = surface === 'records' ? 'workspace_records.id' : surface === 'staff' ? 'staff_notifications.record_id' : 'e.source_id';
+  const company = surface === 'records' ? 'workspace_records.company_id' : surface === 'staff' ? 'staff_notifications.company_id' : 'e.company_id';
+  const type = surface === 'staff' ? 'staff_notifications.record_type' : 'e.source_type';
+  const actual = `EXISTS(${followupExists(`native.id=${id}`, 'native')})`;
+  const relevant = surface === 'records' ? actual : `(${type}='customer_followup' OR ${actual})`;
+  return `(NOT ${relevant} OR EXISTS(${followupExists(`followup_projection.id=${id} AND followup_projection.company_id=${company} AND ${projectionWhere}`, 'followup_projection')}))`;
+}
 
-  test('the family is one generator literal with three callers and no inlined guard', () => {
-    expect(src.match(/const followupExists=/g) ?? []).toHaveLength(1);
-    expect(src.match(/followupExists\(/g) ?? []).toHaveLength(2);
-    expect(src.match(/SELECT 1 FROM customer_followups/g) ?? []).toHaveLength(1);
-    const family = src.slice(src.indexOf('const followupExists='), src.indexOf('const capability='));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+const fpRead = rustSql('SQL_PURCHASE_PROJECTION_FP_READ');
+const fpDeny = rustSql('SQL_PURCHASE_PROJECTION_FP_DENY');
+
+const families = [
+  ['records_read', 'SQL_FOLLOWUP_SOURCE_SCOPE_RECORDS_READ', expectedScopeWhere('records', fpRead)],
+  ['records_deny', 'SQL_FOLLOWUP_SOURCE_SCOPE_RECORDS_DENY', expectedScopeWhere('records', fpDeny)],
+  ['staff_read', 'SQL_FOLLOWUP_SOURCE_SCOPE_STAFF_READ', expectedScopeWhere('staff', fpRead)],
+  ['staff_deny', 'SQL_FOLLOWUP_SOURCE_SCOPE_STAFF_DENY', expectedScopeWhere('staff', fpDeny)],
+  ['inbox_read', 'SQL_FOLLOWUP_SOURCE_SCOPE_INBOX_READ', expectedScopeWhere('inbox', fpRead)],
+  ['inbox_deny', 'SQL_FOLLOWUP_SOURCE_SCOPE_INBOX_DENY', expectedScopeWhere('inbox', fpDeny)],
+] as const;
+
+describe('Sales read-tail r17 followupExists generator family (lane 904: Rust-owned)', () => {
+  test.each(families)('%s rendered clause stays byte-identical in the Rust registry', (_name, constant, expected) => {
+    const actual = rustSql(constant);
+    expect(actual).toBe(expected);
+    expect(createHash('sha256').update(actual).digest('hex')).toBe(
+      createHash('sha256').update(expected).digest('hex'),
+    );
+    expect((actual.match(/\?/g) ?? []).length).toBe(7);
+  });
+
+  test('the TS generator is retired and the owner kinds cross the wire instead', () => {
+    expect(src).not.toContain('const followupExists=');
+    expect(src).not.toContain('SELECT 1 FROM customer_followups');
+    expect(src.match(/nativeSalesPlan\(/g) ?? []).toHaveLength(2);
+    for (const surface of ['records', 'staff', 'inbox']) {
+      for (const perm of ['read', 'deny']) {
+        expect(src).toContain(`'sales_rd_followup_source_scope_${surface}_${perm}'`);
+        expect(registry).toContain(`"sales_rd_followup_source_scope_${surface}_${perm}"`);
+      }
+    }
   });
 
   test('r7-r16 generators and source locks stay independent and untouched', () => {
     const obligations = readFileSync(resolve(srcRoot, 'adapters/package-obligations.ts'), 'utf8');
     for (const literal of [
-      'const orderDeliveryExistsSql=', // r7
-      'const commandAuditPrefixSql=', // r9
-      'const allRows=', // r13
-      'const factKind=', // r14
-      'const scopedSource=', // r16
-      'const ecommerceOrderScope=', // r7, collapsed in r27
-    ]) expect(obligations).toContain(literal);
+      'const orderDeliveryExistsSql=', // r7, retired lane264
+      'const commandAuditPrefixSql=', // r9, retired lane264
+      'const factKind=', // r14, retired lane264
+      'const scopedSource=', // r16, retired lane264
+      'const ecommerceOrderScope=', // r7, collapsed in r27, retired lane264
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows='); // r13 retired lane206
     expect(src.match(/LOCK TABLE/g) ?? []).toHaveLength(0);
     expect(src).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });
 

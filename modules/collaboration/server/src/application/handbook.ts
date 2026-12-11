@@ -2,13 +2,13 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {ListPage} from "@erpx/work-projection-server/public/list-page";
 import {type Article,type HandbookRevision,type HandbookListRow} from "@erpx/collaboration-server/domain/handbook";
 import type {HandbookPurchaseControls} from '@erpx/collaboration-server/domain/handbook-purchases';
-export type HandbookRepository={editor(companyId:string,userId:string):Promise<Record<string,unknown>|null>;
+type HandbookRepository={editor(companyId:string,userId:string):Promise<Record<string,unknown>|null>;
 settings(companyId:string):Promise<{ version: number }|null>;
 editors(companyId:string):Promise<{results:{ user_id: string; granted_at: number }[]}>;
 article(id:string,companyId:string):Promise<Article|null>;
 revision(id:string,companyId:string,value:number|null,value2:0 | 1):Promise<HandbookRevision|null>;
 history(id:string,companyId:string,value:0 | 1):Promise<{results:Omit<HandbookRevision, "body">[]}>;};
-export type HandbookPorts={repository:HandbookRepository;purchaseAccess(actor:WorkContext):Promise<HandbookPurchaseControls|undefined>;error(status:number,code:string,message:string):Error;companyMember(company:string,user:string):Promise<boolean>;requireServiceOwner(actor:WorkContext):Promise<void>;serviceOwner(actor:WorkContext):Promise<boolean>;page(actor:WorkContext,q:string,editing:boolean,cursor?:string):Promise<ListPage<HandbookListRow>>;};
+type HandbookPorts={repository:HandbookRepository;purchaseAccess(actor:WorkContext):Promise<HandbookPurchaseControls|undefined>;error(status:number,code:string,message:string):Error;companyMember(company:string,user:string):Promise<boolean>;requireServiceOwner(actor:WorkContext):Promise<void>;serviceOwner(actor:WorkContext):Promise<boolean>;page(actor:WorkContext,q:string,editing:boolean,cursor?:string):Promise<ListPage<HandbookListRow>>;};
 export function createHandbookService(ports:HandbookPorts){
 async function handbookAccess(actor: WorkContext) {
   if (!(await ports.companyMember(actor.companyId, actor.userId)))

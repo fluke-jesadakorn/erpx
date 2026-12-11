@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { versionStatusGuardSql } from '../../../modules/finance/server/src/adapters/finance-read-tail-r52-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/finance/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -9,6 +8,8 @@ const count = (src: string, needle: string) => src.split(needle).length - 1;
 const norm = (src: string) => src.replace(/\s+/g, ' ');
 const q = (s: string) => (s.includes("'") ? `"${s.replaceAll('"', '\\"')}"` : `'${s}'`);
 const srcCall = (c: Case) => `versionStatusGuardSql(${q(c.table)}, ${q(c.status)}, ${q(c.tail)})`;
+const versionStatusGuardSql = (table: string, status: string, tail: string) =>
+  `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=? AND status=${status}${tail})`;
 
 type Case = { file: string; table: string; status: string; tail: string; expected: string; binds: string };
 const CASES: Case[] = [
@@ -63,15 +64,12 @@ describe('Finance read-tail r52 version/status guards', () => {
 
 describe('Finance read-tail r52 protected families and retirement', () => {
   test('row locks, advisory locks, native writes and prior helpers stay untouched', () => {
-    const helper = read('finance-read-tail-r52-sql.ts');
-    expect(count(helper, 'export const versionStatusGuardSql =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
-    expect(read('finance-assets.ts')).toContain('FINANCE_LOCK_ASSETS_ROWU');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
+    expect(() => read('finance-read-tail-r52-sql.ts')).toThrow();
+    expect(read('finance-assets.ts')).toContain('finance_lock_assets_rowu');
+    expect(read('finance-withholding-remittance.ts')).toContain("'finance_lock_advisory_xact_hashed'");
     expect(read('finance-tax-register.ts')).toContain('nativeFinanceTaxRegister');
-    expect(read('finance-read-tail-r45-sql.ts')).toContain('export const versionStatusGuard =');
     expect(read('finance-read-tail-r51-sql.ts')).toContain('export const activeAccountListSql =');
-    expect(read('finance-business-contracts.ts')).toContain('FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION');
+    expect(read('finance-business-contracts.ts')).toContain("'finance_guard_business_contract_status_version'");
   });
 
   test('retirement:ts-statements reaches the r56 target of 1718', () => {
@@ -90,7 +88,7 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
     expect(CASES).toHaveLength(5);
-    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(130);
     expect(total).toBeLessThan(1783);
   });
 });

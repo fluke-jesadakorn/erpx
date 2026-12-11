@@ -52,25 +52,25 @@ describe('marketing evidence-row tail merge (r42)', () => {
     expect(evidence).not.toContain('marketingEvidenceEventRows');
     expect(evidence).not.toContain('ORDER BY c.contact_name,c.id LIMIT ?');
     expect(evidence).not.toContain('ORDER BY e.created_at DESC,e.id DESC LIMIT ?');
-    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
-    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
+    expect(evidence).toContain("'marketing-evidence-search-candidate-open-default'");
+    expect(evidence).toContain("'marketing-evidence-search-event-enforced-query-cursor'");
     expect(evidence).toContain('nativeMarketingReadAll<MarketingEvidenceRow>');
 
     const marketing = await src('marketing.ts');
     expect(marketing).not.toContain('marketingEvidenceCandidateRows');
     expect(marketing).not.toContain('marketingEvidenceEventRows');
     expect(marketing).toContain(
-      'nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_CANDIDATE,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write);if(!range)return null;',
+      "nativeMarketingReadFirst<Row>('marketing-evidence-candidate',{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write);if(!range)return null;",
     );
     expect(marketing).toContain(
-      'nativeMarketingReadFirst<Row>(MARKETING_RD_EVIDENCE_EVENT,{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId,userId:String(range.from),role:String(range.toExclusive)},write);',
+      "nativeMarketingReadFirst<Row>('marketing-evidence-event',{recordId,companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId,userId:String(range.from),role:String(range.toExclusive)},write);",
     );
   });
 
   it('leaves FOR SHARE, settlement receipts and native read ports untouched', async () => {
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('native-marketing-read.ts')).toContain('export');
     expect(await src('marketing.ts')).toContain('from "./native-marketing-read"');
   });

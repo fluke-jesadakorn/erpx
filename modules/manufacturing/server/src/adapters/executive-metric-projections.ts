@@ -1,12 +1,12 @@
 import {manufacturingMetricSource} from "@erpx/manufacturing-server/public/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { nativeManufacturingReadAll, type NativeManufacturingReadScope, MANUFACTURING_RD_METRIC_ORDERS_MONTH, MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_BRANCH, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED } from './native-manufacturing-read';
+import {nativeManufacturingReadAll, type NativeManufacturingReadScope} from './native-manufacturing-read';
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const source=await manufacturingMetricSource(sourceDb,a,id);
     const spec = specs[id];
@@ -26,16 +26,16 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     let planScope: NativeManufacturingReadScope = {};
     if (id === "completed-manufacturing-orders" || id === "manufacturing-orders-with-scrap") {
         const pair = id === "manufacturing-orders-with-scrap"
-            ? (breakdown === "branch" ? [MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED] : [MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED])
-            : (breakdown === "branch" ? [MANUFACTURING_RD_METRIC_ORDERS_BRANCH, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_ENFORCED] : [MANUFACTURING_RD_METRIC_ORDERS_MONTH, MANUFACTURING_RD_METRIC_ORDERS_MONTH_ENFORCED]);
+            ? (breakdown === "branch" ? ["metric-orders-branch-scrap", "metric-orders-branch-scrap-enforced"] : ["metric-orders-month-scrap", "metric-orders-month-scrap-enforced"])
+            : (breakdown === "branch" ? ["metric-orders-branch", "metric-orders-branch-enforced"] : ["metric-orders-month", "metric-orders-month-enforced"]);
         kind = enforced ? pair[1] : pair[0];
         planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
     } else if (id === "production-cost") {
-        const pair = breakdown === "month" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_MONTH_ENFORCED]
-            : breakdown === "branch" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH, MANUFACTURING_RD_METRIC_PRODUCTION_COST_BRANCH_ENFORCED]
-                : breakdown === "product" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT, MANUFACTURING_RD_METRIC_PRODUCTION_COST_PRODUCT_ENFORCED]
-                    : breakdown === "warehouse" ? [MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE, MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED]
-                        : [MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL, MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED];
+        const pair = breakdown === "month" ? ["metric-production-cost-month", "metric-production-cost-month-enforced"]
+            : breakdown === "branch" ? ["metric-production-cost-branch", "metric-production-cost-branch-enforced"]
+                : breakdown === "product" ? ["metric-production-cost-product", "metric-production-cost-product-enforced"]
+                    : breakdown === "warehouse" ? ["metric-production-cost-warehouse", "metric-production-cost-warehouse-enforced"]
+                        : ["metric-production-cost-total", "metric-production-cost-total-enforced"];
         kind = enforced ? pair[1] : pair[0];
         planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), currency: f.currency, companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
     }

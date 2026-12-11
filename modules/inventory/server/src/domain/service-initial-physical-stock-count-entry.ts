@@ -1,4 +1,4 @@
-export const serviceInitialPhysicalStockCountLanding="services/field-service/settings/initial-stock";
+const serviceInitialPhysicalStockCountLanding="services/field-service/settings/initial-stock";
 export type ServiceInitialPhysicalStockCountEntry={countId?:string};
 /** Pure exact destination only; native owner proof supplies all authority. */
 export function serviceInitialPhysicalStockCountEntry(destination:string):ServiceInitialPhysicalStockCountEntry|null{

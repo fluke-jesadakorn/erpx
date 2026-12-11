@@ -3,7 +3,6 @@ import {createHash} from "node:crypto";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-import type {LegalItem} from "@erpx/legal-server/domain/model";
 import {access} from "@erpx/legal-server/adapters/legal/access";
 import {legalApprovalFacts} from "@erpx/workflow-server/public/legal-approval-facts";
 import {currentApproval} from '@erpx/workflow-server/public/approval-planning';
@@ -15,4 +14,3 @@ decisionHistory:facts=>workflow.decisionHistory(facts),
 currentApproval:(id,companyId)=>currentApproval(db,"legal",id,companyId),
 }});}
 export function legalApprovalView(db:SqlDatabase,a:WorkContext,id:string){return application(db,a).legalApprovalView(id);}
-export function approvalDigest(item:LegalItem,documentId:string,checksum:string,signers:string[]){const {version:_version,updated_at:_updated,...source}=item;void _version;void _updated;return createHash("sha256").update(JSON.stringify({source,documentId,checksum,signers})).digest("hex");}

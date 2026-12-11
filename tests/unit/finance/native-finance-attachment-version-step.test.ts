@@ -11,7 +11,6 @@ const src = (relative: string): string =>
 const transport = src("modules/files/server/src/adapters/native-files-command.ts");
 const ownerWrite = src("modules/finance/server/src/adapters/native-finance-owner-write.ts");
 const financeFacts = src("modules/finance/server/src/adapters/attachments-finance-facts.ts");
-const serviceFacts = src("modules/finance/server/src/adapters/attachments-service-facts.ts");
 const application = src("modules/files/server/src/application/attachments/service.ts");
 const mounts = src("platform/composition/src/native_lane_mounts.rs");
 const composition = src("platform/composition/src/finance_attachment_binding.rs");
@@ -56,7 +55,7 @@ describe("native Finance attachment binding cutover", () => {
   });
 
   it("removes typed guard/step facts from both Finance adapters", () => {
-    for (const source of [financeFacts, serviceFacts]) {
+    for (const source of [financeFacts]) {
       expect(source).not.toContain("versionGuard");
       expect(source).not.toContain("versionStep");
       expect(source).not.toContain("nativeFinanceAttachmentVersion");

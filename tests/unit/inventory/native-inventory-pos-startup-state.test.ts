@@ -1,7 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {posStartupInventoryState} from '../../../modules/inventory/server/src/adapters/pos-startup-sources';
-import {INVENTORY_RD_POS_STARTUP_INVENTORY_STATE} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 describe('native Inventory pos-startup posting-state caller-unit read',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -35,7 +34,7 @@ describe('native Inventory pos-startup posting-state caller-unit read',()=>{
     const {db,bound}=fakeDb();
     const state=await posStartupInventoryState(db as never,'company-1');
     expect(state).toEqual({economics:true,image:'[]'});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_POS_STARTUP_INVENTORY_STATE]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_pos_startup_inventory_state']);
     expect(bodies.map(x=>x.values)).toEqual([['company-1','company-1']]);
     expect(bound).toEqual([['company-1','company-1']]);
   });

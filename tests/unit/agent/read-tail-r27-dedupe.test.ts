@@ -50,7 +50,7 @@ describe('Agent read-tail r27 dedupe (BEFORE=44)', () => {
     expect(registry).toContain(sql);
     expect(sha(sql)).toBe(expectedSha);
     const rt = await src('adapters/ai-runtime.ts');
-    expect(rt).toContain('AGENT_RD_AI_CONNECTION_REVISION');
+    expect(rt).toContain("'ag_rd_ai_connection_revision'");
     expect(rt).not.toContain(sql);
     expect(rt).not.toContain('agentSelectColsFromSql');
   });
@@ -66,7 +66,7 @@ describe('Agent read-tail r27 dedupe (BEFORE=44)', () => {
   it('keeps locks, native writes and cross-owner call sites byte-unchanged', async () => {
     const rt = await src('adapters/ai-runtime.ts');
     expect(rt).not.toMatch(/SELECT /);
-    expect(rt).toContain('AGENT_RD_AI_CONNECTION');
+    expect(rt).toContain("'ag_rd_ai_connection'");
     expect(rt).not.toMatch(/FOR (SHARE|UPDATE)/);
     expect(rt).toContain('nativeOwnerWrite(');
     expect(rt).toContain('nativeOwnerWriteNoop');
@@ -81,7 +81,7 @@ describe('Agent read-tail r27 dedupe (BEFORE=44)', () => {
     expect(nativeLocks).toContain('SELECT id FROM agent_pools WHERE id=? FOR SHARE');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 44 to 7', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(7);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 44 to 2', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(2);
   });
 });

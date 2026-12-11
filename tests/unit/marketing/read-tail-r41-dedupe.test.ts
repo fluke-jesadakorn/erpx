@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { marketingCompanyListSql } from '../../../modules/marketing/server/src/adapters/marketing-company-list-sql';
 import { marketingClockedReportFrameSql } from '../../../modules/marketing/server/src/adapters/marketing-clocked-report-frame';
 import { marketingPurchaseUnionSql } from '../../../modules/marketing/server/src/adapters/marketing-purchase-union-sql';
 
@@ -45,23 +44,29 @@ async function selectTokens(): Promise<number> {
 }
 
 describe('marketing company-list head dedupe (r41)', () => {
-  it('emits byte-identical asset and pending-candidate lists from one head', () => {
-    expect(marketingCompanyListSql('marketing_assets', '')).toBe(assetList);
-    expect(marketingCompanyListSql('marketing_lead_candidates', pendingScope)).toBe(candidateList);
+  it('emits byte-identical asset and pending-candidate lists from one head', async () => {
+    // Lane 210: the TS company-list head is retired; the native registry
+    // owns both list reads.
+    await expect(src('marketing-company-list-sql.ts')).rejects.toThrow();
+    const registry = await readFile(
+      new URL('../../../modules/marketing/server/src/public/native_read.rs', import.meta.url),
+      'utf8',
+    );
+    expect(registry).toContain(assetList);
     expect(assetList.match(/\?/g)).toHaveLength(1);
     expect(candidateList.match(/\?/g)).toHaveLength(5);
   });
 
   it('keeps one token in the shared head and no inline list in the repository', async () => {
     expect((await src('read-tail-sql.ts')).match(/SELECT /g) ?? []).toHaveLength(0);
-    expect((await src('marketing-company-list-sql.ts')).match(/SELECT /g)).toBeNull();
+    await expect(src('marketing-company-list-sql.ts')).rejects.toThrow();
     const repo = await src('marketing.ts');
     expect(repo).not.toContain('"SELECT * FROM marketing_assets WHERE company_id=? ORDER BY updated_at DESC"');
     expect(repo).not.toContain('`SELECT * FROM marketing_lead_candidates WHERE company_id=? AND ');
     expect(repo).not.toContain("marketingCompanyListSql('marketing_assets','')");
-    expect(repo).toContain('nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST');
+    expect(repo).toContain("nativeMarketingReadAll<Row>('marketing-asset-list'");
     expect(repo).toContain(
-      "nativeMarketingReadAll<Row>((await commercePackageEnforcementMode())==='disabled'?MARKETING_RD_WORK_PENDING:MARKETING_RD_WORK_PENDING_PURCHASED,{companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write)",
+      "nativeMarketingReadAll<Row>((await commercePackageEnforcementMode())==='disabled'?'marketing-work-pending':'marketing-work-pending-purchased',{companyId:a.companyId,branchId:a.branchId,departmentId:a.departmentId},write)",
     );
     expect(repo).not.toContain('marketingCandidateReadFilter');
     expect(repo).not.toContain('marketingCompanyListSql');
@@ -129,17 +134,17 @@ describe('marketing purchase union arm dedupe (r41)', () => {
     const record = await src('record-purchases.ts');
     expect(record).not.toContain("const rows=`SELECT asset.id,'asset' kind");
     expect(record).toContain('const rows=marketingPurchaseUnionSql([');
-    expect(record).toContain('MARKETING_RD_RECORD_POINT');
+    expect(record).toContain("'marketing-record-point'");
   });
 });
 
 describe('marketing r41 retirement invariants', () => {
   it('leaves the native guard, FOR SHARE, settlement and native read ports untouched', async () => {
     const repo = await src('marketing.ts');
-    expect(repo).toContain('async assets(){return (await nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST');
-    expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
+    expect(repo).toContain("async assets(){return (await nativeMarketingReadAll<Row>('marketing-asset-list'");
+    expect(await src('public-form.ts')).toContain("nativeMarketingLock('marketing-lock-form-content'");
     expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
-    expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
+    expect(await src('purchases.ts')).toContain("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'");
     expect(await src('native-marketing-read.ts')).toContain('export');
   });
 

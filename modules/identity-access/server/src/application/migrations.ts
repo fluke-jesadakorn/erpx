@@ -109,7 +109,7 @@ export interface MigrationTransaction {
         userId: string;
     }): Promise<void>;
 }
-export interface MigrationPorts {
+interface MigrationPorts {
     error: IdentityError;
     now(): number;
     id(): string;

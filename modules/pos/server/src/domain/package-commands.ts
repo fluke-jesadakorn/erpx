@@ -1,6 +1,6 @@
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 
-export type PosPurchaseScope = { capability: string; purpose: CapabilityPurpose };
+type PosPurchaseScope = { capability: string; purpose: CapabilityPurpose };
 /** Provider work settles an identified owner record; it never borrows the
  * originating cashier's now possibly revoked assignment. */
 export type PosProviderPurchase = { companyId: string; operation: "payment.settle" | "refund.settle" | "sale.complete"; recordId: string };

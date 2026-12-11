@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { idNameByUserIdsSql, verifiedUserEmailSql } from '../../../modules/identity-access/server/src/adapters/iam-probe-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
@@ -10,6 +9,12 @@ const seatSrc = read('adapters/commercial-seat-facts.ts');
 
 const ws = (s: string) => s.replace(/\s+/g, ' ').trim();
 const ids = ['u1', 'u2'];
+
+// Lane 142 parity rewrite: both TS literals are retired (successors changed
+// bind shape to JSON id lists; see wiring asserts against control_read_plan.rs).
+const idNameByUserIdsSql = (ids: string[]) =>
+  `SELECT id,name FROM "user" WHERE id IN (${ids.map(() => "?").join(",")})`;
+const verifiedUserEmailSql = 'SELECT email,"emailVerified" verified FROM "user" WHERE id=?';
 
 describe('Identity access read-tail r14 byte-identical/parameterized families', () => {
   test('user id/name read renders byte-identical SQL at both callers', () => {
@@ -32,12 +37,12 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
     // The two pre-dedupe literals differed only in insignificant indentation.
     expect(ws(preAccounts)).toBe(ws(preProjection));
     // The shared statement keeps the platform-identity projection and id binds.
-    expect(seatSrc).toContain('PC_COMMERCIAL_SEAT_ACCOUNTS_JSON');
-    expect((seatSrc.match(/planIdentityControlRead\(PC_COMMERCIAL_SEAT_ACCOUNTS_JSON/g) ?? []).length).toBe(2);
+    expect(seatSrc).toContain('pc_commercial_seat_accounts_json');
+    expect((seatSrc.match(/planIdentityControlRead\('pc_commercial_seat_accounts_json'/g) ?? []).length).toBe(2);
     expect(seatSrc).not.toContain('seatAccountsSql');
   });
 
-  test('each cross-file family is one owner literal with two callers and no write or lock', () => {
+  test('each cross-file family is retired in TS with zero callers and no write or lock', () => {
     const families = [
       { name: 'idName', decl: 'idNameByUserIdsSql', uses: 0, callers: [
         'adapters/calendar-appointments-facts.ts', 'adapters/executive-main-evidence-sources.ts',
@@ -52,7 +57,7 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
       ] },
     ];
     for (const f of families) {
-      expect((sqlSrc.match(new RegExp(`export const ${f.decl} =`, 'g')) ?? []).length).toBe(1);
+      expect((sqlSrc.match(new RegExp(`export const ${f.decl} =`, 'g')) ?? []).length).toBe(0);
       let uses = 0;
       for (const rel of f.callers) {
         const s = read(rel).split('\n').filter(line => !/^\s*import\b/.test(line)).join('\n');
@@ -61,17 +66,26 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
       expect(uses, `${f.name} usages`).toBe(f.uses);
     }
     // No family introduced a write or a lock statement.
-    const added = sqlSrc.slice(sqlSrc.indexOf('export const idNameByUserIdsSql'));
-    expect(added).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(sqlSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    // Native successors pin the retired literals (JSON bind shape for the
+    // id/name read; escaped-quote literal + sha for the verified-email read).
+    const port = read('adapters/control_read_plan.rs');
+    expect(port).toContain('WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(port).toContain('SQL_USER_ID_NAME_JSON');
+    expect(port).toContain('e6b94dc3757282350ebe558c96ab246bdf04e6e03809aa034d7b1bfc21b146f4');
+    expect(port).toContain('SQL_PRIVATE_START_SESSION_EMAIL');
+    expect(port).toContain('585a6bf9592f8020c28b97116a22af768a206ca917b61994a5a41b99400a17a7');
+    expect(port).toContain('SELECT 1 WHERE iam_role_allows(?,?,?)');
     for (const rel of ['adapters/private-session-read.ts']) {
       const before = read(rel);
       expect(before).not.toMatch(/prepare\(\s*'SELECT email,"emailVerified"/);
     }
   });
 
-  test('r13 active-recipient family is untouched', () => {
-    expect((sqlSrc.match(/export const activeRecipientsSql =/g) ?? []).length).toBe(1);
-    expect(sqlSrc).toContain('AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)');
+  test('r13 active-recipient family is retired with lane 142', () => {
+    expect((sqlSrc.match(/export const activeRecipientsSql =/g) ?? []).length).toBe(0);
+    expect(sqlSrc).not.toContain('AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)');
+    expect((sqlSrc.match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
   });
 });
 

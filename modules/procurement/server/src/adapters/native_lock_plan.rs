@@ -14,8 +14,6 @@ pub const PROCUREMENT_LOCK_PLAN_SOURCES_JSON: &str = include_str!("lock-plan-sou
 
 /// Procurement and Commerce source lease used by attachment purchase reads.
 pub const LOCK_ATTACHMENT_SOURCE_READ: &str = "procurement_lock_attachment_source_read";
-/// Supplier-bill and Purchase source lease for bill matching commands.
-pub const LOCK_SUPPLIER_BILL_SOURCE_READ: &str = "procurement_lock_supplier_bill_source_read";
 /// Closed Procurement plus Commerce source lease shared with Commerce units.
 pub const LOCK_COMMERCE_SOURCE_READ: &str = "procurement_lock_commerce_source_read";
 /// Supply package settlement obligation source lease.
@@ -26,8 +24,6 @@ pub const LOCK_ATTACHMENT_RFQ_ROW: &str = "procurement_lock_attachment_rfq_row";
 pub const LOCK_ATTACHMENT_BILL_ROW: &str = "procurement_lock_attachment_bill_row";
 /// Assignment owner row share lock.
 pub const LOCK_ASSIGNMENT_ROW: &str = "procurement_lock_assignment_row";
-/// Purchase receipt row share lock for bill capture.
-pub const LOCK_PURCHASE_RECEIPT_ROW: &str = "procurement_lock_purchase_receipt_row";
 /// Locked RFQ source image for the purchasing command boundary.
 pub const LOCK_SOURCE_RFQ: &str = "procurement_lock_source_rfq";
 /// Locked Purchase order source image for the purchasing command boundary.
@@ -73,10 +69,6 @@ mod tests {
                 "LOCK TABLE procurement_rfqs,commerce_orders,commerce_fulfillments,procurement_bill_matches,procurement_bill_match_receipts IN SHARE MODE",
             ),
             (
-                LOCK_SUPPLIER_BILL_SOURCE_READ,
-                "LOCK TABLE commerce_orders,commerce_fulfillments,procurement_bill_matches,procurement_bill_match_receipts IN SHARE MODE",
-            ),
-            (
                 LOCK_COMMERCE_SOURCE_READ,
                 "LOCK TABLE procurement_rfqs,procurement_rfq_lines,procurement_rfq_offers,procurement_rfq_offer_lines,procurement_rfq_events,\n procurement_request_orders,procurement_request_item_commitments,procurement_delivery_promises,procurement_delivery_promise_lines,\n procurement_bill_matches,procurement_bill_match_lines,procurement_bill_match_events,procurement_bill_match_receipts IN SHARE ROW EXCLUSIVE MODE",
             ),
@@ -97,10 +89,6 @@ mod tests {
                 "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE",
             ),
             (
-                LOCK_PURCHASE_RECEIPT_ROW,
-                "SELECT o.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id WHERE f.id=? AND o.kind='purchase' AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) FOR SHARE OF f,o",
-            ),
-            (
                 LOCK_SOURCE_RFQ,
                 "SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id)))::text image FROM procurement_rfqs r WHERE r.id=? FOR UPDATE",
             ),
@@ -119,7 +107,7 @@ mod tests {
             assert!(!sql.contains("UPDATE "));
         }
         assert_eq!(lock_plan_sql("procurement_lock_unknown"), None);
-        assert_eq!(lock_plan_kinds().count(), 10);
+        assert_eq!(lock_plan_kinds().count(), 8);
     }
 
     #[test]

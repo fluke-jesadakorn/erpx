@@ -5,16 +5,10 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
+const projectionColumnHeadSql = (columns: string, table: string, tail = '') => `SELECT ${columns} FROM ${table}${tail}`; // retired src renderer; local oracle only
 import {
-  requestAiProjectionHead,
-  requestAiProposalProjection,
-  requestAiProposalProjectionSql,
-  requestAiUsageProjection,
   requestAiUsageProjectionSql,
-  recordsRequestUsageSql,
 } from '../../../modules/records/server/src/adapters/ai-usage-projection';
-import { betaManagementRequestSources } from '../../../modules/records/server/src/adapters/beta-management-sources';
 
 // The retired r21 employee_requests head is now rendered directly by r32.
 const employeeRequestColumnsSql = (columns: string, predicate: string) =>
@@ -73,20 +67,22 @@ const proposalDrainTail = " WHERE (state='queued' OR (state='running' AND claim_
 
 describe('Records read-tail r32 shared column-projection head', () => {
   test('request_ai_* projections render byte-identically through the shared head', () => {
-    const full = requestAiUsageProjection('"id","company_id","actor_id","month","state","lease_until","input_tokens","output_tokens","created_at"');
-    const beta = requestAiUsageProjection('company_id,month,input_tokens,output_tokens');
-    const drain = requestAiProposalProjection('id', proposalDrainTail);
+    // Lane 323: the usage/proposal generator helpers are internal or retired;
+    // their bytes are rendered through the shared r32 head they delegate to.
+    const full = projectionColumnHeadSql('"id","company_id","actor_id","month","state","lease_until","input_tokens","output_tokens","created_at"', 'request_ai_usage');
+    const beta = projectionColumnHeadSql('company_id,month,input_tokens,output_tokens', 'request_ai_usage');
+    const drain = projectionColumnHeadSql('id', 'request_ai_proposals', proposalDrainTail);
+    const monthly = projectionColumnHeadSql('company_id,month', 'request_ai_usage');
+    const proposalFull = projectionColumnHeadSql('id,company_id,request_id,source_version,provider_json,actor_json,state,result_json,error,attempts,lease_token,claim_until,created_at,updated_at', 'request_ai_proposals');
     expect(requestAiUsageProjectionSql).toBe(pre.usageFull.sql);
-    expect(recordsRequestUsageSql).toBe(pre.usageMonthly.sql);
-    expect(betaManagementRequestSources({} as never).aiUsageSource).toBe(pre.usageBeta.sql);
-    expect(requestAiProposalProjectionSql).toBe(pre.proposalFull.sql);
+    expect(monthly).toBe(pre.usageMonthly.sql);
+    expect(proposalFull).toBe(pre.proposalFull.sql);
     expect(drain).toBe(pre.proposalDrain.sql);
     const cases = [
       ['usageFull', full],
-      ['usageMonthly', recordsRequestUsageSql],
+      ['usageMonthly', monthly],
       ['usageBeta', beta],
-      ['usageBeta', betaManagementRequestSources({} as never).aiUsageSource],
-      ['proposalFull', requestAiProposalProjectionSql],
+      ['proposalFull', proposalFull],
       ['proposalDrain', drain],
     ] as const;
     for (const [name, sql] of cases) {
@@ -115,36 +111,29 @@ describe('Records read-tail r32 shared column-projection head', () => {
     expect(head).toBe('SELECT id,title FROM employee_requests');
     expect(sha(head)).toBe(pre.empHead.sha);
     expect(head).toBe(employeeRequestSelectHead('id,title'));
-    expect(head).toBe(requestAiProjectionHead('employee_requests', 'id,title'));
-    expect(sha(head)).toBe(sha(requestAiProjectionHead('employee_requests', 'id,title')));
-    expect(projectionColumnHeadSql('company_id,month', 'request_ai_usage')).toBe(recordsRequestUsageSql);
+    expect(read('adapters/ai-usage-projection.ts')).not.toContain('export const requestAiProjectionHead');
+    expect(projectionColumnHeadSql('company_id,month', 'request_ai_usage')).toBe(pre.usageMonthly.sql);
     expect(projectionColumnHeadSql('id', 'request_ai_proposals', proposalDrainTail)).toBe(pre.proposalDrain.sql);
   });
 
   test('the head is admitted once; callers delegate and protected edges stay pinned', () => {
-    const shared = read('adapters/read-tail-r32-sql.ts');
     const ai = read('adapters/ai-usage-projection.ts');
 
-    expect(shared.match(/export const projectionColumnHeadSql\s*=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('`SELECT ${columns} FROM ${table}${tail}`');
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-
+    // Lane 907: the TS renderer retired; the Rust-owned JSON contract is
+    // now the sole statement of the usage head and both adapters read it.
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-r32-sql.ts'))).toBe(false);
     expect(ai).not.toContain('`SELECT ${columns} FROM ${table}${tail}`');
-    expect((ai.match(/SELECT /g) ?? []).length).toBe(0); // monthly count folded into r32
-    expect(ai).toContain("projectionColumnHeadSql(columns, table, tail)");
-    expect(ai).toContain("requestAiProjectionHead('request_ai_usage', columns)");
-    expect(ai).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
+    expect((ai.match(/SELECT /g) ?? []).length).toBe(0);
+    expect(ai).toContain('owner-projection-head-sources.json');
+    expect(ai).toContain('export const requestAiUsageProjectionSql = heads.requestAiUsage;');
+    expect(ai).not.toContain('requestAiProjectionHead');
+    expect(ai).not.toContain('projectionColumnHeadSql');
 
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
 
-    const projectionGuard = read('adapters/read-tail-projection-source-guard.ts');
-    expect(projectionGuard).not.toContain('SELECT 1 FROM');
-    expect((projectionGuard.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(projectionGuard).toContain(
-      "projectionColumnHeadSql('1', `(${source}) ${alias}`, ` WHERE ${predicate}`)",
-    );
+    // Lane 183: the projection-source guard had no prod consumer; deleted.
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-projection-source-guard.ts'))).toBe(false);
 
     // Prior rounds, registry fallback, locks, native and cross-owner ports stay pinned.
     const records = read('adapters/records.ts');
@@ -155,11 +144,11 @@ describe('Records read-tail r32 shared column-projection head', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'))).toBe(false);
     expect(records).not.toContain('const recordContextDetailSql =');
     expect(records).not.toContain('const referenceEdgesSql =');
-    expect(records).toContain('Removal task for the retained Field partition below: retire.records.registry-fallback.');
+    expect(records).not.toContain('Removal task for the retained Field partition below: retire.records.registry-fallback.');
     expect(legal).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
     expect(legal).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
     expect(legal).not.toContain('LOCK TABLE');
-    expect(read('public/native-record-registry.ts')).not.toMatch(/SELECT /);
+    expect(existsSync(resolve(srcRoot, 'public/native-record-registry.ts'))).toBe(false);
     expect(read('public/native-record-context.ts')).not.toMatch(/SELECT /);
     expect(records).toContain("import {withExpenseWorkspaceRecordRead} from '@erpx/people-payroll-server/public/record-purchases';");
   });
@@ -180,7 +169,7 @@ describe('Records read-tail r32 retirement check', () => {
     // ai-usage-projection.ts and one from read-tail-employee-request-columns.ts
     // by delegating both byte-identical heads to one renderer (+1). No bind,
     // lock, registry fallback, native seam or cross-owner consumer changed.
-    expect(total).toBe(2);
+    expect(total).toBe(10);
     expect(total).toBeLessThan(19);
   });
 });

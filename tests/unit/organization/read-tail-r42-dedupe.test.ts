@@ -1,57 +1,73 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { activeCompanyNodes, branchOptionalId, latestDepartmentFlow, organizationChangeRows } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r42';
+import { branchOptionalId } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r42';
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-read-tail-sources-r42.ts');
 
 // Replaced literals, recorded verbatim from the pre-r42 (BEFORE=249) source.
-const COMPANY = " WHERE kind='company' AND status='active' ORDER BY ";
-const ACTIVE_COMPANY_NODES: [string, string, string][] = [
-  ['attachment-migration-owner.ts', activeCompanyNodes('DISTINCT company_id', ' ', 'company_id LIMIT 2'), `SELECT DISTINCT company_id FROM organization_nodes${COMPANY}company_id LIMIT 2`],
-  ['commercial-companies.ts', activeCompanyNodes('id,slug,display_name AS name', ' ', 'display_name,id'), `SELECT id,slug,display_name AS name FROM organization_nodes${COMPANY}display_name,id`],
-];
 const BRANCH_OPTIONAL_ID: [string, string, string][] = [
   ['pms-hospitality-setup-facts.ts', branchOptionalId('id,display_name name', ' ORDER BY display_name'), "SELECT id,display_name name FROM organization_nodes WHERE company_id=? AND kind='branch' AND status='active' AND (?::text IS NULL OR id=?) ORDER BY display_name"],
   ['commerce-facts.ts', branchOptionalId('id,display_name', ''), "SELECT id,display_name FROM organization_nodes WHERE company_id=? AND kind='branch' AND status='active' AND (?::text IS NULL OR id=?)"],
 ];
-const LATEST_FLOW: [string, string, string][] = [
-  ['organization.ts:46', latestDepartmentFlow('id,version,steps_json'), "SELECT id,version,steps_json FROM department_flow_versions WHERE company_id=? AND department_id=? ORDER BY version DESC LIMIT 1"],
-  ['organization.ts:109', `(${latestDepartmentFlow('id')})`, '(SELECT id FROM department_flow_versions WHERE company_id=? AND department_id=? ORDER BY version DESC LIMIT 1)'],
-];
-const CHANGE_ROWS: [string, string, string][] = [
-  ['organization.ts:77', organizationChangeRows('count(*) total') + '«predicate»', 'SELECT count(*) total FROM organization_node_changes WHERE «predicate»'],
-  ['organization.ts:78', organizationChangeRows('*,NOT iam_same_person(requested_by,?,company_id) independent_reviewer') + '«predicate» ORDER BY updated_at DESC,id LIMIT ? OFFSET ?', 'SELECT *,NOT iam_same_person(requested_by,?,company_id) independent_reviewer FROM organization_node_changes WHERE «predicate» ORDER BY updated_at DESC,id LIMIT ? OFFSET ?'],
-];
 
 describe('Organization read-tail r42 byte-identical families', () => {
   test('r42 helpers render byte-identical SQL to every replaced literal', () => {
-    for (const [name, group] of [['activeCompanyNodes', ACTIVE_COMPANY_NODES], ['branchOptionalId', BRANCH_OPTIONAL_ID], ['latestDepartmentFlow', LATEST_FLOW], ['organizationChangeRows', CHANGE_ROWS]] as const) {
+    for (const [name, group] of [['branchOptionalId', BRANCH_OPTIONAL_ID]] as const) {
       for (const [site, rendered, oracle] of group) {
         expect(rendered, `${name} @ ${site}`).toBe(oracle);
       }
     }
   });
 
-  test('r42 defines four new helpers and every r17-r41 helper is untouched', () => {
-    for (const name of ['activeCompanyNodes', 'branchOptionalId', 'latestDepartmentFlow', 'organizationChangeRows']) {
-      expect(helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
-    for (const [file, names] of [
-      ['organization-column-alias-families.ts', ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']],
-      ['organization-column-alias-families-r27.ts', ['activeNodeByKind', 'twoColumnLookup', 'nodeKindByIdCompany', 'versionedNodeActiveGuard']],
-      ['organization-column-alias-families-r28.ts', ['companySnapshotAggregate', 'correlatedNodeJson']],
-      ['organization-read-tail-sources.ts', ['departmentSnapshotMissing', 'ownerVersionGuardSource', 'NODE_BRANCH_ACTIVE', 'NODE_BRANCH_ACTIVE_EXISTS']],
-      ['organization-read-tail-sources-r39.ts', ['companyNodeScopeSource', 'activeStaffLevelSource', 'changeVersionGuardSource', 'scopeNodeBranchExists']],
-      ['organization-read-tail-sources-r40.ts', ['activePositionList', 'recommendedPayDefault', 'nodeChangeByIdCompany', 'activeStaffLevels', 'memberProfileByUser']],
-      ['organization-read-tail-sources-r41.ts', ['relocationVersionSnapshot']],
-    ] as [string, string[]][]) {
-      const source = read(file);
-      for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
-    }
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_guard_relocation_flow', 'org_guard_relocation_flow_absent', 'org_read_relocation_flow', 'org_read_change_total', 'org_read_change_list', 'org_lock_pms_branch_active', 'org_lock_lifecycle_position_row', 'org_lock_']) expect(nativeRs).toContain(kind);
   });
 
   test('inline family literals are gone, call sites delegate, locks and spaced JOIN constants are retained', () => {
@@ -97,7 +113,7 @@ describe('Organization read-tail r42 byte-identical families', () => {
     walk(srcRoot);
     // r42 collapses three active-company-node, two branch-optional-id, two
     // latest-department-flow and two change-row reads into four shared sources (-5).
-    expect(space).toBe(97);
+    expect(space).toBe(39);
     expect(space).toBeLessThan(249);
   });
 });

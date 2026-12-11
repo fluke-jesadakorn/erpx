@@ -19,7 +19,7 @@ import {
 } from "@erpx/manage-erpx-server/adapters/beta-onboarding";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { nativeOwnerWrite } from "./native-owner-write";
-import { nativeBetaInvitationAcceptedUser, nativeBetaInvitationByToken, nativeManageGuardAssertion, nativeManageOwnerReadRow, ME_GD_BETA_BRANCH_CAPACITY, ME_GD_BETA_MEMBER_CAPACITY, ME_GD_INVITATION_OPEN, ME_RD_BETA_TEAM_CAPACITY } from "./native-owner-read";
+import { nativeBetaInvitationAcceptedUser, nativeBetaInvitationByToken, nativeManageGuardAssertion, nativeManageOwnerReadRow } from "./native-owner-read";
 import { executeWithNativeEffects, nativeWorkflowWrite } from "@erpx/workflow-server/public/native-workflow-evidence";
 
 import type {SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -39,7 +39,7 @@ async function inward<T>(action:()=>Promise<T>){try{return await action();}catch
 // relied columns are scalars, so no proxy decode is needed.
 const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
-function invitation(db:SqlDatabase,c:PoolClient):BetaInvitationRepository{return {async capacity(companyId:string,now:number){return nativeManageOwnerReadRow<{ok:boolean}>(ME_RD_BETA_TEAM_CAPACITY,[companyId,now],c);},
+function invitation(db:SqlDatabase,c:PoolClient):BetaInvitationRepository{return {async capacity(companyId:string,now:number){return nativeManageOwnerReadRow<{ok:boolean}>('manage_rd_beta_team_capacity',[companyId,now],c);},
 // Native axum owner write executes the invitation insert in Rust.
 async insertInvitation(id:string,email:string,branchId:string,userId:string,value:string,value2:number,now:number,role:"employee" | "it_admin"){
       await nativeOwnerWrite('me_beta_invitation_insert',[id,email,branchId,userId,value,value2,now,role],`me-invite:${id}`,{now},db);
@@ -52,14 +52,14 @@ guardInvitation(key:string,value:"invite",id:string,value2:string,now:number){re
         db,
         key,
         value,
-        ME_GD_INVITATION_OPEN,
+        'manage_guard_invitation_open',
         [id, value2, now],
       );},
 guardCapacity(key:string,value:"capacity",company_id:string,company_id2:string){return nativeManageGuardAssertion(
         db,
         key,
         value,
-        ME_GD_BETA_MEMBER_CAPACITY,
+        'manage_guard_beta_member_capacity',
         [company_id, company_id2],
       );},
 async prepareAcceptedInvitation(id:string,now:number,id2:string){return nativeOwnerWrite('me_beta_invitation_accept',[id,now,id2],`me-invite-accept:${id}`,{now},db);},
@@ -69,7 +69,7 @@ guardBranchCapacity(key:string,value:"branch-capacity",companyId:string,companyI
         db,
         key,
         value,
-        ME_GD_BETA_BRANCH_CAPACITY,
+        'manage_guard_beta_branch_capacity',
         [companyId, companyId2],
       );},...owner0(db),...owner1(db),...owner2(db),reviewedInvitation:async(company_id:string,id:string)=>{const row=await owner2(db).reviewedInvitation(company_id,id);return row?iamJsonField(row as unknown as Record<string,unknown>,'payload') as typeof row:null;},...owner3(db),prepareAcceptanceAudit(value:string,key:string,id:string,value2:string,id2:string,now:number){return nativeWorkflowWrite('wf_native_beta_invitation_sources_2',[value,key,id,value2,id2,now]);},async batch(effects){await executeWithNativeEffects(db,effects,{db,now:Date.now()});},commit:(...args)=>nativeManageCommit(db,...args),authorityGuard:(...args)=>authorityGuard(db,...args),memberStatements:(...args)=>memberStatements(db,...args),branchStatements:(...args)=>branchStatements(db,...args)};}
 function application(db:SqlDatabase){return createBetaTeamApplication({parseGrant:input=>grantInput.parse(input),repository:repository(db),clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:sha256,requireCompanyAuthority:(...args)=>inward(()=>requireCompanyAuthority(db,...args)),requireFreshMfa:(...args)=>inward(()=>requireFreshMfa(...args)),invitationCommand:(actor,key,operation,input,permission,action)=>inward(()=>iamCommand(db as PostgresDatabase,actor,key,operation,input,permission,c=>action(invitation(db,c))))});}

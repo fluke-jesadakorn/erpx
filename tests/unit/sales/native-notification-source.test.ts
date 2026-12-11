@@ -5,10 +5,6 @@ import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import {
-  SALES_RD_NOTIFICATION_SOURCE_DEV,
-  SALES_RD_NOTIFICATION_SOURCE_PROD,
-} from '../../../modules/sales/server/src/adapters/native-sales-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -29,8 +25,8 @@ function rustSql(constant: string): string {
 }
 
 const families = [
-  ['DEV', 'SQL_NOTIFICATION_SOURCE_DEV', SALES_RD_NOTIFICATION_SOURCE_DEV, 1438, '6e7549ae15e02405837a5c54303e1586b55d8bdb56fae07350577f4172af1d50'],
-  ['PROD', 'SQL_NOTIFICATION_SOURCE_PROD', SALES_RD_NOTIFICATION_SOURCE_PROD, 1439, 'c1c3cacfdd40fb256879ac629c66a776dad7791086467ed0f84b774c77491d68'],
+  ['DEV', 'SQL_NOTIFICATION_SOURCE_DEV', 'sales_rd_notification_source_dev', 1438, '6e7549ae15e02405837a5c54303e1586b55d8bdb56fae07350577f4172af1d50'],
+  ['PROD', 'SQL_NOTIFICATION_SOURCE_PROD', 'sales_rd_notification_source_prod', 1439, 'c1c3cacfdd40fb256879ac629c66a776dad7791086467ed0f84b774c77491d68'],
 ] as const;
 
 describe('native Sales notification source reads', () => {
@@ -54,9 +50,9 @@ describe('native Sales notification source reads', () => {
   });
 
   test('TS adapter selects the owner kind by environment with no SQL mirror', () => {
-    expect(transport).toContain(`export const SALES_RD_NOTIFICATION_SOURCE_DEV = '${SALES_RD_NOTIFICATION_SOURCE_DEV}';`);
-    expect(transport).toContain(`export const SALES_RD_NOTIFICATION_SOURCE_PROD = '${SALES_RD_NOTIFICATION_SOURCE_PROD}';`);
-    expect(purchases).toContain("const kind=process.env.NODE_ENV==='production'?SALES_RD_NOTIFICATION_SOURCE_PROD:SALES_RD_NOTIFICATION_SOURCE_DEV;");
+    expect(transport).not.toContain('SALES_RD_NOTIFICATION_SOURCE_DEV');
+    expect(transport).not.toContain('SALES_RD_NOTIFICATION_SOURCE_PROD');
+    expect(purchases).toContain("const kind=process.env.NODE_ENV==='production'?'sales_rd_notification_source_prod':'sales_rd_notification_source_dev';");
     expect(purchases).toContain('nativeSalesReadFirst<SalesNotificationSource>(kind,[id],database)');
     expect(purchases).not.toContain('jsonb_build_array(n.id');
     expect(purchases).not.toContain('scheduledFeaturePredicate');
@@ -68,13 +64,13 @@ describe('native Sales notification source reads', () => {
     for (const literal of [
       'const orderDeliveryExistsSql=',
       'const commandAuditPrefixSql=',
-      'const allRows=',
       'const factKind=',
       'const scopedSource=',
       'const ecommerceOrderScope=',
-    ]) expect(obligations).toContain(literal);
-    expect(read('followup-purchases.ts')).toContain('const followupExists=');
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows=');
+    expect(read('followup-purchases.ts')).not.toContain('const followupExists=');
     expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
   });
 });

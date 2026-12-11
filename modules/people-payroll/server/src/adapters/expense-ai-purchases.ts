@@ -1,4 +1,4 @@
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import 'server-only';
@@ -13,13 +13,13 @@ import {withExpensePurchasedCommand,expenseFinalRead} from '@erpx/people-payroll
  * I/O remains outside these short claim/renew/completion transactions. */
 export async function withExpenseAiPurchasedMutation<Result>(owner:SqlDatabase,id:string,run:(database:SqlDatabase)=>Promise<Result>){
  if(await peoplePackageEnforcementMode()==='disabled')return run(owner);
- const selected=(await nativePeoplePayrollReadAll<{image:string;actor_json:string|null;company_id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE,[id],owner)).results[0];
+ const selected=(await nativePeoplePayrollReadAll<{image:string;actor_json:string|null;company_id:string}>('people_payroll_rd_expense_ai_job_source',[id],owner)).results[0];
  if(!selected?.actor_json)throw new ApiError(403,'EXPENSE_ACCESS_CHANGED','The original Expense job has no current queued author.');
  const actor:StaffActor=JSON.parse(selected.actor_json);requireJobAuthority(actor);if(actor.companyId!==selected.company_id)throw new ApiError(403,"EXPENSE_ACCESS_CHANGED","The queued author belongs to a different Company.");
  return withExpensePurchasedCommand(owner,actor,{key:`expense-ai-job:${id}`,replay:false,purpose:'settle-existing'},async database=>{
-  if((await nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE,[id],database)).results[0]?.image!==selected.image)throw new ApiError(409,'AI_STALE','The original Expense job source changed.');
+  if((await nativePeoplePayrollReadAll<{image:string}>('people_payroll_rd_expense_ai_job_source',[id],database)).results[0]?.image!==selected.image)throw new ApiError(409,'AI_STALE','The original Expense job source changed.');
   const result=await run(database);
-  expenseFinalRead(database,actor,async()=>{if((await nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE,[id],database)).results[0]?.image!==selected.image)throw new ApiError(409,'AI_STALE','The original Expense job source changed before commit.');});
+  expenseFinalRead(database,actor,async()=>{if((await nativePeoplePayrollReadAll<{image:string}>('people_payroll_rd_expense_ai_job_source',[id],database)).results[0]?.image!==selected.image)throw new ApiError(409,'AI_STALE','The original Expense job source changed before commit.');});
   return result;
  });
 }
@@ -32,12 +32,12 @@ export async function withExpenseAiPurchasedClaim<Result>(owner:SqlDatabase,id:s
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'EXPENSE_TRANSACTION_REQUIRED','Expense AI claims require their original Holding transaction.');
  try{return await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  const before=(await nativePeoplePayrollReadAll<{image:string;actor_json:string|null;company_id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE,[id],database)).results[0];
+  const before=(await nativePeoplePayrollReadAll<{image:string;actor_json:string|null;company_id:string}>('people_payroll_rd_expense_ai_job_source',[id],database)).results[0];
   if(!before)return run(database);
   await database.batch(companyPurchaseReadLocks(database,before.company_id).slice(1));
   const scope={companyId:before.company_id,capability:'people.expenses',purpose:'settle-existing' as const};await checkPurchasedCapability(database,mode,scope);
   const result=await run(database);await flushFinanceDeferredEffects(database);
-  if((await nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_EXPENSE_AI_JOB_SOURCE,[id],database)).results[0]?.image!==before.image)throw new ApiError(409,'AI_STALE','The original Expense job binding changed while claiming.');
+  if((await nativePeoplePayrollReadAll<{image:string}>('people_payroll_rd_expense_ai_job_source',[id],database)).results[0]?.image!==before.image)throw new ApiError(409,'AI_STALE','The original Expense job binding changed while claiming.');
   await checkPurchasedCapability(database,mode,scope);return result;
  });}catch(error){throw purchaseCommandFailure(error)??error;}
 }

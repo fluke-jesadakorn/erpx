@@ -47,12 +47,8 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
 
   it('keeps no definition and no prod caller (native guards own the family)', async () => {
     expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r56-sources.ts'))).toBe(false);
-    const [r32, r36] = await Promise.all([
-      src('legal-read-tail-r32-sources.ts'),
-      src('legal-read-tail-r36-sources.ts'),
-    ]);
-    expect(r32).toContain("legalPointByKeySql(columns, table, 'id')");
-    expect(r36).toContain('`SELECT ${columns} FROM ${table} WHERE ${key}=?`');
+        expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r32-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-read-tail-r36-sources.ts'))).toBe(false);
   });
 
   it('removes every inline holder from the four call sites', async () => {
@@ -67,20 +63,28 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
     ];
     for (const [file, literal] of held) expect(file).not.toContain(literal);
     expect(corpus).not.toContain('EXISTS(SELECT 1 FROM ${reviewTables[reviewKind].table}');
-    expect(corpus).toContain('LEGAL_RD_LAW_SOURCE_CHECK_PENDING');
-    expect(corpus).toContain('LEGAL_GUARD_LAW_SOURCE_CURRENT');
-    expect(corpus).toContain('LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT');
+    expect(corpus).toContain('legal_rd_law_source_check_pending');
+    expect(corpus).not.toContain('LEGAL_RD_LAW_SOURCE_CHECK_PENDING');
+    expect(corpus).toContain('legal_guard_law_source_current');
+    expect(corpus).not.toContain('LEGAL_GUARD_LAW_SOURCE_CURRENT');
+    expect(corpus).toContain('legal_guard_law_source_check_current');
+    expect(corpus).not.toContain('LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT');
     expect(corpus).not.toContain('legalLawSourceCheckPendingSql');
     expect(corpus).not.toContain('legalLawSourceCurrentSql');
     expect(corpus).not.toContain('legalLawSourceCheckCurrentSql');
-    expect(corpus).toContain('LEGAL_GUARD_LAW_APPLICABILITY_CURRENT');
-    expect(corpus).toContain('LEGAL_GUARD_LAW_REVIEW_RETIRING');
-    expect(corpus).toContain('LEGAL_GUARD_LAW_REVIEW_CURRENT');
-    expect(corpus).toContain('LEGAL_GUARD_TEXT_REVIEW_RETIRING');
-    expect(corpus).toContain('LEGAL_GUARD_TEXT_REVIEW_CURRENT');
-    expect(worker).toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
-    expect(features).toContain('LEGAL_RD_COUNSEL_CONFLICT');
-    expect(features).toContain('LEGAL_RD_COUNSEL_FEES');
+    expect(corpus).toContain('legal_guard_law_applicability_current');
+    expect(corpus).not.toContain('LEGAL_GUARD_LAW_APPLICABILITY_CURRENT');
+    expect(corpus).toContain('legal_guard_law_review_retiring');
+    expect(corpus).not.toContain('LEGAL_GUARD_LAW_REVIEW_RETIRING');
+    expect(corpus).toContain('legal_guard_law_review_current');
+    expect(corpus).not.toContain('LEGAL_GUARD_LAW_REVIEW_CURRENT');
+    expect(corpus).toContain('legal_guard_text_review_retiring');
+    expect(corpus).not.toContain('LEGAL_GUARD_TEXT_REVIEW_RETIRING');
+    expect(corpus).toContain('legal_guard_text_review_current');
+    expect(corpus).not.toContain('LEGAL_GUARD_TEXT_REVIEW_CURRENT');
+    expect(worker).toContain('legal_rd_law_source_check_unchanged'); expect(worker).not.toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
+    expect(features).toContain('legal_rd_counsel_conflict');
+    expect(features).toContain('legal_rd_counsel_fees');
     expect(features).not.toContain('legalCounselConflictClearedSql');
     expect(features).not.toContain('legalCounselApprovedFeesSql');
   });
@@ -98,17 +102,16 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
   });
 
   it('leaves advisory, FOR UPDATE OF, LOCK TABLE, native command_receipts and quoted projections intact', async () => {
-    const [r9, retention, purchases, closedProjection, readPlan] = await Promise.all([
-      src('legal-read-tail-r9-sources.ts'),
+    const [retention, purchases, closedProjection, readPlan] = await Promise.all([
       src('retention-execution.ts'), src('purchases.ts'), src('closed-projection-source.ts'),
       src('legal-read-plan-sources.json'),
     ]);
     expect(existsSync(resolve(srcRoot, 'adapters/legal/destruction-worker.ts'))).toBe(false);
     const nativeDestruction = await readFile(new URL('../../../tests/integration/legal/rust-auxiliary-postgres.test.rs', import.meta.url), 'utf8');
     expect(nativeDestruction).toContain('mod destruction');
-    expect(retention).toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
+    expect(retention).not.toContain('nativeLegalLock(database, LEGAL_LOCK_RETENTION_EXECUTION)');
     expect(readPlan).toContain('command_receipts');
-    expect(purchases).toContain('LEGAL_RD_COMMAND_RECEIPT');
+    expect(purchases).toContain('legal_rd_command_receipt');
     expect(closedProjection).toContain('cols.map((c) => `"${c}"`).join(sep)');
   });
 

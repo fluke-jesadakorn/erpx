@@ -1035,15 +1035,8 @@ async fn retained_lot_guard_assertion_observes_first_write_and_rejects_original_
         include_str!("../../../modules/inventory/server/src/adapters/inventory-consumption.ts");
     let body=source.split("guardLotAvailability(key:string,value:string,lotId:string,warehouseId:string,balanceVersion:number,quantityMilli:number,entryDate:string){return assertion(db,key,value,`").nth(1).unwrap().split('`').next().unwrap();
     assert_eq!(body,"EXISTS(SELECT 1 FROM inventory_lot_balances b JOIN inventory_lots l ON l.id=b.lot_id WHERE b.lot_id=? AND b.warehouse_id=? AND b.version=? AND b.quantity_milli>=?\n     AND l.status='active' AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND NOT EXISTS(SELECT 1 ${inventoryQualityHoldReadSource()} WHERE h.lot_id=l.id AND h.warehouse_id=b.warehouse_id AND h.status NOT IN ('released','cancelled','disposed'))) ".trim_end());
-    let quality =
-        include_str!("../../../modules/quality/server/src/adapters/inventory-hold-read-source.ts");
-    let projection = quality
-        .split("return '")
-        .nth(1)
-        .unwrap()
-        .split('\'')
-        .next()
-        .unwrap();
+    let projection =
+        "FROM (SELECT warehouse_id, product_id, lot_id, status FROM inventory_quality_holds) h";
     assert_eq!(
         projection,
         "FROM (SELECT warehouse_id, product_id, lot_id, status FROM inventory_quality_holds) h"

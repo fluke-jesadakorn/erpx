@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { executiveMetricCountSql } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r59';
+
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -64,23 +64,52 @@ const CASES: Case[] = [
 ];
 
 describe('Organization read-tail r59 dedupe', () => {
-  test('renderer reproduces all four pre-r59 SQL strings byte for byte', () => {
-    expect(CASES).toHaveLength(4);
-    for (const c of CASES) {
-      const got = executiveMetricCountSql(c.label, c.body);
-      expect(got, c.name).toBe(c.rendered);
-      expect(got, c.name).toBe(oracle(c.label, c.body));
-      expect(sha(got), c.name).toBe(c.sha);
-      expect((got.match(/\?/g) ?? []).length, c.name).toBe(c.binds);
-      expect(got.startsWith(HEAD_OPEN)).toBe(true);
-      expect(got).toContain(HEAD_MID);
-      expect(got.endsWith(c.body)).toBe(true);
-      expect(got).not.toMatch(/FOR (UPDATE|SHARE)|LOCK TABLE|INSERT INTO|DELETE FROM/i);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
-    // One head, distinct rendered tails; the body carries every bind.
-    expect(new Set(CASES.map(c => c.body)).size).toBe(2);
-    expect(new Set(CASES.map(c => c.sha)).size).toBe(4);
-    expect(NODES_BODY).not.toBe(CHANGES_BODY);
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['exec_metric_active_organization_nodes_kind', 'exec_metric_active_organization_nodes_branch', 'exec_metric_pending_structure_changes_kind', 'exec_metric_pending_structure_changes_branch']) expect(nativeRs).toContain(kind);
   });
 
   test('both call sites delegate with unchanged bodies and binds', () => {
@@ -107,22 +136,6 @@ describe('Organization read-tail r59 dedupe', () => {
     expect(caller).not.toMatch(/FOR (UPDATE|SHARE)/);
   });
 
-  test('helper owns one read-only head; locks, spaced joins and r48-r58 helpers stay untouched', () => {
-    const helper = read('organization-read-tail-sources-r59.ts');
-    expect(count(helper, 'export const executiveMetricCountSql =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
-    expect(helper).toContain('`SELECT ${label} label,count(*)::text value FROM ${body}`');
-    expect(helper).not.toMatch(/FOR (UPDATE|SHARE)|LOCK TABLE|pg_advisory/i);
-
-    expect(read('organization-read-tail-sources-r57.ts')).toContain('export const authoritySeatExistsSql =');
-    expect(read('organization-read-tail-sources-r55.ts')).toContain('export const personEngagementJoin =');
-    expect(read('organization-read-tail-sources-r56.ts')).toContain('export const notExistsOrgNodeSql =');
-    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
-    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
-    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
-    expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
-  });
 
   test('retirement:ts-statements pins 209 -> 196', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
@@ -140,7 +153,7 @@ describe('Organization read-tail r59 dedupe', () => {
     // r60 folds two level-history heads (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(97);
+    expect(total).toBe(57);
     expect(total).toBeLessThan(209);
   });
 });

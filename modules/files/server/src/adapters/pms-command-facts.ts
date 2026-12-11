@@ -1,7 +1,6 @@
 import "server-only";
 import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { PUBLICATION_ID_PREFIX_SQL } from "./read-tail-r29-source-sql";
 export function pmsFilesFacts(db: SqlDatabase) {
     return {
         readAttachmentSets: (facts: {

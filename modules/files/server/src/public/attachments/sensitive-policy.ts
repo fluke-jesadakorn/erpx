@@ -1,1 +1,1 @@
-export {sensitiveAttachmentPolicies,isSensitiveAttachmentTarget,authorizeSensitiveAttachmentTarget,sensitiveAttachmentTargetVersionGuard,sensitiveAttachmentRecordVersionStep} from "@erpx/files-server/adapters/attachments/sensitive-policy";
+export {sensitiveAttachmentPolicies,authorizeSensitiveAttachmentTarget,sensitiveAttachmentTargetVersionGuard,sensitiveAttachmentRecordVersionStep} from "@erpx/files-server/adapters/attachments/sensitive-policy";

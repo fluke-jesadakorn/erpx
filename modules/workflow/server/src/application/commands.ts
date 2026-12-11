@@ -10,7 +10,7 @@ export interface CommandRepository<Effect> {
   audit(actor:CommandActor,id:string,operation:string,recordId:string,version:number,now:number,eventId:string):Effect|Promise<Effect>;
   outbox(actor:CommandActor,id:string,operation:string,recordId:string,version:number,state:unknown,scope:Pick<CommandActor,'companyId'|'branchId'|'departmentId'>,now:number,eventId:string):Effect|Promise<Effect>;
 }
-export interface CommandPorts<Effect> {
+interface CommandPorts<Effect> {
   repository:CommandRepository<Effect>;
   clock:Clock; identifiers:IdentifierSource;
   digest(value:unknown):Promise<string>;

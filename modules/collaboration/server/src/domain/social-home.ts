@@ -5,7 +5,7 @@ import type { Mention } from '@erpx/collaboration-server/domain/social-text';
 import type { RichContent } from "@erpx/platform-shared-ui/lib/home-rich-content";
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 export type Actor = WorkContext;
-export const postContentBlockSchema = z.discriminatedUnion("type", [
+const postContentBlockSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("text"), text: z.string().max(30000) }),
     z.object({
         type: z.literal("image"),
@@ -18,9 +18,9 @@ export const postContentBlockSchema = z.discriminatedUnion("type", [
 ]);
 export const postContentSchema = z.array(postContentBlockSchema).max(100);
 export type PostContent = z.infer<typeof postContentSchema>;
-export const postPurposeSchema = z.enum(["update", "plan", "blocker", "handover", "announcement"]);
+const postPurposeSchema = z.enum(["update", "plan", "blocker", "handover", "announcement"]);
 export type PostPurpose = z.infer<typeof postPurposeSchema>;
-export const postAudienceSchema = z.discriminatedUnion("kind", [
+const postAudienceSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("company") }),
     z.object({ kind: z.literal("branch"), id: z.string().min(1).max(160) }),
     z.object({ kind: z.literal("department"), id: z.string().min(1).max(160) }),

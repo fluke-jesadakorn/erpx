@@ -13,7 +13,7 @@ export function selectOneSql(suffix = '') { return `${platformReadHeads.selectOn
 /** The single inert placeholder statement SQL returned to existing caller
  * batches after a native write. Kept here once so owner writers never repeat
  * the same fixed statement in every command step. */
-export const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();
+const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();
 
 /**
  * The single write transport for all remaining Platform Administration owner writes.
@@ -22,7 +22,7 @@ export const NATIVE_OWNER_WRITE_NOOP_SQL = selectOneSql();
  * outbox ledger in one Rust transaction. No SQL, no JSON SQL mirror and no
  * fallback exist here: a missing transport or invalid reply fails closed.
  */
-export type OwnerWriteConfig = Readonly<{
+type OwnerWriteConfig = Readonly<{
   privateBaseUrl: string;
   holdingSlug: string;
   holdingId: string;
@@ -30,14 +30,14 @@ export type OwnerWriteConfig = Readonly<{
   timeoutMs: number;
 }>;
 
-export type OwnerWriteOptions = Readonly<{
+type OwnerWriteOptions = Readonly<{
   /** Control-side route (default: caller-bound Holding route). */
   control?: boolean;
   companyId?: string;
   now?: number;
 }>;
 
-export class NativeOwnerWriteError extends Error {
+class NativeOwnerWriteError extends Error {
   readonly status?: number;
   constructor(code: string, status?: number) {
     super('The native Platform Administration owner write could not be completed.');
@@ -131,10 +131,6 @@ function directHttp(
     outgoing.write(body);
     outgoing.end();
   });
-}
-
-export function nativeOwnerWriteAvailable(): boolean {
-  return process.env.ERPX_NATIVE_PLATFORM_OWNER_WRITE_CONFIG !== undefined;
 }
 
 /** Execute one owner write in Rust. `key` is the Idempotency-Key; `now` is the

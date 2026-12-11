@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_ATTACHMENT_ASSIGNMENT_SHARE, PC_ATTACHMENT_WORKSPACE_LOCK, planIdentityControlRead } from "./native-control-read-plan";
+import { planIdentityControlRead } from "./native-control-read-plan";
 export function attachmentServiceIdentityAccessFacts(db: SqlDatabase) {
     return { readActiveWorkContexts2: async (facts: {
             sessionId: string;
@@ -12,7 +12,7 @@ export function attachmentServiceIdentityAccessFacts(db: SqlDatabase) {
                 revision: number;
                 expires_at: number;
                 user_id: string;
-            }>(db, await planIdentityControlRead(PC_ATTACHMENT_WORKSPACE_LOCK, [facts.sessionId, facts.companyId])),
+            }>(db, await planIdentityControlRead('pc_attachment_workspace_lock', [facts.sessionId, facts.companyId])),
         readAssignments3: async (facts: {
             assignmentId: string;
             assignmentVersion: number;
@@ -23,5 +23,5 @@ export function attachmentServiceIdentityAccessFacts(db: SqlDatabase) {
             departmentId: string | null;
         }) => await executeNativeFirst<{
                 id: string;
-            }>(db, await planIdentityControlRead(PC_ATTACHMENT_ASSIGNMENT_SHARE, [facts.assignmentId, facts.assignmentVersion, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId])) };
+            }>(db, await planIdentityControlRead('pc_attachment_assignment_share', [facts.assignmentId, facts.assignmentVersion, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId])) };
 }

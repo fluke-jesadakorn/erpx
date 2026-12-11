@@ -5,18 +5,19 @@ vi.mock('server-only', () => ({}));
 import {
   nativeInventoryReadAll,
   nativeInventoryReadFirst,
-  INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE,
-  INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE,
-  INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION,
-  INVENTORY_RD_POSTED_TRANSIT_TRANSFER,
-  INVENTORY_RD_TRANSFER_BY_ID,
-  INVENTORY_RD_TRANSIT_DISPATCH_LINES,
-  INVENTORY_RD_TRANSIT_DETAIL_LOTS,
-  INVENTORY_RD_SELECTABLE_TRANSIT_LOTS,
-  INVENTORY_RD_TRANSIT_LINES,
-  INVENTORY_RD_TRANSIT_LIST,
-  INVENTORY_RD_TRANSIT_SCOPED,
 } from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+
+const INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION = 'inventory_rd_transit_events_with_resolution';
+const INVENTORY_RD_TRANSIT_DETAIL_LOTS = 'inventory_rd_transit_detail_lots';
+const INVENTORY_RD_TRANSIT_LINES = 'inventory_rd_transit_lines';
+const INVENTORY_RD_TRANSIT_LIST = 'inventory_rd_transit_list';
+const INVENTORY_RD_TRANSIT_SCOPED = 'inventory_rd_transit_scoped';
+
+// Retired to the native transfer reads (native_command_sql.rs); literal kind oracles.
+const INVENTORY_RD_POSTED_TRANSIT_TRANSFER = 'inventory_rd_posted_transit_transfer';
+const INVENTORY_RD_TRANSFER_BY_ID = 'inventory_rd_transfer_by_id';
+const INVENTORY_RD_TRANSIT_DISPATCH_LINES = 'inventory_rd_transit_dispatch_lines';
+const INVENTORY_RD_SELECTABLE_TRANSIT_LOTS = 'inventory_rd_selectable_transit_lots';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src/adapters');
 const src = (name: string) => readFileSync(resolve(srcRoot, name), 'utf8');
@@ -25,8 +26,8 @@ const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 
 /** Byte oracles captured verbatim from the retired HEAD TypeScript literals. */
 const RETIRED = {
-  INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE: 'SELECT * FROM inventory_order_reservations WHERE order_line_id=? AND quantity_milli>consumed_milli+released_milli AND expires_at>floor(extract(epoch FROM statement_timestamp())*1000)::bigint ORDER BY created_at,id',
-  INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE: 'SELECT * FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?',
+  'inventory_rd_order_reservations_by_line': 'SELECT * FROM inventory_order_reservations WHERE order_line_id=? AND quantity_milli>consumed_milli+released_milli AND expires_at>floor(extract(epoch FROM statement_timestamp())*1000)::bigint ORDER BY created_at,id',
+  'inventory_rd_lot_balance_by_lot_warehouse': 'SELECT * FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?',
   INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION: 'SELECT e.*,(SELECT r.kind FROM inventory_transit_events r WHERE r.proposal_id=e.id) resolution FROM inventory_transit_events e WHERE e.transit_id=? ORDER BY e.created_at,e.id',
   INVENTORY_RD_POSTED_TRANSIT_TRANSFER: "SELECT id,version FROM inventory_transfers WHERE id=? AND company_id=? AND status='posted' AND delivery_mode='transit'",
   INVENTORY_RD_TRANSFER_BY_ID: 'SELECT * FROM inventory_transfers WHERE id=?',
@@ -72,8 +73,8 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     }));
 
   const cases = [
-    [INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE, ['line1'], false],
-    [INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE, ['lot1', 'w1'], true],
+    ['inventory_rd_order_reservations_by_line', ['line1'], false],
+    ['inventory_rd_lot_balance_by_lot_warehouse', ['lot1', 'w1'], true],
     [INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION, ['transit1'], false],
     [INVENTORY_RD_POSTED_TRANSIT_TRANSFER, ['transfer1', 'company'], true],
     [INVENTORY_RD_TRANSFER_BY_ID, ['transfer1'], true],
@@ -113,16 +114,16 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     for (const [, lit] of Object.entries(RETIRED)) {
       expect(facts + transit).not.toContain(lit);
     }
-    expect(facts).toContain('INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE');
-    expect(facts).toContain('INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE');
-    expect(transit).toContain('INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION');
+    expect(facts).toContain('inventory_rd_order_reservations_by_line');
+    expect(facts).toContain('inventory_rd_lot_balance_by_lot_warehouse');
+    expect(transit).toContain("'inventory_rd_transit_events_with_resolution'");
     expect(transit).not.toContain('INVENTORY_RD_POSTED_TRANSIT_TRANSFER');
     expect(transit).not.toContain('INVENTORY_RD_TRANSFER_BY_ID');
     expect(transit).not.toContain('INVENTORY_RD_TRANSIT_DISPATCH_LINES');
-    expect(transit).toContain('INVENTORY_RD_TRANSIT_DETAIL_LOTS');
+    expect(transit).toContain("'inventory_rd_transit_detail_lots'");
     expect(transit).not.toContain('INVENTORY_RD_SELECTABLE_TRANSIT_LOTS');
     for (const kind of [INVENTORY_RD_TRANSIT_SCOPED, INVENTORY_RD_TRANSIT_LIST, INVENTORY_RD_TRANSIT_LINES]) {
-      expect(transit).toContain(kind.toUpperCase());
+      expect(transit).toContain(`'${kind}'`);
       expect(src('native_command_sql.rs')).toContain(kind);
     }
     expect(transit).not.toContain('FROM inventory_transit_lines l ${inventorycommerceProjection.lineProduct}');
@@ -130,12 +131,15 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     // Bridge emits no SQL of its own.
     const bridge = src('native-inventory-read.ts');
     for (const lit of Object.values(RETIRED)) expect(bridge).not.toContain(lit);
+    for (const name of ['INVENTORY_RD_POSTED_TRANSIT_TRANSFER', 'INVENTORY_RD_TRANSFER_BY_ID', 'INVENTORY_RD_TRANSIT_DISPATCH_LINES', 'INVENTORY_RD_SELECTABLE_TRANSIT_LOTS']) {
+      expect(bridge).not.toContain('export const ' + name);
+    }
   });
 
   it('registered native SQL is byte-identical to the retired TypeScript literals', () => {
     const rust = src('native_command_sql.rs');
     for (const [name, sql] of Object.entries(RETIRED)) {
-      const constName = name.replace('INVENTORY_RD_', 'SQL_RD_').toUpperCase();
+      const constName = name.toUpperCase().replace('INVENTORY_RD_', 'SQL_RD_');
       const re = new RegExp('const ' + constName + ': &str =\\s*(?:\\n\\s*)?"((?:[^"\\\\]|\\\\.)*)"');
       const m = rust.match(re);
       expect(m, constName).not.toBeNull();
@@ -170,7 +174,8 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(134);
+    // Lane 272 retires the dead final-root owner projection adapter: 79 -> 78.
+    expect(total).toBe(54);
     expect(total).toBeLessThan(299);
   });
 });

@@ -38,9 +38,9 @@ describe("Identity command policy inside an owned transaction", () => {
     it("records receipt and audit after a successful independent change", async () => { const c = command(); expect(await c.run(iamActor, "command-key", "review.decide", { review: "id" }, "iam.manage")).toEqual({ ok: true }); expect(c.tx.freshMfa).toHaveBeenCalledOnce(); expect(c.tx.recordReceipt).toHaveBeenCalledWith(expect.objectContaining({ operation: "review.decide", digest: "digest" }), { ok: true }, 1000); expect(c.tx.recordAudit).toHaveBeenCalledOnce(); });
 });
 import { createBeginMfa, createVerifyMfa, createRequireFreshMfa } from "@erpx/identity-access-server/application/mfa";
-import { createIamAuthority, createCurrentPersonPrincipals, type IamAuthorityPorts } from "@erpx/identity-access-server/application/authority";
+import { createIamAuthority } from "@erpx/identity-access-server/application/authority";
 const mfaActor = { userId: 'user', sessionId: 'session' };
-function authority(): IamAuthorityPorts { return { role: async () => role, member: async () => null, person: async () => null, aliases: async () => [], emergency: async () => null, hrAppointment: async () => null, now: () => 1000, error }; }
+function authority(): Parameters<typeof createIamAuthority>[0] { return { role: async () => role, member: async () => null, person: async () => null, aliases: async () => [], emergency: async () => null, hrAppointment: async () => null, now: () => 1000, error }; }
 describe('Identity MFA, principals and emergency access policies', () => {
     it('requires a recent verified session through the native verification port', async () => { const verified = vi.fn(async () => false); await expect(createRequireFreshMfa({ ready: async () => { }, now: () => 400000, isoNow: () => 'timestamp', error, verified })(mfaActor)).rejects.toMatchObject({ code: 'FRESH_MFA_REQUIRED' }); expect(verified).toHaveBeenCalledWith(mfaActor, 100000, 'timestamp'); });
     it('rejects stale sign-in evidence before generating or sealing MFA secrets', async () => { const secret = vi.fn(() => 'secret'); await expect(createBeginMfa({ throttle: async () => { }, enabled: async () => false, sessionCreated: async () => new Date(0).toISOString(), now: () => 400000, error, secret, seal: async (s) => s, enroll: async () => { } })(mfaActor)).rejects.toMatchObject({ code: 'REAUTHENTICATION_REQUIRED' }); expect(secret).not.toHaveBeenCalled(); });
@@ -48,15 +48,18 @@ describe('Identity MFA, principals and emergency access policies', () => {
     it('rejects the same TOTP counter and concurrent activation before recording freshness', async () => { const verified = vi.fn(async () => { }); await expect(createVerifyMfa({ throttle: async () => { }, enrollment: async () => ({ secret: 'sealed', last_counter: 0 }), now: () => 90000, error, open: async () => 'secret', matches: () => true, activate: async () => false, verified })(mfaActor, '123456')).rejects.toMatchObject({ code: 'MFA_REPLAY' }); expect(verified).not.toHaveBeenCalled(); });
     it('denies suspended and stale directory identities before deriving principal aliases', async () => { const p = authority(); p.member = async () => ({ status: 'active', login_policy: 'directory', version: 1, person_id: null, principal_id: 'dir', enabled: true, observed_at: -299000, connection_status: 'active' }); await expect(createIamAuthority(p)('company', 'user', 'employee')).rejects.toMatchObject({ code: 'DIRECTORY_ACCESS_UNAVAILABLE' }); p.member = async () => ({ status: 'suspended', login_policy: 'local', version: 1, person_id: null, principal_id: 'local', enabled: true, observed_at: 1000, connection_status: 'active' }); await expect(createIamAuthority(p)('company', 'user', 'employee')).rejects.toMatchObject({ code: 'IDENTITY_SUSPENDED' }); });
     it('requires an active emergency elevation and deduplicates approved person aliases', async () => { const p = authority(); p.member = async () => ({ status: 'active', login_policy: 'emergency', version: 2, person_id: 'person', principal_id: 'local:user', enabled: true, observed_at: 1000, connection_status: 'active' }); await expect(createIamAuthority(p)('company', 'user', 'holding_owner', 'session')).rejects.toMatchObject({ code: 'EMERGENCY_ACCESS_REQUIRED' }); p.emergency = async () => ({ expires_at: 5000 }); p.aliases = async () => ['user', 'alias', 'alias']; expect(await createIamAuthority(p)('company', 'user', 'holding_owner', 'session')).toMatchObject({ personUserIds: ['user', 'alias'], emergencyUntil: 5000, identityVersion: 2 }); });
-    it('does not select an ambiguous principal successor', async () => { expect([...(await createCurrentPersonPrincipals({ successors: async () => [{ original_id: 'old', current_id: 'one' }, { original_id: 'old', current_id: 'two' }] })('company', ['old'])).entries()]).toEqual([['old', 'old']]); });
 });
 
 it('keeps one fixed POS Stripe holding-assignment role projection for both facts reads', async () => {
     const { readFile } = await import("node:fs/promises");
     const source = await readFile(new URL("../../../modules/identity-access/server/src/adapters/pos-stripe-facts.ts", import.meta.url), "utf8");
-    expect(source).toContain("const holdingAssignmentRoleSql");
-    expect(source.split('assignmentRoleSql("scope_kind=\'holding\' AND revoked_at IS NULL AND valid_from<=? AND valid_until>?")').length - 1).toBe(1);
-    expect(source.split("one(db,holdingAssignmentRoleSql,").length - 1).toBe(2);
+    // Lane 825: the TS statement head is retired; both reads plan the one
+    // native pc_pos_holding_assignment_role statement instead.
+    expect(source).not.toContain("assignmentRoleSql");
+    expect(source).not.toContain("holdingAssignmentRoleSql");
+    expect(source.split("pc_pos_holding_assignment_role").length - 1).toBe(2);
+    expect(source.split("planIdentityStatement(db,HOLDING_ASSIGNMENT_ROLE_KIND,").length - 1).toBe(1);
+    expect(source.split("readHoldingAssignmentRole(db,facts)").length - 1).toBe(2);
 });
 
 it('keeps one fixed Records active-assignment projection for the TypeScript facts read and the native principal search', async () => {
@@ -73,7 +76,8 @@ it('keeps one fixed People roster role-authorization projection for both facts r
     const { readFile } = await import("node:fs/promises");
     const source = await readFile(new URL("../../../modules/identity-access/server/src/adapters/people-roster-facts.ts", import.meta.url), "utf8");
     // r14: the roster projection now shares the owner's single role probe literal.
-    expect(source).toContain("import { PC_ROLE_ALLOWS_QUERY, planIdentityControlRead } from \"./native-control-read-plan\";");
+    expect(source).toContain("import { planIdentityControlRead } from \"./native-control-read-plan\";");
     expect(source).not.toContain("SELECT 1 WHERE iam_role_allows(?,?,?)");
-    expect(source.split("planIdentityControlRead(PC_ROLE_ALLOWS_QUERY").length - 1).toBe(2);
+    expect(source.split("planIdentityControlRead(\"pc_role_allows_query\"").length - 1).toBe(2);
 });
+

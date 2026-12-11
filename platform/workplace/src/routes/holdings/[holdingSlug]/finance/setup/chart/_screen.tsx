@@ -11,7 +11,7 @@ import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { readFinanceSetup } from "../_native-setup";
 import { nativeChartAccounts } from "@erpx/finance-ui/lib/native-finance-setup";
-import { ledgerWorkspace } from "@erpx/finance-server/public/ledger";
+import { nativeJournalList } from "@erpx/finance-ui/lib/native-journal-list";
 import { FinanceStarterControls } from "@erpx/finance-ui/components/finance-starter-controls";
 
 export default async function FinanceSetupPage({ params, searchParams }: {
@@ -23,7 +23,6 @@ export default async function FinanceSetupPage({ params, searchParams }: {
     const { holdingSlug } = await params, query = searchParams ? await searchParams : {}, requestedChart = typeof query.chart === "string" ? query.chart : null;
     const actor = await requireWorkContext(holdingSlug), base = workspaceBase(publicScope(actor));
     
-    const setup = (await readFinanceSetup(actor, holdingSlug)).setup, ledger = setup.charts.length ? await ledgerWorkspace(actor, requestedChart ?? undefined) : null;
     const nativeActor = actor.authority && actor.iam
       ? {
           userId: actor.userId,
@@ -50,6 +49,7 @@ export default async function FinanceSetupPage({ params, searchParams }: {
           iam: { permissions: actor.iam.permissions },
         }
       : undefined;
+    const setup = (await readFinanceSetup(actor, holdingSlug)).setup, ledger = setup.charts.length ? await nativeJournalList(nativeActor, holdingSlug, { chart: requestedChart ?? undefined }) ?? null : null;
     const nativeChart = await nativeChartAccounts(nativeActor, holdingSlug, requestedChart ?? (ledger?.chart.id as string | undefined) ?? (setup.charts[0]?.id as string | undefined));
     const step = "chart";
     

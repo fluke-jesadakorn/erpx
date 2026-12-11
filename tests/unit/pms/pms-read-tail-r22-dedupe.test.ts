@@ -25,9 +25,13 @@ async function tsFiles(directory: URL): Promise<string[]> {
 describe('pms read-tail r22 byte-identical fragment dedupe', () => {
   it('declares each shared SQL text exactly once', async () => {
     const shared = await src(SHARED);
-    for (const sql of [STRIPE_REFUND, ROLLOUT_ENABLED, ROLLOUT_ACTIVE, RECIPIENT_FROM]) {
+    for (const sql of [RECIPIENT_FROM]) {
       expect(shared.split(sql).length - 1).toBe(1);
     }
+    expect(shared).not.toContain(STRIPE_REFUND);
+    expect(shared).not.toContain('PMS_STRIPE_REFUND_COLUMNS_SQL');
+    expect(shared).not.toContain(ROLLOUT_ENABLED);
+    expect(shared).not.toContain(ROLLOUT_ACTIVE);
   });
 
   it('retires every stripe-refund column reader to the native read kinds', async () => {
@@ -36,27 +40,29 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
       expect(text.split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(0);
       expect(text).not.toContain(STRIPE_REFUND);
     }
-    expect(await src(STRIPE_CALL_SITES[0])).toContain('PMS_RD_STRIPE_REFUNDS');
+    expect(await src(STRIPE_CALL_SITES[0])).toContain("'pms_rd_stripe_refunds'");
     const details = await src(STRIPE_CALL_SITES[2]);
-    expect(details).toContain('PMS_RD_REFUND_DETAIL_BOOKING');
-    expect(details).toContain('PMS_RD_REFUND_DETAIL_COUNTER');
+    expect(details).toContain("'pms_rd_refund_detail_booking'");
+    expect(details).toContain("'pms_rd_refund_detail_counter'");
     expect((await src('adapters/native_read_sql.rs')).split(STRIPE_REFUND).length - 1).toBe(3);
   });
 
   it('routes every rollout reader through native kinds with no inline literal', async () => {
     for (const name of ENABLED_CALL_SITES) {
       const text = await src(name);
-      expect(text).toContain('PMS_RD_ROLLOUT_ENABLED');
-      expect(text).toContain('PMS_RD_ROLLOUT_ACTIVE');
       expect(text).not.toContain(ROLLOUT_ENABLED);
       expect(text).not.toContain(ROLLOUT_ACTIVE);
     }
+    expect(await src(ENABLED_CALL_SITES[0])).toContain("'pms_rd_rollout_enabled'");
+    expect(await src(ENABLED_CALL_SITES[0])).toContain("'pms_rd_rollout_active'");
+    expect(await src(ENABLED_CALL_SITES[1])).toContain('PMS_RD_ROLLOUT_ENABLED');
+    expect(await src(ENABLED_CALL_SITES[1])).toContain('PMS_RD_ROLLOUT_ACTIVE');
     // The feature guard's rollout condition moved to the Rust dynamic
     // planner (built/eng kinds); neither rollout reader renders it in TS.
     expect(await src(ENABLED_CALL_SITES[0])).not.toContain('PMS_ROLLOUT_ACTIVE_SQL');
-    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_GUARD_FEATURE_ROLLOUT_BUILT');
-    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_GUARD_FEATURE_ROLLOUT_ENG');
-    expect(await src(ENABLED_CALL_SITES[0])).toContain('PMS_GUARD_FEATURE_ISOLATED_ENG');
+    expect(await src(ENABLED_CALL_SITES[0])).toContain("'pms_guard_feature_rollout_built'");
+    expect(await src(ENABLED_CALL_SITES[0])).toContain("'pms_guard_feature_rollout_eng'");
+    expect(await src(ENABLED_CALL_SITES[0])).toContain("'pms_guard_feature_isolated_eng'");
     expect(await src(ENABLED_CALL_SITES[1])).not.toContain('PMS_ROLLOUT_ACTIVE_SQL');
   });
 
@@ -71,21 +77,22 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe).toContain('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID');
+    expect(stripe).toContain("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id'");
     expect(stripe).not.toContain('FOR UPDATE');
     const rollout = await src('adapters/feature-availability.ts');
-    expect(rollout).toContain('nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT');
+    expect(rollout).toContain("nativePmsLockStatement('pms_lock_feature_rollout'");
     expect(rollout).not.toContain('FOR SHARE');
     const r21 = await src('adapters/pms-read-tail-r21-sql.ts');
     expect(r21.split('CROSS JOIN (SELECT ?::text user_id) recipient').length - 1).toBe(1);
-    expect(await src('adapters/collaboration-home-sources.ts')).toContain('nativePmsGuard(PMS_GUARD_COLLABORATION_SOURCE');
-    expect(await src('adapters/pms-read-tail-r35-sql.ts')).toContain('PMS_RECIPIENT_CROSS_JOIN_SQL');
+    expect(await src('adapters/collaboration-home-sources.ts')).toContain("nativePmsGuard('pms_guard_collaboration_source'");
+    expect(await src('adapters/collaboration-home-sources.ts')).not.toContain('PMS_GUARD_COLLABORATION_SOURCE');
+    expect(await src('adapters/pms-read-tail-r21-sql.ts')).toContain('PMS_RECIPIENT_CROSS_JOIN_SQL');
   });
 
   it('lowers the pms owner SELECT KPI strictly below the r21 after=474 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(116);
+    expect(count).toBe(60);
     expect(count).toBeLessThan(474);
   });
 });

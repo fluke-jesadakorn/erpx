@@ -3,7 +3,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createCapacityPlanner, type CapacityInput } from "@erpx/planning-server/application/capacity";
 import type { CapacityOperation } from "@erpx/planning-server/domain/capacity";
-import {nativePlanningReadAll,nativePlanningReadFirst,PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,PLANNING_RD_CAPACITY_CALENDAR,PLANNING_RD_CAPACITY_OPERATIONS} from "./native-planning-read";
+import {nativePlanningReadAll,nativePlanningReadFirst} from "./native-planning-read";
 
 /** Bound to the caller's connection, including an existing native transaction.
  * The three fixed capacity statements are owner-planned native kinds; this
@@ -11,9 +11,9 @@ import {nativePlanningReadAll,nativePlanningReadFirst,PLANNING_RD_CAPACITY_ALLOC
 export async function calculateProductionCapacity(db: SqlDatabase, actor: WorkContext, input: CapacityInput) {
   return createCapacityPlanner({
     repository: {
-      operations: (specificationId, companyId) => nativePlanningReadAll<CapacityOperation>(PLANNING_RD_CAPACITY_OPERATIONS, [specificationId, companyId], db),
-      calendar: (resourceId, date) => nativePlanningReadFirst<{ available_minutes: number; version: number }>(PLANNING_RD_CAPACITY_CALENDAR, [resourceId, date], db),
-      allocatedMinutes: async (resourceId, date) => Number((await nativePlanningReadFirst<{ minutes: number }>(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES, [resourceId, date], db))?.minutes ?? 0),
+      operations: (specificationId, companyId) => nativePlanningReadAll<CapacityOperation>("capacity.operations", [specificationId, companyId], db),
+      calendar: (resourceId, date) => nativePlanningReadFirst<{ available_minutes: number; version: number }>("capacity.calendar", [resourceId, date], db),
+      allocatedMinutes: async (resourceId, date) => Number((await nativePlanningReadFirst<{ minutes: number }>("capacity.allocated-minutes", [resourceId, date], db))?.minutes ?? 0),
     }, error: (status, code, message) => new ApiError(status, code, message),
   })(actor.companyId, input);
 }

@@ -1,4 +1,4 @@
-export type BoundedUploadRequest=Pick<Request,"headers"|"body">;
+type BoundedUploadRequest=Pick<Request,"headers"|"body">;
 export function createBoundedAttachmentUpload(error:(status:number,code:string,message:string)=>Error){
 const ATTACHMENT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 

@@ -7,7 +7,7 @@ import {type ApprovalView} from '@erpx/workflow-server/public/approvals';
 import {attachmentsV2Readable} from "@erpx/files-server/public/attachments/feature";
 import {nativeExpenseEmployment,nativeExpenseRequirements} from '@erpx/people-payroll-server/adapters/expense-requirements';
 import type {ExpenseRow} from '@erpx/people-payroll-server/adapters/expenses';
-import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_AUDIT,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_PARTICIPANTS,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_LEGACY,PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_CURRENT} from './native-people-payroll-read';
+import {nativePeoplePayrollReadAll} from './native-people-payroll-read';
 
 export interface ExpenseBatchFacts {
   auditReader(actor:StaffActor,row:ExpenseRow):Promise<boolean>;
@@ -25,9 +25,9 @@ export async function expenseBatchFacts(db:SqlDatabase, actor:WorkContext, rows:
   const receiptEncoded=JSON.stringify(receiptRows.map(row=>String(row.id)));
   const workflowIds=rows.filter(row=>!receiptRows.includes(row) && !row.cancelled_at || readerIds.includes(String(row.id))).map(row=>String(row.id));
   const [audit, participants, receipts, approval] = await Promise.all([
-    readerIds.length ? nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_BATCH_AUDIT,[actor.companyId,readerEncoded,actor.companyId,actor.assignmentId,now,now],db) : Promise.resolve({results:[]}),
-    readerIds.length ? nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_EXPENSE_BATCH_PARTICIPANTS,[readerEncoded,actor.companyId,actor.userId],db) : Promise.resolve({results:[]}),
-    receiptRows.length ? nativePeoplePayrollReadAll<{id:string}>(attachmentsV2Readable()?PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_CURRENT:PEOPLE_PAYROLL_RD_EXPENSE_BATCH_RECEIPT_LEGACY,[receiptEncoded],db) : Promise.resolve({results:[]}),
+    readerIds.length ? nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_expense_batch_audit',[actor.companyId,readerEncoded,actor.companyId,actor.assignmentId,now,now],db) : Promise.resolve({results:[]}),
+    readerIds.length ? nativePeoplePayrollReadAll<{id:string}>('people_payroll_rd_expense_batch_participants',[readerEncoded,actor.companyId,actor.userId],db) : Promise.resolve({results:[]}),
+    receiptRows.length ? nativePeoplePayrollReadAll<{id:string}>(attachmentsV2Readable()?'people_payroll_rd_expense_batch_receipt_current':'people_payroll_rd_expense_batch_receipt_legacy',[receiptEncoded],db) : Promise.resolve({results:[]}),
     expenseApprovalReadBatch(db,actor,workflowIds),
   ]);
   const auditors=new Set(audit.results.map(row=>row.id)), participantsById=new Set(participants.results.map(row=>row.id)), receiptIds=new Set(receipts.results.map(row=>row.id));

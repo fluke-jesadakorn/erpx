@@ -1,8 +1,7 @@
 import { staffHandler } from "@erpx/work-projection-server/public/staff-api";
 import { canonicalDestinationLinks } from "@erpx/work-projection-ui/lib/destination-links";
-import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import {
-  nativeStaffWorkAvailable,
   nativeStaffWorkCommand,
 } from "@erpx/operations-server/public/native-staff-work-page";
 
@@ -30,11 +29,6 @@ export async function POST(request: Request, context: Context) {
   const { holdingSlug, path = [] } = await context.params;
   const instanceId = nativeRerouteId(path);
   if (instanceId !== null) {
-    if (!nativeStaffWorkAvailable())
-      return Response.json(
-        { error: { code: "NATIVE_APPROVAL_REROUTE_UNAVAILABLE", message: "The native Approval owner is unavailable." } },
-        { status: 503, headers },
-      );
     try {
       const key = request.headers.get("Idempotency-Key") ?? "";
       const body = await request.clone().json();
@@ -55,6 +49,18 @@ export async function POST(request: Request, context: Context) {
         error.code === "APPROVAL_INSTANCE_NOT_FOUND"
       )
         return retained(request, context);
+      // A missing native transport fails closed with the reroute owner's
+      // unavailable answer instead of the retained handler.
+      if (
+        error instanceof ApiError &&
+        (error.code === "NATIVE_OPERATIONS_UNAVAILABLE" ||
+          error.code === "NATIVE_OPERATIONS_CONFIGURATION_INVALID")
+      )
+        return Response.json(
+          { error: { code: "NATIVE_APPROVAL_REROUTE_UNAVAILABLE", message: "The native Approval owner is unavailable." } },
+          { status: 503, headers },
+        );
+      if (error instanceof ApiError) return errorResponse(error);
       throw error;
     }
   }

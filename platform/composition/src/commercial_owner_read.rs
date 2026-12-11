@@ -36,14 +36,23 @@ impl OwnerReadBackend for CommercialOwnerReadBackend {
         >,
     > {
         Box::pin(async move {
-            match erpx_commerce_server::public::native_commerce_read_sql::plan_commerce_dynamic(
-                kind, values,
-            ) {
-                Some((sql, binds)) => Ok(Some(OwnerReadResponse {
+            if let Some((sql, binds)) =
+                erpx_commerce_server::public::native_commerce_read_sql::plan_commerce_dynamic(
+                    kind, values,
+                )
+            {
+                return Ok(Some(OwnerReadResponse {
                     data: serde_json::json!({"sql": sql, "values": binds}),
-                })),
-                None => Ok(None),
+                }));
             }
+            if let Some((sql, binds)) =
+                erpx_commercial_server::public::owner_read::plan_dynamic(kind, values)
+            {
+                return Ok(Some(OwnerReadResponse {
+                    data: serde_json::json!({"sql": sql, "values": binds}),
+                }));
+            }
+            Ok(None)
         })
     }
 }

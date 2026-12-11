@@ -74,7 +74,4 @@ export type ProjectCostSourceRow = {
     debit: string;
     remaining: string;
 };
-export type ProjectFinanceScope = ProjectRow & {
-    branch_id: string | null;
-    department_id: string | null;
-};
+

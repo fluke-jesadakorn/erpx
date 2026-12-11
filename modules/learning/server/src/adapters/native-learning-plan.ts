@@ -16,127 +16,50 @@ import artifact from "@erpx/platform-catalogue/release-artifact.json" with { typ
  * the caller's version check and locks keep the caller's order and scope.
  * Missing configuration or an unknown kind fails closed with no TS fallback.
  */
-export const LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE = 'learning_rd_attachment_purchase_course_source';
-export const LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE = 'learning_rd_attachment_purchase_assignment_source';
-export const LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED = 'learning_rd_attachment_purchase_assignment_source_owned';
-export const LEARNING_GUARD_ATTACHMENT_PURCHASE_COURSE_SOURCE = 'learning_guard_attachment_purchase_course_source';
-export const LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE = 'learning_guard_attachment_purchase_assignment_source';
-export const LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED = 'learning_guard_attachment_purchase_assignment_source_owned';
-export const LEARNING_RD_ATTACHMENT_READ_IMAGE = 'learning_rd_attachment_read_image';
-export const LEARNING_RD_SENSITIVE_LEARNING_COURSE = 'learning_rd_sensitive_learning_course';
-export const LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT = 'learning_rd_sensitive_learning_assignment';
-export const LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION = 'learning_guard_sensitive_attachment_course_version';
-export const LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION = 'learning_wr_sensitive_attachment_course_version';
-export const LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION = 'learning_guard_sensitive_attachment_assignment_version';
-export const LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION = 'learning_wr_sensitive_attachment_assignment_version';
-export const LEARNING_LOCK_BENEFIT_ELIGIBILITY_SOURCES = 'learning_lock_benefit_eligibility_sources';
-export const LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES = 'learning_lock_attachment_purchase_sources';
-export const LEARNING_LOCK_ATTACHMENT_READ_SOURCES = 'learning_lock_attachment_read_sources';
-export const LEARNING_RD_BENEFIT_ELIGIBILITY_WITNESS = 'learning_rd_benefit_eligibility_witness';
-export const LEARNING_LOCK_BENEFIT_ELIGIBILITY_SETTLEMENT = 'learning_lock_benefit_eligibility_settlement';
-export const LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS = 'learning_rd_assignment_command_witness';
-export const LEARNING_RD_LEARNER_REFERENCE_COURSE = 'learning_rd_learner_reference_course';
-export const LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS = 'learning_rd_learner_reference_assignments';
-export const LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE = 'learning_rd_assignment_reference_source';
-export const LEARNING_RD_ASSIGNMENT_REQUIRED_FOR = 'learning_rd_assignment_required_for';
-export const LEARNING_RD_METRIC_CURRENT_ASSIGNMENT = 'learning_rd_metric_current_assignment';
-export const LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES = 'learning_lock_package_obligation_sources';
-export const LEARNING_RD_PACKAGE_OBLIGATIONS = 'learning_rd_package_obligations';
-export const LEARNING_LOCK_PEOPLE_EVALUATION_SOURCES = 'learning_lock_people_evaluation_sources';
-export const LEARNING_RD_PURCHASE_TARGET_COURSE = 'learning_rd_purchase_target_course';
-export const LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT = 'learning_rd_purchase_target_assignment';
-export const LEARNING_RD_PURCHASE_TARGET_CERTIFICATE = 'learning_rd_purchase_target_certificate';
-export const LEARNING_LOCK_PURCHASE_SOURCES = 'learning_lock_purchase_sources';
-export const LEARNING_RD_PURCHASE_READ_WITNESS = 'learning_rd_purchase_read_witness';
-export const LEARNING_RD_COMMAND_RECEIPT_OPERATION = 'learning_rd_command_receipt_operation';
-export const LEARNING_RD_NATIVE_SOURCE_IDENTITY = 'learning_rd_native_source_identity';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_OPEN = 'learning_rd_people_evaluation_image_open';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PERMITTED = 'learning_rd_people_evaluation_image_enforced_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED = 'learning_rd_people_evaluation_image_enforced_denied';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN = 'learning_rd_people_evaluation_rows_open';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED = 'learning_rd_people_evaluation_rows_enforced_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED = 'learning_rd_people_evaluation_rows_enforced_denied';
 /** People-evaluation enforced production renders (fixed FALSE scheduled
  * segment). Dynamic engineering/rollout renders use the scheduled-template
  * kinds below; no TS fallback remains. */
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_PERMITTED = 'learning_rd_people_evaluation_image_enforced_prod_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED = 'learning_rd_people_evaluation_image_enforced_prod_denied';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED = 'learning_rd_people_evaluation_rows_enforced_prod_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED = 'learning_rd_people_evaluation_rows_enforced_prod_denied';
-export const LEARNING_RD_RECORD_READ_DEV_PERMITTED = 'learning_rd_record_read_dev_permitted';
-export const LEARNING_RD_RECORD_READ_DEV_DENIED = 'learning_rd_record_read_dev_denied';
-export const LEARNING_RD_RECORD_READ_PROD_PERMITTED = 'learning_rd_record_read_prod_permitted';
-export const LEARNING_RD_RECORD_READ_PROD_DENIED = 'learning_rd_record_read_prod_denied';
-export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ = 'learning_rd_current_assignment_records_read';
 /** Bind-parameterized current-assignment kind for any other permission: the
  * permission rides the iam_role_allows bind slot (bind index 3, after the
  * assignment/user/role triple), byte-identical to the closed kinds with the
  * literal swapped for a bind. */
-export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION = 'learning_rd_current_assignment_records_any_permission';
-export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE = 'learning_rd_current_assignment_records_write';
-export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW = 'learning_rd_current_assignment_records_review';
-export const LEARNING_RD_ATTACHMENT_CURRENT_PLAIN = 'learning_rd_attachment_current_plain';
-export const LEARNING_RD_ATTACHMENT_CURRENT_HR = 'learning_rd_attachment_current_hr';
-export const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY = 'learning_rd_attachment_current_authority';
-export const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'learning_rd_attachment_current_authority_hr';
 /** Executive metric breakdown kinds shared with the Rust registry in
  * `native_plan_sql.rs` (metric x source mode x collapsed label). Enforced
  * variants serve the purchased-history wrapped source; enforced-prod variants
  * serve the fixed FALSE scheduled render. Values stay caller-built in bind
  * order; numeric range binds must be non-negative safe integers. */
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH = 'learning_rd_exec_metric_completions_open_branch';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT = 'learning_rd_exec_metric_completions_open_department';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH = 'learning_rd_exec_metric_completions_open_month';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH = 'learning_rd_exec_metric_completions_enforced_branch';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT = 'learning_rd_exec_metric_completions_enforced_department';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH = 'learning_rd_exec_metric_completions_enforced_month';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH = 'learning_rd_exec_metric_completions_enforced_prod_branch';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT = 'learning_rd_exec_metric_completions_enforced_prod_department';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH = 'learning_rd_exec_metric_completions_enforced_prod_month';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS = 'learning_rd_exec_metric_overdue_open_status';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH = 'learning_rd_exec_metric_overdue_open_branch';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT = 'learning_rd_exec_metric_overdue_open_department';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE = 'learning_rd_exec_metric_overdue_open_title';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS = 'learning_rd_exec_metric_overdue_enforced_status';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH = 'learning_rd_exec_metric_overdue_enforced_branch';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT = 'learning_rd_exec_metric_overdue_enforced_department';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE = 'learning_rd_exec_metric_overdue_enforced_title';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS = 'learning_rd_exec_metric_overdue_enforced_prod_status';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH = 'learning_rd_exec_metric_overdue_enforced_prod_branch';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT = 'learning_rd_exec_metric_overdue_enforced_prod_department';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE = 'learning_rd_exec_metric_overdue_enforced_prod_title';
 /** People-evaluation scheduled-template kinds: one template per site x
  * permitted/denied carrying a single scheduled slot, shared by the eng kind
  * (trailing validated segment) and built kind (segment constructed from
  * the compiled artifact, failing closed while unbuilt). */
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED = 'learning_rd_people_evaluation_image_scheduled_eng_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_image_scheduled_eng_denied';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_image_scheduled_built_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_image_scheduled_built_denied';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_eng_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_rows_scheduled_eng_denied';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_built_permitted';
-export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_rows_scheduled_built_denied';
+const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED = 'learning_rd_people_evaluation_image_scheduled_eng_permitted';
+const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_image_scheduled_eng_denied';
+const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_image_scheduled_built_permitted';
+const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_image_scheduled_built_denied';
+const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_eng_permitted';
+const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_rows_scheduled_eng_denied';
+const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_built_permitted';
+const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_rows_scheduled_built_denied';
 /** Executive-metric and record-read scheduled-template kinds. Record-read
  * is eng-only (learning is outside the pilot release scope); executive-metric
  * also carries built kinds sharing the eng templates, segment constructed
  * from the compiled artifact and failing closed while unbuilt. */
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_completions_scheduled_eng_branch';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_eng_department';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH = 'learning_rd_exec_metric_completions_scheduled_eng_month';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS = 'learning_rd_exec_metric_overdue_scheduled_eng_status';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_eng_branch';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_eng_department';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE = 'learning_rd_exec_metric_overdue_scheduled_eng_title';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH = 'learning_rd_exec_metric_completions_scheduled_built_branch';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_built_department';
-export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH = 'learning_rd_exec_metric_completions_scheduled_built_month';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS = 'learning_rd_exec_metric_overdue_scheduled_built_status';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_built_branch';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_built_department';
-export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE = 'learning_rd_exec_metric_overdue_scheduled_built_title';
-export const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED = 'learning_rd_record_read_scheduled_eng_permitted';
-export const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED = 'learning_rd_record_read_scheduled_eng_denied';
+const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_completions_scheduled_eng_branch';
+const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_eng_department';
+const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH = 'learning_rd_exec_metric_completions_scheduled_eng_month';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS = 'learning_rd_exec_metric_overdue_scheduled_eng_status';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_eng_branch';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_eng_department';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE = 'learning_rd_exec_metric_overdue_scheduled_eng_title';
+const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH = 'learning_rd_exec_metric_completions_scheduled_built_branch';
+const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_built_department';
+const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH = 'learning_rd_exec_metric_completions_scheduled_built_month';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS = 'learning_rd_exec_metric_overdue_scheduled_built_status';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_built_branch';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_built_department';
+const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE = 'learning_rd_exec_metric_overdue_scheduled_built_title';
+const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED = 'learning_rd_record_read_scheduled_eng_permitted';
+const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED = 'learning_rd_record_read_scheduled_eng_denied';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;
@@ -360,7 +283,7 @@ export async function nativeLearningReadAll<T>(
   return executeNativeAll<T>(db, plannedRead(kind, values));
 }
 
-export type NativeLearningPlan = Readonly<{
+type NativeLearningPlan = Readonly<{
   kind: string;
   sql: string;
   values: readonly LearningPlanValue[];

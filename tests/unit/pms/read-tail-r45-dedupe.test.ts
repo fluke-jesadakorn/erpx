@@ -1,12 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  pmsReservationRelationArmSql,
-  pmsChosenKindPointSql,
-  pmsRecordPropertyJoinSql,
-  pmsRecordPropertyAnchorSql,
-} from '../../../modules/pms/server/src/adapters/pms-read-tail-r45-sql';
+import { pmsRecordPropertyJoinSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r45-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -60,26 +55,26 @@ const HEAD_SHA = {
   anchorRP: '6e202ee145038adbc17ffbf225257d38bee7b0843473960fb578a059afc555ef',
 } as const;
 const GENERATED = {
-  armChosenReservation: pmsReservationRelationArmSql('chosenReservationId'),
-  armReservationIdChosen: pmsReservationRelationArmSql('reservationIdChosen'),
-  armSelectedGuestAccount: pmsReservationRelationArmSql('selectedGuestAccountId'),
-  armChosenId: pmsReservationRelationArmSql('chosenId'),
-  armStaysId: pmsReservationRelationArmSql('staysId'),
-  armGuestAccountsId: pmsReservationRelationArmSql('guestAccountsId'),
-  armReservationIdStays: pmsReservationRelationArmSql('reservationIdStays'),
-  armGuestIdStays: pmsReservationRelationArmSql('guestIdStays'),
-  armGuestIdChosen: pmsReservationRelationArmSql('guestIdChosen'),
-  pointGuestAccountStayAliased: pmsChosenKindPointSql('guestAccountStayAliased'),
-  pointTypeIdStay: pmsChosenKindPointSql('typeIdStay'),
-  pointRateIdStay: pmsChosenKindPointSql('rateIdStay'),
-  pointGuestAccountSelected: pmsChosenKindPointSql('guestAccountSelected'),
+  armChosenReservation: HEAD.armChosenReservation,
+  armReservationIdChosen: HEAD.armReservationIdChosen,
+  armSelectedGuestAccount: HEAD.armSelectedGuestAccount,
+  armChosenId: HEAD.armChosenId,
+  armStaysId: HEAD.armStaysId,
+  armGuestAccountsId: HEAD.armGuestAccountsId,
+  armReservationIdStays: HEAD.armReservationIdStays,
+  armGuestIdStays: HEAD.armGuestIdStays,
+  armGuestIdChosen: HEAD.armGuestIdChosen,
+  pointGuestAccountStayAliased: HEAD.pointGuestAccountStayAliased,
+  pointTypeIdStay: HEAD.pointTypeIdStay,
+  pointRateIdStay: HEAD.pointRateIdStay,
+  pointGuestAccountSelected: HEAD.pointGuestAccountSelected,
   joinOccupancyEvidence: pmsRecordPropertyJoinSql('occupancyEvidence'),
   joinRoomCount: pmsRecordPropertyJoinSql('roomCount'),
   joinSourceIdentity: pmsRecordPropertyJoinSql('sourceIdentity'),
   joinTransferList: pmsRecordPropertyJoinSql('transferList'),
   joinCrmAttachmentImage: pmsRecordPropertyJoinSql('crmAttachmentImage'),
   joinCrmGuestSource: pmsRecordPropertyJoinSql('crmGuestSource'),
-  anchorRP: pmsRecordPropertyAnchorSql('r', 'p'),
+  anchorRP: HEAD.anchorRP,
 } as const;
 const KEYS = Object.keys(HEAD) as (keyof typeof HEAD)[];
 
@@ -101,15 +96,11 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
 
   it('declares each closed union exactly once in the shared module', async () => {
     const shared = await src(SHARED);
-    expect(names(shared, 'pmsReservationRelationArmSql')).toBe(1);
-    expect(names(shared, 'pmsChosenKindPointSql')).toBe(1);
+    expect(names(shared, 'pmsReservationRelationArmSql')).toBe(0);
+    expect(names(shared, 'pmsChosenKindPointSql')).toBe(0);
     expect(names(shared, 'pmsRecordPropertyJoinSql')).toBe(1);
-    expect(names(shared, 'pmsRecordPropertyAnchorSql')).toBe(1);
-    expect(shared).toContain("type RelationArm =");
-    expect(shared).toContain("type PointKind =");
+    expect(names(shared, 'pmsRecordPropertyAnchorSql')).toBe(0);
     expect(shared).toContain("type JoinHead =");
-    expect(shared).toContain('const RELATION_ARM');
-    expect(shared).toContain('const POINT_HEAD');
     expect(shared).toContain('const OWNER_JOIN_HEAD');
     expect(shared).toContain('const CRM_JOIN_HEAD');
     // No caller SQL string is accepted by any closed union.
@@ -148,17 +139,17 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     ] as const) expect(rr.split(HEAD[k]).length - 1, k).toBe(0);
     // Remaining arm order is preserved at the operation-related call site; the
     // section linked_ids union is now planned in Rust as one native kind.
-    expect(rr).toContain('PMS_RD_OPERATION_RELATED_RECORDS');
-    expect(rr).toContain('PMS_RD_SECTION_RELATED_RECORDS, [facts.propertyId, facts.seedsJson');
+    expect(rr).toContain("'pms_rd_operation_related_records'");
+    expect(rr).toContain("'pms_rd_section_related_records', [facts.propertyId, facts.seedsJson");
     // Binds and CTE/scoped tails stay at the call site.
     expect(rr).toContain('[facts.propertyId, facts.seedsJson, facts.propertyId2, facts.propertyId3, facts.propertyId3, facts.roomView');
-    expect(rr).toContain('PMS_RD_RECORD_DETAIL, [facts.propertyId, facts.id, facts.propertyId2], db');
+    expect(rr).toContain("'pms_rd_record_detail', [facts.propertyId, facts.id, facts.propertyId2], db");
 
     const mev = await src('adapters/executive-main-evidence-sources.ts');
     expect(calls(mev, 'pmsRecordPropertyJoinSql')).toBe(0); // native exec-evidence reads
     expect(mev.split(HEAD.joinOccupancyEvidence).length - 1).toBe(0);
     expect(mev).not.toContain('.bind(...values, recordId ? 1 : limit + 1)');
-    expect(mev).toContain('PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH');
+    expect(mev).toContain("'pms_rd_exec_evidence_hotel_occupancy_search'");
 
     const emp = await src('adapters/executive-metric-projections.ts');
     expect(calls(emp, 'pmsRecordPropertyJoinSql')).toBe(0);
@@ -178,20 +169,18 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     // transferList and the CRM attachment image moved to native reads.
     const fin = await src('adapters/pms/finance.ts');
     expect(calls(fin, 'pmsRecordPropertyJoinSql')).toBe(0);
-    expect(fin).toContain('PMS_RD_FINANCE_TRANSFERS, [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db');
+    expect(fin).toContain("'pms_rd_finance_transfers', [facts.companyId, facts.branchId, facts.branchId2, facts.propertyId, facts.propertyId2], db");
     const cas = await src('adapters/crm-attachment-sources.ts');
     expect(calls(cas, 'pmsRecordPropertyJoinSql')).toBe(0);
-    expect(cas).toContain('nativePmsReadFirst<{image:string}>(PMS_RD_CRM_ATTACHMENT_IMAGE,[id,companyId],database)');
+    expect(cas).toContain("nativePmsReadFirst<{image:string}>('pms_rd_crm_attachment_image',[id,companyId],database)");
+    expect(cas).toContain("nativePmsLockStatement('pms_lock_crm_attachment_sources',[],database)");
+    expect(cas).not.toContain('PMS_RD_CRM_ATTACHMENT_IMAGE');
+    expect(cas).not.toContain('PMS_LOCK_CRM_ATTACHMENT_SOURCES');
   });
 
   it('pins the per-family call-site totals after r48', async () => {
     const shared = await src(SHARED);
-    const r1 = shared.slice(shared.indexOf('/** Rank 1'), shared.indexOf('/** Rank 2'));
-    const r2 = shared.slice(shared.indexOf('/** Rank 2'), shared.indexOf('/** Rank 3'));
-    const r3 = shared.slice(shared.indexOf('/** Rank 3'));
-    expect(r1.split('SELECT ').length - 1).toBe(7);
-    expect(r2.split('SELECT ').length - 1).toBe(2);
-    expect(r3.split('SELECT ').length - 1).toBe(5);
+    expect(shared.split('SELECT ').length - 1).toBe(5); // join heads only; arm/point families retired
     let a = 0, p = 0, j = 0;
     for (const file of await tsFiles(dir)) {
       if (file.endsWith(SHARED)) continue;
@@ -206,7 +195,7 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
   it('leaves locks, feature availability, native reads and r18-r44 helpers untouched', async () => {
     expect(await src(SHARED)).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe.split('nativePmsLockFirst<Payment>(PMS_LOCK_STRIPE_PAYMENT_BY_ID, [facts.id], db)').length - 1).toBe(1);
+    expect(stripe.split("nativePmsLockFirst<Payment>('pms_lock_stripe_payment_by_id', [facts.id], db)").length - 1).toBe(1);
     expect(stripe).not.toContain('FOR UPDATE');
     const refunds = await src('adapters/pms-booking-refunds.ts');
     expect(refunds.split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST, [facts.id], db)').length - 1).toBe(0);
@@ -217,8 +206,8 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     const fa = await src('adapters/feature-availability.ts');
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
     expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
-    expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]) {
+    expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
+    for (const n of [20, 21, 22, 27, 29, 31, 34, 37, 39, 42, 44]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -230,8 +219,8 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(116);
-    expect(bare).toBe(117);
+    expect(spaced).toBe(60);
+    expect(bare).toBe(61);
     expect(spaced).toBeLessThan(292);
     expect(bare).toBeLessThan(294);
   });

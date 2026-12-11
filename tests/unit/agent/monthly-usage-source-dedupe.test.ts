@@ -8,37 +8,27 @@ const src = (name: string) =>
 const monthlyUsageCols = "SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')";
 
 describe('Agent read-tail r8 monthly-usage source dedupe', () => {
-  it('authors the byte-identical monthly-usage projection once', async () => {
-    const helper = await src('adapters/agent-monthly-usage-source.ts');
-    expect(helper).toContain(`export const agentMonthlyUsageColsSql = "${monthlyUsageCols}";`);
-    expect(helper.match(/SELECT company_id,to_char\(/g)).toHaveLength(1);
+  it('retires the TS monthly-usage helper; the projection is authored once in Rust', async () => {
+    await expect(src('adapters/agent-monthly-usage-source.ts')).rejects.toThrow();
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain(monthlyUsageCols);
   });
 
-  it('routes both consumers through the shared core with unchanged rendered SQL', async () => {
-    const records = await src('adapters/records-ai-quota.ts');
-    const finance = await src('adapters/finance-ai-quota-sources.ts');
-    expect(records).toContain("export const agentWorkspaceMonthlyUsageSql = `${agentMonthlyUsageColsSql} AS month FROM ai_workspace_turns`;");
-    expect(finance).toContain('export const financeAiAgentUsageSql=`${agentMonthlyUsageColsSql} FROM ai_workspace_turns UNION ALL ${agentMonthlyUsageColsSql} FROM (${runtimeProjectionSources.executive_generation_jobs}) executive_generation_jobs`;');
-    expect(records).not.toContain(monthlyUsageCols);
-    expect(finance).not.toContain(monthlyUsageCols);
-    expect(records.match(/agentMonthlyUsageColsSql/g)).toHaveLength(2);
-    expect(finance.match(/agentMonthlyUsageColsSql/g)).toHaveLength(3);
+  it('retires the records and finance agent-usage adapters; the shared core stays authored once', async () => {
+    await expect(src('adapters/records-ai-quota.ts')).rejects.toThrow();
+    await expect(src('adapters/finance-ai-quota-sources.ts')).rejects.toThrow();
+    await expect(src('public/finance-ai-quota-sources.ts')).rejects.toThrow();
   });
 
-  it('renders the exact pre-dedupe statement text for every caller', async () => {
-    const { agentMonthlyUsageColsSql } = await import('../../../modules/agent/server/src/adapters/agent-monthly-usage-source');
-    expect(agentMonthlyUsageColsSql).toBe(monthlyUsageCols);
-    expect(`${agentMonthlyUsageColsSql} AS month FROM ai_workspace_turns`).toBe(
-      `${monthlyUsageCols} AS month FROM ai_workspace_turns`,
-    );
-    expect(`${agentMonthlyUsageColsSql} FROM ai_workspace_turns UNION ALL ${agentMonthlyUsageColsSql} FROM (jobs) executive_generation_jobs`).toBe(
-      `${monthlyUsageCols} FROM ai_workspace_turns UNION ALL ${monthlyUsageCols} FROM (jobs) executive_generation_jobs`,
-    );
+  it('renders the exact pre-dedupe statement text for every caller in the Rust registry', async () => {
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain(`${monthlyUsageCols} AS month FROM ai_workspace_turns`);
+    expect(registry).toContain(`${monthlyUsageCols} AS month FROM (SELECT`);
   });
 
   it('leaves the distinct translation guard untouched', async () => {
     const assistant = await src('adapters/workspace-assistant.ts');
     // The translation guard delegates with the closed `calls` alias.
-    expect(assistant).toContain('AGENT_GUARD_WORKSPACE_TRANSLATION_QUOTA');
+    expect(assistant).toContain("'ag_guard_workspace_translation_quota'");
   });
 });

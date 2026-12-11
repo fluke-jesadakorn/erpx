@@ -9,7 +9,7 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {acceptedReleasePredicate} from '@erpx/platform-administration-server/public/release-predicate';
 import {engineeringVerificationPredicate,isolatedEngineeringVerification} from '@erpx/platform-administration-server/public/engineering-verification';
 import {createFeatureAvailability,type FeatureAvailabilityRepository} from '@erpx/pms-server/application/feature-availability';
-import { fillScheduledFeatureFragment, nativePmsFeatureGuard, nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_FEATURE_ISOLATED_ENG, PMS_GUARD_FEATURE_ROLLOUT, PMS_GUARD_FEATURE_ROLLOUT_BUILT, PMS_GUARD_FEATURE_ROLLOUT_ENG, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES, PMS_SCHEDULED_FEATURE_CONTRACT } from './native-pms-read';
+import { fillScheduledFeatureFragment, nativePmsFeatureGuard, nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_SCHEDULED_FEATURE_CONTRACT } from './native-pms-read';
 /** Every production shape is planned in Rust: the fixed unbuilt guard, the
  * built-artifact guard (release literal substituted from the same compiled
  * artifact) and the engineering-attestation guards, whose renderer-computed
@@ -23,12 +23,12 @@ export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: 
     if (!isReleaseModule(moduleId)) {
         if (engineering === 'FALSE')
             throw new ApiError(403, 'FEATURE_COMING_SOON', 'This feature is outside the approved release scopes');
-        return [nativePmsFeatureGuard(PMS_GUARD_FEATURE_ISOLATED_ENG, key, 'isolated-engineering', [companyId, engineering])];
+        return [nativePmsFeatureGuard('pms_guard_feature_isolated_eng', key, 'isolated-engineering', [companyId, engineering])];
     }
-    const lock = nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db);
+    const lock = nativePmsLockStatement('pms_lock_feature_rollout', [companyId, moduleId], db);
     if (engineering === 'FALSE')
-        return artifact.softwareVersion === 'unbuilt' ? [lock, nativePmsGuard(PMS_GUARD_FEATURE_ROLLOUT, key, 'feature-rollout', [companyId, moduleId])] : [lock, nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_BUILT, key, 'feature-rollout', [companyId, moduleId])];
-    return [lock, nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_ENG, key, 'feature-rollout', [companyId, moduleId, companyId, engineering])];
+        return artifact.softwareVersion === 'unbuilt' ? [lock, nativePmsGuard('pms_guard_feature_rollout', key, 'feature-rollout', [companyId, moduleId])] : [lock, nativePmsFeatureGuard('pms_guard_feature_rollout_built', key, 'feature-rollout', [companyId, moduleId])];
+    return [lock, nativePmsFeatureGuard('pms_guard_feature_rollout_eng', key, 'feature-rollout', [companyId, moduleId, companyId, engineering])];
 }
 /** Caller-expression allow-list for the sync bundled scheduled-feature
  * contract: a bind placeholder or a bare/qualified identifier only, so no
@@ -59,14 +59,14 @@ export function scheduledFeaturePredicate(companyExpression: string, moduleId: s
     const accepted = isReleaseModule(moduleId) ? fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.exists, { company: 'engineering_subject.company_id', module: moduleId, active: activeRolloutPredicate('f') }) : 'FALSE';
     return fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.engineeringWrap, { accepted, engineering, company: companyExpression });
 }
-export function activeRolloutPredicate(alias: string) {
+function activeRolloutPredicate(alias: string) {
     if (!SCHEDULED_ALIAS.test(alias))
         scheduledContractUnavailable();
     return fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout, { alias, legal: acceptedReleasePredicate(`${alias}.company_id`, legalProductionScope.version), prod: acceptedReleasePredicate(`${alias}.company_id`) });
 }
 function repository(write:SqlDatabase):FeatureAvailabilityRepository{return {engineering:companyId=>isolatedEngineeringVerification(write,companyId),enabled: (companyId, modules) => nativePmsReadAll<{
             module_id: string;
-        }>(modules ? PMS_RD_ROLLOUT_ENABLED_MODULES : PMS_RD_ROLLOUT_ENABLED, modules ? [companyId, ...modules] : [companyId], write).then(rows => rows.results),active: (companyId, moduleId) => nativePmsReadFirst(PMS_RD_ROLLOUT_ACTIVE, [companyId, moduleId], write)};}
+        }>(modules ? 'pms_rd_rollout_enabled_modules' : 'pms_rd_rollout_enabled', modules ? [companyId, ...modules] : [companyId], write).then(rows => rows.results),active: (companyId, moduleId) => nativePmsReadFirst('pms_rd_rollout_active', [companyId, moduleId], write)};}
 const availability=createFeatureAvailability({environment:()=>process.env.NODE_ENV,deployment:()=>process.env.ERPX_ENVIRONMENT,error:(status,code,message)=>new ApiError(status,code,message)});
 export function assertProductionFeatureRoute(db: SqlDatabase, companyId: string, destination: string, method: string) { return availability.assertProductionFeatureRoute(repository(db), companyId, destination, method); }
 export async function assertProductionModuleEnabled(db: SqlDatabase, companyId: string, moduleId: string) {

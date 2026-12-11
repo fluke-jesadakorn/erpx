@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import ts from 'typescript';
 
 vi.mock('server-only', () => ({ }));
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
-const helper = readFileSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'), 'utf8');
 const customers = readFileSync(resolve(srcRoot, 'adapters/customers.ts'), 'utf8');
 
 // Pre-dedupe rendered literals copied from HEAD. The generator must compose both
@@ -21,17 +19,20 @@ const pre = {
 } as const;
 
 type Gen = (orders: string, columns: string, scope: string, purchaseWhere: string, predicate: string, order: string) => string;
+// Lane 206: the prod generator is retired; this test-local copy is retained
+// solely as the byte oracle for the native-owned heads/followups reads.
+const followupCustomerOrderRead = (
+  orders: string,
+  columns: string,
+  scope: string,
+  purchaseWhere: string,
+  predicate = '',
+  order = '',
+  extraJoin = '',
+) =>
+  `SELECT ${columns} FROM customer_followups c JOIN (${orders}) o ON o.id=c.order_id AND o.company_id=c.company_id${extraJoin} WHERE ${scope} AND ${purchaseWhere}${predicate ? ` AND ${predicate}` : ''}${order ? ` ${order}` : ''}`;
 function loadGenerator(): Gen {
-  const file = ts.createSourceFile('followup-customer-order-read.ts', helper, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const decls = file.statements
-    .filter(ts.isVariableStatement)
-    .flatMap(s => [...s.declarationList.declarations])
-    .filter(d => d.name.getText(file) === 'followupCustomerOrderRead');
-  expect(decls).toHaveLength(1);
-  const code = ts.transpileModule(`const ${decls[0].getText(file)};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  return new Function(`${code}\nreturn followupCustomerOrderRead;`)() as Gen;
+  return followupCustomerOrderRead as Gen;
 }
 
 describe('Sales read-tail r21 parameterized followup/customer order join family', () => {
@@ -51,11 +52,10 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
   );
 
   test('the family is one generator literal with native heads and followups callers and no inlining', () => {
-    expect(helper.match(/const followupCustomerOrderRead\s*=/g) ?? []).toHaveLength(1);
-    expect((helper.match(/SELECT/g) ?? []).length).toBe(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/followup-customer-order-read.ts'))).toBe(false);
     // heads site is native-owned now (3 ANY variants); generator call retired there too.
-    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_READ:SALES_RD_CUSTOMER_FOLLOWUP_HEADS_PURCHASE_DENY');
-    expect(customers).toContain('SALES_RD_CUSTOMER_FOLLOWUP_HEADS_TRUE');
+    expect(customers).toContain("'sales_rd_customer_followup_heads_purchase_read':'sales_rd_customer_followup_heads_purchase_deny'");
+    expect(customers).toContain("'sales_rd_customer_followup_heads_true'");
     expect(customers).toContain("ids.join(',')");
     expect(customers).not.toContain('followupCustomerOrderRead(');
     // followups site is native-owned now (3 fixed variants); generator call retired there.
@@ -63,34 +63,33 @@ describe('Sales read-tail r21 parameterized followup/customer order join family'
     expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
     expect(customers).not.toContain("`SELECT DISTINCT ON (o.party_id)");
     expect(customers).not.toContain("`SELECT c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number");
-    expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('r7-r20 generators, assignmentReadSql, locks and commercial-owner projections stay untouched', () => {
     const obligations = readFileSync(resolve(srcRoot, 'adapters/package-obligations.ts'), 'utf8');
-    const finalRoot = readFileSync(resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts'), 'utf8');
-    const followupSource = readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8');
+    const finalRootPath = resolve(srcRoot, 'adapters/final-root-owner-projection-sources.ts');
+    const followupSource = existsSync(resolve(srcRoot, 'adapters/followup-source-sql.ts')) ? readFileSync(resolve(srcRoot, 'adapters/followup-source-sql.ts'), 'utf8') : ''; // lane400 retired
     const purchases = readFileSync(resolve(srcRoot, 'adapters/followup-purchases.ts'), 'utf8');
     const metric = readFileSync(resolve(srcRoot, 'adapters/metric-purchases.ts'), 'utf8');
-    const commercial = readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8');
+    const commercial = existsSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts')) ? readFileSync(resolve(srcRoot, 'adapters/commercial-owner-projection-sources.ts'), 'utf8') : ''; // lane400 retired
     for (const literal of [
-      'const orderDeliveryExistsSql=', // r7
-      'const commandAuditPrefixSql=', // r9
-      'const allRows=', // r13
-      'const factKind=', // r14
-      'const scopedSource=', // r16
-      'const ecommerceOrderScope=', // r7, collapsed in r27
-    ]) expect(obligations).toContain(literal);
-    expect(finalRoot).toMatch(/const tableRead\s*=/); // r15
-    expect(followupSource).toContain('export const tableRead='); // r15
-    expect(purchases).toContain('const followupExists='); // r17
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY'); // r18 authority cutover
+      'const orderDeliveryExistsSql=', // r7, retired lane264
+      'const commandAuditPrefixSql=', // r9, retired lane264
+      'const factKind=', // r14, retired lane264
+      'const scopedSource=', // r16, retired lane264
+      'const ecommerceOrderScope=', // r7, collapsed in r27, retired lane264
+    ]) expect(obligations).not.toContain(literal);
+    expect(obligations).not.toContain('const allRows='); // r13 retired lane206
+    expect(existsSync(finalRootPath)).toBe(false); // r15 retired lane206, file deleted
+    expect(followupSource).not.toContain('export const tableRead='); // r15 retired lane400
+    expect(purchases).not.toContain('const followupExists='); // r17
+    expect(metric).toContain("'sales_rd_metric_authority'"); // r18 authority cutover
     // The follow-up filter read is native-owned now; assignmentReadSql is
     // inlined in the registry filter kinds.
     expect(purchases).not.toContain('assignmentReadSql(');
-    expect(metric).toContain('SALES_RD_METRIC_AUTHORITY');
+    expect(metric).toContain("'sales_rd_metric_authority'");
     expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("'sales_lock_package_obligations'");
     expect((commercial.match(/SELECT/g) ?? []).length).toBe(0);
   });
 });

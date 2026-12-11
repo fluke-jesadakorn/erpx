@@ -69,12 +69,12 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
       expect((text.match(/crmScalarSubquerySql\(/g) ?? []).length).toBe(1);
     }
     expect(src('executive-metric-projections.ts')).not.toContain('`COALESCE(${crmScalarSubquerySql(');
-    expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH');
-    expect(src('purchases.ts')).toContain('CRM_RD_PURCHASE_SOURCE_ACCOUNT');
+    expect(src('executive-metric-projections.ts')).toContain('crm_rd_analytics_metric_opportunity_pipeline_branch');
+    expect(src('purchases.ts')).toContain('crm_rd_purchase_source_account');
     expect(src('record-purchases.ts')).toContain('lead.id=${crmScalarSubquerySql(');
-    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
+    expect(src('analytics.ts')).toContain('crm_rd_analytics_costs_enforced');
     expect(src('analytics.ts')).not.toContain('journal.id=${crmScalarSubquerySql(');
-    expect(src('attachment-purchases.ts')).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
+    expect(src('attachment-purchases.ts')).toContain('crm_guard_attachment_file_authority');
     /** Only the five retired literals are gone; the excluded families remain. */
     const retiredSites: Array<[string, string[]]> = [
       ['executive-metric-projections.ts', ['(SELECT n.display_name FROM']],
@@ -101,43 +101,31 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('keeps cross-owner source and authority interpolations intact', () => {
     expect(src('executive-metric-projections.ts')).not.toContain('(${organizationProjectionSources.organization_nodes}) n WHERE n.id=${alias}.${column}');
-    expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH');
+    expect(src('executive-metric-projections.ts')).toContain('crm_rd_analytics_metric_overdue_followups_branch');
     expect(src('analytics.ts')).not.toContain('JOIN (${crmAnalyticsPostedJournals}) journal ON journal.id=');
     expect(src('analytics.ts')).not.toContain('FROM (${marketing.sql}) cost');
-    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
+    expect(src('analytics.ts')).toContain('crm_rd_analytics_costs_enforced');
     const a = src('attachment-purchases.ts');
-    expect(a).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
+    expect(a).toContain('crm_guard_attachment_file_authority');
     expect(a).not.toContain('import {actorScopeSql,');
   });
 
   test('leaves locks, receipt reads, native kinds, the stay aggregate and r8-r42 helpers untouched (r45 routes the three purchase probes)', () => {
     const p = src('purchases.ts');
-    expect(p).toContain('CRM_LOCK_PURCHASE_SOURCES');
-    expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
+    expect(p).toContain('crm_lock_purchase_sources');
+    expect(p).toContain('crm_rd_command_receipt_exists');
     expect(p).toContain('EXISTS(${crmSelectOneSql(`crm_guest_links guest_link WHERE guest_link.contact_id=');
-    expect(p).toContain('export const crmHotelReservationProbeSql=crmSelectOneSql(`(${crmHotelReservationSources}) reservation`);');
-    expect(p).toContain('export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`crm_case_events event JOIN command_receipts receipt ON');
+    expect(p).not.toContain('crmHotelReservationProbeSql');
+    expect(p).not.toContain('crmCaseEventReceiptWitnessSql');
     expect(src('record-purchases.ts')).toContain('const nativeIds=[crmNativeIdSql(');
     expect(src('attachment-purchases.ts')).toContain('await nativeClearCommandAssertions(database, actor.companyId, key)');
     expect(src('analytics.ts')).not.toContain('(SELECT MIN(stay.checked_in_at) FROM (${crmHotelAnalyticsStays}) stay');
-    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_BASE_ROWS_SCOPED');
+    expect(src('analytics.ts')).toContain('crm_rd_analytics_base_rows_scoped');
     for (const [file, token] of [
-      ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
-      ['read-tail-r26-sql.ts', 'export const crmGuestLinkReservationSourceSql'],
-      ['read-tail-r27-sql.ts', 'const crmOpportunityOwnerAnchor ='],
-      ['read-tail-r28-sql.ts', 'export const crmCaseEventReadSql'],
-      ['read-tail-r29-sql.ts', 'const crmAccountReadAnchor ='],
-      ['read-tail-r30-sql.ts', 'export const crmCurrentScopeAllowedSql'],
-      ['read-tail-r31-sql.ts', 'export const crmRevenueJournalHeadSql'],
-      ['read-tail-r32-sql.ts', 'export const crmCommerceOrderReadSql'],
       ['read-tail-r33-sql.ts', 'export const crmClockedSourceScopeSql'],
-      ['read-tail-r34-sql.ts', 'export const crmOwnedSourceRowSql'],
-      ['read-tail-r35-sql.ts', 'export const crmContactAccountReadSql'],
-      ['read-tail-r36-sql.ts', 'export const crmOpportunitySourceAnchorSql'],
       ['read-tail-r37-sql.ts', 'export const crmSalesOpportunitySql'],
-      ['read-tail-r39-sql.ts', 'export const crmClockedReadSql'],
-      ['read-tail-r40-sql.ts', 'export const crmScopedDescListSql'],
+      ['read-tail-r40-sql.ts', 'export const crmLeadRowSourceSql'],
       ['read-tail-r42-sql.ts', 'export const crmSelectOneSql'],
     ] as const) expect(src(file)).toContain(token);
   });
@@ -154,7 +142,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('retirement:ts-statements folds the scalar-subquery head (33 -> 32)', () => {
-    expect(totalSelects()).toBe(13);
+    expect(totalSelects()).toBe(10);
     expect(totalSelects()).toBeLessThan(33);
   });
 });

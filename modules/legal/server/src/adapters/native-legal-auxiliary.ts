@@ -17,7 +17,7 @@ type Settings = Readonly<{
 }>;
 
 /** Bounded auxiliary read resource names owned by the native Legal port. */
-export type LegalAuxiliaryResource =
+type LegalAuxiliaryResource =
   | 'workspace'
   | 'reports'
   | 'trust'

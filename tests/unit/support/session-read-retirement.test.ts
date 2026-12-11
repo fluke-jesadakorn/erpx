@@ -14,15 +14,19 @@ it('keeps the public session barrel type-only', async () => {
 });
 
 it('retains no duplicate TypeScript Workspace, Detail or Work application', async () => {
-  const application = await source('modules/support/server/src/application/support-sessions.ts');
+  const { existsSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const application = fileURLToPath(new URL('../../../modules/support/server/src/application/support-sessions.ts', import.meta.url));
+  expect(existsSync(application)).toBe(false);
   const domain = await source('modules/support/server/src/domain/support-sessions.ts');
-  expect(application).not.toMatch(/createSupportSession(?:Workspace|Detail|Work)\b/);
   expect(domain).not.toContain('supportSessionWorkItems');
 });
 
 it('leaves no TypeScript session SELECT behind', async () => {
-  const adapter = await source('modules/support/server/src/adapters/support-sessions.ts');
-  expect(adapter).not.toContain('SELECT');
+  const { existsSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const adapter = fileURLToPath(new URL('../../../modules/support/server/src/adapters/support-sessions.ts', import.meta.url));
+  expect(existsSync(adapter)).toBe(false);
 });
 
 it('binds the Collaboration session target to the native Support session reader and drops the Work case', async () => {

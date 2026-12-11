@@ -33,7 +33,6 @@ const SP = 'sales-package-sources.ts';
 const PP = 'supply-package-sources.ts';
 
 const CASES: Case[] = [
-  a(SP, "kind IN ('quote','sales')", 'sales settlement orders'),
   a(PP, "kind='purchase'", 'supply settlement orders'),
 ];
 
@@ -41,17 +40,17 @@ const CASES: Case[] = [
  * behind mounted owner reads; the shared renderer keeps only the three
  * remaining settlement/reference sites. */
 const NATIVE_CASES = [
-  { file: AF, kind: 'RD_ORDER_ATTACHMENT_QUOTE_SALES', call: 'nativeCommerceReadFirst<TargetRow>(RD_ORDER_ATTACHMENT_QUOTE_SALES,[facts.targetId,facts.companyId],db)' },
-  { file: AP, kind: 'RD_POLICY_SALES_DELIVERY', call: 'nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>(RD_POLICY_SALES_DELIVERY,[facts.targetId,facts.companyId],db)' },
-  { file: AP, kind: 'RD_POLICY_PURCHASE_ORDER', call: 'nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>(RD_POLICY_PURCHASE_ORDER,[facts.targetId,facts.companyId],db)' },
+  { file: AF, kind: "'commerce_rd_order_attachment_quote_sales'", call: "nativeCommerceReadFirst<TargetRow>('commerce_rd_order_attachment_quote_sales',[facts.targetId,facts.companyId],db)" },
+  { file: AP, kind: "'commerce_rd_policy_sales_delivery'", call: "nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>('commerce_rd_policy_sales_delivery',[facts.targetId,facts.companyId],db)" },
+  { file: AP, kind: "'commerce_rd_policy_purchase_order'", call: "nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>('commerce_rd_policy_purchase_order',[facts.targetId,facts.companyId],db)" },
 ] as const;
 
 // Reconstructed independently of the helper body: the closed byte oracle.
 const oracle = (cs: Case) => `SELECT ${cs.columns} FROM commerce_orders WHERE ${cs.tail}`;
 
 describe('Commerce read-tail r21 order-head renderer', () => {
-  test('all 2 remaining sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(2);
+  test('all 1 remaining sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(1);
     for (const cs of CASES) {
       expect(commerceOrdersReadSql(cs.columns, cs.tail)).toBe(cs.expected);
       expect(commerceOrdersReadSql(cs.columns, cs.tail)).toBe(oracle(cs));
@@ -76,13 +75,16 @@ describe('Commerce read-tail r21 order-head renderer', () => {
       expect(norm(src), `${kind} delegation in ${file}`).toContain(norm(nativeCall));
       expect(src, `${kind} import in ${file}`).toContain(kind);
     }
-    expect(norm(read(RP))).toContain(norm('nativeCommerceReadAll<Record<string,string|number|null>>(RD_WORK_REFERENCE_ORDERS,[actor.companyId],database)'));
-    expect(read(SP)).toContain('orders:commerceOrdersReadSql');
-    expect(read(PP)).toContain('orders:commerceOrdersReadSql');
+    expect(norm(read(RP))).toContain(norm("nativeCommerceReadAll<Record<string,string|number|null>>('commerce_rd_work_reference_orders',[actor.companyId],database)"));
+    expect(read(SP)).not.toContain('commerceOrdersReadSql');
+    expect(read(SP)).toContain("'commerce_rd_sales_package_orders'");
+    expect(read(PP)).not.toContain('commerceOrdersReadSql');
+    expect(read(PP)).toContain("'commerce_rd_supply_package_orders'");
   });
 
-  test('delegation counts match the 2 renderer and 3 native sites', () => {
-    for (const file of [SP, PP]) expect(read(file).split('commerceOrdersReadSql(').length - 1).toBe(1);
+  test('delegation counts match the 1 renderer and 3 native sites', () => {
+    expect(read(SP).split('commerceOrdersReadSql(').length - 1).toBe(0);
+    expect(read(PP).split('commerceOrdersReadSql(').length - 1).toBe(0);
     expect(read(RP).split('commerceOrdersReadSql(').length - 1).toBe(0);
     for (const file of [AF, AP]) expect(read(file).split('commerceOrdersReadSql(').length - 1).toBe(0);
   });
@@ -92,15 +94,16 @@ describe('Commerce read-tail r21 protected families and retirement', () => {
   test('aliased, state-bearing and warehouse/lock statements stay inline', () => {
     // Near-miss heads are deliberately not folded.
     expect(read(AF)).not.toContain('SELECT company_id,branch_id,department_id,version,state FROM commerce_orders');
-    expect(read(AF)).toContain('RD_ORDER_ATTACHMENT_PURCHASE');
-    expect(read(AP)).toContain('(RD_POLICY_PURCHASE_RECEIPT,[facts.targetId,facts.companyId],db)');
-    expect(read(AP)).toContain('RD_POLICY_COMMERCE_ORDER');
-    expect(read(AP)).toContain('RD_POLICY_PURCHASE_ORDER_DESCRIPTOR');
+    expect(read(AF)).toContain("'commerce_rd_order_attachment_purchase'");
+    expect(read(AP)).toContain("('commerce_rd_policy_purchase_receipt',[facts.targetId,facts.companyId],db)");
+    expect(read(AP)).toContain("'commerce_rd_policy_commerce_order'");
+    expect(read(AP)).toContain("'commerce_rd_policy_purchase_order_descriptor'");
     expect(read(AF)).not.toContain('UPDATE ${table}');
-    expect(read(SP)).toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
+    expect(read(SP)).not.toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
+    expect(read(SP)).toContain("'commerce_rd_sales_package_warehouses'");
     expect(read(PP)).toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
     const plans = read('native_commerce_read_sql.rs');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 183);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 239);');
   });
 
   test('pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
@@ -114,6 +117,6 @@ describe('Commerce read-tail r21 protected families and retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(210);
+    expect(total).toBe(98);
   });
 });

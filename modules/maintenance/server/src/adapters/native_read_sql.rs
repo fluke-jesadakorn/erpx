@@ -72,6 +72,14 @@ pub const MAINTENANCE_LK_SETTLEMENT_REFS: &str = "maintenance_lk_settlement_refs
 /// via `nativeMaintenanceLockEffect` (same batch routing condition).
 pub const MAINTENANCE_LK_FINANCE_SOURCES: &str = "maintenance_lk_finance_sources";
 
+/// Finance journal lineage sources: exact part consumptions whose Work,
+/// physical Asset and original journal establish ownership, with both
+/// journal-line balance witnesses. Zero binds; the retired TypeScript
+/// composition is byte-identical (sha256
+/// 2cedd9f3f0a17c66a377638267556278a60c0c79c695f3dd7dde751097d539cc).
+pub const MAINTENANCE_RD_FINANCE_JOURNAL_SOURCES: &str =
+    "maintenance_rd_finance_journal_sources";
+
 /// Purchase source lock; descriptor-switched for the Assets caller via
 /// `nativeMaintenanceLockEffect` (same batch routing condition).
 pub const MAINTENANCE_LK_PURCHASE_SOURCES: &str = "maintenance_lk_purchase_sources";
@@ -226,6 +234,18 @@ pub const STATEMENTS: &[PlanStatement] = &[
         sql: r#"LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE"#,
         bind_count: 0,
         class: PlanClass::Lock,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_FINANCE_JOURNAL_SOURCES,
+        sql: r#"SELECT consumption.company_id,consumption.journal_id id
+ FROM operational_inventory_consumptions consumption
+ JOIN maintenance_work_orders work ON work.id=consumption.source_id AND work.company_id=consumption.company_id AND work.branch_id=consumption.branch_id AND work.department_id IS NOT DISTINCT FROM consumption.department_id
+ JOIN operational_assets asset ON asset.id=work.asset_id AND asset.company_id=work.company_id AND asset.branch_id=work.branch_id AND asset.department_id IS NOT DISTINCT FROM work.department_id
+ JOIN finance_journals journal ON journal.id=consumption.journal_id AND journal.company_id=consumption.company_id AND journal.source_type='maintenance_parts' AND journal.source_id=consumption.id AND journal.currency=consumption.currency
+ WHERE consumption.source_kind='maintenance' AND consumption.source_version<=work.version AND consumption.quantity_milli>0 AND consumption.value_minor>0
+ AND (SELECT sum(debit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=consumption.value_minor AND (SELECT sum(credit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=consumption.value_minor"#,
+        bind_count: 0,
+        class: PlanClass::Read,
     },
     PlanStatement {
         kind: MAINTENANCE_LK_PURCHASE_SOURCES,
@@ -714,7 +734,7 @@ mod tests {
 
     #[test]
     fn registered_kinds_are_unique_and_bounded() {
-        assert_eq!(STATEMENTS.len(), 37);
+        assert_eq!(STATEMENTS.len(), 38);
         for (index, statement) in STATEMENTS.iter().enumerate() {
             assert!(statement.kind.starts_with("maintenance_"));
             assert!(STATEMENTS[index + 1..]
@@ -759,6 +779,7 @@ mod tests {
             (MAINTENANCE_LK_PACKAGE_SOURCES, 166usize),
             (MAINTENANCE_LK_SETTLEMENT_REFS, 77usize),
             (MAINTENANCE_LK_FINANCE_SOURCES, 102usize),
+            (MAINTENANCE_RD_FINANCE_JOURNAL_SOURCES, 1133usize),
             (MAINTENANCE_LK_PURCHASE_SOURCES, 126usize),
             (MAINTENANCE_RD_CALENDAR_FACTS_TRUE, 1653usize),
             (MAINTENANCE_RD_CALENDAR_FACTS_FALSE, 1655usize),
@@ -807,6 +828,20 @@ mod tests {
         assert_eq!(
             plan_statement(MAINTENANCE_LK_FINANCE_SOURCES).unwrap().sql,
             "LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE"
+        );
+        // Byte-identical to the retired TypeScript journal composition
+        // (sha256 2cedd9f3f0a17c66a377638267556278a60c0c79c695f3dd7dde751097d539cc).
+        assert_eq!(
+            plan_statement(MAINTENANCE_RD_FINANCE_JOURNAL_SOURCES).unwrap().sql,
+            "SELECT consumption.company_id,consumption.journal_id id\n FROM operational_inventory_consumptions consumption\n JOIN maintenance_work_orders work ON work.id=consumption.source_id AND work.company_id=consumption.company_id AND work.branch_id=consumption.branch_id AND work.department_id IS NOT DISTINCT FROM consumption.department_id\n JOIN operational_assets asset ON asset.id=work.asset_id AND asset.company_id=work.company_id AND asset.branch_id=work.branch_id AND asset.department_id IS NOT DISTINCT FROM work.department_id\n JOIN finance_journals journal ON journal.id=consumption.journal_id AND journal.company_id=consumption.company_id AND journal.source_type='maintenance_parts' AND journal.source_id=consumption.id AND journal.currency=consumption.currency\n WHERE consumption.source_kind='maintenance' AND consumption.source_version<=work.version AND consumption.quantity_milli>0 AND consumption.value_minor>0\n AND (SELECT sum(debit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=consumption.value_minor AND (SELECT sum(credit_minor) FROM finance_journal_lines WHERE journal_id=journal.id)=consumption.value_minor"
+        );
+        assert_eq!(
+            plan_statement(MAINTENANCE_RD_FINANCE_JOURNAL_SOURCES).unwrap().bind_count,
+            0
+        );
+        assert_eq!(
+            plan_statement(MAINTENANCE_RD_FINANCE_JOURNAL_SOURCES).unwrap().class,
+            PlanClass::Read
         );
         assert_eq!(
             plan_statement(MAINTENANCE_LK_PURCHASE_SOURCES).unwrap().sql,

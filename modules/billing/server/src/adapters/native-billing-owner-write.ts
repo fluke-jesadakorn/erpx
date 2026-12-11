@@ -18,7 +18,7 @@ import { executeNativeQuery, nativeStatement } from "@erpx/platform-runtime-serv
  * caller-unit commands (transaction boundaries and the plan advisory lock) are
  * owner kinds with an empty values array.
  */
-export type BillingOwnerStatement = Readonly<{ sql: string; values: unknown[] }>;
+type BillingOwnerStatement = Readonly<{ sql: string; values: unknown[] }>;
 
 type Holding = Readonly<{
   origin: string;

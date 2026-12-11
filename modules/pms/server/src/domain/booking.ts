@@ -1,5 +1,3 @@
-import { z } from "zod";
-import { guestInputSchema } from "@erpx/pms-ui/lib/pms-booking-domain";
 export type BookingEnv = {
     secret: string;
     origin: string;
@@ -40,9 +38,3 @@ export type PaymentAllocation = {
     guestAccountId: string;
     amount: number;
 };
-export const publicReservationSchema = z.object({
-    propertyId: z.string().min(1).max(128),
-    quoteToken: z.string().min(1).max(100000),
-    guest: guestInputSchema,
-    notes: z.string().trim().max(2000).default(""),
-});

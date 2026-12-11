@@ -7,7 +7,7 @@ import {salesCommerceSettlementSourceReadLocks} from '@erpx/commerce-server/publ
 import {lockEcommerceFilePackageObligationSources,ecommerceFilePackageObligationFacts} from '@erpx/files-server/public/ecommerce-package-obligation-sources';
 import {ecommerceCommerceSourceReadLocks} from '@erpx/ecommerce-server/adapters/commerce-source-locks';
 import {LOCK_PACKAGE_SOURCES,ecommerceNativeLock} from './ecommerce-read-tail-r3-sources';
-import {ecommerceCommerceSettlementSources as commerce} from '@erpx/commerce-server/public/ecommerce-package-sources';
+import {ecommerceCommerceSettlementSourcesAsync} from '@erpx/commerce-server/public/ecommerce-package-sources';
 import {commercialOwnerProjectionSources as finance} from '@erpx/finance-server/public/commercial-owner-projection-sources';
 import {ecommerceExistsGuard} from './read-tail-sql';
 import {ecommerceScopeRow,ecommerceOrderedList,ecommerceSelectOne} from './read-tail-sql';
@@ -30,6 +30,7 @@ export function assertEcommercePackageObligationSources(owner:PostgresDatabase,d
  * projection or unrelated Sales/CRM record can manufacture a zero result. */
 export async function ecommercePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
  assertEcommercePackageObligationSources(owner,database,input.companyId);if(input.packageId!=='sales-ecommerce'||input.packageVersion!==1||input.moduleId!=='ecommerce'||!Number.isSafeInteger(input.now)||input.now<0)throw Error('ECOMMERCE_PACKAGE_OBLIGATION_SCOPE_REQUIRED');
+ const commerce=await ecommerceCommerceSettlementSourcesAsync();
  const facts=(await database.prepare(`WITH scope AS${ecommerceScopeRow('',false,'')},carts AS MATERIALIZED(${ecommerceOrderedList('cart.*','ecommerce_carts cart,scope','cart.company_id=scope.company_id')}),checkouts AS MATERIALIZED(${ecommerceOrderedList('checkout.*,cart.company_id,cart.branch_id,cart.department_id,cart.party_id,cart.warehouse_id,cart.currency,cart.version current_cart_version','ecommerce_checkouts checkout JOIN carts cart ON cart.id=checkout.cart_id')})
  ${factBranch('',`'channel' kind,channel.id,to_jsonb(channel) fact,channel.status NOT IN ('rejected','retired') OR ${reviewReceiptGuard('channel')} pending FROM ecommerce_channels channel,scope WHERE channel.company_id=scope.company_id`)}
  ${factBranch('UNION ALL ',`'listing',listing.id,to_jsonb(listing),listing.status NOT IN ('rejected','retired') OR product.id IS NULL OR product.company_id<>channel.company_id OR ${reviewReceiptGuard('listing')} OR NOT ${ecommerceExistsGuard('money_transaction_snapshots captured', "captured.company_id=channel.company_id AND captured.source_type='ecommerce_listing' AND captured.source_id=listing.id AND captured.amount_kind='unit_price' AND captured.currency=listing.currency AND captured.amount_units=listing.price_minor")} FROM ecommerce_listings listing JOIN ecommerce_channels channel ON channel.id=listing.channel_id LEFT JOIN (${commerce.products}) product ON product.id=listing.product_id CROSS JOIN scope WHERE channel.company_id=scope.company_id`)}

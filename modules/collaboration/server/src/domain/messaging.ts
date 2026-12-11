@@ -1,6 +1,6 @@
 import { z } from 'zod';
-export const idSchema = z.string().min(1).max(160);
-export const membersSchema = z
+const idSchema = z.string().min(1).max(160);
+const membersSchema = z
     .array(idSchema)
     .max(100)
     .transform((v) => [...new Set(v)].sort());

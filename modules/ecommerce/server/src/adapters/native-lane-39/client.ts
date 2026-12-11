@@ -10,7 +10,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
  * missing config, an unmatched work context, a transport failure or a drifted
  * reply all fail closed.
  */
-export type NativeChannelRow = Readonly<{
+type NativeChannelRow = Readonly<{
   id: string;
   company_id: string;
   name: string;
@@ -24,7 +24,7 @@ export type NativeChannelRow = Readonly<{
   updated_at: number;
 }>;
 
-export type NativeCartRow = Readonly<{
+type NativeCartRow = Readonly<{
   id: string;
   company_id: string;
   branch_id: string;
@@ -40,19 +40,19 @@ export type NativeCartRow = Readonly<{
   updated_at: number;
 }>;
 
-export type NativeWorkspaceLists = Readonly<{
+type NativeWorkspaceLists = Readonly<{
   channels: readonly NativeChannelRow[];
   carts: readonly NativeCartRow[];
 }>;
 
 /** Opaque owner rows projected by the axum reader; no SQL is emitted here. */
-export type NativeRow = Readonly<Record<string, string | number | null>>;
-export type NativeWorkspaceRows = Readonly<{
+type NativeRow = Readonly<Record<string, string | number | null>>;
+type NativeWorkspaceRows = Readonly<{
   listings: readonly NativeRow[];
   checkouts: readonly NativeRow[];
 }>;
 
-export type NativeLane39Holding = Readonly<{
+type NativeLane39Holding = Readonly<{
   origin: string;
   host: string;
   holdingId: string;
@@ -60,15 +60,15 @@ export type NativeLane39Holding = Readonly<{
   companyId?: string;
 }>;
 
-export type Lane39HoldingContext = Pick<WorkContext, "holdingId" | "holdingSlug">;
+type Lane39HoldingContext = Pick<WorkContext, "holdingId" | "holdingSlug">;
 
-export type WorkspaceListScope = Readonly<{
+type WorkspaceListScope = Readonly<{
   companyId: string;
   branchId?: string | null;
   departmentId?: string | null;
 }>;
 
-export type NativeLane39Transport = (url: URL, init: RequestInit) => Promise<Response>;
+type NativeLane39Transport = (url: URL, init: RequestInit) => Promise<Response>;
 
 type Settings = Readonly<{
   base: string;
@@ -76,7 +76,7 @@ type Settings = Readonly<{
   holdings: readonly NativeLane39Holding[];
 }>;
 
-export const LANE39_ECOM_CONFIG_ENV = "ERPX_NATIVE_ECOM_LANE39_CONFIG";
+const LANE39_ECOM_CONFIG_ENV = "ERPX_NATIVE_ECOM_LANE39_CONFIG";
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const MAX_ID_LEN = 200;
 const MAX_ROWS = 5000;
@@ -205,12 +205,6 @@ function selectHolding(config: Settings, actor: Lane39HoldingContext | undefined
   return holding;
 }
 
-export function nativeLane39EcomConfigured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[LANE39_ECOM_CONFIG_ENV] !== undefined;
-}
-
 const CHANNEL_FIELDS: readonly string[] = [
   "id", "company_id", "name", "channel_type", "configuration_json", "status",
   "created_by", "reviewed_by", "version", "created_at", "updated_at",
@@ -315,7 +309,7 @@ async function boundedJson(reply: Response, signal: AbortSignal): Promise<unknow
 const direct: NativeLane39Transport = (url, init) => fetch(url, init);
 
 /** Build the lane 39 Ecommerce client. `transport` is injectable for tests. */
-export function createLane39EcomClient(
+function createLane39EcomClient(
   raw: string | undefined,
   transport: NativeLane39Transport = direct,
 ) {

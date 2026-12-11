@@ -6,7 +6,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import type { PersistedInvoiceLine, FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-export type BankWorkspace = {
+type BankWorkspace = {
     accounts: FinanceRow[];
     statements: FinanceRow[];
     statementPage: LedgerPage | null;

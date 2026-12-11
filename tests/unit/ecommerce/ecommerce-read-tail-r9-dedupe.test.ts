@@ -32,9 +32,10 @@ describe('Ecommerce read-tail r9 attachment-owner version-guard family', () => {
 
   test('family is defined once and composed at both call sites; literals are gone', () => {
     expect(src.match(/const attachmentVersionGuardSql = /g) ?? []).toHaveLength(1);
-    expect(src.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(2);
+    expect(src.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(1);
     expect(src.match(/attachmentVersionGuardSql\("ecommerce_listings l JOIN ecommerce_channels c ON c.id=l\.channel_id", "l\.id=\? AND c\.company_id=\? AND l\.version=\?"\)/g) ?? []).toHaveLength(1);
-    expect(src.match(/attachmentVersionGuardSql\(table, "id=\? AND company_id=\? AND version=\?"\)/g) ?? []).toHaveLength(1);
+    expect(src).not.toContain('attachmentVersionGuardSql(table');
+    expect(src).not.toContain('versionOwners');
     expect(src).not.toContain('"EXISTS(SELECT 1 FROM ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id WHERE l.id=? AND c.company_id=? AND l.version=?)"');
     expect(src).not.toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`');
   });

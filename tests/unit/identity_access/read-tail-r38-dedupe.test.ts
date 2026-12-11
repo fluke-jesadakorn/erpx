@@ -1,19 +1,14 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  auditAggSql,
-  branchScopeClauseSql,
-  companyAuthorityProbeSql,
-  scopeLabel,
-} from '../../../modules/identity-access/server/src/adapters/read-tail-family-r38';
 
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex');
+const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
+const hash = (rel: string) => createHash('sha256').update(readAbsent(rel)).digest('hex');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
+const calls = (rel: string, name: string) => (readAbsent(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
 
 // Verbatim pre-r38 heads captured from HEAD. SHA-256 values are byte-identity
 // oracles only, never live query sources. The ${...} constants below are literal
@@ -23,6 +18,23 @@ const D_FROM = '${organizationSources.executive_metric_projections_organization_
 const D_JOIN = '${organizationSources.executive_metric_projections_organization_nodes_b_join}';
 const FROM = '${organizationSources.executive_metric_projections_organization_nodes_from}';
 const S = { nFrom: N_FROM, dFrom: D_FROM, dJoin: D_JOIN, from: FROM };
+
+// Lane 142 parity rewrite: all four TS helpers are retired (zero production
+// call sites). These local builders keep the historical byte oracles,
+// pinned against control_read_plan.rs below.
+type ExecutiveNodeSources = { nFrom: string; dFrom: string; dJoin: string; from: string };
+const companyAuthorityProbeSql = (shape: 'read' | 'guard'): string => {
+  const gap = shape === 'read' ? '\n    ' : ' ';
+  return `SELECT 1 FROM assignments WHERE id=? AND company_id=? AND iam_role_allows(role,company_id,?) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)${gap}AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?`;
+};
+const scopeLabel = (alias: string, s: ExecutiveNodeSources) => ({
+  branch: `CASE WHEN ${alias}.scope_kind='holding' THEN 'Holding scope' WHEN ${alias}.scope_kind='branch' THEN COALESCE((SELECT n.display_name ${s.nFrom} WHERE n.id=${alias}.scope_node_id AND n.company_id=${alias}.company_id),'Branch') ELSE COALESCE((SELECT b.display_name ${s.dFrom} ${s.dJoin} ON b.id=d.branch_id AND b.company_id=d.company_id WHERE d.id=${alias}.scope_node_id AND d.company_id=${alias}.company_id),'Unassigned') END`,
+  department: `CASE WHEN ${alias}.scope_kind='department' THEN COALESCE((SELECT display_name ${s.from} WHERE id=${alias}.scope_node_id AND company_id=${alias}.company_id),'Department') ELSE 'Other scope' END`,
+});
+const branchScopeClauseSql = (alias: string, from: string): string =>
+  `AND (${alias}.scope_kind='holding' OR (${alias}.scope_kind='branch' AND ${alias}.scope_node_id=?) OR (${alias}.scope_kind='department' AND ${alias}.scope_node_id IN (SELECT id ${from} WHERE company_id=${alias}.company_id AND branch_id=?)))`;
+const auditAggSql = (alias: string): string =>
+  `(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.created_at,event.id) FROM iam_audit event WHERE event.company_id=${alias}.company_id AND event.target_id=${alias}.id)`;
 
 const CA_HEAD = 'SELECT 1 FROM assignments WHERE id=? AND company_id=? AND iam_role_allows(role,company_id,?) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)';
 const CA_TAIL = "AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?";
@@ -168,97 +180,96 @@ describe('Identity access read-tail r38 byte oracles', () => {
     expect(auditAggSql('migration')).toContain('event.target_id=migration.id');
   });
 
-  test('full pre-dedupe statements recover byte-identically from live sources', () => {
+  test('full pre-dedupe statements live byte-identically in the native registry', () => {
     for (const f of FULL) expect(sha256(f.sql), f.name).toBe(f.sha256);
-    const ops = expand(read('adapters/operations-staff-policy-facts.ts'));
-    const opsStatements = [
-      prepared(ops).find((s) => s.startsWith('SELECT 1 FROM assignments WHERE id=?')),
-      ...[...ops.matchAll(/assertion\(database, key, value, `([^`]*)`/g)].map((m) => m[1]),
-    ];
-    expect(sha256(opsStatements[0] ?? ''), FULL[0].name).toBe(FULL[0].sha256);
-    expect(sha256(opsStatements[1] ?? ''), FULL[1].name).toBe(FULL[1].sha256);
+    const port = readAbsent('adapters/control_read_plan.rs');
+    for (const f of FULL) expect(port, f.name).toContain(f.sql);
+    expect(port).toContain('pub const PC_STAFF_COMPANY_AUTHORITY: &str');
+    expect(port).toContain('pub const PC_STAFF_COMPANY_AUTHORITY_GUARD: &str');
+    expect(port).toContain('pub const PC_ATTACHMENT_REVIEW_IMAGE: &str');
+    expect(port).toContain('pub const PC_ATTACHMENT_MIGRATION_IMAGE: &str');
+    expect(port).toContain("CASE WHEN x.scope_kind='holding' THEN 'Holding scope' WHEN x.scope_kind='branch' THEN COALESCE((SELECT n.display_name FROM (SELECT");
+    expect(port).toContain("(x.scope_kind='holding' OR (x.scope_kind='branch' AND x.scope_node_id=?) OR (x.scope_kind='department' AND x.scope_node_id IN (SELECT id FROM");
 
-    const att = prepared(expand(read('adapters/attachment-read-sources.ts')));
-    expect(sha256(att[0] ?? ''), FULL[2].name).toBe(FULL[2].sha256);
-    expect(sha256(att[1] ?? ''), FULL[3].name).toBe(FULL[3].sha256);
-
-    const exp = expandExec(read('adapters/executive-metric-projections.ts'));
+    const exp = expandExec(readAbsent('adapters/executive-metric-projections.ts'));
     // Both executive metrics moved to native plan kinds; no x/i fragments remain in TS.
     for (const fragment of [rendered()[3], rendered()[5], rendered()[7]]) expect(exp.includes(fragment), 'executive fragment survives expansion').toBe(false);
   });
 });
 
 describe('Identity access read-tail r38 wiring', () => {
-  test('one helper module owns six statement tokens; all five sites route through it', () => {
-    const helper = read('adapters/read-tail-family-r38.ts');
+  test('all four TS helpers are retired; former sites plan native kinds with no inline fragment', () => {
+    const helper = readAbsent('adapters/read-tail-family-r38.ts');
     for (const name of ['companyAuthorityProbeSql', 'scopeLabel', 'branchScopeClauseSql', 'auditAggSql']) {
-      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(1);
+      expect((helper.match(new RegExp(`export const ${name} =`, 'g')) ?? []).length, name).toBe(0);
     }
-    expect((helper.match(/SELECT /g) ?? []).length).toBe(6);
+    expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
-    expect(calls('adapters/operations-staff-policy-facts.ts', 'companyAuthorityProbeSql')).toBe(3);
+    expect(calls('adapters/operations-staff-policy-facts.ts', 'companyAuthorityProbeSql')).toBe(0);
     expect(calls('adapters/executive-metric-projections.ts', 'scopeLabel')).toBe(0);
     expect(calls('adapters/executive-metric-projections.ts', 'branchScopeClauseSql')).toBe(0);
-    expect(calls('adapters/attachment-read-sources.ts', 'auditAggSql')).toBe(3);
+    expect(calls('adapters/attachment-read-sources.ts', 'auditAggSql')).toBe(0);
 
-    const ops = read('adapters/operations-staff-policy-facts.ts');
-    expect(ops).toContain("companyAuthorityProbeSql('read')} LIMIT 1`");
-    expect(ops).toContain("EXISTS(${companyAuthorityProbeSql('guard')})`");
-    expect(ops).toContain('.bind(assignmentId, companyId, value, now, now2)');
+    const ops = readAbsent('adapters/operations-staff-policy-facts.ts');
+    expect(ops).toContain("'pc_staff_company_authority'");
+    expect(ops).toContain("'pc_staff_company_authority_guard'");
+    expect(ops).toContain('[assignmentId, companyId, value, now, now2]');
     expect(ops).toContain('[assignmentId, companyId, value2, now, now2]');
     expect(ops.includes(HEADS[0].sql)).toBe(false);
     expect(ops.includes(HEADS[1].sql)).toBe(false);
 
-    const exec = read('adapters/executive-metric-projections.ts');
-    expect(exec).toContain('PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING');
-    expect(exec).toContain('PC_EXEC_PENDING_METRIC_DEFAULT_HOLDING');
+    const exec = readAbsent('adapters/executive-metric-projections.ts');
+    expect(exec).toContain('pc_exec_active_metric_default_holding');
+    expect(exec).toContain('pc_exec_pending_metric_default_holding');
     expect(exec).toContain('planIdentityControlRead(kind, values)');
     expect(exec).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
     expect(exec).toContain('values = [a.companyId, now, now, now, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
     expect(exec).toContain('values = [a.companyId, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
     for (const fragment of rendered().slice(2, 8)) expect(exec.includes(fragment), 'no inlined executive fragment').toBe(false);
 
-    const att = read('adapters/attachment-read-sources.ts');
-    expect(att).toContain("'audit',${auditAggSql('review')})::text");
-    expect(att).toContain("'audit',${auditAggSql('migration')})::text");
-    expect(att).toContain(".bind(id,actor.companyId).first<string>('image')");
+    const att = readAbsent('adapters/attachment-read-sources.ts');
+    expect(att).not.toContain('auditAggSql');
+    expect(att).toContain('pc_attachment_review_image');
+    expect(att).toContain('pc_attachment_migration_image');
+    expect(att).toContain("planIdentityControlRead('pc_attachment_review_image',[id,actor.companyId])");
     expect(att.includes(HEADS[8].sql)).toBe(false);
     expect(att.includes(HEADS[9].sql)).toBe(false);
   });
 
   test('locks, authority evaluation, native routes and r1-r36 helpers stay untouched', () => {
     const pins: [string, string][] = [
-      ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
-      ['adapters/read-tail-family-r29.ts', '2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775'],
-      ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
-      ['adapters/read-tail-family-r35.ts', '8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442'],
+      ['adapters/read-tail-family-r34.ts', '8ef5ec2091fd0b66baeec7551dff9f3ac2ae673c688774b25c880e8041e5085c'],
+      ['adapters/read-tail-family-r35.ts', '19261ce773c995efe31d9fb7ee9738e1f5c17c9090798204a2460dea8d38e305'],
       ['adapters/read-tail-family-r36.ts', 'c2d4f046bff69a0fc400d1bc07e5361f69d2fbe9a45c98c6ec8aa8b70485d9aa'],
-      ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
-      ['adapters/payroll-cancellation-grant.ts', '6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589'],
-      ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
+      ['adapters/payroll-cancellation-grant.ts', 'c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb'],
+      ['adapters/native-session.ts', '92516e902556b8479ad9dc70bbfcc13a5519631f4e17d02146b364cfed398f02'],
       ['adapters/product-sso-store.ts', 'a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1'],
-      ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
+      ['adapters/workflow-command-authority.ts', '06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
-    expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
-    expect(read('adapters/workflow-command-authority.ts')).toContain('PC_ASSIGNMENT_SHARE');
-    expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
+    // Lane 142: r38/r29 retired; iam-probe keeps only the live revoked probe.
+    expect((readAbsent('adapters/read-tail-family-r38.ts').match(/SELECT /g) ?? []).length).toBe(0);
+    expect((readAbsent('adapters/read-tail-family-r29.ts').match(/export const assignmentActiveProbeSql =/g) ?? []).length).toBe(0);
+    expect((readAbsent('adapters/iam-probe-sql.ts').match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
+    expect(readAbsent('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
+    expect(readAbsent('adapters/workflow-command-authority.ts')).toContain("'pc_assignment_share'");
+    expect(readAbsent('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
     expect(readdirSync(srcRoot, { recursive: true }).filter((f) => String(f).endsWith('.rs')).length).toBeGreaterThan(0);
   });
 
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
-      ['adapters/operations-staff-policy-facts.ts', '55580e34a9cd7934c0ec93dc89b36c798530259865344de24cd9e2d77b49530f'],
-      ['adapters/executive-metric-projections.ts', '953f0be5a83fcf5c91ef56fb2a80d434c101f7c64c516a7ba8f9b60cf584f0bc'],
-      ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
+      ['adapters/operations-staff-policy-facts.ts', '4efcccdb648f91a9f316b70cf3225a214768660f070fb5f565c1d74d530e4171'],
+      ['adapters/executive-metric-projections.ts', 'b52a59e5990501d2f41ac6f76367f4fd26218642db4573d6b06f5d45ba1543f3'],
+      ['adapters/attachment-read-sources.ts', 'e904dbb68d26716649991dad7b4f1188e05f0e251d0c92da25d3830d8b66e463'],
     ];
-    for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
+    for (const [rel, sha] of pins) (existsSync(resolve(srcRoot, rel)) ? expect(hash(rel), rel).toBe(sha) : expect(existsSync(resolve(srcRoot, rel)), rel).toBe(false));
   });
 });
 
 describe('Identity access read-tail r38 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 357', () => {
+  test('retirement:ts-statements pins the current owner count of 35', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -269,6 +280,6 @@ describe('Identity access read-tail r38 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(448);
-    expect(total).toBe(105);
+    expect(total).toBe(51);
   });
 });

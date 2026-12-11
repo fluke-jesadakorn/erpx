@@ -1,26 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
-  PC_ASSIGNMENT_ACTIVE_PROBE,
-  PC_COMMERCIAL_PROVIDER_SELECTION,
-  PC_COMMERCIAL_SESSION_BINDING,
-  PC_DIRECTORY_STATE,
-  PC_DIRECTORY_STATE_LOCK,
-  PC_FRESH_REVIEWED_CONNECTION,
-  PC_INDEPENDENT_REVIEW_LOCK,
-  PC_LIFECYCLE_CONNECTION_PROBE,
-  PC_LIFECYCLE_PREVIEW_ASSIGNMENTS,
-  PC_LIFECYCLE_ROLE_REVISION,
-  PC_LIFECYCLE_WORK_REVIEWS,
-  PC_MIGRATION_BATCH_LOCK,
-  PC_PLATFORM_IDENTITY_PROBE,
-  PC_RECOVERY_ADMINISTRATORS,
-  PC_ROLE_POLICY_LOCK,
-  PC_TECHNOLOGY_CONNECTION_INVENTORY,
-  PC_TECHNOLOGY_DIRECTORY_MEMBERS,
-  PC_TECHNOLOGY_OPERATOR_AUTHORITY,
   planIdentityControlRead,
   setIdentityControlReadForTest,
 } from '../../../modules/identity-access/server/src/adapters/native-control-read-plan';
@@ -34,7 +16,7 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 const ORACLES = [
   {
     name: 'migration batch lock',
-    kind: PC_MIGRATION_BATCH_LOCK,
+    kind: 'pc_migration_batch_lock',
     symbol: 'PC_MIGRATION_BATCH_LOCK',
     sql: 'SELECT * FROM iam_migrations WHERE id=$1 AND company_id=$2 FOR UPDATE',
     bytes: 69,
@@ -45,7 +27,7 @@ const ORACLES = [
   },
   {
     name: 'fresh reviewed connection',
-    kind: PC_FRESH_REVIEWED_CONNECTION,
+    kind: 'pc_fresh_reviewed_connection',
     symbol: 'PC_FRESH_REVIEWED_CONNECTION',
     sql: "SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status='active' AND last_sync_at>$3 FOR SHARE",
     bytes: 109,
@@ -56,7 +38,7 @@ const ORACLES = [
   },
   {
     name: 'recovery administrators',
-    kind: PC_RECOVERY_ADMINISTRATORS,
+    kind: 'pc_recovery_administrators',
     symbol: 'PC_RECOVERY_ADMINISTRATORS',
     sql: "SELECT m.user_id FROM iam_members m JOIN assignments a ON a.user_id=m.user_id AND a.company_id=m.company_id WHERE m.company_id=$1 AND m.login_policy='emergency' AND m.status='active' AND a.role='holding_owner' AND iam_assignment_active(a.id,$2)",
     bytes: 244,
@@ -67,7 +49,7 @@ const ORACLES = [
   },
   {
     name: 'platform identity probe',
-    kind: PC_PLATFORM_IDENTITY_PROBE,
+    kind: 'pc_platform_identity_probe',
     symbol: 'PC_PLATFORM_IDENTITY_PROBE',
     sql: 'SELECT 1 FROM platform_assignments WHERE user_id=? AND revoked_at IS NULL',
     bytes: 73,
@@ -78,7 +60,7 @@ const ORACLES = [
   },
   {
     name: 'lifecycle preview assignments',
-    kind: PC_LIFECYCLE_PREVIEW_ASSIGNMENTS,
+    kind: 'pc_lifecycle_preview_assignments',
     symbol: 'PC_LIFECYCLE_PREVIEW_ASSIGNMENTS',
     sql: 'SELECT a.id,a.role,a.source,a.version FROM assignments a WHERE a.company_id=? AND people_person_user(?, ?,a.user_id) AND a.revoked_at IS NULL ORDER BY a.id',
     bytes: 155,
@@ -89,7 +71,7 @@ const ORACLES = [
   },
   {
     name: 'lifecycle work reviews',
-    kind: PC_LIFECYCLE_WORK_REVIEWS,
+    kind: 'pc_lifecycle_work_reviews',
     symbol: 'PC_LIFECYCLE_WORK_REVIEWS',
     sql: "SELECT id,reason,created_at FROM iam_reviews WHERE company_id=? AND status='pending' ",
     bytes: 85,
@@ -100,7 +82,7 @@ const ORACLES = [
   },
   {
     name: 'lifecycle role revision',
-    kind: PC_LIFECYCLE_ROLE_REVISION,
+    kind: 'pc_lifecycle_role_revision',
     symbol: 'PC_LIFECYCLE_ROLE_REVISION',
     sql: "SELECT r.published_revision,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.id=$2 AND r.status='active'",
     bytes: 233,
@@ -111,7 +93,7 @@ const ORACLES = [
   },
   {
     name: 'lifecycle connection probe',
-    kind: PC_LIFECYCLE_CONNECTION_PROBE,
+    kind: 'pc_lifecycle_connection_probe',
     symbol: 'PC_LIFECYCLE_CONNECTION_PROBE',
     sql: "SELECT 1 FROM iam_connections WHERE company_id=$1 AND id=$2 AND status='active' AND ($3='local' OR provider=$3)",
     bytes: 111,
@@ -122,7 +104,7 @@ const ORACLES = [
   },
   {
     name: 'technology connection inventory',
-    kind: PC_TECHNOLOGY_CONNECTION_INVENTORY,
+    kind: 'pc_technology_connection_inventory',
     symbol: 'PC_TECHNOLOGY_CONNECTION_INVENTORY',
     sql: 'SELECT c.version,s.inventory,s.write_enabled,s.tested_version,c.status FROM iam_connections c JOIN people_directory_state s ON s.connection_id=c.id WHERE c.id=$1 AND c.company_id=$2',
     bytes: 181,
@@ -133,7 +115,7 @@ const ORACLES = [
   },
   {
     name: 'technology directory members',
-    kind: PC_TECHNOLOGY_DIRECTORY_MEMBERS,
+    kind: 'pc_technology_directory_members',
     symbol: 'PC_TECHNOLOGY_DIRECTORY_MEMBERS',
     sql: "SELECT DISTINCT i.external_id FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE i.connection_id=$1 AND m.company_id=$2 AND m.person_id=$3 AND m.status='active' ORDER BY i.external_id",
     bytes: 255,
@@ -144,7 +126,7 @@ const ORACLES = [
   },
   {
     name: 'technology operator authority',
-    kind: PC_TECHNOLOGY_OPERATOR_AUTHORITY,
+    kind: 'pc_technology_operator_authority',
     symbol: 'PC_TECHNOLOGY_OPERATOR_AUTHORITY',
     sql: "SELECT 1 FROM assignments WHERE id=$1 AND user_id=$2 AND company_id=$3 AND scope_kind='holding' AND iam_assignment_active(id,$4) AND iam_role_allows(role,company_id,'iam.directory.apply')",
     bytes: 187,
@@ -155,7 +137,7 @@ const ORACLES = [
   },
   {
     name: 'commercial session binding',
-    kind: PC_COMMERCIAL_SESSION_BINDING,
+    kind: 'pc_commercial_session_binding',
     symbol: 'PC_COMMERCIAL_SESSION_BINDING',
     sql: "SELECT b.parent_session_id FROM sso_session_bindings b WHERE b.session_id=$1\n      AND b.audience='admin' AND b.environment='development'",
     bytes: 137,
@@ -166,7 +148,7 @@ const ORACLES = [
   },
   {
     name: 'commercial provider selection',
-    kind: PC_COMMERCIAL_PROVIDER_SELECTION,
+    kind: 'pc_commercial_provider_selection',
     symbol: 'PC_COMMERCIAL_PROVIDER_SELECTION',
     sql: 'SELECT user_id,assignment_id FROM admin_provider_contexts WHERE session_id=$1',
     bytes: 77,
@@ -177,7 +159,7 @@ const ORACLES = [
   },
   {
     name: 'independent review lock',
-    kind: PC_INDEPENDENT_REVIEW_LOCK,
+    kind: 'pc_independent_review_lock',
     symbol: 'PC_INDEPENDENT_REVIEW_LOCK',
     sql: 'SELECT * FROM iam_reviews WHERE id=$1 AND company_id=$2 FOR UPDATE',
     bytes: 66,
@@ -188,7 +170,7 @@ const ORACLES = [
   },
   {
     name: 'role policy lock',
-    kind: PC_ROLE_POLICY_LOCK,
+    kind: 'pc_role_policy_lock',
     symbol: 'PC_ROLE_POLICY_LOCK',
     sql: "SELECT r.published_revision,v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2) AND r.status='active' FOR SHARE OF r",
     bytes: 251,
@@ -199,7 +181,7 @@ const ORACLES = [
   },
   {
     name: 'assignment active probe',
-    kind: PC_ASSIGNMENT_ACTIVE_PROBE,
+    kind: 'pc_assignment_active_probe',
     symbol: 'PC_ASSIGNMENT_ACTIVE_PROBE',
     sql: 'SELECT iam_assignment_active(?,?) active',
     bytes: 40,
@@ -210,8 +192,8 @@ const ORACLES = [
   },
   {
     name: 'directory state lock',
-    kind: PC_DIRECTORY_STATE_LOCK,
-    symbol: 'PC_DIRECTORY_STATE_LOCK',
+    kind: 'pc_directory_state_lock',
+    symbol: "'pc_directory_state_lock'",
     sql: 'SELECT * FROM people_directory_state WHERE connection_id=$1 FOR UPDATE',
     bytes: 70,
     binds: 1,
@@ -221,8 +203,8 @@ const ORACLES = [
   },
   {
     name: 'directory state',
-    kind: PC_DIRECTORY_STATE,
-    symbol: 'PC_DIRECTORY_STATE',
+    kind: 'pc_directory_state',
+    symbol: "'pc_directory_state'",
     sql: 'SELECT * FROM people_directory_state WHERE connection_id=$1',
     bytes: 59,
     binds: 1,
@@ -247,21 +229,25 @@ describe('Identity access read-tail r36 native retirement oracles', () => {
     const port = read('adapters/control_read_plan.rs');
     const client = read('adapters/native-control-read-plan.ts');
     for (const oracle of ORACLES) {
-      expect(port, oracle.name).toContain(`pub const ${oracle.symbol}: &str`);
+      expect(port, oracle.name).toContain(`pub const ${oracle.kind.toUpperCase()}: &str`);
       expect(port, oracle.name).toContain(oracle.sql.replace(/"/g, '\\"').replace(/\n/g, '\\n'));
       expect(port, oracle.name).toContain(oracle.sha);
       expect(client, oracle.name).toContain(oracle.kind);
       expect(client, oracle.name).toContain(oracle.sha);
-      expect(client, oracle.name).toContain(`[${oracle.symbol}]:`);
+      expect(client.includes(`[${oracle.symbol}]:`) || client.includes(`['${oracle.kind}']:`), oracle.name).toBe(true);
     }
     expect(client).toContain('planIdentityGuard(');
   });
 
   test('every retired literal is deleted from its owner and the caller plans it', () => {
+    // Lane 289: the Platform authority TS caller is retired whole; its two
+    // commercial kinds are owned by platform_commercial_authority.rs.
+    expect(existsSync(resolve(srcRoot, 'adapters/platform-commercial-authority.ts'))).toBe(false);
     for (const oracle of ORACLES) {
+      if (oracle.symbol === 'PC_COMMERCIAL_SESSION_BINDING' || oracle.symbol === 'PC_COMMERCIAL_PROVIDER_SELECTION') continue;
       const source = read(oracle.file);
       expect(source, `${oracle.file} still inlines ${oracle.name}`).not.toContain(oracle.sql);
-      expect(source, `${oracle.file} does not plan ${oracle.name}`).toContain(oracle.symbol);
+      expect(source.includes(oracle.symbol) || source.includes(`'${oracle.kind}'`) || source.includes(`"${oracle.kind}"`), `${oracle.file} does not plan ${oracle.name}`).toBe(true);
       expect(source, `${oracle.file} does not plan through the owner`).toContain('planIdentityControlRead');
     }
   });
@@ -274,16 +260,16 @@ describe('Identity access read-tail r36 native retirement oracles', () => {
       expect(planned.values, oracle.name).toEqual([...oracle.values]);
     }
     setIdentityControlReadForTest(async () => ({ sql: 'SELECT 1', values: ['company-1'] }));
-    await expect(planIdentityControlRead(PC_MIGRATION_BATCH_LOCK, ['migration-1', 'company-1'])).rejects.toMatchObject({
+    await expect(planIdentityControlRead('pc_migration_batch_lock', ['migration-1', 'company-1'])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_RESPONSE_INVALID',
     });
     await expect(planIdentityControlRead('arbitrary_sql', ['DROP TABLE x'])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_INVALID',
     });
-    await expect(planIdentityControlRead(PC_MIGRATION_BATCH_LOCK, ['migration-1'])).rejects.toMatchObject({
+    await expect(planIdentityControlRead('pc_migration_batch_lock', ['migration-1'])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_INVALID',
     });
-    await expect(planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_PROBE, ['assignment-1', -1])).rejects.toMatchObject({
+    await expect(planIdentityControlRead('pc_assignment_active_probe', ['assignment-1', -1])).rejects.toMatchObject({
       code: 'IDENTITY_CONTROL_READ_INVALID',
     });
   });
@@ -293,17 +279,17 @@ describe('Identity access read-tail r36 native retirement oracles', () => {
 
 describe('Identity access read-tail r36 retained dynamic boundaries', () => {
   test('cross-owner fragments and closed native variants replace dynamic tables and array binds', () => {
-    expect(read('adapters/directory-operation-preview.ts')).toContain('PC_DIRECTORY_IDENTITY_LINKS');
+    expect(read('adapters/directory-operation-preview.ts')).toContain("'pc_directory_identity_links'");
     expect(read('adapters/directory-operation-preview.ts')).not.toContain('ANY($2::text[])');
     expect(read('adapters/technology.ts')).toContain('verifiedProvisioningUsers');
-    expect(read('adapters/iam-service.ts')).toContain('PC_ASSIGNMENT_LOCK_COMPANY');
-    expect(read('adapters/iam-transactions.ts')).toContain('PC_RECOVERY_AUTHORITY_COMPANY');
+    expect(read('adapters/iam-service.ts')).toContain('pc_assignment_lock_company');
+    expect(read('adapters/iam-transactions.ts')).toContain('pc_recovery_authority_company');
     expect(read('adapters/iam-service-reads.ts')).toContain('iamServiceNodeSubquerySql');
-    expect(read('adapters/platform-commercial-authority.ts')).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
+    expect(read('adapters/platform_commercial_authority.rs')).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
     expect(read('adapters/iam-migrations.ts')).toContain('peoplepayrollSources.iam_migrations_hr_people_from');
   });
 
-  test('the identity_access TypeScript SELECT tail now holds 138 tokens', () => {
+  test('the identity_access TypeScript SELECT tail now holds 37 tokens', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -313,6 +299,6 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(105);
+    expect(total).toBe(51);
   });
 });

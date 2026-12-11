@@ -948,6 +948,43 @@ const READ_SERVICE_COUNT_SOURCE_PROOF: NativeStatement = NativeStatement {
     scope: "holding",
 };
 
+/// Owner-native fixed read `inventory_rd_service_count_source_image`. The Rust
+/// registry owns the exact statement (the retired TS
+/// `serviceInitialPhysicalStockSourceImages` body under the same
+/// branch-scoped outer predicate as the manufacturing/POS source images);
+/// the caller supplies `[id, company_id, branch_id, branch_id]` on its unit.
+pub const RD_SERVICE_COUNT_SOURCE_IMAGE: &str = "inventory_rd_service_count_source_image";
+const SQL_RD_SERVICE_COUNT_SOURCE_IMAGE: &str = concat!(r#"SELECT image FROM (SELECT c.id,c.company_id,c.journal_id,
+ jsonb_build_object('count',to_jsonb(c),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=c.id),
+ 'lots',(SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=c.id),
+ 'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM inventory_count_decisions d WHERE d.count_id=c.id),
+ 'moves',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_adjustment_moves m WHERE m.count_id=c.id),
+ 'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'proof',source.source_proof)::text image
+ FROM inventory_counts c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create' AND jsonb_exists(result_json::jsonb,'_serviceInitialPhysicalStockCount')) marker ON marker.id=c.id
+ LEFT JOIN (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT receipt.command_id,receipt.record_id company_id,receipt.request_hash,receipt.result_json::jsonb->'_servicePartsPostingSetup' source_proof,receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping' mapping
+ FROM command_receipts receipt WHERE to_regclass('commerce_service_parts_posting_sources') IS NOT NULL
+ AND receipt.operation IN ('commerce.service-parts-posting-setup.initialize','commerce.service-parts-posting-setup.confirm-existing')
+ AND receipt.authority_json::jsonb->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->>'id'=receipt.record_id AND receipt.result_json::jsonb->>'version'='1'
+ AND receipt.result_json::jsonb->>'status'=CASE receipt.operation WHEN 'commerce.service-parts-posting-setup.initialize' THEN 'configured' ELSE 'confirmed-existing' END
+ AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'kind'='service-parts-posting-setup' AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'companyId'=receipt.record_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->>'commandId'=receipt.command_id AND receipt.result_json::jsonb->'_servicePartsPostingSetup'->'mapping'->>'company_id'=receipt.record_id) goods ON goods.command_id=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupCommandId' AND goods.company_id=c.company_id AND goods.request_hash=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupRequestHash'
+ AND goods.mapping->>'chart_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'chartId' AND goods.mapping->>'inventory_account_id'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'inventoryAccountId' AND goods.mapping->>'currency'=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'currency'"#, " \n", r#" WHERE to_regclass('inventory_service_initial_physical_sources') IS NOT NULL AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_serviceInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'kind'='service-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source ON source.id=c.id AND source.company_id=c.company_id
+ LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
+ LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'_serviceInitialPhysicalStockCount'->>'serviceSetupCommandId') source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))"#);
+const READ_SERVICE_COUNT_SOURCE_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_SERVICE_COUNT_SOURCE_IMAGE,
+    sql: SQL_RD_SERVICE_COUNT_SOURCE_IMAGE,
+    bind_count: 4,
+    scope: "holding",
+};
+
 /// Owner-native fixed read `inventory_rd_pos_count_source_image`. The Rust registry owns the exact
 /// statement; the caller supplies the original binds on its open unit.
 pub const INVENTORY_RD_POS_COUNT_SOURCE_IMAGE: &str = "inventory_rd_pos_count_source_image";
@@ -1291,6 +1328,10 @@ const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_ENFORCED_STALE: &str = concat!(include
 const SQL_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE: &str = concat!("SELECT 1 FROM inventory_counts c WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND ", inventory_counts_where!("FALSE", plain), " LIMIT 1");
 const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE: &str = concat!(include_str!("native-inventory-counts-head.sql"), inventory_counts_where!("FALSE", plain), " ORDER BY c.updated_at DESC LIMIT 250");
 const SQL_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS: &str = concat!(include_str!("native-inventory-counts-head.sql"), "TRUE ORDER BY c.updated_at DESC LIMIT 250");
+const SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT: &str = concat!(include_str!("native-inventory-counts-page-head.sql"), inventory_counts_where!("TRUE", enforced));
+const SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT: &str = concat!(include_str!("native-inventory-counts-page-head.sql"), inventory_counts_where!("TRUE", plain));
+const SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE: &str = concat!(include_str!("native-inventory-counts-page-head.sql"), inventory_counts_where!("FALSE", enforced));
+const SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE: &str = concat!(include_str!("native-inventory-counts-page-head.sql"), inventory_counts_where!("FALSE", plain));
 pub const INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT: &str = "inventory_rd_count_history_probe_enforced_current";
 const READ_INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT: NativeStatement = NativeStatement {
     kind: INVENTORY_RD_COUNT_HISTORY_PROBE_ENFORCED_CURRENT,
@@ -1360,6 +1401,46 @@ const READ_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS: NativeStatement = Native
     kind: INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,
     sql: SQL_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,
     bind_count: 3,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_count_history_page_enforced_current`.
+/// The Rust registry owns the exact paged count-list statement retired from
+/// `inventory-counts.ts` (`readPage`); the caller supplies
+/// `[company_id, branch_id, branch_id, status, status, query, query]`.
+pub const INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT: &str =
+    "inventory_rd_count_history_page_enforced_current";
+const READ_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT,
+    bind_count: 7,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT: &str =
+    "inventory_rd_count_history_page_plain_current";
+const READ_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT,
+    bind_count: 7,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE: &str =
+    "inventory_rd_count_history_page_enforced_stale";
+const READ_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE,
+    bind_count: 7,
+    scope: "holding",
+};
+
+pub const INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE: &str =
+    "inventory_rd_count_history_page_plain_stale";
+const READ_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE,
+    sql: SQL_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE,
+    bind_count: 7,
     scope: "holding",
 };
 
@@ -1798,6 +1879,40 @@ pub const RD_COMMERCE_LOT_RECORDS: &str = "inventory_rd_commerce_lot_records";
 const READ_COMMERCE_LOT_RECORDS: NativeStatement = NativeStatement {
     kind: RD_COMMERCE_LOT_RECORDS,
     sql: "SELECT DISTINCT l.id,l.version,l.lot_code,l.serial_number,l.status,p.sku,p.name FROM inventory_lots l JOIN inventory_lot_balances b ON b.lot_id=l.id JOIN (SELECT id,branch_id FROM commerce_warehouses) w ON w.id=b.warehouse_id JOIN (SELECT id,sku,name FROM commerce_products) p ON p.id=l.product_id WHERE l.company_id=? AND (?::text IS NULL OR w.branch_id=?) ORDER BY p.sku,l.lot_code NULLS LAST,l.serial_number NULLS LAST,l.id LIMIT 250",
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `commerce-page-sources` `stock` page
+/// read. The owner plans this byte-identical fragment (Commerce product and
+/// warehouse projections inlined); the caller splices the planned text into
+/// its list-page wrapper and executes it on its own unit with the same three
+/// scoped binds.
+pub const RD_COMMERCE_STOCK_PAGE: &str = "inventory_rd_commerce_stock_page";
+const SQL_RD_COMMERCE_STOCK_PAGE: &str = r#"SELECT s.*,s.warehouse_id||':'||s.product_id AS id,p.sku||':'||w.name AS page_key,
+      COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0) reserved_milli,
+      inventory_quarantined_quantity(s.warehouse_id,s.product_id) quarantined_milli,
+      CASE WHEN inventory_quarantined_quantity(s.warehouse_id,s.product_id)>0 THEN 1 ELSE 0 END quality_held,
+      COALESCE((SELECT SUM(tl.quantity_milli-tl.received_milli-tl.lost_milli) FROM inventory_transit t JOIN inventory_transit_lines tl ON tl.transit_id=t.id WHERE t.status='in_transit' AND t.target_warehouse_id=s.warehouse_id AND tl.product_id=s.product_id),0) in_transit_milli,
+      p.sku,p.name,p.unit,p.tracking_mode,w.name warehouse_name FROM commerce_stock s JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=s.product_id JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=s.warehouse_id
+      WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?)"#;
+const READ_COMMERCE_STOCK_PAGE: NativeStatement = NativeStatement {
+    kind: RD_COMMERCE_STOCK_PAGE,
+    sql: SQL_RD_COMMERCE_STOCK_PAGE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `commerce-page-sources` `movements`
+/// page read (the stock view's descending ledger companion). Same planning
+/// contract as the stock page: byte-identical fragment, three scoped binds.
+pub const RD_COMMERCE_MOVEMENTS_PAGE: &str = "inventory_rd_commerce_movements_page";
+const SQL_RD_COMMERCE_MOVEMENTS_PAGE: &str = r#"SELECT m.*,m.created_at::text page_key,p.sku,w.name warehouse_name,m.source_number order_number,m.source_id order_id,m.movement_date fulfillment_date
+        FROM inventory_ledger m JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=m.product_id JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=m.warehouse_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?)"#;
+const READ_COMMERCE_MOVEMENTS_PAGE: NativeStatement = NativeStatement {
+    kind: RD_COMMERCE_MOVEMENTS_PAGE,
+    sql: SQL_RD_COMMERCE_MOVEMENTS_PAGE,
     bind_count: 3,
     scope: "holding",
 };
@@ -2346,6 +2461,10 @@ pub fn is_read(kind: &str) -> bool {
             | INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE
             | INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE
             | INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS
+            | INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT
+            | INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT
+            | INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE
+            | INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE
             | INVENTORY_RD_COUNT_INITIAL_DESTINATIONS
             | INVENTORY_RD_TRANSIT_SCOPED
             | INVENTORY_RD_TRANSIT_LIST
@@ -2367,6 +2486,7 @@ pub fn is_read(kind: &str) -> bool {
             | INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED
             | INVENTORY_RD_TRANSFER_SCOPE_ALLOWED
             | RD_SERVICE_COUNT_SOURCE_PROOF
+            | RD_SERVICE_COUNT_SOURCE_IMAGE
             | RD_COUNT_SCOPED
             | RD_COUNT_LINES
             | RD_COUNT_DECISIONS
@@ -2404,6 +2524,8 @@ pub fn is_read(kind: &str) -> bool {
             | RD_RECORD_EXISTS_TRANSIT
             | RD_RECORD_EXISTS_LANDED_COST
             | RD_COMMERCE_LOT_RECORDS
+            | RD_COMMERCE_STOCK_PAGE
+            | RD_COMMERCE_MOVEMENTS_PAGE
     )
 }
 
@@ -3563,6 +3685,10 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE),
         INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE),
         INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS => Some(&READ_INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS),
+        INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT),
+        INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT),
+        INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE),
+        INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE => Some(&READ_INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE),
         INVENTORY_RD_COUNT_INITIAL_DESTINATIONS => Some(&READ_INVENTORY_RD_COUNT_INITIAL_DESTINATIONS),
         INVENTORY_RD_TRANSIT_SCOPED => Some(&READ_INVENTORY_RD_TRANSIT_SCOPED),
         INVENTORY_RD_TRANSIT_LIST => Some(&READ_INVENTORY_RD_TRANSIT_LIST),
@@ -3584,6 +3710,7 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED => Some(&READ_INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED),
         INVENTORY_RD_TRANSFER_SCOPE_ALLOWED => Some(&READ_INVENTORY_RD_TRANSFER_SCOPE_ALLOWED),
         RD_SERVICE_COUNT_SOURCE_PROOF => Some(&READ_SERVICE_COUNT_SOURCE_PROOF),
+        RD_SERVICE_COUNT_SOURCE_IMAGE => Some(&READ_SERVICE_COUNT_SOURCE_IMAGE),
         RD_COUNT_SCOPED => Some(&READ_COUNT_SCOPED),
         RD_COUNT_LINES => Some(&READ_COUNT_LINES),
         RD_COUNT_DECISIONS => Some(&READ_COUNT_DECISIONS),
@@ -3625,6 +3752,8 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_RECORD_EXISTS_TRANSIT => Some(&READ_RECORD_EXISTS_TRANSIT),
         RD_RECORD_EXISTS_LANDED_COST => Some(&READ_RECORD_EXISTS_LANDED_COST),
         RD_COMMERCE_LOT_RECORDS => Some(&READ_COMMERCE_LOT_RECORDS),
+        RD_COMMERCE_STOCK_PAGE => Some(&READ_COMMERCE_STOCK_PAGE),
+        RD_COMMERCE_MOVEMENTS_PAGE => Some(&READ_COMMERCE_MOVEMENTS_PAGE),
         RD_SUPPLY_PACKAGE_OBLIGATIONS => Some(&READ_RD_SUPPLY_PACKAGE_OBLIGATIONS),
         RD_SALES_PACKAGE_OBLIGATIONS_SALES => Some(&READ_RD_SALES_PACKAGE_OBLIGATIONS_SALES),
         RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE => Some(&READ_RD_SALES_PACKAGE_OBLIGATIONS_ECOMMERCE),
@@ -3838,6 +3967,10 @@ mod tests {
             INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE,
             INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE,
             INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE,
             INVENTORY_RD_COUNT_INITIAL_DESTINATIONS,
             INVENTORY_RD_TRANSIT_SCOPED,
             INVENTORY_RD_TRANSIT_LIST,
@@ -3859,6 +3992,7 @@ mod tests {
             INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED,
             INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,
             RD_SERVICE_COUNT_SOURCE_PROOF,
+            RD_SERVICE_COUNT_SOURCE_IMAGE,
             RD_COUNT_SCOPED,
             RD_COUNT_LINES,
             RD_COUNT_DECISIONS,
@@ -3896,6 +4030,8 @@ mod tests {
             RD_RECORD_EXISTS_TRANSIT,
             RD_RECORD_EXISTS_LANDED_COST,
             RD_COMMERCE_LOT_RECORDS,
+            RD_COMMERCE_STOCK_PAGE,
+            RD_COMMERCE_MOVEMENTS_PAGE,
         ] {
             assert!(is_read(kind));
             let read = read_statement(kind).expect("read kind");
@@ -4430,6 +4566,67 @@ mod tests {
     /// the four initial-count source adapters and `inventory-counts`. Each hash
     /// is the SHA-256 of the exact SQL the retired TypeScript literal emitted;
     /// a drift in any byte fails this test.
+    /// Parity witness for the paged count-history list retired from
+    /// `inventory-counts.ts` (`readPage`): the page projection, warehouse/
+    /// settings/chart joins and status/query filters are the exact retired
+    /// composition, and each variant only changes the current/enforced
+    /// visibility outcome over the shared list predicate.
+    #[test]
+    fn count_history_page_read_plans_match_retired_owner_statement() {
+        for kind in [
+            INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE,
+            INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE,
+        ] {
+            assert!(is_read(kind), "{kind}");
+            let page = read_statement(kind).expect("read kind");
+            assert_eq!(page.bind_count, 7, "{kind}");
+            assert_eq!(page.sql.matches('?').count(), 7, "{kind}");
+            assert!(page.sql.starts_with("SELECT c.*,w.name warehouse_name,chart.base_currency currency,c.updated_at::text AS page_key,"), "{kind}");
+            assert!(page.sql.contains("FROM inventory_counts c JOIN commerce_warehouses w ON w.id=c.warehouse_id JOIN commerce_settings s ON s.company_id=c.company_id JOIN finance_charts chart ON chart.id=s.chart_id AND chart.company_id=s.company_id WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?='' OR c.status=?) AND (?='' OR strpos(lower(c.number||' '||w.name||' '||c.reason),lower(?))>0) AND EXISTS(WITH count_list_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM count_list_clock WHERE CASE WHEN EXISTS(SELECT 1 FROM (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create'"), "{kind}");
+        }
+        let current = read_statement(INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT).expect("read kind");
+        let stale = read_statement(INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE).expect("read kind");
+        assert!(current.sql.contains("THEN TRUE AND (CASE WHEN"));
+        assert!(current.sql.ends_with("END)"));
+        assert!(stale.sql.contains("THEN FALSE AND (CASE WHEN"));
+        assert!(stale.sql.contains(" ELSE TRUE END)"));
+    }
+
+    /// Parity witness: the Commerce stock/movements page plans are the exact
+    /// fragments the retired TypeScript `commerce-page-sources` composed
+    /// (Commerce product/warehouse projections and the reserved-stock SUM
+    /// inlined), three scoped binds each, for the caller's list-page wrapper.
+    #[test]
+    fn commerce_page_read_plans_match_retired_owner_statements() {
+        for kind in [RD_COMMERCE_STOCK_PAGE, RD_COMMERCE_MOVEMENTS_PAGE] {
+            assert!(is_read(kind), "{kind}");
+            let page = read_statement(kind).expect("read kind");
+            assert_eq!(page.bind_count, 3, "{kind}");
+            assert_eq!(page.sql.matches('?').count(), 3, "{kind}");
+            assert_eq!(page.scope, "holding", "{kind}");
+        }
+        let stock = read_statement(RD_COMMERCE_STOCK_PAGE).expect("read kind");
+        assert_eq!(
+            stock.sql,
+            r#"SELECT s.*,s.warehouse_id||':'||s.product_id AS id,p.sku||':'||w.name AS page_key,
+      COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id),0) reserved_milli,
+      inventory_quarantined_quantity(s.warehouse_id,s.product_id) quarantined_milli,
+      CASE WHEN inventory_quarantined_quantity(s.warehouse_id,s.product_id)>0 THEN 1 ELSE 0 END quality_held,
+      COALESCE((SELECT SUM(tl.quantity_milli-tl.received_milli-tl.lost_milli) FROM inventory_transit t JOIN inventory_transit_lines tl ON tl.transit_id=t.id WHERE t.status='in_transit' AND t.target_warehouse_id=s.warehouse_id AND tl.product_id=s.product_id),0) in_transit_milli,
+      p.sku,p.name,p.unit,p.tracking_mode,w.name warehouse_name FROM commerce_stock s JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=s.product_id JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=s.warehouse_id
+      WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?)"#
+        );
+        let movements = read_statement(RD_COMMERCE_MOVEMENTS_PAGE).expect("read kind");
+        assert_eq!(
+            movements.sql,
+            r#"SELECT m.*,m.created_at::text page_key,p.sku,w.name warehouse_name,m.source_number order_number,m.source_id order_id,m.movement_date fulfillment_date
+        FROM inventory_ledger m JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=m.product_id JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=m.warehouse_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?)"#
+        );
+    }
+
     #[test]
     fn retired_ts_read_plans_match_owner_literals() {
         use sha2::{Digest, Sha256};
@@ -4448,6 +4645,10 @@ mod tests {
             (INVENTORY_RD_COUNT_HISTORY_PROBE_PLAIN_STALE, 3, "96f68f8b1b9d200e7b33ecdd6a23f7475b2908d93336ebee8730d37381c99b3e"),
             (INVENTORY_RD_COUNT_HISTORY_LIST_PLAIN_STALE, 3, "5a8a52949379ffc674048bb8e52990d613b57b97c9250d2f55668de81dde295b"),
             (INVENTORY_RD_COUNT_HISTORY_LIST_CONTEXTLESS, 3, "def452257f0a4422099b3856362e7f45b220a4c1963d69a82d4fc36c34a5c54e"),
+            (INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_CURRENT, 7, "e738bd105a85dd5f8ea4e90533c1aff1881f9b3a6e74d59d9fcace038bf8fc71"),
+            (INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_CURRENT, 7, "bf4c89cf3c210a609440811dcacb2bdcd438506322cd2064bb452886306a46b9"),
+            (INVENTORY_RD_COUNT_HISTORY_PAGE_ENFORCED_STALE, 7, "a93e1be2fd819b2522030ee8e007b1fa113be68319d0723b9eb02bd313191eb7"),
+            (INVENTORY_RD_COUNT_HISTORY_PAGE_PLAIN_STALE, 7, "58a281994654391b7088e3b99b1356a0756f61be37bb6a905fcf67ebde480494"),
             (INVENTORY_RD_COUNT_INITIAL_DESTINATIONS, 4, "c296ea59d15e2fc60ca25da0736a0872ec027c14fb677a627ea7d1889b6f36bc"),
             (INVENTORY_RD_TRANSIT_SCOPED, 5, "2055af71a8420e49ef85356e6d444810d012e7b4dc7e66558b0529518f501c00"),
             (INVENTORY_RD_TRANSIT_LIST, 4, "ee513271ce234e197b95fcdfbff088f5796aeb87c9ee82ceb6687aac984de0d9"),
@@ -4470,6 +4671,7 @@ mod tests {
             (INVENTORY_RD_TRANSFER_SCOPE_ALLOWED, 6, "9ac25a7e251cd6cec3cc8fe0787e712992cd25d8799c12f182dbc83b174c0b37"),
             (RD_MANUFACTURING_COUNT_SOURCE_PROOF, 4, "984135d7e5cdeb47da2bd91ea0153ae3cac4042b1894c168579c081ac422768d"),
             (RD_SERVICE_COUNT_SOURCE_PROOF, 4, "7d213ea0b1884ae1db1afb20165af9ee65d064aa3dbc55e6e16e36047e046613"),
+            (RD_SERVICE_COUNT_SOURCE_IMAGE, 4, "f3b258fdac4f05cbc1a78203cabea4ebee86f9244a37f046607f802cd550e13c"),
             (RD_COUNT_SCOPED, 4, "576f07da21c42d72f77392888ee6884669590cea4d0f0bc77f2000bdbf05a3eb"),
             (RD_COUNT_LINES, 2, "a84972a1f5146f6bf2f07a7cf8417c987f2475618ee4306e9ab3654fd550dae7"),
             (RD_COUNT_DECISIONS, 2, "b1783196e5ecd575315e44479ad7fcb621d1eb8a74513442d1d163c274738de4"),

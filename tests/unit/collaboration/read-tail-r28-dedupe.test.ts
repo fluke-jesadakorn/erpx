@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPostRevisionsAgg } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -19,15 +19,20 @@ const JOIN_TAIL = 'JOIN posts p ON p.id=r.post_id';
 const PURCHASE_LITERAL = '(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r WHERE r.post_id=?)';
 const TASK_LITERAL = '(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r JOIN posts p ON p.id=r.post_id)';
 
+// socialPostRevisionsAgg retired (lane 149): the `r` revisions aggregate is
+// planned by the native work_social_image kind (WHERE tail) and the
+// posts-image builder (JOIN tail); literals above pin the Rust plan bytes.
+const planner = readFileSync(resolve(adapters, 'notification_statement.rs'), 'utf8');
+
 describe('Collaboration read-tail r28 parameterized revisions-aggregate family', () => {
-  test('socialPostRevisionsAgg stays byte-identical to both pre-dedupe literals', () => {
-    expect(socialPostRevisionsAgg(WHERE_TAIL)).toBe(PURCHASE_LITERAL);
-    expect(socialPostRevisionsAgg(JOIN_TAIL)).toBe(TASK_LITERAL);
+  test('the native plans stay byte-identical to both pre-dedupe literals', () => {
+    expect(planSql('work_social_image')).toContain(PURCHASE_LITERAL);
+    expect(planner).toContain(TASK_LITERAL);
     for (const sql of [PURCHASE_LITERAL, TASK_LITERAL]) expect(sql.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('shared fragment is declared once, inline literals are gone, call sites remain', () => {
-    expect(shared.match(/export const socialPostRevisionsAgg=/g) ?? []).toHaveLength(1);
+  test('the TS fragment is absent, inline literals are gone, call sites remain', () => {
+    expect(shared.match(/socialPostRevisionsAgg=/g) ?? []).toHaveLength(0);
     expect(purchases).not.toContain('jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r WHERE r.post_id=?');
     expect(taskSource).not.toContain('jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM social_post_revisions r JOIN posts p ON p.id=r.post_id');
     // The purchase-source read moved to the native work_task_social_purchase_source
@@ -41,7 +46,7 @@ describe('Collaboration read-tail r28 parameterized revisions-aggregate family',
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     expect(PURCHASE_LITERAL).not.toMatch(lockRe);
     expect(TASK_LITERAL).not.toMatch(lockRe);
-    expect(socialPostRevisionsAgg(JOIN_TAIL)).not.toMatch(lockRe);
+    expect(planSql('work_social_image')).not.toMatch(lockRe);
     // pre-existing lock statements in both files remain byte-for-byte intact
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');

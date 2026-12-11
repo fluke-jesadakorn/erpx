@@ -31,11 +31,11 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: workflow.assertion,
 }));
 
-// Minimal stubs so the real Collaboration guard flush (runGuardEffects) can
-// load; only the flush itself is exercised below.
+// Minimal stubs so the real Collaboration commit (nativeCollaborationCommit)
+// can load; only the guard flush inside it is exercised below.
 vi.mock('@erpx/identity-access-server/public/iam-store', () => ({ iamMutationGuards: () => [] }));
 vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
-  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => { throw new Error('unused'); } }),
+  createWorkflowCommandGuards: () => ({ workflowWorkContextGuards: () => [], workflowAssignmentGuard: () => ({ run: async () => workflow.result }) }),
   workflowActiveContext: async () => null,
   workflowActiveGrant: async () => false,
 }));
@@ -57,8 +57,8 @@ vi.mock('@erpx/collaboration-server/adapters/native-collaboration-command', () =
   nativeCollaborationCommand: async () => ({}),
 }));
 
-import { nativeCommerceGuard, nativeCommerceWriteStatement, RD_GUARD_PRODUCT_ACTIVE_VERSION } from '../../../modules/commerce/server/src/adapters/native-commerce-read';
-import { runGuardEffects } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
+import { nativeCommerceGuard, nativeCommerceWriteStatement } from '../../../modules/commerce/server/src/adapters/native-commerce-read';
+import { nativeCollaborationCommit } from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 // Owner-planned statements returned by the stubbed native transport.
@@ -100,8 +100,8 @@ function fakeDb(label: string) {
 
 const asDb = (db: ReturnType<typeof fakeDb>) => db as unknown as SqlDatabase;
 const guard = (database: ReturnType<typeof fakeDb>, key = 'orig-key') =>
-  nativeCommerceGuard(asDb(database), key, 'product-active-version', RD_GUARD_PRODUCT_ACTIVE_VERSION, VALUES) as unknown as Guard;
-const actor = { companyId: 'company-1' } as unknown as Parameters<typeof runGuardEffects>[2];
+  nativeCommerceGuard(asDb(database), key, 'product-active-version', 'commerce_rd_guard_product_active_version', VALUES) as unknown as Guard;
+const actor = { companyId: 'company-1' } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
 
 const bodies: unknown[] = [];
 let server: Server | undefined;
@@ -153,7 +153,7 @@ describe('nativeCommerceGuard caller context', () => {
     const caller = fakeDb('caller');
     const result = await guard(captured).withContext({ holdingId: 'holding-9', companyId: 'company-1', db: asDb(caller), key: 'caller-key', now: 12345 }).run();
     expect(result).toBe(workflow.result);
-    expect(bodies).toEqual([{ kind: RD_GUARD_PRODUCT_ACTIVE_VERSION, values: VALUES }]);
+    expect(bodies).toEqual([{ kind: 'commerce_rd_guard_product_active_version', values: VALUES }]);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]).toMatchObject({
       id: 'caller-key',
@@ -225,7 +225,7 @@ describe('nativeCommerceGuard through the Collaboration guard flush', () => {
     const captured = fakeDb('captured');
     const caller = fakeDb('caller');
     const effects = [guard(captured)] as unknown as SqlStatement[];
-    await runGuardEffects(asDb(caller), effects, actor, 'flush-key');
+    await nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects);
     expect(workflow.calls).toHaveLength(1);
     expect(workflow.calls[0]!.db).toBe(asDb(caller));
     expect(workflow.calls[0]!.id).toBe('flush-key');
@@ -241,7 +241,7 @@ describe('nativeCommerceGuard through the Collaboration guard flush', () => {
     const caller = fakeDb('caller');
     const foreign = fakeDb('foreign');
     const effects = [foreign.prepare('foreign-sql'), guard(captured)] as unknown as SqlStatement[];
-    await expect(runGuardEffects(asDb(caller), effects, actor, 'flush-key')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    await expect(nativeCollaborationCommit(asDb(caller), actor, 'flush-key', 'guard.flush', {}, 'record-1', 1, {}, effects)).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
     expect(workflow.calls).toHaveLength(0);
   });
 });

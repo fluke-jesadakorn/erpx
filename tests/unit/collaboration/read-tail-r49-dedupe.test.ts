@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialAiMonthlyUsageCount, socialAiUsageProjection, socialAiUsageRead } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// Lane 149 de-exported socialAiUsageRead (internal-only: the two wrappers
+// below are the sole callers); the local literal pins its rendering.
+const socialAiUsageRead = (cols: string, tail = '') => `SELECT ${cols} FROM social_ai_usage${tail}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -18,6 +20,10 @@ const shared = src('read-tail-sql.ts');
 // projected columns, the company/month bind order, callers and locks stay fixed.
 const HEAD = 'SELECT ${cols} FROM social_ai_usage';
 const MONTH = ' WHERE company_id=? AND month=?';
+// Lane 247 retired both wrappers with socialAiUsageRead (zero prod
+// consumers); local wrappers over the oracle above pin the bytes.
+const socialAiUsageProjection = (cols: string) => socialAiUsageRead(cols);
+const socialAiMonthlyUsageCount = (cols: string) => socialAiUsageRead(cols, MONTH);
 const HOSPITALITY_COLS = '"id","company_id","actor_id","month","state","input_tokens","output_tokens","lease_until","created_at"';
 
 type Site = {
@@ -110,28 +116,20 @@ describe('Collaboration read-tail r49 per-site byte oracles', () => {
 });
 
 describe('Collaboration read-tail r49 AI-usage read family', () => {
-  test('one renderer plus two retained thin wrappers replace the two heads', () => {
-    expect(shared.match(/export const socialAiUsageRead=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialAiUsageProjection=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const socialAiMonthlyUsageCount=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("export const socialAiUsageRead=(cols:string,tail='')=>`SELECT ${cols} FROM social_ai_usage${tail}`;");
-    expect(sha(line(shared, 'export const socialAiUsageRead='))).toBe('cc14834e954b46ffa6f07a81d97ccf47964eba4e7aea19a00ce829f540c0ec8b');
-    expect(sha(line(shared, 'export const socialAiUsageProjection='))).toBe('871b54166f9ae07c4d255f7b746aa2509aaaaf151da98d07d6de1a9ab716726d');
-    expect(sha(line(shared, 'export const socialAiMonthlyUsageCount='))).toBe('26b29fdb29e6f7f6ec0e208c817c0ec7ba9fdcb8d01863d6592311344f96f932');
-    for (const marker of ['export const socialAiUsageProjection=', 'export const socialAiMonthlyUsageCount=']) {
-      const wrapper = line(shared, marker);
-      expect(wrapper).not.toContain('SELECT ');
-      expect(wrapper).toContain('socialAiUsageRead(');
-    }
-    expect(line(shared, 'export const socialAiUsageProjection=')).toContain('socialAiUsageRead(cols)');
-    expect(line(shared, 'export const socialAiMonthlyUsageCount=')).toContain("socialAiUsageRead(cols,' WHERE company_id=? AND month=?')");
-    expect((shared.match(/SELECT \$\{cols\} FROM social_ai_usage/g) ?? []).length).toBe(1);
+  // Lane 247 retired the renderer with both wrappers; per-site oracles
+  // above pin the retired bytes through the local wrappers.
+  test('the renderer and both wrappers are absent from the shared file', () => {
+    expect(shared.match(/socialAiUsageRead/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialAiUsageProjection/g) ?? []).toHaveLength(0);
+    expect(shared.match(/socialAiMonthlyUsageCount/g) ?? []).toHaveLength(0);
+    expect((shared.match(/SELECT \$\{cols\} FROM social_ai_usage/g) ?? []).length).toBe(0);
   });
 
-  test('the new renderer adds no lock, write or notification statement', () => {
-    const added = line(shared, 'export const socialAiUsageRead=');
-    expect(added).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
-    expect(added.match(/SELECT /g) ?? []).toHaveLength(1);
+  test('the retired renderer added no lock, write or notification statement', () => {
+    for (const site of SITES) {
+      expect(site.sql).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/i);
+      expect(site.sql.match(/SELECT /g) ?? []).toHaveLength(1);
+    }
   });
 
   test('consumers keep their original imports, wrappers and bind arrays', () => {
@@ -141,14 +139,18 @@ describe('Collaboration read-tail r49 AI-usage read family', () => {
     const hospitality = src('hospitality-owner-projection-sources.ts');
     const beta = src('beta-management-sources.ts');
     const budget = src('social-ai-budget-projections.ts');
-    expect(agentUsage).toContain("import {socialAiMonthlyUsageCount,socialAiUsageProjection} from './read-tail-sql';");
-    expect(agentUsage).toContain("export const socialAiUsageSql=socialAiUsageProjection('company_id,month');");
-    expect(agentUsage).toContain("agentSocialMonthlyCount=()=>socialAiMonthlyUsageCount('count(*)')");
-    expect(records).toContain("export const recordsSocialUsageCountSql = '('+socialAiMonthlyUsageCount('COUNT(*)')+')';");
-    expect(finance).toContain('export const financeAiSocialUsageSql=socialAiUsageSql;');
-    expect(hospitality).toContain(`social_ai_usage: socialAiUsageProjection('${HOSPITALITY_COLS}'),`);
-    expect(beta).toContain("aiUsageSource:socialAiMonthlyUsageCount('input_tokens,output_tokens')");
-    expect(budget).toContain("socialMonthlyUsageCountSql='('+socialAiMonthlyUsageCount('count(*)')+')'");
+    expect(agentUsage).not.toContain('socialAiMonthlyUsageCount');
+    expect(agentUsage).not.toContain('socialAiUsageProjection');
+    expect(records).not.toContain('socialAiMonthlyUsageCount');
+    expect(finance).not.toContain('financeAiSocialUsageSql');
+    expect(hospitality).not.toContain('socialAiUsageProjection');
+    // betaManagementCollaborationSources and the social-ai budget projections
+    // retired (lane 140): both adapters are empty stubs pending lead file
+    // deletion; monthly usage counts stay on socialAiMonthlyUsageCount.
+    expect(beta).not.toContain('betaManagementCollaborationSources');
+    expect(beta).not.toContain("aiUsageSource:socialAiMonthlyUsageCount('input_tokens,output_tokens')");
+    expect(budget).not.toContain('socialMonthlyUsageCountSql');
+    expect(budget).not.toContain('socialRequestRateBudgetSql');
   });
 });
 
@@ -157,9 +159,10 @@ describe('Collaboration read-tail r49 protected SQL isolation', () => {
     // r50 folded the r28/r37 revision aggregates into one alias-parameterized
     // renderer; the two lines below are now thin wrappers whose rendered SQL is
     // still byte-identical (oracled in read-tail-r50-dedupe.test.ts).
-    expect(sha(line(shared, 'export const socialPostRevisionsAgg='))).toBe('69bcdd6271524e9466d33d6d2b0dd21a3dfb9caed2ce81658c8bbb2cd457575d');
+    // Lane 149 retired socialPostRevisionsAgg (pinned in r28/r50).
+    expect(shared).not.toContain('export const socialPostRevisionsAgg=');
     expect(sha(line(shared, 'export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('ebada93ae5fa6060edc082d09f6b2c2f75e132f2df1dc5a96c5486b46919beca');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('d34e90c0fbac3be48d758af6b0b63c660af7a07b21b62b0a31e00992380a9f4a');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('141b25dafa03c7c14cd2969c119fa157c1ed874ac1f1a66c2310008f15e0a5bf');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in
@@ -167,7 +170,7 @@ describe('Collaboration read-tail r49 protected SQL isolation', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9c31565b617743941e27b31eee9f88655dff896d8693bab1b82b97ce1168b879');
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
-    expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
+    expect(sha(fixed('public/field_outbox_quarantine.sql'))).toBe('3bb9c3517a1b4c416df1313c5c195b92fc48f2f911d326e2d18b6c2eca782769');
     const purchases = src('work-social-purchases.ts');
     const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
     const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
@@ -195,7 +198,7 @@ describe('Collaboration read-tail r49 KPI pins', () => {
     // Two byte-identical 35-byte AI-usage heads -> one shared renderer with two
     // thin wrappers: 334 -> 333. r50 folds the two revisions aggregates into one
     // alias-parameterized renderer: 333 -> 332.
-    expect(total).toBe(86);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(334);
   });
 });

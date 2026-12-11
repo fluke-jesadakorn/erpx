@@ -5,9 +5,6 @@ import type { PermissionActor } from "@erpx/identity-access-ui/lib/iam";
 export type HubQuery = Record<string, string | string[] | undefined>;
 export type SalesView = "today" | "pipeline" | "documents" | "pricing" | "reports";
 export type CustomersView = "directory" | "contacts" | "support" | "reviews";
-export type CustomerReview = "identity" | "duplicates" | "access";
-export const salesViews = [["today", "Today"], ["pipeline", "Pipeline"], ["documents", "Sales documents"]] as const;
-export const customersViews = [["directory", "Customers"], ["contacts", "Prospects & contacts"], ["support", "Service"]] as const;
 export const customerReviews = [["identity", "Identity changes"], ["duplicates", "Duplicates"], ["access", "Customer access"]] as const;
 export function queryValue(query: HubQuery, key: string, fallback = "") {
   return typeof query[key] === "string" ? query[key] : fallback;

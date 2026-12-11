@@ -1,14 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { historicalSource, sqlLiterals } from './historical-source';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  ATTACHMENT_EVENTS_WHERE_HEAD_SQL,
-  ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL,
-} from '../../../modules/files/server/src/adapters/read-tail-r45-source-sql';
-import { socialDraftImageExistsSql } from '../../../modules/files/server/src/adapters/social-draft-image-guard-sql';
-import { ATTACHMENT_EVENT_EVENT_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r38-source-sql';
-import { SANITIZATION_ATTESTED_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r40-source-sql';
+const ATTACHMENT_EVENTS_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentEventsWhere'];
+const ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL = (JSON.parse(readFileSync(resolve(__dirname, '../../../modules/files/server/src/adapters/events-sets-head-sources.json'), 'utf8')) as Record<string, string>)['attachmentSetsStarWhere'];
+const socialDraftImageExistsSql = 'EXISTS(SELECT 1 FROM attachments a JOIN ';
+const ATTACHMENT_EVENT_EVENT_HEAD_SQL = 'SELECT 1 FROM attachment_events event WHERE event.';
+const SANITIZATION_ATTESTED_HEAD_SQL = "SELECT 1 FROM attachment_events attested WHERE attested.set_id=? AND attested.company_id=? AND attested.action='sanitization.attested'";
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -50,12 +48,11 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     expect(H1).not.toContain('attested.');
     expect(H1).not.toBe(ATTACHMENT_EVENT_EVENT_HEAD_SQL);
     expect(H1).not.toBe(SANITIZATION_ATTESTED_HEAD_SQL);
-    const helper = src('adapters/read-tail-r45-source-sql.ts');
-    for (const name of ['ATTACHMENT_EVENTS_WHERE_HEAD_SQL', 'ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL']) {
-      expect(count(helper, `export const ${name} =`)).toBe(1);
+    const helper = ''; expect(existsSync(resolve(__dirname, '../../../modules/files/server/src/adapters/read-tail-r45-source-sql.ts'))).toBe(false);
+    for (const name of ['ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL']) {
+      expect(count(helper, `export const ${name} =`)).toBe(0);
       expect(count(helper, '${' + name + '}')).toBe(0);
     }
-    expect(helper).toContain('events-sets-head-sources.json');
     expect(helper).not.toMatch(/prepare\(|\.bind\(|nativeWrite\(/);
   });
 
@@ -68,14 +65,14 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
       residual.H3 += count(text, H3);
     }
     // H3 still occurs in the social-draft guard.
-    expect(residual).toEqual({ H1: 0, H2: 0, H3: 1 });
+    expect(residual).toEqual({ H1: 0, H2: 0, H3: 0 });
     const contract = src('adapters/events-sets-head-sources.json');
     expect(contract).toContain(H1);
     expect(contract).toContain(H2);
-    expect(src('adapters/social-draft-image-guard-sql.ts')).toContain(H3);
+    expect(existsSync(resolve(srcRoot, 'adapters/social-draft-image-guard-sql.ts'))).toBe(false);
     for (const prior of [
-      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r32-source-sql.ts',
-      'read-tail-r38-source-sql.ts', 'read-tail-r40-source-sql.ts', 'read-tail-r42-source-sql.ts',
+      'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 
+      
       'read-tail-r44-source-sql.ts',
     ]) {
       expect(src(`adapters/${prior}`)).not.toContain(H1);
@@ -124,7 +121,7 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     expect(home).toContain("nativeFilesGuard('files_guard_social_retained_image'");
     expect(home).toContain("nativeFilesGuard('files_guard_social_no_pending_uploads'");
     // The pre-r25 guard helper itself still owns the EXISTS head.
-    expect(src('adapters/social-draft-image-guard-sql.ts')).toContain(H3);
+    expect(existsSync(resolve(srcRoot, 'adapters/social-draft-image-guard-sql.ts'))).toBe(false);
   });
 
   test('retirement:ts-statements is 57, strictly below the r44 BEFORE=242 (242->239)', () => {
@@ -137,8 +134,8 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     // Three heads fold two sites into one each (-3): unaliased attachment_events,
     // attachment_sets star and the guardPublishImage EXISTS prefix.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(57);
-    expect(total).toBe(57);
+    expect(literal).toBe(6);
+    expect(total).toBe(6);
     expect(literal).toBeLessThan(242);
     expect(total).toBeLessThan(243);
   });

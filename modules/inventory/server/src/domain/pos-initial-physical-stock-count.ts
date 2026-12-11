@@ -1,6 +1,6 @@
 import type {InitialPhysicalStockCountView,InitialPhysicalStockCountRecord} from '@erpx/inventory-server/domain/initial-physical-stock-count';
 export {initialPhysicalStockCountSchema as posInitialPhysicalStockCountSchema,initialPhysicalStockCountActionSchema as posInitialPhysicalStockCountActionSchema,initialPhysicalStockCountSelectionSchema as posInitialPhysicalStockCountSelectionSchema,initialPhysicalStockCountFlowSchema as posInitialPhysicalStockCountFlowSchema} from '@erpx/inventory-server/domain/initial-physical-stock-count';
-export type {InitialPhysicalStockCountAction as PosInitialPhysicalStockCountAction,InitialPhysicalStockCountInput as PosInitialPhysicalStockCountInput,InitialPhysicalStockCountResult as PosInitialPhysicalStockCountResult} from '@erpx/inventory-server/domain/initial-physical-stock-count';
+export type {InitialPhysicalStockCountAction as PosInitialPhysicalStockCountAction,InitialPhysicalStockCountInput as PosInitialPhysicalStockCountInput} from '@erpx/inventory-server/domain/initial-physical-stock-count';
 export type PosInitialPhysicalStockCountRecord=Omit<InitialPhysicalStockCountRecord,'sourceKind'>&{sourceKind:'pos-initial-physical-stock-count'};
 export type PosInitialPhysicalStockCountView=Omit<InitialPhysicalStockCountView,'record'|'unavailableReason'|'readiness'>&{
  record:PosInitialPhysicalStockCountRecord|null;

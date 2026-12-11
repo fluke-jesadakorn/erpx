@@ -4,17 +4,17 @@ import { type Filters } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { hotelOccupancyMetric, HotelRoomRevenueMetric, HotelOccupancyEvidenceRow, HotelGuestAccountBalanceEvidenceRow, HotelNightAuditBlockerEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ, PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY, PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH, PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY, PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ, PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH, PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY, PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR, PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ } from "./native-pms-read";
+import { nativePmsReadAll, nativePmsReadFirst } from "./native-pms-read";
 
 type HotelMetric = typeof hotelOccupancyMetric | HotelRoomRevenueMetric;
 
 async function hotelOccupancySearchRows(db: SqlDatabase, actor: WorkContext, filters: Filters, metric: HotelMetric, query: string, cursor: { businessDate: string; id: string } | undefined, limit: number): Promise<HotelOccupancyEvidenceRow[]> {
     const currency = metric !== hotelOccupancyMetric;
     const kind = currency
-        ? query ? cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY
-            : cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY
-        : query ? cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY
-            : cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH;
+        ? query ? cursor ? 'pms_rd_exec_evidence_hotel_occupancy_search_currency_query_cursor' : 'pms_rd_exec_evidence_hotel_occupancy_search_currency_query'
+            : cursor ? 'pms_rd_exec_evidence_hotel_occupancy_search_currency_cursor' : 'pms_rd_exec_evidence_hotel_occupancy_search_currency'
+        : query ? cursor ? 'pms_rd_exec_evidence_hotel_occupancy_search_query_cursor' : 'pms_rd_exec_evidence_hotel_occupancy_search_query'
+            : cursor ? 'pms_rd_exec_evidence_hotel_occupancy_search_cursor' : 'pms_rd_exec_evidence_hotel_occupancy_search';
     const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to,
         ...(currency ? [filters.currency] : []),
         ...(query ? [query] : []),
@@ -24,15 +24,15 @@ async function hotelOccupancySearchRows(db: SqlDatabase, actor: WorkContext, fil
 }
 async function hotelOccupancyReadRow(db: SqlDatabase, actor: WorkContext, filters: Filters, metric: HotelMetric, recordId: string): Promise<HotelOccupancyEvidenceRow | null> {
     const currency = metric !== hotelOccupancyMetric;
-    const kind = currency ? PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY : PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ;
+    const kind = currency ? 'pms_rd_exec_evidence_hotel_occupancy_read_currency' : 'pms_rd_exec_evidence_hotel_occupancy_read';
     const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to,
         ...(currency ? [filters.currency] : []),
         recordId, 1];
     return nativePmsReadFirst<HotelOccupancyEvidenceRow>(kind, values, db);
 }
 async function hotelGuestAccountBalanceSearchRows(db: SqlDatabase, actor: WorkContext, filters: Filters, query: string, cursor: { propertyId: string; id: string } | undefined, limit: number): Promise<HotelGuestAccountBalanceEvidenceRow[]> {
-    const kind = query ? cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY
-        : cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH;
+    const kind = query ? cursor ? 'pms_rd_exec_evidence_hotel_guest_account_balance_search_query_cursor' : 'pms_rd_exec_evidence_hotel_guest_account_balance_search_query'
+        : cursor ? 'pms_rd_exec_evidence_hotel_guest_account_balance_search_cursor' : 'pms_rd_exec_evidence_hotel_guest_account_balance_search';
     const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId, filters.currency,
         ...(query ? [query] : []),
         ...(cursor ? [cursor.propertyId, cursor.id] : []),
@@ -40,11 +40,11 @@ async function hotelGuestAccountBalanceSearchRows(db: SqlDatabase, actor: WorkCo
     return (await nativePmsReadAll<HotelGuestAccountBalanceEvidenceRow>(kind, values, db)).results;
 }
 async function hotelGuestAccountBalanceReadRow(db: SqlDatabase, actor: WorkContext, filters: Filters, recordId: string): Promise<HotelGuestAccountBalanceEvidenceRow | null> {
-    return nativePmsReadFirst<HotelGuestAccountBalanceEvidenceRow>(PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ, [actor.companyId, actor.branchId, actor.branchId, filters.currency, recordId, 1], db);
+    return nativePmsReadFirst<HotelGuestAccountBalanceEvidenceRow>('pms_rd_exec_evidence_hotel_guest_account_balance_read', [actor.companyId, actor.branchId, actor.branchId, filters.currency, recordId, 1], db);
 }
 async function hotelNightAuditBlockerSearchRows(db: SqlDatabase, actor: WorkContext, filters: Filters, query: string, cursor: { businessDate: string; id: string } | undefined, limit: number): Promise<HotelNightAuditBlockerEvidenceRow[]> {
-    const kind = query ? cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY
-        : cursor ? PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR : PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH;
+    const kind = query ? cursor ? 'pms_rd_exec_evidence_hotel_night_audit_blockers_search_query_cursor' : 'pms_rd_exec_evidence_hotel_night_audit_blockers_search_query'
+        : cursor ? 'pms_rd_exec_evidence_hotel_night_audit_blockers_search_cursor' : 'pms_rd_exec_evidence_hotel_night_audit_blockers_search';
     const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to,
         ...(query ? [query] : []),
         ...(cursor ? [cursor.businessDate, cursor.id] : []),
@@ -52,7 +52,7 @@ async function hotelNightAuditBlockerSearchRows(db: SqlDatabase, actor: WorkCont
     return (await nativePmsReadAll<HotelNightAuditBlockerEvidenceRow>(kind, values, db)).results;
 }
 async function hotelNightAuditBlockerReadRow(db: SqlDatabase, actor: WorkContext, filters: Filters, recordId: string): Promise<HotelNightAuditBlockerEvidenceRow | null> {
-    return nativePmsReadFirst<HotelNightAuditBlockerEvidenceRow>(PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ, [actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to, recordId, 1], db);
+    return nativePmsReadFirst<HotelNightAuditBlockerEvidenceRow>('pms_rd_exec_evidence_hotel_night_audit_blockers_read', [actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to, recordId, 1], db);
 }
 
 export function executiveMainEvidenceSources(db: SqlDatabase) {
@@ -70,7 +70,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         },
         async factsHotelNightRoomRevenue(propertyId: string, actor: WorkContext, businessDate: string): Promise<{ revenue_minor: string; invalid_revenue_count: string } | null> {
             if (!(await pmsMetricHistoryAccess(db, actor))["hotel-adr"]) return null;
-            return nativePmsReadFirst<{ revenue_minor: string; invalid_revenue_count: string }>(PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE, [propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate], db);
+            return nativePmsReadFirst<{ revenue_minor: string; invalid_revenue_count: string }>('pms_rd_executive_night_room_revenue', [propertyId, actor.companyId, actor.branchId, actor.branchId, businessDate], db);
         },
         async factsReadHotelOccupancyEvidence(actor: WorkContext, filters: { from: string; to: string; currency: string }, metric: "hotel-occupancy" | "hotel-adr" | "hotel-revpar", recordId: string): Promise<{ row: HotelOccupancyEvidenceRow | null }> {
             if (!(await pmsMetricHistoryAccess(db, actor))[metric]) return { row: null };

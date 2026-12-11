@@ -6,7 +6,7 @@ import {projectWorkPage,type WorkPageQuery} from "@erpx/work-projection-ui/lib/w
 import {nextWorkSteps,type WorkSnapshot} from "@erpx/work-projection-server/domain/work-items";
 import {buildWorkCards,buildDestinationCards} from "@erpx/work-projection-server/domain/work-cards";
 import type {navigationContext} from "@erpx/work-projection-server/public/navigation-context";
-export type WorkSummaryPorts={clock:Clock;scope:typeof publicScope;resource(actor:WorkContext):Promise<{capabilities(actor:WorkContext):Promise<WorkCapabilities>;preferences(actor:WorkContext):Promise<WorkCardPreferences>}>;navigation:typeof navigationContext;snapshot(actor:WorkContext):Promise<WorkSnapshot>};
+type WorkSummaryPorts={clock:Clock;scope:typeof publicScope;resource(actor:WorkContext):Promise<{capabilities(actor:WorkContext):Promise<WorkCapabilities>;preferences(actor:WorkContext):Promise<WorkCardPreferences>}>;navigation:typeof navigationContext;snapshot(actor:WorkContext):Promise<WorkSnapshot>};
 export function createWorkSummary(ports:WorkSummaryPorts){
 async function getWorkCardProjection(actor: WorkContext, work: WorkSnapshot | Promise<WorkSnapshot>) {
   const unit=await ports.resource(actor);

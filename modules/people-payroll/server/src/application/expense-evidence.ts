@@ -45,7 +45,7 @@ export function createSaveExpensePayment(ports: ExpensePaymentPreparationPorts) 
   };
 }
 
-export type ExpenseEvidenceLink = { id: string; state: string; set_id: string };
+type ExpenseEvidenceLink = { id: string; state: string; set_id: string };
 export interface ExpensePaymentSlipRemovalPorts extends ExpenseCommandPort {
   readOnly(): boolean;
   payment(actor: WorkContext, id: string): Promise<{ expense: ExpenseRecord }>;

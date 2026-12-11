@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   existsRowProbe,
-  learningModuleGrantProbe,
   moduleGrantAssignmentProbe,
 } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+
+const learningModuleGrantProbe = (alias: string) => existsRowProbe(`FROM erpx_json_each(${alias}.modules_json) module`, "module.value='learning'");
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -110,9 +111,10 @@ describe('Learning read-tail r22 module-grant head fold', () => {
   test('learningModuleGrantProbe delegates through existsRowProbe; head lives only there', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(0);
+    expect(shared.match(/const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
     expect(shared).toContain('existsRowProbe(`FROM erpx_json_each(${alias}.modules_json) module`, "module.value=\'learning\'")');
-    const decl = shared.match(/export const learningModuleGrantProbe =[\s\S]*?;\n/)?.[0];
+    const decl = shared.match(/const learningModuleGrantProbe =[\s\S]*?;\n/)?.[0];
     expect(decl).toBeDefined();
     expect(decl!).not.toContain('SELECT 1');
     expect(decl!).not.toContain('WHERE module.value');
@@ -130,14 +132,14 @@ describe('Learning read-tail r22 module-grant head fold', () => {
   test('both callers, their binds and every lock/native source stay untouched', () => {
     const purchases = src('purchases.ts');
     const evaluation = src('evaluation-source-policy.ts');
-    for (const [name, count] of [['purchases.ts', 0], ['evaluation-source-policy.ts', 1]] as const) {
+    for (const [name, count] of [['purchases.ts', 0], ['evaluation-source-policy.ts', 0]] as const) {
       const text = src(name);
       expect(text.match(/moduleGrantAssignmentProbe\(/g) ?? []).toHaveLength(count);
       expect(text).not.toContain('SELECT 1 FROM erpx_json_each(');
     }
     expect(purchases).not.toContain('moduleGrantAssignmentProbe(');
-    expect(purchases).toContain('LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION');
-    expect(evaluation).toContain('moduleGrantAssignmentProbe(');
+    expect(purchases).toContain('learning_rd_current_assignment_records_any_permission');
+    expect(evaluation).not.toContain('moduleGrantAssignmentProbe(');
 
     const shared = src('learning-read-sql.ts');
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
@@ -174,7 +176,14 @@ describe('Learning read-tail r22 invariants', () => {
       'jsonbAggImageHead', 'scopeRow',
       'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(0);
@@ -191,9 +200,9 @@ describe('Learning read-tail r22 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    // Owner SELECT space is 15: dc35ff691 restored the retained People Payroll fragments.
-    expect(total).toBe(14);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(14);
+    // Owner SELECT space is 7 after the lane-235 census cut.
+    expect(total).toBe(7);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(7);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(0);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);

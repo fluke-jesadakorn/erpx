@@ -1,8 +1,8 @@
 export type ProgressRow = Record<string, unknown>;
 
-export type PurchaseProgressState = "complete" | "current" | "waiting" | "blocked";
+type PurchaseProgressState = "complete" | "current" | "waiting" | "blocked";
 
-export type PurchaseProgressStep = {
+type PurchaseProgressStep = {
   id: "approval" | "sourcing" | "order" | "receiving" | "invoice" | "payment";
   label: string;
   state: PurchaseProgressState;

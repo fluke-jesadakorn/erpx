@@ -144,11 +144,11 @@ export interface PeopleLifecycleWorkerRepository {
         rowCount: number | null;
     }>;
 }
-export interface PeopleLifecycleWorkerSession {
+interface PeopleLifecycleWorkerSession {
     repository: PeopleLifecycleWorkerRepository;
     transaction<Result>(run: (session: Pick<PeopleLifecycleWorkerSession, 'repository'>) => Promise<Result>): Promise<Result>;
 }
-export interface PeopleLifecycleWorkerPorts {
+interface PeopleLifecycleWorkerPorts {
     withSession<Result>(run: (session: PeopleLifecycleWorkerSession) => Promise<Result>): Promise<Result>;
     drainOrganizationDrafts(now: number): Promise<number>;
 }

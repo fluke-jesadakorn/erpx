@@ -24,7 +24,7 @@ export function createAssistantGovernanceGuards<Effect>(r:AgentGovernanceReposit
     ...(governance.poolId?[r.lockAssignedPool(governance.poolId)]:[]),
     r.guardApprovedPolicy(key,"approved-agent",governance.assignmentId,a.companyId,governance.assignmentVersion,governance.agentVersionId,governance.agentVersionRevision,governance.catalogVersion,a.userId,governance.poolId,governance.poolVersion)];
 };}
-export interface AgentGovernancePorts<Effect>{repository(actor:WorkContext):Promise<AgentGovernanceRepository<Effect>>;clock:Clock;hash(value:string):Promise<string>;authorize(actor:WorkContext,permission:string):void;}
+interface AgentGovernancePorts<Effect>{repository(actor:WorkContext):Promise<AgentGovernanceRepository<Effect>>;clock:Clock;hash(value:string):Promise<string>;authorize(actor:WorkContext,permission:string):void;}
 export function createAgentGovernanceApplication<Effect>(ports:AgentGovernancePorts<Effect>){async function assistantPolicy(a: WorkContext, path: string): Promise<Omit<AssistantGovernance, "sessionId">> {
 const r=await ports.repository(a);
   const candidates = (await r.policyCandidates(a.companyId,a.userId));

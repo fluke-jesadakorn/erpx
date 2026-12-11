@@ -34,16 +34,16 @@ describe('Projects read-tail r24 scheduled/task clock CTE family dedupe', () => 
 
   test('r2-r23 helpers, source and locks stay untouched', () => {
     expect(src('clock-cte.ts')).toContain('export const projectsClockCte=');
-    expect(src('package-obligations.ts')).toContain('export const projectAssignmentScopeSql=');
-    expect(src('package-obligations.ts')).toContain('const tableRowsSql=`SELECT * FROM `;');
+    expect(src('package-obligations.ts')).not.toContain('export const projectAssignmentScopeSql=');
+    expect(src('package-obligations.ts')).not.toContain('tableRowsSql');
     const defs = src('project-read-projections.ts');
     expect(defs).toContain('export const projectMemberScopeGuard =');
     expect(defs).toContain('export const projectMemberScopeSql =');
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
     expect(src('collaboration-home-sources.ts')).not.toContain('const projectsIdTitleOptions =');
-    expect(src('collaboration-home-sources.ts')).toContain('PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_PROD');
+    expect(src('collaboration-home-sources.ts')).toContain('projects_rd_social_audience_source_enf_prod');
     expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
-    expect(src('read-tail-r23.ts')).toContain('projectAssignmentAuthorityReadSql');
+    expect(() => src('read-tail-r23.ts')).toThrow();
   });
 
   test('retirement:ts-statements is strictly lower than BEFORE=124', () => {
@@ -64,10 +64,7 @@ describe('Projects read-tail r24 scheduled/task clock CTE family dedupe', () => 
 function locksUntouched(): boolean {
   const alert = src('scheduled-tasks.ts');
   const task = src('task-purchases.ts');
-  return alert.includes('companyPurchaseReadLocks(database,target.companyId)')
-    && alert.includes('PROJECTS_LOCK_PROJECT_SHARE')
-    && alert.includes('PROJECTS_LOCK_ASSIGNMENT_SHARE')
-    && alert.includes('PROJECTS_LOCK_ALERT_SOURCE')
+  return alert.trim() === 'export {};'
     && task.includes('taskSource(database,actor,command.id,true)')
     && task.includes('workContextGuards(database,actor,key)')
     && task.includes('iamMutationGuards(database,actor,key)')

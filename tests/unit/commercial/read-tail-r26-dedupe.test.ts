@@ -8,7 +8,7 @@ describe('Commercial read-tail r26 singleton coverage retirement', () => {
   test('the singleton renderer is deleted and the projection names the native kind', () => {
     expect(() => src('commercial-read-tail-r26-sources.ts')).toThrow();
     const projection = src('projection.ts');
-    expect(projection).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PRINCIPAL_COVERAGE)');
+    expect(projection).toContain("nativeCommercialOwnerRead('projection.principal-coverage')");
     expect(projection).not.toContain('coverageProbe');
     expect(projection).not.toContain('SELECT since_at FROM billing_principal_status_coverage');
     const seats = src('seats.ts');

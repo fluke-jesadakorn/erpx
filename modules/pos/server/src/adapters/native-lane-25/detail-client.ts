@@ -25,7 +25,7 @@ type DetailFilters = Readonly<{
   to: string;
   currency: string;
 }>;
-export type NativePosEvidenceDetailRow = Readonly<Record<string, string | null>>;
+type NativePosEvidenceDetailRow = Readonly<Record<string, string | null>>;
 
 const ENV = "ERPX_NATIVE_POS_LANE25_CONFIG";
 const KINDS = new Set(["refund", "payment"]);

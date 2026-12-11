@@ -44,7 +44,7 @@ export interface StaffTasksRepository<Effect> {
         results: (TaskDetail["delegationHistory"][number])[];
     }>;
 }
-export interface StaffTasksPorts<Effect> {
+interface StaffTasksPorts<Effect> {
     repository: StaffTasksRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;

@@ -1,7 +1,8 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
-vi.mock('next/headers',()=>({headers:async()=>new Headers()}));
-import {createNativeProjectGraphReader} from '../../../modules/projects/server/src/adapters/native-project-graph';
+const readerHeadersState=vi.hoisted(()=>({value:new Headers()}));
+vi.mock('next/headers',()=>({headers:async()=>readerHeadersState.value}));
+import {nativeProjectGraph} from '../../../modules/projects/server/src/adapters/native-project-graph';
 import {
   createNativeProjectsClient,
   nativeProjectsAvailable,
@@ -346,33 +347,41 @@ describe('native Projects graph read (retire.projects.read-tail-followup)',()=>{
  const graph=()=>({project:{id:'project',company_id:'company',title:'A project',version:1},packages:[],tasks:[],actuals:[],edges:[],unassignedTasks:[],canReadCosts:false,isProjectOwner:true,totals:{approvedMinutes:0,costByCurrency:{}}});
  const ctx=(overrides:Record<string,unknown>={})=>({userId:'user',holdingId:'h001',companyId:'company',assignmentId:'assignment',assignmentVersion:3,revision:7,role:'owner',assignmentScopeKind:'holding',...overrides});
  afterEach(()=>{delete process.env.ERPX_NATIVE_PROJECTS_CONFIG;});
+ const serveGraph=async(respond:(path:string,headers:Record<string,string|string[]|undefined>)=>{status:number;body:string})=>{
+  const {createServer}=await import('node:http');
+  const seen:Array<{url:string;headers:Record<string,string|string[]|undefined>}>= [];
+  const server=createServer((req,res)=>{seen.push({url:req.url??'',headers:req.headers});const out=respond(req.url??'',req.headers);res.writeHead(out.status,{'content-type':'application/json'});res.end(out.body);});
+  await new Promise<void>(resolveListen=>server.listen(0,'127.0.0.1',resolveListen));
+  const port=(server.address() as any).port;
+  process.env.ERPX_NATIVE_PROJECTS_CONFIG=JSON.stringify({privateBaseUrl:`http://127.0.0.1:${port}`,timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'}]});
+  readerHeadersState.value=readerHeaders();
+  const close=async()=>{delete process.env.ERPX_NATIVE_PROJECTS_CONFIG;await new Promise<void>((resolveClose,rejectClose)=>server.close(e=>e?rejectClose(e):resolveClose()));};
+  return {seen,close};
+ };
 
  it('forwards the exact mounted graph path and returns the native graph',async()=>{
-  process.env.ERPX_NATIVE_PROJECTS_CONFIG=config();
-  let path:string|undefined,revision:string|undefined;
-  const transport=async(target:URL,outgoing:Readonly<Record<string,string>>)=>{
-   path=target.pathname;revision=outgoing['x-erpx-context-revision'];
-   return new Response(JSON.stringify({data:graph(),context:ctx()}),{status:200,headers:{'content-type':'application/json'}});
-  };
-  const result=await createNativeProjectGraphReader(readerHeaders(),transport)(graphActor(),'project');
-  expect(result).toMatchObject({project:{id:'project'},packages:[],canReadCosts:false});
-  expect(path).toBe('/api/v1/holdings/acme/projects/project/graph');
-  expect(revision).toBe('7');
+  const {seen,close}=await serveGraph(()=>({status:200,body:JSON.stringify({data:graph(),context:ctx()})}));
+  try{
+   const result=await nativeProjectGraph(graphActor(),'project');
+   expect(result).toMatchObject({project:{id:'project'},packages:[],canReadCosts:false});
+   expect(seen[0]?.url).toBe('/api/v1/holdings/acme/projects/project/graph');
+   expect(seen[0]?.headers['x-erpx-context-revision']).toBe('7');
+  }finally{await close();}
  });
 
  it('rejects a changed native context with WORK_CONTEXT_CHANGED',async()=>{
-  process.env.ERPX_NATIVE_PROJECTS_CONFIG=config();
-  const transport=async()=>new Response(JSON.stringify({data:graph(),context:ctx({revision:8})}),{status:200,headers:{'content-type':'application/json'}});
-  await expect(createNativeProjectGraphReader(readerHeaders(),transport)(graphActor(),'project'))
-   .rejects.toMatchObject({code:'WORK_CONTEXT_CHANGED',status:409});
+  const {close}=await serveGraph(()=>({status:200,body:JSON.stringify({data:graph(),context:ctx({revision:8})})}));
+  try{
+   await expect(nativeProjectGraph(graphActor(),'project'))
+    .rejects.toMatchObject({code:'WORK_CONTEXT_CHANGED',status:409});
+  }finally{await close();}
  });
 
  it('fails closed when native configuration is absent without issuing a request',async()=>{
   delete process.env.ERPX_NATIVE_PROJECTS_CONFIG;
-  const transport=vi.fn();
-  await expect(createNativeProjectGraphReader(readerHeaders(),transport)(graphActor(),'project'))
+  readerHeadersState.value=readerHeaders();
+  await expect(nativeProjectGraph(graphActor(),'project'))
    .rejects.toMatchObject({code:'NATIVE_PROJECTS_UNAVAILABLE',status:503});
-  expect(transport).not.toHaveBeenCalled();
  });
 });
 
@@ -387,7 +396,8 @@ describe('native Projects graph read over loopback',()=>{
   process.env.ERPX_NATIVE_PROJECTS_CONFIG=JSON.stringify({privateBaseUrl:`http://127.0.0.1:${port}`,timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001'}]});
   try{
    const headers=new Headers({host:'acme.example.com',origin:'https://acme.example.com','x-erpx-context-company':'company','x-erpx-context-assignment':'assignment','x-erpx-context-revision':'7','x-erpx-context-assignment-version':'3'});
-   const result=await createNativeProjectGraphReader(headers)({userId:'user',holdingId:'h001',holdingSlug:'acme',companyId:'company',assignmentId:'assignment',role:'owner',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['projects'],iam:{permissions:['records.read']}} as any,'project');
+   readerHeadersState.value=headers;
+   const result=await nativeProjectGraph({userId:'user',holdingId:'h001',holdingSlug:'acme',companyId:'company',assignmentId:'assignment',role:'owner',assignmentScope:'holding',scope:{kind:'holding'},authority:{revision:7,assignmentVersion:3},modules:['projects'],iam:{permissions:['records.read']}} as any,'project');
    expect(result).toMatchObject({project:{id:'project'},packages:[]});
    expect(path).toBe('/api/v1/holdings/acme/projects/project/graph');
   }finally{

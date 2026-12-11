@@ -6,17 +6,16 @@ import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/na
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createPurchaseProgressApplication} from "@erpx/procurement-server/application/request-progress";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_REQUEST_ALLOCATIONS,PROCUREMENT_RD_PROGRESS_REQUEST_RFQS,PROCUREMENT_RD_PROGRESS_ORDERS,PROCUREMENT_RD_PROGRESS_QUANTITIES,PROCUREMENT_RD_PROGRESS_RECEIPTS,PROCUREMENT_RD_PROGRESS_BILLS,PROCUREMENT_RD_PROGRESS_PAYMENTS} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst} from "./native-procurement-read";
 import type {ProgressRow,PurchaseProgressRequest} from "@erpx/procurement-server/domain/request-progress";
-export type {PurchaseProgressState,PurchaseProgressStep,PurchaseRequestProgress} from "@erpx/procurement-server/domain/request-progress";
 async function facts(db:SqlDatabase,actor:WorkContext,request:PurchaseProgressRequest){
-  const rfqs = (await nativeProcurementReadAll<ProgressRow>(PROCUREMENT_RD_PROGRESS_REQUEST_RFQS,[request.id,actor.companyId],db)).results;
-  const orders=(await nativeProcurementReadAll<ProgressRow>(PROCUREMENT_RD_PROGRESS_ORDERS,[actor.companyId,request.purchase_order_id,request.id],db)).results;
-  const quantities=await nativeProcurementReadFirst<ProgressRow>(PROCUREMENT_RD_PROGRESS_QUANTITIES,[actor.companyId,request.purchase_order_id,request.id],db);
-  const receipts=await nativeProcurementReadFirst<ProgressRow>(PROCUREMENT_RD_PROGRESS_RECEIPTS,[actor.companyId,request.purchase_order_id,request.id],db);
-  const bills=await nativeProcurementReadFirst<ProgressRow>(PROCUREMENT_RD_PROGRESS_BILLS,[actor.companyId,request.purchase_order_id,request.id,actor.companyId,request.purchase_order_id,request.id],db);
-  const payments=await nativeProcurementReadFirst<ProgressRow>(PROCUREMENT_RD_PROGRESS_PAYMENTS,[actor.companyId,request.purchase_order_id,request.id],db);
-  const allocations=(await nativeProcurementReadAll<ProgressRow>(PROCUREMENT_RD_REQUEST_ALLOCATIONS,[request.id],db)).results;
+  const rfqs = (await nativeProcurementReadAll<ProgressRow>('procurement_rd_progress_request_rfqs',[request.id,actor.companyId],db)).results;
+  const orders=(await nativeProcurementReadAll<ProgressRow>('procurement_rd_progress_orders',[actor.companyId,request.purchase_order_id,request.id],db)).results;
+  const quantities=await nativeProcurementReadFirst<ProgressRow>('procurement_rd_progress_quantities',[actor.companyId,request.purchase_order_id,request.id],db);
+  const receipts=await nativeProcurementReadFirst<ProgressRow>('procurement_rd_progress_receipts',[actor.companyId,request.purchase_order_id,request.id],db);
+  const bills=await nativeProcurementReadFirst<ProgressRow>('procurement_rd_progress_bills',[actor.companyId,request.purchase_order_id,request.id,actor.companyId,request.purchase_order_id,request.id],db);
+  const payments=await nativeProcurementReadFirst<ProgressRow>('procurement_rd_progress_payments',[actor.companyId,request.purchase_order_id,request.id],db);
+  const allocations=(await nativeProcurementReadAll<ProgressRow>('procurement_rd_request_allocations',[request.id],db)).results;
  return {rfqs,orders,quantities,receipts,bills,payments,allocations};
 }
 export async function purchaseRequestProgress(db:SqlDatabase,actor:WorkContext,requestId:string,cookie:string|null=null){

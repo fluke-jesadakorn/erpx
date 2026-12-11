@@ -4,8 +4,7 @@ import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtim
 import {calculateTargetBillingPeriod as calculate,type TargetBillingRepository} from '@erpx/billing-server/application/target';
 import {nativeBillingOwnerQuery} from '@erpx/billing-server/adapters/native-billing-owner-write';
 import type * as D from '@erpx/billing-server/domain/target';
-export type {TargetMeasuredEvidence,TargetRatedLine,TargetBillingPeriodView} from '@erpx/billing-server/domain/target';
-export function nativeTargetBillingRepository(c:PoolClient):TargetBillingRepository{return {operatingCosts:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_operating_costs',[value0,value1]),
+function nativeTargetBillingRepository(c:PoolClient):TargetBillingRepository{return {operatingCosts:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_target_operating_costs',[value0,value1]),
 measuredSnapshot:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_usage_snapshot_identity',[value0,value1]),
 currentSeats:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_usage_snapshot_seats',[value0,value1]),
 measuredMeters:(value0,value1)=>nativeBillingOwnerQuery(c,'billing_rd_usage_measured_meters',[value0,value1]),

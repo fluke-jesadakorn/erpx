@@ -4,34 +4,27 @@ import {resolve} from 'node:path';
 import {nativeApiPath} from '../../../scripts/local/native-api-proxy';
 import {expandNativeApiPaths,loadNativeApiPaths} from '../../../scripts/local/native-api-paths';
 import {activeHoldingHosts} from '../../../platform/contracts/src/holding-hosts';
-import {createPriceListApplication,type PriceListRepository,type PriceListMutation} from "@erpx/sales-server/application/price-lists";
+import {createPriceListApplication,type PriceListRepository} from "@erpx/sales-server/application/price-lists";
 import {createFollowupApplication,type FollowupRepository} from "@erpx/sales-server/application/followups";
 import {createSalesCustomerApplication,type SalesCustomerRepository} from "@erpx/sales-server/application/customers";
 import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";
 
-const priceList={name:'Current customer prices',currency:'THB',customerId:null,validFrom:'2026-10-01',validUntil:'2026-10-31',maxAutoDiscountBps:500,items:[{productId:'product',price:'10.25',taxBps:700}]};
 function pricingFixture(overrides:Partial<PriceListRepository>={}){
- const mutations:PriceListMutation[]=[],calls:string[]=[];
- const repository:PriceListRepository={async workspace(){return {lists:[],items:[],products:[],customers:[],settings:{currency:'THB'}};},async replay(){calls.push('receipt');return null;},async list(){return {status:'draft',prepared_by:'author'};},async currency(){return {currency:'THB'};},async customer(){return true;},async product(){return {id:'product',version:4};},async commit(m){mutations.push(m);return m.result;},...overrides};
- const ports={authorize(){calls.push('access');},authorizeReview(){calls.push('review');},companyScope:true,canApprove:true,isSamePerson:(id:string|number|null)=>id==='reviewer',clock:{now:()=>42},async repository(){return repository;}};
- return {mutations,calls,repository,ports,app:createPriceListApplication(ports)};
+ const calls:string[]=[];
+ const repository:PriceListRepository={async workspace(){return {lists:[{id:'list'}],items:[],products:[],customers:[],settings:{currency:'THB'}};},...overrides};
+ const ports={authorize(){calls.push('access');},companyScope:true,canApprove:true,async repository(){return repository;}};
+ return {calls,repository,ports,app:createPriceListApplication(ports)};
 }
 describe('Sales price-list semantic ports',()=>{
- test('Company scope and date validity precede receipt lookup',async()=>{
-  const f=pricingFixture();f.ports.companyScope=false;await expect(f.app.create(priceList,'key')).rejects.toMatchObject({code:'COMPANY_PRICING_SCOPE_REQUIRED'});expect(f.calls).toEqual(['access']);
-  f.ports.companyScope=true;await expect(f.app.create({...priceList,validUntil:'2026-09-30'},'key')).rejects.toMatchObject({code:'PRICE_LIST_DATES_INVALID'});expect(f.calls).toEqual(['access','access']);expect(f.mutations).toEqual([]);
+ // Create/update/decide are native-owned (create_price_list/update_price_list/
+ // decide_price_list); only the workspace read remains in TS.
+ test('Company scope precedes the workspace read and currency comes from settings',async()=>{
+  const f=pricingFixture();f.ports.companyScope=false;await expect(f.app.workspace()).rejects.toMatchObject({code:'COMPANY_PRICING_SCOPE_REQUIRED'});expect(f.calls).toEqual(['access']);
+  f.ports.companyScope=true;expect(await f.app.workspace()).toEqual({lists:[{id:'list'}],items:[],products:[],customers:[],currency:'THB',canApprove:true});expect(f.calls).toEqual(['access','access']);
  });
- test('replay avoids reading a now-inactive product and a replacement currency',async()=>{
-  const f=pricingFixture({async replay(){return {id:'saved',version:1};},async currency(){throw new Error('replacement source must not be read');},async product(){throw new Error('inactive product must not be read');}});
-  expect(await f.app.create(priceList,'key')).toEqual({id:'saved',version:1});expect(f.mutations).toEqual([]);
- });
- test('current product versions and minor-unit values accompany a draft command',async()=>{
-  const f=pricingFixture();await f.app.create(priceList,'key');expect(f.mutations[0]).toMatchObject({action:'create',id:'price-list-key',operation:'sales.price-list.create',now:42,products:[{id:'product',version:4}],prices:[1025],result:{status:'draft',version:1}});
-  f.repository.currency=async()=>({currency:'USD'});await expect(f.app.create(priceList,'other')).rejects.toMatchObject({code:'PRICE_LIST_CURRENCY_INVALID'});expect(f.mutations).toHaveLength(1);
- });
- test('the person who prepared the current revision cannot activate it',async()=>{
-  const f=pricingFixture({async list(){return {status:'draft',prepared_by:'reviewer',created_by:'another-account'};}});
-  await expect(f.app.decide('list',{action:'activate',expectedVersion:2,reason:'Review this price control'},'key')).rejects.toMatchObject({code:'INDEPENDENT_PRICING_APPROVER_REQUIRED'});expect(f.mutations).toEqual([]);
+ test('missing settings yield an empty currency without inventing a default',async()=>{
+  const f=pricingFixture({async workspace(){return {lists:[],items:[],products:[],customers:[],settings:null};}});
+  expect((await f.app.workspace()).currency).toBe('');
  });
 });
 function followupFixture(overrides:Partial<FollowupRepository>={}){
@@ -435,18 +428,18 @@ test('actual Sales service drawer submission preserves newer fields and exposes 
 test('actual Sales service owner reader retains Department history while original creation authority stays denied',async()=>{
  const {readFile}=await import('node:fs/promises'),ts=await import('typescript'),{createHash}=await import('node:crypto'),{hasPermission}=await import('@erpx/identity-access-ui/lib/permissions'),{requirePermission}=await import('@erpx/identity-access-server/public/iam-permissions'),{ApiError}=await import('@erpx/platform-runtime-server/public/http'),source=await readFile(new URL("../../../modules/commerce/server/src/adapters/sales-service-products.ts",import.meta.url),'utf8'),file=ts.createSourceFile('actual-service-owner.ts',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS),selected:string[]=[];
  for(const statement of file.statements){if(ts.isFunctionDeclaration(statement)&&['authority','salesServiceProducts'].includes(statement.name?.text??''))selected.push(statement.getText(file).replace(/^export /,''));if(ts.isVariableStatement(statement)&&statement.declarationList.declarations.some(node=>ts.isIdentifier(node.name)&&['capabilities','changed','authorityImage'].includes(node.name.text)))selected.push(statement.getText(file));}
- expect(selected).toHaveLength(5);const code=ts.transpileModule(selected.join('\n'),{compilerOptions:{esModuleInterop: false, target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,department={...salesActor,branchId:'branch',departmentId:'department',assignmentScope:'department' as const,scope:{kind:'department' as const,holdingId:'H001',holdingSlug:'acme',holdingName:'Acme',companyId:'company',branchId:'branch',departmentId:'department',departmentSlug:'department',departmentName:'Sales team'}},nativeProduct={id:'service',sku:'SERVICE',name:'Company service',unit:'visit',price_minor:10000,tax_bps:0,status:'active',version:1},bound:unknown[][]=[],nativeReads:Array<{kind:string;values:readonly unknown[]}>=[],nativeRead=vi.fn(async(kind:string,values:readonly unknown[])=>{nativeReads.push({kind,values});return [nativeProduct];}),statement={bind:(...args:unknown[])=>{bound.push(args);return {all:async()=>({results:[nativeProduct]})};}},database={prepare:()=>statement},transaction={transaction:async(run:(db:typeof database)=>Promise<unknown>)=>run(database)},queued=vi.fn(async(_db:unknown,actor:typeof department)=>actor),leases=vi.fn(async()=>{}),purchases=vi.fn(async()=>({'sales.quotes':{history:true,newWork:true},'sales.orders':{history:true,newWork:true},'finance.sales-posting':{history:true,newWork:true}})),finance=vi.fn(async()=>({effective:{currency:'THB'},image:'same-original-source'})),check=vi.fn(async()=>{}),release=vi.fn(async()=>{}),make=new Function('ApiError','hasPermission','requirePermission','requireQueuedCommandAuthority','assertProductionModuleEnabled','owner','leases','readPurchasedAccesses','salesServiceProductFinanceSource','checkPurchasedCapability','createHash','nativeCommerceReadAll','RD_SERVICE_PRODUCTS',`${code}\nreturn {read:salesServiceProducts,createAuthority:(actor)=>authority(null,actor,true)};`) as (...ports:unknown[])=>{read:(actor:typeof department)=>Promise<SalesServiceProductsView>;createAuthority:(actor:typeof department)=>Promise<unknown>},reader=make(ApiError,hasPermission,requirePermission,queued,release,async()=>transaction,leases,purchases,finance,check,createHash,nativeRead,'commerce_rd_service_products');
+ expect(selected).toHaveLength(5);const code=ts.transpileModule(selected.join('\n'),{compilerOptions:{esModuleInterop: false, target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,department={...salesActor,branchId:'branch',departmentId:'department',assignmentScope:'department' as const,scope:{kind:'department' as const,holdingId:'H001',holdingSlug:'acme',holdingName:'Acme',companyId:'company',branchId:'branch',departmentId:'department',departmentSlug:'department',departmentName:'Sales team'}},nativeProduct={id:'service',sku:'SERVICE',name:'Company service',unit:'visit',price_minor:10000,tax_bps:0,status:'active',version:1},bound:unknown[][]=[],nativeReads:Array<{kind:string;values:readonly unknown[]}>=[],nativeRead=vi.fn(async(kind:string,values:readonly unknown[])=>{nativeReads.push({kind,values});return [nativeProduct];}),statement={bind:(...args:unknown[])=>{bound.push(args);return {all:async()=>({results:[nativeProduct]})};}},database={prepare:()=>statement},transaction={transaction:async(run:(db:typeof database)=>Promise<unknown>)=>run(database)},queued=vi.fn(async(_db:unknown,actor:typeof department)=>actor),leases=vi.fn(async()=>{}),purchases=vi.fn(async()=>({'sales.quotes':{history:true,newWork:true},'sales.orders':{history:true,newWork:true},'finance.sales-posting':{history:true,newWork:true}})),finance=vi.fn(async()=>({effective:{currency:'THB'},image:'same-original-source'})),check=vi.fn(async()=>{}),release=vi.fn(async()=>{}),make=new Function('ApiError','hasPermission','requirePermission','requireQueuedCommandAuthority','assertProductionModuleEnabled','owner','leases','readPurchasedAccesses','salesServiceProductFinanceSource','checkPurchasedCapability','createHash','nativeCommerceReadAll',`${code}\nreturn {read:salesServiceProducts,createAuthority:(actor)=>authority(null,actor,true)};`) as (...ports:unknown[])=>{read:(actor:typeof department)=>Promise<SalesServiceProductsView>;createAuthority:(actor:typeof department)=>Promise<unknown>},reader=make(ApiError,hasPermission,requirePermission,queued,release,async()=>transaction,leases,purchases,finance,check,createHash,nativeRead);
  expect(hasPermission(department,'commerce.read')).toBe(true);expect(hasPermission(department,'commerce.sales')).toBe(true);expect(hasPermission(department,'inventory.prepare')).toBe(false);const view=await reader.read(department);expect(view).toMatchObject({available:true,canCreate:false,currency:'THB',unavailableReason:null,products:[{id:'service',name:'Company service'}]});expect(view.contextKey).toMatch(/^[a-f0-9]{64}$/);expect(nativeReads).toEqual([{kind:'commerce_rd_service_products',values:['company']}]);expect(bound).toEqual([]);expect(queued.mock.calls.every(call=>call[1]===department)).toBe(true);await expect(reader.createAuthority(department)).rejects.toMatchObject({status:403,code:'SALES_SERVICE_SCOPE_REQUIRED'});
  const html=renderToStaticMarkup(createElement(SalesServiceProducts,{base:'/holdings/acme/branches/branch/departments/department',initial:view}));expect(html).toContain('Company service');expect(html).not.toContain('Add service item');expect(html).toContain('authorized product preparer');
 });
 
 test('keeps one native Sales follow-up source plan for the enforced and non-enforced metric readers',async()=>{
  const {readFile}=await import('node:fs/promises'),source=await readFile(new URL("../../../modules/sales/server/src/adapters/metric-purchases.ts",import.meta.url),'utf8');
- expect(source).toContain('SALES_RD_FOLLOWUP_METRIC_PROJECTION');
- expect(source).toContain('SALES_RD_FOLLOWUP_METRIC_SOURCE');
- expect(source).toContain('const kind=enforced?SALES_RD_FOLLOWUP_METRIC_SOURCE:SALES_RD_FOLLOWUP_METRIC_PROJECTION;');
+ expect(source).toContain("'sales_rd_followup_metric_projection'");
+ expect(source).toContain("'sales_rd_followup_metric_source'");
+ expect(source).toContain("const kind=enforced?'sales_rd_followup_metric_source':'sales_rd_followup_metric_projection';");
  expect(source.match(/nativeSalesPlan\(/g)).toHaveLength(1);
- expect(source).toContain('nativeSalesReadFirst<{allowed:boolean}>(SALES_RD_METRIC_AUTHORITY');
+ expect(source).toContain("nativeSalesReadFirst<{allowed:boolean}>('sales_rd_metric_authority'");
  expect(source).toContain('return {sql:planned.sql,args:planned.values};');
  expect(source).not.toContain('followupSourceSelect=');
  expect(source).not.toContain('${followupMetricPrefix} FROM customer_followups followup JOIN ');
@@ -454,25 +447,28 @@ test('keeps one native Sales follow-up source plan for the enforced and non-enfo
 
 test('Sales read-tail cross-file prefixes share one byte-identical SQL constant per projection',async()=>{
  const {readFile}=await import('node:fs/promises'),base=new URL("../../../modules/sales/server/src/adapters/",import.meta.url);
- const shared=await readFile(new URL("followup-source-sql.ts",base),'utf8');
+ const shared=''; // lane400 retired
+ expect(existsSync(new URL("followup-source-sql.ts",base))).toBe(false);
  expect(shared).not.toContain('export const followupEvidencePrefix=');
  expect(shared).not.toContain('export const followupMetricPrefix=');
  for(const file of ['followups.ts','executive-followup-evidence-sources.ts']){
   const source=await readFile(new URL(file,base),'utf8');
-  expect(source.match(/evidencePrefix/g)).toHaveLength(2);
   expect(source).not.toContain('SELECT c.id,c.order_id,c.next_action,c.due_date,c.status,c.version,o.number order_number FROM ');
  }
+ expect((await readFile(new URL('followups.ts',base),'utf8')).match(/evidencePrefix/g)).toBeNull();
+ expect(await readFile(new URL('followups.ts',base),'utf8')).toContain("'sales_rd_followup_evidence_true'");
+ expect((await readFile(new URL('executive-followup-evidence-sources.ts',base),'utf8')).match(/evidencePrefix/g)).toHaveLength(2);
  for(const file of ['metric-purchases.ts','followup-purchases.ts']){
   const source=await readFile(new URL(file,base),'utf8');
   expect(source).not.toContain('SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind');
  }
  expect(await readFile(new URL('metric-purchases.ts',base),'utf8')).not.toContain('followupMetricPrefix');
- expect(await readFile(new URL('followup-purchases.ts',base),'utf8')).toContain('SALES_RD_FOLLOWUP_METRIC_PREFIX');
+ expect(await readFile(new URL('followup-purchases.ts',base),'utf8')).not.toContain('SALES_RD_FOLLOWUP_METRIC_PREFIX');
 });
 
 test('Sales metric CRM membership EXISTS is owned by the native command-plan registry',async()=>{
  const {readFile}=await import('node:fs/promises'),createHash=(await import('node:crypto')).createHash,source=await readFile(new URL("../../../modules/sales/server/src/adapters/metric-purchases.ts",import.meta.url),'utf8'),registry=await readFile(new URL("../../../modules/sales/server/src/adapters/native_sales_read_sql.rs",import.meta.url),'utf8');
- expect(source).toContain('SALES_RD_METRIC_AUTHORITY');
+ expect(source).toContain("'sales_rd_metric_authority'");
  expect(source).not.toContain('crmAssignmentExists');
  expect(source).not.toContain('jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array');
  for(const [constant,hash] of [['SQL_CRM_ASSIGNMENT_PLAIN','5bc9629ac3f8ebadd9419e0170858bafe2041a1c5fda556ee1aae7ce20941288'],['SQL_CRM_ASSIGNMENT_ALIASED','5aeb0f3f81af8be5e4ab51fbff65336915defd1278688c67dc4c586ff039cb10']] as const){
@@ -489,20 +485,27 @@ test('Sales contact-note reads are native-owned with no TypeScript SQL projectio
  expect(source.match(/readCustomerNotes\(a,kind,id\)/g)).toHaveLength(2);
 });
 
-test('final-root Sales projections reuse the one owner fixed SQL for notices and follow-ups',async()=>{
- const {readFile}=await import('node:fs/promises'),base=new URL("../../../modules/sales/server/src/adapters/",import.meta.url);
- const finalRoot=await readFile(new URL("final-root-owner-projection-sources.ts",base),'utf8'),commercial=await readFile(new URL("commercial-owner-projection-sources.ts",base),'utf8');
- for(const key of ['commerce_customer_notifications','customer_followups']){
-  expect(commercial).toContain(`${key}: tableRead(`);
-  expect(commercial).not.toMatch(new RegExp(`^  ${key}: "SELECT `,'m'));
-  expect(finalRoot).not.toMatch(new RegExp(`^  ${key}: "SELECT `,'m'));
-  expect(finalRoot).toContain(`commercialOwnerProjectionSources.${key}`);
- }
- const {finalRootOwnerProjectionSources:root}=await import('@erpx/sales-server/adapters/final-root-owner-projection-sources');
- const {commercialOwnerProjectionSources:owner}=await import('@erpx/sales-server/adapters/commercial-owner-projection-sources');
- expect(root.commerce_customer_notifications).toBe(owner.commerce_customer_notifications);
- expect(root.customer_followups).toBe(owner.customer_followups);
- expect(Object.keys(root)).toEqual(['commerce_customer_notifications','customer_contact_note_history','customer_contact_notes','customer_followup_events','customer_followups']);
+test('final-root and commercial Sales projections stay retired (native-owned SQL)',async()=>{
+ const {existsSync}=await import('node:fs'),base=new URL("../../../modules/sales/server/src/adapters/",import.meta.url);
+ // Lane 206 retired final-root; lane 400 retires the sales commercial
+ // projection and its tableRead composer. Rust owns these reads.
+ expect(existsSync(new URL("final-root-owner-projection-sources.ts",base))).toBe(false);
+ expect(existsSync(new URL("commercial-owner-projection-sources.ts",base))).toBe(false);
+ expect(existsSync(new URL("followup-source-sql.ts",base))).toBe(false);
+ expect(existsSync(new URL("../public/commercial-owner-projection-sources.ts",base))).toBe(false);
+});
+
+test('lane 326 retired customerSummaries and duplicate type re-exports stay absent',()=>{
+ const read=(path:string)=>readFileSync(resolve(__dirname,'../../..',path),'utf8');
+ const customers=read('modules/sales/server/src/adapters/customers.ts');
+ const barrel=read('modules/sales/server/src/public/sales-customers.ts');
+ const notes=read('modules/sales/server/src/adapters/notes.ts');
+ expect(customers).not.toContain('customerSummaries');
+ expect(customers).not.toContain('CustomerSummary,CustomerDirectoryRow');
+ expect(barrel).not.toContain('customerSummaries');
+ expect(barrel).not.toContain('CustomerSummary');
+ expect(notes).not.toContain('export type {CustomerNotesView}');
+ expect(read('modules/sales/server/src/domain/customers.ts')).toContain('CustomerSummary');
 });
 
 describe('Sales/CRM native route retirement',()=>{

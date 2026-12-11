@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { benefitLearningFactArm } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -24,20 +23,23 @@ const readOnly = (sql: string) => {
 };
 
 describe('Benefits read-tail r19 parameterized learning fact arm family', () => {
-  test('generator reproduces both pre-dedupe learning UNION arms byte-for-byte', () => {
-    const consumptionTail = preDedupe.consumption.slice(preDedupe.consumption.indexOf('c.image,') + 'c.image,'.length);
-    const missingTail = preDedupe.missing.slice(preDedupe.missing.indexOf('to_jsonb(e),') + 'to_jsonb(e),'.length);
-    expect(benefitLearningFactArm('learning-consumption', 'c.id', 'c.source_assignment_version', "'consumed'", 'c.image', consumptionTail)).toBe(preDedupe.consumption);
-    expect(benefitLearningFactArm('missing-learning-consumption', 'e.id', 'e.version', 'e.status', 'to_jsonb(e)', missingTail)).toBe(preDedupe.missing);
+  test('owner template is byte-exact; the learning arms live in the native registry', () => {
+    // benefitLearningFactArm is retired with the people-package-obligations
+    // native kind; its former election/window/dependent prefixes are pinned
+    // in the native registry (see read-tail-r23). The
+    // learning-consumption and missing-learning-consumption arms themselves
+    // are owned by native_owner_read_sql.rs, pinned by the registry test below.
+    expect(src('benefits-read-sql.ts')).not.toContain('benefitLearningFactArm');
     readOnly(preDedupe.consumption);
     readOnly(preDedupe.missing);
   });
 
   test('generator has one owner literal and two composed callers', () => {
-    // One owner definition; r23 reuses the same generator for the three
-    // package-settlement fact-arm prefixes in this file.
-    expect(src('benefits-read-sql.ts').match(/export const benefitLearningFactArm\s*=/g) ?? []).toHaveLength(1);
-    expect(src('benefits-read-sql.ts').match(/benefitLearningFactArm\(/g) ?? []).toHaveLength(3);
+    // No owner definition remains; the three package-settlement fact-arm
+    // prefixes live in the native registry pins (see read-tail-r23).
+    expect(src('benefits-read-sql.ts').match(/export const benefitLearningFactArm\s*=/g) ?? []).toHaveLength(0);
+    expect(src('benefits-read-sql.ts').match(/const benefitLearningFactArm\s*=/g) ?? []).toHaveLength(0);
+    expect(src('benefits-read-sql.ts').match(/benefitLearningFactArm\(/g) ?? []).toHaveLength(0);
     const text = src('package-obligations.ts');
     expect(text).not.toContain("UNION ALL SELECT 'learning-consumption',");
     expect(text).not.toContain("UNION ALL SELECT 'missing-learning-consumption',");

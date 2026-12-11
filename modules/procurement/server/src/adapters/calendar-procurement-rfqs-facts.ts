@@ -1,7 +1,7 @@
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {procurementSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {nativeProcurementReadAll,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DISABLED,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DENIED,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_SHADOW,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_ENFORCED} from "./native-procurement-read";
+import {nativeProcurementReadAll} from "./native-procurement-read";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function calendarProcurementRfqsProcurementFacts(db: SqlDatabase,actor?:WorkContext) { return { read1: async (facts: {
@@ -16,7 +16,7 @@ export function calendarProcurementRfqsProcurementFacts(db: SqlDatabase,actor?:W
         value9: string | null;
         value10: string;
         value11: number;
-    }) => { const scope=await procurementSourcePredicate(db,actor,"r"),mode=await commercePackageEnforcementMode(),kind=mode==="disabled"?PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DISABLED:scope.args.length===0?PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DENIED:mode==="enforced"?PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_ENFORCED:PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_SHADOW;return nativeProcurementReadAll<{
+    }) => { const scope=await procurementSourcePredicate(db,actor,"r"),mode=await commercePackageEnforcementMode(),kind=mode==="disabled"?'procurement_rd_calendar_procurement_rfqs_disabled':scope.args.length===0?'procurement_rd_calendar_procurement_rfqs_denied':mode==="enforced"?'procurement_rd_calendar_procurement_rfqs_enforced':'procurement_rd_calendar_procurement_rfqs_shadow';return nativeProcurementReadAll<{
         id: string;
         title: string;
         needed_date: string;

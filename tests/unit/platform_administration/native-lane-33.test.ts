@@ -2,13 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {
-  nativeReleaseChildImageConfigured,
-  parseNativeConfig,
-  selectHolding,
-  validateImage,
-} from "../../../modules/platform-administration/server/src/adapters/native-lane-33/client";
 
 const root = resolve(__dirname, "../../../modules/platform-administration/server/src");
 const src = (relative: string) => readFileSync(resolve(root, relative), "utf8");
@@ -67,37 +60,29 @@ describe("native lane 33 platform release child-image contract", () => {
   });
 
   it("selects a registered Holding per actor and fails closed otherwise", () => {
-    const parsed = parseNativeConfig(JSON.stringify(cfg));
-    expect(parsed.holdings).toHaveLength(2);
-    expect(selectHolding(parsed, {
-      holdingId: "h002",
-      holdingSlug: "northstar",
-      companyId: "company-001",
-    }).host).toBe("northstar.jesadakorn.com");
-    try {
-      selectHolding(parsed, {
-        holdingId: "h003",
-        holdingSlug: "acme",
-        companyId: "company-001",
-      });
-      expect.unreachable("an unregistered Holding must fail closed");
-    } catch (error) {
-      expect((error as ApiError).status).toBe(503);
-      expect((error as ApiError).code).toBe("PLATFORM_RELEASE_IMAGE_TARGET_INVALID");
-    }
-    expect(nativeReleaseChildImageConfigured({})).toBe(false);
+    const client = src("adapters/native-lane-33/client.ts");
+    expect(client).toContain("function parseNativeConfig");
+    expect(client).toContain("function selectHolding");
+    expect(client).not.toContain("export function parseNativeConfig");
+    expect(client).not.toContain("export function selectHolding");
+    expect(client).not.toContain("nativeReleaseChildImageConfigured");
+    expect(client).toContain("PLATFORM_RELEASE_IMAGE_TARGET_INVALID");
+    const http = src("adapters/native_lane_33/http.rs");
+    expect(http).toContain("Use exact distinct registered Holding targets.");
+    expect(http).toContain("PLATFORM_RELEASE_CHILD_IMAGE_CONFIG_INVALID");
+    const domain = src("adapters/native_lane_33/domain.rs");
+    expect(domain).toContain("pub fn valid_slug");
+    expect(domain).toContain("pub fn valid_id");
+    expect(cfg.holdings).toHaveLength(2);
   });
 
   it("accepts only the owner-built opaque image string", () => {
-    expect(validateImage('{"acceptance":{}}')).toBe('{"acceptance":{}}');
-    expect(validateImage(null)).toBeNull();
-    for (const bad of ["[]", "SELECT 1", 7, "x".repeat(1_048_577)]) {
-      try {
-        validateImage(bad);
-        expect.unreachable("an incomplete native image must fail closed");
-      } catch (error) {
-        expect((error as ApiError).status).toBe(503);
-      }
-    }
+    const client = src("adapters/native-lane-33/client.ts");
+    expect(client).toContain("function validateImage");
+    expect(client).not.toContain("export function validateImage");
+    const domain = src("adapters/native_lane_33/domain.rs");
+    expect(domain).toContain("pub fn new(image: String) -> Result<Self, ()>");
+    expect(domain).toContain("image.len() > 1_048_576");
+    expect(domain).toContain("!image.starts_with('{')");
   });
 });

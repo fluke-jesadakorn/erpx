@@ -49,27 +49,25 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
     await expect(src('read-tail-r56-sources.ts')).rejects.toThrow();
     const purchases = await src('record-purchases.ts');
     expect(purchases).not.toContain('OPERATIONS_SELECT_1_FROM(');
-    expect(purchases).toContain('OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE');
+    expect(purchases).toContain('operations_rd_metric_routine_project_probe_true');
     expect(purchases).toContain('nativeOperationsReadFirst(routineKind');
   });
 
   it('retires prior r53/viewer-clock helpers and leaves native reads, locks and r55/r58/r59 untouched', async () => {
-    const [scope, native, locks, r55, r58, alias] = await Promise.all([
+    const [scope, native, locks, r55, r58] = await Promise.all([
       src('workforce-actor-scope-source.ts'), src('native-operations-read.ts'),
       src('project-source-locks.ts'),
       src('read-tail-r55-sources.ts'),
       src('read-tail-r58-sources.ts'),
-      src('operations-alias-select-all.ts'),
     ]);
     // TS splicer files are deleted outright; Rust kinds own the fragments.
     await expect(src('read-tail-r53-sources.ts')).rejects.toThrow();
+    await expect(src('operations-alias-select-all.ts')).rejects.toThrow();
     expect(scope).toContain('operationsPurchasedActorScopeClockExists');
-    expect(native).toContain('OPERATIONS_RD_');
+    expect(native).not.toContain('OPERATIONS_RD_');
     expect(locks).toContain('OPERATIONS_LOCK_PROJECT_TASK_SOURCE');
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
     expect(r58).toContain('wrapped = true');
-    expect(alias).toContain('OPERATIONS_PROJECTION_FROM_SOURCE(');
-    expect(alias).not.toContain('SELECT ');
   });
 
   it('retains the Operations SELECT count after removing the renderer caller', async () => {

@@ -13,16 +13,12 @@ import {
  * service; this module never mints a session, Company, assignment or
  * permission. Unconfigured deployments fail closed.
  */
-export type NativePeopleAccessContext = NativePeopleRelationshipsContext;
-export type NativePeopleAccessConfiguration = NativePeopleRelationshipsConfiguration;
-export type NativePeopleAccessNormalized = NativePeopleRelationshipsNormalized;
-export const nativePeopleAccessNormalized = nativePeopleRelationshipsNormalized;
+type NativePeopleAccessContext = NativePeopleRelationshipsContext;
+type NativePeopleAccessConfiguration = NativePeopleRelationshipsConfiguration;
+type NativePeopleAccessNormalized = NativePeopleRelationshipsNormalized;
+const nativePeopleAccessNormalized = nativePeopleRelationshipsNormalized;
 
-export type NativePeopleAccessCommand =
-  | { kind: 'preview'; change: unknown }
-  | { kind: 'apply'; token: string; key: string };
-
-export class NativePeopleAccessError extends Error {
+class NativePeopleAccessError extends Error {
   readonly code: string;
   readonly status?: number;
   constructor(code: string, status?: number, message?: string) {

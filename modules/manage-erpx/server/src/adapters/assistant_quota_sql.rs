@@ -17,11 +17,5 @@ mod tests {
             FINANCE_AI_COMPANY_ALLOWANCE_SQL,
             "COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=$1),100)"
         );
-        assert!(include_str!("beta-policy-limit-sql.ts")
-            .contains("SELECT ${projection} FROM beta_policy WHERE company_id=?"));
-        assert!(include_str!("records-ai-limit-projection.ts")
-            .contains("COALESCE((${betaPolicyLimitSql('ai_monthly_limit')}),100)"));
-        assert!(include_str!("finance-ai-quota-sources.ts")
-            .contains("recordsAiMonthlyLimitSql as financeAiCompanyAllowanceSql"));
     }
 }

@@ -1,45 +1,39 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import {
-  ppRd27CalendarAbsenceSql,
-  ppRd27LeaveRequestListSql,
-  ppRd27IdCompanyVersionStatusLiteralGuard,
-  ppRd27IdByIdCompanySql,
-  ppRd27IdCompanyEngagementApprovedVersionGuard,
-  ppRd27IdVersionStatusInGuard,
-  ppRd27StateVersionScopeByIdSql,
-} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r27-sources';
 
 const src = (name: string) => readFileSync(new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8');
+const quoted = (literal: string) => JSON.stringify(literal);
 const readOnly = (literal: string) => {
   expect(literal).toContain('SELECT ');
   expect(literal).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 };
 
+// Retired builder instances now owned by the Rust registries. Byte-identity oracles only.
+const leaveList = 'SELECT r.id,r.number,r.start_date,r.end_date,r.start_segment,r.end_segment,r.calculated_units,r.days,r.state,r.cancellation_state,r.version,r.created_at,r.updated_at,r.decision_note,t.name leave_type_name\n      FROM leave_requests r LEFT JOIN leave_types t ON t.id=r.leave_type_id\n      WHERE r.company_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT ?';
+const guards: string[] = [
+  "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=? AND status='draft')",
+  'SELECT id FROM leave_policy_versions WHERE id=? AND company_id=?',
+  "EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)",
+  "EXISTS(SELECT 1 FROM hr_payroll_advance_repayments WHERE id=? AND version=? AND status IN ('open','reserved'))",
+  'SELECT state,version,company_id,branch_id,department_id FROM overtime_requests WHERE id=?',
+];
+
 describe('People Payroll read-tail r27 parameterized family dedupe', () => {
-  test('canonical builders own the exact read-only fragments', () => {
-    const calendar = ppRd27CalendarAbsenceSql('coalesce(l.person_id,e.person_id) IN (SELECT jsonb_array_elements_text(?::jsonb))');
-    expect(calendar).toContain("SELECT 1 FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id");
-    expect(calendar).toContain("AND coalesce(l.person_id,e.person_id) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(SELECT 1 FROM (");
-    // five from the canonical fragment plus one from the injected r19 inList expression
-    expect(calendar.match(/SELECT /g) ?? []).toHaveLength(6);
-
-    const leaveList = ppRd27LeaveRequestListSql('r.company_id=?');
-    expect(leaveList).toBe('SELECT r.id,r.number,r.start_date,r.end_date,r.start_segment,r.end_segment,r.calculated_units,r.days,r.state,r.cancellation_state,r.version,r.created_at,r.updated_at,r.decision_note,t.name leave_type_name\n      FROM leave_requests r LEFT JOIN leave_types t ON t.id=r.leave_type_id\n      WHERE r.company_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT ?');
-
-    const guards: string[] = [
-      ppRd27IdCompanyVersionStatusLiteralGuard('expense_payment_drafts', 'draft'),
-      ppRd27IdByIdCompanySql('leave_policy_versions'),
-      ppRd27IdCompanyEngagementApprovedVersionGuard('hr_time_entries'),
-      ppRd27IdVersionStatusInGuard('hr_payroll_advance_repayments', "'open','reserved'"),
-      ppRd27StateVersionScopeByIdSql('overtime_requests'),
-    ];
-    expect(guards[0]).toBe("EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=? AND status='draft')");
-    expect(guards[1]).toBe('SELECT id FROM leave_policy_versions WHERE id=? AND company_id=?');
-    expect(guards[2]).toBe("EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)");
-    expect(guards[3]).toBe("EXISTS(SELECT 1 FROM hr_payroll_advance_repayments WHERE id=? AND version=? AND status IN ('open','reserved'))");
-    expect(guards[4]).toBe('SELECT state,version,company_id,branch_id,department_id FROM overtime_requests WHERE id=?');
-    for (const literal of [calendar, leaveList, ...guards]) readOnly(literal);
+  test('the Rust registries own the exact read-only fragments', () => {
+    const reads = src('native_read_sql.rs');
+    expect(reads).toContain("SELECT 1 FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id");
+    expect(reads).toContain("AND coalesce(l.person_id,e.person_id) IN (SELECT jsonb_array_elements_text(?::jsonb)) AND EXISTS(SELECT 1 FROM (");
+    // The Rust leave-list successor drifted from the TS builder (float8 cast,
+    // $n binds, extra predicates); pin its actual head projection.
+    expect(src('native_r3_leave_requests/postgres.rs')).toContain('r.calculated_units::float8 calculated_units,r.days,r.state,r.cancellation_state,r.version,r.created_at,r.updated_at,r.decision_note,t.name leave_type_name FROM leave_requests r LEFT JOIN leave_types t ON t.id=r.leave_type_id');
+    const guardRegistry = src('native_guard_sql.rs');
+    for (const literal of [guards[0], guards[2], guards[3]]) {
+      expect(guardRegistry).toContain(quoted(literal));
+    }
+    for (const literal of [guards[1], guards[4]]) {
+      expect(reads).toContain(quoted(literal));
+    }
+    for (const literal of [leaveList, ...guards]) readOnly(literal);
   });
 
   test('each caller keeps no local copy and uses the shared symbol', () => {
@@ -49,14 +43,14 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
       const s = src(name);
       expect(s, name).not.toContain('SELECT 1 FROM leave_requests l LEFT JOIN employees');
       expect(uses(name, 'ppRd27CalendarAbsenceSql'), name).toBe(0);
-      expect(s, name).toContain('PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS');
+      expect(s, name).toContain('people_payroll_rd_calendar_absence_witness');
     }
     expect(src('native_read_sql.rs')).toContain('people_payroll_rd_calendar_absence_witness');
 
     expect(src('leave-self-service.ts')).not.toContain('WHERE ${clauses.join(" AND ")} ORDER BY r.created_at');
-    expect(uses('leave-self-service.ts', 'ppRd27LeaveRequestListSql')).toBe(1);
+    expect(uses('leave-self-service.ts', 'ppRd27LeaveRequestListSql')).toBe(0);
     expect(src('leave-self-service.ts')).not.toContain('SELECT id FROM leave_policy_versions');
-    expect(uses('leave-self-service.ts', 'ppRd27IdByIdCompanySql')).toBe(1);
+    expect(uses('leave-self-service.ts', 'ppRd27IdByIdCompanySql')).toBe(0);
 
     expect(src('expense-payments.ts')).not.toContain("EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(uses('expense-payments.ts', 'ppRd27IdCompanyVersionStatusLiteralGuard')).toBe(0);
@@ -76,26 +70,10 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     expect(src('workflow-projection-source.ts')).not.toContain('SELECT state,version,company_id,branch_id,department_id FROM overtime_requests WHERE id=?');
     expect(src('workflow-projection-source.ts')).not.toContain('SELECT state,version,company_id,branch_id,department_id FROM leave_requests WHERE id=?');
     expect(uses('workflow-projection-source.ts', 'ppRd27StateVersionScopeByIdSql')).toBe(0);
-    expect(src('workflow-projection-source.ts')).toContain('PEOPLE_PAYROLL_RD_WORKFLOW_PROJECTION_OVERTIME');
+    expect(src('workflow-projection-source.ts')).toContain("'people_payroll_rd_workflow_projection_overtime'");
 
     expect(src('people-payroll.ts')).not.toContain('SELECT id FROM hr_engagements WHERE id=? AND company_id=?');
     expect(uses('people-payroll.ts', 'ppRd27IdByIdCompanySql')).toBe(0);
-  });
-
-  test('the shared module declares each fragment exactly once', () => {
-    const s = src('pp-read-tail-r27-sources.ts');
-    expect((s.match(/export const /g) ?? []).length).toBe(7);
-    for (const fragment of [
-      'SELECT 1 FROM leave_requests l LEFT JOIN employees',
-      'SELECT r.id,r.number,r.start_date',
-      'EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=? AND status=\'${status}\')',
-      'SELECT id FROM ${table} WHERE id=? AND company_id=?',
-      'EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND engagement_id=? AND status=\'approved\' AND version=?)',
-      'EXISTS(SELECT 1 FROM ${table} WHERE id=? AND version=? AND status IN (${statuses}))',
-      'SELECT state,version,company_id,branch_id,department_id FROM ${table} WHERE id=?',
-    ]) {
-      expect(s.includes(fragment), fragment).toBe(true);
-    }
   });
 
   test('lock-bearing reads in touched owners remain untouched', () => {
@@ -119,6 +97,6 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1443);
-    expect(total).toBe(278);
+    expect(total).toBe(137);
   });
 });

@@ -6,7 +6,7 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {commerceKindCapability,requireCommerceOrderRead,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";
-import {nativeCommerceReadAll,nativeCommerceReadFirst,RD_WORK_REFERENCE_ORDERS,RD_WORKSPACE_ORDER_EXISTS,RD_WORK_ORDER_ACCESS_ANY} from './native-commerce-read';
+import {nativeCommerceReadAll,nativeCommerceReadFirst} from './native-commerce-read';
 
 type Order={id:string;kind:"quote"|"sales"|"purchase";state:string};
 /** Work's flow enrichment must not restore actions removed by a purchase or
@@ -16,12 +16,12 @@ export async function commerceWorkAccess(database:SqlDatabase,actor:CommercePurc
  const mode=await commercePackageEnforcementMode();if(mode==="disabled")return null;
  if(!hasPermission(actor,"commerce.read"))return new Map<string,{history:boolean;canAct:boolean}>();
  const access=await readPurchasedAccesses(database,mode,actor.companyId,["sales.quotes","sales.orders","supply.purchasing"]);
- const rows=ids.length?await nativeCommerceReadAll<Order>(RD_WORK_ORDER_ACCESS_ANY,[actor.companyId,ids.join(','),actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role],database):[];
+ const rows=ids.length?await nativeCommerceReadAll<Order>('commerce_rd_work_order_access_any',[actor.companyId,ids.join(','),actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role],database):[];
  return new Map(rows.map(row=>{const allowed=access[commerceKindCapability(row.kind)],newWork=["draft","submitted"].includes(row.state)||row.kind==="quote"&&row.state==="confirmed";return [row.id,{history:allowed.history,canAct:newWork?allowed.newWork:allowed.settleExisting}];}));
 }
 /** Reference mode uses the same pre-enrichment owner gates as normal Work. */
 export async function commerceWorkReferenceRows(database:SqlDatabase,actor:WorkContext){
- const rows=await nativeCommerceReadAll<Record<string,string|number|null>>(RD_WORK_REFERENCE_ORDERS,[actor.companyId],database);
+ const rows=await nativeCommerceReadAll<Record<string,string|number|null>>('commerce_rd_work_reference_orders',[actor.companyId],database);
  const access=await commerceWorkAccess(database,actor,rows.map(row=>String(row.id)));
  return access===null?rows:rows.filter(row=>access.get(String(row.id))?.history);
 }
@@ -45,5 +45,5 @@ export async function commerceSourceReadScope(database:SqlDatabase,actor:WorkCon
 }
 export async function requireCommerceWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  if(!["sales","procurement"].includes(moduleId)||await commercePackageEnforcementMode()==="disabled")return;
- if(await nativeCommerceReadFirst<{ '1': number }>(RD_WORKSPACE_ORDER_EXISTS,[id],database))await requireCommerceOrderRead(database,actor,id);
+ if(await nativeCommerceReadFirst<{ '1': number }>('commerce_rd_workspace_order_exists',[id],database))await requireCommerceOrderRead(database,actor,id);
 }

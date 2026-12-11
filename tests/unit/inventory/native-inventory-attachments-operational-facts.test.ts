@@ -1,7 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {OperationalAttachmentInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-operational-facts';
-import {INVENTORY_RD_ATTACHMENT_OPERATIONAL_TRANSFER} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 
 describe('native Inventory attachments-operational-facts caller-unit read',()=>{
   const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
@@ -36,7 +35,7 @@ describe('native Inventory attachments-operational-facts caller-unit read',()=>{
     const facts=OperationalAttachmentInventoryFacts(db as never);
     const transfer=await facts.readInventoryTransfers1({targetId:'t1',companyId:'company'});
     expect(transfer).toEqual({row:1});
-    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_ATTACHMENT_OPERATIONAL_TRANSFER]);
+    expect(bodies.map(x=>x.kind)).toEqual(['inventory_rd_attachment_operational_transfer']);
     expect(bodies.map(x=>x.values)).toEqual([['t1','company']]);
     expect(bound).toEqual([['t1','company']]);
   });

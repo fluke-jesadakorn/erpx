@@ -39,7 +39,7 @@ describe('talent read-tail r21 jsonb sibling family native retirement', () => {
   it('registers both byte-exact native attachment-read plans', async () => {
     const registry = await readFile(registryFile, 'utf8');
     for (const kind of kinds) expect(registry, kind).toContain(`&str = "${kind}"`);
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 89)');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 91)');
     // Byte-exact tails: shared image head, candidate predicate, offer witness.
     expect(registry).toContain("SELECT jsonb_build_object('candidate',to_jsonb(c),\n 'privacy',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM talent_candidate_privacy_events event WHERE event.candidate_id=c.id AND event.company_id=c.company_id),");
     expect(registry).toContain('FROM talent_candidates c WHERE c.id=? AND c.company_id=?');

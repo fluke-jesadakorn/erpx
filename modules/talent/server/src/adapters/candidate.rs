@@ -618,4 +618,23 @@ impl TalentCandidateReadRepository for PgTalentCandidates<'_> {
                 .map_err(Into::into)
         })
     }
+
+    fn assignment_version<'a>(
+        &'a mut self,
+        actor: &'a TalentActor,
+    ) -> CandidateFuture<'a, Option<i64>, Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            Ok(sqlx::query_scalar(
+                "SELECT version FROM assignments \
+                 WHERE id=$1 AND user_id=$2 AND company_id=$3 AND role=$4",
+            )
+            .bind(actor.assignment_id.as_str())
+            .bind(actor.user_id.as_str())
+            .bind(actor.company_id.as_str())
+            .bind(actor.role.as_deref())
+            .fetch_optional(&mut *self.connection)
+            .await?)
+        })
+    }
 }

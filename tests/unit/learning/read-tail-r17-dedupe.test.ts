@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { clockedSourceCte, existsRowProbe, keyedRowRead, scopeRow } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+import { clockedSourceCte, existsRowProbe, keyedRowRead } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+
+const scopeRow = (columns: string) => `(SELECT ${columns})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -37,10 +39,10 @@ describe('Learning read-tail r17 existsRowProbe', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
     // d638334fc moved the sensitive-version and file-source probes into the native plan.
-    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 0], ['evaluation-source-policy.ts', 1]] as const) {
+    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 0], ['evaluation-source-policy.ts', 0]] as const) {
       expect(src(file).match(/existsRowProbe\(/g) ?? []).toHaveLength(count);
     }
-    expect(src('attachment-read.ts')).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');
+    expect(src('attachment-read.ts')).toContain('learning_rd_attachment_read_image');
     expect(src('attachments-sensitive-facts.ts')).not.toContain(preSensitiveVersion);
     expect(src('attachment-purchases.ts')).not.toContain(preFileSource);
     expect(src('attachment-read.ts')).not.toContain(preActorScope);
@@ -62,17 +64,18 @@ describe('Learning read-tail r17 keyedRowRead', () => {
   test('family is defined once and composed at the retained callers with binds unchanged', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const keyedRowRead =/g) ?? []).toHaveLength(1);
-    // d638334fc retired the purchase receipt read; dc35ff691 restored the retained
-    // People Payroll package-obligation composer, which is never executed here.
-    for (const [file, count] of [['metric-purchases.ts', 1], ['purchases.ts', 0], ['record-purchases.ts', 0], ['package-obligations.ts', 1]] as const) {
+    // d638334fc retired the purchase receipt read; the retained People Payroll
+    // package-obligation fragments were retired by the lane-235 census cut.
+    for (const [file, count] of [['metric-purchases.ts', 0], ['purchases.ts', 0], ['record-purchases.ts', 0], ['package-obligations.ts', 0]] as const) {
       expect(src(file).match(/keyedRowRead\(/g) ?? []).toHaveLength(count);
     }
-    expect(src('package-obligations.ts')).toContain('They are never executed here.');
+    expect(src('package-obligations.ts')).not.toContain('learningPackageSettlementSources');
     expect(src('purchases.ts')).not.toContain(preReceipt);
     expect(src('metric-purchases.ts')).not.toContain(preMetric);
+    expect(src('record-purchases.ts')).not.toContain('keyedRowRead');
     expect(src('record-purchases.ts')).not.toContain(preRecordScope);
     expect(src('package-obligations.ts')).not.toContain(preSettlement);
-    expect(src('purchases.ts')).toContain('LEARNING_RD_COMMAND_RECEIPT_OPERATION');
+    expect(src('purchases.ts')).toContain('learning_rd_command_receipt_operation');
   });
 });
 
@@ -88,7 +91,14 @@ describe('Learning read-tail r17 invariants', () => {
       'workspaceImageFrame', 'clockedSourceCte', 
       'imageChildFrame', 'jsonbAggImageHead', 'scopeRow',
     ]) {
-      expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      if (['clockProbe', 'learningNativeSources', 'learningModuleGrantProbe', 'imageChildFrame', 'scopeRow'].includes(name)) {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(0);
+        expect(shared.match(new RegExp(`const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      } else if (['actorScopeProbe', 'coursesImage', 'assignmentsImage', 'metricLabelProjection', 'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'workspaceImageFrame', 'jsonbAggImageHead'].includes(name)) {
+        expect(shared).not.toContain(name);
+      } else {
+        expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
+      }
     }
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();

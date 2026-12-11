@@ -1,5 +1,3 @@
-import { UNMATCHED_BANK_TXN_COUNT_SQL } from './finance-read-tail-r44-sql';
-import { companyCountSql, correlatedCountSql } from './finance-read-tail-r55-sql';
 import "server-only";
 import { requireFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 
@@ -18,12 +16,11 @@ import {financeSetupAuthority} from "@erpx/finance-server/public/finance-starter
 import {createFinanceWorkspace} from '@erpx/finance-server/application/workspace';
 import type {PaymentRecord,CountRow,ClosePeriodSource,CloseReadiness,PaymentObligationFilters} from '@erpx/finance-server/domain/workspace';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {financeWorkspacePeoplePayments,financeWorkspacePendingPeopleSql,financeWorkspaceReadyExpenseAiSql} from '@erpx/people-payroll-server/public/finance-workspace-sources';
+import {financeWorkspacePeoplePayments} from '@erpx/people-payroll-server/public/finance-workspace-sources';
 import {headers as nextHeaders} from 'next/headers';
 import {nativePeriodCloseWorkspace} from '@erpx/finance-ui/public/server';
-import {financeWorkspaceReturnJoinSql} from '@erpx/commerce-server/public/finance-obligation-sources';
 import {nativeSetupCounts, type SetupCounts} from './native-lane-3/setup-client';
-import {FINANCE_RD_WORKSPACE_CHART_LIST,FINANCE_RD_WORKSPACE_CONTROL_COUNT,FINANCE_RD_WORKSPACE_DUE_AMOUNTS,FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,FINANCE_RD_WORKSPACE_PARTIES,FINANCE_RD_WORKSPACE_PERIODS,FINANCE_RD_WORKSPACE_PROFILE_COUNT,FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_WORKSPACE_PENDING_VAT,FINANCE_RD_WORKSPACE_REFUNDS,FINANCE_RD_WORKSPACE_WORKBENCH_COUNTERS} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 export type {FinanceAttention,PaymentObligation,PaymentObligationFilters,ClosePeriodRow} from '@erpx/finance-server/domain/workspace';
 const readinessUnavailable=(status=503,code='NATIVE_FINANCE_PERIOD_CLOSE_UNAVAILABLE'):never=>{throw new ApiError(status,code,'The native Finance period-close readiness is unavailable.');};
 /** Exact native readiness projection. The native owner computes the count; a
@@ -61,22 +58,22 @@ function nativeFinanceWorkspace(provided?:SqlDatabase){let write:SqlDatabase;
       WHERE ${clauses.join(" AND ")}`,
     args, scope: [actor.holdingId,actor.companyId,"finance-payment-records",search,query.status], cursor: query.cursor, limit:query.limit, descending: true,
   });
-},peoplePayments:actor=>financeWorkspacePeoplePayments(write,actor.companyId),workbenchCounters:async(actor,today)=>nativeFinanceReadFirst<CountRow>(FINANCE_RD_WORKSPACE_WORKBENCH_COUNTERS,[actor.companyId,today,actor.companyId,today,actor.companyId,today,actor.companyId,today,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,today],write),
+},peoplePayments:actor=>financeWorkspacePeoplePayments(write,actor.companyId),workbenchCounters:async(actor,today)=>nativeFinanceReadFirst<CountRow>('finance_rd_workspace_workbench_counters',[actor.companyId,today,actor.companyId,today,actor.companyId,today,actor.companyId,today,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,actor.companyId,today],write),
 firstCurrency:async(actor)=>{const currency=(await setupFacts(actor)).firstCurrency;return currency===null?null:{base_currency:currency};},
-dueAmounts:async(actor,today)=>(await nativeFinanceReadAll<{kind:string;currency:string;amount_minor:number}>(FINANCE_RD_WORKSPACE_DUE_AMOUNTS,[actor.companyId,today,today],write)).results,
-genericPayments:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,[actor.companyId],write)).results,
-supplierBatches:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,[actor.companyId],write)).results,
-refunds:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_REFUNDS,[actor.companyId],write)).results,
-periods:async(actor)=>(await nativeFinanceReadAll<ClosePeriodSource>(FINANCE_RD_WORKSPACE_PERIODS,[actor.companyId],write)).results,
-pendingTax:async(actor,endDate)=>nativeFinanceReadScalarFirst<number>(FINANCE_RD_WORKSPACE_PENDING_VAT,[endDate,actor.companyId],write,"value"),
-charts:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_WORKSPACE_CHART_LIST,[actor.companyId],write)).results,
+dueAmounts:async(actor,today)=>(await nativeFinanceReadAll<{kind:string;currency:string;amount_minor:number}>('finance_rd_workspace_due_amounts',[actor.companyId,today,today],write)).results,
+genericPayments:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>('finance_rd_workspace_generic_payments',[actor.companyId],write)).results,
+supplierBatches:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>('finance_rd_workspace_supplier_batches',[actor.companyId],write)).results,
+refunds:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>('finance_rd_workspace_refunds',[actor.companyId],write)).results,
+periods:async(actor)=>(await nativeFinanceReadAll<ClosePeriodSource>('finance_rd_workspace_periods',[actor.companyId],write)).results,
+pendingTax:async(actor,endDate)=>nativeFinanceReadScalarFirst<number>('finance_rd_workspace_pending_vat',[endDate,actor.companyId],write,"value"),
+charts:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>('finance_rd_workspace_chart_list',[actor.companyId],write)).results,
 accountCount:async(actor)=>({count:(await setupFacts(actor)).accountCount}),
 periodCount:async(actor)=>({count:(await setupFacts(actor)).periodCount}),
 taxCount:async(actor)=>({count:(await setupFacts(actor)).taxCount}),
 bankCount:async(actor)=>({count:(await setupFacts(actor)).bankCount}),
-parties:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_WORKSPACE_PARTIES,[actor.companyId],write)).results,
-profileCount:async(actor,businessDate)=>nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_PROFILE_COUNT,[actor.companyId,businessDate],write),
-controlCount:async(actor)=>nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_CONTROL_COUNT,[actor.companyId],write)});}
+parties:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>('finance_rd_workspace_parties',[actor.companyId],write)).results,
+profileCount:async(actor,businessDate)=>nativeFinanceReadFirst<{count:number}>('finance_rd_workspace_profile_count',[actor.companyId,businessDate],write),
+controlCount:async(actor)=>nativeFinanceReadFirst<{count:number}>('finance_rd_workspace_control_count',[actor.companyId],write)});}
 export const paymentRecordsWorkspace=(actor:WorkContext,query:{q?:string;paymentStatus?:string;paymentCursor?:string},limit=30,provided?:SqlDatabase)=>nativeFinanceWorkspace(provided).paymentRecordsWorkspace(actor,query,limit);
 export const financeWorkbench=(actor:WorkContext,asOf?:string,provided?:SqlDatabase)=>nativeFinanceWorkspace(provided).financeWorkbench(actor,asOf);
 export const paymentObligationsWorkspace=(actor:WorkContext,filters:PaymentObligationFilters={},provided?:SqlDatabase)=>nativeFinanceWorkspace(provided).paymentObligationsWorkspace(actor,filters);

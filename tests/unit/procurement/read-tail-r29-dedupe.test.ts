@@ -1,44 +1,28 @@
-import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
-import { policyVersionGuard } from '../../../modules/procurement/server/src/adapters/read-tail-r29';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 
-const src = (name: string) => readFileSync(
-  new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url), 'utf8',
-);
+const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
+const src = (name: string) => readFileSync(adapters(name), 'utf8');
 
-describe('Procurement read-tail r29 parameterized family dedupe', () => {
-  test('policyVersionGuard renders the original absent and versioned statements', () => {
-    expect(policyVersionGuard(true)).toBe(
-      'NOT EXISTS(SELECT 1 FROM procurement_invoice_policies WHERE company_id=?)',
-    );
-    expect(policyVersionGuard(false)).toBe(
-      'EXISTS(SELECT 1 FROM procurement_invoice_policies WHERE company_id=? AND version=?)',
-    );
-  });
-
-  test('supplier bills no longer executes a TypeScript policy-version guard', () => {
+describe('Procurement read-tail r29 retired (lane 147)', () => {
+  test('read-tail-r29.ts is retired: the caller plans in Rust and no TS fragment remains', () => {
+    expect(existsSync(adapters('read-tail-r29.ts'))).toBe(false);
     const s = src('supplier-bills.ts');
+    expect(s).toContain('procurement_rd_invoice_policy_matching_required');
     expect(s).not.toContain('policyVersionGuard');
-    expect(s).not.toContain('procurement.invoice-policy.update');
     expect(s).not.toContain("'NOT EXISTS(SELECT 1 FROM procurement_invoice_policies WHERE company_id=?)'");
     expect(s).not.toContain("'EXISTS(SELECT 1 FROM procurement_invoice_policies WHERE company_id=? AND version=?)'");
   });
 
-  test('no write, lock, command_receipts or r17-r28 helper was touched', () => {
-    expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('read-tail-r19.ts')).toContain('export const tableRead =');
-    expect(src('read-tail-r20.ts')).toContain('export const expenseAccountBy =');
-    expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
-    expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
+  test('no write, lock, command_receipts or live helper was touched', () => {
+    expect(existsSync(adapters('read-tail-sql.ts'))).toBe(false); // lane 168 retired
+    expect(existsSync(adapters('read-tail-r19.ts'))).toBe(false); // lane 186 retired tableRead
     expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
-    expect(src('read-tail-r24.ts')).toContain('export const eligiblePurchaseCount =');
     expect(src('read-tail-r25.ts')).toContain('export const foreignBillReceiptWitness =');
-    expect(src('read-tail-r26.ts')).toContain('export const fulfillmentLinesBy =');
-    expect(src('read-tail-r27.ts')).toContain('export const settingsRead =');
-    expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
-    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
-    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
-    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
+    expect(src('read-tail-r33.ts')).toContain('export const quotedProjection =');
+    expect(src('purchases.ts')).toContain('procurement_lock_source_');
+    expect(src('attachment-purchases.ts')).toContain('procurement_lock_attachment_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=132', () => {

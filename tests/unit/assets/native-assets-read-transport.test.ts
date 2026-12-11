@@ -8,12 +8,16 @@ import {
   nativeAssetsGuard,
   nativeAssetsLock,
   nativeAssetsReadAll,
-  ASSETS_GD_OWNER_SOURCE,
-  ASSETS_LK_FINANCE_ASSET,
-  ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE,
-  ASSETS_RD_OBLIGATIONS_BASE,
-  ASSETS_RD_PKG_LINKS,
 } from '../../../modules/assets/server/src/adapters/native-assets-read';
+
+// Closed kinds whose TS constants are no longer exported; the transport
+// KINDS allowlist still carries the same literals internally.
+const ASSETS_RD_OBLIGATIONS_BASE = 'package-obligations-base';
+const ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE = 'field-service-asset-attachment-image';
+const ASSETS_RD_PKG_LINKS = 'package-finance-links';
+const ASSETS_GD_OWNER_SOURCE = 'asset-owner-source-guard';
+const ASSETS_LK_FINANCE_ASSET = 'asset-lock-finance-asset';
+const ASSETS_RD_RECORD_ASSET_SOURCE = 'asset-record-source-read';
 
 const CONFIG_KEY = 'ERPX_NATIVE_ASSETS_READ_CONFIG';
 const FALLBACK_KEY = 'ERPX_NATIVE_ASSETS_CONFIG';
@@ -242,6 +246,39 @@ describe('native Assets read-plan transport', () => {
       'database.prepare(assetSourceReadSql(definition.table,"id"))',
       'assetFinanceLinkReadSql("id,code,name,lifecycle_status status,version"',
       'WITH physical AS MATERIALIZED(${assetFinanceLinkReadSql("a.*","a")})',
+      'export const ASSETS_RD_FS_ASSET_SOURCE_ROWS',
+      'export const ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE',
+      'export const ASSETS_RD_PKG_ASSET_SOURCES',
+      'export const ASSETS_RD_PKG_LINKS',
+      'export const ASSETS_RD_PACKAGE_CLOCK',
+      'export const ASSETS_RD_OBLIGATIONS_BASE',
+      'export const ASSETS_RD_OBLIGATIONS_PREVENTIVE',
+      'export const ASSETS_RD_OBLIGATIONS_PARTS',
+      'export const ASSETS_RD_ATTACHMENT_DESCRIPTOR',
+      'export const ASSETS_RD_FINANCIAL_PHYSICAL_SOURCE',
+      'export const ASSETS_RD_FINANCIAL_PHYSICAL_LINKS',
+      'export const ASSETS_RD_METRIC_PERMISSION',
+      'export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE',
+      'export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY',
+      'export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR',
+      'export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR',
+      'export const ASSETS_GD_FILE_AUTHORITY',
+      'export const ASSETS_LK_ASSIGNMENT',
+      'export const ASSETS_LK_ATTACHMENT_READ',
+      'export const ASSETS_LK_PACKAGE_OBLIGATION',
+      'export const assetSelectProjectionSql',
+      'export type NativeAssetsPlan',
+      'export function nativeAssetsReadConfigured',
+      'assetScopeTupleSql',
+      'assetCurrentScopeProbeSql',
+      'assetPhysicalAggSql',
+      'assetSourceImageSql',
+      'assetFinanceLinkReadSql',
+      'assetPermissionProbeSql',
+      'assetOperationalRowsSql',
+      'assetNodeDisplayNameLabel',
+      'assetMetricBreakdownProjectionSql',
+      'assetBranchDisplayNameLabel',
     ]) expect(text).not.toContain(retired);
     const transport = readFileSync(resolve(assets, 'adapters/native-assets-read.ts'), 'utf8');
     expect(transport).toContain('export async function nativeAssetsGuard');
@@ -333,7 +370,7 @@ describe('Assets read-tail r16 native retirement',()=>{
   });
 
   it('runs the closed record-source reads on the caller unit with unchanged bind order',async()=>{
-    const {nativeAssetsReadFirst,ASSETS_RD_RECORD_ASSET_SOURCE}=await import('../../../modules/assets/server/src/adapters/native-assets-read');
+    const {nativeAssetsReadFirst}=await import('../../../modules/assets/server/src/adapters/native-assets-read');
     const {assignmentReadSql}=await import('@erpx/identity-access-server/adapters/record-source-authority');
     const sql=`SELECT 1 FROM operational_assets asset_record_source WHERE id=? AND asset_record_source.company_id=? AND (?::text IS NULL OR asset_record_source.branch_id=?) AND (?::text IS NULL OR asset_record_source.department_id=?) AND ${assignmentReadSql('asset_record_source','records.read')} AND TRUE`;
     const key='ERPX_NATIVE_ASSETS_READ_CONFIG',original=process.env[key];
@@ -357,9 +394,9 @@ describe('Assets read-tail r16 native retirement',()=>{
     expect(text).not.toContain('assetSourceReadSql');
     expect(text).not.toContain('database.prepare(');
     expect(text).not.toMatch(/SELECT|UPDATE |INSERT|DELETE|LOCK TABLE/);
-    expect(text).toContain('record:ASSETS_RD_RECORD_ASSET_SOURCE');
-    expect(text).toContain('record:ASSETS_RD_RECORD_WORK_SOURCE');
-    expect(text).toContain('record:ASSETS_RD_RECORD_PLAN_SOURCE');
+    expect(text).toContain('record:"asset-record-source-read"');
+    expect(text).toContain('record:"maintenance-work-record-source-read"');
+    expect(text).toContain('record:"maintenance-plan-record-source-read"');
     const rust=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/public/native_read.rs'),'utf8');
     for(const kind of ['asset-record-source-read','maintenance-work-record-source-read','maintenance-plan-record-source-read'])expect(rust).toContain(`"${kind}"`);
     expect(rust).toContain('"SELECT 1 FROM "');
@@ -375,7 +412,7 @@ describe('Assets read-tail r18 Work/Plan purchase owner source',()=>{
     expect(text).not.toContain('sourceQuery(');
     expect(text).not.toContain('database.prepare(');
     expect(text).not.toContain('assertion(database');
-    for(const name of ['ASSETS_RD_WORK_OWNER_SOURCE','ASSETS_RD_WORK_OWNER_FILE_SOURCE','ASSETS_RD_PLAN_OWNER_SOURCE','ASSETS_RD_PLAN_OWNER_FILE_SOURCE','ASSETS_GD_WORK_OWNER_SOURCE','ASSETS_GD_WORK_OWNER_FILE_SOURCE','ASSETS_GD_PLAN_OWNER_SOURCE','ASSETS_GD_PLAN_OWNER_FILE_SOURCE'])expect(text).toContain(name);
+    for(const name of ['maintenance-work-owner-source','maintenance-work-owner-file-source','maintenance-plan-owner-source','maintenance-plan-owner-file-source','maintenance-work-owner-source-guard','maintenance-work-owner-file-source-guard','maintenance-plan-owner-source-guard','maintenance-plan-owner-file-source-guard'])expect(text).toContain(name);
     expect(text).toContain('nativeAssetsGuard(ownerGuardKind(target,file)');
     expect(text).toContain('maintenancePurchaseSourceReadLocks(database)');
   });

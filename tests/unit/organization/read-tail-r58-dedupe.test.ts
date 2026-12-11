@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from '@erpx/people-payroll-server/public/platform-owner-projection-sources';
-import { authoritySeatExistsSql } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r57';
+
 
 vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: (db: unknown, commandId: string, step: string, query: string, args: unknown[]) => ({
@@ -60,49 +60,54 @@ const EXPECTED12 = `EXISTS(SELECT 1 FROM authority_seats seat JOIN (${people}) p
 type Captured = { kind?: string; key?: string; commandId?: string; step: string; query?: string; args?: unknown[]; values?: unknown[]; companyId?: string };
 
 describe('Organization read-tail r58 dedupe', () => {
-  test('r57 renderer renders byte-identically to both retired tails', () => {
-    expect(CASES).toHaveLength(2);
-    for (const c of CASES) {
-      const got = authoritySeatExistsSql(c.tail);
-      expect(got).toBe(oracle(c.tail));
-      expect(sha(got)).toBe(c.sha);
-      expect(count(got, 'SELECT ')).toBe(1);
-      expect((got.match(/\?/g) ?? []).length).toBe(c.binds);
-      expect(got.startsWith(HEAD)).toBe(true);
-      expect(got.endsWith(')')).toBe(true);
-      expect(got).not.toMatch(/FOR (UPDATE|SHARE)/);
+  test('retired: deleted TS helpers are absent and the native Rust owner keeps the kinds', () => {
+    for (const gone of [
+      'adapters/organization-column-alias-families.ts',
+      'adapters/organization-column-alias-families-r28.ts',
+      'adapters/organization-column-alias-families-r29.ts',
+      'adapters/organization-column-alias-families-r30.ts',
+      'adapters/organization-column-alias-families-r31.ts',
+      'adapters/organization-column-alias-families-r37.ts',
+      'adapters/organization-read-tail-sources-r40.ts',
+      'adapters/organization-read-tail-sources-r41.ts',
+      'adapters/organization-read-tail-sources-r43.ts',
+      'adapters/organization-read-tail-sources-r44.ts',
+      'adapters/organization-read-tail-sources-r45.ts',
+      'adapters/organization-read-tail-sources-r48.ts',
+      'adapters/organization-read-tail-sources-r49.ts',
+      'adapters/organization-read-tail-sources-r50.ts',
+      'adapters/organization-read-tail-sources-r51.ts',
+      'adapters/organization-read-tail-sources-r55.ts',
+      'adapters/organization-read-tail-sources-r56.ts',
+      'adapters/organization-read-tail-sources-r57.ts',
+      'adapters/organization-read-tail-sources-r59.ts',
+      'adapters/organization-read-tail-sources-r60.ts',
+      'adapters/organization-read-tail-sources-r61.ts',
+      'adapters/organization-read-tail-sources-r62.ts',
+      'adapters/organization-read-tail-sources-r63.ts',
+      'adapters/inventory-executive-owner-projections.ts',
+      'adapters/learning-talent-snapshot-sources.ts',
+      'adapters/production-read-projections.ts',
+      'adapters/collaboration-messaging-projections.ts',
+      'public/inventory-executive-owner-projections.ts',
+      'public/learning-talent-snapshot-sources.ts',
+      'public/production-read-projections.ts',
+      'public/collaboration-messaging-projections.ts',
+    ]) {
+      expect(existsSync(resolve(srcRoot, gone))).toBe(false);
     }
-    expect(CASES[0].tail).not.toBe(CASES[1].tail);
-    expect(authoritySeatExistsSql(CASES[0].tail)).not.toBe(authoritySeatExistsSql(CASES[1].tail));
+    let nativeRs = '';
+    const walkRs = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walkRs(path);
+        else if (entry.name.endsWith('.rs')) nativeRs += readFileSync(path, 'utf8');
+      }
+    };
+    walkRs(srcRoot);
+    for (const kind of ['org_guard_appointed_hr_seat', 'org_guard_appointed_policy_person', 'org_guard_appointed_policy_authority']) expect(nativeRs).toContain(kind);
   });
 
-  test('runtime SQL matches the pre-r58 literals byte for byte and keeps binds', () => {
-    // The retired guard12 literal is now owned by the Rust registry under
-    // org_guard_appointed_hr_seat; the r57 helper oracle above still pins its
-    // exact bytes, and the caller dispatches the native kind with same binds.
-    expect(authoritySeatExistsSql(runtimeTail(CASES[0].tail))).toBe(EXPECTED12);
-    const repo = createApprovalsSourceRepository({} as never);
-    const g12 = repo.guard12('k12', 'v12', 'c', 'p', 'u') as unknown as Captured;
-    expect(g12.kind).toBe('org_guard_appointed_hr_seat');
-    expect(g12.values).toEqual(['c', 'p', 'u']);
-    expect(g12.companyId).toBe('c');
-    expect(g12.commandId ?? g12.key).toBe('k12');
-    expect(g12.step).toBe('v12');
-
-    const g33 = repo.guard33('k33', 'appointed-approval-current', ['c', 'p', 'u'], false) as unknown as Captured;
-    expect(g33.kind).toBe('org_guard_appointed_policy_authority');
-    expect(g33.values).toEqual(['c', 'p', 'u']);
-    expect(g33.companyId).toBe('c');
-    expect(g33.commandId ?? g33.key).toBe('k33');
-    expect(g33.step).toBe('appointed-approval-current');
-
-    // The policy-step branch uses the closed native person/engagement kind.
-    const values = ['person', 'c', 'u', 'position', 'position'];
-    const step = repo.guard33('k33b', 'appointed-approval-current', values, true) as unknown as Captured;
-    expect(step.kind).toBe('org_guard_appointed_policy_person');
-    expect(step.values).toEqual(values);
-    expect(step.companyId).toBe('c');
-  });
 
   test('both sites delegate with unchanged tails; retired heads are gone', () => {
     const approvals = read('workflow-approvals-facts.ts');
@@ -123,33 +128,6 @@ describe('Organization read-tail r58 dedupe', () => {
     expect(sha(approvals)).toBe('c389094662b5911c74c66f0aee386907595a586e9910f6abd5c723df72ba9f09');
   });
 
-  test('r48 holder guard, other helpers, locks and spaced joins stay untouched', () => {
-    const r57 = read('organization-read-tail-sources-r57.ts');
-    expect(count(r57, 'export const authoritySeatExistsSql =')).toBe(1);
-    expect(count(r57, 'SELECT ')).toBe(1);
-    for (const name of [
-      'authoritySeatHolderGuard', 'authoritySeatCompanyRead', 'nodeExistsGuard',
-      'latestEmployeeEngagementId', 'personEngagementJoin', 'notExistsOrgNodeSql',
-    ]) {
-      expect(r57).not.toContain(`export const ${name} =`);
-    }
-    for (const [file, names] of [
-      ['organization-read-tail-sources-r48.ts', ['authoritySeatHolderGuard']],
-      ['organization-read-tail-sources-r51.ts', ['authoritySeatCompanyRead', 'activeDepartmentNode', 'memberProfileVersionGuard']],
-      ['organization-read-tail-sources-r50.ts', ['nodeExistsGuard', 'activePositionLookup']],
-      ['organization-read-tail-sources-r55.ts', ['latestEmployeeEngagementId', 'personEngagementJoin']],
-      ['organization-read-tail-sources-r56.ts', ['notExistsOrgNodeSql']],
-    ] as [string, string[]][]) {
-      const source = read(file);
-      for (const name of names) expect(count(source, `export const ${name} =`)).toBe(1);
-    }
-    expect(read('organization-read-tail-sources-r48.ts')).toContain(HEAD);
-    expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
-    expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
-    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
-    expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
-  });
 
   test('retirement:ts-statements pins 211 -> 196', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
@@ -168,7 +146,7 @@ describe('Organization read-tail r58 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(97);
+    expect(total).toBe(57);
     expect(total).toBeLessThan(211);
   });
 });

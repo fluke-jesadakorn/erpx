@@ -30,11 +30,11 @@ type NativeConfig = Readonly<{
   holdings: readonly LaneHolding[];
 }>;
 
-export type DirectoryKind = "connections" | "groups" | "previews" | "identities";
+type DirectoryKind = "connections" | "groups" | "previews" | "identities";
 const DIRECTORY_KINDS: readonly DirectoryKind[] = ["connections", "groups", "previews", "identities"];
 const MAX_DIRECTORY_ROWS = 500;
 
-export type NativeRoleRevision = {
+type NativeRoleRevision = {
   id: string;
   name: string;
   companyId: string;
@@ -46,7 +46,7 @@ export type NativeRoleRevision = {
   status: string;
 };
 
-export type NativePersonIdentityReader = Readonly<{
+type NativePersonIdentityReader = Readonly<{
   identityIds(
     actor: NativeLane11Actor | undefined,
     ids: readonly string[],
@@ -437,31 +437,6 @@ export async function nativeRole(
   return payload.role === null ? null : parseRole(payload.role);
 }
 
-/** Read published definitions for a bounded role id list, first row per id. */
-export async function nativeRoles(
-  actor: NativeLane11Actor | undefined,
-  ids: readonly string[],
-  legacyCompanyId?: string,
-): Promise<NativeRoleRevision[]> {
-  validateIds(ids);
-  if (testReader) return testReader.roles(actor, ids, legacyCompanyId);
-  const config = configuration();
-  const target = selectTarget(config, actor, legacyCompanyId);
-  const payload = await post(config, target.holding, target.companyId, "roles", { ids });
-  if (!object(payload) || !Array.isArray(payload.roles) || payload.roles.length > MAX_IDS)
-    return unavailable("The native role reply was invalid.");
-  const seen = new Set<string>();
-  const roles: NativeRoleRevision[] = [];
-  for (const row of payload.roles) {
-    const role = parseRole(row);
-    if (!seen.has(role.id)) {
-      seen.add(role.id);
-      roles.push(role);
-    }
-  }
-  return roles;
-}
-
 /** Read the published active role ids in their owner-defined order. */
 export async function nativeRoleIds(
   actor: NativeLane11Actor | undefined,
@@ -476,9 +451,3 @@ export async function nativeRoleIds(
   return payload.ids as string[];
 }
 
-/** True only when the native lane 11 consumer switch is configured. */
-export function nativeLane11Configured(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  return environment[ENV] !== undefined;
-}

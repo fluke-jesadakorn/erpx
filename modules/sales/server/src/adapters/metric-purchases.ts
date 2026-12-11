@@ -4,10 +4,10 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {nativeSalesPlan,nativeSalesReadFirst,SALES_RD_FOLLOWUP_METRIC_PROJECTION,SALES_RD_FOLLOWUP_METRIC_SOURCE,SALES_RD_METRIC_AUTHORITY} from './native-sales-read';
+import {nativeSalesPlan,nativeSalesReadFirst} from './native-sales-read';
 export async function salesFollowupMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){
  const mode=await commercePackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,["sales.quotes","sales.orders"]);if(mode!=="enforced")return {"overdue-followups":true};
- const current=actor.modules.includes("crm")&&hasPermission(actor,"commerce.read")&&!!(await nativeSalesReadFirst<{allowed:boolean}>(SALES_RD_METRIC_AUTHORITY,[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database))?.allowed;
+ const current=actor.modules.includes("crm")&&hasPermission(actor,"commerce.read")&&!!(await nativeSalesReadFirst<{allowed:boolean}>('sales_rd_metric_authority',[actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId],database))?.allowed;
  return {"overdue-followups":current&&(access["sales.quotes"].history||access["sales.orders"].history)};
 }
 /** The original quotation/Sales source decides each follow-up capability,
@@ -18,7 +18,7 @@ export async function salesFollowupMetricHistoryAccess(database:SqlDatabase,acto
 export async function salesFollowupMetricSource(database:SqlDatabase,actor:WorkContext){
  if(!(await salesFollowupMetricHistoryAccess(database,actor))["overdue-followups"])throw new ApiError(403,"METRIC_SOURCE_UNAVAILABLE","Original Sales history and current source authority are required.");
  const enforced=await commercePackageEnforcementMode()==="enforced";
- const kind=enforced?SALES_RD_FOLLOWUP_METRIC_SOURCE:SALES_RD_FOLLOWUP_METRIC_PROJECTION;
+ const kind=enforced?'sales_rd_followup_metric_source':'sales_rd_followup_metric_projection';
  const values=enforced?[actor.assignmentId,actor.userId,actor.role,actor.assignmentId]:[];
  const planned=await nativeSalesPlan(kind,values);
  return {sql:planned.sql,args:planned.values};
