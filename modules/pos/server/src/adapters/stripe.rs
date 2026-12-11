@@ -503,7 +503,7 @@ impl<'a> PgStripeWorkRepository<'a> {
         if company.is_empty() || token.len() < 8 || token.len() > 200 || now <= 0 {
             return Err(invalid().into());
         }
-        let row=sqlx::query("UPDATE pos_jobs SET state='running',lease_until=$1,lease_token=$2,attempts=attempts+1 WHERE id=(SELECT id FROM pos_jobs WHERE company_id=$3 AND kind IN ('stripe_native_connect','stripe_native_refresh','stripe_native_checkout','stripe_native_check_payment','stripe_native_cancel','stripe_native_refund','stripe_native_check_refund','stripe_native_settlement','stripe_native_balance_sync') AND ((state='pending' AND next_attempt_at<=$4) OR (state='running' AND lease_until<$4)) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,company_id,kind,record_id,payload_json,lease_until,attempts,created_at")
+        let row=sqlx::query("UPDATE pos_jobs SET state='running',lease_until=$1,lease_token=$2,attempts=attempts+1 WHERE id=(SELECT id FROM pos_jobs WHERE company_id=$3 AND kind IN ('stripe_native_connect','stripe_native_refresh','stripe_native_checkout','stripe_native_promptpay','stripe_native_check_payment','stripe_native_cancel','stripe_native_refund','stripe_native_check_refund','stripe_native_settlement','stripe_native_balance_sync') AND ((state='pending' AND next_attempt_at<=$4) OR (state='running' AND lease_until<$4)) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,company_id,kind,record_id,payload_json,lease_until,attempts,created_at")
             .bind(now.checked_add(60_000).ok_or_else(invalid)?).bind(token).bind(company).bind(now).fetch_optional(&mut *self.connection).await?;
         let Some(row) = row else { return Ok(None) };
         let payload: StripeWorkPayload =

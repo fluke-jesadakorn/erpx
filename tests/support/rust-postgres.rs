@@ -1,8 +1,8 @@
 //! Native integration fixtures own only newly-created, leased erpx_dev_rust_* databases.
 use erpx_platform_runtime_server::public::postgres::{
-    DatabaseConfig, DatabasePool, PoolLimits, connect_pool,
+    connect_pool, DatabaseConfig, DatabasePool, PoolLimits,
 };
-use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgConnectOptions};
+use sqlx::{postgres::PgConnectOptions, AssertSqlSafe, Connection, PgConnection, Row};
 use std::{future::Future, str::FromStr, time::Duration};
 
 pub async fn with_database<F, Fut>(max_connections: u32, test: F)

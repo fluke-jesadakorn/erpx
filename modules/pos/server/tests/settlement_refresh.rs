@@ -9,16 +9,24 @@ use erpx_platform_shared_server::public::{
     TimestampMillis, UserId,
 };
 use erpx_pos_server::public::commands::{
-    PosActor, PosCommand, PosCommandRepository, PosExceptionJob, PosFinancePort, PosFuture,
-    PosHospitalityPort, PosInventoryPort, PosOperation, PosOrganizationPort, PosReceipt,
-    PosRefundPaymentFacts, PosStripeConnectionFacts, SettlementRefreshInput, execute_pos_command,
+    PosActor, PosBankTransaction, PosCashMovement, PosCommand, PosCommandRepository,
+    PosConsumptionPart, PosExceptionJob, PosFinancePort, PosFulfillment, PosFulfillmentInsert,
+    PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock, PosFuture,
+    PosHospitalityPort, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
+    PosJournalRequest, PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert,
+    PosLineSplitRow, PosOperation, PosOrganizationPort, PosPayment, PosPaymentInsert,
+    PosPaymentRefundRow, PosReceipt, PosRefund, PosRefundDetail, PosRefundLineRow,
+    PosRefundPaymentFacts, PosRefundPaymentRequest, PosRegister, PosReturnPart, PosSale,
+    PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift, PosStockRow,
+    PosStripeConnectionFacts, RefundRequestInput, SaleCreateInput, SettlementRefreshInput,
+    execute_pos_command,
 };
 use erpx_pos_server::public::stripe::{
     LeasedStripeWork, StripeFuture, StripeJobActor, StripeMode, StripePaymentSnapshot,
     StripeProviderPort, StripeProviderRequest, StripeRefundEvidence, StripeWork,
     StripeWorkAuthority, StripeWorkOutcome, StripeWorkPayload, perform_stripe_work,
 };
-use std::cell::RefCell;
+use std::sync::Mutex;
 use std::collections::{HashMap, VecDeque};
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -192,6 +200,96 @@ impl PosCommandRepository for FakeRepo {
         ));
         Box::pin(async move { Ok(()) })
     }
+        fn business_date<'a>( &'a mut self, company: &'a CompanyId, now: TimestampMillis, ) -> PosFuture<'a, String, Self::Error> { Box::pin(async move { unused() }) }
+    fn same_person<'a>( &'a mut self, company: &'a CompanyId, left: &'a str, right: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn settings<'a>( &'a mut self, company: &'a CompanyId, ) -> PosFuture<'a, Option<PosSettings>, Self::Error> { Box::pin(async move { unused() }) }
+    fn save_operational_settings<'a>( &'a mut self, company: &'a CompanyId, expected_version: i64, enabled: bool, cashier_discount_bps: i64, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn approve_accounting<'a>( &'a mut self, company: &'a CompanyId, approved_by: &'a str, expected_version: i64, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn table_name_exists<'a>( &'a mut self, register_id: &'a str, name: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_table<'a>( &'a mut self, id: &'a str, register_id: &'a str, name: &'a str, seats: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn approve_discount<'a>( &'a mut self, sale_id: &'a str, expected_version: i64, approved_by: &'a str, reason: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn register<'a>( &'a mut self, company: &'a CompanyId, register_id: &'a str, ) -> PosFuture<'a, Option<PosRegister>, Self::Error> { Box::pin(async move { unused() }) }
+    fn shift<'a>( &'a mut self, company: &'a CompanyId, shift_id: &'a str, ) -> PosFuture<'a, Option<PosShift>, Self::Error> { Box::pin(async move { unused() }) }
+    fn shift_open_exists<'a>( &'a mut self, register_id: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn day_writable<'a>( &'a mut self, company: &'a CompanyId, branch_id: &'a str, business_date: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_shift<'a>( &'a mut self, id: &'a str, register: &'a PosRegister, actor: &'a PosActor, opening_minor: i64, business_date: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn open_sales<'a>(&'a mut self, shift_id: &'a str) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn unapproved_cash<'a>(&'a mut self, shift_id: &'a str) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn cash_sales<'a>(&'a mut self, shift_id: &'a str) -> PosFuture<'a, i64, Self::Error> { Box::pin(async move { unused() }) }
+    fn cash_refunds<'a>(&'a mut self, shift_id: &'a str) -> PosFuture<'a, i64, Self::Error> { Box::pin(async move { unused() }) }
+    fn approved_movements<'a>(&'a mut self, shift_id: &'a str) -> PosFuture<'a, i64, Self::Error> { Box::pin(async move { unused() }) }
+    fn close_shift<'a>( &'a mut self, shift_id: &'a str, expected_version: i64, counted_minor: i64, expected_minor: i64, variance_minor: i64, denominations: Option<&'a str>, actor: &'a PosActor, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn cash_movement<'a>( &'a mut self, shift_id: &'a str, movement_id: &'a str, ) -> PosFuture<'a, Option<PosCashMovement>, Self::Error> { Box::pin(async move { unused() }) }
+    fn approve_cash<'a>( &'a mut self, movement_id: &'a str, expected_version: i64, actor: &'a PosActor, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn bump_shift<'a>( &'a mut self, shift_id: &'a str, expected_version: i64, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn review_shift<'a>( &'a mut self, shift_id: &'a str, expected_version: i64, actor: &'a PosActor, reason: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_posting<'a>( &'a mut self, source_key: &'a str, company: &'a CompanyId, journal_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn sale<'a>( &'a mut self, company: &'a CompanyId, sale_id: &'a str, ) -> PosFuture<'a, Option<PosSale>, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_lines<'a>(&'a mut self, sale_id: &'a str) -> PosFuture<'a, Vec<PosLine>, Self::Error> { Box::pin(async move { unused() }) }
+    fn payment_started<'a>(&'a mut self, sale_id: &'a str) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn set_sale_state<'a>( &'a mut self, sale_id: &'a str, expected_version: i64, state: &'a str, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_fulfillments<'a>( &'a mut self, sale_id: &'a str, ) -> PosFuture<'a, Vec<PosFulfillment>, Self::Error> { Box::pin(async move { unused() }) }
+    fn fulfillment_shared<'a>( &'a mut self, fulfillment_id: &'a str, sale_id: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn cancel_fulfillment<'a>( &'a mut self, fulfillment_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn cancel_sale<'a>( &'a mut self, sale_id: &'a str, expected_version: i64, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn table_exists<'a>( &'a mut self, register_id: &'a str, table_id: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_sale<'a>( &'a mut self, id: &'a str, shift: &'a PosShift, register: &'a PosRegister, settings: &'a PosSettings, input: &'a SaleCreateInput, number: &'a str, issuer_json: &'a str, actor: &'a PosActor, business_date: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_fulfillment<'a>( &'a mut self, fulfillment: &'a PosFulfillmentInsert, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_line<'a>(&'a mut self, line: &'a PosLineInsert) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn refresh_sale<'a>( &'a mut self, sale_id: &'a str, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_line<'a>( &'a mut self, sale_id: &'a str, line_id: &'a str, ) -> PosFuture<'a, Option<PosLineDetail>, Self::Error> { Box::pin(async move { unused() }) }
+    fn update_fulfillment<'a>( &'a mut self, fulfillment_id: &'a str, quantity_milli: i64, note: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn update_line<'a>( &'a mut self, line_id: &'a str, quantity_milli: i64, discount_minor: i64, subtotal_minor: i64, tax_minor: i64, note: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn set_sale_party<'a>( &'a mut self, sale_id: &'a str, party_id: Option<&'a str>, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn set_sale_table<'a>( &'a mut self, sale_id: &'a str, table_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn delete_reservations<'a>( &'a mut self, fulfillment_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn delete_line<'a>(&'a mut self, line_id: &'a str) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_lines_discount<'a>( &'a mut self, sale_id: &'a str, ) -> PosFuture<'a, Vec<PosLineDiscountRow>, Self::Error> { Box::pin(async move { unused() }) }
+    fn update_line_discount<'a>( &'a mut self, line_id: &'a str, discount_minor: i64, bill_discount_minor: i64, subtotal_minor: i64, tax_minor: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn move_lines<'a>( &'a mut self, target_id: &'a str, source_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn mark_merged<'a>(&'a mut self, sale_id: &'a str) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_line_split<'a>( &'a mut self, sale_id: &'a str, line_id: &'a str, ) -> PosFuture<'a, Option<PosLineSplitRow>, Self::Error> { Box::pin(async move { unused() }) }
+    fn fulfillment_split<'a>( &'a mut self, fulfillment_id: &'a str, ) -> PosFuture<'a, Option<PosFulfillmentSplitFacts>, Self::Error> { Box::pin(async move { unused() }) }
+    fn create_split_sale<'a>( &'a mut self, target_id: &'a str, source_id: &'a str, number: &'a str, user: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn move_line_to_sale<'a>( &'a mut self, target_id: &'a str, line_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn create_split_fulfillment<'a>( &'a mut self, new_id: &'a str, source_id: &'a str, quantity_milli: i64, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn reduce_fulfillment<'a>( &'a mut self, source_id: &'a str, quantity_milli: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn create_split_line<'a>( &'a mut self, new_line_id: &'a str, target_id: &'a str, new_fulfillment_id: &'a str, source_line_id: &'a str, quantity_milli: i64, discount_minor: i64, bill_discount_minor: i64, subtotal_minor: i64, tax_minor: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn reduce_line<'a>( &'a mut self, line_id: &'a str, quantity_milli: i64, subtotal_minor: i64, tax_minor: i64, discount_minor: i64, bill_discount_minor: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn payment_reserved<'a>(&'a mut self, sale_id: &'a str) -> PosFuture<'a, i64, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_gross<'a>(&'a mut self, sale_id: &'a str) -> PosFuture<'a, i64, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_fulfillment_stock<'a>( &'a mut self, sale_id: &'a str, ) -> PosFuture<'a, Vec<PosFulfillmentStock>, Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_payment<'a>( &'a mut self, payment: &'a PosPaymentInsert, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn settle_payment<'a>( &'a mut self, payment_id: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn attach_finance_payment<'a>( &'a mut self, payment_id: &'a str, finance_payment_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn reserve_stock<'a>( &'a mut self, fulfillment_id: &'a str, warehouse_id: &'a str, product_id: &'a str, quantity_milli: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn mark_fulfillment_reserved<'a>( &'a mut self, fulfillment_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn bump_payment_pending<'a>( &'a mut self, sale_id: &'a str, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_paid_total<'a>(&'a mut self, sale_id: &'a str) -> PosFuture<'a, i64, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_pending_payments<'a>( &'a mut self, sale_id: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn delete_reservation<'a>( &'a mut self, fulfillment_id: &'a str, product_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_stock_move<'a>( &'a mut self, id: &'a str, company_id: &'a str, fulfillment_id: &'a str, warehouse_id: &'a str, product_id: &'a str, quantity_milli: i64, value_minor: i64, movement_date: &'a str, source_number: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn mark_fulfillment_delivered<'a>( &'a mut self, fulfillment_id: &'a str, cost_minor: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn complete_sale<'a>( &'a mut self, sale_id: &'a str, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn attach_invoice<'a>( &'a mut self, sale_id: &'a str, invoice_id: &'a str, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn payment<'a>( &'a mut self, company: &'a CompanyId, payment_id: &'a str, ) -> PosFuture<'a, Option<PosPayment>, Self::Error> { Box::pin(async move { unused() }) }
+    fn cancel_payment<'a>( &'a mut self, payment_id: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn reopen_sale<'a>( &'a mut self, sale_id: &'a str, state: &'a str, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn refund_detail<'a>( &'a mut self, company: &'a CompanyId, refund_id: &'a str, ) -> PosFuture<'a, Option<PosRefundDetail>, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_succeeded_payments<'a>( &'a mut self, sale_id: &'a str, ) -> PosFuture<'a, Vec<PosPaymentRefundRow>, Self::Error> { Box::pin(async move { unused() }) }
+    fn sale_settled_payments<'a>( &'a mut self, sale_id: &'a str, ) -> PosFuture<'a, Vec<PosSettledPayment>, Self::Error> { Box::pin(async move { unused() }) }
+    fn refund_line<'a>( &'a mut self, sale_id: &'a str, line_id: &'a str, ) -> PosFuture<'a, Option<PosRefundLineRow>, Self::Error> { Box::pin(async move { unused() }) }
+    fn fulfillment_return_facts<'a>( &'a mut self, fulfillment_id: &'a str, ) -> PosFuture<'a, Option<PosFulfillmentReturnFacts>, Self::Error> { Box::pin(async move { unused() }) }
+    fn update_line_return<'a>( &'a mut self, line_id: &'a str, quantity_milli: i64, value_minor: i64, tax_minor: i64, cost_minor: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_stock_return<'a>( &'a mut self, id: &'a str, company_id: &'a str, fulfillment_id: &'a str, warehouse_id: &'a str, product_id: &'a str, quantity_milli: i64, value_minor: i64, movement_date: &'a str, source_id: &'a str, source_number: &'a str, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_refund_payment<'a>( &'a mut self, id: &'a str, refund_id: &'a str, payment_id: &'a str, amount_minor: i64, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn bump_payment_refunded<'a>( &'a mut self, payment_id: &'a str, amount_minor: i64, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn complete_refund<'a>( &'a mut self, refund_id: &'a str, actor_id: &'a str, now: TimestampMillis, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn company_hotel_registers<'a>( &'a mut self, company: &'a CompanyId, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn prepared_day_close<'a>( &'a mut self, company: &'a CompanyId, branch_id: &'a str, business_date: &'a str, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
+    fn insert_refund<'a>( &'a mut self, id: &'a str, sale: &'a PosSale, input: &'a RefundRequestInput, kind: &'a str, lines_json: &'a str, amount_minor: i64, tax_minor: i64, accounting_date: &'a str, actor: &'a PosActor, now: TimestampMillis, ) -> PosFuture<'a, (), Self::Error> { Box::pin(async move { unused() }) }
+    fn refund<'a>( &'a mut self, company: &'a CompanyId, refund_id: &'a str, ) -> PosFuture<'a, Option<PosRefund>, Self::Error> { Box::pin(async move { unused() }) }
+    fn reject_refund<'a>( &'a mut self, refund_id: &'a str, expected_version: i64, actor: &'a PosActor, ) -> PosFuture<'a, bool, Self::Error> { Box::pin(async move { unused() }) }
 }
 
 #[derive(Default)]
@@ -270,7 +368,7 @@ impl PosInventoryPort for FakeInventory {
     fn queue_return<'a>(
         &'a mut self,
         _: &'a [erpx_pos_server::public::commands::PosReturnPart],
-    ) -> PosFuture<'a, i64> {
+    ) -> PosFuture<'a, ()> {
         Box::pin(async move { unused() })
     }
 }
@@ -763,38 +861,38 @@ async fn retry_native_refund_email_correction_rewrites_strict_payload() {
 }
 
 struct FakeProvider {
-    responses: RefCell<VecDeque<Result<serde_json::Value, BusinessError>>>,
+    responses: Mutex<VecDeque<Result<serde_json::Value, BusinessError>>>,
     fallback: Option<serde_json::Value>,
-    requests: RefCell<Vec<StripeProviderRequest>>,
+    requests: Mutex<Vec<StripeProviderRequest>>,
 }
 
 impl FakeProvider {
     fn new(responses: Vec<Result<serde_json::Value, BusinessError>>) -> Self {
         Self {
-            responses: RefCell::new(responses.into()),
+            responses: Mutex::new(responses.into()),
             fallback: None,
-            requests: RefCell::new(Vec::new()),
+            requests: Mutex::new(Vec::new()),
         }
     }
     fn repeating(page: serde_json::Value) -> Self {
         Self {
-            responses: RefCell::new(VecDeque::new()),
+            responses: Mutex::new(VecDeque::new()),
             fallback: Some(page),
-            requests: RefCell::new(Vec::new()),
+            requests: Mutex::new(Vec::new()),
         }
     }
     fn calls(&self) -> usize {
-        self.requests.borrow().len()
+        self.requests.lock().unwrap().len()
     }
     fn form_value(&self, index: usize, key: &str) -> Option<String> {
-        self.requests.borrow()[index]
+        self.requests.lock().unwrap()[index]
             .form
             .iter()
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.clone())
     }
     fn idempotency_key(&self, index: usize) -> Option<String> {
-        self.requests.borrow()[index].idempotency_key.clone()
+        self.requests.lock().unwrap()[index].idempotency_key.clone()
     }
 }
 
@@ -803,10 +901,10 @@ impl StripeProviderPort for FakeProvider {
         &'a self,
         request: &'a StripeProviderRequest,
     ) -> StripeFuture<'a, serde_json::Value> {
-        self.requests.borrow_mut().push(request.clone());
+        self.requests.lock().unwrap().push(request.clone());
         let next = self
             .responses
-            .borrow_mut()
+            .lock().unwrap()
             .pop_front()
             .unwrap_or_else(|| match &self.fallback {
                 Some(page) => Ok(page.clone()),
@@ -879,7 +977,7 @@ async fn perform_balance_sync_walks_pages_then_completes() {
         &provider,
         &FakeAuthority,
         &leased(balance_sync_payload()),
-        NOW,
+        NOW.get(),
     )
     .await
     .unwrap();
@@ -914,7 +1012,7 @@ async fn perform_balance_sync_empty_and_overlong_walks_fail_closed() {
         &empty_more,
         &FakeAuthority,
         &leased(balance_sync_payload()),
-        NOW,
+        NOW.get(),
     )
     .await
     .unwrap_err();
@@ -929,7 +1027,7 @@ async fn perform_balance_sync_empty_and_overlong_walks_fail_closed() {
         &endless,
         &FakeAuthority,
         &leased(balance_sync_payload()),
-        NOW,
+        NOW.get(),
     )
     .await
     .unwrap_err();
@@ -976,7 +1074,7 @@ fn restricted() -> BusinessError {
 async fn perform_refund_replays_corrected_email_after_restriction() {
     let provider = FakeProvider::new(vec![Err(restricted()), Ok(provider_refund())]);
     let job = leased(refund_payload(vec!["first@example.test".into()]));
-    let outcome = perform_stripe_work(&provider, &FakeAuthority, &job, NOW)
+    let outcome = perform_stripe_work(&provider, &FakeAuthority, &job, NOW.get())
         .await
         .unwrap();
     match outcome {
@@ -1014,7 +1112,7 @@ async fn perform_refund_non_restricted_and_exhausted_attempts_fail() {
         "Stripe could not confirm the request. Retry the original payment attempt.",
     ))]);
     let job = leased(refund_payload(vec!["first@example.test".into()]));
-    let error = perform_stripe_work(&provider, &FakeAuthority, &job, NOW)
+    let error = perform_stripe_work(&provider, &FakeAuthority, &job, NOW.get())
         .await
         .unwrap_err();
     assert_eq!(error.code, "POS_STRIPE_OUTCOME_UNKNOWN");
@@ -1023,7 +1121,7 @@ async fn perform_refund_non_restricted_and_exhausted_attempts_fail() {
     // Restriction on every body propagates the typed code, never success.
     let provider = FakeProvider::new(vec![Err(restricted()), Err(restricted())]);
     let job = leased(refund_payload(vec!["first@example.test".into()]));
-    let error = perform_stripe_work(&provider, &FakeAuthority, &job, NOW)
+    let error = perform_stripe_work(&provider, &FakeAuthority, &job, NOW.get())
         .await
         .unwrap_err();
     assert_eq!(error.code, "POS_PROVIDER_REFUND_EMAIL_RESTRICTED");

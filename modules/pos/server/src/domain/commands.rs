@@ -1693,6 +1693,15 @@ impl PosResult {
                 false
             }
             (
+                PosCommandInput::SettlementRefresh(_),
+                Some(PosAcknowledgement::ProviderQueued { operation }),
+            ) => {
+                self.version.is_none()
+                    && operation == command.operation.as_str()
+                    && valid_uuid(&self.id)
+            }
+            (PosCommandInput::SettlementRefresh(_), _) => false,
+            (
                 PosCommandInput::Kitchen(input),
                 Some(PosAcknowledgement::KitchenTransition { state }),
             ) => {
