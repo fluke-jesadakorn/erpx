@@ -12,14 +12,14 @@
 //! its default fails loud so an unbound backend can never mint an actor.
 use crate::adapters::document_derivative_authority::PgExpenseDerivativeAuthority;
 use crate::adapters::document_derivative_http::{
-    DerivativeHttpFuture, DocumentDerivativeBackend, DocumentDerivativeReply,
-    DocumentDerivativeSaveRequest, unique_header,
+    unique_header, DerivativeHttpFuture, DocumentDerivativeBackend, DocumentDerivativeReply,
+    DocumentDerivativeSaveRequest,
 };
 use crate::adapters::document_derivative_postgres::PgDocumentDerivativePorts;
 use crate::application::document_derivative::{
-    DocumentDerivativeByteStore, SaveDocumentPage, save_document_page,
+    save_document_page, DocumentDerivativeByteStore, SaveDocumentPage,
 };
-use erpx_platform_runtime_server::public::http_support::{HeaderName, header};
+use erpx_platform_runtime_server::public::http_support::{header, HeaderName};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
@@ -123,10 +123,7 @@ impl DocumentDerivativeBackend for PgDocumentDerivativeBackend {
                 holding_slug: request.holding_slug,
                 company_id: unique_header(headers, HeaderName::from_static(CONTEXT_COMPANY))?,
                 user_id: unique_header(headers, HeaderName::from_static(CONTEXT_USER))?,
-                assignment_id: unique_header(
-                    headers,
-                    HeaderName::from_static(CONTEXT_ASSIGNMENT),
-                )?,
+                assignment_id: unique_header(headers, HeaderName::from_static(CONTEXT_ASSIGNMENT))?,
                 branch_id: unique_header(headers, HeaderName::from_static(WORKSPACE_BRANCH))?,
                 department_id: unique_header(
                     headers,
@@ -134,9 +131,6 @@ impl DocumentDerivativeBackend for PgDocumentDerivativeBackend {
                 )?,
                 cookie: unique_header(headers, header::COOKIE)?,
             };
-            let expected_company = context.company_id;
-            let expected_user = context.user_id;
-            let expected_assignment = context.assignment_id;
             let expected_company = context.company_id.map(str::to_owned);
             let expected_user = context.user_id.map(str::to_owned);
             let expected_assignment = context.assignment_id.map(str::to_owned);

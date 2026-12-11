@@ -22,6 +22,8 @@ pub mod attachment_http;
 pub mod attachment_read_postgres;
 pub mod attachment_read_use_cases;
 pub mod attachment_create_set_postgres;
+pub mod attachment_link_postgres;
+pub mod attachment_link_use_cases;
 pub mod attachment_create_set_use_cases;
 pub mod document_derivative_authority;
 pub mod document_derivative_authority_sql;

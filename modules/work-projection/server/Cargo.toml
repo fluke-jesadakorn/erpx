@@ -82,5 +82,9 @@ name = "work_report_read_http"
 path = "../../../tests/unit/shared.work/rust-work-report-http.test.rs"
 
 [[test]]
+name = "work_projection_account_switcher_http"
+path = "../../../tests/unit/work_projection/rust-account-switcher-http.test.rs"
+
+[[test]]
 name = "work_report_composition"
 path = "../../../tests/unit/shared.work/rust-work-report-composition.test.rs"

@@ -75,6 +75,20 @@ pub struct AttachmentCreateSetHttpRequest<'a> {
     pub command_key: &'a str,
 }
 
+/// One bounded link-reuse command. The router proves exact
+/// Host/Origin/JSON/schema/key shape; the composition backend owns the
+/// current WorkContext, target write and source read authorization and the
+/// retained `linkExistingAttachment` writer semantics.
+pub struct AttachmentLinkHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub set_id: &'a str,
+    pub source_link_id: &'a str,
+    pub caption: Option<&'a str>,
+    pub command_key: &'a str,
+}
+
 pub struct PmsRecordBindHttpError {
     pub error: BusinessError,
     pub message: Option<String>,
@@ -220,6 +234,14 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
     fn create_set<'a>(
         &'a self,
         _: AttachmentCreateSetHttpRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
+    /// Generic link reuse stays fail-closed until the composition backend
+    /// mounts the bound-source reuser behind this seam.
+    fn link_existing<'a>(
+        &'a self,
+        _: AttachmentLinkHttpRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
         Box::pin(async { Err(content_unavailable()) })
     }
@@ -712,19 +734,19 @@ fn ordinary_content_response(
 pub fn attachment_read_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, true, false, false, false)
+    routes(targets, true, true, false, false, false, false)
 }
 
 pub fn attachment_read_router_without_withdraw(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, false, false, false, false)
+    routes(targets, true, false, false, false, false, false)
 }
 
 pub fn attachment_withdraw_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, true, true, false, false)
+    routes(targets, false, true, true, false, false, false)
 }
 
 /// Bare-path generic `POST /attachment-sets` create. Kept on its own router
@@ -733,13 +755,21 @@ pub fn attachment_withdraw_router(
 pub fn attachment_create_set_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, false, true)
+    routes(targets, false, false, false, false, true, false)
+}
+
+/// Generic `POST /attachment-sets/{setId}/links` reuse. Kept on its own
+/// router so composition can mount it beside the create router.
+pub fn attachment_link_router(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, false, false, false, false, false, true)
 }
 
 pub fn pms_record_bind_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, true, false)
+    routes(targets, false, false, false, true, false, false)
 }
 
 fn routes(
@@ -749,6 +779,7 @@ fn routes(
     public_withdrawal: bool,
     pms_record_bind: bool,
     create_set: bool,
+    link_existing: bool,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -805,6 +836,12 @@ fn routes(
         router = router.route(
             "/api/v1/holdings/{holding_slug}/attachment-sets",
             post(create_attachment_set),
+        );
+    }
+    if link_existing {
+        router = router.route(
+            "/api/v1/holdings/{holding_slug}/attachment-sets/{set_id}/links",
+            post(link_existing_attachment),
         );
     }
     if reads {
@@ -1007,6 +1044,78 @@ async fn create_attachment_set(
                 component_ref: body.component_ref.as_deref(),
                 purpose_key: &body.purpose_key,
                 expected_target_version: body.expected_target_version,
+                command_key: &key,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => created(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Mirror of the retained route's zod schema: `sourceLinkId` 1..=180 UTF-16
+/// units, `caption` at most 1000, no unknown fields.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LinkBody {
+    source_link_id: String,
+    #[serde(default)]
+    caption: Option<String>,
+}
+
+fn validate_link(body: &LinkBody) -> Result<(), BusinessError> {
+    let valid = (1..=180).contains(&js_len(&body.source_link_id))
+        && body.caption.as_deref().is_none_or(|value| js_len(value) <= 1000);
+    if valid {
+        Ok(())
+    } else {
+        Err(validation_failed())
+    }
+}
+
+async fn link_existing_attachment(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, set_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        let target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some_and(|value| !value.is_empty()) {
+            return Err(malformed());
+        }
+        // Retained route: a present Origin must equal the public origin; an
+        // absent Origin is not rejected at the router.
+        let origin = unique_header(&headers, header::ORIGIN)?;
+        if origin.is_some_and(|origin| origin != target.origin) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        json_content_type(&headers)?;
+        let bytes = to_bytes(request.into_body(), COMMAND_BODY_LIMIT)
+            .await
+            .map_err(|_| validation_failed())?;
+        let body: LinkBody =
+            serde_json::from_slice(&bytes).map_err(|_| validation_failed())?;
+        validate_link(&body)?;
+        if !valid_link_id(&set_id) {
+            return Err(validation_failed());
+        }
+        let key = command_key(&headers)?;
+        target
+            .backend
+            .link_existing(AttachmentLinkHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                set_id: &set_id,
+                source_link_id: &body.source_link_id,
+                caption: body.caption.as_deref(),
                 command_key: &key,
             })
             .await

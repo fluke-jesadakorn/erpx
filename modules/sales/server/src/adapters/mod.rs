@@ -7,6 +7,8 @@ pub(crate) mod native_lock_sql;
 pub(crate) mod native_sales_guard_sql;
 pub(crate) mod native_sales_read_sql;
 pub(crate) mod sales_documents;
+pub(crate) mod sales_service_products;
+pub(crate) mod sales_service_products_http;
 pub(crate) mod sales_documents_http;
 pub(crate) mod sales_order_cancellation;
 pub(crate) mod sales_order_cancellation_http;

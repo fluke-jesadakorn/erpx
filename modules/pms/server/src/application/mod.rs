@@ -13,6 +13,7 @@ pub mod refund;
 pub mod room_board;
 pub mod scheduled_legal;
 pub mod stripe_refund;
+pub mod stripe_payment;
 
 pub(crate) mod guest_account;
 pub(crate) mod night_audit;

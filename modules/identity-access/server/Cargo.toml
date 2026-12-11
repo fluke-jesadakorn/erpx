@@ -317,3 +317,7 @@ path = "../../../tests/integration/identity_access/rust-rfq-request-membership-p
 [[test]]
 name = "iam_console"
 path = "tests/iam_console.rs"
+
+[[test]]
+name = "iam_overview_sources"
+path = "tests/iam_overview_sources.rs"

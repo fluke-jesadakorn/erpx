@@ -248,6 +248,7 @@ pub mod platform_assignments_active;
 pub mod portal_private_session_lease;
 pub mod rfq_request_membership;
 pub mod rfq_target_authority;
+pub mod iam_overview_sources;
 pub mod native_lane_10;
 pub mod native_lane_11;
 pub mod native_lane_12;

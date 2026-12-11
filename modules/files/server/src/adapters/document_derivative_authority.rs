@@ -21,19 +21,19 @@ use crate::adapters::document_derivative_authority_sql::{
     PAYMENT_SQL,
 };
 use crate::domain::document_derivative::{
-    AiActorFacts, AiAllowedInputs, AiClaimFacts, DerivativeAuthority, EvidenceVariant,
-    expense_ai_allowed,
+    expense_ai_allowed, AiActorFacts, AiAllowedInputs, AiClaimFacts, DerivativeAuthority,
+    EvidenceVariant,
 };
 use erpx_commercial_server::public::capability_decision::PgCapabilityDecisionReader;
 use erpx_commercial_server::public::purchases::{
-    CapabilityPurpose, PackageEnforcementMode, current_package_catalogue,
+    current_package_catalogue, CapabilityPurpose, PackageEnforcementMode,
 };
 use erpx_identity_access_server::public::control_read_plan::plan as identity_read_plan;
 use erpx_identity_access_server::public::iam_mutation_guards::{
-    IamGuardActor, IamGuardFacts, iam_mutation_guards,
+    iam_mutation_guards, IamGuardActor, IamGuardFacts,
 };
 use erpx_identity_access_server::public::permission_catalog::{
-    PermissionAvailability, permission_catalog,
+    permission_catalog, PermissionAvailability,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
@@ -136,7 +136,10 @@ fn iam_strings(iam: Option<&CommandJson>, key: &str) -> Vec<String> {
 
 fn actor_facts(actor: &CommandActor) -> AiActorFacts {
     let iam = iam_object(actor);
-    let permissions = match iam.as_ref().and_then(|iam| iam.property("permissions").ok().flatten()) {
+    let permissions = match iam
+        .as_ref()
+        .and_then(|iam| iam.property("permissions").ok().flatten())
+    {
         // Key present at all (even empty/non-array): no role fallback.
         Some(_) => Some(iam_strings(iam.as_ref(), "permissions")),
         None => None,
@@ -163,7 +166,10 @@ fn may_pay(actor: &AiActorFacts) -> bool {
         return false;
     }
     if let Some(scopes) = &definition.permitted_scopes {
-        if !scopes.iter().any(|scope| scope == &actor.assignment_scope_kind) {
+        if !scopes
+            .iter()
+            .any(|scope| scope == &actor.assignment_scope_kind)
+        {
             return false;
         }
     }
@@ -188,7 +194,9 @@ async fn purchased_new_work_allowed(
     let catalogue = current_package_catalogue()?;
     let company = CompanyId::new(company_id)?;
     let mut reader = PgCapabilityDecisionReader::new(company, &mut *c, &catalogue);
-    let access = reader.access("people.expenses", mode, TimestampMillis::new(now)).await?;
+    let access = reader
+        .access("people.expenses", mode, TimestampMillis::new(now))
+        .await?;
     Ok(access.new_work)
 }
 
@@ -202,7 +210,12 @@ async fn purchased_history_require(
     let company = CompanyId::new(company_id)?;
     let mut reader = PgCapabilityDecisionReader::new(company, &mut *c, &catalogue);
     reader
-        .require("people.expenses", CapabilityPurpose::History, mode, TimestampMillis::new(now))
+        .require(
+            "people.expenses",
+            CapabilityPurpose::History,
+            mode,
+            TimestampMillis::new(now),
+        )
         .await?;
     Ok(())
 }
@@ -210,7 +223,11 @@ async fn purchased_history_require(
 /// Retained current-actor read: IAM mutation guards staged under a fresh key
 /// and cleared in the same unit (any fence failure reads as not current),
 /// then the `people_payroll_rd_expense_ai_actor` assignment probe.
-async fn current_actor(c: &mut PgConnection, actor: &CommandActor, now: i64) -> Result<bool, Error> {
+async fn current_actor(
+    c: &mut PgConnection,
+    actor: &CommandActor,
+    now: i64,
+) -> Result<bool, Error> {
     let iam = iam_object(actor);
     let facts = IamGuardFacts {
         queued_assignment_version: iam_number(iam.as_ref(), "queuedAssignmentVersion"),
@@ -232,8 +249,8 @@ async fn current_actor(c: &mut PgConnection, actor: &CommandActor, now: i64) -> 
         iam: Some(facts),
     };
     let key = uuid::Uuid::new_v4().to_string();
-    let statements = iam_mutation_guards(c, &guard_actor, &key)
-        .map_err(PgTransactionError::Business)?;
+    let statements =
+        iam_mutation_guards(c, &guard_actor, &key).map_err(PgTransactionError::Business)?;
     for statement in &statements {
         let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(&statement.sql)));
         for value in &statement.values {
@@ -330,8 +347,9 @@ async fn capture_authority_snapshot(
 ) -> Result<(String, Vec<String>), Error> {
     let args = vec![company_id.to_owned(); 7];
     debug_assert_eq!(EXPENSE_AUTHORITY_SNAPSHOT_SQL.matches('?').count(), 7);
-    let mut query =
-        sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(renumber(EXPENSE_AUTHORITY_SNAPSHOT_SQL)));
+    let mut query = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(renumber(
+        EXPENSE_AUTHORITY_SNAPSHOT_SQL,
+    )));
     for arg in &args {
         query = query.bind(arg);
     }
@@ -377,17 +395,39 @@ impl ExpenseDerivativeAuthority for PgExpenseDerivativeAuthority {
                     ))
                 })?;
             let claim = AiClaimFacts {
-                id: claim_row.try_get("id").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                company_id: claim_row.try_get("company_id").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                workflow_stage: claim_row.try_get("workflow_stage").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                version: claim_row.try_get("version").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                cancelled_at: claim_row.try_get("cancelled_at").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                claimant_user_id: claim_row.try_get("claimant_user_id").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                created_by: claim_row.try_get("created_by").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                prepared_by: claim_row.try_get("prepared_by").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                accounting_json: claim_row.try_get("accounting_json").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                branch_id: claim_row.try_get("branch_id").map_err(|_| PgTransactionError::Business(unavailable()))?,
-                department_id: claim_row.try_get("department_id").map_err(|_| PgTransactionError::Business(unavailable()))?,
+                id: claim_row
+                    .try_get("id")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                company_id: claim_row
+                    .try_get("company_id")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                workflow_stage: claim_row
+                    .try_get("workflow_stage")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                version: claim_row
+                    .try_get("version")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                cancelled_at: claim_row
+                    .try_get("cancelled_at")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                claimant_user_id: claim_row
+                    .try_get("claimant_user_id")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                created_by: claim_row
+                    .try_get("created_by")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                prepared_by: claim_row
+                    .try_get("prepared_by")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                accounting_json: claim_row
+                    .try_get("accounting_json")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                branch_id: claim_row
+                    .try_get("branch_id")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                department_id: claim_row
+                    .try_get("department_id")
+                    .map_err(|_| PgTransactionError::Business(unavailable()))?,
             };
             let payment_version: Option<i64> = match payment_id {
                 Some(payment_id) => {
@@ -405,7 +445,10 @@ impl ExpenseDerivativeAuthority for PgExpenseDerivativeAuthority {
                                 "The payment preparation changed.",
                             ))
                         })?;
-                    Some(row.try_get::<i64, _>("version").map_err(|_| PgTransactionError::Business(unavailable()))?)
+                    Some(
+                        row.try_get::<i64, _>("version")
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?,
+                    )
                 }
                 None => None,
             };
@@ -418,9 +461,15 @@ impl ExpenseDerivativeAuthority for PgExpenseDerivativeAuthority {
             };
             let evidence_raw: Option<String> = {
                 let mut query = match evidence_variant {
-                    EvidenceVariant::V1 => sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(renumber(EVIDENCE_V1_READ_SQL))),
-                    EvidenceVariant::V2Bound => sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(renumber(EVIDENCE_V2_BOUND_READ_SQL))),
-                    EvidenceVariant::V2Draft => sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(renumber(EVIDENCE_V2_DRAFT_READ_SQL))),
+                    EvidenceVariant::V1 => sqlx::query_scalar::<_, Option<String>>(
+                        sqlx::AssertSqlSafe(renumber(EVIDENCE_V1_READ_SQL)),
+                    ),
+                    EvidenceVariant::V2Bound => sqlx::query_scalar::<_, Option<String>>(
+                        sqlx::AssertSqlSafe(renumber(EVIDENCE_V2_BOUND_READ_SQL)),
+                    ),
+                    EvidenceVariant::V2Draft => sqlx::query_scalar::<_, Option<String>>(
+                        sqlx::AssertSqlSafe(renumber(EVIDENCE_V2_DRAFT_READ_SQL)),
+                    ),
                 };
                 query = query.bind(expense_id).bind(payment_id);
                 if evidence_variant != EvidenceVariant::V1 {
@@ -464,21 +513,24 @@ impl ExpenseDerivativeAuthority for PgExpenseDerivativeAuthority {
                         inputs.can_decide = view.can_decide;
                     } else if claim.workflow_stage == "payment" {
                         if let Some(payment_id) = payment_id {
-                            let draft: Option<i32> = sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(DRAFT_PAYMENT_SQL)))
-                                .bind(payment_id)
-                                .bind(claim.id.as_str())
-                                .bind(company)
-                                .fetch_optional(&mut *c)
-                                .await
-                                .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                            let draft: Option<i32> = sqlx::query_scalar(sqlx::AssertSqlSafe(
+                                renumber(DRAFT_PAYMENT_SQL),
+                            ))
+                            .bind(payment_id)
+                            .bind(claim.id.as_str())
+                            .bind(company)
+                            .fetch_optional(&mut *c)
+                            .await
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?;
                             inputs.draft_payment = draft.is_some();
-                            inputs.approved_people = sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(APPROVERS_SQL)))
-                                .bind(claim.id.as_str())
-                                .bind(company)
-                                .bind(claim.id.as_str())
-                                .fetch_all(&mut *c)
-                                .await
-                                .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                            inputs.approved_people =
+                                sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(APPROVERS_SQL)))
+                                    .bind(claim.id.as_str())
+                                    .bind(company)
+                                    .bind(claim.id.as_str())
+                                    .fetch_all(&mut *c)
+                                    .await
+                                    .map_err(|_| PgTransactionError::Business(unavailable()))?;
                             inputs.treasury_users = treasury_users(c, &claim, now).await?;
                             inputs.may_pay = may_pay(&facts);
                         }
@@ -524,7 +576,10 @@ mod tests {
         // Environment is process-global; only assert the disabled default
         // shape when the switch is unset in this test process.
         if std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT").is_err() {
-            assert_eq!(people_enforcement_mode().unwrap(), PackageEnforcementMode::Disabled);
+            assert_eq!(
+                people_enforcement_mode().unwrap(),
+                PackageEnforcementMode::Disabled
+            );
         }
     }
 }

@@ -155,6 +155,7 @@ pub(crate) mod iam_mutation_guards;
 pub(crate) mod iam_roles_http;
 pub(crate) mod iam_roles_postgres;pub(crate) mod iam_console_http;
 pub(crate) mod iam_console_postgres;
+pub(crate) mod iam_overview_sources;
 
 
 pub(crate) mod staff_facts;

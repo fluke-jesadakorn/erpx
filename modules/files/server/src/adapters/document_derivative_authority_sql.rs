@@ -8,7 +8,8 @@
 //! `pp_guard_expense_payment_draft_status` guard conditions. `?` binds keep
 //! the retained order; callers renumber to `$n` before executing.
 
-pub const CLAIM_SQL: &str = r#"SELECT * FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=2"#;
+pub const CLAIM_SQL: &str =
+    r#"SELECT * FROM finance_expenses WHERE id=? AND company_id=? AND workflow_version=2"#;
 pub const PAYMENT_SQL: &str = r#"SELECT * FROM expense_payment_drafts WHERE id=? AND expense_id=? AND company_id=? AND status='draft'"#;
 pub const DRAFT_PAYMENT_SQL: &str = r#"SELECT 1 FROM expense_payment_drafts WHERE id=? AND expense_id=? AND company_id=? AND status='draft'"#;
 pub const ACTOR_SQL: &str = r#"SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE company_id=? AND id=? AND user_id=? AND role=? AND (?::bigint IS NULL OR version=?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?"#;
@@ -33,9 +34,11 @@ pub const EVIDENCE_V2_DRAFT_READ_SQL: &str = r#"SELECT erpx_json_array_agg(jsonb
          WHERE l.attachment_id=a.id AND l.state IN ('draft','bound')
            AND s.company_id=? AND s.target_type=a.owner_type AND s.target_id=a.owner_id
        ) ORDER BY id) a"#;
-pub const PAYMENT_EXPENSE_ID_SQL: &str = r#"SELECT expense_id FROM expense_payment_drafts WHERE id=? AND company_id=?"#;
+pub const PAYMENT_EXPENSE_ID_SQL: &str =
+    r#"SELECT expense_id FROM expense_payment_drafts WHERE id=? AND company_id=?"#;
 pub const CLAIM_GUARD_CONDITION: &str = r#"EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_stage=? AND version=? AND cancelled_at IS NULL)"#;
-pub const PAYMENT_GUARD_CONDITION: &str = r#"EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')"#;
+pub const PAYMENT_GUARD_CONDITION: &str =
+    r#"EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')"#;
 pub const EVIDENCE_V1_GUARD_CONDITION: &str = r#"(SELECT erpx_json_array_agg(jsonb_build_object('id',a.id,'name',a.original_name,'type',a.media_type,'purpose',a.owner_type,'key',a.object_key,'checksum',a.checksum_sha256,'bytes',a.bytes,
  'pageCount',(SELECT page_count FROM (SELECT "attachment_id","company_id","original_checksum","page_count","created_at" FROM attachment_documents) attachment_documents WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256),
  'pages',erpx_json((SELECT erpx_json_array_agg(jsonb_build_object('page',page_number,'key',object_key,'checksum',checksum_sha256,'bytes',bytes)) FROM (SELECT * FROM (SELECT "id","attachment_id","company_id","page_number","object_key","checksum_sha256","original_checksum","bytes","created_by","created_at" FROM attachment_derivatives) attachment_derivatives WHERE attachment_id=a.id AND original_checksum=a.checksum_sha256 ORDER BY page_number)))

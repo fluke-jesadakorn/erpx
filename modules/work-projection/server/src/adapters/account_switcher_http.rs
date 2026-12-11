@@ -1,0 +1,901 @@
+//! Owner-local HTTP ingress for the native Account switcher routes.
+//!
+//! Mirrors the TypeScript adapter in
+//! `modules/work-projection/server/src/adapters/account-switcher.ts`
+//! (`switcherContextRequest:66`, `roleSelectionRequest:74`): same-origin Host
+//! authorization, envelope, `Cache-Control: private, no-store`, origin /
+//! content-type / size / schema gates and the provider + workspace CAS
+//! ordering of `:66-108`. Transport facts and check ordering live here; the
+//! Account session, launcher choices, role-choice reads, selections and the
+//! product handoff are composition backend operations behind
+//! [`AccountSwitcherBackend`] (no Rust ports exist yet for the identity
+//! provider-switcher / product-workspace launchers), following the sibling
+//! read pattern of `work_report_read_http` / `work_home_unread_http`.
+//!
+//! `accountContinueRequest` (`account-switcher.ts:110-139`) is deliberately
+//! not shipped in this slice: its 303 SSO destination and `resume=1`
+//! postMessage HTML depend on the env-profile holding helpers
+//! (`holdingRoutingEnabled`, `holdingHostForHost`, `parseHoldingRoute`,
+//! `holdingUiUrl`, `holdingFrontUiUrl` in
+//! `platform/contracts/src/holding-hosts.ts`, re-exported by
+//! `platform/runtime/ui/src/lib/holding-hosts.ts:23-26`), on
+//! `configuredProductHandoff` / `requestProductOrigin`
+//! (`platform/runtime/ui/src/lib/product-hosts.ts:44,55`, gated by
+//! `ERPX_PRODUCT_ROUTING` / `ERPX_PRODUCT_SSO`), and on identity
+//! `productPageAccess` / `adminPageAccess` / the provider-switcher store,
+//! none of which have Rust ports at this base. That browser-navigation layer
+//! is a lead-owned successor slice; the 16 `continue` entry files stay until
+//! then. This module registers only the two API routes below.
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderValue, IntoResponse, Json, Request, Response, Router, State, StatusCode, body,
+    get, header, post, serde_json,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
+
+pub type AccountSwitcherFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwitcherUser {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SwitcherWorkspaceKind {
+    Work,
+    Admin,
+    Front,
+}
+
+impl SwitcherWorkspaceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Work => "work",
+            Self::Admin => "admin",
+            Self::Front => "front",
+        }
+    }
+}
+
+/// One mapped launcher choice, as built by TS `workspaces()` (`:30-37`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwitcherWorkspace {
+    pub key: String,
+    pub label: String,
+    pub kind: SwitcherWorkspaceKind,
+    pub product_id: String,
+    pub company_id: String,
+    pub target: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SwitcherRoleVersion {
+    Number(i64),
+    Text(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwitcherRole {
+    pub id: String,
+    pub label: String,
+    pub version: SwitcherRoleVersion,
+    pub selected: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwitcherRoles {
+    pub roles: Vec<SwitcherRole>,
+    pub revision: i64,
+}
+
+/// Front daily-workspace scope parsed by TS `frontParts()` (`:38-42`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrontRoleScope {
+    pub holding: String,
+    pub app: String,
+    pub location: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProviderChoice {
+    pub id: String,
+    pub label: String,
+    pub version: String,
+}
+
+/// Provider switcher seed read by `providerSwitcherStore(request).read()`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProviderContext {
+    pub account_key: String,
+    pub context_key: String,
+    pub selected_id: String,
+    pub revision: i64,
+    pub choices: Vec<ProviderChoice>,
+}
+
+/// Composition owns the Account session, launcher choices, identity role
+/// reads/selections and the configured product handoff. Errors returned
+/// here must carry the same codes the TS operations raise (for example
+/// `INVALID_WORKSPACE` from target validation, or the provider store's
+/// denied 403/404 in `inspect`).
+pub trait AccountSwitcherBackend: Send + Sync {
+    fn session_user<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> AccountSwitcherFuture<'a, SwitcherUser>;
+    fn workspaces<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> AccountSwitcherFuture<'a, Vec<SwitcherWorkspace>>;
+    fn front_role_state<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        scope: &'a FrontRoleScope,
+    ) -> AccountSwitcherFuture<'a, SwitcherRoles>;
+    /// Admin/product role choices; composition validates the workspace
+    /// target (`adminWorkspaceTarget` / `productWorkspaceTarget`).
+    fn work_role_choices<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        workspace: &'a SwitcherWorkspace,
+    ) -> AccountSwitcherFuture<'a, SwitcherRoles>;
+    fn provider_read<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> AccountSwitcherFuture<'a, ProviderContext>;
+    fn select_provider<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        assignment_id: &'a str,
+        idempotency_key: &'a str,
+    ) -> AccountSwitcherFuture<'a, ()>;
+    fn select_front_role<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        scope: &'a FrontRoleScope,
+        assignment_id: &'a str,
+        version: i64,
+        revision: i64,
+    ) -> AccountSwitcherFuture<'a, ()>;
+    fn select_admin_role<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        workspace: &'a SwitcherWorkspace,
+        assignment_id: &'a str,
+        revision: i64,
+        version: i64,
+    ) -> AccountSwitcherFuture<'a, ()>;
+    fn select_product_role<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        workspace: &'a SwitcherWorkspace,
+        assignment_id: &'a str,
+        revision: i64,
+        version: i64,
+    ) -> AccountSwitcherFuture<'a, ()>;
+    /// `configuredProductHandoff(product_id, path)`; `None` renders `null`,
+    /// exactly as the TS adapter serializes a null href.
+    fn product_handoff(&self, product_id: &str, path: &str) -> Option<String>;
+}
+
+pub struct AccountSwitcherTarget {
+    /// Exact Host header value this target answers for.
+    pub host: String,
+    /// Authorized audience for the Host (`apps`, `admin` or a product id),
+    /// as resolved by TS `authorizedHost()` (`:61-65`).
+    pub audience: String,
+    /// Exact browser origin for this audience on this Host.
+    pub origin: String,
+    pub backend: Arc<dyn AccountSwitcherBackend>,
+}
+
+pub struct AccountSwitcherHttpState {
+    targets: BTreeMap<String, AccountSwitcherTarget>,
+}
+
+pub const MAX_ROLE_SELECTION_BYTES: usize = 8192;
+
+fn not_found() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+
+fn validation() -> BusinessError {
+    BusinessError::invalid("VALIDATION_FAILED", "Select a current assigned role.")
+}
+
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Select a role in this application.",
+    )
+}
+
+fn json_required() -> BusinessError {
+    BusinessError::invalid("JSON_REQUIRED", "Submit the displayed role choice.")
+}
+
+fn too_large() -> BusinessError {
+    BusinessError::invalid("REQUEST_TOO_LARGE", "This request is too large.")
+}
+
+fn denied(error: &BusinessError) -> bool {
+    // TS `denied()`: ApiError with status 403 or 404 (`:25`).
+    matches!(error.kind, FailureKind::Forbidden | FailureKind::NotFound)
+}
+
+/// First header value, like TS `Headers.get` (composition Hosts are exact).
+fn header_first<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, BusinessError> {
+    headers
+        .get(name)
+        .map(|value| value.to_str().map_err(|_| validation()))
+        .transpose()
+}
+
+fn valid_origin(origin: &str) -> bool {
+    let Some((scheme, authority)) = origin.split_once("://") else {
+        return false;
+    };
+    if !matches!(scheme, "https" | "http") || authority.is_empty() || authority.len() > 255 {
+        return false;
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    if host.is_empty()
+        || host.len() > 253
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || !host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+    {
+        return false;
+    }
+    match port {
+        None => true,
+        Some(port) => {
+            !port.is_empty()
+                && port.len() <= 5
+                && port.bytes().all(|byte| byte.is_ascii_digit())
+                && port.parse::<u16>().is_ok_and(|value| value > 0)
+        }
+    }
+}
+
+fn secured(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    response.headers_mut().insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    response.headers_mut().insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response
+}
+
+fn json_response(status: StatusCode, value: Value) -> Response {
+    let mut response = (status, Json(value)).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    secured(response)
+}
+
+fn error_response(error: BusinessError) -> Response {
+    let status = match error.code {
+        "REQUEST_TOO_LARGE" => StatusCode::PAYLOAD_TOO_LARGE,
+        "JSON_REQUIRED" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        _ => match error.kind {
+            FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
+            FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
+            FailureKind::Forbidden => StatusCode::FORBIDDEN,
+            FailureKind::NotFound => StatusCode::NOT_FOUND,
+            FailureKind::Conflict => StatusCode::CONFLICT,
+            FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        },
+    };
+    json_response(
+        status,
+        json!({"error": {"code": error.code, "message": error.message}}),
+    )
+}
+
+fn user_json(user: &SwitcherUser) -> Value {
+    json!({"id": user.id, "name": user.name, "email": user.email})
+}
+
+fn workspace_json(workspace: &SwitcherWorkspace) -> Value {
+    json!({
+        "key": workspace.key,
+        "label": workspace.label,
+        "kind": workspace.kind.as_str(),
+        "productId": workspace.product_id,
+        "companyId": workspace.company_id,
+        "target": workspace.target,
+    })
+}
+
+fn role_json(role: &SwitcherRole) -> Value {
+    let version = match &role.version {
+        SwitcherRoleVersion::Number(number) => json!(number),
+        SwitcherRoleVersion::Text(text) => json!(text),
+    };
+    json!({"id": role.id, "label": role.label, "version": version, "selected": role.selected})
+}
+
+fn provider_json(provider: &ProviderContext) -> Value {
+    json!({
+        "accountKey": provider.account_key,
+        "contextKey": provider.context_key,
+        "selectedId": provider.selected_id,
+        "revision": provider.revision,
+        "choices": provider
+            .choices
+            .iter()
+            .map(|choice| json!({"id": choice.id, "label": choice.label, "version": choice.version}))
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// Percent-decodes one query/path component (`+` is a space in queries).
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                decoded.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let hex = |byte: u8| (byte as char).to_digit(16);
+                match (hex(bytes[index + 1]), hex(bytes[index + 2])) {
+                    (Some(high), Some(low)) => {
+                        decoded.push((high * 16 + low) as u8);
+                        index += 3;
+                    }
+                    _ => {
+                        decoded.push(b'%');
+                        index += 1;
+                    }
+                }
+            }
+            byte => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// First value wins, like `URLSearchParams.get`.
+pub fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if percent_decode(name) == key {
+            return Some(percent_decode(value));
+        }
+    }
+    None
+}
+
+/// TS `frontParts()` (`:38-42`): daily workspace target path segments.
+pub fn front_parts(workspace: &SwitcherWorkspace) -> Result<FrontRoleScope, BusinessError> {
+    let invalid = || {
+        BusinessError::invalid(
+            "INVALID_FRONT_WORKSPACE",
+            "Select an authorized daily workspace.",
+        )
+    };
+    if !matches!(workspace.product_id.as_str(), "pos" | "pms") {
+        return Err(invalid());
+    }
+    let pathname = workspace
+        .target
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
+    let parts: Vec<String> = pathname
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .map(percent_decode)
+        .collect();
+    if parts.len() < 3 {
+        return Err(invalid());
+    }
+    Ok(FrontRoleScope {
+        holding: parts[0].clone(),
+        app: workspace.product_id.clone(),
+        location: parts[2..].join("/"),
+    })
+}
+
+fn json_int(value: &Value) -> Option<i64> {
+    if let Some(int) = value.as_i64() {
+        if value.is_i64() || value.is_u64() {
+            return Some(int);
+        }
+    }
+    let float = value.as_f64()?;
+    if float.fract() == 0.0 && float.abs() < 9_223_372_036_854_775_808.0 {
+        Some(float as i64)
+    } else {
+        None
+    }
+}
+
+fn bounded_text(value: &Value, min: usize, max: usize) -> Result<String, BusinessError> {
+    let text = value.as_str().ok_or_else(validation)?;
+    let length = text.chars().count();
+    if !(min..=max).contains(&length) {
+        return Err(validation());
+    }
+    Ok(text.to_owned())
+}
+
+/// Validated role-selection body (TS `inputSchema`, `:24`, strict object).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoleSelectionInput {
+    pub workspace_key: String,
+    pub assignment_id: String,
+    pub revision: i64,
+    pub version: SwitcherRoleVersion,
+    pub account_key: String,
+}
+
+pub fn parse_role_selection(value: &Value) -> Result<RoleSelectionInput, BusinessError> {
+    let object = value.as_object().ok_or_else(validation)?;
+    if object.len() != 5 {
+        return Err(validation());
+    }
+    let field = |key: &str| object.get(key).ok_or_else(validation);
+    let version_value = field("version")?;
+    let version = if let Some(number) = json_int(version_value) {
+        if number <= 0 {
+            return Err(validation());
+        }
+        SwitcherRoleVersion::Number(number)
+    } else if let Some(text) = version_value.as_str() {
+        if text.len() != 64
+            || !text
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err(validation());
+        }
+        SwitcherRoleVersion::Text(text.to_owned())
+    } else {
+        return Err(validation());
+    };
+    let revision = json_int(field("revision")?)
+        .filter(|value| *value >= 0)
+        .ok_or_else(validation)?;
+    Ok(RoleSelectionInput {
+        workspace_key: bounded_text(field("workspaceKey")?, 1, 4096)?,
+        assignment_id: bounded_text(field("assignmentId")?, 1, 128)?,
+        revision,
+        version,
+        account_key: bounded_text(field("accountKey")?, 1, 128)?,
+    })
+}
+
+fn valid_idempotency_key(key: &str) -> bool {
+    (8..=128).contains(&key.len())
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'))
+}
+
+impl AccountSwitcherHttpState {
+    pub fn new(targets: Vec<AccountSwitcherTarget>) -> Result<Self, BusinessError> {
+        let mut configured = BTreeMap::new();
+        for target in targets {
+            if target.host.is_empty()
+                || target.host.len() > 253
+                || target.host.bytes().any(|byte| byte <= b' ' || byte == 0x7f)
+                || target.host.contains('/')
+                || target.audience.is_empty()
+                || target.audience.len() > 64
+                || !target.audience.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'_' | b'-')
+                })
+                || !valid_origin(&target.origin)
+                || configured.insert(target.host.clone(), target).is_some()
+            {
+                return Err(BusinessError::invalid(
+                    "ACCOUNT_SWITCHER_HTTP_CONFIGURATION_INVALID",
+                    "Use exact distinct registered Host targets.",
+                ));
+            }
+        }
+        Ok(Self {
+            targets: configured,
+        })
+    }
+
+    fn target<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+    ) -> Result<&'a AccountSwitcherTarget, BusinessError> {
+        let host = header_first(headers, "host")?.ok_or_else(not_found)?;
+        self.targets.get(host).ok_or_else(not_found)
+    }
+
+    async fn roles_for(
+        backend: &dyn AccountSwitcherBackend,
+        headers: &HeaderMap,
+        workspace: &SwitcherWorkspace,
+    ) -> Result<SwitcherRoles, BusinessError> {
+        match workspace.kind {
+            SwitcherWorkspaceKind::Front => {
+                let scope = front_parts(workspace)?;
+                backend.front_role_state(headers, &scope).await
+            }
+            SwitcherWorkspaceKind::Admin | SwitcherWorkspaceKind::Work => {
+                backend.work_role_choices(headers, workspace).await
+            }
+        }
+    }
+
+    /// `GET /api/v1/account/switcher-context` (`switcherContextRequest`).
+    pub async fn context(&self, headers: &HeaderMap, query: Option<&str>) -> Response {
+        match self.context_inner(headers, query.unwrap_or_default()).await {
+            Ok(response) => response,
+            Err(error) => error_response(error),
+        }
+    }
+
+    async fn context_inner(
+        &self,
+        headers: &HeaderMap,
+        query: &str,
+    ) -> Result<Response, BusinessError> {
+        let target = self.target(headers)?;
+        let backend = target.backend.as_ref();
+        if query_param(query, "check").as_deref() == Some("1") {
+            let user = backend.session_user(headers).await?;
+            return Ok(json_response(
+                StatusCode::OK,
+                json!({"data": {"user": user_json(&user)}}),
+            ));
+        }
+        let user = backend.session_user(headers).await?;
+        let choices = backend.workspaces(headers).await?;
+        let workspace_key = query_param(query, "workspace");
+        let workspace = workspace_key
+            .as_ref()
+            .and_then(|key| choices.iter().find(|choice| choice.key == *key));
+        let (roles, revision) = match workspace {
+            Some(found) => {
+                let state = Self::roles_for(backend, headers, found).await?;
+                (state.roles, state.revision)
+            }
+            None => (Vec::new(), 0),
+        };
+        let provider = match backend.provider_read(headers).await {
+            Ok(provider) => Some(provider),
+            Err(error) if denied(&error) => None,
+            Err(error) => return Err(error),
+        };
+        Ok(json_response(
+            StatusCode::OK,
+            json!({"data": {
+                "user": user_json(&user),
+                "workspaces": choices.iter().map(workspace_json).collect::<Vec<_>>(),
+                "workspace": workspace.map(workspace_json),
+                "roles": roles.iter().map(role_json).collect::<Vec<_>>(),
+                "revision": revision,
+                "provider": provider.as_ref().map(provider_json),
+            }}),
+        ))
+    }
+
+    /// `POST /api/v1/account/role-selection` (`roleSelectionRequest`).
+    ///
+    /// `body` is `None` when the transport body exceeded
+    /// [`MAX_ROLE_SELECTION_BYTES`]; the 413 still follows the origin and
+    /// content-type checks exactly as in TS `:77-79`.
+    pub async fn select_role(&self, headers: &HeaderMap, body: Option<&[u8]>) -> Response {
+        match self.select_role_inner(headers, body).await {
+            Ok(response) => response,
+            Err(error) => error_response(error),
+        }
+    }
+
+    async fn select_role_inner(
+        &self,
+        headers: &HeaderMap,
+        body: Option<&[u8]>,
+    ) -> Result<Response, BusinessError> {
+        let target = self.target(headers)?;
+        let backend = target.backend.as_ref();
+        if header_first(headers, "origin")? != Some(target.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        let content_type = header_first(headers, "content-type")?;
+        if !content_type.is_some_and(|value| value.starts_with("application/json")) {
+            return Err(json_required());
+        }
+        let body = body
+            .filter(|bytes| bytes.len() <= MAX_ROLE_SELECTION_BYTES)
+            .ok_or_else(too_large)?;
+        let raw: Value = serde_json::from_slice(body).map_err(|_| validation())?;
+        let input = parse_role_selection(&raw)?;
+        let user = backend.session_user(headers).await?;
+        if input.account_key != user.id {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "ACCOUNT_CHANGED",
+                "Your account changed. Review the current roles.",
+            ));
+        }
+        if input.workspace_key == "provider" {
+            let before = backend.provider_read(headers).await?;
+            let cas_ok = before.revision == input.revision
+                && before.choices.iter().any(|choice| {
+                    choice.id == input.assignment_id
+                        && matches!(&input.version, SwitcherRoleVersion::Text(version) if choice.version == *version)
+                });
+            if !cas_ok {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "PROVIDER_CONTEXT_CHANGED",
+                    "Review the current Platform roles.",
+                ));
+            }
+            let key = header_first(headers, "idempotency-key")?;
+            if !key.is_some_and(valid_idempotency_key) {
+                return Err(BusinessError::invalid(
+                    "IDEMPOTENCY_KEY_REQUIRED",
+                    "Use a captured role request key.",
+                ));
+            }
+            backend
+                .select_provider(headers, &input.assignment_id, key.unwrap())
+                .await?;
+            let href = if target.audience == "admin" {
+                Some("/provider".to_owned())
+            } else {
+                backend.product_handoff("admin", "/provider")
+            };
+            return Ok(json_response(
+                StatusCode::OK,
+                json!({"data": {"href": href}}),
+            ));
+        }
+        let choices = backend.workspaces(headers).await?;
+        let version = match input.version {
+            SwitcherRoleVersion::Number(number) => Some(number),
+            SwitcherRoleVersion::Text(_) => None,
+        };
+        let workspace = choices
+            .iter()
+            .find(|choice| choice.key == input.workspace_key)
+            .filter(|_| version.is_some());
+        let Some(workspace) = workspace else {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "WORK_CONTEXT_CHANGED",
+                "Your workspace access changed. Review the current choices.",
+            ));
+        };
+        let version = version.unwrap();
+        match workspace.kind {
+            SwitcherWorkspaceKind::Front => {
+                let scope = front_parts(workspace)?;
+                let state = backend.front_role_state(headers, &scope).await?;
+                let option = state.roles.iter().find(|option| {
+                    option.id == input.assignment_id
+                        && option.version == SwitcherRoleVersion::Number(version)
+                });
+                if option.is_none() {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "WORK_CONTEXT_CHANGED",
+                        "Review the current daily roles.",
+                    ));
+                }
+                backend
+                    .select_front_role(
+                        headers,
+                        &scope,
+                        &input.assignment_id,
+                        version,
+                        input.revision,
+                    )
+                    .await?;
+            }
+            SwitcherWorkspaceKind::Admin => {
+                backend
+                    .select_admin_role(
+                        headers,
+                        workspace,
+                        &input.assignment_id,
+                        input.revision,
+                        version,
+                    )
+                    .await?;
+            }
+            SwitcherWorkspaceKind::Work => {
+                backend
+                    .select_product_role(
+                        headers,
+                        workspace,
+                        &input.assignment_id,
+                        input.revision,
+                        version,
+                    )
+                    .await?;
+            }
+        }
+        let href = if target.audience == workspace.product_id {
+            Some(workspace.target.clone())
+        } else {
+            backend.product_handoff(&workspace.product_id, &workspace.target)
+        };
+        Ok(json_response(
+            StatusCode::OK,
+            json!({"data": {"href": href}}),
+        ))
+    }
+}
+
+async fn context_handler(
+    State(state): State<Arc<AccountSwitcherHttpState>>,
+    request: Request,
+) -> Response {
+    let (parts, _body) = request.into_parts();
+    state.context(&parts.headers, parts.uri.query()).await
+}
+
+async fn select_role_handler(
+    State(state): State<Arc<AccountSwitcherHttpState>>,
+    request: Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let bytes = body::to_bytes(body, MAX_ROLE_SELECTION_BYTES).await.ok();
+    match bytes {
+        Some(bytes) => state.select_role(&parts.headers, Some(&bytes)).await,
+        None => state.select_role(&parts.headers, None).await,
+    }
+}
+
+pub fn account_switcher_router(
+    targets: Vec<AccountSwitcherTarget>,
+) -> Result<Router, BusinessError> {
+    let state = Arc::new(AccountSwitcherHttpState::new(targets)?);
+    Ok(Router::new()
+        .route("/api/v1/account/switcher-context", get(context_handler))
+        .route("/api/v1/account/role-selection", post(select_role_handler))
+        .with_state(state))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn workspace(product_id: &str, kind: SwitcherWorkspaceKind, target: &str) -> SwitcherWorkspace {
+        SwitcherWorkspace {
+            key: format!("https://example.test{target}"),
+            label: "Holding · Company".into(),
+            kind,
+            product_id: product_id.into(),
+            company_id: "company-1".into(),
+            target: target.into(),
+        }
+    }
+
+    #[test]
+    fn parses_query_first_value_and_decodes() {
+        assert_eq!(
+            query_param("check=1&check=0", "check").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            query_param(
+                "workspace=https%3A%2F%2Fx.test%2Flaunch%3Fa%3D1",
+                "workspace"
+            )
+            .as_deref(),
+            Some("https://x.test/launch?a=1")
+        );
+        assert_eq!(query_param("other=1", "check"), None);
+    }
+
+    #[test]
+    fn parses_front_parts_from_daily_target() {
+        let front = workspace(
+            "pos",
+            SwitcherWorkspaceKind::Front,
+            "/holdings/acme/pos/main/page?x=1",
+        );
+        let scope = front_parts(&front).unwrap();
+        assert_eq!(scope.holding, "holdings");
+        assert_eq!(scope.app, "pos");
+        assert_eq!(scope.location, "pos/main/page");
+        let short = workspace("pms", SwitcherWorkspaceKind::Front, "/holdings/acme");
+        assert_eq!(
+            front_parts(&short).unwrap_err().code,
+            "INVALID_FRONT_WORKSPACE"
+        );
+        let work = workspace(
+            "sales",
+            SwitcherWorkspaceKind::Work,
+            "/holdings/acme/sales/store/page",
+        );
+        assert_eq!(
+            front_parts(&work).unwrap_err().code,
+            "INVALID_FRONT_WORKSPACE"
+        );
+    }
+
+    #[test]
+    fn validates_role_selection_schema_strictly() {
+        let valid = json!({
+            "workspaceKey": "provider", "assignmentId": "a1", "revision": 3,
+            "version": "a".repeat(64), "accountKey": "user-1"
+        });
+        let parsed = parse_role_selection(&valid).unwrap();
+        assert_eq!(parsed.revision, 3);
+        assert_eq!(parsed.version, SwitcherRoleVersion::Text("a".repeat(64)));
+
+        let mut extra = valid.clone();
+        extra
+            .as_object_mut()
+            .unwrap()
+            .insert("extra".into(), json!(1));
+        assert_eq!(
+            parse_role_selection(&extra).unwrap_err().code,
+            "VALIDATION_FAILED"
+        );
+
+        let mut negative = valid.clone();
+        negative["revision"] = json!(-1);
+        assert!(parse_role_selection(&negative).is_err());
+
+        let mut bad_version = valid.clone();
+        bad_version["version"] = json!(0);
+        assert!(parse_role_selection(&bad_version).is_err());
+
+        let mut numeric = valid.clone();
+        numeric["version"] = json!(7);
+        assert_eq!(
+            parse_role_selection(&numeric).unwrap().version,
+            SwitcherRoleVersion::Number(7)
+        );
+    }
+
+    #[test]
+    fn validates_idempotency_key_shape() {
+        assert!(valid_idempotency_key("role-key-123"));
+        assert!(valid_idempotency_key("a:b.c_d-e"));
+        assert!(!valid_idempotency_key("short"));
+        assert!(!valid_idempotency_key("has space in key"));
+        assert!(!valid_idempotency_key(&"x".repeat(129)));
+    }
+}

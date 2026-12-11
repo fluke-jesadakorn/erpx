@@ -3,11 +3,10 @@
 //! Only Files-owned relations are read and written (`attachments`,
 //! `attachment_derivatives`, `attachment_documents`,
 //! `attachment_storage_ledger`, `command_receipts`). The owning expense
-//! authority is a composition port; this adapter never grants preparation and
-//! never opens, commits or retries a transaction.
-use crate::application::document_derivative::{
-    DocumentDerivativeByteStore, DocumentDerivativePorts, SaveDocumentPage,
-};
+//! authority sits behind [`ExpenseDerivativeAuthority`] (in-crate
+//! implementation: `document_derivative_authority`); this adapter never
+//! grants preparation and never opens, commits or retries a transaction.
+use crate::application::document_derivative::{DocumentDerivativePorts, SaveDocumentPage};
 use crate::adapters::document_derivative_authority_sql::{
     CLAIM_GUARD_CONDITION, EVIDENCE_V1_GUARD_CONDITION, EVIDENCE_V2_BOUND_GUARD_CONDITION,
     EVIDENCE_V2_DRAFT_GUARD_CONDITION, PAYMENT_GUARD_CONDITION,
