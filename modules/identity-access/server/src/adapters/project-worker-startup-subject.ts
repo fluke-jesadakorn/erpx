@@ -37,8 +37,6 @@ export async function projectWorkerStartupJobAuthority(database:SqlDatabase,comp
  return JSON.stringify({row,current});
 }
 
-export const projectWorkerAppliedEvidence="SELECT id,company_id,actor_id,assignment_id,action,target_id,evidence FROM iam_audit";
-
 /** Source-bound history label, never a current membership authorization. */
 export async function projectWorkerStartupRetainedSubject(database:SqlDatabase,companyId:string,accountId:string){
  const current=await projectWorkerStartupSubject(database,companyId,accountId);if(current)return current;

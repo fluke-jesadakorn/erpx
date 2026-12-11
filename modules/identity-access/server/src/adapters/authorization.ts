@@ -48,8 +48,6 @@ export async function workspaceCompaniesForAccount(_write:SqlDatabase,userId:str
 /** Same render-pass cache boundary; source and eligibility are native-only. */
 export const listWorkspaceCompanyPresentationFacts = cache(async(holdingId:HoldingId):Promise<WorkspaceCompanyPresentationFact[]> =>
     (await nativeAccountCompanies(holdingId)).companies);
-export const listWorkspaceCompanies = cache(async (holdingId: HoldingId): Promise<WorkspaceCompany[]> =>
-    (await listWorkspaceCompanyPresentationFacts(holdingId)).map(({ id, name }) => ({ id, name })));
 export async function resolveWorkspaceScope(requested:HoldingWorkspaceScope,options:WorkspaceResolutionOptions={}) {return (await requireAccountAccess(requested,options)).scope;}
 /** Current grants and their published definitions share one invocation-local SQL snapshot. */
 export async function workspaceGrantsForAccount(write: SqlDatabase, companyId: string, userId: string, now = Date.now()): Promise<{ rows: WorkspaceGrantFact[]; roles: Map<string, RoleRevision> }> {
