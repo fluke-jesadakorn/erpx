@@ -9,7 +9,7 @@ import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-com
 import {getSupportTicket} from '@erpx/support-server/adapters/support';
 import {supportTicketPortalPrepareSchema,supportTicketPortalDecisionSchema,supportTicketPortalResponseSchema,supportTicketPortalSelectionSchema,type SupportTicketPortalWorkspace,type SupportTicketPortalBinding,type SupportTicketPortalResponse,type SupportTicketPortalPrepareResult,type SupportTicketPortalDecisionResult,type SupportTicketPortalResponseResult} from '@erpx/support-server/domain/ticket-portal';
 import {supportTicketPortalInstalled,supportTicketPortalTicketImage,supportTicketPortalImage} from '@erpx/support-server/adapters/ticket-portal-sources';
-import {ticketPortalCapability,ticketPortalStaffAuthority,ticketPortalChanged,ticketPortalDigest,ticketPortalKey,withSupportTicketPortalUnit} from '@erpx/support-server/adapters/ticket-portal-unit';
+import {ticketPortalCapability,ticketPortalStaffAuthority,ticketPortalChanged,ticketPortalDigest,withSupportTicketPortalUnit} from '@erpx/support-server/adapters/ticket-portal-unit';
 import {nativeSupportReadAll,nativeSupportReadFirst} from './native-support-read';
 export type TicketPortalRow={id:string;company_id:string;ticket_id:string;ticket_version:number;customer_name:string;email:string;subject:string;summary:string;expires_at:number;status:'draft'|'approved'|'rejected'|'revoked';version:number;prepared_by:string;source_identity:unknown};
 async function ticketPortalBinding(database:SqlDatabase,id:string){return nativeSupportReadFirst<TicketPortalRow>('support_rd_ticket_portal_binding',[id],database);}

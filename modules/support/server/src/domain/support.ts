@@ -4,7 +4,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { SupportRow as Row } from "@erpx/support-server/domain/support-facts";
 import type { SupportClock } from "@erpx/support-server/domain/support-clock";
-export const supportClosed = (status: unknown) => ['closed', 'cancelled'].includes(String(status));
+const supportClosed = (status: unknown) => ['closed', 'cancelled'].includes(String(status));
 export function supportWorkItems(a: WorkContext, rows: Row[]): WorkItem[] {
     return rows.map(r => {
         const c = r.sla_clock_json ? JSON.parse(String(r.sla_clock_json)) as SupportClock : null, terminal = supportClosed(r.status), triage = r.status === 'triage', review = r.status === 'resolved';

@@ -1,4 +1,3 @@
-import { finalRootOwnerProjectionSources as collaborationProjectionSources } from "@erpx/collaboration-server/public/final-root-owner-projection-sources";
 import { createValidateServiceScope } from "@erpx/support-server/application/service-access";
 export { inServiceWorkspace } from "@erpx/support-server/domain/service-access";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";

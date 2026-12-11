@@ -1,9 +1,9 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import type { SupportRow, SupportMutation, SupportCommand, SupportCommandPorts } from "@erpx/support-server/application/command";
+import type { SupportRow, SupportMutation, SupportCommandPorts } from "@erpx/support-server/application/command";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { AuthorizedSourceRecord } from "@erpx/records-server/public/source-record-policy";
-import { supportClosed, supportWorkItems } from "@erpx/support-server/domain/support";
+import { supportWorkItems } from "@erpx/support-server/domain/support";
 import { type SupportClock } from "@erpx/support-server/domain/support-clock";
 function supportRead(ports: Pick<SupportCommandPorts, "authorize">, a: WorkContext) { ports.authorize(a, hasPermission(a, "support.read") ? "support.read" : "records.read"); }
 interface SupportReadPorts {

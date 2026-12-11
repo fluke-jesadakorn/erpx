@@ -17,7 +17,6 @@ import {supportTicketPortalInstalled} from '@erpx/support-server/adapters/ticket
 import {nativeSupportLock} from '@erpx/support-server/adapters/native-support-read';
 export const ticketPortalDigest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const ticketPortalChanged=()=>new ApiError(409,'SUPPORT_PORTAL_SOURCE_CHANGED','The original ticket, verified customer access or public response changed before completion.');
-export function ticketPortalKey(key:string){if(!/^[A-Za-z0-9:_.-]{8,180}$/.test(key))throw new ApiError(422,'COMMAND_KEY_REQUIRED','Use a valid Idempotency-Key.');}
 export async function ticketPortalCapability(database:SqlDatabase,companyId:string,purpose:CapabilityPurpose){for(const capability of ['support.tickets','support.portal'])await checkPurchasedCapability(database,'enforced',{companyId,capability,purpose});await assertProductionModuleEnabled(database,companyId,'support');}
 export async function ticketPortalStaffAuthority(database:SqlDatabase,actor:WorkContext,manage=false){for(const permission of ['support.read',...(manage?['support.manage']:[])]){requirePermission(actor,permission);await requireQueuedCommandAuthority(database,actor,permission);}}
 /** Package-first excludes enabled ordinary writers; receipt SRE precedes all

@@ -5,7 +5,6 @@ import {withCurrentPrivateSessionRead} from '@erpx/identity-access-server/public
 import {createCustomerPortalSessionApplication} from '@erpx/customer-360-server/public/verified-portal-account';
 import {holdingBindingBySlug,holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {supportTicketPortalPreview} from '@erpx/support-server/adapters/ticket-portal-customer';
 /** The original verified private account/session boundary precedes Holding
  * access. This request never calls the Sales customer document projection. */

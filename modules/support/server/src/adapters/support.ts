@@ -1,7 +1,6 @@
 import{nativeSupportEventHistory,nativeSupportReadAll}from '@erpx/support-server/adapters/native-support-read';
 import{createNativeSupportTicketRead,supportTicketReadPredicate}from '@erpx/support-server/public/support-ticket-read';
 import{args}from '@erpx/support-server/adapters/support-ticket-read-sources';
-import { finalRootOwnerProjectionSources as people_payrollProjectionSources } from "@erpx/people-payroll-server/public/final-root-owner-projection-sources";
 import 'server-only';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {Row} from '@erpx/commerce-server/public/commerce';
