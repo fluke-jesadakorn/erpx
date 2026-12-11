@@ -7,7 +7,9 @@
 //! literals converted from `?` to `$n` positional binds in the same order
 //! (pinned by the shape tests). Cross-owner staging (Records source and
 //! authority, Files evidence binding, Collaboration notification) is NOT
-//! implemented here; composition supplies it through the staging trait.
+//! implemented here; composition supplies it through the staging trait,
+//! and this repository lends its own connection to the staging hooks so
+//! they share this transaction (`staging_connection`).
 use crate::adapters::native_command_postgres::bind_batch;
 use crate::adapters::native_command_sql::statement;
 use crate::adapters::native_r3_rfq_read::DETAIL_SQL;
@@ -104,6 +106,10 @@ pub const REQUEST_APPROVAL_GUARD_SQL: &str = r#"SELECT EXISTS(SELECT 1 FROM (SEL
 
 impl RfqWriteRepository for PgRfqWrite<'_> {
     type Error = Error;
+
+    fn staging_connection(&mut self) -> Option<&mut PgConnection> {
+        Some(&mut self.connection)
+    }
 
     fn receipt<'a>(
         &'a mut self,

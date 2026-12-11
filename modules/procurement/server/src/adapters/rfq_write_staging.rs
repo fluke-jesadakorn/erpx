@@ -1,35 +1,36 @@
-//! Owner-local pool-capturing [`RfqWriteStaging`] for `PgRfqHttpBackend`.
+//! Owner-local same-connection [`RfqWriteStaging`] for `PgRfqHttpBackend`.
 //!
-//! Same-connection staging is not constructible today without a trait or
-//! factory change: `RfqWriteStaging` methods receive no connection,
-//! `PgRfqHttpBackend::staging_of` mints staging as `Fn(&RfqActor) -> S`
-//! with no connection argument, `PgUnitOfWork` exposes no pool accessor,
-//! and the repository plus staging cannot both hold the one
-//! `&mut PgConnection` the unit callback yields. This staging therefore
-//! captures a [`DatabasePool`] and runs every hook on its own pooled
-//! connection in its own SERIALIZABLE transaction.
+//! Staging receives the backend unit's own `&mut PgConnection` through
+//! the `*_on` trait variants: the application and the Pg backend call
+//! them with the connection lent reborrowed by
+//! `PgRfqWrite::staging_connection`, so every hook runs inside the one
+//! caller-owned SERIALIZABLE transaction and commits or rolls back
+//! together with the RFQ writes and the command receipt, exactly like
+//! the retained TypeScript `withProcurementPurchasedCommand` plus one
+//! commit batch. No hook opens its own connection or transaction.
 //!
-//! Atomicity verdict, explicitly against the retained TypeScript
-//! semantics (`withProcurementPurchasedCommand` plus one commit batch):
-//! the TS unit holds purchase admission, Records source, Files evidence,
-//! the RFQ writes, notification and the command receipt in ONE Holding
-//! transaction, so any failure rolls every effect back together. Here
-//! the RFQ writes and receipt stay in the backend serializable unit,
-//! but each staging hook commits its own short transaction, so a later
-//! main-unit failure cannot roll staging reads back (harmless) nor
-//! staging writes back (unsafe). Read-only hooks (`admit`,
-//! `quotation_source`, `prepare_source`, `stage_source_authority`
-//! revalidation) are therefore sound apart from a snapshot race: the
-//! own-connection snapshot can differ from the main unit's snapshot, so
-//! the main unit's retained guards remain the authority. Write hooks
-//! (`prepare_evidence`/`stage_evidence_*`, `notify_rfq`) cannot be made
-//! correct on a second connection (the uncommitted RFQ row is invisible
-//! there and an independently committed insert would orphan on main
-//! rollback), so they fail loud with `Unavailable` instead of silently
-//! dropping evidence or notification. Lead bind next action: add a
-//! connection argument to the staging factory or trait, then move the
-//! evidence and notification hooks onto the backend connection and
-//! retire the fail-loud arms.
+//! Hook verdicts:
+//! - `admit` (Commerce purchase reader), `quotation_source` and
+//!   `prepare_source` (Records quotation source), and
+//!   `stage_source_authority` revalidation (Records
+//!   `require_current`) now run on the unit connection; the Records and
+//!   Commerce owner ports in-crate take `&mut PgConnection` directly.
+//! - `prepare_evidence`/`stage_evidence_guards`/`stage_evidence_steps`
+//!   stay fail-loud `Unavailable`, narrowed to these exact hooks: no
+//!   Files `supplier_quotation` attachment-binding port exists in
+//!   Procurement today (`erpx-files-server` exposes only requisition
+//!   attachment fact reads), so binding on a second connection would
+//!   be invisible/orphaned. The empty-attachment case stays a no-op.
+//! - `notify_rfq` stays fail-loud `Unavailable`, narrowed to this exact
+//!   hook: Procurement has no Collaboration `RfqNoticeSource`
+//!   implementation today (the `erpx-collaboration-server`
+//!   `notify_rfq_staff` effect needs one reading Procurement and IAM
+//!   witnesses on this connection), so notification is never silently
+//!   dropped or committed outside the unit.
+//!
+//! The plain (connection-free) trait arms on this staging also fail
+//! loud: they are reached only when a repository lends no connection,
+//! which the Pg backend never does.
 use crate::adapters::rfq_request_allocations::{
     read_rfq_request_allocations, RfqRequestAllocation,
 };
@@ -43,13 +44,13 @@ use crate::domain::supplier_bill_command::quantity_milli;
 use erpx_commerce_server::public::order_flow::{
     CommerceEnforcementMode, CommercePurchaseAccessPort, CommercePurchasedAccess,
 };
-use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use erpx_records_server::public::employee_request_source::{
     EmployeeRequestGuard, EmployeeRequestRow, EmployeeRequestScope, EmployeeRequestSourcePort,
     PgEmployeeRequestSource, prepare_quotation_source,
 };
-use sqlx::Connection;
+use sqlx::PgConnection;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -73,20 +74,27 @@ fn source_invalid() -> BusinessError {
     )
 }
 
+/// Narrowed fail-loud for the evidence hooks only: Procurement has no
+/// Files `supplier_quotation` attachment-binding port on the caller
+/// transaction today, so these hooks must not bind on any other
+/// connection or silently drop the evidence.
 fn evidence_unavailable() -> Error {
     BusinessError::new(
         FailureKind::Unavailable,
         "PROCUREMENT_RFQ_EVIDENCE_PORT_UNAVAILABLE",
-        "Supplier quotation evidence binding requires the same-transaction Files port.",
+        "Supplier quotation evidence binding requires the Files supplier_quotation attachment-binding port (erpx-files-server) on the caller transaction.",
     )
     .into()
 }
 
+/// Narrowed fail-loud for `notify_rfq` only: Procurement has no
+/// Collaboration `RfqNoticeSource` implementation today, so the
+/// notification fan-out cannot run on this connection yet.
 fn notification_unavailable() -> Error {
     BusinessError::new(
         FailureKind::Unavailable,
         "PROCUREMENT_RFQ_NOTIFICATION_PORT_UNAVAILABLE",
-        "RFQ notification requires the same-transaction Collaboration port.",
+        "RFQ notification requires a Collaboration RfqNoticeSource implementation (erpx-collaboration-server notify_rfq_staff) on the caller transaction.",
     )
     .into()
 }
@@ -178,16 +186,15 @@ fn build_source(
     })
 }
 
-/// Pool-capturing RFQ write staging. Composition clones the same
-/// [`DatabasePool`] into the backend unit and into this staging, binds
-/// the commercial purchase reader behind
-/// [`CommercePurchaseAccessPort`] (the commerce crate deliberately
-/// carries no Commercial dependency), and supplies the enforcement
-/// mode the retained purchase boundary reads. The actor scope and
-/// Companies always come from the proof-derived [`RfqActor`], never from
-/// the request.
+/// Same-connection RFQ write staging. Composition binds the commercial
+/// purchase reader behind [`CommercePurchaseAccessPort`] (the commerce
+/// crate deliberately carries no Commercial dependency) and supplies
+/// the enforcement mode the retained purchase boundary reads. The
+/// staging captures no connection and no pool: every hook receives the
+/// backend unit's connection through the `*_on` trait variants. The
+/// actor scope and Companies always come from the proof-derived
+/// [`RfqActor`], never from the request.
 pub struct PgRfqWriteStaging {
-    pool: DatabasePool,
     purchase: Option<Arc<dyn CommercePurchaseAccessPort>>,
     mode: CommerceEnforcementMode,
     guard: Option<EmployeeRequestGuard>,
@@ -196,11 +203,10 @@ pub struct PgRfqWriteStaging {
 
 impl PgRfqWriteStaging {
     pub fn new(
-        pool: DatabasePool,
         purchase: Option<Arc<dyn CommercePurchaseAccessPort>>,
         mode: CommerceEnforcementMode,
     ) -> Self {
-        Self { pool, purchase, mode, guard: None, company_id: None }
+        Self { purchase, mode, guard: None, company_id: None }
     }
 }
 
@@ -209,6 +215,24 @@ impl RfqWriteStaging for PgRfqWriteStaging {
 
     fn admit<'a>(
         &'a mut self,
+        _actor: &'a RfqActor,
+        _operation: &'a str,
+        _key: &'a str,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            // Retained disabled mode runs the command with no purchase
+            // query at all. Any other mode without the unit connection
+            // fails loud rather than opening a second transaction.
+            if self.mode == CommerceEnforcementMode::Disabled {
+                return Ok(());
+            }
+            Err(purchase_port_unavailable())
+        })
+    }
+
+    fn admit_on<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
         actor: &'a RfqActor,
         operation: &'a str,
         _key: &'a str,
@@ -220,13 +244,9 @@ impl RfqWriteStaging for PgRfqWriteStaging {
                 return Ok(());
             }
             let purchase = self.purchase.clone().ok_or_else(purchase_port_unavailable)?;
-            let mut connection = self.pool.raw().acquire().await?;
-            let mut transaction = connection
-                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
-                .await?;
             let accesses = purchase
                 .purchased_accesses(
-                    &mut *transaction,
+                    connection,
                     actor.company_id.as_str(),
                     &[CAPABILITY],
                     self.mode,
@@ -237,13 +257,21 @@ impl RfqWriteStaging for PgRfqWriteStaging {
             if !access.is_some_and(|access| purpose_allows(access, operation)) {
                 return Err(purchase_denied(access));
             }
-            transaction.commit().await?;
             Ok(())
         })
     }
 
     fn quotation_source<'a>(
         &'a mut self,
+        _actor: &'a RfqActor,
+        _request_id: &'a str,
+    ) -> RfqFuture<'a, RfqSource, Self::Error> {
+        Box::pin(async move { Err(source_invalid().into()) })
+    }
+
+    fn quotation_source_on<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
         actor: &'a RfqActor,
         request_id: &'a str,
     ) -> RfqFuture<'a, RfqSource, Self::Error> {
@@ -253,17 +281,12 @@ impl RfqWriteStaging for PgRfqWriteStaging {
                 branch_id: actor.branch_id.clone(),
                 department_id: actor.department_id.clone(),
             };
-            let mut connection = self.pool.raw().acquire().await?;
-            let mut transaction = connection
-                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
-                .await?;
             let prepared = {
-                let mut port = PgEmployeeRequestSource::new(&mut *transaction);
+                let mut port = PgEmployeeRequestSource::new(connection);
                 prepare_quotation_source(&mut port, &scope, &actor.user_id, request_id).await?
             };
             let (row, guard) = prepared.into_parts();
-            let allocations = read_rfq_request_allocations(&mut *transaction, request_id).await?;
-            transaction.commit().await?;
+            let allocations = read_rfq_request_allocations(connection, request_id).await?;
             let source = build_source(&row, &allocations)?;
             self.company_id = Some(row.company_id.clone());
             self.guard = Some(guard);
@@ -290,6 +313,14 @@ impl RfqWriteStaging for PgRfqWriteStaging {
 
     fn stage_source_authority<'a>(
         &'a mut self,
+        _authority: &'a RfqSourceAuthority,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        Box::pin(async move { Err(source_invalid().into()) })
+    }
+
+    fn stage_source_authority_on<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
         authority: &'a RfqSourceAuthority,
     ) -> RfqFuture<'a, (), Self::Error> {
         Box::pin(async move {
@@ -302,15 +333,8 @@ impl RfqWriteStaging for PgRfqWriteStaging {
             {
                 return Err(source_invalid().into());
             }
-            let mut connection = self.pool.raw().acquire().await?;
-            let mut transaction = connection
-                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
-                .await?;
-            {
-                let mut port = PgEmployeeRequestSource::new(&mut *transaction);
-                port.require_current(&guard).await?;
-            }
-            transaction.commit().await?;
+            let mut port = PgEmployeeRequestSource::new(connection);
+            port.require_current(&guard).await?;
             Ok(())
         })
     }
@@ -328,6 +352,16 @@ impl RfqWriteStaging for PgRfqWriteStaging {
         })
     }
 
+    fn prepare_evidence_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, RfqEvidenceBinding, Self::Error> {
+        // Narrowed fail-loud: no Files supplier_quotation binding port
+        // exists in Procurement today, even on the unit connection.
+        self.prepare_evidence(binding)
+    }
+
     fn stage_evidence_guards<'a>(
         &'a mut self,
         _binding: &'a RfqEvidenceBinding,
@@ -335,8 +369,24 @@ impl RfqWriteStaging for PgRfqWriteStaging {
         Box::pin(async move { Err(evidence_unavailable()) })
     }
 
+    fn stage_evidence_guards_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        _binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        Box::pin(async move { Err(evidence_unavailable()) })
+    }
+
     fn stage_evidence_steps<'a>(
         &'a mut self,
+        _binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        Box::pin(async move { Err(evidence_unavailable()) })
+    }
+
+    fn stage_evidence_steps_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
         _binding: &'a RfqEvidenceBinding,
     ) -> RfqFuture<'a, (), Self::Error> {
         Box::pin(async move { Err(evidence_unavailable()) })
@@ -350,16 +400,28 @@ impl RfqWriteStaging for PgRfqWriteStaging {
     ) -> RfqFuture<'a, (), Self::Error> {
         Box::pin(async move { Err(notification_unavailable()) })
     }
+
+    fn notify_rfq_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        _actor: &'a RfqActor,
+        _rfq_id: &'a str,
+        _key: &'a str,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        // Narrowed fail-loud: no Collaboration RfqNoticeSource
+        // implementation exists in Procurement today.
+        Box::pin(async move { Err(notification_unavailable()) })
+    }
 }
 
 /// Bind [`PgRfqHttpBackend`](crate::adapters::native_r3_rfq_http::PgRfqHttpBackend)
-/// with pool-capturing staging over the same pool the unit may use for
-/// its own connections. Each staging hook still runs on its own pooled
-/// connection; see the module atomicity verdict.
-pub fn pg_rfq_http_backend_with_pool_staging<A>(
+/// with same-connection staging: no pool is captured, and every staging
+/// hook receives the backend unit's own connection through the `*_on`
+/// trait variants. See the module hook verdicts for the two remaining
+/// narrowed fail-loud arms (Files evidence, Collaboration notify).
+pub fn pg_rfq_http_backend_with_staging<A>(
     unit: erpx_platform_runtime_server::public::postgres::PgUnitOfWork,
     actor_of: A,
-    pool: DatabasePool,
     purchase: Option<Arc<dyn CommercePurchaseAccessPort>>,
     mode: CommerceEnforcementMode,
 ) -> crate::adapters::native_r3_rfq_http::PgRfqHttpBackend<
@@ -373,7 +435,7 @@ where
         + Sync,
 {
     crate::adapters::native_r3_rfq_http::PgRfqHttpBackend::new(unit, actor_of, move |_actor| {
-        PgRfqWriteStaging::new(pool.clone(), purchase.clone(), mode)
+        PgRfqWriteStaging::new(purchase.clone(), mode)
     })
 }
 

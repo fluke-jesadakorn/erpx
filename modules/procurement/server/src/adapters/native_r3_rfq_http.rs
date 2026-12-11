@@ -8,7 +8,9 @@
 //! never mints a session, actor, Company or purchase and never executes SQL.
 use crate::adapters::native_r3_rfq_read::PgRfqRead;
 use crate::adapters::native_r3_rfq_write::PgRfqWrite;
-use crate::application::native_r3_rfq::{rfq_act, rfq_create, RfqWriteStaging};
+use crate::application::native_r3_rfq::{
+    admit_on_unit, rfq_act, rfq_create, RfqWriteStaging,
+};
 use crate::domain::native_r3_rfq::{
     data_invalid, operation_for_action, receipt_value, RfqActionCommand, RfqActor,
     RfqRecordReceipt, OPERATION_CREATE,
@@ -373,7 +375,9 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
 /// supplying `actor_of` and the retained purchased-package admission plus
 /// the cross-owner staging (Records, Files, Collaboration) by supplying
 /// `staging_of`, which mints the staging port inside the same serializable
-/// unit. The retained admission hook (`admit`) runs first in the unit,
+/// unit; every staging hook then receives that unit's own connection,
+/// lent reborrowed by the write repository. The retained admission
+/// hook (`admit`) runs first in the unit,
 /// before the native create/act application. Reads and writes run through
 /// the platform serializable unit, which retries the whole handoff on
 /// serialization failures exactly like the retained TS boundary.
@@ -457,10 +461,15 @@ where
                         let staging_of = staging_of.clone();
                         Box::pin(async move {
                             let mut staging = staging_of(&context.actor);
-                            staging
-                                .admit(&context.actor, &context.operation, &context.key)
-                                .await?;
                             let mut repository = PgRfqWrite::new(connection);
+                            admit_on_unit(
+                                &mut repository,
+                                &mut staging,
+                                &context.actor,
+                                &context.operation,
+                                &context.key,
+                            )
+                            .await?;
                             rfq_create(
                                 &context.actor,
                                 &mut repository,
@@ -531,10 +540,15 @@ where
                         let staging_of = staging_of.clone();
                         Box::pin(async move {
                             let mut staging = staging_of(&context.actor);
-                            staging
-                                .admit(&context.actor, &context.operation, &context.key)
-                                .await?;
                             let mut repository = PgRfqWrite::new(connection);
+                            admit_on_unit(
+                                &mut repository,
+                                &mut staging,
+                                &context.actor,
+                                &context.operation,
+                                &context.key,
+                            )
+                            .await?;
                             rfq_act(
                                 &context.actor,
                                 &mut repository,

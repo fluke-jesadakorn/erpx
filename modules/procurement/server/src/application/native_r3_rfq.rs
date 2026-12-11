@@ -19,6 +19,7 @@ use crate::domain::native_r3_rfq::{
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use serde_json::Value;
+use sqlx::PgConnection;
 use std::{future::Future, pin::Pin};
 
 pub type RfqFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
@@ -299,6 +300,15 @@ pub trait RfqWriteRepository: Send {
         receipt: &'a RfqRecordReceipt,
         authority_json: &'a str,
     ) -> RfqFuture<'a, (), Self::Error>;
+
+    /// The caller transaction's own connection, lent reborrowed to the
+    /// cross-owner staging hooks so every hook runs on the same
+    /// connection and commits or rolls back with this repository.
+    /// Connection-free repositories (fakes) return `None` and staging
+    /// runs its plain hooks instead.
+    fn staging_connection(&mut self) -> Option<&mut PgConnection> {
+        None
+    }
 }
 
 /// Records version-authority token (the retained `requestVersionGuard`
@@ -378,6 +388,73 @@ pub trait RfqWriteStaging: Send {
         rfq_id: &'a str,
         key: &'a str,
     ) -> RfqFuture<'a, (), Self::Error>;
+
+    /// Same-connection variants, run on the backend unit's own
+    /// connection (lent by [`RfqWriteRepository::staging_connection`])
+    /// instead of any connection captured inside the staging value.
+    /// The defaults delegate to the plain hooks, so connection-free
+    /// staging keeps its existing behavior; Pg staging overrides these
+    /// to run every hook inside the RFQ write transaction.
+    fn admit_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        actor: &'a RfqActor,
+        operation: &'a str,
+        key: &'a str,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        self.admit(actor, operation, key)
+    }
+
+    fn quotation_source_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        actor: &'a RfqActor,
+        request_id: &'a str,
+    ) -> RfqFuture<'a, RfqSource, Self::Error> {
+        self.quotation_source(actor, request_id)
+    }
+
+    fn stage_source_authority_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        authority: &'a RfqSourceAuthority,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        self.stage_source_authority(authority)
+    }
+
+    fn prepare_evidence_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, RfqEvidenceBinding, Self::Error> {
+        self.prepare_evidence(binding)
+    }
+
+    fn stage_evidence_guards_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        self.stage_evidence_guards(binding)
+    }
+
+    fn stage_evidence_steps_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        binding: &'a RfqEvidenceBinding,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        self.stage_evidence_steps(binding)
+    }
+
+    fn notify_rfq_on<'a>(
+        &'a mut self,
+        _connection: &'a mut PgConnection,
+        actor: &'a RfqActor,
+        rfq_id: &'a str,
+        key: &'a str,
+    ) -> RfqFuture<'a, (), Self::Error> {
+        self.notify_rfq(actor, rfq_id, key)
+    }
 }
 
 fn authority_matches(saved: &str, current: &RfqAuthority) -> bool {
@@ -445,6 +522,119 @@ async fn commit_evidence<R: RfqWriteRepository>(
     Ok(())
 }
 
+/// Retained purchased-package admission, on the unit connection when
+/// the repository lends one. The Pg backend builds its repository
+/// before admitting so admission shares the write transaction.
+pub(crate) async fn admit_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    actor: &RfqActor,
+    operation: &str,
+    key: &str,
+) -> Result<(), R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.admit_on(connection, actor, operation, key).await,
+        None => staging.admit(actor, operation, key).await,
+    }
+}
+
+async fn quotation_source_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    actor: &RfqActor,
+    request_id: &str,
+) -> Result<RfqSource, R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.quotation_source_on(connection, actor, request_id).await,
+        None => staging.quotation_source(actor, request_id).await,
+    }
+}
+
+async fn source_authority_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    authority: &RfqSourceAuthority,
+) -> Result<(), R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.stage_source_authority_on(connection, authority).await,
+        None => staging.stage_source_authority(authority).await,
+    }
+}
+
+async fn prepare_evidence_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    binding: &RfqEvidenceBinding,
+) -> Result<RfqEvidenceBinding, R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.prepare_evidence_on(connection, binding).await,
+        None => staging.prepare_evidence(binding).await,
+    }
+}
+
+async fn evidence_guards_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    binding: &RfqEvidenceBinding,
+) -> Result<(), R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.stage_evidence_guards_on(connection, binding).await,
+        None => staging.stage_evidence_guards(binding).await,
+    }
+}
+
+async fn evidence_steps_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    binding: &RfqEvidenceBinding,
+) -> Result<(), R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.stage_evidence_steps_on(connection, binding).await,
+        None => staging.stage_evidence_steps(binding).await,
+    }
+}
+
+async fn notify_on_unit<R, S>(
+    repository: &mut R,
+    staging: &mut S,
+    actor: &RfqActor,
+    rfq_id: &str,
+    key: &str,
+) -> Result<(), R::Error>
+where
+    R: RfqWriteRepository,
+    S: RfqWriteStaging<Error = R::Error>,
+{
+    match repository.staging_connection() {
+        Some(connection) => staging.notify_rfq_on(connection, actor, rfq_id, key).await,
+        None => staging.notify_rfq(actor, rfq_id, key).await,
+    }
+}
+
 fn commit_plan(
     actor: &RfqActor,
     key: &str,
@@ -498,7 +688,7 @@ pub async fn rfq_create<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Err
         return Ok(receipt);
     }
     let source = match &input.request_id {
-        Some(request_id) => Some(staging.quotation_source(actor, request_id).await?),
+        Some(request_id) => Some(quotation_source_on_unit(repository, staging, actor, request_id).await?),
         None => None,
     };
     let mut config = None;
@@ -561,7 +751,7 @@ pub async fn rfq_create<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Err
         return Err(rfq_changed().into());
     }
     if let Some(authority) = &authority {
-        staging.stage_source_authority(authority).await?;
+        source_authority_on_unit(repository, staging, authority).await?;
     }
     for demand in &demands {
         if !repository.verify_product_guard(actor, &demand.product).await? {
@@ -572,7 +762,7 @@ pub async fn rfq_create<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Err
     repository
         .insert_event(actor, key, &id, 1, "create", &input.demand_evidence, None, now)
         .await?;
-    staging.notify_rfq(actor, &id, key).await?;
+    notify_on_unit(repository, staging, actor, &id, key).await?;
     let receipt = RfqRecordReceipt { id: id.clone(), version: 1, status: None };
     let plan = commit_plan(
         actor,
@@ -771,21 +961,24 @@ async fn act_offer<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Error>>(
         None
     } else {
         Some(
-            staging
-                .prepare_evidence(&RfqEvidenceBinding {
+            prepare_evidence_on_unit(
+                repository,
+                staging,
+                &RfqEvidenceBinding {
                     target_id: id.to_owned(),
                     offer_id: offer_id.clone(),
                     expected_version: offer.expected_version,
                     command_id: key.to_owned(),
                     attachment_set_ids: offer.attachment_set_ids.clone(),
-                })
-                .await?,
+                },
+            )
+            .await?,
         )
     };
     verify_version(repository, actor, id, offer.expected_version, status).await?;
     verify_request_approval(repository, actor, rfq).await?;
     if let Some(binding) = &binding {
-        staging.stage_evidence_guards(binding).await?;
+        evidence_guards_on_unit(repository, staging, binding).await?;
     }
     if !repository.verify_supplier_guard(actor, &prepared.supplier, &currency).await? {
         return Err(rfq_changed().into());
@@ -823,7 +1016,7 @@ async fn act_offer<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Error>>(
             .await?;
     }
     if let Some(binding) = &binding {
-        staging.stage_evidence_steps(binding).await?;
+        evidence_steps_on_unit(repository, staging, binding).await?;
     }
     repository.apply_status(id, status, now).await?;
     repository
@@ -838,7 +1031,7 @@ async fn act_offer<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Error>>(
             now,
         )
         .await?;
-    staging.notify_rfq(actor, id, key).await?;
+    notify_on_unit(repository, staging, actor, id, key).await?;
     let receipt = RfqRecordReceipt {
         id: id.to_owned(),
         version: offer.expected_version + 1,
@@ -988,7 +1181,7 @@ async fn act_transition<R: RfqWriteRepository, S: RfqWriteStaging<Error = R::Err
             now,
         )
         .await?;
-    staging.notify_rfq(actor, id, plan.key.as_str()).await?;
+    notify_on_unit(repository, staging, actor, id, plan.key.as_str()).await?;
     let receipt = RfqRecordReceipt {
         id: id.to_owned(),
         version: transition.expected_version + 1,
