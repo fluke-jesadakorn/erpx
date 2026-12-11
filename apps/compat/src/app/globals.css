@@ -228,7 +228,6 @@
 @source "../../../../modules/collaboration/server/src/adapters/native-lane-16/client.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-leave-legacy.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-legal-access-event.ts";
-@source "../../../../modules/collaboration/server/src/adapters/native-legal-access-events.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-legal-documents.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-legal-event.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-legal-portal-binding.ts";
@@ -359,7 +358,6 @@
 @source "../../../../modules/collaboration/server/src/public/native/native-finance-withholding.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-leave-legacy.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-legal-access-event.ts";
-@source "../../../../modules/collaboration/server/src/public/native/native-legal-access-events.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-legal-documents.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-legal-event.ts";
 @source "../../../../modules/collaboration/server/src/public/native/native-legal-portal-binding.ts";
