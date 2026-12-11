@@ -27,11 +27,6 @@ export const expensePaymentCancellations=`SELECT d.id,d.expense_id,d.company_id,
     AND binding.target_type='expense_payment' AND binding.target_id=d.id WHERE binding.next_version<=d.version)
    SELECT 1 FROM versions WHERE version=d.version)`;
 
-export const expensePreparedPaymentSources=`SELECT d.id,d.expense_id,d.company_id FROM expense_payment_drafts d JOIN command_receipts prepared
- ON prepared.operation='expense.payment.prepare' AND prepared.record_id=d.expense_id
- AND prepared.actor_id=d.created_by AND prepared.authority_json::jsonb->>'companyId'=d.company_id
- AND d.id='expense-payment-'||prepared.command_id AND prepared.result_json::jsonb->>'id'=d.expense_id
- AND prepared.result_json::jsonb->>'draftId'=d.id`;
 /** Current Treasury permission/scope and original independence, correlated to
  * one owner Expense row. The two bind arguments are assignmentId and userId. */
 export function expensePaymentTreasurySql(alias:'x'|'e'){

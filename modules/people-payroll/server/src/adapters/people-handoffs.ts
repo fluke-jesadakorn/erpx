@@ -19,7 +19,7 @@ import { peopleHireHandoffFacts } from '@erpx/talent-server/public/people-hire-h
 import { peopleHirePlacementFacts } from '@erpx/organization-server/public/people-hire-placement-facts';
 import { hireConsumptionSchema } from '@erpx/people-payroll-server/domain/people-handoffs';
 import { createPeopleHandoffApplication, type PeopleHandoffRepository } from '@erpx/people-payroll-server/application/people-handoffs';
-export { hireConsumptionSchema, candidatePrivacySchema } from '@erpx/people-payroll-server/domain/people-handoffs';
+export { hireConsumptionSchema } from '@erpx/people-payroll-server/domain/people-handoffs';
 function application(provided?:SqlDatabase) {
     let database: SqlDatabase;
     const repository: PeopleHandoffRepository<SqlStatement> = { readHireSourceRow(...args) { return peopleHireHandoffFacts(database).readHireSourceRow(...args); },

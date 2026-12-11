@@ -5,7 +5,6 @@ import{expensePayers,expenseWorkflowFields}from '@erpx/people-payroll-server/ada
 export{expensePayers,expenseWorkflowFields};
 
 import {withExpensePurchasedCommand} from "@erpx/people-payroll-server/adapters/expense-purchases";
-import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import { hospitalityOwnerProjectionSources as filesProjectionSources } from "@erpx/files-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
@@ -173,11 +172,6 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
     },
   });
 }
-export async function transitionExpenseV2(actor: WorkContext, row: ExpenseRow, action: "submit" | "approve" | "reject" | "cancel", input: { expectedVersion: number; reason?: string; override?: boolean }, key: string) {
-  const { write } = await holdingResources(actor.holdingId);
-  return withExpensePurchasedCommand(write, actor, {key,purpose:action === "submit" ? "new-work" : "settle-existing"}, async tx => nativeExpenseTransitions(tx)(actor, await peoplePackageEnforcementMode() === "disabled" ? row : await expenseFromDatabase(tx, actor, String(row.id)), action, input, key));
-}
-
 function nativeExpenseAccounting(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseAccounting>>)=>withExpensePurchasedCommand(database,args[0],{key:args[3],purpose:"settle-existing"},transaction=>originalNativeExpenseAccounting(transaction)(...args));}
 
 export function nativeExpenseTransitions(database: SqlDatabase){return (...args:Parameters<ReturnType<typeof originalNativeExpenseTransitions>>)=>withExpensePurchasedCommand(database,args[0],{key:args[4],purpose:args[2] === "submit" ? "new-work" : "settle-existing"},transaction=>originalNativeExpenseTransitions(transaction)(...args));}
