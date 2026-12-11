@@ -9,18 +9,18 @@ import { rescheduleRosterShift } from "@erpx/people-payroll-server/public/people
 import { publishInboxEvent } from "@erpx/collaboration-server/public/inbox";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import type { Result } from "@erpx/work-projection-server/domain/calendar/commands";
+import type { Result } from "../../domain/calendar/commands";
 import { calendarAccess, needPermission, requirePlacement, fail } from "@erpx/work-projection-server/adapters/calendar/access";
-import { appointmentWarningMessages } from "@erpx/work-projection-server/adapters/calendar/appointments";
-import { calendarCommandsWorkProjectionFacts } from "@erpx/work-projection-server/adapters/calendar-commands-facts";
+import { appointmentWarningMessages } from "./appointments";
+import { calendarCommandsWorkProjectionFacts } from "../calendar-commands-facts";
 import { calendarCommandsOperationsFacts } from "@erpx/operations-server/public/calendar-commands-facts";
 import { calendarCommandsPeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-commands-facts";
 import { calendarCommandsIdentityAccessFacts } from "@erpx/identity-access-server/public/calendar-commands-facts";
 import { createCalendarCommands, type CalendarCommandsUnit } from "@erpx/work-projection-server/application/calendar/commands";
 import { nativeCalendarRead } from "@erpx/work-projection-ui/lib/native-calendar-read";
-import { nativeWorkCommandCommit } from "@erpx/work-projection-server/adapters/native-work-command";
+import { nativeWorkCommandCommit } from "../native-work-command";
 import { withRosterPurchasedTransaction } from "@erpx/people-payroll-server/public/roster-purchases";
-import {isManualCalendarCommand,withCalendarPurchasedTransaction} from '@erpx/work-projection-server/adapters/calendar/purchases';
+import {isManualCalendarCommand,withCalendarPurchasedTransaction} from './purchases';
 import {calendarCommandSchema,type CalendarCommand} from '@erpx/work-projection-server/public/rules/calendar-domain';
 const service = createCalendarCommands<SqlStatement>({ clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, fail, requirePlacement });
 function calendarCommandsUnit(db: SqlDatabase, roster?: {actor: WorkContext; key: string},people?:{actor:WorkContext;key:string;input:{id:string;action:"task.plan"|"task.complete"}},manual?:{actor:WorkContext;key:string;input:CalendarCommand}): CalendarCommandsUnit<SqlStatement> {
@@ -95,4 +95,4 @@ export function calendarCommand(database: PostgresDatabase, actor: WorkContext, 
     const input=calendarCommandSchema.parse(raw),manual=isManualCalendarCommand(input)?{actor,key,input}:undefined;
     return service.calendarCommand(calendarCommandsUnit(database, roster,people,manual), actor, input, key);
 }
-export type { SeriesRow } from "@erpx/work-projection-server/domain/calendar/commands";
+export type { SeriesRow } from "../../domain/calendar/commands";

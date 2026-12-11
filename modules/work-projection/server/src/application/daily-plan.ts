@@ -1,7 +1,7 @@
 import {z} from "zod";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {WorkSnapshot} from "@erpx/work-projection-server/domain/work-items";
-import {dailyPlanSaveSchema,dailyPlanReferenceKey,currentItems,type DailyPlanView,type DailyPlanSave,type PlanRow,type StoredItem} from "@erpx/work-projection-server/domain/daily-plan";
+import {dailyPlanSaveSchema,dailyPlanReferenceKey,currentItems,type DailyPlanView,type DailyPlanSave,type PlanRow,type StoredItem} from "../domain/daily-plan";
 import type {Clock} from "@erpx/platform-shared-server/application/ports";
 export type DailyPlanResult={date:string;version:number};
 export type DailyPlanUnit<Effect>={read(companyId:string,userId:string,date:string):Promise<PlanRow|null>;write(companyId:string,userId:string,date:string,items:string,version:number,key:string,now:number,expected:number):Promise<Effect>;replay(actor:WorkContext,key:string,id:string,input:DailyPlanSave):Promise<DailyPlanResult|null>};

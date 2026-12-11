@@ -1,6 +1,6 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { CacheFence, CachedResult } from "@erpx/work-projection-server/domain/work-cache";
-import type { WorkCacheUnit } from "@erpx/work-projection-server/application/work-cache";
+import type { WorkCacheUnit } from "./work-cache";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 
 export type HomeFill = { result: Promise<unknown>; validUntil: number };

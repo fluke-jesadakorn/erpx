@@ -1,1 +1,1 @@
-export {calendarAvailability} from "@erpx/work-projection-server/adapters/calendar/availability";
+export {calendarAvailability} from "../../adapters/calendar/availability";

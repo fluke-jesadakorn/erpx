@@ -1,1 +1,1 @@
-export {getWork,getLeaveEvidence} from "@erpx/work-projection-server/adapters/work";
+export {getWork,getLeaveEvidence} from "../adapters/work";

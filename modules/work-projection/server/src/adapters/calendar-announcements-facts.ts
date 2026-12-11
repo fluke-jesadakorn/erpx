@@ -1,6 +1,6 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import type { AnnouncementRow } from "@erpx/work-projection-server/domain/calendar/announcements";
+import type { AnnouncementRow } from "../domain/calendar/announcements";
 import { lane29ContextFor, nativeAnnouncementCandidates } from './native-lane-29/client';
 
 /** The announcement candidate list is an owner-native lane 29 read. The axum

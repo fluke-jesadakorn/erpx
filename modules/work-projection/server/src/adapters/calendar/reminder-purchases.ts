@@ -1,9 +1,9 @@
 import 'server-only';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
-import type {Row} from '@erpx/work-projection-server/domain/calendar/reminders';
-import {calendarManualSourceReadLocks,requireCalendarReminderRecordAuthority} from '@erpx/work-projection-server/adapters/calendar/purchases';
-import {calendarAppointmentVersion,calendarReminderConfiguration,requireCalendarReminderBinding} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
+import type {Row} from '../../domain/calendar/reminders';
+import {calendarManualSourceReadLocks,requireCalendarReminderRecordAuthority} from './purchases';
+import {calendarAppointmentVersion,calendarReminderConfiguration,requireCalendarReminderBinding} from './reminder-authority';
 import {nativeWorkFirst,WP_RD_CALENDAR_OCCURRENCE_EXCEPTION,WP_RD_CALENDAR_REMINDER_SOURCE} from '../native-work-plan';
 import {appsPackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';

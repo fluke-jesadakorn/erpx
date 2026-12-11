@@ -11,10 +11,10 @@ import { productWorkspaceTarget, productWorkRoleChoices, selectProductWorkRole, 
 import { adminWorkspaceTarget, adminWorkRoleChoices, selectAdminWorkRole, adminPageAccess } from '@erpx/identity-access-server/public/admin-workspace';
 import { safeProductReturnPath } from '@erpx/identity-access-server/public/rules/product-sso';
 import { randomBytes } from 'node:crypto';
-import { frontRoleState } from '@erpx/work-projection-server/adapters/front-app';
-import { selectWorkRole } from '@erpx/work-projection-server/adapters/work-role-store';
-import { productLaunchChoices } from '@erpx/work-projection-server/adapters/product-launcher';
-import { adminLaunchChoices } from '@erpx/work-projection-server/adapters/admin-launcher';
+import { frontRoleState } from './front-app';
+import { selectWorkRole } from './work-role-store';
+import { productLaunchChoices } from './product-launcher';
+import { adminLaunchChoices } from './admin-launcher';
 import { ApiError, errorResponse } from '@erpx/platform-runtime-server/public/http';
 import type { SwitcherContext, SwitcherWorkspace } from '@erpx/identity-access-ui/lib/device-accounts';
 import { providerContextSelection } from '@erpx/identity-access-ui/lib/provider-context';

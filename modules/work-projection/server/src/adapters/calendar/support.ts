@@ -1,10 +1,10 @@
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 import 'server-only';
 import type { CalendarQuery } from "@erpx/work-projection-ui/lib/calendar";
 import { visibleSourceRecord, sourceRecordInput } from "@erpx/records-server/public/source-record-policy";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { calendarSupportSupportFacts } from "@erpx/support-server/public/calendar-support-facts";
-import { createCalendarSupport, type CalendarSupportUnit } from "@erpx/work-projection-server/application/calendar/support";
+import { createCalendarSupport, type CalendarSupportUnit } from "../../application/calendar/support";
 const service = createCalendarSupport();
 function calendarSupportUnit(db: SqlDatabase): CalendarSupportUnit {
     return { read1: facts => calendarSupportSupportFacts(db).read1(facts),

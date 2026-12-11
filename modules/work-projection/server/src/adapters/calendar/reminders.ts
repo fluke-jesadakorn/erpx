@@ -4,9 +4,9 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import { publishInboxEvent } from "@erpx/collaboration-server/public/inbox";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { fail } from "@erpx/work-projection-server/adapters/calendar/access";
-import { calendarRemindersWorkProjectionFacts } from "@erpx/work-projection-server/adapters/calendar-reminders-facts";
-import { createCalendarReminders, type CalendarRemindersUnit } from "@erpx/work-projection-server/application/calendar/reminders";
-import {withCalendarReminderDelivery} from '@erpx/work-projection-server/adapters/calendar/reminder-purchases';
+import { calendarRemindersWorkProjectionFacts } from "../calendar-reminders-facts";
+import { createCalendarReminders, type CalendarRemindersUnit } from "../../application/calendar/reminders";
+import {withCalendarReminderDelivery} from './reminder-purchases';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 const service = createCalendarReminders<SqlStatement>({ clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, fail });
@@ -22,4 +22,4 @@ function calendarRemindersUnit(db: SqlDatabase): CalendarRemindersUnit<SqlStatem
         deliver:(row,occurrence,callback)=>withCalendarReminderDelivery(db,row,occurrence,tx=>tx===db?(db as PostgresDatabase).transaction(owned=>callback(calendarRemindersUnit(owned))):callback(calendarRemindersUnit(tx))) };
 }
 export async function drainCalendarReminders(db: SqlDatabase, now = Date.now()) { if(!isTransactionalSqlDatabase(db))throw new ApiError(503,'CALENDAR_REMINDER_UNIT_REQUIRED','Calendar reminders require their complete owned Holding transaction.');return service.drainCalendarReminders(calendarRemindersUnit(db), now); }
-export type { Row } from "@erpx/work-projection-server/domain/calendar/reminders";
+export type { Row } from "../../domain/calendar/reminders";

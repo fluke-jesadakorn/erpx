@@ -1,1 +1,1 @@
-export {workRoleOptions} from "@erpx/work-projection-server/adapters/work-role-options";
+export {workRoleOptions} from "../adapters/work-role-options";

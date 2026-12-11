@@ -5,7 +5,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkSnapshot } from "@erpx/work-projection-server/domain/work-items";
 import { createDailyPlan, type DailyPlanUnit, type DailyPlanResult } from "@erpx/work-projection-server/application/daily-plan";
-import type { PlanRow } from "@erpx/work-projection-server/domain/daily-plan";
+import type { PlanRow } from "../domain/daily-plan";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeOwnerWrite, nativeOwnerWriteRow } from "./native-owner-write";
 const service = createDailyPlan<SqlStatement>({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
@@ -21,5 +21,5 @@ function dailyPlanUnit(db: SqlDatabase): DailyPlanUnit<SqlStatement> {
 }
 export function readDailyPlan(db: SqlDatabase, actor: Pick<WorkContext, "companyId" | "userId">, date: string, snapshot: WorkSnapshot) { return service.readDailyPlan(dailyPlanUnit(db), actor, date, snapshot); }
 export function saveDailyPlan(db: SqlDatabase, actor: WorkContext, raw: unknown, commandKey: string, snapshot: WorkSnapshot) { return service.saveDailyPlan(dailyPlanUnit(db), actor, raw, commandKey, snapshot); }
-export { dailyPlanSaveSchema } from "@erpx/work-projection-server/domain/daily-plan";
-export type { DailyPlanView } from "@erpx/work-projection-server/domain/daily-plan";
+export { dailyPlanSaveSchema } from "../domain/daily-plan";
+export type { DailyPlanView } from "../domain/daily-plan";

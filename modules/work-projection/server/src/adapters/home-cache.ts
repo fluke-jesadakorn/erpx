@@ -6,7 +6,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { cacheGet, cacheSet, redisCacheEnabled } from "@erpx/platform-runtime-server/public/runtime/redis-cache";
 import type { CachedResult } from "@erpx/work-projection-server/domain/work-cache";
 import { createHomeCache, type HomeFill } from "@erpx/work-projection-server/application/home-cache";
-import { workCacheUnit } from "@erpx/work-projection-server/adapters/work-cache";
+import { workCacheUnit } from "./work-cache";
 const shared = globalThis as typeof globalThis & {
   erpxHomeResultsV1?: Map<string, CachedResult>; erpxHomeFillsV1?: Map<string, HomeFill>;
 };

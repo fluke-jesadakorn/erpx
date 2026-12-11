@@ -5,7 +5,7 @@ import {getLeave} from '@erpx/people-payroll-server/public/leave-read';
 import { assertLeaveAttachmentAccess } from "@erpx/people-payroll-server/public/leave-evidence";
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { createWorkRead, type WorkReadUnit } from "@erpx/work-projection-server/application/work";
+import { createWorkRead, type WorkReadUnit } from "../application/work";
 import { workReadPeoplePayrollFacts } from "@erpx/people-payroll-server/public/work-read-facts";
 import { workReadFilesFacts } from "@erpx/files-server/public/work-read-facts";
 export function workReadUnit(db: SqlDatabase): WorkReadUnit {

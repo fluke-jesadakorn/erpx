@@ -1,1 +1,1 @@
-export {getWorkReview} from "@erpx/work-projection-server/adapters/work-review";
+export {getWorkReview} from "../adapters/work-review";

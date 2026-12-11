@@ -1,7 +1,7 @@
 import type { CalendarItem, CalendarQuery } from "@erpx/work-projection-server/public/rules/calendar-domain";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 const idList = (ids: string[]) => JSON.stringify(ids);
 export type CalendarMaintenanceUnit = {
     read1(facts: {

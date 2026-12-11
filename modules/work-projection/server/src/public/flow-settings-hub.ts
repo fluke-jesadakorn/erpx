@@ -1,1 +1,1 @@
-export { flowSettingsHub } from "@erpx/work-projection-server/adapters/flow-settings-hub";
+export { flowSettingsHub } from "../adapters/flow-settings-hub";

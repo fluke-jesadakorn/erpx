@@ -2,7 +2,7 @@ import type {QuickAccessItem} from "@erpx/work-projection-ui/lib/quick-access";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {FrontAppKind} from "@erpx/work-projection-server/domain/front-app";
-import {frontVisiblePath} from "@erpx/work-projection-server/domain/front-path";
+import {frontVisiblePath} from "./front-path";
 type FrontAction = {
   id: string;
   title: string;

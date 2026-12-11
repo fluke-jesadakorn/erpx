@@ -2,7 +2,7 @@ import "server-only";
 import {createHash} from "node:crypto";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import type {Cursor,ListPage,ListPagePolicy} from "@erpx/work-projection-server/domain/list-page";
+import type {Cursor,ListPage,ListPagePolicy} from "../domain/list-page";
 import {createListPageReader} from "@erpx/work-projection-server/application/list-page";
 import {nativeWorkFragmentAll,validListPageFragment,WP_RD_LIST_PAGE_CURSOR_ASC,WP_RD_LIST_PAGE_CURSOR_DESC,WP_RD_LIST_PAGE_NO_CURSOR_ASC,WP_RD_LIST_PAGE_NO_CURSOR_DESC} from "./native-work-plan";
 type ListPageRowsRequest={cursor?:Cursor;descending:boolean;limit:number};

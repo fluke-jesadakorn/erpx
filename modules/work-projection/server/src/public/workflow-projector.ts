@@ -1,1 +1,1 @@
-export {commitWorkflowProjection} from '@erpx/work-projection-server/adapters/workflow-projector';
+export {commitWorkflowProjection} from '../adapters/workflow-projector';

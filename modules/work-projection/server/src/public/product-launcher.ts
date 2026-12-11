@@ -1,1 +1,1 @@
-export { productLaunchChoices, existingWorkspaceLaunchChoices } from "@erpx/work-projection-server/adapters/product-launcher";
+export { productLaunchChoices, existingWorkspaceLaunchChoices } from "../adapters/product-launcher";

@@ -1,4 +1,4 @@
-import {listPageSize,validListCursor,type Cursor,type ListPage,type ListPagePolicy} from "@erpx/work-projection-server/domain/list-page";
+import {listPageSize,validListCursor,type Cursor,type ListPage,type ListPagePolicy} from "../domain/list-page";
 export function createListPageReader<T extends {id:string;page_key:string}>(ports:{hash(value:string):string;decode(cursor:string):unknown;encode(cursor:Cursor):string;invalidCursor():Error;rows(request:{cursor?:Cursor;descending:boolean;limit:number}):Promise<T[]>}) {
  return async function readListPage(options:ListPagePolicy):Promise<ListPage<T>> {
  const size=listPageSize(options.limit),scope=ports.hash(JSON.stringify([options.scope,!!options.descending,size]));let cursor:Cursor|undefined;

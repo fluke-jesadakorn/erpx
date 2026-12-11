@@ -1,1 +1,1 @@
-export {lockWorkCalendarSettlementSources} from '@erpx/work-projection-server/adapters/work-calendar-package-obligation-sources';
+export {lockWorkCalendarSettlementSources} from '../adapters/work-calendar-package-obligation-sources';

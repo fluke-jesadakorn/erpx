@@ -1,1 +1,1 @@
-export { storefrontAppIconPng } from "@erpx/work-projection-server/adapters/front-icon";
+export { storefrontAppIconPng } from "../adapters/front-icon";

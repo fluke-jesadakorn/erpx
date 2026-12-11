@@ -2,7 +2,7 @@ import "server-only";
 import { nativeCalendarRead } from '@erpx/work-projection-ui/lib/native-calendar-read';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { type RecurrenceRule } from "@erpx/work-projection-ui/lib/calendar-recurrence";
-import type { AppointmentRow } from "@erpx/work-projection-server/domain/calendar/appointments";
+import type { AppointmentRow } from "../domain/calendar/appointments";
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import {
   lane29ContextBound,

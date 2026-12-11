@@ -1,1 +1,1 @@
-export {staffHandler} from "@erpx/work-projection-server/adapters/staff-api";
+export {staffHandler} from "../adapters/staff-api";

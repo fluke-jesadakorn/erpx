@@ -1,2 +1,2 @@
-export {localInterval,calendarCommand} from "@erpx/work-projection-server/adapters/calendar/commands";
-export type {SeriesRow} from "@erpx/work-projection-server/adapters/calendar/commands";
+export {localInterval,calendarCommand} from "../../adapters/calendar/commands";
+export type {SeriesRow} from "../../adapters/calendar/commands";

@@ -1,6 +1,6 @@
 import type { CalendarItem, CalendarQuery } from "@erpx/work-projection-server/public/rules/calendar-domain";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import type {CalendarAccess} from "@erpx/work-projection-server/domain/calendar/access";
+import type {CalendarAccess} from "../../domain/calendar/access";
 const idList=(ids:string[])=>JSON.stringify(ids);
 import type {Clock} from "@erpx/platform-shared-server/application/ports";
 export type CalendarRosterUnit={read1(facts:{value1:string;value2:string;value3:boolean;value4:number;value5:number;value6:string | null;value7:string;value8:number;}):Promise<{ id: string; name: string; local_date: string; starts_at: number; ends_at: number; capacity: number; version: number; week_id: string; week_start: string; timezone: string; state: string; department_id: string; branch_id: string | null; owner_name: string; }[]>;read2(facts:{value1:string;}):Promise<{ shift_id: string; id: string; name: string; }[]>;};

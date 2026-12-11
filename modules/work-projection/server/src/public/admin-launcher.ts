@@ -1,1 +1,1 @@
-export {adminLaunchChoices} from '@erpx/work-projection-server/adapters/admin-launcher';
+export {adminLaunchChoices} from '../adapters/admin-launcher';

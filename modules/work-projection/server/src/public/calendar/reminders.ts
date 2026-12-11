@@ -1,2 +1,2 @@
-export {drainCalendarReminders} from "@erpx/work-projection-server/adapters/calendar/reminders";
-export type {Row} from "@erpx/work-projection-server/adapters/calendar/reminders";
+export {drainCalendarReminders} from "../../adapters/calendar/reminders";
+export type {Row} from "../../adapters/calendar/reminders";

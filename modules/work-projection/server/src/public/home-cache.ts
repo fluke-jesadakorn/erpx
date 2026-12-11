@@ -1,1 +1,1 @@
-export { cachedHomeRead, homeContextKey } from "@erpx/work-projection-server/adapters/home-cache";
+export { cachedHomeRead, homeContextKey } from "../adapters/home-cache";

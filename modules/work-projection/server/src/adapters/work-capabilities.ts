@@ -7,7 +7,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { canPrepareCounts } from "@erpx/inventory-server/public/inventory-counts";
 import { canPrepareTransfers } from "@erpx/inventory-server/public/inventory-transfer-read";
 import { publicScope } from "@erpx/identity-access-server/public/authorization";
-import { createWorkCapabilities, type WorkCapabilitiesUnit } from "@erpx/work-projection-server/application/work-capabilities";
+import { createWorkCapabilities, type WorkCapabilitiesUnit } from "../application/work-capabilities";
 import { workTeamCoverageFacts } from "@erpx/support-server/public/work-team-coverage-facts";
 const service = createWorkCapabilities({ errorStatus: error => error instanceof ApiError ? error.status : undefined, canPrepareCounts, canPrepareTransfers, publicScope });
 function workCapabilitiesUnit(db: SqlDatabase): WorkCapabilitiesUnit { return { coveredTeam: actor => workTeamCoverageFacts(db).coveredTeam(actor), activeStaff: actor => activeStaff(db, actor.companyId, actor.userId) }; }

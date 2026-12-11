@@ -2,7 +2,7 @@ import type { CalendarItem, CalendarQuery } from "@erpx/work-projection-server/p
 import { addDays } from "@erpx/people-payroll-server/public/rules/people-roster-domain";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 const idList = (ids: string[]) => JSON.stringify(ids);
 export type CalendarSupportUnit = {
     read1(facts: {

@@ -5,7 +5,7 @@ import { requireFlowAccess } from "@erpx/workflow-server/public/flow-access";
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { withPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-read-snapshot";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { createWorkReports, type WorkReportUnit, type WorkReportProjection } from "@erpx/work-projection-server/application/work-reports";
+import { createWorkReports, type WorkReportUnit, type WorkReportProjection } from "../application/work-reports";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { workReportPeoplePayrollFacts } from "@erpx/people-payroll-server/public/work-report-facts";
 import { workReportOrganizationFacts } from "@erpx/organization-server/public/work-report-facts";
@@ -18,7 +18,7 @@ import {
   readNativeWorkReport,
   type NativeWorkReportProjection,
 } from "@erpx/work-projection-ui/lib/native-work-report";
-export { workReportCsv } from "@erpx/work-projection-server/application/work-reports";
+export { workReportCsv } from "../application/work-reports";
 
 type NativeReport = (
   projection: WorkReportProjection,

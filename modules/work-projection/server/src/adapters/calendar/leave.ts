@@ -1,9 +1,9 @@
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 import "server-only";
 import type { CalendarQuery } from "@erpx/work-projection-ui/lib/calendar";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { calendarLeavePeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-leave-facts";
-import { createCalendarLeave, type CalendarLeaveUnit } from "@erpx/work-projection-server/application/calendar/leave";
+import { createCalendarLeave, type CalendarLeaveUnit } from "../../application/calendar/leave";
 const service = createCalendarLeave();
 function calendarLeaveUnit(db: SqlDatabase): CalendarLeaveUnit {
     return { read1: facts => calendarLeavePeoplePayrollFacts(db).read1(facts),

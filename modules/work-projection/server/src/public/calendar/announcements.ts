@@ -1,2 +1,2 @@
-export {publishedAnnouncements} from "@erpx/work-projection-server/adapters/calendar/announcements";
-export type {AnnouncementRow} from "@erpx/work-projection-server/adapters/calendar/announcements";
+export {publishedAnnouncements} from "../../adapters/calendar/announcements";
+export type {AnnouncementRow} from "../../adapters/calendar/announcements";

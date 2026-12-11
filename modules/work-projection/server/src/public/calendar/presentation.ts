@@ -1,1 +1,1 @@
-export {calendarPresentationContext} from '@erpx/work-projection-server/adapters/calendar/presentation';
+export {calendarPresentationContext} from '../../adapters/calendar/presentation';

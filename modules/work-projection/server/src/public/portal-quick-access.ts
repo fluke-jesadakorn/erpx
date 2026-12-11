@@ -1,1 +1,1 @@
-export { customerPortalQuickAccess, legalPortalQuickAccess } from "@erpx/work-projection-server/domain/portal-quick-access";
+export { customerPortalQuickAccess, legalPortalQuickAccess } from "../domain/portal-quick-access";

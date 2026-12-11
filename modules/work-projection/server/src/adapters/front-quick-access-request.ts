@@ -5,7 +5,7 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {frontAppForHost,type FrontHostApp} from '@erpx/platform-shared-ui/lib/front-host';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {nativeRequest} from '@erpx/platform-runtime-server/public/native-http';
-import {frontCompanyChoices,frontCompanyItems,frontActionItems,frontActionIds} from '@erpx/work-projection-server/adapters/front-quick-access';
+import {frontCompanyChoices,frontCompanyItems,frontActionItems,frontActionIds} from './front-quick-access';
 
 type Change={pinnedIds:string[]|null;expectedVersion:number;requestKey:string};
 type QuickAccessPreference={pinnedIds:string[]|null;version:number};

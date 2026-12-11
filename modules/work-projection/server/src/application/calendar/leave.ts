@@ -1,6 +1,6 @@
 import type { CalendarItem, CalendarQuery } from "@erpx/work-projection-server/public/rules/calendar-domain";
 import { addDays } from "@erpx/people-payroll-server/public/rules/people-roster-domain";
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 const idList = (ids: string[]) => JSON.stringify(ids);
 export type CalendarLeaveUnit = {
     read1(facts: {

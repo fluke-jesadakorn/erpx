@@ -2,8 +2,8 @@ import {calendarTodayAt} from "@erpx/work-projection-server/public/rules/calenda
 import { createCalendarQuerySchema, calendarRange, calendarLayers, type CalendarData, type CalendarItem, type CalendarLayer } from "@erpx/work-projection-server/public/rules/calendar-domain";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { descendants } from "@erpx/work-projection-server/domain/calendar/access";
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import { descendants } from "../../domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 const idList = (ids: string[]) => JSON.stringify(ids);
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { CalendarQuery } from "@erpx/work-projection-server/public/rules/calendar-domain";

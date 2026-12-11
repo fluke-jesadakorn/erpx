@@ -1,2 +1,2 @@
-export {calendarData} from "@erpx/work-projection-server/adapters/calendar/index";
-export {calendarHierarchy,calendarCommand} from "@erpx/work-projection-server/adapters/calendar/index";
+export {calendarData} from "../../adapters/calendar/index";
+export {calendarHierarchy,calendarCommand} from "../../adapters/calendar/index";

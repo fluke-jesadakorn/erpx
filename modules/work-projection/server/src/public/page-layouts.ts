@@ -1,1 +1,1 @@
-export {pageLayoutRequest} from "@erpx/work-projection-server/adapters/page-layouts";
+export {pageLayoutRequest} from "../adapters/page-layouts";

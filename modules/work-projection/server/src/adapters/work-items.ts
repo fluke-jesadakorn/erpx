@@ -1,4 +1,4 @@
-import { cachedWorkSnapshot } from "@erpx/work-projection-server/adapters/work-cache";
+import { cachedWorkSnapshot } from "./work-cache";
 import { measureReads } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { withPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-read-snapshot";
 import { enrichFlowWork } from "@erpx/workflow-server/public/flow-work";
@@ -8,7 +8,7 @@ import { getDomainWork } from "@erpx/work-projection-server/adapters/domain-work
 import { getWork } from "@erpx/work-projection-server/public/work";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { createWorkSnapshot, type WorkSnapshotPorts } from "@erpx/work-projection-server/application/work-items";
+import { createWorkSnapshot, type WorkSnapshotPorts } from "../application/work-items";
 import { mergeWorkItems, type WorkSnapshot } from "@erpx/work-projection-server/domain/work-items";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { headers } from "next/headers";
@@ -60,7 +60,7 @@ function crmWorkItems(value: unknown): WorkItem[] {
         throw new ApiError(503, "NATIVE_CRM_WORK_RESPONSE_INVALID", "The native CRM work reply is invalid.");
     return value;
 }
-export async function nativeCrmWork(actor: WorkContext): Promise<WorkItem[]> {
+async function nativeCrmWork(actor: WorkContext): Promise<WorkItem[]> {
     const config = nativeCrmWorkConfiguration();
     if (!actor.holdingSlug) throw new ApiError(503, "NATIVE_CRM_WORK_UNAVAILABLE", "The native CRM work service is unavailable.");
     const incoming = await headers().catch(() => new Headers());

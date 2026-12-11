@@ -1,4 +1,4 @@
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -11,7 +11,7 @@ import { createCalendarAccess, type CalendarAccessUnit } from "@erpx/work-projec
 import { calendarAccessOrganizationFacts } from "@erpx/organization-server/public/calendar-access-facts";
 import { calendarAccessIdentityAccessFacts } from "@erpx/identity-access-server/public/calendar-access-facts";
 import { calendarAccessPeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-access-facts";
-import {calendarPurchaseControls,requireCalendarCurrentActor} from '@erpx/work-projection-server/adapters/calendar/purchases';
+import {calendarPurchaseControls,requireCalendarCurrentActor} from './purchases';
 function calendarAccessUnit(db: SqlDatabase): CalendarAccessUnit { return { activeStaff: actor => activeStaff(db, actor.companyId, actor.userId), organizationNodes: companyId => calendarAccessOrganizationFacts(db).organizationNodes(companyId), permission: (actor, permission) => calendarAccessIdentityAccessFacts(db).permission(actor, permission), people: input => calendarAccessPeoplePayrollFacts(db).people(input) }; }
 const service = createCalendarAccess({ errorCode: error => error instanceof ApiError ? error.code : undefined, fail });
 export async function calendarAccess(db: SqlDatabase, actor: WorkContext) { await requireCalendarCurrentActor(db,actor);const access=await service.calendarAccess(calendarAccessUnit(db), actor),manualPurchase=await calendarPurchaseControls(db,actor);return {...access,...(manualPurchase?{manualPurchase}:{})}; }

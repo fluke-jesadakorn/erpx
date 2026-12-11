@@ -1,1 +1,1 @@
-export { savedWorkspaceForPresentation, savedAppsWorkspaceForPresentation } from "@erpx/work-projection-server/adapters/workspace-entry-presentation-query";
+export { savedWorkspaceForPresentation, savedAppsWorkspaceForPresentation } from "../adapters/workspace-entry-presentation-query";

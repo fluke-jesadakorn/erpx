@@ -1,10 +1,10 @@
-import type { CalendarAccess } from "@erpx/work-projection-server/domain/calendar/access";
+import type { CalendarAccess } from "../../domain/calendar/access";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import "server-only";
 import type { CalendarQuery } from "@erpx/work-projection-ui/lib/calendar";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { calendarRosterPeoplePayrollFacts } from "@erpx/people-payroll-server/public/calendar-roster-facts";
-import { createCalendarRoster, type CalendarRosterUnit } from "@erpx/work-projection-server/application/calendar/roster";
+import { createCalendarRoster, type CalendarRosterUnit } from "../../application/calendar/roster";
 import { rosterSourceAccess } from "@erpx/people-payroll-server/public/roster-purchases";
 const service = createCalendarRoster({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
 function calendarRosterUnit(db: SqlDatabase): CalendarRosterUnit {

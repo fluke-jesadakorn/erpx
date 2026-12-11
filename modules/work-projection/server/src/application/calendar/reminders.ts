@@ -3,7 +3,7 @@ type CalendarReadResult<Row> = {
 };
 import { expandCalendarSeries } from "@erpx/work-projection-ui/lib/calendar-recurrence";
 import { localDateTimeToInstant, localMinuteAt } from "@erpx/work-projection-ui/lib/calendar-timeline";
-import type { Row } from "@erpx/work-projection-server/domain/calendar/reminders";
+import type { Row } from "../../domain/calendar/reminders";
 import type { Clock, IdentifierSource } from "@erpx/platform-shared-server/application/ports";
 export type CalendarRemindersUnit<Effect> = {
     read1(facts: {

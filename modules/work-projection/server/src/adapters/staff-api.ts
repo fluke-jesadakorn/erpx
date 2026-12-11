@@ -23,7 +23,7 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError,errorResponse} from "@erpx/platform-runtime-server/public/http";
 import {createStaffApiService,type StaffApiPorts} from "@erpx/work-projection-server/application/staff-api";
-import type {StaffResource,StaffRequestContext} from "@erpx/work-projection-server/domain/staff-api";
+import type {StaffResource,StaffRequestContext} from "../domain/staff-api";
 import {workUiStaffFacts as projectsFacts} from "@erpx/projects-server/public/work-ui-staff-facts";
 import {workUiStaffFacts as workflowFacts} from "@erpx/workflow-server/public/work-ui-staff-facts";
 import {markStaffNotificationRead} from "@erpx/collaboration-server/public/inbox";

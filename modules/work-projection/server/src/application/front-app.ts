@@ -2,7 +2,7 @@ import type {HoldingWorkspaceScope} from "@erpx/work-projection-ui/lib/workspace
 import type {WorkspaceHoldingChoice} from "@erpx/work-projection-ui/lib/workspace-choice";
 import type {WorkContext,AccountAccessContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentApplies} from "@erpx/identity-access-server/public/rules/workspace-access";
-import {frontVisibleLocation} from "@erpx/work-projection-server/domain/front-path";
+import {frontVisibleLocation} from "../domain/front-path";
 import {frontRouteForLocation,localPathFromDestination,type FrontAppKind,type FrontCompanyApp,type FrontCompanyBrand,type FrontLocation} from "@erpx/work-projection-server/domain/front-app";
 import type {readWorkSelection,selectWorkRole} from "@erpx/work-projection-server/public/work-role-store";
 import type {NativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";

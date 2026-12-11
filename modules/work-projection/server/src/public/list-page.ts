@@ -1,2 +1,2 @@
-export { readListPage,readListPageRows } from "@erpx/work-projection-server/adapters/list-page";
-export type { ListPage } from "@erpx/work-projection-server/domain/list-page";
+export { readListPage,readListPageRows } from "../adapters/list-page";
+export type { ListPage } from "../domain/list-page";

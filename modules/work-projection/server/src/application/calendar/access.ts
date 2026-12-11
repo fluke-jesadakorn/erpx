@@ -2,7 +2,7 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {StaffPerson} from "@erpx/operations-server/public/staff-policy";
 import type {CalendarNode,CalendarPerson,CalendarHierarchy} from "@erpx/work-projection-server/public/rules/calendar-domain";
-import {descendants,withinScope,type CalendarAccess} from "@erpx/work-projection-server/domain/calendar/access";
+import {descendants,withinScope,type CalendarAccess} from "../../domain/calendar/access";
 export type CalendarAccessUnit={activeStaff(actor:WorkContext):Promise<StaffPerson>;organizationNodes(companyId:string):Promise<CalendarNode[]>;permission(actor:WorkContext,permission:string):Promise<unknown>;people(input:{companyId:string;peopleIds:string[];lifecycleReader:boolean;search:string;take:number;cursor:number}):Promise<CalendarPerson[]>};
 export function createCalendarAccess(ports:{errorCode(error:unknown):string|undefined;fail(message:string,code?:string,status?:number):never}){
 async function calendarAccess(
