@@ -342,6 +342,10 @@
     {
       "method": "POST",
       "path": "billing/hosted/withdraw"
+    },
+    {
+      "method": "POST",
+      "path": "planning/package-obligations"
     }
   ],
   "platform": [

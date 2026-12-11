@@ -5106,6 +5106,10 @@ async fn assemble_checked(
             erpx_ecommerce_server::public::native_checkout_detail::CheckoutDetailTarget,
             DatabasePool,
         )> = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut planning_obligations_targets: Vec<
+            erpx_planning_server::public::package_obligations::PlanningPackageObligationsTarget,
+        > = Vec::new();
         let mut notification_statement_targets = Vec::new();
         let mut notification_statement_system_targets = Vec::new();
         let mut notification_statement_companies = Vec::new();
@@ -6450,6 +6454,19 @@ async fn assemble_checked(
                         },
                         pools[i + 1].clone(),
                     ));
+                    planning_obligations_targets.push(
+                        erpx_planning_server::public::package_obligations::PlanningPackageObligationsTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            origin: holding.origin.clone(),
+                            company_id: company.as_str().to_owned(),
+                            backend: std::sync::Arc::new(
+                                erpx_planning_server::public::package_obligations::PgPlanningPackageObligationsBackend::new_with_header_session(
+                                    pools[i + 1].clone(),
+                                ),
+                            ),
+                        },
+                    );
                 }
                 #[cfg(feature = "existing-business")]
                 {
@@ -9826,6 +9843,15 @@ async fn assemble_checked(
                     ecommerce_checkout_targets,
                 )
                 .map_err(|_| "PRIVATE_API_ECOMMERCE_CHECKOUT_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !planning_obligations_targets.is_empty() {
+            router = router.merge(
+                erpx_planning_server::public::package_obligations::planning_package_obligations_router(
+                    planning_obligations_targets,
+                )
+                .map_err(|_| "PRIVATE_API_PLANNING_PACKAGE_OBLIGATIONS_CONFIGURATION_INVALID")?,
             );
         }
         if !notification_statement_targets.is_empty() {
