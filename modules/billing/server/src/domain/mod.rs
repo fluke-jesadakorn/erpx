@@ -4,6 +4,7 @@ pub mod admin_command;
 pub mod billing_owner_write;
 pub mod command;
 pub mod enrollment_command;
+pub mod evidence_transfer;
 pub mod forecast_read;
 pub mod invoice;
 pub mod retry_job;

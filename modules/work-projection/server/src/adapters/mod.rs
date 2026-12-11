@@ -1,6 +1,7 @@
 pub(crate) mod identity_selection_preferences;
 
 pub mod account_switcher_http;
+pub mod account_switcher_backend;
 
 pub mod account_workspace_preferences;
 pub mod calendar_read;

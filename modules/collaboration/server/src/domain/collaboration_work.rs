@@ -334,3 +334,296 @@ pub fn action_work(row: &ActionWorkInput, user: &str, can_review: bool) -> Actio
         }],
     }
 }
+
+/// Header row of the retained `collaborationExport` CSV.
+pub const EXPORT_HEADER: [&str; 16] = [
+    "kind",
+    "id",
+    "status",
+    "source_type",
+    "source_id",
+    "source_title",
+    "target_type",
+    "target_id",
+    "target_title",
+    "relation",
+    "title",
+    "owner_id",
+    "owner_name",
+    "due_at",
+    "version",
+    "reason",
+];
+
+/// The retained `csvCell`: quote every cell, double embedded quotes, and
+/// prefix a formula-leading cell with an apostrophe (`= + @ -`, tab, CR).
+pub fn csv_cell(value: &str) -> String {
+    let prefix = if value.starts_with(['=', '+', '@', '-', '\t', '\r']) {
+        "'"
+    } else {
+        ""
+    };
+    format!("\"{}{}\"", prefix, value.replace('"', "\"\""))
+}
+
+/// Lowercase hex SHA-256 of `content`, as returned by the retained export.
+pub fn sha256_hex(content: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(content.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// JS `String(value)` for the scalar fields of a stored owner row: a missing
+/// field reads `undefined` and a null reads `null`, matching the retained
+/// export row construction. Non-scalar values cannot occur in a stored row.
+pub fn js_value_string(value: Option<&serde_json::Value>) -> String {
+    match value {
+        None => "undefined".to_owned(),
+        Some(serde_json::Value::Null) => "null".to_owned(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Number(number)) => number.to_string(),
+        Some(serde_json::Value::Bool(flag)) => flag.to_string(),
+        Some(other) => serde_json::to_string(other).unwrap_or_default(),
+    }
+}
+
+/// JS `String(value ?? "")`: a missing or null field reads as empty. Used
+/// only where the retained export applies `?? ""` (the card owner name).
+pub fn js_value_string_or_empty(value: Option<&serde_json::Value>) -> String {
+    match value {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Number(number)) => number.to_string(),
+        Some(serde_json::Value::Bool(flag)) => flag.to_string(),
+        Some(other) => serde_json::to_string(other).unwrap_or_default(),
+    }
+}
+
+/// One visible relation prepared for the CSV export, with both resolved
+/// source titles (the retained export re-reads each endpoint for visibility).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExportRelationRow {
+    pub id: String,
+    pub status: String,
+    pub left_kind: String,
+    pub left_id: String,
+    pub left_title: String,
+    pub right_kind: String,
+    pub right_id: String,
+    pub right_title: String,
+    pub relation: String,
+    pub version: String,
+    pub reason: String,
+}
+
+/// One visible action card prepared for the CSV export.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExportCardRow {
+    pub id: String,
+    pub status: String,
+    pub source_kind: String,
+    pub source_id: String,
+    pub source_title: String,
+    pub title: String,
+    pub owner_id: String,
+    pub owner_name: String,
+    pub due_at: String,
+    pub version: String,
+}
+
+/// Render the retained export content: the header plus every relation row,
+/// then every card row, joined by CRLF with no trailing newline.
+pub fn render_collaboration_export(
+    relations: &[ExportRelationRow],
+    cards: &[ExportCardRow],
+) -> String {
+    let mut rows: Vec<Vec<String>> =
+        vec![EXPORT_HEADER.iter().map(|cell| (*cell).to_owned()).collect()];
+    for relation in relations {
+        rows.push(vec![
+            "relation".to_owned(),
+            relation.id.clone(),
+            relation.status.clone(),
+            relation.left_kind.clone(),
+            relation.left_id.clone(),
+            relation.left_title.clone(),
+            relation.right_kind.clone(),
+            relation.right_id.clone(),
+            relation.right_title.clone(),
+            relation.relation.clone(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            relation.version.clone(),
+            relation.reason.clone(),
+        ]);
+    }
+    for card in cards {
+        rows.push(vec![
+            "action_card".to_owned(),
+            card.id.clone(),
+            card.status.clone(),
+            card.source_kind.clone(),
+            card.source_id.clone(),
+            card.source_title.clone(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            card.title.clone(),
+            card.owner_id.clone(),
+            card.owner_name.clone(),
+            card.due_at.clone(),
+            card.version.clone(),
+            String::new(),
+        ]);
+    }
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| csv_cell(cell))
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect::<Vec<_>>()
+        .join("\r\n")
+}
+
+/// The retained export result stored on the `collaboration.export` receipt:
+/// command id, format, data-row count, rendered content and its SHA-256.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollaborationExportData {
+    pub command_id: String,
+    pub format: String,
+    pub rows: usize,
+    pub content: String,
+    pub sha256: String,
+}
+
+impl CollaborationExportData {
+    pub fn new(
+        command_id: impl Into<String>,
+        relations: &[ExportRelationRow],
+        cards: &[ExportCardRow],
+    ) -> Self {
+        let content = render_collaboration_export(relations, cards);
+        let sha256 = sha256_hex(&content);
+        Self {
+            command_id: command_id.into(),
+            format: "csv".to_owned(),
+            rows: relations.len() + cards.len(),
+            content,
+            sha256,
+        }
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn relation() -> ExportRelationRow {
+        ExportRelationRow {
+            id: "rel-1".into(),
+            status: "active".into(),
+            left_kind: "support_ticket".into(),
+            left_id: "ticket-1".into(),
+            left_title: "Broken \"login\"".into(),
+            right_kind: "commerce_order".into(),
+            right_id: "order-1".into(),
+            right_title: "=SUM(A1:A2)".into(),
+            relation: "related".into(),
+            version: "2".into(),
+            reason: "Same customer".into(),
+        }
+    }
+
+    fn card() -> ExportCardRow {
+        ExportCardRow {
+            id: "card-1".into(),
+            status: "open".into(),
+            source_kind: "support_ticket".into(),
+            source_id: "ticket-1".into(),
+            source_title: "Broken \"login\"".into(),
+            title: "Call the customer".into(),
+            owner_id: "user-2".into(),
+            owner_name: String::new(),
+            due_at: "1730000000000".into(),
+            version: "1".into(),
+        }
+    }
+
+    #[test]
+    fn csv_cells_quote_escape_and_neutralise_formulas() {
+        assert_eq!(csv_cell("plain"), "\"plain\"");
+        assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_cell(""), "\"\"");
+        for leading in ["=1+1", "+cmd", "@x", "-2+3", "\t=x", "\rx"] {
+            assert_eq!(csv_cell(leading), format!("\"'{leading}\""));
+        }
+        assert_eq!(csv_cell("a-b"), "\"a-b\"");
+    }
+
+    #[test]
+    fn js_stringification_matches_the_retained_rows() {
+        assert_eq!(js_value_string(None), "undefined");
+        assert_eq!(js_value_string(Some(&json!(null))), "null");
+        assert_eq!(js_value_string(Some(&json!("text"))), "text");
+        assert_eq!(js_value_string(Some(&json!(42))), "42");
+        assert_eq!(js_value_string(Some(&json!(true))), "true");
+        assert_eq!(js_value_string_or_empty(None), "");
+        assert_eq!(js_value_string_or_empty(Some(&json!(null))), "");
+        assert_eq!(js_value_string_or_empty(Some(&json!("Two"))), "Two");
+    }
+
+    #[test]
+    fn export_render_is_the_retained_header_relations_then_cards() {
+        let content = render_collaboration_export(&[relation()], &[card()]);
+        let expected = concat!(
+            "\"kind\",\"id\",\"status\",\"source_type\",\"source_id\",\"source_title\",",
+            "\"target_type\",\"target_id\",\"target_title\",\"relation\",\"title\",",
+            "\"owner_id\",\"owner_name\",\"due_at\",\"version\",\"reason\"\r\n",
+            "\"relation\",\"rel-1\",\"active\",\"support_ticket\",\"ticket-1\",",
+            "\"Broken \"\"login\"\"\",\"commerce_order\",\"order-1\",\"'=SUM(A1:A2)\",",
+            "\"related\",\"\",\"\",\"\",\"\",\"2\",\"Same customer\"\r\n",
+            "\"action_card\",\"card-1\",\"open\",\"support_ticket\",\"ticket-1\",",
+            "\"Broken \"\"login\"\"\",\"\",\"\",\"\",\"\",\"Call the customer\",",
+            "\"user-2\",\"\",\"1730000000000\",\"1\",\"\""
+        );
+        assert_eq!(content, expected);
+        assert!(!content.ends_with('\n'));
+    }
+
+    #[test]
+    fn export_data_counts_rows_and_hashes_the_content() {
+        let data = CollaborationExportData::new(
+            "collaboration-export-test-1",
+            &[relation()],
+            &[card()],
+        );
+        assert_eq!(data.command_id, "collaboration-export-test-1");
+        assert_eq!(data.format, "csv");
+        assert_eq!(data.rows, 2);
+        assert_eq!(data.sha256, sha256_hex(&data.content));
+        assert_eq!(
+            serde_json::to_value(&data).unwrap()["commandId"],
+            "collaboration-export-test-1"
+        );
+        // Empty workspace still exports the header row alone.
+        let empty = CollaborationExportData::new("collaboration-export-empty", &[], &[]);
+        assert_eq!(empty.rows, 0);
+        assert_eq!(empty.content.matches("\r\n").count(), 0);
+        assert!(empty.content.starts_with("\"kind\",\"id\""));
+    }
+
+    #[test]
+    fn sha256_hex_matches_the_known_vector() {
+        assert_eq!(
+            sha256_hex("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+}

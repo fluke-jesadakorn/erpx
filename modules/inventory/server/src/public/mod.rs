@@ -90,3 +90,4 @@ pub mod native_transit_reads;
 pub mod native_reorder_reads;
 pub mod native_transfer_options;
 pub mod native_landed_options;
+pub mod native_service_spares;

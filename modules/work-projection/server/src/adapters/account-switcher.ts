@@ -7,7 +7,6 @@ import { productIds, isProductHostKey } from '@erpx/platform-contracts/product-r
 import { configuredProductOrigin, configuredProductHandoff, productHostForHost } from '@erpx/platform-runtime-ui/lib/product-hosts';
 import { product } from '@erpx/commercial-server/public/product-registry';
 import { currentSession } from '@erpx/identity-access-server/public/authorization';
-import { providerSwitcherStore } from '@erpx/identity-access-server/public/provider-switcher';
 import { productWorkspaceTarget, productWorkRoleChoices, selectProductWorkRole, productPageAccess } from '@erpx/identity-access-server/public/product-workspace';
 import { adminWorkspaceTarget, adminWorkRoleChoices, selectAdminWorkRole, adminPageAccess } from '@erpx/identity-access-server/public/admin-workspace';
 import { safeProductReturnPath } from '@erpx/identity-access-server/public/rules/product-sso';
@@ -23,6 +22,11 @@ import { providerContextSelection } from '@erpx/identity-access-ui/lib/provider-
 const responseHeaders = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 const inputSchema = z.object({ workspaceKey: z.string().min(1).max(4096), assignmentId: z.string().min(1).max(128), revision: z.number().int().nonnegative(), version: z.union([z.number().int().positive(), z.string().regex(/^[a-f0-9]{64}$/)]), accountKey: z.string().min(1).max(128) }).strict();
 const denied = (error: unknown) => error instanceof ApiError && [403,404].includes(error.status);
+// V13 deleted the TS provider-switcher store; the native provider-context
+// port (identity-access Rust) backs the Rust account-switcher router.
+// Until composition mounts that router, the TS provider leg denies (403),
+// which inspect()/continue already treat as no provider context.
+async function providerSwitcherStore(_request?: unknown): Promise<never> { throw new ApiError(403,'FORBIDDEN','Provider context is unavailable in the TypeScript adapter.'); }
 function target(href: string) {
   const outer = new URL(href), next = outer.searchParams.get('next') ?? '/';
   const inner = new URL(next, outer.origin); return inner.pathname === '/launch' || inner.pathname === '/admin/launch' ? inner.searchParams.get('next') ?? '/' : inner.pathname + inner.search;

@@ -7,6 +7,8 @@ pub mod billing_owner_write;
 pub mod cost;
 pub mod enrollment_command;
 pub mod enrollment_command_http;
+pub mod evidence_transfer;
+pub mod evidence_transfer_http;
 pub mod forecast_http;
 pub mod forecast_read;
 pub mod holding_target_http;

@@ -10,9 +10,28 @@
 //! module docs) and its entry files remain until a successor slice lands.
 pub const CONTRACT_VERSION: &str = "work-projection.account-switcher.v1";
 
+pub use crate::adapters::account_switcher_backend::{
+    FrontRoleFacts, LocalAccountSwitcherBackend, RawWorkRoles, SwitcherFrontRolePort,
+    SwitcherLauncherPort, SwitcherOriginPort, SwitcherProviderPort, SwitcherSessionPort,
+    SwitcherWorkRolePort,
+};
 pub use crate::adapters::account_switcher_http::{
+    account_switcher_router, front_parts, parse_role_selection, query_param,
     AccountSwitcherBackend, AccountSwitcherFuture, AccountSwitcherHttpState, AccountSwitcherTarget,
-    FrontRoleScope, MAX_ROLE_SELECTION_BYTES, ProviderChoice, ProviderContext, RoleSelectionInput,
-    SwitcherRole, SwitcherRoleVersion, SwitcherRoles, SwitcherUser, SwitcherWorkspace,
-    SwitcherWorkspaceKind, account_switcher_router, front_parts, parse_role_selection, query_param,
+    FrontRoleScope, ProviderChoice, ProviderContext, RoleSelectionInput, SwitcherRole,
+    SwitcherRoleVersion, SwitcherRoles, SwitcherUser, SwitcherWorkspace, SwitcherWorkspaceKind,
+    MAX_ROLE_SELECTION_BYTES,
+};
+pub use crate::application::account_switcher::{
+    front_role_selection, front_role_state, launch_handoff, product_handoff, provider_context,
+    provider_selection, session_user, FrontRoleSelection, FrontSelection,
+};
+pub use crate::domain::account_switcher::{
+    admin_target_allowed, admin_workspace_target, component_encode, form_encode, front_roles,
+    invalid_workspace, launch_target, parse_holding_workspace, percent_decode_lossy,
+    percent_decode_strict, product_workspace_target, query_pairs, query_param_first,
+    safe_product_return_path, safe_return_path, session_revoked, split_path_query,
+    switcher_workspaces, unwrap_launch_next, work_roles, workspace_base, AdminLaunchChoice,
+    AdminWorkspaceKind, AdminWorkspaceTarget, FrontRoleOption, HoldingWorkspaceScope,
+    ProductLaunchChoice, ProductWorkspaceTarget, SessionActor, WorkRoleOption,
 };

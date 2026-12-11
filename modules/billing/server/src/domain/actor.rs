@@ -161,6 +161,44 @@ impl BillingActor {
         Ok(())
     }
 
+    /// Evidence download is Platform-private: platform_admin/auditor may
+    /// read; a Holding owner is always denied.
+    pub fn require_evidence_download(
+        &self,
+        target: &HoldingId,
+        now: TimestampMillis,
+    ) -> Result<(), BusinessError> {
+        self.active(now)?;
+        if target.as_str() == "h003" {
+            return Err(not_customer());
+        }
+        if !self.platform {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "FORBIDDEN",
+                "Evidence is private to Platform billing.",
+            ));
+        }
+        if self.platform_read_role() {
+            Ok(())
+        } else {
+            Err(platform_read_required())
+        }
+    }
+
+    /// Evidence upload is a Platform-administrator intake command.
+    pub fn require_evidence_upload(
+        &self,
+        target: &HoldingId,
+        now: TimestampMillis,
+    ) -> Result<(), BusinessError> {
+        self.require_evidence_download(target, now)?;
+        if self.role != "platform_admin" {
+            return Err(platform_write_required());
+        }
+        Ok(())
+    }
+
     /// Retention-compatible authority projection. It records the selected
     /// assignment and scope for audit readers; it grants no authority.
     pub fn authority_json(&self, target: &HoldingId) -> String {

@@ -6,13 +6,26 @@
 //! admission, the workflow command write and the owner SQL read remain
 //! composition responsibilities supplied through the backend trait. The router
 //! never mints a session, actor, Company or purchase and never executes SQL.
+use crate::adapters::native_r3_rfq_read::PgRfqRead;
+use crate::adapters::native_r3_rfq_write::PgRfqWrite;
+use crate::application::native_r3_rfq::{rfq_act, rfq_create, RfqWriteStaging};
+use crate::domain::native_r3_rfq::{
+    data_invalid, operation_for_action, receipt_value, RfqActionCommand, RfqActor,
+    RfqRecordReceipt, OPERATION_CREATE,
+};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, header, routing::get, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_runtime_server::public::postgres::{
+    PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use serde_json::Value;
-use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
+use sqlx::PgConnection;
+use std::{
+    collections::BTreeMap, future::Future, marker::PhantomData, pin::Pin, sync::Arc, time::{SystemTime, UNIX_EPOCH},
+};
 
 const BODY_LIMIT: usize = 64 * 1024;
 const MAX_ID: usize = 200;
@@ -318,6 +331,251 @@ async fn act(
         Ok(data) => bounded(RfqHttpResponse { data }.value()),
         Err(error) => error_response(error),
     }
+}
+
+/// Composition-owned actor resolution: builds the proof-derived
+/// [`RfqActor`] from the Account session and selected work context for the
+/// registered target. The backend never mints a session, actor or Company.
+pub type RfqActorOf =
+    Arc<dyn Fn(&RfqHttpRequest<'_>) -> Result<RfqActor, BusinessError> + Send + Sync>;
+
+fn now_millis() -> TimestampMillis {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0);
+    TimestampMillis::new(millis)
+}
+
+fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => data_invalid(),
+    }
+}
+
+/// Concrete in-crate Pg backend for [`RfqHttpBackend`], following the
+/// workflow `PgFlowHttpBackend` pattern. Composition binds the session by
+/// supplying `actor_of` and the retained purchased-package admission plus
+/// the cross-owner staging (Records, Files, Collaboration) by supplying
+/// `staging_of`, which mints the staging port inside the same serializable
+/// unit. The retained admission hook (`admit`) runs first in the unit,
+/// before the native create/act application. Reads and writes run through
+/// the platform serializable unit, which retries the whole handoff on
+/// serialization failures exactly like the retained TS boundary.
+pub struct PgRfqHttpBackend<A, F, S>
+where
+    A: Fn(&RfqHttpRequest<'_>) -> Result<RfqActor, BusinessError> + Send + Sync,
+    F: Fn(&RfqActor) -> S + Send + Sync + 'static,
+    S: RfqWriteStaging<Error = PgTransactionError<BusinessError>>,
+{
+    unit: PgUnitOfWork,
+    actor_of: A,
+    staging_of: Arc<F>,
+    _staging: PhantomData<fn() -> S>,
+}
+
+impl<A, F, S> PgRfqHttpBackend<A, F, S>
+where
+    A: Fn(&RfqHttpRequest<'_>) -> Result<RfqActor, BusinessError> + Send + Sync,
+    F: Fn(&RfqActor) -> S + Send + Sync + 'static,
+    S: RfqWriteStaging<Error = PgTransactionError<BusinessError>>,
+{
+    pub fn new(unit: PgUnitOfWork, actor_of: A, staging_of: F) -> Self {
+        Self { unit, actor_of, staging_of: Arc::new(staging_of), _staging: PhantomData }
+    }
+}
+
+struct RfqWriteContext {
+    actor: RfqActor,
+    input: Value,
+    key: String,
+    id: Option<String>,
+    operation: String,
+}
+
+impl<A, F, S> RfqHttpBackend for PgRfqHttpBackend<A, F, S>
+where
+    A: Fn(&RfqHttpRequest<'_>) -> Result<RfqActor, BusinessError> + Send + Sync,
+    F: Fn(&RfqActor) -> S + Send + Sync + 'static,
+    S: RfqWriteStaging<Error = PgTransactionError<BusinessError>> + Send,
+{
+    fn workspace<'a>(&'a self, request: RfqHttpRequest<'a>) -> RfqHttpFuture<'a, Value> {
+        Box::pin(async move {
+            let mut actor = (self.actor_of)(&request)?;
+            let now = now_millis();
+            let data = self
+                .unit
+                .run_with_context(TransactionOptions::default(), &mut actor, move |connection, actor| {
+                    Box::pin(async move {
+                        let mut repository = PgRfqRead::new(connection);
+                        crate::application::native_r3_rfq::rfq_workspace(actor, &mut repository, now).await
+                    })
+                })
+                .await
+                .map_err(business)?;
+            Ok(data)
+        })
+    }
+
+    fn create<'a>(
+        &'a self,
+        request: RfqHttpRequest<'a>,
+        input: Value,
+        key: &'a str,
+    ) -> RfqHttpFuture<'a, Value> {
+        Box::pin(async move {
+            let actor = (self.actor_of)(&request)?;
+            let mut context = RfqWriteContext {
+                actor,
+                input,
+                key: key.to_owned(),
+                id: None,
+                operation: OPERATION_CREATE.to_owned(),
+            };
+            let staging_of = self.staging_of.clone();
+            let receipt: RfqRecordReceipt = self
+                .unit
+                .run_with_context(
+                    TransactionOptions::default(),
+                    &mut context,
+                    move |connection, context| {
+                        let staging_of = staging_of.clone();
+                        Box::pin(async move {
+                            let mut staging = staging_of(&context.actor);
+                            staging
+                                .admit(&context.actor, &context.operation, &context.key)
+                                .await?;
+                            let mut repository = PgRfqWrite::new(connection);
+                            rfq_create(
+                                &context.actor,
+                                &mut repository,
+                                &mut staging,
+                                &context.input,
+                                &context.key,
+                                now_millis(),
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .map_err(business)?;
+            Ok(receipt_value(&receipt))
+        })
+    }
+
+    fn detail<'a>(&'a self, request: RfqHttpRequest<'a>, id: &'a str) -> RfqHttpFuture<'a, Value> {
+        Box::pin(async move {
+            let actor = (self.actor_of)(&request)?;
+            let now = now_millis();
+            let id = id.to_owned();
+            let mut context = (actor.clone(), id);
+            let data = self
+                .unit
+                .run_with_context(TransactionOptions::default(), &mut context, move |connection, context| {
+                    Box::pin(async move {
+                        let mut repository = PgRfqRead::new(connection);
+                        crate::application::native_r3_rfq::rfq_detail(
+                            &context.0, &mut repository, now, &context.1,
+                        )
+                        .await
+                    })
+                })
+                .await
+                .map_err(business)?;
+            Ok(data)
+        })
+    }
+
+    fn act<'a>(
+        &'a self,
+        request: RfqHttpRequest<'a>,
+        id: &'a str,
+        input: Value,
+        key: &'a str,
+    ) -> RfqHttpFuture<'a, Value> {
+        Box::pin(async move {
+            // The retained adapter parses the action before admission to
+            // select the operation; the application re-parses authoritatively.
+            let parsed = RfqActionCommand::parse(&input)?;
+            let actor = (self.actor_of)(&request)?;
+            let mut context = RfqWriteContext {
+                actor,
+                input,
+                key: key.to_owned(),
+                id: Some(id.to_owned()),
+                operation: operation_for_action(parsed.action()),
+            };
+            let staging_of = self.staging_of.clone();
+            let receipt: RfqRecordReceipt = self
+                .unit
+                .run_with_context(
+                    TransactionOptions::default(),
+                    &mut context,
+                    move |connection, context| {
+                        let staging_of = staging_of.clone();
+                        Box::pin(async move {
+                            let mut staging = staging_of(&context.actor);
+                            staging
+                                .admit(&context.actor, &context.operation, &context.key)
+                                .await?;
+                            let mut repository = PgRfqWrite::new(connection);
+                            rfq_act(
+                                &context.actor,
+                                &mut repository,
+                                &mut staging,
+                                context.id.as_deref().unwrap_or_default(),
+                                &context.input,
+                                &context.key,
+                                now_millis(),
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .map_err(business)?;
+            Ok(receipt_value(&receipt))
+        })
+    }
+}
+
+/// Runs the native RFQ create over the caller-owned serializable
+/// transaction. Composition supplies the proof-derived actor, runs the
+/// retained purchased-package admission ahead of this helper, and supplies
+/// the cross-owner staging; this helper never opens a transaction.
+pub async fn rfq_create_in_transaction<S>(
+    connection: &mut PgConnection,
+    actor: &RfqActor,
+    staging: &mut S,
+    input: &Value,
+    key: &str,
+    now: TimestampMillis,
+) -> Result<RfqRecordReceipt, PgTransactionError<BusinessError>>
+where
+    S: RfqWriteStaging<Error = PgTransactionError<BusinessError>>,
+{
+    let mut repository = PgRfqWrite::new(connection);
+    rfq_create(actor, &mut repository, staging, input, key, now).await
+}
+
+/// Runs the native RFQ act over the caller-owned serializable transaction
+/// with the same staging contract as [`rfq_create_in_transaction`].
+pub async fn rfq_act_in_transaction<S>(
+    connection: &mut PgConnection,
+    actor: &RfqActor,
+    staging: &mut S,
+    id: &str,
+    input: &Value,
+    key: &str,
+    now: TimestampMillis,
+) -> Result<RfqRecordReceipt, PgTransactionError<BusinessError>>
+where
+    S: RfqWriteStaging<Error = PgTransactionError<BusinessError>>,
+{
+    let mut repository = PgRfqWrite::new(connection);
+    rfq_act(actor, &mut repository, staging, id, input, key, now).await
 }
 
 #[cfg(test)]

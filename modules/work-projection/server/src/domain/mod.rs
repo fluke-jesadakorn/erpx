@@ -16,3 +16,4 @@ pub mod work_card_preferences;
 pub mod work_card_selection;
 pub mod work_navigation;
 pub mod workspace_preference;
+pub mod account_switcher;

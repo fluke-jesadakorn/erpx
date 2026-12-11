@@ -3,6 +3,7 @@ pub mod admin_command;
 pub mod billing_owner_write;
 pub mod cost;
 pub mod enrollment_command;
+pub mod evidence_transfer;
 pub mod invoice;
 pub mod workspace;
 

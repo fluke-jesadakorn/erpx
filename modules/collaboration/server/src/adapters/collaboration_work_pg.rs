@@ -13,8 +13,9 @@ use crate::application::collaboration_work::{
     CollaborationSourcePort, CollaborationUnit, SourcePresentation,
 };
 use crate::domain::collaboration_work::{
-    AuthorizedActor, CardAction, Change, CurrentCard, CurrentRelation, OwnerPlan, Receipt,
-    WORKSPACE_SOURCE_TYPES,
+    AuthorizedActor, CardAction, Change, CollaborationExportData, CurrentCard, CurrentRelation,
+    ExportCardRow, ExportRelationRow, OwnerPlan, Receipt, WORKSPACE_SOURCE_TYPES,
+    js_value_string, js_value_string_or_empty,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::record_source_contract::{
@@ -132,6 +133,18 @@ pub struct CollaborationWorkspace<W> {
     pub source_types: Vec<&'static str>,
     pub can_write: bool,
     pub can_review: bool,
+    sources: Vec<VisibleSource<W>>,
+}
+
+/// Visible workspace rows beside their resolved sources, before the public
+/// workspace shape drops the per-row source facts the export still needs.
+struct WorkspaceRows<W> {
+    relations: Vec<Value>,
+    relation_sources: Vec<(ResolvedSource, ResolvedSource)>,
+    cards: Vec<Value>,
+    card_sources: Vec<ResolvedSource>,
+    people: Vec<Value>,
+    can_review: bool,
     sources: Vec<VisibleSource<W>>,
 }
 
@@ -406,8 +419,26 @@ where
     /// the caller's current write/review authority. Read-only and bounded; no
     /// owner effects or ledger rows are written.
     pub async fn workspace(&mut self) -> Result<CollaborationWorkspace<S::Witness>, Error> {
+        let rows = self.workspace_rows().await?;
+        Ok(CollaborationWorkspace {
+            relations: rows.relations,
+            cards: rows.cards,
+            people: rows.people,
+            source_types: WORKSPACE_SOURCE_TYPES.to_vec(),
+            can_write: self.can_write.unwrap_or(false),
+            can_review: rows.can_review,
+            sources: rows.sources,
+        })
+    }
+
+    /// Visible workspace rows with each resolved source retained beside its
+    /// row, so the CSV export can name both relation endpoints (the retained
+    /// export re-resolves every endpoint for visibility and title).
+    async fn workspace_rows(&mut self) -> Result<WorkspaceRows<S::Witness>, Error> {
         let actor = self.verify_authority(false).await?;
         let mut sources = Vec::new();
+        let mut relation_sources = Vec::new();
+        let mut card_sources = Vec::new();
         let relation_rows: Vec<String> = sqlx::query_scalar(
             "WITH s AS MATERIALIZED (SELECT * FROM collaboration_record_relations r \
              WHERE r.company_id=$1 AND r.status='active' \
@@ -440,6 +471,7 @@ where
             else {
                 continue;
             };
+            relation_sources.push((left.source.clone(), right.source.clone()));
             sources.push(left);
             sources.push(right);
             relations.push(row);
@@ -490,6 +522,7 @@ where
                     fields.insert("source_href".into(), Value::String(href.clone()));
                 }
             }
+            card_sources.push(source.source.clone());
             sources.push(source);
             cards.push(card);
         }
@@ -506,18 +539,101 @@ where
         .bind(WORKSPACE_PEOPLE_LIMIT)
         .fetch_all(&mut *self.connection)
         .await?;
-        Ok(CollaborationWorkspace {
+        Ok(WorkspaceRows {
             relations,
+            relation_sources,
             cards,
+            card_sources,
             people: people_rows
                 .into_iter()
                 .map(|(id, name)| json!({"id": id, "name": name}))
                 .collect(),
-            source_types: WORKSPACE_SOURCE_TYPES.to_vec(),
-            can_write: self.can_write.unwrap_or(false),
             can_review: actor.can_review,
             sources,
         })
+    }
+
+    /// Retained `collaborationExport`: the visible workspace rendered as CSV
+    /// and committed once on the `collaboration.export` receipt, exactly as
+    /// the retained application committed its generated command id with no
+    /// owner effects. The caller supplies that command key (the retained
+    /// `collaboration-export-<uuid>`) and holds the serializable unit plus
+    /// the Collaboration source locks; replay of the same key returns the
+    /// stored export instead of writing a second receipt. Authority is a
+    /// read (`records.read` + Collaboration module), as retained.
+    pub async fn export_workspace(&mut self) -> Result<CollaborationExportData, Error> {
+        let actor = self.verify_authority(false).await?;
+        let command_id = self.key.as_str().to_owned();
+        let request = command_ledger::fingerprint("collaboration.export", &"csv");
+        if let Some(stored) = command_ledger::replay(
+            &mut *self.connection,
+            &command_id,
+            "collaboration.export",
+            &actor.user_id,
+            &command_id,
+            &request,
+        )
+        .await?
+        {
+            return serde_json::from_value(stored).map_err(|_| changed());
+        }
+        let rows = self.workspace_rows().await?;
+        let relations: Vec<ExportRelationRow> = rows
+            .relations
+            .iter()
+            .zip(&rows.relation_sources)
+            .map(|(row, (left, right))| ExportRelationRow {
+                id: js_value_string(row.get("id")),
+                status: js_value_string(row.get("status")),
+                left_kind: left.kind.as_str().to_owned(),
+                left_id: left.id.clone(),
+                left_title: left.title.clone(),
+                right_kind: right.kind.as_str().to_owned(),
+                right_id: right.id.clone(),
+                right_title: right.title.clone(),
+                relation: js_value_string(row.get("relation")),
+                version: js_value_string(row.get("version")),
+                reason: js_value_string(row.get("reason")),
+            })
+            .collect();
+        let cards: Vec<ExportCardRow> = rows
+            .cards
+            .iter()
+            .zip(&rows.card_sources)
+            .map(|(card, source)| ExportCardRow {
+                id: js_value_string(card.get("id")),
+                status: js_value_string(card.get("status")),
+                source_kind: source.kind.as_str().to_owned(),
+                source_id: source.id.clone(),
+                source_title: source.title.clone(),
+                title: js_value_string(card.get("title")),
+                owner_id: js_value_string(card.get("owner_id")),
+                owner_name: js_value_string_or_empty(card.get("owner_name")),
+                due_at: js_value_string(card.get("due_at")),
+                version: js_value_string(card.get("version")),
+            })
+            .collect();
+        let data = CollaborationExportData::new(command_id.clone(), &relations, &cards);
+        let result = serde_json::to_value(&data).map_err(|_| changed())?;
+        command_ledger::write_ledger(
+            &mut *self.connection,
+            command_ledger::LedgerRows {
+                key: &command_id,
+                operation: "collaboration.export",
+                actor: &actor.user_id,
+                assignment: self.scope.assignment_id.as_str(),
+                record_id: &command_id,
+                record_version: 1,
+                fingerprint: &request,
+                result: &result,
+                record_type: "collaboration",
+                purpose: "collaboration.export",
+                event_type: "collaboration.export",
+                now: self.scope.now,
+            },
+        )
+        .await?;
+        Ok(data)
     }
 
     /// Retained owner eligibility for one action-card owner. A missing active
@@ -1046,5 +1162,26 @@ where
 {
     PgCollaborationUnit::read_only(connection, scope, sources)
         .workspace()
+        .await
+}
+
+/// Export helper for composition HTTP reads. The caller has resolved the
+/// session/scope, opened the retained serializable unit with the
+/// Collaboration source locks, and minted the export command key
+/// (`collaboration-export-<uuid>`, as the retained application did); this
+/// helper verifies read authority, renders the visible workspace, and
+/// writes the single `collaboration.export` receipt on that unit.
+pub async fn export_scope_workspace<S>(
+    connection: &mut PgConnection,
+    scope: CollaborationScope,
+    sources: &mut S,
+    key: &CommandKey,
+) -> Result<CollaborationExportData, PgTransactionError<BusinessError>>
+where
+    S: CollaborationSourcePort<Error = PgTransactionError<BusinessError>>,
+    S::Witness: Sync,
+{
+    PgCollaborationUnit::new(connection, scope, key.clone(), sources)
+        .export_workspace()
         .await
 }
