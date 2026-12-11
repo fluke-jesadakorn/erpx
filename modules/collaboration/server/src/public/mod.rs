@@ -40,6 +40,10 @@ pub mod field_outbox;
 
 pub mod web_push;
 
+pub mod push_session;
+
+pub mod push_session_http;
+
 pub mod field_reservation_notifications;
 
 pub mod field_inbox;

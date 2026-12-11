@@ -5,7 +5,7 @@ pub use crate::adapters::web_push_preferences::{
 #[cfg(feature = "push-provider")]
 pub use crate::adapters::web_push_provider::{
     NativePushProvider, PreparedPush, PushSubscription, PushSubscriptionKeys, encrypt_message,
-    parse_push_registration,
+    parse_push_registration, push_data_key, seal_subscription,
 };
 pub use crate::domain::web_push::{
     PushPreferenceInput, PushPreferences, PushRetry, parse_push_preferences, retry,

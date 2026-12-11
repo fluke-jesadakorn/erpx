@@ -192,6 +192,42 @@ impl PushSubscription {
         Ok(u)
     }
 }
+/// Decode the configured 32-byte subscription data key (base64url).
+pub fn push_data_key(value: &str) -> Result<[u8; 32], Error> {
+    decode(value, 80)?.try_into().map_err(|_| unavailable())
+}
+
+/// Seal a validated subscription exactly as the retired TS `seal`: random
+/// 12-byte IV, AES-256-GCM, `iv || tag || ciphertext` as unpadded base64url.
+/// `prepare` opens this envelope; a fresh IV is generated per registration.
+pub fn seal_subscription(
+    data_key: &[u8; 32],
+    subscription: &PushSubscription,
+) -> Result<String, Error> {
+    let key = aead::LessSafeKey::new(
+        aead::UnboundKey::new(&aead::AES_256_GCM, data_key).map_err(|_| unavailable())?,
+    );
+    let mut iv = [0u8; 12];
+    SystemRandom::new()
+        .fill(&mut iv)
+        .map_err(|_| unavailable())?;
+    let clear = serde_json::to_vec(subscription).map_err(|_| unavailable())?;
+    let mut body = clear;
+    key.seal_in_place_append_tag(
+        aead::Nonce::assume_unique_for_key(iv),
+        aead::Aad::empty(),
+        &mut body,
+    )
+    .map_err(|_| unavailable())?;
+    let mut sealed = iv.to_vec();
+    // seal_in_place_append_tag appends the tag; split it back before the cipher
+    // so the layout is iv || tag || ciphertext, matching the TS envelope.
+    let split = body.len() - 16;
+    sealed.extend_from_slice(&body[split..]);
+    sealed.extend_from_slice(&body[..split]);
+    Ok(B64.encode(sealed))
+}
+
 fn hmac(key: &[u8], value: &[u8]) -> Vec<u8> {
     hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), value)
         .as_ref()
@@ -398,5 +434,52 @@ impl NativePushProvider {
             .await
             .map_err(|_| unavailable())?;
         Ok(response.status().as_u16())
+    }
+}
+
+#[cfg(test)]
+mod seal_tests {
+    use super::*;
+
+    #[test]
+    fn sealed_envelope_round_trips_through_the_prepare_open_layout() {
+        let data_key = push_data_key(&B64.encode([9u8; 32])).unwrap();
+        let subscription = PushSubscription {
+            endpoint: "https://fcm.googleapis.com/fcm/send/test-token".into(),
+            keys: PushSubscriptionKeys {
+                p256dh: B64.encode([1u8; 65]),
+                auth: B64.encode([2u8; 16]),
+            },
+        };
+        let sealed = seal_subscription(&data_key, &subscription).unwrap();
+        assert!(!sealed.contains(subscription.endpoint.as_str()));
+        // Mirror prepare(): iv || tag || ciphertext, AES-256-GCM open.
+        let bytes = B64.decode(&sealed).unwrap();
+        assert_eq!(
+            bytes.len(),
+            12 + 16 + serde_json::to_vec(&subscription).unwrap().len()
+        );
+        let key =
+            aead::LessSafeKey::new(aead::UnboundKey::new(&aead::AES_256_GCM, &data_key).unwrap());
+        let mut cipher = bytes[28..].to_vec();
+        cipher.extend_from_slice(&bytes[12..28]);
+        let clear = key
+            .open_in_place(
+                aead::Nonce::assume_unique_for_key(bytes[..12].try_into().unwrap()),
+                aead::Aad::empty(),
+                &mut cipher,
+            )
+            .unwrap();
+        let opened: PushSubscription = serde_json::from_slice(clear).unwrap();
+        assert_eq!(opened.endpoint, subscription.endpoint);
+        assert_eq!(opened.keys.p256dh, subscription.keys.p256dh);
+        // Fresh IV per seal.
+        assert_ne!(seal_subscription(&data_key, &subscription).unwrap(), sealed);
+    }
+
+    #[test]
+    fn data_key_rejects_wrong_lengths() {
+        assert!(push_data_key(&B64.encode([9u8; 31])).is_err());
+        assert!(push_data_key("not!!b64").is_err());
     }
 }
