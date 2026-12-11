@@ -2,8 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
   createNativePublicBookingCommandClient,
+  nativeBookingPaymentStatusCommand,
+  nativeCreateReservationCommand,
   nativePublicChangeConfirmCommand,
   nativePublicChangeQuoteCommand,
+  nativePublicOffersCommand,
+  nativePublicQuoteCommand,
   type NativePublicBookingCommandTransport,
 } from '../../../modules/pms/server/src/adapters/native-public-booking-command';
 import { REFUND_CONTEXT_CONFIG_KEY } from '../../../modules/pms/server/src/adapters/native-refund-command';
@@ -150,6 +154,98 @@ describe('native public-booking change commands', () => {
       await expect(
         nativePublicChangeConfirmCommand(incoming(), 'acme', 'tok', 'prop', 'key-1', 'change'),
       ).rejects.toMatchObject({ status: 503, code: 'NATIVE_PMS_PUBLIC_BOOKING_CONFIGURATION_REQUIRED' });
+    } finally {
+      if (previous === undefined) delete process.env[REFUND_CONTEXT_CONFIG_KEY];
+      else process.env[REFUND_CONTEXT_CONFIG_KEY] = previous;
+    }
+  });
+});
+
+describe('native public-booking quote/offers/reservation/poll commands (route-dispatched)', () => {
+  it('posts quote with propertyId/rooms and returns quote/token', async () => {
+    const calls: Array<{ url: URL; body: string }> = [];
+    const transport: NativePublicBookingCommandTransport = async (url, init) => {
+      calls.push({ url, body: init.body ?? '' });
+      return json(200, { data: { quote: { total: 100 }, token: 'q.sig' }, context: {} });
+    };
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    const rooms = [{ typeId: 'type-1', rateId: 'rate-1' }];
+    await expect(client.quote(incoming(), 'acme', 'prop-1', rooms)).resolves.toEqual({
+      quote: { total: 100 },
+      token: 'q.sig',
+    });
+    expect(String(calls[0]!.url)).toContain('/pms/public-booking/quote');
+    expect(JSON.parse(calls[0]!.body)).toEqual({ propertyId: 'prop-1', rooms });
+  });
+
+  it('posts offers with search/propertyId and returns hotel/offers entries', async () => {
+    const calls: Array<{ url: URL; body: string }> = [];
+    const transport: NativePublicBookingCommandTransport = async (url, init) => {
+      calls.push({ url, body: init.body ?? '' });
+      return json(200, { data: [{ hotel: { id: 'prop-1' }, offers: [] }], context: {} });
+    };
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    const search = { arrival: '2026-09-10', adults: 2 };
+    await expect(client.offers(incoming(), 'acme', search, 'prop-1')).resolves.toEqual([
+      { hotel: { id: 'prop-1' }, offers: [] },
+    ]);
+    expect(String(calls[0]!.url)).toContain('/pms/public-booking/offers');
+    expect(JSON.parse(calls[0]!.body)).toEqual({ search, propertyId: 'prop-1' });
+  });
+
+  it('GETs payment-status with the encoded attempt and requires a state', async () => {
+    const calls: Array<{ url: URL }> = [];
+    const transport: NativePublicBookingCommandTransport = async (url) => {
+      calls.push({ url });
+      return json(200, { data: { id: 'res-1', state: 'confirmed' }, context: {} });
+    };
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    await expect(client.paymentStatus(incoming(), 'acme', 'pay.sig')).resolves.toMatchObject({
+      state: 'confirmed',
+    });
+    expect(String(calls[0]!.url)).toContain('/pms/public-booking/payment-status?attempt=pay.sig');
+  });
+
+  it('posts reservation create with the idempotency key header', async () => {
+    const calls: Array<{ url: URL; body: string; headers: Record<string, string> }> = [];
+    const transport: NativePublicBookingCommandTransport = async (url, init) => {
+      calls.push({ url, body: init.body ?? '', headers: init.headers });
+      return json(200, { data: { id: 'res-1', state: 'payment_pending' }, context: {} });
+    };
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    const raw = { propertyId: 'prop-1', quoteToken: 'q.sig' };
+    await expect(client.createReservation(incoming(), 'acme', raw, 'key-1')).resolves.toMatchObject({
+      id: 'res-1',
+      state: 'payment_pending',
+    });
+    expect(String(calls[0]!.url)).toContain('/pms/public-booking/reservations');
+    expect(JSON.parse(calls[0]!.body)).toEqual(raw);
+    expect(calls[0]!.headers['idempotency-key']).toBe('key-1');
+  });
+
+  it('rejects unbounded quote/offers/poll/create inputs before any transport', async () => {
+    const transport = vi.fn(async () => json(200, { data: { id: 'x', state: 'confirmed' } }));
+    const client = createNativePublicBookingCommandClient(config(), transport);
+    await expect(client.quote(incoming(), 'acme', 'prop-1', [])).rejects.toMatchObject({ status: 422 });
+    await expect(client.offers(incoming(), 'acme', 'not-a-record')).rejects.toMatchObject({ status: 422 });
+    await expect(client.paymentStatus(incoming(), 'acme', 'has space')).rejects.toMatchObject({ status: 422 });
+    await expect(client.createReservation(incoming(), 'acme', { propertyId: 'p' }, '')).rejects.toMatchObject({
+      status: 422,
+    });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('env-bound quote/offers/poll/create entries fail closed without configuration (no TS fallback)', async () => {
+    const previous = process.env[REFUND_CONTEXT_CONFIG_KEY];
+    try {
+      delete process.env[REFUND_CONTEXT_CONFIG_KEY];
+      const fail = { status: 503, code: 'NATIVE_PMS_PUBLIC_BOOKING_CONFIGURATION_REQUIRED' };
+      await expect(nativePublicQuoteCommand(incoming(), 'acme', 'prop-1', [{ typeId: 't' }])).rejects.toMatchObject(fail);
+      await expect(nativePublicOffersCommand(incoming(), 'acme', { arrival: '2026-09-10' })).rejects.toMatchObject(fail);
+      await expect(nativeBookingPaymentStatusCommand(incoming(), 'acme', 'pay.sig')).rejects.toMatchObject(fail);
+      await expect(
+        nativeCreateReservationCommand(incoming(), 'acme', { propertyId: 'prop-1' }, 'key-1'),
+      ).rejects.toMatchObject(fail);
     } finally {
       if (previous === undefined) delete process.env[REFUND_CONTEXT_CONFIG_KEY];
       else process.env[REFUND_CONTEXT_CONFIG_KEY] = previous;

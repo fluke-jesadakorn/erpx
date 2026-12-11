@@ -14,10 +14,9 @@ import { REFUND_CONTEXT_CONFIG_KEY } from '@erpx/pms-server/adapters/native-refu
  * TypeScript fallback: missing/invalid configuration (the same
  * slug-keyed holding configuration the refund transport reads), an
  * unknown Holding or any unexpected payload throws, never a success
- * path. The public route lane decides when to call these clients; the
- * change actions dispatch here unconditionally, the remaining actions
- * keep their retained TS owners behind `PMS_PUBLIC_BOOKING_NATIVE_ONLY`
- * unset until their route branches dispatch.
+ * path. The public route lane decides when to call these clients; every
+ * guest booking action (offers, quote, reservation create/poll, change
+ * quote/confirm, cancel) dispatches here unconditionally.
  */
 export type NativePublicQuoteResult = Readonly<{
   quote: Readonly<Record<string, unknown>>;

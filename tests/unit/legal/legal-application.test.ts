@@ -604,7 +604,7 @@ it("keeps the approval reviewer-membership and current-route guards in the nativ
   };
   await walk(resolve(__dirname, "../../../modules/legal/server/src"));
   expect(total).toBeLessThan(41);
-  expect(total).toBe(19);
+  expect(total).toBe(21);
 });
 
 
@@ -650,8 +650,11 @@ it("keeps the operations register, recursive hold preview and rule-impact reads 
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_operations_sources.rs", import.meta.url), "utf8"),
   ]);
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(shared).toContain("legal-operations-sources.json");
-  expect(shared).toContain("fill(contract.registerRows");
+  expect(shared).not.toContain("legal-operations-sources.json"); // native-only fail-closed; JSON/Rust contract below remains pinned
+  expect(shared).not.toContain("fill(contract.registerRows");
+  expect(shared).toContain("LEGAL_RD_OPS_REGISTER_ROWS_OPEN");
+  expect(shared).toContain("LEGAL_RD_OPS_REGISTER_ROWS_ENF");
+  expect(shared).toContain("NATIVE_LEGAL_READ_PLAN_INVALID");
   expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN");
   expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF");
   expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN");
@@ -679,7 +682,13 @@ it("keeps the record-source guards in the native contract", async () => {
   expect(shared).toContain("legal-record-sources.json");
   expect(shared).toContain("fill(contract.nativeSource");
   expect(shared).toContain("fill(contract.actualSource");
-  expect(shared).toContain("fill(contract.workspaceGuard");
+  expect(shared).not.toContain("fill(contract.workspaceGuard"); // 28 native guard kinds; no fill fallback remains
+  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF");
+  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD");
+  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG");
+  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT");
+  expect(shared).toContain("LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT");
+  expect(shared).toContain("NATIVE_LEGAL_READ_PLAN_INVALID");
   expect(recordContract.nativeSource).toContain("FROM legal_items legal_native");
   expect(recordContract.nativeSource).toContain("{scope}");
   expect(recordContract.nativeSource).toContain("{permission}");
