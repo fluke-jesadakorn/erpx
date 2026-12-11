@@ -4,23 +4,30 @@
 //! or TypeScript file is changed here. The retained owner SQL, pure projection
 //! and exact `{data: LayoutSnapshot}` HTTP transport already live in this crate
 //! (`page_layouts_read.rs`, `domain/page_layouts.rs`, `page_layouts_http.rs`).
-//! This module supplies the missing read-only Pg backend binding: composition
-//! resolves the session/Company/navigation/authority facts into
-//! [`PageLayoutsReadContext`], the owner executes the exact `page_layouts`
-//! SELECT on its scoped pool, and the existing router applies the envelope and
-//! security headers. The mutation half is intentionally not served: `command`
-//! fails closed until the advisory-lock/receipt writer is migrated, so the lead
-//! keeps the TypeScript POST path mounted separately.
+//! This module supplies the Pg backend bindings: composition resolves the
+//! session/Company/navigation/authority facts into
+//! [`PageLayoutsReadContext`] / [`PageLayoutsCommandContext`], the owner
+//! executes the exact `page_layouts` SELECT (read) and the retained
+//! advisory-lock/receipt/version-fenced transaction (command) on its scoped
+//! pool, and the existing router applies the envelope and security headers.
+//! Mount [`router_for_holdings_with_command`] to serve GET and POST; the
+//! read-only [`router_for_holdings`] keeps POST fail-closed.
 
 mod application;
 mod domain;
 mod http;
 mod postgres;
 
-pub use application::{PageLayoutsReadPort, ReadFuture, handle};
-pub use domain::{ReadQuery, project_snapshot, validate};
-pub use http::{
-    LaneTarget, NativePageLayoutsBackend, PageLayoutsReadAuthority, PageLayoutsReadContext,
-    router_for_holdings,
+pub use application::{
+    PageLayoutsCommandPort, PageLayoutsReadPort, ReadFuture, handle, handle_command,
 };
-pub use postgres::PgPageLayoutRead;
+pub use domain::{
+    CommandQuery, ReadQuery, command_hash, project_snapshot, replay_snapshot, validate,
+    validate_command,
+};
+pub use http::{
+    LaneTarget, NativePageLayoutsBackend, PageLayoutsCommandAuthority,
+    PageLayoutsCommandContext, PageLayoutsReadAuthority, PageLayoutsReadContext,
+    router_for_holdings, router_for_holdings_with_command,
+};
+pub use postgres::{PgPageLayoutCommand, PgPageLayoutRead};

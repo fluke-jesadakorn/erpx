@@ -4,8 +4,10 @@
 //! `LayoutSnapshot` wire value.
 
 use crate::adapters::page_layouts_read::{PageLayoutRow, select_layouts};
-use crate::domain::page_layouts::{decode_layout, is_configurable_page, layout_snapshot_json};
-use erpx_platform_shared_server::public::BusinessError;
+use crate::domain::page_layouts::{
+    PageLayoutAction, PageLayoutInput, decode_layout, is_configurable_page, layout_snapshot_json,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -83,6 +85,211 @@ pub fn project_snapshot(rows: &[PageLayoutRow], query: &ReadQuery) -> Result<Val
     ))
 }
 
+/// All facts the owner needs to execute the retained Holding-scoped command.
+/// `company`, `user`, `base` and `assignment` are the exact hash and bind
+/// facts of the retained service; `allowed_widget_ids` and `can_publish` are
+/// composition-resolved authority facts, never caller input. `key` is the
+/// transport Idempotency-Key already fenced by the HTTP router.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CommandQuery {
+    pub company: String,
+    pub page_key: String,
+    pub user: String,
+    pub base: String,
+    pub assignment: Option<String>,
+    pub allowed_widget_ids: BTreeSet<String>,
+    pub can_publish: bool,
+    pub key: String,
+    pub input: PageLayoutInput,
+}
+
+fn forbidden(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Forbidden, code, message)
+}
+
+fn conflict(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Conflict, code, message)
+}
+
+fn unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "WORK_LAYOUT_UNAVAILABLE",
+        "The native Work layout is unavailable.",
+    )
+}
+
+/// Pre-transaction command fence with the retained service's exact codes and
+/// order: role widget fence, publish authority, required layout, widget
+/// availability. Scope identifiers use the same bounds as the read fence.
+pub fn validate_command(query: &CommandQuery) -> Result<(), BusinessError> {
+    if !valid_id(&query.company)
+        || !valid_id(&query.user)
+        || !is_configurable_page(&query.page_key)
+        || query.page_key.len() > 128
+        || query.base.is_empty()
+        || query.base.len() > 200
+        || query
+            .assignment
+            .as_deref()
+            .is_some_and(|assignment| !valid_id(assignment))
+        || query.allowed_widget_ids.iter().any(|id| !valid_id(id))
+    {
+        return Err(invalid());
+    }
+    if query.allowed_widget_ids.is_empty() {
+        return Err(forbidden(
+            "PAGE_LAYOUT_FORBIDDEN",
+            "This page is unavailable for your current role.",
+        ));
+    }
+    if query.input.action == PageLayoutAction::Publish && !query.can_publish {
+        return Err(forbidden(
+            "LAYOUT_PUBLISH_FORBIDDEN",
+            "Company organization management is required to publish a layout.",
+        ));
+    }
+    if query.input.action != PageLayoutAction::Reset && query.input.layout.is_none() {
+        return Err(BusinessError::invalid(
+            "LAYOUT_REQUIRED",
+            "Provide a layout.",
+        ));
+    }
+    if query.input.layout.as_ref().is_some_and(|layout| {
+        layout
+            .widgets
+            .iter()
+            .any(|widget| !query.allowed_widget_ids.contains(&widget.id))
+    }) {
+        return Err(forbidden(
+            "WIDGET_UNAVAILABLE",
+            "A widget is unavailable for your current role.",
+        ));
+    }
+    Ok(())
+}
+
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+}
+
+/// The retained layout serialization: struct field order is the Zod schema
+/// order (`schemaVersion`, `widgets`; then `id`, `columns`, `height`,
+/// `hidden`), matching `JSON.stringify(parsed.layout)` byte for byte.
+pub fn layout_json(layout: &crate::domain::page_layouts::PageLayout) -> String {
+    serde_json::to_string(layout).unwrap_or_default()
+}
+
+/// Exact `JSON.stringify({user,company,base,pageKey,assignment,input})`
+/// preimage of the retained service. Object key order is insertion order in
+/// JavaScript, so it is assembled by hand here; an absent assignment is the
+/// JavaScript `undefined` case and the key is omitted entirely.
+pub fn hash_preimage(query: &CommandQuery) -> String {
+    let action = match query.input.action {
+        PageLayoutAction::Save => "save",
+        PageLayoutAction::Reset => "reset",
+        PageLayoutAction::Publish => "publish",
+    };
+    let layout = query
+        .input
+        .layout
+        .as_ref()
+        .map(layout_json)
+        .unwrap_or_else(|| "null".to_owned());
+    let mut preimage = String::from("{");
+    preimage.push_str(&format!("\"user\":{},", json_string(&query.user)));
+    preimage.push_str(&format!("\"company\":{},", json_string(&query.company)));
+    preimage.push_str(&format!("\"base\":{},", json_string(&query.base)));
+    preimage.push_str(&format!("\"pageKey\":{}", json_string(&query.page_key)));
+    if let Some(assignment) = &query.assignment {
+        preimage.push_str(&format!(",\"assignment\":{}", json_string(assignment)));
+    }
+    preimage.push_str(&format!(
+        ",\"input\":{{\"action\":{},\"expectedVersion\":{},\"layout\":{}}}",
+        json_string(action),
+        query.input.expected_version,
+        layout,
+    ));
+    preimage.push('}');
+    preimage
+}
+
+/// Lowercase hex SHA-256 of [`hash_preimage`], identical to the retained
+/// `createHash("sha256").update(JSON.stringify(...)).digest("hex")`.
+pub fn command_hash(query: &CommandQuery) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(hash_preimage(query).as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Receipt replay with the retained projection applied again: the stored
+/// snapshot is re-fenced to the caller's current widget allow-list and its
+/// `canPublish` is replaced by the current fact. A stored value that is not
+/// a snapshot object fails closed as unavailable.
+pub fn replay_snapshot(
+    result_json: &str,
+    allowed_widget_ids: &BTreeSet<String>,
+    can_publish: bool,
+) -> Result<Value, BusinessError> {
+    let mut replay: Value = serde_json::from_str(result_json).map_err(|_| unavailable())?;
+    let object = replay.as_object_mut().ok_or_else(unavailable)?;
+    if object.len() != 5
+        || ["personal", "organization", "version", "organizationVersion", "canPublish"]
+            .iter()
+            .any(|key| !object.contains_key(*key))
+    {
+        return Err(unavailable());
+    }
+    for side in ["personal", "organization"] {
+        let filtered = match object.get(side) {
+            Some(Value::Object(layout)) => {
+                let widgets = layout
+                    .get("widgets")
+                    .and_then(Value::as_array)
+                    .ok_or_else(unavailable)?;
+                Value::Object({
+                    let mut kept = layout.clone();
+                    kept.insert(
+                        "widgets".to_owned(),
+                        Value::Array(
+                            widgets
+                                .iter()
+                                .filter(|widget| {
+                                    widget
+                                        .get("id")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|id| allowed_widget_ids.contains(id))
+                                })
+                                .cloned()
+                                .collect(),
+                        ),
+                    );
+                    kept
+                })
+            }
+            Some(Value::Null) | None => Value::Null,
+            _ => return Err(unavailable()),
+        };
+        object.insert(side.to_owned(), filtered);
+    }
+    object.insert("canPublish".to_owned(), Value::Bool(can_publish));
+    Ok(replay)
+}
+
+pub fn idempotency_conflict() -> BusinessError {
+    conflict(
+        "IDEMPOTENCY_CONFLICT",
+        "Use the original command or a new key.",
+    )
+}
+
+pub fn version_conflict() -> BusinessError {
+    conflict(
+        "VERSION_CONFLICT",
+        "The saved layout changed. Reload the latest layout before saving.",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,5 +364,81 @@ mod tests {
         let mut bad = query();
         bad.user = "../bad".into();
         assert!(validate(&bad).is_err());
+    }
+
+    fn command_query() -> CommandQuery {
+        use crate::domain::page_layouts::{LayoutItem, PageLayout, PageLayoutAction, PageLayoutInput};
+        CommandQuery {
+            company: "acme-co".into(),
+            page_key: "people-directory".into(),
+            user: "user-1".into(),
+            base: "/holdings/acme/people".into(),
+            assignment: Some("assignment-1".into()),
+            allowed_widget_ids: BTreeSet::from(["w1".to_owned(), "w2".to_owned()]),
+            can_publish: true,
+            key: "wp-layout:save:1".into(),
+            input: PageLayoutInput {
+                action: PageLayoutAction::Save,
+                expected_version: 2,
+                layout: Some(PageLayout {
+                    schema_version: 1,
+                    widgets: vec![
+                        LayoutItem { id: "w1".into(), columns: 6, height: None, hidden: false },
+                        LayoutItem { id: "w2".into(), columns: 12, height: Some(400), hidden: true },
+                    ],
+                }),
+            },
+        }
+    }
+
+    #[test]
+    fn hash_preimage_matches_javascript_stringify_order() {
+        assert_eq!(
+            hash_preimage(&command_query()),
+            r#"{"user":"user-1","company":"acme-co","base":"/holdings/acme/people","pageKey":"people-directory","assignment":"assignment-1","input":{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false},{"id":"w2","columns":12,"height":400,"hidden":true}]}}}"#
+        );
+        let mut unassigned = command_query();
+        unassigned.assignment = None;
+        assert_eq!(
+            hash_preimage(&unassigned),
+            r#"{"user":"user-1","company":"acme-co","base":"/holdings/acme/people","pageKey":"people-directory","input":{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false},{"id":"w2","columns":12,"height":400,"hidden":true}]}}}"#
+        );
+        assert_eq!(command_hash(&command_query()).len(), 64);
+        assert_ne!(command_hash(&command_query()), command_hash(&unassigned));
+    }
+
+    #[test]
+    fn command_validation_uses_the_retained_codes_in_order() {
+        use crate::domain::page_layouts::PageLayoutAction;
+        assert!(validate_command(&command_query()).is_ok());
+        let mut bad = command_query();
+        bad.allowed_widget_ids.clear();
+        assert_eq!(validate_command(&bad).unwrap_err().code, "PAGE_LAYOUT_FORBIDDEN");
+        let mut bad = command_query();
+        bad.input.action = PageLayoutAction::Publish;
+        bad.can_publish = false;
+        assert_eq!(validate_command(&bad).unwrap_err().code, "LAYOUT_PUBLISH_FORBIDDEN");
+        let mut bad = command_query();
+        bad.input.layout = None;
+        assert_eq!(validate_command(&bad).unwrap_err().code, "LAYOUT_REQUIRED");
+        let mut bad = command_query();
+        bad.input.action = PageLayoutAction::Reset;
+        assert!(validate_command(&bad).is_ok());
+        let mut bad = command_query();
+        bad.input.layout.as_mut().unwrap().widgets[0].id = "gone".into();
+        assert_eq!(validate_command(&bad).unwrap_err().code, "WIDGET_UNAVAILABLE");
+    }
+
+    #[test]
+    fn replay_refilters_widgets_and_replaces_can_publish() {
+        let stored = r#"{"personal":{"schemaVersion":1,"widgets":[{"id":"w2","columns":12,"height":null,"hidden":false},{"id":"gone","columns":6,"height":null,"hidden":false}]},"organization":null,"version":3,"organizationVersion":0,"canPublish":true}"#;
+        let allowed = BTreeSet::from(["w2".to_owned()]);
+        let replay = replay_snapshot(stored, &allowed, false).unwrap();
+        assert_eq!(replay["personal"]["widgets"].as_array().unwrap().len(), 1);
+        assert_eq!(replay["personal"]["widgets"][0]["id"], "w2");
+        assert_eq!(replay["canPublish"], false);
+        assert_eq!(replay["organization"], serde_json::Value::Null);
+        assert!(replay_snapshot("not-json", &allowed, false).is_err());
+        assert!(replay_snapshot(r#"{"personal":null}"#, &allowed, false).is_err());
     }
 }

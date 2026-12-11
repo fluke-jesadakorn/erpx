@@ -3,9 +3,13 @@
 //! facts; this adapter keeps the pool and SQL inside the owner and delegates
 //! transport to the already-tested `page_layouts_http` router.
 
-use crate::adapters::native_r3_page_layouts_read::application::{PageLayoutsReadPort, handle};
-use crate::adapters::native_r3_page_layouts_read::domain::ReadQuery;
-use crate::adapters::native_r3_page_layouts_read::postgres::PgPageLayoutRead;
+use crate::adapters::native_r3_page_layouts_read::application::{
+    PageLayoutsCommandPort, PageLayoutsReadPort, handle, handle_command,
+};
+use crate::adapters::native_r3_page_layouts_read::domain::{CommandQuery, ReadQuery};
+use crate::adapters::native_r3_page_layouts_read::postgres::{
+    PgPageLayoutCommand, PgPageLayoutRead,
+};
 use crate::adapters::page_layouts_http::{
     PageLayoutsCommandHttpRequest, PageLayoutsHttpBackend, PageLayoutsHttpFuture,
     PageLayoutsHttpResponse, PageLayoutsHttpTarget, PageLayoutsReadHttpRequest,
@@ -46,8 +50,42 @@ fn unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
         "WORK_LAYOUT_COMMAND_UNAVAILABLE",
-        "The native Work layout command is not migrated.",
+        "The native Work layout command is not wired.",
     )
+}
+
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Composition-resolved facts for one Holding layout command. Mirrors
+/// [`PageLayoutsReadContext`] and adds the work assignment identity the
+/// retained request hash binds. None of these are caller input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PageLayoutsCommandContext {
+    pub company: String,
+    pub user: String,
+    pub base: String,
+    pub assignment: Option<String>,
+    pub allowed_widget_ids: BTreeSet<String>,
+    pub can_publish: bool,
+}
+
+/// Composition resolves the current Account session, Holding work context,
+/// navigation widget allow-list and Company authority from the request
+/// headers, exactly as the read authority. The command cannot be reached
+/// without a fact set from this trait.
+pub trait PageLayoutsCommandAuthority: Send + Sync {
+    fn context<'a>(
+        &'a self,
+        host: &'a str,
+        holding_slug: &'a str,
+        page_key: &'a str,
+        headers: &'a HeaderMap,
+    ) -> ContextFuture<'a, PageLayoutsCommandContext>;
 }
 
 fn configuration_invalid() -> BusinessError {
@@ -73,13 +111,17 @@ pub struct LaneTarget {
     pub origin: String,
 }
 
-/// Read-only `PageLayoutsHttpBackend`. Authoritative facts come from
-/// composition; SQL and projection stay in the owner. Commands fail closed:
-/// the advisory-lock/receipt writer remains TypeScript-owned until its own
-/// migration, and the lead must not point the POST path at this backend.
+/// `PageLayoutsHttpBackend` over the owner read and, when wired, the owner
+/// command. Authoritative facts come from composition; SQL and projection
+/// stay in the owner. A backend built with [`NativePageLayoutsBackend::new`]
+/// alone keeps POST fail-closed with `WORK_LAYOUT_COMMAND_UNAVAILABLE`:
+/// the lead wires the command with [`NativePageLayoutsBackend::with_command`]
+/// (or mounts [`router_for_holdings_with_command`]) to serve mutations.
 pub struct NativePageLayoutsBackend {
     read: Arc<dyn PageLayoutsReadPort>,
     authority: Arc<dyn PageLayoutsReadAuthority>,
+    command_port: Option<Arc<dyn PageLayoutsCommandPort>>,
+    command_authority: Option<Arc<dyn PageLayoutsCommandAuthority>>,
 }
 
 impl NativePageLayoutsBackend {
@@ -87,7 +129,22 @@ impl NativePageLayoutsBackend {
         read: Arc<dyn PageLayoutsReadPort>,
         authority: Arc<dyn PageLayoutsReadAuthority>,
     ) -> Self {
-        Self { read, authority }
+        Self {
+            read,
+            authority,
+            command_port: None,
+            command_authority: None,
+        }
+    }
+
+    pub fn with_command(
+        mut self,
+        command_port: Arc<dyn PageLayoutsCommandPort>,
+        command_authority: Arc<dyn PageLayoutsCommandAuthority>,
+    ) -> Self {
+        self.command_port = Some(command_port);
+        self.command_authority = Some(command_authority);
+        self
     }
 }
 
@@ -121,9 +178,35 @@ impl PageLayoutsHttpBackend for NativePageLayoutsBackend {
 
     fn command<'a>(
         &'a self,
-        _request: PageLayoutsCommandHttpRequest<'a>,
+        request: PageLayoutsCommandHttpRequest<'a>,
     ) -> PageLayoutsHttpFuture<'a, PageLayoutsHttpResponse> {
-        Box::pin(async { Err(unavailable()) })
+        Box::pin(async move {
+            let (port, authority) = match (&self.command_port, &self.command_authority) {
+                (Some(port), Some(authority)) => (port.clone(), authority.clone()),
+                _ => return Err(unavailable()),
+            };
+            let context = authority
+                .context(
+                    request.host,
+                    request.holding_slug,
+                    request.page_key,
+                    request.headers,
+                )
+                .await?;
+            let query = CommandQuery {
+                company: context.company,
+                page_key: request.page_key.to_owned(),
+                user: context.user,
+                base: context.base,
+                assignment: context.assignment,
+                allowed_widget_ids: context.allowed_widget_ids,
+                can_publish: context.can_publish,
+                key: request.key.to_owned(),
+                input: request.input,
+            };
+            let data = handle_command(port.as_ref(), query, now_millis()).await?;
+            Ok(PageLayoutsHttpResponse { data })
+        })
     }
 }
 
@@ -156,7 +239,8 @@ fn router_with_readers(
 
 /// Build the native read router with one Holding-scoped Pg pool per exact
 /// registered target. The lead mounts the returned Router; no composition or
-/// root Cargo file is edited in this module.
+/// root Cargo file is edited in this module. POST stays fail-closed on this
+/// constructor; use [`router_for_holdings_with_command`] to serve mutations.
 pub fn router_for_holdings(
     targets: Vec<(LaneTarget, DatabasePool)>,
     authority: Arc<dyn PageLayoutsReadAuthority>,
@@ -173,6 +257,45 @@ pub fn router_for_holdings(
             .collect(),
         authority,
     )
+}
+
+/// Build the native GET+POST router with one Holding-scoped Pg pool per
+/// exact registered target, serving both the owner read and the owner
+/// command on that pool. The lead mounts the returned Router.
+pub fn router_for_holdings_with_command(
+    targets: Vec<(LaneTarget, DatabasePool)>,
+    authority: Arc<dyn PageLayoutsReadAuthority>,
+    command_authority: Arc<dyn PageLayoutsCommandAuthority>,
+) -> Result<Router, BusinessError> {
+    let mut configured = Vec::with_capacity(targets.len());
+    let mut seen = BTreeSet::new();
+    for (target, pool) in targets {
+        if target.host.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || target.origin.is_empty()
+            || !seen.insert((target.host.clone(), target.holding_slug.clone()))
+        {
+            return Err(configuration_invalid());
+        }
+        let backend = NativePageLayoutsBackend::new(
+            Arc::new(PgPageLayoutRead::new(pool.clone())),
+            authority.clone(),
+        )
+        .with_command(
+            Arc::new(PgPageLayoutCommand::new(pool)),
+            command_authority.clone(),
+        );
+        configured.push(PageLayoutsHttpTarget {
+            host: target.host,
+            holding_slug: target.holding_slug,
+            origin: target.origin,
+            backend: Arc::new(backend),
+        });
+    }
+    if configured.is_empty() {
+        return Err(configuration_invalid());
+    }
+    page_layouts_router(configured)
 }
 
 #[cfg(test)]
@@ -367,6 +490,106 @@ mod tests {
             .0,
             404
         );
+        let _ = server.abort();
+    }
+
+    struct FixedCommand {
+        seen: Arc<Mutex<Vec<(String, bool, i64, bool)>>>,
+    }
+
+    impl PageLayoutsCommandPort for FixedCommand {
+        fn command(
+            &self,
+            query: CommandQuery,
+            _request_hash: String,
+            now: i64,
+        ) -> crate::adapters::native_r3_page_layouts_read::application::ReadFuture<
+            '_,
+            Value,
+        > {
+            self.seen.lock().unwrap().push((
+                query.key.clone(),
+                query.input.action
+                    == crate::domain::page_layouts::PageLayoutAction::Save
+                    && query.can_publish,
+                now,
+                query.assignment.is_some(),
+            ));
+            Box::pin(async move {
+                Ok(serde_json::json!({
+                    "personal": {"schemaVersion": 1, "widgets": [{"id": "w1", "columns": 6, "height": null, "hidden": false}]},
+                    "organization": null,
+                    "version": 3,
+                    "organizationVersion": 0,
+                    "canPublish": true,
+                }))
+            })
+        }
+    }
+
+    struct CommandAuthority;
+
+    impl PageLayoutsCommandAuthority for CommandAuthority {
+        fn context<'a>(
+            &'a self,
+            _host: &'a str,
+            _holding_slug: &'a str,
+            _page_key: &'a str,
+            _headers: &'a HeaderMap,
+        ) -> ContextFuture<'a, PageLayoutsCommandContext> {
+            Box::pin(async {
+                Ok(PageLayoutsCommandContext {
+                    company: "acme-co".into(),
+                    user: "user-1".into(),
+                    base: "/holdings/acme/people".into(),
+                    assignment: Some("assignment-1".into()),
+                    allowed_widget_ids: BTreeSet::from(["w1".to_owned(), "w2".to_owned()]),
+                    can_publish: true,
+                })
+            })
+        }
+    }
+
+    fn router_with_command(
+        seen: Arc<Mutex<Vec<(String, bool, i64, bool)>>>,
+    ) -> Router {
+        let read: Arc<dyn PageLayoutsReadPort> = Arc::new(Fixed {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        });
+        let backend = NativePageLayoutsBackend::new(read, Arc::new(Authority))
+            .with_command(Arc::new(FixedCommand { seen }), Arc::new(CommandAuthority));
+        page_layouts_router(vec![PageLayoutsHttpTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.jesadakorn.com".into(),
+            backend: Arc::new(backend),
+        }])
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn wired_post_executes_the_owner_command_and_returns_its_snapshot() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr, server) = spawn(router_with_command(seen.clone())).await;
+        let body = r#"{"action":"save","expectedVersion":2,"layout":{"schemaVersion":1,"widgets":[{"id":"w1","columns":6,"height":null,"hidden":false}]}}"#;
+        let raw = format!(
+            "POST /api/v1/holdings/acme/page-layouts/people-directory HTTP/1.1\r\nHost: acme.jesadakorn.com\r\nOrigin: https://acme.jesadakorn.com\r\nContent-Type: application/json\r\nIdempotency-Key: wp-layout:save:1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let (status, head, value) = http(addr, raw).await;
+        assert_eq!(status, 200);
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("cache-control: private, no-store")
+        );
+        assert_eq!(value.as_object().unwrap().len(), 1);
+        assert_eq!(value["data"]["version"], 3);
+        assert_eq!(value["data"]["personal"]["widgets"][0]["id"], "w1");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, "wp-layout:save:1");
+        assert!(seen[0].1 && seen[0].3);
         let _ = server.abort();
     }
 

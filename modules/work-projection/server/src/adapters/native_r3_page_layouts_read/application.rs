@@ -2,7 +2,9 @@
 //! projection are owned by the domain layer; this layer only dispatches to the
 //! injected owner reader. No SQL, transaction or authority lives here.
 
-use crate::adapters::native_r3_page_layouts_read::domain::{ReadQuery, project_snapshot, validate};
+use crate::adapters::native_r3_page_layouts_read::domain::{
+    CommandQuery, ReadQuery, command_hash, project_snapshot, validate, validate_command,
+};
 use crate::adapters::page_layouts_read::PageLayoutRow;
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
@@ -25,6 +27,31 @@ pub async fn handle(
     validate(&query)?;
     let rows = port.read(query.clone()).await?;
     project_snapshot(&rows, &query)
+}
+
+/// The owner executes the retained command in one transaction: advisory
+/// lock, idempotency receipt, version fence, layout upsert, re-read and
+/// receipt insert. Composition injects the Pg implementation; the HTTP
+/// adapter never sees a connection.
+pub trait PageLayoutsCommandPort: Send + Sync {
+    fn command(
+        &self,
+        query: CommandQuery,
+        request_hash: String,
+        now: i64,
+    ) -> ReadFuture<'_, Value>;
+}
+
+/// Validate once at the application boundary, hash with the retained
+/// preimage, then dispatch to the injected owner writer.
+pub async fn handle_command(
+    port: &dyn PageLayoutsCommandPort,
+    query: CommandQuery,
+    now: i64,
+) -> Result<Value, BusinessError> {
+    validate_command(&query)?;
+    let request_hash = command_hash(&query);
+    port.command(query, request_hash, now).await
 }
 
 #[cfg(test)]
@@ -86,5 +113,88 @@ mod tests {
         bad.page_key = "not-a-page".into();
         assert!(handle(&port, bad).await.is_err());
         assert!(port.seen.lock().unwrap().is_empty());
+    }
+
+    struct FixedCommand {
+        seen: Arc<Mutex<Vec<(String, String, i64)>>>,
+    }
+
+    impl PageLayoutsCommandPort for FixedCommand {
+        fn command(
+            &self,
+            query: CommandQuery,
+            request_hash: String,
+            now: i64,
+        ) -> ReadFuture<'_, Value> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push((query.key.clone(), request_hash, now));
+            Box::pin(async move {
+                Ok(serde_json::json!({
+                    "personal": null,
+                    "organization": null,
+                    "version": 3,
+                    "organizationVersion": 0,
+                    "canPublish": true,
+                }))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn command_validates_hashes_and_dispatches() {
+        use crate::domain::page_layouts::{PageLayoutAction, PageLayoutInput};
+        use crate::adapters::native_r3_page_layouts_read::domain::command_hash;
+        let port = FixedCommand {
+            seen: Arc::new(Mutex::new(Vec::new())),
+        };
+        let query = CommandQuery {
+            company: "acme-co".into(),
+            page_key: "people-directory".into(),
+            user: "user-1".into(),
+            base: "/holdings/acme/people".into(),
+            assignment: None,
+            allowed_widget_ids: BTreeSet::from(["w1".to_owned()]),
+            can_publish: false,
+            key: "wp-layout:save:9".into(),
+            input: PageLayoutInput {
+                action: PageLayoutAction::Reset,
+                expected_version: 2,
+                layout: None,
+            },
+        };
+        let expected_hash = command_hash(&query);
+        let value = handle_command(&port, query, 42).await.unwrap();
+        assert_eq!(value["version"], 3);
+        assert_eq!(
+            port.seen.lock().unwrap().as_slice(),
+            [("wp-layout:save:9".to_owned(), expected_hash, 42)]
+        );
+
+        let mut bad = CommandQuery {
+            company: "acme-co".into(),
+            page_key: "people-directory".into(),
+            user: "user-1".into(),
+            base: "/holdings/acme/people".into(),
+            assignment: None,
+            allowed_widget_ids: BTreeSet::from(["w1".to_owned()]),
+            can_publish: false,
+            key: "wp-layout:save:bad".into(),
+            input: PageLayoutInput {
+                action: PageLayoutAction::Publish,
+                expected_version: 0,
+                layout: None,
+            },
+        };
+        let error = handle_command(&port, bad.clone(), 42).await.unwrap_err();
+        assert_eq!(error.code, "LAYOUT_PUBLISH_FORBIDDEN");
+        bad.input.action = PageLayoutAction::Save;
+        bad.can_publish = true;
+        assert_eq!(
+            handle_command(&port, bad, 42).await.unwrap_err().code,
+            "LAYOUT_REQUIRED"
+        );
+        assert_eq!(port.seen.lock().unwrap().len(), 1);
     }
 }
