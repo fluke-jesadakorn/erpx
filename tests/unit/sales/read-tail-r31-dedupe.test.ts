@@ -206,6 +206,11 @@ describe('Sales read-tail r31 followup work-projection head', () => {
     expect(customers).toContain("'sales_rd_customer_followup_heads_purchase_read':'sales_rd_customer_followup_heads_purchase_deny'");
     expect(customers).toContain("'sales_rd_customer_followups_purchase_read':'sales_rd_customer_followups_purchase_deny'");
     expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,id],write)');
+    // followupIds repointed to the native list read; workspace caller retired here.
+    expect(customers).not.toContain('customerFollowupWorkspace');
+    expect(customers).toContain("'sales_rd_followup_list_purchase_read':'sales_rd_followup_list_purchase_deny'");
+    expect(customers).toContain("'sales_rd_followup_list_true'");
+    expect(customers).toContain('nativeSalesReadAll<Row>(kind,[...s.args,...purchase.args,null,null,id,id],write)');
     expect(customers).not.toContain("followupCustomerOrderRead(commerceProjectionSources.commerce_orders,'c.id,c.next_action,c.due_date,c.status,c.order_id,o.number order_number'");
     expect(purchases).not.toContain('`SELECT c.id,native.order_kind');
   });
