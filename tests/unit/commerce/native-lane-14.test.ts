@@ -17,7 +17,6 @@ import {
 import {
   nativeSalesCustomerOpenOrders,
   nativeSalesOrderCounts,
-  nativeSalesPricingProduct,
   nativeSalesPricingProducts,
   nativeSalesSupportOrderSource,
 } from '../../../modules/commerce/server/src/adapters/native-lane-14/sales-client';
@@ -34,7 +33,6 @@ const LANE14_COLUMNS = ['id', 'company_id', 'branch_id', 'department_id', 'kind'
 type CommerceLane14Row = Record<string, string | number | null>;
 const NATIVE_LANE14_SALES_CONFIG_ENV = 'ERPX_NATIVE_COMMERCE_LANE14_SALES_CONFIG';
 const SALES_PRODUCT_KEYS = ['id', 'sku', 'name', 'tax_bps'];
-const SALES_PRODUCT_POINT_KEYS = ['id', 'version'];
 const SALES_COUNT_KEYS = ['party_id', 'count'];
 const SALES_OPEN_ORDER_KEYS = ['id', 'number', 'kind', 'state', 'due_date', 'currency', 'total_minor', 'version'];
 const SALES_SUPPORT_KEYS = ['id'];
@@ -239,7 +237,6 @@ describe('native Commerce lane 14 workflow order reads', () => {
 
 describe('native Commerce lane 14 multi-holding Sales reads', () => {
   const productRow = { id: 'product-1', sku: 'SKU-1', name: 'Widget', tax_bps: 700 };
-  const productPoint = { id: 'product-1', version: 3 };
   const countRow = { party_id: 'party-1', count: 2 };
   const openOrder = {
     id: 'order-1', number: 'SO-1', kind: 'sales', state: 'confirmed',
@@ -301,7 +298,6 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
         if (salesMode === 'down') return respond(res, { error: { code: 'DOWN', message: 'down' } }, 503);
         if (salesMode === 'bad') return respond(res, { rows: [{ id: 'only-id' }] });
         if (url.pathname.endsWith('sales-pricing-products')) return respond(res, { rows: [productRow] });
-        if (url.pathname.endsWith('sales-pricing-product')) return respond(res, { row: productPoint });
         if (url.pathname.endsWith('sales-order-counts')) return respond(res, { rows: [countRow] });
         if (url.pathname.endsWith('sales-customer-open-orders')) return respond(res, { rows: [openOrder] });
         if (url.pathname.endsWith('sales-support-order-source')) return respond(res, { row: supportRow });
@@ -354,28 +350,25 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
     expect(retired.map(sha)).toEqual(SQL_ORACLES);
     expect(sha(retired.join('\n'))).toBe(SQL_JOINED_ORACLE);
     expect(sha(sorted(productRow))).toBe('091ea29c871fff5e9c70657ec69f0f648ac607a8183108cb10acfd47b4155f71');
-    expect(sha(sorted(productPoint))).toBe('62771ef3ad2fd314e49f310d1f4ed5cefc6893c7bd9a5c6061505bcad2e4be1c');
     expect(sha(sorted(countRow))).toBe('376f5551224c63e500583160ac14d19bcfbdd6b7be4bdf95c6c62909ec8333c4');
     expect(sha(sorted(openOrder))).toBe('991e393828df803bf5f238a07f556251f185014a57d91a3dfb10aaa771431cb4');
     expect(sha(sorted(supportRow))).toBe('6c08f1ca016a4892425c4e530f700f28a968a35512484ac68c37c8c96dd04f4f');
-    expect([SALES_PRODUCT_KEYS, SALES_PRODUCT_POINT_KEYS, SALES_COUNT_KEYS, SALES_OPEN_ORDER_KEYS, SALES_SUPPORT_KEYS].map(keys => keys.length))
-      .toEqual([4, 2, 2, 8, 1]);
+    expect([SALES_PRODUCT_KEYS, SALES_COUNT_KEYS, SALES_OPEN_ORDER_KEYS, SALES_SUPPORT_KEYS].map(keys => keys.length))
+      .toEqual([4, 2, 8, 1]);
     const salesSource = fs.readFileSync(path.join(root, 'modules/commerce/server/src/adapters/native-lane-14/sales-client.ts'), 'utf8');
     expect(salesSource).not.toContain('export const SALES_PRODUCT_KEYS');
     expect(salesSource).not.toContain('export const NATIVE_LANE14_SALES_CONFIG_ENV');
   });
 
-  it('delegates all five owner reads with isolated multi-Holding headers', async () => {
+  it('delegates all four owner reads with isolated multi-Holding headers', async () => {
     const db = {} as never;
     const fullActor = actor as never;
     expect((await salesPricingProducts(db, fullActor)).results).toEqual([productRow]);
-    expect(await nativeSalesPricingProduct(fullActor, 'product-1')).toEqual(productPoint);
     expect(await salesOrderCounts(db, fullActor, ['party-1', 'party-2'])).toEqual([countRow]);
     expect(await salesCustomerOpenOrders(db, fullActor, 'party-1')).toEqual([openOrder]);
     expect(await salesSupportOrderSource(db, fullActor, 'party-1')).toEqual(supportRow);
     expect(salesRequests.map(item => item.url)).toEqual([
       '/api/v1/holdings/acme/commerce/lane14/sales-pricing-products',
-      '/api/v1/holdings/acme/commerce/lane14/sales-pricing-product',
       '/api/v1/holdings/acme/commerce/lane14/sales-order-counts',
       '/api/v1/holdings/acme/commerce/lane14/sales-customer-open-orders',
       '/api/v1/holdings/acme/commerce/lane14/sales-support-order-source',
@@ -384,8 +377,8 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
       method: 'GET', host: 'acme.jesadakorn.com', origin: 'https://acme.jesadakorn.com',
       company: 'co-1', branch: 'br-1', department: undefined,
     });
-    expect(salesRequests[2]).toMatchObject({ method: 'POST', body: { partyIds: ['party-1', 'party-2'] } });
-    expect(salesRequests[3].record).toBe('party-1');
+    expect(salesRequests[1]).toMatchObject({ method: 'POST', body: { partyIds: ['party-1', 'party-2'] } });
+    expect(salesRequests[2].record).toBe('party-1');
   });
 
   it('selects the exact Holding and never falls back across pools', async () => {

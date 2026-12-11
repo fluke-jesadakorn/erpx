@@ -190,7 +190,6 @@ function send(
 }
 
 const SALES_PRODUCT_KEYS = ['id', 'sku', 'name', 'tax_bps'] as const;
-const SALES_PRODUCT_POINT_KEYS = ['id', 'version'] as const;
 const SALES_COUNT_KEYS = ['party_id', 'count'] as const;
 const SALES_OPEN_ORDER_KEYS = [
   'id', 'number', 'kind', 'state', 'due_date', 'currency', 'total_minor', 'version',
@@ -302,15 +301,6 @@ export async function nativeSalesPricingProducts(
   const response = await read(actor, 'sales-pricing-products', undefined, undefined);
   if (response.status !== 200) return responseFailure(response.status, response.value);
   return rowsReply(response.value, SALES_PRODUCT_KEYS, 10_000);
-}
-
-export async function nativeSalesPricingProduct(
-  actor: Actor,
-  id: string,
-): Promise<SalesRow | null> {
-  const response = await read(actor, 'sales-pricing-product', id, undefined);
-  if (response.status !== 200) return responseFailure(response.status, response.value);
-  return rowReply(response.value, SALES_PRODUCT_POINT_KEYS);
 }
 
 export async function nativeSalesOrderCounts(

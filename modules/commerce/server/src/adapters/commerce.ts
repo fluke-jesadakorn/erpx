@@ -51,7 +51,7 @@ import { createCommerceApplication, type CommerceUnit, type Row } from "@erpx/co
 import { orderSchema, transitionSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema } from "@erpx/commerce-server/domain/commerce";
 import type { Posting } from "@erpx/commerce-server/application/commerce";
 export type { Row } from "@erpx/commerce-server/application/commerce";
-export { orderSchema, transitionSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema, productSchema, warehouseSchema, commercePermissions } from "@erpx/commerce-server/domain/commerce";
+export { orderSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema, productSchema, warehouseSchema, commercePermissions } from "@erpx/commerce-server/domain/commerce";
 import { receiptQualityHoldSteps } from "@erpx/quality-server/public/quality";
 import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
 import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests-contract';
