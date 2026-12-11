@@ -733,6 +733,66 @@ pub trait PortalStageByteStore: Send + Sync {
     ) -> PortalFuture<'a, PortalStagePutOutcome>;
 }
 
+/// The retired `ports.readiness()` facts (`[{enabled,ready},{ready}]`): the
+/// malware scanner must be enabled and ready and the preview tools ready
+/// before any staging write.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortalScanReadiness {
+    pub scanner_enabled: bool,
+    pub scanner_ready: bool,
+    pub preview_ready: bool,
+}
+
+/// The settled scan state of one staged source (`scanAttachmentNow`'s
+/// returned `source_state`, collapsed to the portal's three verdicts).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortalScanState {
+    Available,
+    MalwareRejected,
+    Unavailable,
+}
+
+/// Synchronous scan attestation supplied by composition (the Files
+/// `run_next_attachment_scan` worker primitives over the per-Holding scan
+/// transactions): `readiness` is the process-global scanner/preview probe
+/// the retired stage awaited before its media checks, and `scan_now`
+/// drains the one pending scan for `source_id` on the verified Holding
+/// (`context_key`) and reports its settled state, re-reading the staged
+/// bytes from the store exactly like the retired scan drain. The staging
+/// owner maps the state, never the bytes.
+pub trait PortalScanNow: Send + Sync {
+    fn readiness<'a>(&'a self) -> PortalFuture<'a, PortalScanReadiness>;
+    fn scan_now<'a>(
+        &'a self,
+        context_key: &'a str,
+        source_id: &'a str,
+    ) -> PortalFuture<'a, PortalScanState>;
+}
+
+/// The unmounted scan port: readiness always refuses, so staging fails
+/// closed with the scanner-unavailable gate until composition mounts the
+/// real Files-backed probe.
+pub struct UnavailablePortalScanNow;
+
+impl PortalScanNow for UnavailablePortalScanNow {
+    fn readiness<'a>(&'a self) -> PortalFuture<'a, PortalScanReadiness> {
+        Box::pin(async {
+            Ok(PortalScanReadiness {
+                scanner_enabled: false,
+                scanner_ready: false,
+                preview_ready: false,
+            })
+        })
+    }
+    fn scan_now<'a>(
+        &'a self,
+        _context_key: &'a str,
+        _source_id: &'a str,
+    ) -> PortalFuture<'a, PortalScanState> {
+        Box::pin(async { Err(unavailable()) })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortalFileReadFacts {
     pub company_id: String,

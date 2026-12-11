@@ -29,8 +29,9 @@ use super::application::{
     PortalDetailSource, PortalDownloadAudit, PortalDownloadDeniedFacts, PortalDownloadSource,
     PortalFileBytes, PortalFileBytesWire, PortalFileReadFacts, PortalFuture, PortalIdentifiers,
     PortalPreferences, PortalReceipt, PortalRecoveryReceipt, PortalRecoveryStageFacts,
-    PortalSaveInput, PortalSnapshotInput, PortalSnapshotSource, PortalSource, PortalStageByteStore,
-    PortalStageInput, PortalStagePutOutcome, PortalUploadInput, PortalUploadRecoverySource,
+    PortalSaveInput, PortalScanNow, PortalScanReadiness, PortalScanState, PortalSnapshotInput,
+    PortalSnapshotSource, PortalSource, PortalStageByteStore, PortalStageInput,
+    PortalStagePutOutcome, PortalUploadInput, PortalUploadRecoverySource,
     PortalUploadStage, PortalUploadStore, PortalViewFacts, StagedPortalAttachment,
     normalize_billing,
 };
@@ -1951,6 +1952,41 @@ fn stage_upload_frozen() -> BusinessError {
     )
 }
 
+fn stage_scanner_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ATTACHMENT_SCANNER_UNAVAILABLE",
+        "File intake is unavailable until the malware scanner, current signatures, and preview tools are ready.",
+    )
+}
+
+/// The retired readiness gate: intake refuses until the scanner is enabled
+/// and ready and the preview tools are ready.
+fn require_scan_ready(readiness: PortalScanReadiness) -> Result<(), BusinessError> {
+    if !readiness.scanner_enabled || !readiness.scanner_ready || !readiness.preview_ready {
+        return Err(stage_scanner_unavailable());
+    }
+    Ok(())
+}
+
+/// The retired post-staging scan verdict: only `available` proceeds;
+/// `malware_rejected` is the caller's 422 and every other settled state
+/// (pending, quarantined, scan error) is the 503.
+fn require_scan_available(state: PortalScanState) -> Result<(), BusinessError> {
+    match state {
+        PortalScanState::Available => Ok(()),
+        PortalScanState::MalwareRejected => Err(BusinessError::invalid(
+            "LEGAL_UPLOAD_REJECTED",
+            "The upload was rejected by malware scanning.",
+        )),
+        PortalScanState::Unavailable => Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "LEGAL_SCAN_UNAVAILABLE",
+            "The upload could not pass malware scanning.",
+        )),
+    }
+}
+
 fn stage_idempotency_conflict() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -2030,17 +2066,21 @@ async fn put_stage_bytes(
 }
 
 /// Per-Holding Files staging owner (`stagePortalAttachment`): the intake
-/// freeze gates, the existing-draft read and storage quota, the exclusive
-/// quarantined put, then one transaction that re-reads the raced draft
-/// and writes the draft set/link, upload intent, quarantined source,
-/// link upload, pending scan, stored-original ledger and quarantine
-/// event. Dispatch is the verified Holding (`context_key`) and its
-/// composition-supplied stage byte store.
+/// freeze gates, the scanner/preview readiness gate, the existing-draft
+/// read and storage quota, the exclusive quarantined put, then one
+/// transaction that re-reads the raced draft and writes the draft
+/// set/link, upload intent, quarantined source, link upload, pending
+/// scan, stored-original ledger and quarantine event, and finally the
+/// synchronous scan-now attestation (on the already-staged replay path
+/// too, exactly like the retired unconditional scan). Dispatch is the
+/// verified Holding (`context_key`) and its composition-supplied stage
+/// byte store.
 pub struct PgPortalUploadStage {
     pools: BTreeMap<String, DatabasePool>,
     stores: BTreeMap<String, Arc<dyn PortalStageByteStore>>,
     clock: Arc<dyn Clock + Send + Sync>,
     identifiers: Arc<dyn PortalIdentifiers>,
+    scan_now: Arc<dyn PortalScanNow>,
 }
 
 impl PgPortalUploadStage {
@@ -2048,6 +2088,7 @@ impl PgPortalUploadStage {
         entries: Vec<(String, DatabasePool, Arc<dyn PortalStageByteStore>)>,
         clock: Arc<dyn Clock + Send + Sync>,
         identifiers: Arc<dyn PortalIdentifiers>,
+        scan_now: Arc<dyn PortalScanNow>,
     ) -> Result<Self, BusinessError> {
         let mut pools = BTreeMap::new();
         let mut stores = BTreeMap::new();
@@ -2073,6 +2114,7 @@ impl PgPortalUploadStage {
             stores,
             clock,
             identifiers,
+            scan_now,
         })
     }
 }
@@ -2086,6 +2128,7 @@ impl PortalUploadStage for PgPortalUploadStage {
         let store = self.stores.get(input.context_key).cloned();
         let clock = self.clock.clone();
         let identifiers = self.identifiers.clone();
+        let scan_now = self.scan_now.clone();
         Box::pin(async move {
             if attachments_v2_read_only() {
                 return Err(stage_read_only());
@@ -2093,6 +2136,7 @@ impl PortalUploadStage for PgPortalUploadStage {
             if attachment_uploads_frozen() {
                 return Err(stage_upload_frozen());
             }
+            require_scan_ready(scan_now.readiness().await?)?;
             if !valid_upload_media(input.media_type, input.bytes) {
                 return Err(BusinessError::invalid(
                     "LEGAL_UPLOAD_TYPE",
@@ -2318,6 +2362,11 @@ impl PortalUploadStage for PgPortalUploadStage {
                         .map_err(store_business)?
                 }
             };
+            require_scan_available(
+                scan_now
+                    .scan_now(input.context_key, &scope.source_id)
+                    .await?,
+            )?;
             Ok(StagedPortalAttachment {
                 set_id: scope.set_id.clone(),
                 link_id: scope.link_id.clone(),
@@ -3307,6 +3356,112 @@ mod tests {
         assert_eq!(error.code, "LEGAL_PORTAL_READ_UNAVAILABLE");
     }
 
+    #[derive(Clone, Default)]
+    struct FakePortalScanNow {
+        readiness: Option<PortalScanReadiness>,
+        state: Option<PortalScanState>,
+        calls: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl PortalScanNow for FakePortalScanNow {
+        fn readiness<'a>(&'a self) -> PortalFuture<'a, PortalScanReadiness> {
+            let readiness = self.readiness;
+            Box::pin(async move {
+                Ok(readiness.expect("fake readiness configured"))
+            })
+        }
+        fn scan_now<'a>(
+            &'a self,
+            context_key: &'a str,
+            source_id: &'a str,
+        ) -> PortalFuture<'a, PortalScanState> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("{context_key}|{source_id}"));
+            let state = self.state;
+            Box::pin(async move { Ok(state.expect("fake scan state configured")) })
+        }
+    }
+
+    fn scan_ready() -> PortalScanReadiness {
+        PortalScanReadiness {
+            scanner_enabled: true,
+            scanner_ready: true,
+            preview_ready: true,
+        }
+    }
+
+    #[test]
+    fn scan_readiness_gate_refuses_until_scanner_and_preview_are_ready() {
+        assert!(require_scan_ready(scan_ready()).is_ok());
+        for readiness in [
+            PortalScanReadiness {
+                scanner_enabled: false,
+                ..scan_ready()
+            },
+            PortalScanReadiness {
+                scanner_ready: false,
+                ..scan_ready()
+            },
+            PortalScanReadiness {
+                preview_ready: false,
+                ..scan_ready()
+            },
+        ] {
+            let error = require_scan_ready(readiness).unwrap_err();
+            assert_eq!(error.code, "ATTACHMENT_SCANNER_UNAVAILABLE");
+            assert_eq!(error.kind, FailureKind::Unavailable);
+            assert_eq!(
+                error.message,
+                "File intake is unavailable until the malware scanner, current signatures, and preview tools are ready."
+            );
+        }
+    }
+
+    #[test]
+    fn scan_verdict_maps_available_rejected_and_unavailable() {
+        assert!(require_scan_available(PortalScanState::Available).is_ok());
+        let rejected = require_scan_available(PortalScanState::MalwareRejected).unwrap_err();
+        assert_eq!(rejected.code, "LEGAL_UPLOAD_REJECTED");
+        assert_eq!(rejected.kind, FailureKind::InvalidInput);
+        assert_eq!(
+            rejected.message,
+            "The upload was rejected by malware scanning."
+        );
+        let unavailable = require_scan_available(PortalScanState::Unavailable).unwrap_err();
+        assert_eq!(unavailable.code, "LEGAL_SCAN_UNAVAILABLE");
+        assert_eq!(unavailable.kind, FailureKind::Unavailable);
+        assert_eq!(
+            unavailable.message,
+            "The upload could not pass malware scanning."
+        );
+    }
+
+    #[tokio::test]
+    async fn fake_scan_port_reports_readiness_and_records_the_staged_source() {
+        let scan = FakePortalScanNow {
+            readiness: Some(scan_ready()),
+            state: Some(PortalScanState::Available),
+            ..FakePortalScanNow::default()
+        };
+        assert_eq!(scan.readiness().await.unwrap(), scan_ready());
+        assert_eq!(
+            scan.scan_now("holding-1", "source-1").await.unwrap(),
+            PortalScanState::Available
+        );
+        assert_eq!(
+            scan.calls.lock().unwrap().as_slice(),
+            ["holding-1|source-1".to_owned()]
+        );
+        // The unmounted port refuses readiness, so the gate fires before
+        // any staging write can happen through it.
+        use crate::adapters::native_r3_legal_portal::UnavailablePortalScanNow;
+        let error = require_scan_ready(UnavailablePortalScanNow.readiness().await.unwrap())
+            .unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_SCANNER_UNAVAILABLE");
+    }
+
     #[test]
     fn recovery_wire_mapping_carries_the_staged_facts() {
         let wire = recovery_wire(staged_test_row(&sha256_hex(b"%PDF-1.7")));
@@ -3346,10 +3501,12 @@ mod tests {
 
     #[test]
     fn upload_stage_for_holdings_rejects_an_empty_dispatch_table() {
+        use crate::adapters::native_r3_legal_portal::UnavailablePortalScanNow;
         let result = PgPortalUploadStage::for_holdings(
             Vec::new(),
             Arc::new(FixedClock(7)),
             Arc::new(FixedIdentifiers),
+            Arc::new(UnavailablePortalScanNow),
         );
         assert!(matches!(result, Err(error) if error.code == "LEGAL_PORTAL_CONFIG_INVALID"));
     }
@@ -3366,6 +3523,13 @@ mod tests {
         let unit = &source[start..end];
         let at = |needle: &str| unit.find(needle).expect(needle);
         assert!(at("attachments_v2_read_only()") < at("attachment_uploads_frozen()"));
+        assert!(
+            at("attachment_uploads_frozen()") < at("scan_now.readiness().await?")
+        );
+        assert!(
+            at("scan_now.readiness().await?")
+                < at("valid_upload_media(input.media_type, input.bytes)")
+        );
         assert!(
             at("attachment_uploads_frozen()")
                 < at("valid_upload_media(input.media_type, input.bytes)")
@@ -3384,6 +3548,10 @@ mod tests {
         assert!(at("STAGE_LINK_UPLOAD_SQL") < at("STAGE_PENDING_SCAN_SQL"));
         assert!(at("STAGE_PENDING_SCAN_SQL") < at("STAGE_STORED_ORIGINAL_SQL"));
         assert!(at("STAGE_STORED_ORIGINAL_SQL") < at("STAGE_QUARANTINE_EVENT_SQL"));
+        // Scan-now attestation runs after the staging transaction, on the
+        // already-staged replay path too (the retired scan was unconditional).
+        assert!(at("STAGE_QUARANTINE_EVENT_SQL") < at(".scan_now("));
+        assert!(at(".scan_now(") < at("Ok(StagedPortalAttachment {"));
         let binds_start = source
             .find("async fn staged_source_on")
             .expect("staged_source_on");
