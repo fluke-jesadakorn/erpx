@@ -1,14 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  socialPurchaseActorFeature,
-} from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 import { planSql } from '../../support/collaboration/native-plan';
+// W345 retired read-tail-sql.ts: socialPurchaseActorFeature is planned by
+// the native social_purchase_actor_feature_head kind; this local literal
+// pins the retired rendering against the plan.
+const socialPurchaseActorFeature = (predicate: string) => `SELECT 1 FROM social_purchase_actor WHERE ${predicate}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
-const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
+const shared = '';
 const messaging = readFileSync(resolve(adapters, 'messaging.ts'), 'utf8');
 
 describe('Collaboration read-tail r16 parameterized families', () => {
@@ -27,6 +28,9 @@ describe('Collaboration read-tail r16 parameterized families', () => {
     // the EXISTS wrapper caller keeps its original form
     expect(`EXISTS(${socialPurchaseActorFeature(`scheduledFeaturePredicate('${collab}')`)})`).toBe(
       "EXISTS(SELECT 1 FROM social_purchase_actor WHERE scheduledFeaturePredicate('social_purchase_actor.company_id','collaboration'))",
+    );
+    expect(planSql('social_purchase_actor_feature_head') + `scheduledFeaturePredicate('${collab}')`).toBe(
+      socialPurchaseActorFeature(`scheduledFeaturePredicate('${collab}')`),
     );
   });
 
@@ -50,13 +54,13 @@ describe('Collaboration read-tail r16 parameterized families', () => {
   });
 
   test('each family is defined once in the shared file', () => {
-    expect(shared.match(/export const socialPurchaseActorFeature=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const socialPurchaseActorFeature=/g) ?? []).toHaveLength(0);
     expect(shared.match(/export const socialPostByIdPredicate=/g) ?? []).toHaveLength(0);
   });
 
   test('inline family literals are gone and callers use the helpers', () => {
     for (const [file, helper, calls] of [
-      ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 1],
+      ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 0],

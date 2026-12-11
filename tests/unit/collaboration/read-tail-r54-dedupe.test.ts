@@ -7,7 +7,7 @@ const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const obligations = src('work-package-obligations.ts');
 
 // Exact pre-r54 source lines frozen at the live HEAD before the fold. The two
@@ -67,7 +67,8 @@ describe('Collaboration read-tail r54 retirement check', () => {
     walk(srcRoot);
     // Two byte-identical source CTE heads -> one parameterized renderer.
     // -2 at the call site, +1 in the shared helper, net -1.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(320);
   });
 });

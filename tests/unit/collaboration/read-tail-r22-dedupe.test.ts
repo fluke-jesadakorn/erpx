@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
-const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const obligations = readFileSync(resolve(adapters, 'work-package-obligations.ts'), 'utf8');
 const purchases = readFileSync(resolve(adapters, 'work-social-purchases.ts'), 'utf8');
 // Byte-identical publish-receipt witness that appeared at two read sites:

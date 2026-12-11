@@ -13,7 +13,7 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const head = 'SELECT p.id FROM social_posts p WHERE ';
 const headSha = 'c3da7edb04fe72dc9065e3ba946bb8f4245ec66edcb10783b66c781bc0d47cdd';
 const call = (tail: string) => '${socialPostIdHead(`' + tail + '`)}';
@@ -179,7 +179,8 @@ describe('Collaboration read-tail r46 KPI pins', () => {
     // Three byte-identical post-id heads -> one owner-local renderer; the
     // four r45 settlement heads stay retired at 338. Net: 338 -> 336.
     // r47 merged the two owner/version guards into one renderer: 336 -> 335.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(338);
   });
 });

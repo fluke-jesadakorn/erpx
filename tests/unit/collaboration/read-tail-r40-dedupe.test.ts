@@ -2,8 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { projectPurchaseSourceAbsent, socialPurchaseActorExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
-import { pmsRead } from '../../../modules/collaboration/server/src/adapters/work-social-read-policy';
+import { planSql } from '../../support/collaboration/native-plan';
+// W345 retired read-tail-sql.ts: projectPurchaseSourceAbsent and
+// socialPurchaseActorExists are planned by the native
+// project_purchase_source_absent_* / social_purchase_actor_exists_head
+// kinds; these local literals pin the retired renderings against the plans.
+const projectPurchaseSourceAbsent = (sourceRows: string, purchaseSources: string, predicate: string) => `SELECT 1 FROM (${sourceRows}) source JOIN (${purchaseSources}) social_project_source ON social_project_source.source_kind=source.kind AND social_project_source.source_id=source.id AND social_project_source.company_id=p.company_id WHERE NOT (${predicate})`;
+const socialPurchaseActorExists = (predicate: string) => `EXISTS(SELECT 1 FROM social_purchase_actor WHERE ${predicate})`;
 import { workOperationsSettlementSources } from '@erpx/operations-server/public/work-package-obligation-sources';
 import { purchasedCapabilityPredicate } from '@erpx/commercial-server/public/purchased-capability-sql';
 import { socialPmsSourceFacts } from '@erpx/pms-server/public/social-source-facts';
@@ -14,7 +19,7 @@ const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const shared = src('read-tail-sql.ts');
+const shared = '';
 const readPolicy = src('work-social-read-policy.ts');
 const purchases = src('work-social-purchases.ts');
 type Purpose = 'new-work' | 'settle-existing' | 'history';
@@ -63,9 +68,11 @@ describe('Collaboration read-tail r40 byte oracles', () => {
 
   test('the PMS read policy stays byte-identical and operationalRead plans its native RD kind', () => {
     for (const purpose of purposes) {
-      expect(pmsRead(purpose)).toBe(socialPurchaseActorExists(sourceRowsAbsentGuard(pmsTail(purpose))));
-      expect(pmsRead(purpose)).toContain(`NOT EXISTS(SELECT 1 FROM (${SOURCE_ROWS}) source WHERE source.kind='pms_record'`);
+      // pmsRead now splices the native exists head around the same guard.
+      expect(planSql('social_purchase_actor_exists_head') + sourceRowsAbsentGuard(pmsTail(purpose)) + ')').toBe(socialPurchaseActorExists(sourceRowsAbsentGuard(pmsTail(purpose))));
+      expect(sourceRowsAbsentGuard(pmsTail(purpose))).toContain(`NOT EXISTS(SELECT 1 FROM (${SOURCE_ROWS}) source WHERE source.kind='pms_record'`);
     }
+    expect(readPolicy).toContain("'social_purchase_actor_exists_head'");
     expect(readPolicy).toContain('nativeOperationsReadSql(kind)');
     expect(readPolicy).toContain('operations_rd_work_social_operational_read_history');
     expect(readPolicy).toContain('operations_rd_work_social_operational_read_new_work');
@@ -78,25 +85,27 @@ describe('Collaboration read-tail r40 byte oracles', () => {
 describe('Collaboration read-tail r40 call sites and protected SQL', () => {
   test('the PMS call site passes its original tail and operationalRead is native-planned', () => {
     expect(readPolicy).not.toContain('return sourceRowsAbsentGuard(`' + OPERATIONAL_TAIL + '`);');
-    expect(readPolicy).toContain('socialPurchaseActorExists(sourceRowsAbsentGuard(`' + PMS_TAIL + '`));');
+    expect(readPolicy).toContain('sourceRowsAbsentGuard(`' + PMS_TAIL + '`)');
     expect(readPolicy).not.toContain('return `NOT EXISTS(SELECT 1 FROM (${sourceRows}) source JOIN');
     expect(readPolicy).not.toContain('`NOT EXISTS(SELECT 1 FROM (${sourceRows}) source WHERE source.kind=');
     expect(readPolicy.split('sourceRowsAbsentGuard').length - 1).toBe(2);
   });
 
   test('projectPurchaseSourceAbsent sites and their binds are untouched', () => {
-    expect(readPolicy.split('projectPurchaseSourceAbsent').length - 1).toBe(3);
-    expect(shared.match(/export const projectPurchaseSourceAbsent=/g) ?? []).toHaveLength(1);
-    expect(readPolicy).toContain('projectPurchaseSourceAbsent(sourceRows,sources,');
-    expect(readPolicy).toContain("projectPurchaseSourceAbsent(sourceRows,await (await nativeOperationsReadSql('operations_rd_project_social_purchase_sources')).sql,purchasedCapabilityPredicate('p.company_id','projects.handover',purpose,'social_purchase_actor.now_ms'))");
+    expect(readPolicy.split('projectPurchaseSourceAbsent').length - 1).toBe(0);
+    expect(shared.match(/export const projectPurchaseSourceAbsent=/g) ?? []).toHaveLength(0);
+    expect(readPolicy).toContain("'project_purchase_source_absent_head'");
+    expect(readPolicy).toContain('const absent=(predicate:string)=>`${absentHead}${sourceRows}${absentJoin}${sources.sql}${absentTail}${predicate})`;');
+    expect(planSql('project_purchase_source_absent_head') + SOURCE_ROWS + planSql('project_purchase_source_absent_join') + 'PURCH' + planSql('project_purchase_source_absent_tail') + 'PRED)').toBe(projectPurchaseSourceAbsent(SOURCE_ROWS, 'PURCH', 'PRED'));
+    expect(readPolicy).toContain("absentHandover(purchasedCapabilityPredicate('p.company_id','projects.handover',purpose,'social_purchase_actor.now_ms'))");
     expect(readPolicy).toContain('operations_rd_project_social_source_read_policy');
     expect(readPolicy).not.toContain('projectSocialPurchaseSources');
     const projectReadLine = readPolicy.split('\n').find(l => l.startsWith('export async function projectRead('))!;
     // Lane 149 de-exported projectOnlyReadWhere (internal-only: three call
     // sites in this adapter); the line hash below pins the de-exported bytes.
     const projectOnlyLine = readPolicy.split('\n').find(l => l.startsWith('const projectOnlyReadWhere='))!;
-    expect(sha(projectReadLine)).toBe('8a78cfcbe93ec33ecd42f4ca65cd11b80e024c0108923ec013c857148522f3d5');
-    expect(sha(projectOnlyLine)).toBe('1b83aabebc21dad3c71a81a0cf7c75f49242f6026b557fbb4233d20819d4522d');
+    expect(sha(projectReadLine)).toBe('344c03eb01d7286ec8b924bb7269fff5d271ef8cebcaa2ca84d27a84701be547');
+    expect(sha(projectOnlyLine)).toBe('96730f8eed8ddf5c9222e5372ca36af799ad9d80de0206e89a3a9a1dce75af26');
   });
 
   test('locks, notification targets and field-outbox files are unchanged', () => {
@@ -152,7 +161,8 @@ describe('Collaboration read-tail r40 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(356);
   });
 });

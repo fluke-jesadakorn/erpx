@@ -1653,6 +1653,29 @@ pub fn plan_values_statement(
         "social_purchase_actor_cte_head" => "WITH social_purchase_actor AS MATERIALIZED(SELECT ",
         "social_purchase_actor_cte_close" => ") ",
         "work_task_social_purchase_predicate_head" => "EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND ",
+        // Remaining read-tail-sql.ts family (W345): workforce scope exists,
+        // project-purchase source absence, PMS post-source guard, PMS source
+        // fact existence and the task-origin guard head. The owner owns the
+        // fixed bytes; callers splice only their registered rows, aliases,
+        // refs, tails and predicates in the original bind order:
+        // workforce = head+where+")", project absent =
+        // head+rows+join+purchase_sources+tail+predicate+")", pms guard =
+        // head+post+mid+tail+")", pms fact =
+        // head+rows+rows_close+alias+where+alias+id+source_ref+and+alias+company+company_ref+")",
+        // task-origin guard = quantifier+head+alias+tail.
+        "workforce_actor_scope_exists_head" => "EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE ",
+        "project_purchase_source_absent_head" => "SELECT 1 FROM (",
+        "project_purchase_source_absent_join" => ") source JOIN (",
+        "project_purchase_source_absent_tail" => ") social_project_source ON social_project_source.source_kind=source.kind AND social_project_source.source_id=source.id AND social_project_source.company_id=p.company_id WHERE NOT (",
+        "social_post_source_pms_guard_head" => "NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=",
+        "social_post_source_pms_guard_mid" => ".id AND ps.source_kind='pms_record'",
+        "social_pms_source_fact_exists_head" => "EXISTS(SELECT 1 FROM (",
+        "social_pms_source_fact_exists_rows_close" => ") ",
+        "social_pms_source_fact_exists_where" => " WHERE ",
+        "social_pms_source_fact_exists_id" => ".id=",
+        "social_pms_source_fact_exists_and" => " AND ",
+        "social_pms_source_fact_exists_company" => ".company_id=",
+        "social_task_origin_guard_head" => "SELECT 1 FROM social_task_origins ",
         "social_home_comments_page" => "WITH list AS (SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,parent.author_name AS parent_author_name,c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id WHERE c.post_id=? AND c.state='published') SELECT * FROM list  ORDER BY page_key DESC,id DESC LIMIT ?",
         "social_home_comments_page_cursor" => "WITH list AS (SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,parent.author_name AS parent_author_name,c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id WHERE c.post_id=? AND c.state='published') SELECT * FROM list WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?",
         // Work Social guard reads, byte-identical to the retired TS literals
@@ -2886,6 +2909,80 @@ mod tests {
         assert_eq!(
             format!("{}post.native_social)", planned[4]),
             "EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND post.native_social)"
+        );
+    }
+
+    #[test]
+    fn read_tail_remaining_fragments_are_owner_owned_bytes() {
+        let cases = [
+            (
+                "workforce_actor_scope_exists_head",
+                "EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE ",
+            ),
+            ("project_purchase_source_absent_head", "SELECT 1 FROM ("),
+            ("project_purchase_source_absent_join", ") source JOIN ("),
+            (
+                "project_purchase_source_absent_tail",
+                ") social_project_source ON social_project_source.source_kind=source.kind AND social_project_source.source_id=source.id AND social_project_source.company_id=p.company_id WHERE NOT (",
+            ),
+            (
+                "social_post_source_pms_guard_head",
+                "NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=",
+            ),
+            (
+                "social_post_source_pms_guard_mid",
+                ".id AND ps.source_kind='pms_record'",
+            ),
+            ("social_pms_source_fact_exists_head", "EXISTS(SELECT 1 FROM ("),
+            ("social_pms_source_fact_exists_rows_close", ") "),
+            ("social_pms_source_fact_exists_where", " WHERE "),
+            ("social_pms_source_fact_exists_id", ".id="),
+            ("social_pms_source_fact_exists_and", " AND "),
+            ("social_pms_source_fact_exists_company", ".company_id="),
+            (
+                "social_task_origin_guard_head",
+                "SELECT 1 FROM social_task_origins ",
+            ),
+        ];
+        let mut planned = Vec::new();
+        for (kind, sql) in cases {
+            let stmt = super::plan_values_statement(kind, &read_input(kind, &[]))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(stmt.sql, sql, "{kind}");
+            assert_eq!(stmt.values.len(), 0, "{kind}");
+            planned.push(stmt.sql);
+        }
+        // Compositions reproduce the retired read-tail-sql.ts helpers byte
+        // for byte: workforceActorScopeExists, projectPurchaseSourceAbsent,
+        // socialPostSourcePmsGuard, socialPmsSourceFactExists and
+        // socialTaskOriginGuard.
+        assert_eq!(planned[0].matches('?').count(), 3);
+        assert_eq!(
+            format!("{}WHERE_CLAUSE)", planned[0]),
+            "EXISTS(SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE WHERE_CLAUSE)"
+        );
+        assert_eq!(
+            format!(
+                "{}{}{}{}{}PREDICATE)",
+                planned[1], "SOURCE_ROWS", planned[2], "PURCHASE_SOURCES", planned[3]
+            ),
+            "SELECT 1 FROM (SOURCE_ROWS) source JOIN (PURCHASE_SOURCES) social_project_source ON social_project_source.source_kind=source.kind AND social_project_source.source_id=source.id AND social_project_source.company_id=p.company_id WHERE NOT (PREDICATE)"
+        );
+        assert_eq!(
+            format!("{}p{}TAIL)", planned[4], planned[5]),
+            "NOT EXISTS(SELECT 1 FROM social_post_sources ps WHERE ps.post_id=p.id AND ps.source_kind='pms_record'TAIL)"
+        );
+        assert_eq!(
+            format!(
+                "{}ROWS{}ALIAS{}ALIAS{}SRC{}ALIAS{}COMP)",
+                planned[6], planned[7], planned[8], planned[9], planned[10], planned[11]
+            ),
+            "EXISTS(SELECT 1 FROM (ROWS) ALIAS WHERE ALIAS.id=SRC AND ALIAS.company_id=COMP)"
+        );
+        assert_eq!(
+            format!("NOT EXISTS({}task_read_originTAIL", planned[12]),
+            "NOT EXISTS(SELECT 1 FROM social_task_origins task_read_originTAIL"
         );
     }
 

@@ -1,11 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { projectPurchaseSourceAbsent } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
+// W345 retired read-tail-sql.ts: the absent guard is planned by the native
+// project_purchase_source_absent_head / _join / _tail kinds; this local
+// literal pins the retired rendering against the plan.
+const projectPurchaseSourceAbsent = (sourceRows: string, purchaseSources: string, predicate: string) => `SELECT 1 FROM (${sourceRows}) source JOIN (${purchaseSources}) social_project_source ON social_project_source.source_kind=source.kind AND social_project_source.source_id=source.id AND social_project_source.company_id=p.company_id WHERE NOT (${predicate})`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
-const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
+const shared = '';
 const readPolicy = readFileSync(resolve(adapters, 'work-social-read-policy.ts'), 'utf8');
 // Byte-identical project-purchase source-absence guard that appeared in both
 // read-policy call sites in work-social-read-policy.ts. Only the trailing
@@ -20,22 +24,24 @@ const INLINE = `SELECT 1 FROM (\${sourceRows}) source JOIN (\${projectSocialPurc
 describe('Collaboration read-tail r21 parameterized project-purchase source-absence family', () => {
   test('projectPurchaseSourceAbsent stays byte-identical to both pre-dedupe literals', () => {
     expect(projectPurchaseSourceAbsent(SRC, PURCH, PREDICATE)).toBe(EXPECTED);
+    expect(planSql('project_purchase_source_absent_head') + SRC + planSql('project_purchase_source_absent_join') + PURCH + planSql('project_purchase_source_absent_tail') + PREDICATE + ')').toBe(EXPECTED);
     // The guard contributes exactly one SELECT; the joined fragments are supplied by callers.
     expect(projectPurchaseSourceAbsent(SRC, PURCH, PREDICATE).split('SELECT ').length - 1).toBe(1);
     expect(projectPurchaseSourceAbsent(SRC, PURCH, PREDICATE).split('JOIN (').length - 1).toBe(1);
   });
 
   test('the shared fragment is declared exactly once and the inline literals are gone', () => {
-    expect(shared.match(/export const projectPurchaseSourceAbsent=/g) ?? []).toHaveLength(1);
-    // one import + two call sites
-    expect(readPolicy.split('projectPurchaseSourceAbsent').length - 1).toBe(3);
+    expect(shared.match(/export const projectPurchaseSourceAbsent=/g) ?? []).toHaveLength(0);
+    expect(readPolicy.split('projectPurchaseSourceAbsent').length - 1).toBe(0);
+    // two native fetch sites (projectRead + presentation handover decision)
+    expect(readPolicy.split("'project_purchase_source_absent_head'").length - 1).toBe(2);
     expect(readPolicy).not.toContain(INLINE);
   });
 
   test('keeps the fragment read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     expect(projectPurchaseSourceAbsent(SRC, PURCH, PREDICATE)).not.toMatch(lockRe);
-    for (const line of readPolicy.split('\n').filter(l => l.includes('projectPurchaseSourceAbsent(') && !l.includes('import'))) {
+    for (const line of readPolicy.split('\n').filter(l => l.includes('project_purchase_source_absent'))) {
       expect(line).not.toMatch(lockRe);
     }
   });

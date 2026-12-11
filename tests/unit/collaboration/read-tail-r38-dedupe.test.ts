@@ -10,7 +10,7 @@ const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const settlement = src('work-package-obligation-sources.ts');
 const socialAi = src('social-ai.ts');
 const socialTask = src('social-task.ts');
@@ -134,7 +134,8 @@ describe('Collaboration read-tail r38 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(364);
   });
 });

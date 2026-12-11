@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPmsSourceFactExists } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+// W345 retired read-tail-sql.ts: the PMS fact guard is planned by the
+// native social_pms_source_fact_exists_* kinds; this local literal pins
+// the retired rendering against the plan.
+const socialPmsSourceFactExists = (rows: string, alias: string, sourceRef: string, companyRef: string) => `EXISTS(SELECT 1 FROM (${rows}) ${alias} WHERE ${alias}.id=${sourceRef} AND ${alias}.company_id=${companyRef})`;
 // W283 retired socialPostRevisionsFileAgg: the task-file revisions aggregate
 // is planned by the native work_task_social_file_revisions_agg kind; this
 // local literal pins the retired rendering against the plan.
@@ -16,7 +19,7 @@ const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const shared = src('read-tail-sql.ts');
+const shared = '';
 const socialPurchases = src('work-social-purchases.ts');
 const taskSource = src('work-task-purchase-source.ts');
 const ownerProjections = src('messaging-purchases.ts');
@@ -69,8 +72,10 @@ describe('Collaboration read-tail r37 byte oracles', () => {
       `EXISTS(SELECT 1 FROM (${pms}) native WHERE native.id=source.source_id AND native.company_id=p.company_id)`);
     expect(socialPmsSourceFactExists(pms, 's', 'r.id', '?')).toBe(
       `EXISTS(SELECT 1 FROM (${pms}) s WHERE s.id=r.id AND s.company_id=?)`);
-    expect(shared).toContain('WHERE ${alias}.id=${sourceRef} AND ${alias}.company_id=${companyRef})');
-    expect(shared.match(/export const socialPmsSourceFactExists=/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('WHERE ${alias}.id=${sourceRef} AND ${alias}.company_id=${companyRef})');
+    expect(shared.match(/export const socialPmsSourceFactExists=/g) ?? []).toHaveLength(0);
+    expect(planSql('social_pms_source_fact_exists_head') + pms + planSql('social_pms_source_fact_exists_rows_close') + 'included_pms' + planSql('social_pms_source_fact_exists_where') + 'included_pms' + planSql('social_pms_source_fact_exists_id') + 'native_source.source_id' + planSql('social_pms_source_fact_exists_and') + 'included_pms' + planSql('social_pms_source_fact_exists_company') + '${alias}.company_id)').toBe(
+      socialPmsSourceFactExists(pms, 'included_pms', 'native_source.source_id', '${alias}.company_id'));
   });
 });
 
@@ -98,8 +103,8 @@ describe('Collaboration read-tail r37 call sites and bind order', () => {
   });
 
   test('Rank3 all surviving TypeScript PMS source sites use the helper and keep kind/source_kind semantics', () => {
-    expect(workSource).toContain("${socialPmsSourceFactExists(socialPmsSourceFacts,'included_pms','native_source.source_id',`${alias}.company_id`)}");
-    expect(workSource).toContain("${socialPmsSourceFactExists(socialPmsSourceFacts,'source_pms','unresolved_source.source_id','p.company_id')}");
+    expect(workSource).toContain("${await socialPmsSourceFactExists(socialPmsSourceFacts,'included_pms','native_source.source_id',`${alias}.company_id`)}");
+    expect(workSource).toContain("${await socialPmsSourceFactExists(socialPmsSourceFacts,'source_pms','unresolved_source.source_id','p.company_id')}");
     expect(draftPolicy).toContain("'work_social_capability_sources'");
     // `kind` on requested/source rows, `source_kind` on source rows: neither was confused with the fact `id` column.
     expect(workSource).toContain("native_source.source_kind='pms_record'");
@@ -143,14 +148,9 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     // Lane 247 retired messagingTeamMemberGuard; the surviving renderers
     // are the internal revisions renderer and the PMS fact guard.
     expect(shared).not.toContain('messagingTeamMemberGuard');
-    const added = [
-      'export const socialPmsSourceFactExists=',
-    ];
-    for (const marker of added) {
-      const line = shared.split('\n').find(l => l.startsWith(marker))!;
-      expect(line).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-      expect(line.match(/SELECT /g) ?? []).toHaveLength(1);
-    }
+    expect(shared).not.toContain('export const socialPmsSourceFactExists=');
+    expect(planSql('social_pms_source_fact_exists_head')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
+    expect(planSql('social_pms_source_fact_exists_head').match(/SELECT /g) ?? []).toHaveLength(1);
     // W283 retired FileAgg and its internal renderer: the aggregate is
     // planned by the native work_task_social_file_revisions_agg kind.
     expect(shared).not.toContain('socialPostRevisionsFileAgg');
@@ -181,7 +181,8 @@ describe('Collaboration read-tail r37 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(370);
   });
 });

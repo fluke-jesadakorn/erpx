@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
-const shared = readFileSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'), 'utf8');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 
 // Lane 149 retired socialPostScopedRead and its three wrappers
 // (socialPostByIdPredicate, socialPostByIdGuard, readablePostHead): census
@@ -67,7 +67,8 @@ describe('Collaboration read-tail r55 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(302);
   });
 });

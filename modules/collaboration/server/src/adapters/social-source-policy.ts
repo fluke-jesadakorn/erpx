@@ -9,7 +9,7 @@ import { socialScopeKind } from '@erpx/collaboration-server/domain/social-source
 
 import { socialAssignmentAccessSql } from '@erpx/identity-access-server/public/collaboration-social-authorization';
 import { socialProjectAudienceSql } from '@erpx/projects-server/public/project-read-projections';
-import { socialPostSourcePmsGuard } from './read-tail-sql';
+import { nativeInboxSqlFragment } from './native-inbox-statements';
 
 export async function sourceAccessSql(alias = 'p', currentAssignment?: string,viewer?:{userId:string;now:string}) {
     const audience = `    ${alias}.audience_kind IS NULL OR ${alias}.audience_kind IN ('company','branch','department')
@@ -23,7 +23,9 @@ export async function sourceAccessSql(alias = 'p', currentAssignment?: string,vi
       ${socialProjectAudienceSql(alias)}))
 `;
     const handover = alias === 'p' ? (await nativeOperationsReadSql('operations_rd_project_social_handover_sources_readable')).sql : handoverSourcesReadableSql(alias, 'a.user_id');
-    return socialAssignmentAccessSql(alias, currentAssignment ? `AND (${socialPostSourcePmsGuard(alias, '')} OR a.id=${currentAssignment})` : '', audience, `${handover} AND ${socialPostSourcePmsGuard(alias, `
+    const [pmsGuardHead, pmsGuardMid] = await Promise.all([nativeInboxSqlFragment('system', 'social_post_source_pms_guard_head'), nativeInboxSqlFragment('system', 'social_post_source_pms_guard_mid')]);
+    const pmsGuard = (tail: string) => `${pmsGuardHead}${alias}${pmsGuardMid}${tail})`;
+    return socialAssignmentAccessSql(alias, currentAssignment ? `AND (${pmsGuard('')} OR a.id=${currentAssignment})` : '', audience, `${handover} AND ${pmsGuard(`
     AND NOT EXISTS(SELECT 1 FROM (${pmsSourcesSql}) pr WHERE pr.id=ps.source_id
       AND pr.company_id=${alias}.company_id AND ${pmsSourceReadableSql("pr", 'a.user_id', 'a.id')})`)}`,viewer);
 }

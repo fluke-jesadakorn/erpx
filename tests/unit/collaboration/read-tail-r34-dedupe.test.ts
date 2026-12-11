@@ -1,13 +1,16 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialTaskOriginGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 import { planSql } from '../../support/collaboration/native-plan';
+// W345 retired read-tail-sql.ts: the task-origin head is planned by the
+// native social_task_origin_guard_head kind; this local literal pins the
+// retired rendering against the plan.
+const socialTaskOriginGuard = (quantifier: string, alias: string, tail: string) => `${quantifier}SELECT 1 FROM social_task_origins ${alias}${tail}`;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
-const shared = src('read-tail-sql.ts');
+const shared = '';
 const policy = src('work-task-read-policy.ts');
 const purchase = src('work-task-purchase-source.ts');
 
@@ -27,11 +30,13 @@ describe('Collaboration read-tail r34 parameterized families', () => {
  OR NOT EXISTS(\${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE \${scope.where}
  AND \${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})})))`);
     expect(socialTaskOriginGuard('EXISTS(', 'origin', ' JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND ${workSocialNativePostPredicate(\'post\')})')).toBe(`EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND \${workSocialNativePostPredicate('post')})`);
-    expect(shared.match(/export const socialTaskOriginGuard=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const socialTaskOriginGuard=/g) ?? []).toHaveLength(0);
+    expect('NOT EXISTS(' + planSql('social_task_origin_guard_head') + 'task_read_origin' + `\n LEFT JOIN social_posts p ON p.id=task_read_origin.post_id AND p.company_id=\${taskId===undefined?'t.company_id':'?'}\n WHERE task_read_origin.task_id=\${taskId===undefined?'t.id':'?'} AND (p.id IS NULL OR p.state<>'published'\n OR NOT EXISTS(\${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE \${scope.where}\n AND \${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})})))`).toBe(socialTaskOriginGuard('NOT EXISTS(', 'task_read_origin', `\n LEFT JOIN social_posts p ON p.id=task_read_origin.post_id AND p.company_id=\${taskId===undefined?'t.company_id':'?'}\n WHERE task_read_origin.task_id=\${taskId===undefined?'t.id':'?'} AND (p.id IS NULL OR p.state<>'published'\n OR NOT EXISTS(\${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE \${scope.where}\n AND \${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})})))`));
   });
 
   test('all five call sites use the shared head and dropped their inline heads', () => {
-    expect(policy).toContain("socialTaskOriginGuard('NOT EXISTS(','task_read_origin',");
+    expect(policy).toContain("'social_task_origin_guard_head'");
+    expect(policy).not.toContain('socialTaskOriginGuard');
     // W329: the purchase-source call site now fetches the native-owned
     // work_task_social_purchase_predicate_head fragment; the shared TS
     // guard stays for the remaining queued/policy call sites.
@@ -92,7 +97,8 @@ describe('Collaboration read-tail r34 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(375);
   });
 });

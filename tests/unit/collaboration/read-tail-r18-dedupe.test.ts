@@ -5,7 +5,7 @@ import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
-const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const socialText = readFileSync(resolve(adapters, 'social-text.ts'), 'utf8');
 const socialHome = readFileSync(resolve(adapters, 'social-home.ts'), 'utf8');
 

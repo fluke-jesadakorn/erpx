@@ -15,7 +15,7 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const messaging = src('messaging.ts');
 const nativeMessaging = src('messaging_native.rs');
 const obligations = src('work-package-obligations.ts');
@@ -188,7 +188,8 @@ describe('Collaboration read-tail r44 KPI pins', () => {
     // Latest-message tail 2->1 (-1), absent-social-post guard 2->1 (-1) and
     // handover ack join 2->1 (-1): 344 -> 341. Prior exact pins were refreshed
     // only where 341 replaced 344; locks and notification targets were untouched.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(344);
   });
 });

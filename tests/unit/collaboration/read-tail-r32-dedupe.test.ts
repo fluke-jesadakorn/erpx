@@ -7,7 +7,7 @@ const socialAiMonthlyUsageCount = (cols: string) => `SELECT ${cols} FROM social_
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const planner = src('notification_statement.rs');
 const agent = src('social-agent.ts');
 const socialHome = src('social-home.ts');
@@ -126,7 +126,8 @@ describe('Collaboration read-tail r32 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(375);
   });
 });

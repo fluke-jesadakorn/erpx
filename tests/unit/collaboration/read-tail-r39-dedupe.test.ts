@@ -2,14 +2,18 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialPurchaseActorCte } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { planSql } from '../../support/collaboration/native-plan';
+// W345 retired read-tail-sql.ts: the actor CTE is planned by the native
+// social_purchase_actor_cte_head / _close kinds; this local literal pins
+// the retired rendering against the plan.
+const socialPurchaseActorCte = (body: string) => `WITH social_purchase_actor AS MATERIALIZED(SELECT ${body}) `;
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const shared = src('read-tail-sql.ts');
+const shared = '';
 const readPolicy = src('work-social-read-policy.ts');
 const draftPolicy = src('work-social-draft-policy.ts');
 const purchases = src('work-social-purchases.ts');
@@ -43,8 +47,11 @@ describe('Collaboration read-tail r39 byte oracles', () => {
       expect(socialPurchaseActorCte(body)).toBe('WITH social_purchase_actor AS MATERIALIZED(SELECT ' + body + ') ');
     }
     expect(socialPurchaseActorCte('x').endsWith(') ')).toBe(true);
-    expect(shared).toContain('export const socialPurchaseActorCte=(body:string)=>`WITH social_purchase_actor AS MATERIALIZED(SELECT ${body}) `;');
-    expect(shared.match(/export const socialPurchaseActorCte=/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('export const socialPurchaseActorCte=(body:string)=>`WITH social_purchase_actor AS MATERIALIZED(SELECT ${body}) `;');
+    expect(shared.match(/export const socialPurchaseActorCte=/g) ?? []).toHaveLength(0);
+    for (const body of [selectedBody, currentBody, queuedBody]) {
+      expect(planSql('social_purchase_actor_cte_head') + body + planSql('social_purchase_actor_cte_close')).toBe(socialPurchaseActorCte(body));
+    }
   });
 
   // requestedSourcesSelect and requestedSourcesJsonb retired: both requested-
@@ -59,14 +66,16 @@ describe('Collaboration read-tail r39 byte oracles', () => {
 describe('Collaboration read-tail r39 call sites and binds', () => {
 
   test('Rank2 all three sites pass clock/authority bodies and keep their binds', () => {
-    expect(readPolicy).toContain('prefix:socialPurchaseActorCte(`' + selectedBody + '`)');
-    expect(readPolicy).toContain('prefix:socialPurchaseActorCte(`' + currentBody + '`)');
+    expect(readPolicy).toContain('prefix:`${cteHead}?::text user_id,?::text assignment_id,?::text role,?::text company_id,${clock} now_ms WHERE ${workforceHead}${current.where})${cteClose}`');
+    expect(readPolicy).toContain('prefix:`${cteHead}g.user_id,g.id assignment_id,g.role,g.company_id,${clock} now_ms FROM assignments g WHERE g.user_id=? AND g.company_id=? AND (?::text IS NULL OR g.id=?) AND iam_assignment_active(g.id,${clock}) AND iam_principal_active(g.user_id,g.company_id,${clock})${cteClose}`');
+    expect(readPolicy).toContain("'social_purchase_actor_cte_head'");
     expect(readPolicy).toContain('args:[actor.userId,actor.assignmentId,actor.role,actor.companyId,actor.companyId,actor.branchId,actor.departmentId,...current.args] as SqlValue[]');
     expect(readPolicy).toContain('args:[actor.userId,actor.companyId,actor.assignmentId??null,actor.assignmentId??null] as SqlValue[]');
-    expect(purchases).toContain('EXISTS(${socialPurchaseActorCte(`' + queuedBody + '`)}SELECT 1 FROM social_purchase_actor WHERE ');
+    expect(purchases).toContain('EXISTS(${cteHead}${actor}->>\'userId\' user_id,${actor}->>\'assignmentId\' assignment_id,${actor}->>\'role\' role,pending.company_id,${now} now_ms WHERE ${queuedSocialReplyAuthorityPredicate()}${cteClose}${featureHead}${runtime} AND ${access})');
     expect(readPolicy).not.toContain('prefix:`WITH social_purchase_actor AS MATERIALIZED(SELECT');
     expect(purchases).not.toContain('EXISTS(WITH social_purchase_actor AS MATERIALIZED(SELECT');
-    expect(purchases).toContain("import {socialPurchaseActorCte} from './read-tail-sql';");
+    expect(purchases).not.toContain('socialPurchaseActorCte');
+    expect(purchases).not.toContain("from './read-tail-sql'");
   });
 
   test('Rank3 both sites send the closed source kinds with the JSON bind order', () => {
@@ -95,13 +104,9 @@ describe('Collaboration read-tail r39 isolation of protected SQL', () => {
   });
 
   test('no helper added a lock, write or notification statement', () => {
-    for (const marker of [
-      'export const socialPurchaseActorCte=',
-    ]) {
-      const line = shared.split('\n').find(l => l.startsWith(marker))!;
-      expect(line).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
-      expect(line.match(/SELECT /g) ?? []).toHaveLength(1);
-    }
+    expect(shared).not.toContain('export const socialPurchaseActorCte=');
+    expect(planSql('social_purchase_actor_cte_head')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/);
+    expect(planSql('social_purchase_actor_cte_head').match(/SELECT /g) ?? []).toHaveLength(1);
   });
 });
 
@@ -123,7 +128,8 @@ describe('Collaboration read-tail r39 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(360);
   });
 });

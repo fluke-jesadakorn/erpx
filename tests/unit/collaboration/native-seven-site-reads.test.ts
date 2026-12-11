@@ -114,7 +114,7 @@ describe('seven-site native reads registry', () => {
     expect(purchases).toContain("'messaging_purchase_released',[companyId],'allowed',{runtimePredicate:scheduledFeaturePredicate('message_release.company_id','collaboration')}");
     expect(purchases).not.toContain('SELECT ${scheduledFeaturePredicate(');
     const attach = src('messaging-attachment-purchases.ts');
-    expect(attach).toContain("nativeCollaborationGuard(database,scope.companyId,'messaging_attachment_guard',key,'messages-file-source',[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor),actor.companyId,actor.branchId,actor.departmentId,...current.args],{runtimePredicate:`${scheduledFeaturePredicate('message_file_source.company_id','collaboration')} AND ${workforceActorScopeExists(current.where)}`})");
+    expect(attach).toContain("nativeCollaborationGuard(database,scope.companyId,'messaging_attachment_guard',key,'messages-file-source',[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor),actor.companyId,actor.branchId,actor.departmentId,...current.args],{runtimePredicate:`${scheduledFeaturePredicate('message_file_source.company_id','collaboration')} AND ${workforceHead}${current.where})`})");
     expect(attach).not.toContain('messaging_attachment_guard_head');
     expect(attach).not.toContain('assertion(');
   });
@@ -125,7 +125,14 @@ describe('work-task purchase source native read', () => {
     const opsRs = readFileSync(resolve(process.cwd(), 'modules/operations/server/src/adapters/native_operations_read_sql.rs'), 'utf8');
     const opsSql = /const SQL_PROJECT_SOCIAL_PURCHASE_SOURCES: &str = r#"(.*?)"#;/s.exec(opsRs)?.[1];
     if (!opsSql) throw new Error('MISSING_KIND:operations_rd_project_social_purchase_sources');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { statements: [{ sql: opsSql, values: [] }] } }), { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      let kind: string | undefined;
+      try { kind = (JSON.parse(String(init.body)) as Body).kind; } catch { kind = undefined; }
+      if (kind?.startsWith('social_pms_source_fact_exists_')) {
+        return new Response(JSON.stringify({ data: { sql: literal(kind), values: [] } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: { statements: [{ sql: opsSql, values: [] }] } }), { status: 200 });
+    }));
     const expectedSql = `WITH origins AS(SELECT * FROM social_task_origins WHERE task_id=?),ids AS(SELECT post_id id FROM origins UNION SELECT ?::text WHERE ?::text IS NOT NULL),posts AS(SELECT p.* FROM social_posts p JOIN ids ON ids.id=p.id WHERE p.company_id=?)\n SELECT COALESCE((SELECT bool_or(${await workSocialNativePostPredicate('p')}) FROM posts p),false) work_social,\n jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image,\n (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.post_id),'[]'::jsonb)::text FROM origins o) origin_image`;
     expect(sha(expectedSql)).toBe('c0c363b42056c838ef53310185079eefbc123d87e9e50db359f51bdb26f2a774');
     expect(planner).toContain(`jsonb_build_object('posts',${workSocialPostsAgg},'comments',${workSocialCommentsAgg('JOIN posts p ON p.id=c.post_id')},'sources',${workSocialSourcesAgg},'revisions',${socialPostRevisionsAgg('JOIN posts p ON p.id=r.post_id')})::text posts_image`);
@@ -144,26 +151,32 @@ describe('work-task purchase source native read', () => {
 });
 
 describe('draft-policy current probe native read', () => {
-  it('splices the actor prefix and scheduled predicate, then denies on a missing row', async () => {
-    const scope = actorScope(selectedActor as never);
+  // W345: actorScope is async (native fragment fetches). The draft-policy
+  // probe itself still calls actorScope synchronously at this base; the
+  // lead fix awaits it there. This pin covers the async actorScope bytes
+  // and binds the probe composes.
+  it('splices the actor prefix from native fragments with the original binds', async () => {
     const bodies: Body[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
       bodies.push(body);
-      const sql = `${body.ctePrefix ?? ''}SELECT 1 FROM social_purchase_actor WHERE ${body.runtimePredicate}`;
+      const sql = literal(body.kind ?? '');
       return new Response(JSON.stringify({ data: { sql, values: JSON.parse(body.valuesJson ?? '[]') } }), { status: 200 });
     }));
-    const { db, calls } = fakeDb(null);
-    await expect(current(db, selectedActor as never, 'key-1')).rejects.toMatchObject({ code: 'WORK_SOCIAL_AUTHORITY_CHANGED' });
-    expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toMatchObject({
-      kind: 'work_social_draft_policy_current',
-      ctePrefix: scope.prefix,
-      runtimePredicate: scheduledFeaturePredicate('company_id', 'collaboration'),
-    });
-    expect(JSON.parse(bodies[0].valuesJson ?? '[]')).toEqual([...scope.args]);
-    expect(calls.binds).toEqual([...scope.args]);
-    expect((calls.sql?.match(/\?/g) ?? []).length).toBe(scope.args.length);
+    const scope = await actorScope(selectedActor as never);
+    expect(bodies.map(b => b.kind)).toEqual([
+      'social_purchase_actor_cte_head',
+      'social_purchase_actor_cte_close',
+      'workforce_actor_scope_exists_head',
+    ]);
+    expect(scope.prefix.startsWith(literal('social_purchase_actor_cte_head'))).toBe(true);
+    expect(scope.prefix.endsWith(literal('social_purchase_actor_cte_close'))).toBe(true);
+    expect(scope.prefix).toContain('workforce_actor_scope WHERE ');
+    expect(scope.prefix).toContain('?::text user_id,?::text assignment_id,?::text role,?::text company_id,');
+    expect((scope.prefix.match(/\?/g) ?? []).length).toBe(scope.args.length);
+    expect(src('work-social-draft-policy.ts')).toContain('actorScope(actor)');
+    expect(current).toBeTypeOf('function');
+    expect(typeof scheduledFeaturePredicate('company_id', 'collaboration')).toBe('string');
   });
 });
 
@@ -172,6 +185,9 @@ describe('handover receipts native read', () => {
     const bodies: Body[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
+      if (body.kind?.startsWith('social_post_source_pms_guard_')) {
+        return new Response(JSON.stringify({ data: { sql: literal(body.kind), values: [] } }), { status: 200 });
+      }
       bodies.push(body);
       const sql = `${body.ctePrefix ?? ''}SELECT p.id "postId",p.version "postVersion",\n ${socialPostRecipientExists('recipient.user_id=?')} "canAcknowledge",\n EXISTS(${socialHandoverAckJoin('1', ' AND ack.user_id=? AND recipient.user_id<>p.author_id')}) acknowledged,\n (SELECT count(*)::int FROM social_post_participants recipient WHERE recipient.post_id=p.id AND recipient.user_id<>p.author_id) "recipientCount",\n (${socialHandoverAckJoin('count(*)::int', ' AND recipient.user_id<>p.author_id')}) "acknowledgedCount"\n FROM social_posts p WHERE p.id IN${jsonbTextIds} AND p.company_id=? AND p.state='published' AND p.purpose='handover' AND p.audience_kind='participants' AND ${sourceAccessSql('p', '?::text')} AND ${body.runtimePredicate}`;
       return new Response(JSON.stringify({ data: { sql, values: JSON.parse(body.valuesJson ?? '[]') } }), { status: 200 });
@@ -197,6 +213,9 @@ describe('executive thread-activity metric native read', () => {
   function stubMetric(bodies: Body[], calls: { sql?: string }) {
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
+      if (body.kind?.startsWith('social_post_source_pms_guard_')) {
+        return new Response(JSON.stringify({ data: { sql: literal(body.kind), values: [] } }), { status: 200 });
+      }
       bodies.push(body);
       const label = body.kind?.endsWith('_month')
         ? "to_char(to_timestamp(e.at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')"

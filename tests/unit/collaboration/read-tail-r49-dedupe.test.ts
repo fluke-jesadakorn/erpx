@@ -12,7 +12,7 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 
 // Exact pre-r49 rendered AI-usage reads at BEFORE=334, pinned by SHA so the byte
 // identity of both retired helper heads cannot drift silently. The r49 merge only
@@ -201,7 +201,8 @@ describe('Collaboration read-tail r49 KPI pins', () => {
     // Two byte-identical 35-byte AI-usage heads -> one shared renderer with two
     // thin wrappers: 334 -> 333. r50 folds the two revisions aggregates into one
     // alias-parameterized renderer: 333 -> 332.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(334);
   });
 });

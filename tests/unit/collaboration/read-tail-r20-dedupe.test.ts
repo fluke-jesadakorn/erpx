@@ -5,7 +5,7 @@ import { planSql } from '../../support/collaboration/native-plan';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
-const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const purchases = readFileSync(resolve(adapters, 'work-social-purchases.ts'), 'utf8');
 // Byte-identical identity prefix that appeared in both social_agent_replies
 // lease guards in work-social-purchases.ts. Only the trailing state predicate

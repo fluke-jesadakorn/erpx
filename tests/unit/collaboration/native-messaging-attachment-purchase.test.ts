@@ -31,7 +31,8 @@ describe('Messaging attachment purchase witness and guard', () => {
     for (const kind of KINDS) expect(planner).toContain(`"${kind}" =>`);
     expect(planner).toContain('"messaging_attachment_guard"');
     expect(adapter).toContain("nativeOwnerReadFirst<{id:string;company_id:string;witness:string}>(database,actor.companyId,'messaging_attachment_witness',[id,actor.companyId])");
-    expect(adapter).toContain("nativeCollaborationGuard(database,scope.companyId,'messaging_attachment_guard',key,'messages-file-source',[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor),actor.companyId,actor.branchId,actor.departmentId,...current.args],{runtimePredicate:`${scheduledFeaturePredicate('message_file_source.company_id','collaboration')} AND ${workforceActorScopeExists(current.where)}`})");
+    expect(adapter).toContain("nativeCollaborationGuard(database,scope.companyId,'messaging_attachment_guard',key,'messages-file-source',[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor),actor.companyId,actor.branchId,actor.departmentId,...current.args],{runtimePredicate:`${scheduledFeaturePredicate('message_file_source.company_id','collaboration')} AND ${workforceHead}${current.where})`})");
+    expect(adapter).toContain("'workforce_actor_scope_exists_head'");
     expect(adapter).not.toContain('messaging_attachment_guard_head');
     expect(adapter).not.toContain('const source=');
     expect(adapter).toContain('[scope.targetId,scope.companyId,scope.witness,...messagingRoomAccessArgs(actor)');
@@ -55,7 +56,8 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(237);
   });
 });

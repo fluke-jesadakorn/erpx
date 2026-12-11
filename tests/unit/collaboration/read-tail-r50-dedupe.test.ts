@@ -19,7 +19,7 @@ const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const line = (marker: string) => shared.split('\n').find(l => l.startsWith(marker))!;
 
 // Exact pre-r50 rendered revision aggregates at BEFORE=333, pinned by SHA so the
@@ -177,7 +177,9 @@ describe('Collaboration read-tail r50 excluded SQL stays untouched', () => {
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
     expect(src('social-agent.ts')).not.toMatch(/pg_advisory/);
     expect(src('social-agent.ts')).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
-    expect(sha(shared)).toBe('a6e7ee5c48d74f41fa6c308c19ed70bdd609ffe41a52e2970bd72383288a6b28');
+    // W345 retired read-tail-sql.ts: the shared fragment file is gone and
+    // its kinds are planned by notification_statement.rs.
+    expect(sha(shared)).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
 });
 
@@ -195,7 +197,8 @@ describe('Collaboration read-tail r50 KPI pins', () => {
     // Two byte-identical revision aggregate heads -> one alias-parameterized
     // renderer with two thin wrappers. Net: 333 -> 332.
     // r51 folded the shared count head: 332 -> 331.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(333);
   });
 });

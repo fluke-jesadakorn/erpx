@@ -7,7 +7,7 @@ const messagingMemberExists = (table: string, groupCol: string, groupRef: string
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const messaging = src('messaging.ts');
 const messagingPurchases = src('messaging-purchases.ts');
 

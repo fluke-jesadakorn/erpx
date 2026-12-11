@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 const notifications = src('staff-notifications.ts');
 
 // r35 generalizes the byte-identical staff-notifications legacy CTE body shared
@@ -104,7 +104,8 @@ describe('Collaboration read-tail r35 KPI pins', () => {
     // The staff-notification native cutover (staff_notification_* kinds) then
     // retired the three remaining SELECT tokens in staff-notifications.ts (the
     // native rowset and the list/page tails): 123 -> 120.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(370);
   });
 });

@@ -9,7 +9,7 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
-const shared = src('read-tail-sql.ts');
+const shared = ''; // W345 retired read-tail-sql.ts; native planner kinds own the bytes.
 
 // messagingMembersAgg, messagingRoomMembersAgg and messagingTeamMembersAgg
 // retired: member aggregates are owned by the native
@@ -30,7 +30,8 @@ describe('Collaboration read-tail r48 retired member-aggregate family', () => {
   test('consumers keep their original imports, calls and bind arrays', () => {
     const purchase = src('messaging-attachment-purchases.ts');
     const msgPurchase = src('messaging-purchases.ts');
-    expect(purchase).toContain("import {workforceActorScopeExists} from './read-tail-sql';");
+    expect(purchase).not.toContain("from './read-tail-sql'");
+    expect(purchase).toContain("'workforce_actor_scope_exists_head'");
     // The purchase witness/guard source is owner-planned by the
     // messaging_attachment_guard kind; bind order stays at this call site.
     expect(purchase).toContain("'messaging_attachment_guard'");
@@ -82,7 +83,8 @@ describe('Collaboration read-tail r48 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical member-aggregate heads -> one member-local renderer
     // with two thin table/scope wrappers. Net: 335 -> 334.
-    expect(total).toBe(38);
+    // W345 retired read-tail-sql.ts to native planner kinds: 38 -> 28.
+    expect(total).toBe(28);
     expect(total).toBeLessThan(335);
   });
 });
