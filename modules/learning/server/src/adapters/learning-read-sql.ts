@@ -25,17 +25,6 @@ const fill = (template: string, values: Record<string, string>) => {
  * and separator; its one query head now lives in that owner-local renderer. */
 const scopeRow = (columns: string) => imageChildFrame(columns, '', '');
 
-/** r17 — existence-probe head shared by the row-existence callers. The FROM
- * source and the WHERE body stay in the caller, so each rendered probe keeps
- * its exact pre-dedupe bytes and its own bind list. */
-export const existsRowProbe = (source: string, where: string) => `SELECT 1 ${source} WHERE ${where}`;
-
-/** r17 — keyed single-row read head. The projection, FROM/JOIN frame, key and
- * any tail stay with the caller; only the shared head bytes are owned here, so
- * every rendered read keeps its exact pre-dedupe text and binds. An empty key
- * means the caller supplies its own scope rows and no WHERE clause at all. */
-export const keyedRowRead = (projection: string, frame: string, where = '', tail = '') =>
-  `SELECT ${projection}${frame}${where}${tail}`;
 
 const clockProbe = `MATERIALIZED (SELECT ${packageClockSql} now_ms)`;
 
@@ -49,26 +38,11 @@ const learningNativeSources=contract.nativeSources;
 export const nativeSourceProbe = (alias: string) =>
   fill(contract.nativeSourceProbe, {nativeSources: learningNativeSources, alias});
 
-/** r22 — module-grant membership probe. Its existence-probe head is
- * byte-identical to the r17 existsRowProbe head with the erpx_json_each source;
- * that one query head now lives in that owner-local renderer. Only the alias
- * varies, so every rendered probe keeps its exact pre-dedupe bytes and binds. */
-const learningModuleGrantProbe = (alias: string) =>
-  existsRowProbe(`FROM erpx_json_each(${alias}.modules_json) module`, "module.value='learning'");
-
-/** r7 — current-assignment module-grant existence probe. The company binding and
- * aliasing stay in the caller's conditions; only the grant alias varies, so each
- * rendered query keeps the exact pre-dedupe bytes. */
-export const moduleGrantAssignmentProbe = (alias: string, conditions: string) => `EXISTS(SELECT 1 FROM assignments ${alias} WHERE ${conditions} AND EXISTS(${learningModuleGrantProbe(alias)}))`;
 
 /** r7 — actor-scope existence probe. The spacing parameter preserves the two
  * byte-identical renderings already emitted by the read tail. */
 export const actorScopeExistsProbe = (columns: string, spacing = '') => `EXISTS(SELECT 1 FROM${spacing}${scopeRow(columns)}${spacing}learning_actor_scope WHERE ${assignmentReadSql('learning_actor_scope','records.read')})`;
 
-/** r7 — literal SELECT * source text, parameterized only by the owner table. */
-/* r24 — that head is exactly the r17 keyedRowRead head with a '*' projection
- * and a FROM frame; its one query head now lives in that owner-local renderer. */
-export const sourceLiteral = (table: string) => keyedRowRead('*', ` FROM ${table}`);
 
 
 
