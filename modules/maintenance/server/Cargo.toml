@@ -21,6 +21,7 @@ erpx-platform-runtime-server.workspace = true
 erpx-workflow-server.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
