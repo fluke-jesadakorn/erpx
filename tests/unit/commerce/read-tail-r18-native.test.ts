@@ -129,7 +129,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
     expect(plans).toContain('pub const RD_GUARD_POSTING_ABSENT: &str = "commerce_rd_guard_posting_absent";');
     expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
     expect(plans).toContain('kind: RD_GUARD_POSTING_ABSENT,');
-    expect(guards).toContain("'SELECT id,company_id,branch_id,status FROM commerce_warehouses'");
+    expect(guards).not.toContain("'SELECT id,company_id,branch_id,status FROM commerce_warehouses'");
     expect(read('modules/commerce/server/src/adapters/commerce-lock-plans.json')).toContain('LOCK TABLE commerce_settings IN SHARE MODE');
   });
 
@@ -144,7 +144,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(98);
+    expect(total).toBe(96);
     expect(authority.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 });

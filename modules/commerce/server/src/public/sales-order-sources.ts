@@ -1,1 +1,1 @@
-export { salesPricingCurrency, salesPricingProducts, salesPricingProduct, salesOrderCounts, salesCustomerOpenOrders, salesSupportOrderSource, salesOrderWorkRows } from '@erpx/commerce-server/adapters/sales-order-sources';
+export { salesPricingCurrency, salesPricingProducts, salesOrderCounts, salesCustomerOpenOrders, salesSupportOrderSource, salesOrderWorkRows } from '@erpx/commerce-server/adapters/sales-order-sources';

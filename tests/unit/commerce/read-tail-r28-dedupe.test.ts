@@ -115,7 +115,7 @@ describe('Commerce r28 products master-selector family native cutover', () => {
   });
 
   test('protected renderers, row locks, native registries and accounting locks stay untouched', () => {
-    expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
+    expect(existsSync(resolve(adapters, 'read-tail-r21-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r26-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r27-dedupe-sql.ts'))).toBe(false);
@@ -133,7 +133,7 @@ describe('Commerce r28 products master-selector family native cutover', () => {
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(100);
+    expect(count(src, /SELECT /g)).toBe(96);
     expect((read('initial-physical-stock-count-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('inventory-counts-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });

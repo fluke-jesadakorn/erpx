@@ -307,7 +307,7 @@ pub const PLAN_WAREHOUSE_BRANCH_ACTIVE: ReadPlan = ReadPlan {
     authority: WAREHOUSE_AUTHORITY,
     cross_owner: NO_CROSS,
 };
-/// Exact live read of `COMMERCE_WAREHOUSE_IDENTITY_SQL`.
+/// Exact live read of the retired warehouse-identity literal.
 pub const PLAN_WAREHOUSE_IDENTITY: ReadPlan = ReadPlan {
     kind: RD_WAREHOUSE_IDENTITY,
     category: CATEGORY_WAREHOUSE,
@@ -574,19 +574,15 @@ mod tests {
 
     #[test]
     fn byte_parity_with_retained_typescript_statements() {
-        // Retained TS authority text (live literals): the page reads in
-        // commerce-pages.ts and the warehouse identity source in
-        // guarded-source-dedupe-sql.ts. All other authority text was
-        // retired by the wave14 deletions (settings-dedupe-sql.ts is now a
-        // comment stub; guard/product statement texts were deleted), so
-        // those statements are pinned to normalized oracle literals: any
-        // Rust SQL drift still fails this test byte-for-byte modulo
-        // whitespace (via `norm`).
-        const RETAINED_TS: &[&str] = &[
-            RD_PRODUCT_PAGE_ROWS,
-            RD_WAREHOUSE_PAGE_ROWS,
-            RD_WAREHOUSE_IDENTITY,
-        ];
+        // Retained TS authority text (live literals): only the page reads
+        // in commerce-pages.ts. All other authority text was retired by
+        // the wave14 deletions (settings-dedupe-sql.ts is now a comment
+        // stub; guard/product statement texts were deleted) and the
+        // warehouse-identity text retired with its TS const, so those
+        // statements are pinned to normalized oracle literals: any Rust
+        // SQL drift still fails this test byte-for-byte modulo whitespace
+        // (via `norm`).
+        const RETAINED_TS: &[&str] = &[RD_PRODUCT_PAGE_ROWS, RD_WAREHOUSE_PAGE_ROWS];
         const RETIRED_ORACLES: &[(&str, &str)] = &[
             (RD_PRODUCT_MASTER_ROWS, "SELECT*FROMcommerce_productsWHEREcompany_id=?ORDERBYsku"),
             (RD_PRODUCT_ACTIVE, "SELECT*FROMcommerce_productsWHEREid=?ANDcompany_id=?ANDstatus='active'"),
@@ -598,6 +594,7 @@ mod tests {
             (RD_WAREHOUSE_ACTIVE, "SELECT*FROMcommerce_warehousesWHEREid=?ANDcompany_id=?ANDstatus='active'AND(?::textISNULLORbranch_id=?)"),
             (RD_WAREHOUSES_ACTIVE, "SELECTid,name,branch_idFROMcommerce_warehousesWHEREcompany_id=?ANDstatus='active'AND(?::textISNULLORbranch_id=?)ORDERBYname"),
             (RD_WAREHOUSE_BRANCH_ACTIVE, "SELECTid,nameFROMcommerce_warehousesWHEREcompany_id=?ANDbranch_id=?ANDstatus='active'"),
+            (RD_WAREHOUSE_IDENTITY, "SELECTid,company_id,branch_id,statusFROMcommerce_warehouses"),
             (RD_SETTINGS_BY_COMPANY, "SELECT*FROMcommerce_settingsWHEREcompany_id=?"),
             (RD_CURRENCY_BY_COMPANY, "SELECTcurrencyFROMcommerce_settingsWHEREcompany_id=?"),
             (RD_POSTING_MAPPING_STATE, "SELECTchart_id\"chartId\",currency,receivable_account_id\"receivableAccountId\",payable_account_id\"payableAccountId\",revenue_account_id\"revenueAccountId\",inventory_account_id\"inventoryAccountId\",clearing_account_id\"clearingAccountId\",cogs_account_id\"cogsAccountId\",input_tax_account_id\"inputTaxAccountId\",output_tax_account_id\"outputTaxAccountId\",cash_account_id\"cashAccountId\"FROMcommerce_settingsWHEREcompany_id=?"),

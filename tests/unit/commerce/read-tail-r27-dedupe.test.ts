@@ -107,7 +107,7 @@ describe('Commerce r27 settings-image family native cutover', () => {
   });
 
   test('protected renderers, row locks, native registries and accounting locks stay untouched', () => {
-    expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
+    expect(existsSync(resolve(adapters, 'read-tail-r21-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);
     expect(existsSync(resolve(adapters, 'read-tail-r26-dedupe-sql.ts'))).toBe(false);
     expect(read('settings-dedupe-sql.ts')).not.toContain('chart_id');
@@ -127,7 +127,7 @@ describe('Commerce r27 settings-image family native cutover', () => {
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(98);
+    expect(count(src, /SELECT /g)).toBe(96);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('manufacturing-existing-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
@@ -203,7 +203,7 @@ describe('Commerce r30 receipt-image family native cutover', () => {
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(98);
+    expect(count(src, /SELECT /g)).toBe(96);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\? AND r\.operation=\?/g)).toBe(0);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.operation=\? AND r\.record_id=\?/g)).toBe(0);
   });
@@ -248,7 +248,7 @@ describe('Commerce r31 command-id receipt image guard native cutover', () => {
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 275 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(98);
+    expect(count(src, /SELECT /g)).toBe(96);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\?/g)).toBe(0);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });

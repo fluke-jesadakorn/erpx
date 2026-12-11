@@ -71,11 +71,12 @@ describe('Commerce read-tail r25 settlement line-head native fragment cutover', 
       expect(text, `${site.id} sync lines field`).not.toMatch(/^\s*lines:/m);
     }
     expect(read('sales-package-sources.ts')).toContain('salesCommerceSettlementSourcesAsync');
-    expect(read('supply-package-sources.ts')).toContain('supplyCommerceSettlementSourcesAsync');
+    expect(read('supply-package-sources.ts')).not.toContain('supplyCommerceSettlementSourcesAsync');
     // Source witnesses keep their own native ports; no bind was hoisted.
     expect(read('sales-package-sources.ts')).toContain("'commerce_rd_sales_package_orders'");
     expect(read('sales-package-sources.ts')).not.toContain('commerceOrdersReadSql');
-    expect(read('supply-package-sources.ts')).toContain("'commerce_rd_supply_package_orders'");
+    expect(read('supply-package-sources.ts')).not.toContain("'commerce_rd_supply_package_orders'");
+    expect(read('native_commerce_read_sql.rs')).toContain('pub const RD_SUPPLY_PACKAGE_ORDERS: &str = "commerce_rd_supply_package_orders";');
     expect(read('supply-package-sources.ts')).not.toContain('commerceOrdersReadSql');
   });
 
@@ -96,12 +97,13 @@ describe('Commerce read-tail r25 settlement line-head native fragment cutover', 
     expect(read('sales-package-sources.ts')).toContain("'commerce_rd_sales_package_deliveries'");
     expect(read('native_commerce_read_sql.rs')).toContain('SELECT delivery.*,parent.company_id');
     expect(read('supply-package-sources.ts')).not.toContain('SELECT receipt.* FROM commerce_fulfillments receipt');
-    expect(read('supply-package-sources.ts')).toContain("'commerce_rd_supply_package_receipts'");
+    expect(read('supply-package-sources.ts')).not.toContain("'commerce_rd_supply_package_receipts'");
+    expect(read('native_commerce_read_sql.rs')).toContain('pub const RD_SUPPLY_PACKAGE_RECEIPTS: &str = "commerce_rd_supply_package_receipts";');
     expect(read('native_commerce_read_sql.rs')).toContain('SELECT receipt.* FROM commerce_fulfillments receipt');
   });
 
   test('protected r18-r24 renderers, row locks, native registries and accounting locks stay untouched', () => {
-    expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
+    expect(existsSync(resolve(adapters, 'read-tail-r21-dedupe-sql.ts'))).toBe(false);
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
     expect(read('guarded-source-dedupe-sql.ts')).not.toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
     expect(read('native_commerce_read_sql.rs')).toContain('"SELECT 1 FROM commerce_fulfillments WHERE order_id=? AND invoice_id IS NULL LIMIT 1"');
@@ -127,7 +129,7 @@ describe('Commerce read-tail r25 settlement line-head native fragment cutover', 
       }
     };
     walk(src);
-    expect(total).toBe(98);
+    expect(total).toBe(96);
     expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('supply-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect(existsSync(resolve(adapters, 'read-tail-r25-dedupe-sql.ts'))).toBe(false);

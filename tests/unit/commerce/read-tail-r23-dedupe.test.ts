@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { commerceReturnsPointSql } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
@@ -208,7 +208,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
     expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 239);');
-    expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
+    expect(existsSync(resolve(adapters, 'read-tail-r21-dedupe-sql.ts'))).toBe(false);
     expect(read('native-owner-write.ts')).not.toContain('COMMERCE_OWNER_WRITE_NOOP_SQL');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(0);
     expect(read('commerce.ts').split('=> nativeOrderStatement(').length - 1).toBe(17);
@@ -224,6 +224,6 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(98);
+    expect(total).toBe(96);
   });
 });

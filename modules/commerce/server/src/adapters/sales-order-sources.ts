@@ -8,7 +8,6 @@ import type {Row} from '@erpx/commerce-server/public/commerce';
 import {
   nativeSalesCustomerOpenOrders,
   nativeSalesOrderCounts,
-  nativeSalesPricingProduct,
   nativeSalesPricingProducts,
   nativeSalesSupportOrderSource,
 } from './native-lane-14/sales-client';
@@ -18,9 +17,6 @@ export function salesPricingCurrency(write: SqlDatabase, actor: WorkContext) { r
  * compatibility only. No SQL is issued on it for this family. */
 export function salesPricingProducts(_write: SqlDatabase, actor: WorkContext): Promise<SqlResult<Row>> {
     return nativeSalesPricingProducts(actor);
-}
-export function salesPricingProduct(_write: SqlDatabase, actor: WorkContext, id: string): Promise<Row | null> {
-    return nativeSalesPricingProduct(actor, id);
 }
 export async function salesOrderCounts(_write: SqlDatabase, actor: WorkContext, ids: string[]): Promise<{
     party_id: string;

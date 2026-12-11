@@ -24,7 +24,6 @@ import {
 import {
   salesCustomerOpenOrders,
   salesOrderCounts,
-  salesPricingProduct,
   salesPricingProducts,
   salesSupportOrderSource,
 } from '../../../modules/commerce/server/src/adapters/sales-order-sources';
@@ -219,7 +218,7 @@ describe('native Commerce lane 14 workflow order reads', () => {
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(98);
+    expect(count).toBe(96);
   });
 
   it('composes executive metrics from registered kinds and the C360 timeline planner', () => {
@@ -370,7 +369,7 @@ describe('native Commerce lane 14 multi-holding Sales reads', () => {
     const db = {} as never;
     const fullActor = actor as never;
     expect((await salesPricingProducts(db, fullActor)).results).toEqual([productRow]);
-    expect(await salesPricingProduct(db, fullActor, 'product-1')).toEqual(productPoint);
+    expect(await nativeSalesPricingProduct(fullActor, 'product-1')).toEqual(productPoint);
     expect(await salesOrderCounts(db, fullActor, ['party-1', 'party-2'])).toEqual([countRow]);
     expect(await salesCustomerOpenOrders(db, fullActor, 'party-1')).toEqual([openOrder]);
     expect(await salesSupportOrderSource(db, fullActor, 'party-1')).toEqual(supportRow);

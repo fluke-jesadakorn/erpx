@@ -204,8 +204,8 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
   it('leaves warehouse.identity excluded and owns the POS warehouses-all read', () => {
     const guards = read(adapters('guarded-source-dedupe-sql.ts'));
     expect(registry).toContain('"warehouse.identity"');
-    expect(guards).toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
-    expect(guards).toContain("'SELECT id,company_id,branch_id,status FROM commerce_warehouses'");
+    expect(guards).not.toContain('COMMERCE_WAREHOUSE_IDENTITY_SQL');
+    expect(guards).not.toContain("'SELECT id,company_id,branch_id,status FROM commerce_warehouses'");
     expect(plans).not.toContain('commerce_rd_warehouse_identity');
     const pos = read(adapters('pos-facts.ts'));
     expect(pos).not.toContain('SELECT * FROM commerce_warehouses WHERE company_id=? AND status=\'active\' AND (?::text IS NULL OR branch_id=?) ORDER BY name');
@@ -224,6 +224,6 @@ describe('commerce read-tail r20 native warehouse kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(98);
+    expect(total).toBe(96);
   });
 });

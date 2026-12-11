@@ -13,7 +13,6 @@ import {
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
-import { COMMERCE_WAREHOUSE_IDENTITY_SQL } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
 import { COMMERCE_SETTLEMENT_BY_ORDER_SQL } from '../../../modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql';
 import {
   COMMERCE_LOCK_ORDERS_WRITER,
@@ -203,15 +202,7 @@ describe('native Commerce read transport', () => {
 const adapters = (file: string) =>
   new URL(`../../../modules/commerce/server/src/adapters/${file}`, import.meta.url);
 
-const readTailCases = [
-  {
-    name: 'COMMERCE_WAREHOUSE_IDENTITY_SQL',
-    value: COMMERCE_WAREHOUSE_IDENTITY_SQL,
-    literal: 'SELECT id,company_id,branch_id,status FROM commerce_warehouses',
-    files: [],
-    native: ['sales-package-sources.ts', 'supply-package-sources.ts'],
-  },
-] as const;
+const readTailCases = [] as const;
 
 /** Retired TS warehouse/product guard text; the mounted native kinds own the
  * exact literals now (wire const, statement, kind registration, bind count
@@ -264,14 +255,12 @@ const nativeTailCases = [
 describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
   it('keeps exactly one byte-identical literal per shared constant', async () => {
     const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
-    for (const { name, value, literal } of readTailCases) {
-      expect(value, name).toBe(literal);
-      expect(shared.split(literal).length - 1, name).toBe(1);
-    }
-    // The four retired warehouse/product reads are owned byte-for-byte by
-    // their mounted native kinds; the shared TS file keeps only the returns
-    // point renderer and the warehouse identity source with live callers.
+    // The warehouse-identity TS const is retired; its exact literal is
+    // owned by the mounted native kinds. The shared TS file keeps only
+    // the returns point renderer with live callers.
+    expect(shared.split('SELECT id,company_id,branch_id,status FROM commerce_warehouses').length - 1).toBe(0);
     const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    expect(plans).toContain('"SELECT id,company_id,branch_id,status FROM commerce_warehouses"');
     const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
     for (const { name, rd, wire, binds, literal } of nativeTailCases) {
       expect(plans, name).toContain(`pub const ${rd}: &str = "${wire}";`);
@@ -290,7 +279,7 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
       else expect(bridge, name).toContain(`export const ${rd} = '${wire}';`);
       expect(shared, name).not.toContain(literal);
     }
-    expect(shared.split('SELECT').length - 1).toBe(2);
+    expect(shared.split('SELECT').length - 1).toBe(1);
   });
 
   it('backs every call site with its shared constant or a native read kind', async () => {
@@ -707,7 +696,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     // async factory is retired, so e.lines is not asserted here.
     expect(readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8')).toContain("SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind IN ('quote','sales')");
     expect(readFileSync(adapters('sales-package-sources.ts'), 'utf8')).toContain('salesCommerceSettlementSourcesAsync');
-    expect(readFileSync(adapters('supply-package-sources.ts'), 'utf8')).toContain('supplyCommerceSettlementSourcesAsync');
+    expect(readFileSync(adapters('supply-package-sources.ts'), 'utf8')).not.toContain('supplyCommerceSettlementSourcesAsync');
     expect(e.deliveries).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.deliveries, orderIds));
     expect(e.deliveryLines).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.deliveryLines, orderIds));
     expect(e.returns).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.returns, orderIds));
@@ -1616,7 +1605,7 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
     // Lane559 P1 cutover round19: RD_QUALITY_ORIGIN_ROW, RD_LANDED_COST_RECEIPT and RD_POS_INITIAL_STOCK_SOURCE bridge consts retired; sole consumers carry the literals.
     expect(source('quality-purchase-sources.ts')).toContain("'commerce_rd_quality_origin_row'");
     expect(source('quality-purchase-sources.ts')).not.toContain('RD_QUALITY_ORIGIN_ROW');
-    expect(source('landed-cost-purchase-sources.ts')).toContain("'commerce_rd_landed_cost_receipt'");
+    expect(source('landed-cost-purchase-sources.ts')).not.toContain("'commerce_rd_landed_cost_receipt'");
     expect(source('landed-cost-purchase-sources.ts')).not.toContain('RD_LANDED_COST_RECEIPT');
     expect(source('pos-initial-physical-stock-sources.ts')).toContain("'commerce_rd_pos_initial_stock_source'");
     expect(source('pos-initial-physical-stock-sources.ts')).not.toContain('RD_POS_INITIAL_STOCK_SOURCE');
