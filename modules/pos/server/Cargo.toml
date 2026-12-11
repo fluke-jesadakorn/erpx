@@ -93,6 +93,10 @@ name = "pos_missing_routes_http"
 path = "tests/missing_routes_http.rs"
 
 [[test]]
+name = "pos_exception_commands"
+path = "tests/exception_commands.rs"
+
+[[test]]
 name = "pos_stripe"
 path = "../../../tests/unit/pos/rust-pos-stripe.test.rs"
 

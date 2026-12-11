@@ -202,6 +202,8 @@ pub enum PosOperation {
     AccountingApprove,
     TableCreate,
     SaleApproveDiscount,
+    ExceptionAttachProvider,
+    ExceptionRetry,
 }
 
 impl PosOperation {
@@ -250,6 +252,8 @@ impl PosOperation {
             OPERATION_ACCOUNTING_APPROVE => Self::AccountingApprove,
             OPERATION_TABLE_CREATE => Self::TableCreate,
             OPERATION_SALE_APPROVE_DISCOUNT => Self::SaleApproveDiscount,
+            "exception.attach_provider" => Self::ExceptionAttachProvider,
+            "exception.retry" => Self::ExceptionRetry,
             _ => return None,
         })
     }
@@ -298,6 +302,8 @@ impl PosOperation {
             Self::AccountingApprove => OPERATION_ACCOUNTING_APPROVE,
             Self::TableCreate => OPERATION_TABLE_CREATE,
             Self::SaleApproveDiscount => OPERATION_SALE_APPROVE_DISCOUNT,
+            Self::ExceptionAttachProvider => "exception.attach_provider",
+            Self::ExceptionRetry => "exception.retry",
         }
     }
 }
@@ -561,6 +567,48 @@ pub struct SaleApproveDiscountInput {
     pub expected_version: i64,
     pub reason: String,
 }
+/// `exception.attach_provider` (TS pos-core.ts:1518-1542): bind a verified
+/// provider reference to the payment or refund payment behind an exception
+/// job, queue its provider check, and requeue the exception job.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExceptionAttachProviderInput {
+    pub id: String,
+    pub provider_id: String,
+    pub accounting_date: String,
+    pub reason: String,
+}
+/// `exception.retry` (TS pos-core.ts:1543-1577): requeue an exception job,
+/// optionally correcting a rejected PromptPay refund instruction email.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExceptionRetryInput {
+    pub id: String,
+    pub accounting_date: String,
+    pub reason: String,
+    pub refund_instructions_email: Option<String>,
+    pub expected_refund_version: Option<i64>,
+}
+/// One exception-state `pos_jobs` row locked for attach/retry handling.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosExceptionJob {
+    pub id: String,
+    pub kind: String,
+    pub record_id: String,
+    pub state: String,
+    pub last_error: Option<String>,
+    pub payload_json: String,
+}
+/// Refund/payment facts joined for the refund instruction email correction
+/// (TS `readPosRefundPayments3`, pos-core.ts:1556-1560).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosRefundPaymentFacts {
+    pub refund_id: String,
+    pub refund_version: i64,
+    pub refund_state: String,
+    pub payout_state: String,
+    pub provider_id: Option<String>,
+    pub method: String,
+    pub payer_email: Option<String>,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KitchenInput {
@@ -632,6 +680,8 @@ pub enum PosCommandInput {
     AccountingApprove(AccountingApproveInput),
     TableCreate(TableCreateInput),
     SaleApproveDiscount(SaleApproveDiscountInput),
+    ExceptionAttachProvider(ExceptionAttachProviderInput),
+    ExceptionRetry(ExceptionRetryInput),
 }
 
 #[derive(Clone, Debug)]
@@ -3335,6 +3385,121 @@ impl PosCommand {
                         ("expectedVersion", expected_version.to_string()),
                         ("reason", json_string(&reason)),
                     ]),
+                )
+            }
+            PosOperation::ExceptionAttachProvider => {
+                // TS pos-core.ts:1521 zod shape; the provider-kind match
+                // against the stored job stays in the application handler.
+                object(
+                    value,
+                    &["id", "providerId", "accountingDate", "reason"],
+                    &["id", "providerId", "accountingDate", "reason"],
+                )?;
+                let id = text(value, "id")?;
+                let provider_id = text(value, "providerId")?;
+                let provider_tail = ["re_", "pyr_", "cs_"]
+                    .iter()
+                    .find_map(|prefix| provider_id.strip_prefix(prefix))
+                    .filter(|tail| {
+                        !tail.is_empty()
+                            && tail
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                    });
+                if provider_tail.is_none() {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the provider reference.",
+                    ));
+                }
+                let accounting_date = text(value, "accountingDate")?;
+                if !valid_stripe_accounting_date(&accounting_date) {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the accounting date.",
+                    ));
+                }
+                let reason = reason(&text(value, "reason")?)?;
+                (
+                    PosCommandInput::ExceptionAttachProvider(ExceptionAttachProviderInput {
+                        id: id.clone(),
+                        provider_id: provider_id.clone(),
+                        accounting_date: accounting_date.clone(),
+                        reason: reason.clone(),
+                    }),
+                    canonical(&[
+                        ("id", json_string(&id)),
+                        ("providerId", json_string(&provider_id)),
+                        ("accountingDate", json_string(&accounting_date)),
+                        ("reason", json_string(&reason)),
+                    ]),
+                )
+            }
+            PosOperation::ExceptionRetry => {
+                // TS pos-core.ts:1546 zod shape. The email correction gates
+                // stay in the application handler against the stored facts.
+                object(
+                    value,
+                    &[
+                        "id",
+                        "accountingDate",
+                        "reason",
+                        "refundInstructionsEmail",
+                        "expectedRefundVersion",
+                    ],
+                    &["id", "accountingDate", "reason"],
+                )?;
+                let id = text(value, "id")?;
+                let accounting_date = text(value, "accountingDate")?;
+                if !valid_stripe_accounting_date(&accounting_date) {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the accounting date.",
+                    ));
+                }
+                let reason = reason(&text(value, "reason")?)?;
+                let refund_instructions_email = match value.get("refundInstructionsEmail") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(email) => {
+                        let email = email.as_str().ok_or_else(|| {
+                            request_invalid(
+                                "POS_COMMAND_INVALID",
+                                "Review the refund instruction email.",
+                            )
+                        })?;
+                        if email.len() > 254 || !valid_email(email) {
+                            return Err(request_invalid(
+                                "POS_COMMAND_INVALID",
+                                "Review the refund instruction email.",
+                            ));
+                        }
+                        Some(email.to_owned())
+                    }
+                };
+                let expected_refund_version = match value.get("expectedRefundVersion") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(_) => Some(version(integer(value, "expectedRefundVersion")?)?),
+                };
+                let mut pairs = vec![
+                    ("id", json_string(&id)),
+                    ("accountingDate", json_string(&accounting_date)),
+                    ("reason", json_string(&reason)),
+                ];
+                if let Some(email) = &refund_instructions_email {
+                    pairs.push(("refundInstructionsEmail", json_string(email)));
+                }
+                if let Some(expected) = expected_refund_version {
+                    pairs.push(("expectedRefundVersion", expected.to_string()));
+                }
+                (
+                    PosCommandInput::ExceptionRetry(ExceptionRetryInput {
+                        id,
+                        accounting_date,
+                        reason,
+                        refund_instructions_email,
+                        expected_refund_version,
+                    }),
+                    canonical(&pairs),
                 )
             }
         };

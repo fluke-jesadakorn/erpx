@@ -26,7 +26,10 @@ use crate::domain::commands::{
     not_found, parse_receipt_result, period_closed, request_invalid, setup_required,
     source_invalid, valid_uuid, version_conflict,
 };
-use crate::domain::commands::{KitchenInput, PosFulfillmentReservation, PosKitchenFulfillment};
+use crate::domain::commands::{
+    ExceptionAttachProviderInput, ExceptionRetryInput, KitchenInput, PosExceptionJob,
+    PosFulfillmentReservation, PosKitchenFulfillment, PosRefundPaymentFacts,
+};
 use crate::domain::commands::{PosCatalogProduct, PosSaleDocumentRequest};
 use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput, StripeSaleCompletion};
 use crate::domain::options::{apply_modifiers_to_recipe, select_modifiers_with_policy};
@@ -874,6 +877,87 @@ pub trait PosCommandRepository: Send {
         expected_version: i64,
         actor: &'a PosActor,
     ) -> PosFuture<'a, bool, Self::Error>;
+    /// Lock the exception-state job for attach/retry handling (TS
+    /// `readPosJobs2`, pos-core.ts:1522/1546). `None` is outside the
+    /// exception queue, exactly as the retained scope requires.
+    fn exception_job<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        id: &'a str,
+    ) -> PosFuture<'a, Option<PosExceptionJob>, Self::Error> {
+        let _ = (company, id);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Bind the verified provider id to the unbound refund payment behind
+    /// the job; `false` means it is already bound (TS :1527-1530).
+    fn bind_refund_payment_provider<'a>(
+        &'a mut self,
+        record_id: &'a str,
+        provider_id: &'a str,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (record_id, provider_id);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Bind the verified provider id to the unbound payment behind the job;
+    /// `false` means it is already bound (TS :1532-1535).
+    fn bind_payment_provider<'a>(
+        &'a mut self,
+        record_id: &'a str,
+        provider_id: &'a str,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (record_id, provider_id);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Queue the native provider check for the just-bound payment (TS
+    /// `enqueue check_payment`, :1536). The adapter rebuilds the native
+    /// check work from the stored payment facts, never from client input.
+    fn enqueue_exception_check_payment<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        exception_job_id: &'a str,
+        payment_id: &'a str,
+        provider_id: &'a str,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (actor, exception_job_id, payment_id, provider_id, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Joined refund/payment facts for the instruction email correction
+    /// gate (TS `readPosRefundPayments3`, :1556).
+    fn refund_payment_facts<'a>(
+        &'a mut self,
+        record_id: &'a str,
+        company: &'a CompanyId,
+    ) -> PosFuture<'a, Option<PosRefundPaymentFacts>, Self::Error> {
+        let _ = (record_id, company);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Bump the refund version after an instruction email correction so
+    /// the corrected revision is the one reviewers reload (TS :1567).
+    fn touch_refund<'a>(&'a mut self, refund_id: &'a str) -> PosFuture<'a, (), Self::Error> {
+        let _ = refund_id;
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Reset a failed refund payment for a fresh provider attempt;
+    /// `false` means it was not in the failed state (TS :1570-1574).
+    fn retry_failed_refund_payment<'a>(
+        &'a mut self,
+        record_id: &'a str,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = record_id;
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    /// Requeue the exception job with its merged payload. Attach keeps the
+    /// stored last error (TS :1540); retry clears it (TS :1575).
+    fn reset_exception_job<'a>(
+        &'a mut self,
+        job_id: &'a str,
+        payload_json: &'a str,
+        clear_last_error: bool,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (job_id, payload_json, clear_last_error);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
 }
 
 pub trait PosFinancePort: Send {
@@ -1318,6 +1402,10 @@ where
         | PosOperation::TableCreate => {
             actor.require_configure(now)?;
         }
+        PosOperation::ExceptionAttachProvider => actor.require_finance_approve(now)?,
+        // TS pos-core.ts:1549 requires pos.approve or finance.approve by
+        // the stored job kind; the handler enforces it after the job read.
+        PosOperation::ExceptionRetry => {}
         _ => actor.require_sell(now)?,
     }
     let identity = command.receipt_identity(actor);
@@ -1514,6 +1602,12 @@ where
         PosCommandInput::TableCreate(input) => table_create(actor, input, repository).await?,
         PosCommandInput::SaleApproveDiscount(input) => {
             sale_approve_discount(actor, input, repository).await?
+        }
+        PosCommandInput::ExceptionAttachProvider(input) => {
+            exception_attach_provider(actor, input, repository, finance, now).await?
+        }
+        PosCommandInput::ExceptionRetry(input) => {
+            exception_retry(actor, input, repository, finance, now).await?
         }
     };
     if !result.acknowledges(command) {
@@ -2691,6 +2785,301 @@ where
         return Err(version_conflict().into());
     }
     Ok(PosResult::new(sale.id, None))
+}
+
+/// Parse the stored job payload as an object. TS `json()` throws on
+/// malformed JSON; the native port fails closed instead (pos-core.ts:1540).
+fn exception_payload_object(
+    payload_json: &str,
+) -> Result<serde_json::Map<String, serde_json::Value>, BusinessError> {
+    let value: serde_json::Value =
+        serde_json::from_str(payload_json).map_err(|_| source_invalid())?;
+    value.as_object().cloned().ok_or_else(source_invalid)
+}
+
+/// Merge the resolution fields into the stored payload, preserving every
+/// other stored field exactly as TS object spread does (:1540/:1575).
+fn finish_exception_payload(
+    mut payload: serde_json::Map<String, serde_json::Value>,
+    accounting_date: &str,
+    reason: &str,
+    user_id: &str,
+    refund_instructions_attempts: Option<&[String]>,
+    // Outer `None` preserves the stored value untouched (attach spread);
+    // `Some(None)` drops the key, as JSON.stringify drops `undefined`.
+    provider_attempt_started_at: Option<Option<i64>>,
+) -> Result<String, BusinessError> {
+    if let Some(attempts) = refund_instructions_attempts {
+        payload.insert(
+            "refundInstructionsAttempts".into(),
+            serde_json::Value::Array(
+                attempts
+                    .iter()
+                    .map(|email| serde_json::json!({ "email": email }))
+                    .collect(),
+            ),
+        );
+    }
+    match provider_attempt_started_at {
+        Some(Some(started_at)) => {
+            payload.insert(
+                "providerAttemptStartedAt".into(),
+                serde_json::json!(started_at),
+            );
+        }
+        Some(None) => {
+            payload.remove("providerAttemptStartedAt");
+        }
+        None => {}
+    }
+    payload.insert(
+        "accountingDate".into(),
+        serde_json::Value::String(accounting_date.to_owned()),
+    );
+    payload.insert(
+        "resolutionReason".into(),
+        serde_json::Value::String(reason.to_owned()),
+    );
+    payload.insert(
+        "resolvedBy".into(),
+        serde_json::Value::String(user_id.to_owned()),
+    );
+    serde_json::to_string(&serde_json::Value::Object(payload)).map_err(|_| source_invalid())
+}
+
+/// Stored refund instruction attempts (TS :1561). Absent or null means no
+/// prior correction; any other malformed shape is a corrupt payload.
+fn payload_attempt_emails(
+    payload: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Vec<String>, BusinessError> {
+    match payload.get("refundInstructionsAttempts") {
+        None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+        Some(serde_json::Value::Array(entries)) => entries
+            .iter()
+            .map(|entry| {
+                entry
+                    .as_object()
+                    .and_then(|object| object.get("email"))
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|email| !email.is_empty() && email.len() <= 254)
+                    .map(str::to_owned)
+                    .ok_or_else(source_invalid)
+            })
+            .collect(),
+        Some(_) => Err(source_invalid()),
+    }
+}
+
+/// Retained TS job kinds plus the native kinds whose `record_id` is the
+/// payment or refund-payment id (verified at the native enqueue sites).
+/// Native check/cancel action records embed the payment id in their
+/// payload instead and stay fail-closed here.
+fn exception_is_refund_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "refund" | "stripe_native_refund" | "stripe_native_check_refund"
+    )
+}
+fn exception_is_checkout_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "checkout" | "stripe_native_checkout" | "stripe_native_promptpay"
+    )
+}
+fn exception_is_native_kind(kind: &str) -> bool {
+    kind.starts_with("stripe_native_")
+}
+
+async fn exception_attach_provider<R, F>(
+    actor: &PosActor,
+    input: &ExceptionAttachProviderInput,
+    repository: &mut R,
+    finance: &mut F,
+    now: TimestampMillis,
+) -> Result<PosResult, R::Error>
+where
+    R: PosCommandRepository,
+    F: PosFinancePort,
+{
+    // TS pos-core.ts:1519-1526, in the retained order.
+    actor.require_company_settings()?;
+    let job = repository
+        .exception_job(&actor.company_id, &input.id)
+        .await?
+        .ok_or_else(not_found)?;
+    actor.require_finance_approve(now)?;
+    finance
+        .open_period(&actor.company_id, &input.accounting_date)
+        .await?;
+    if exception_is_refund_kind(&job.kind)
+        && (input.provider_id.starts_with("re_") || input.provider_id.starts_with("pyr_"))
+    {
+        if !repository
+            .bind_refund_payment_provider(&job.record_id, &input.provider_id)
+            .await?
+        {
+            return Err(conflict(
+                "POS_PROVIDER_ALREADY_BOUND",
+                "Record is already linked to Stripe.",
+            )
+            .into());
+        }
+    } else if exception_is_checkout_kind(&job.kind) && input.provider_id.starts_with("cs_") {
+        if !repository
+            .bind_payment_provider(&job.record_id, &input.provider_id)
+            .await?
+        {
+            return Err(conflict(
+                "POS_PROVIDER_ALREADY_BOUND",
+                "Record is already linked to Stripe.",
+            )
+            .into());
+        }
+        repository
+            .enqueue_exception_check_payment(actor, &job.id, &job.record_id, &input.provider_id, now)
+            .await?;
+    } else {
+        return Err(request_invalid(
+            "POS_PROVIDER_TYPE",
+            "Reference does not match the record type.",
+        )
+        .into());
+    }
+    // Native payloads are strict worker contracts (deny_unknown_fields);
+    // requeue them byte-identical and let the command audit carry the
+    // resolution. Legacy TS payloads take the retained merge (:1540).
+    let payload = if exception_is_native_kind(&job.kind) {
+        job.payload_json.clone()
+    } else {
+        finish_exception_payload(
+            exception_payload_object(&job.payload_json)?,
+            &input.accounting_date,
+            &input.reason,
+            actor.user_id.as_str(),
+            None,
+            None,
+        )?
+    };
+    repository
+        .reset_exception_job(&job.id, &payload, false)
+        .await?;
+    Ok(PosResult::new(job.id, None))
+}
+
+async fn exception_retry<R, F>(
+    actor: &PosActor,
+    input: &ExceptionRetryInput,
+    repository: &mut R,
+    finance: &mut F,
+    now: TimestampMillis,
+) -> Result<PosResult, R::Error>
+where
+    R: PosCommandRepository,
+    F: PosFinancePort,
+{
+    // TS pos-core.ts:1544-1575, in the retained order.
+    actor.require_company_settings()?;
+    let job = repository
+        .exception_job(&actor.company_id, &input.id)
+        .await?
+        .ok_or_else(not_found)?;
+    if exception_is_refund_kind(&job.kind) {
+        actor.require_approve(now)?;
+    } else {
+        actor.require_finance_approve(now)?;
+    }
+    finance
+        .open_period(&actor.company_id, &input.accounting_date)
+        .await?;
+    let native = exception_is_native_kind(&job.kind);
+    let payload = if native {
+        serde_json::Map::new()
+    } else {
+        exception_payload_object(&job.payload_json)?
+    };
+    let mut refund_instructions_attempts: Option<Vec<String>> = None;
+    if let Some(email) = &input.refund_instructions_email {
+        actor.require_finance_approve(now)?;
+        // The native refund payload has no instruction-attempts field and
+        // its worker contract rejects unknown fields; fail closed rather
+        // than pretend the correction was stored.
+        if native {
+            return Err(conflict(
+                "POS_PROVIDER_LOOKUP_REQUIRED",
+                "Review the refund with Stripe before another email correction.",
+            )
+            .into());
+        }
+        let email_locked = || {
+            conflict(
+                "POS_REFUND_EMAIL_LOCKED",
+                "Only an approved PromptPay refund with a rejected instruction email and no provider refund can be corrected.",
+            )
+        };
+        let facts = repository
+            .refund_payment_facts(&job.record_id, &actor.company_id)
+            .await?
+            .ok_or_else(email_locked)?;
+        if !exception_is_refund_kind(&job.kind)
+            || job.last_error.as_deref() != Some("POS_PROVIDER_REFUND_EMAIL_RESTRICTED")
+            || facts.method != "stripe_promptpay"
+            || facts.provider_id.is_some()
+            || facts.payout_state != "requested"
+            || facts.refund_state != "processing"
+        {
+            return Err(email_locked().into());
+        }
+        if input.expected_refund_version != Some(facts.refund_version) {
+            return Err(version_conflict().into());
+        }
+        let mut attempts = payload_attempt_emails(&payload)?;
+        if attempts.len() >= 10 {
+            return Err(conflict(
+                "POS_PROVIDER_LOOKUP_REQUIRED",
+                "Review the refund with Stripe before another email correction.",
+            )
+            .into());
+        }
+        let current = attempts
+            .last()
+            .or(facts.payer_email.as_ref());
+        if current == Some(email) {
+            return Err(conflict(
+                "POS_REFUND_EMAIL_UNCHANGED",
+                "The instruction email is unchanged. Retry without a replacement after Stripe permits that recipient.",
+            )
+            .into());
+        }
+        attempts.push(email.clone());
+        refund_instructions_attempts = Some(attempts);
+        repository.touch_refund(&facts.refund_id).await?;
+    }
+    let mut provider_attempt_started_at = payload
+        .get("providerAttemptStartedAt")
+        .and_then(serde_json::Value::as_i64);
+    if exception_is_refund_kind(&job.kind)
+        && repository
+            .retry_failed_refund_payment(&job.record_id)
+            .await?
+    {
+        provider_attempt_started_at = Some(now.get());
+    }
+    let merged = if native {
+        job.payload_json.clone()
+    } else {
+        finish_exception_payload(
+            payload,
+            &input.accounting_date,
+            &input.reason,
+            actor.user_id.as_str(),
+            refund_instructions_attempts.as_deref(),
+            Some(provider_attempt_started_at),
+        )?
+    };
+    repository
+        .reset_exception_job(&job.id, &merged, true)
+        .await?;
+    Ok(PosResult::new(job.id, None))
 }
 
 fn sale_amounts(

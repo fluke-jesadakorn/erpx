@@ -24,6 +24,14 @@ Composition mounts are the lead's step and were not touched.
 
 Pinned in crate tests: `modules/pos/server/tests/missing_routes_http.rs` (`pos_missing_routes_http`).
 
+## Exception commands (second worker)
+
+| Family | Native Rust |
+| --- | --- |
+| `exception.attach_provider`, `exception.retry` (`POST /pos/[...path]` commands) | `commands_http` `PosOperation::ExceptionAttachProvider`/`ExceptionRetry` + domain parse + application handlers + Pg adapter owner SQL (kinds `core_readposjobs2lock_555`, `core_readposrefundpayments2_460`, `core_readpospayments14_464`, `core_writeposjobs3_468`, `core_writeposjobs4_483`, `core_writeposrefunds1_476`, `core_readposrefundpayments4_479`, `core_readposrefundpayments3lock_556`). Legacy TS job payloads take the retained merge; native `stripe_native_*` payloads (strict `deny_unknown_fields` worker contract) requeue byte-identical, with attach bind + native check enqueue for checkout/refund native kinds whose `record_id` is the payment/refund-payment id. Native refund email correction fails closed (`POS_PROVIDER_LOOKUP_REQUIRED`): the native payload has no attempts field. Native check/cancel action records stay fail-closed for attach (`POS_PROVIDER_TYPE`). |
+
+Pinned in crate tests: `modules/pos/server/tests/exception_commands.rs` (`pos_exception_commands`). TS branches retained: UI still sends both operations (`modules/pos/ui/src/components/pos-backoffice-console.tsx:345`, `standard-pos-backoffice-console.tsx:349`) and the TS `posCommand` path still serves them, so deletion is not proven zero-consumer.
+
 ## Blockers / not POS-owned here (no handler invented)
 
 - **Stripe TH realm mount + `GET pos/connect/callback`** — OAuth finish needs the composition-supplied `StripeRealm` (TH/THB), provider client and admin handoff redirect. Skipped per instruction; needs composition.
@@ -31,4 +39,4 @@ Pinned in crate tests: `modules/pos/server/tests/missing_routes_http.rs` (`pos_m
 - **`POST pos/images/upload`, `GET pos/images/{id}`, `catalog.image`** — Files attachment owner (set/file reserve, scan, object bytes) plus POS image rows; cross-owner, not SQL-only.
 - **`GET /pos/startup` full payload + `POST /pos/startup/*`** — Finance prerequisites/posting setup and Commerce masters; POS owns only the facts subset above.
 - **`GET|POST pos/initial-physical-stock/*`** — Inventory-owned count workspace/commands.
-- **TS-only command operations** with no `PosOperation` in Rust: `settlement.refresh|match|map_external`, `exception.attach_provider|retry`, `customer.create`, `settings.bootstrap`, `sale.charge_to_room`, `sale.reverse_room_charge`, `connection.oauth`. These need Stripe/Finance/PMS ports beyond the nearest POS pattern; not stubbed.
+- **TS-only command operations** with no `PosOperation` in Rust: `settlement.refresh|match|map_external`, `customer.create`, `settings.bootstrap`, `sale.charge_to_room`, `sale.reverse_room_charge`, `connection.oauth` (`exception.*` is now native, above). These need Stripe/Finance/PMS ports beyond the nearest POS pattern; not stubbed.

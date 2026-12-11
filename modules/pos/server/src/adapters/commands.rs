@@ -6,7 +6,8 @@ use crate::domain::commands::{
     CashApproveInput, CatalogSaveInput, PosActor, PosCashMovement, PosCommand, PosFulfillment,
     PosFulfillmentInsert, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock,
     PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineOptionsUpdate,
-    PosLineSplitRow, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosRefund,
+    PosExceptionJob, PosLineSplitRow, PosPayment, PosPaymentInsert, PosPaymentRefundRow,
+    PosReceipt, PosRefund, PosRefundPaymentFacts,
     PosRefundDetail, PosRefundLineRow, PosRegister, PosSale, PosSettings, PosSettledPayment,
     PosShift, RefundRequestInput, RegisterSaveInput, SaleCreateInput, SettingsSaveInput,
     SettingsSchedulesInput,
@@ -3086,6 +3087,217 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .await?
             .rows_affected();
             Ok(changed == 1)
+        })
+    }
+    fn exception_job<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        id: &'a str,
+    ) -> Fut<'a, Option<PosExceptionJob>> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_readposjobs2lock_555: same predicate and
+            // lock, narrowed to the columns the handler reads.
+            let row = sqlx::query(
+                "SELECT id,kind,record_id,state,last_error,payload_json FROM pos_jobs WHERE id=$1 AND company_id=$2 AND state='exception' AND last_error IS DISTINCT FROM 'POS_LEGACY_REFRESH_MOVED_TO_NATIVE' FOR UPDATE",
+            )
+            .bind(id)
+            .bind(company.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok::<_, Error>(PosExceptionJob {
+                    id: row.try_get("id")?,
+                    kind: row.try_get("kind")?,
+                    record_id: row.try_get("record_id")?,
+                    state: row.try_get("state")?,
+                    last_error: row.try_get("last_error")?,
+                    payload_json: row.try_get("payload_json")?,
+                })
+            })
+            .transpose()
+        })
+    }
+    fn bind_refund_payment_provider<'a>(
+        &'a mut self,
+        record_id: &'a str,
+        provider_id: &'a str,
+    ) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_readposrefundpayments2_460, byte-identical.
+            let bound: Option<String> = sqlx::query_scalar(
+                "UPDATE pos_refund_payments SET provider_id=$1,state='pending' WHERE id=$2 AND provider_id IS NULL RETURNING id",
+            )
+            .bind(provider_id)
+            .bind(record_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            Ok(bound.is_some())
+        })
+    }
+    fn bind_payment_provider<'a>(
+        &'a mut self,
+        record_id: &'a str,
+        provider_id: &'a str,
+    ) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_readpospayments14_464, byte-identical.
+            let bound: Option<String> = sqlx::query_scalar(
+                "UPDATE pos_payments SET provider_id=$1,state='pending' WHERE id=$2 AND provider_id IS NULL RETURNING id",
+            )
+            .bind(provider_id)
+            .bind(record_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            Ok(bound.is_some())
+        })
+    }
+    fn enqueue_exception_check_payment<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        exception_job_id: &'a str,
+        payment_id: &'a str,
+        provider_id: &'a str,
+        now: TimestampMillis,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            if !self.native_stripe_enabled() {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Unavailable,
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native provider is not mounted.",
+                )
+                .into());
+            }
+            let binding = self
+                .stripe_binding
+                .clone()
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            let parent = sqlx::query("SELECT payload_json FROM pos_jobs WHERE company_id=$1 AND kind IN('stripe_native_checkout','stripe_native_promptpay','stripe_native_check_payment') AND payload_json::jsonb->'work'->'payment'->>'paymentId'=$2 ORDER BY created_at,id LIMIT 1 FOR UPDATE")
+                .bind(actor.company_id.as_str()).bind(payment_id).fetch_optional(&mut *self.connection).await?
+                .ok_or_else(||BusinessError::invalid("POS_NATIVE_PROVIDER_RECOVERY_REQUIRED","This older provider attempt needs its original owner recovery flow."))?;
+            let original: crate::application::stripe::StripeWorkPayload =
+                serde_json::from_str(&parent.try_get::<String, _>("payload_json")?)
+                    .map_err(|_| crate::domain::stripe::provider_mismatch())?;
+            original.validate()?;
+            let mut payment = match original.work {
+                crate::application::stripe::StripeWork::Checkout { payment, .. }
+                | crate::application::stripe::StripeWork::PromptPay { payment }
+                | crate::application::stripe::StripeWork::CheckPayment { payment } => payment,
+                _ => return Err(crate::domain::stripe::provider_mismatch().into()),
+            };
+            payment.provider_id = Some(provider_id.to_owned());
+            if payment.company_id != actor.company_id.as_str()
+                || payment.holding_id != actor.holding_id.as_str()
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            payment.validate()?;
+            let payload = crate::application::stripe::StripeWorkPayload {
+                version: 1,
+                actor: crate::application::stripe::StripeJobActor {
+                    binding_json: binding,
+                    user_id: actor.user_id.as_str().into(),
+                    assignment_id: actor.assignment_id.as_str().into(),
+                    holding_id: actor.holding_id.as_str().into(),
+                    company_id: actor.company_id.as_str().into(),
+                    branch_id: actor.branch_id.as_ref().map(|b| b.as_str().to_owned()),
+                },
+                work: crate::application::stripe::StripeWork::CheckPayment { payment },
+            };
+            let id = self.new_id().await?;
+            let record = format!("{payment_id}:exception-attach:{exception_job_id}");
+            crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+                .enqueue(&id, &record, &payload, now.get())
+                .await?;
+            Ok(())
+        })
+    }
+    fn refund_payment_facts<'a>(
+        &'a mut self,
+        record_id: &'a str,
+        company: &'a CompanyId,
+    ) -> Fut<'a, Option<PosRefundPaymentFacts>> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_readposrefundpayments3lock_556, byte-identical.
+            let row = sqlx::query(
+                "SELECT r.id,r.version,r.state refund_state,rp.state payout_state,rp.provider_id,p.method,p.payer_email FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id JOIN pos_payments p ON p.id=rp.payment_id WHERE rp.id=$1 AND r.company_id=$2 AND p.company_id=$3 FOR UPDATE OF rp,r",
+            )
+            .bind(record_id)
+            .bind(company.as_str())
+            .bind(company.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok::<_, Error>(PosRefundPaymentFacts {
+                    refund_id: row.try_get("id")?,
+                    refund_version: row.try_get("version")?,
+                    refund_state: row.try_get("refund_state")?,
+                    payout_state: row.try_get("payout_state")?,
+                    provider_id: row.try_get("provider_id")?,
+                    method: row.try_get("method")?,
+                    payer_email: row.try_get("payer_email")?,
+                })
+            })
+            .transpose()
+        })
+    }
+    fn touch_refund<'a>(&'a mut self, refund_id: &'a str) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_writeposrefunds1_476, byte-identical.
+            sqlx::query("UPDATE pos_refunds SET version=version+1 WHERE id=$1")
+                .bind(refund_id)
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        })
+    }
+    fn retry_failed_refund_payment<'a>(&'a mut self, record_id: &'a str) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            // Owner-write kind core_readposrefundpayments4_479, byte-identical.
+            let reset: Option<String> = sqlx::query_scalar(
+                "UPDATE pos_refund_payments SET provider_id=NULL,provider_attempt=provider_attempt+1,state='requested' WHERE id=$1 AND state='failed' RETURNING id",
+            )
+            .bind(record_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            Ok(reset.is_some())
+        })
+    }
+    fn reset_exception_job<'a>(
+        &'a mut self,
+        job_id: &'a str,
+        payload_json: &'a str,
+        clear_last_error: bool,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            if clear_last_error {
+                // Owner-write kind core_writeposjobs4_483, byte-identical.
+                sqlx::query(
+                    "UPDATE pos_jobs SET state='pending',attempts=0,next_attempt_at=0,last_error=NULL,payload_json=$1 WHERE id=$2",
+                )
+                .bind(payload_json)
+                .bind(job_id)
+                .execute(&mut *self.connection)
+                .await?;
+            } else {
+                // Owner-write kind core_writeposjobs3_468, byte-identical.
+                sqlx::query(
+                    "UPDATE pos_jobs SET state='pending',attempts=0,next_attempt_at=0,payload_json=$1 WHERE id=$2",
+                )
+                .bind(payload_json)
+                .bind(job_id)
+                .execute(&mut *self.connection)
+                .await?;
+            }
+            Ok(())
         })
     }
 }
