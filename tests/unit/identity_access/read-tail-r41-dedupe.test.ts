@@ -80,12 +80,8 @@ describe('Identity access read-tail r41 byte oracles', () => {
 
 describe('Identity access read-tail r41 wiring', () => {
   test('the inspector keeps its closed plan and the lifecycle site routes through the owner port with binds untouched', () => {
-    const insp = readAbsent('adapters/iam-inspector.ts');
     const plf = readAbsent('adapters/people-lifecycle-facts.ts');
-    expect(insp).toContain('pc_inspector_member_aliases');
-    expect(insp).not.toContain("from './read-tail-family-r41'");
-    expect(insp).toContain("import { planIdentityControlRead } from './native-control-read-plan';");
-    expect(insp.includes(FRAGMENT)).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-inspector.ts'))).toBe(false);
     expect(plf).not.toContain("from './read-tail-family-r41'");
     expect(plf).not.toContain('PC_INSPECTOR_MEMBER_ALIASES');
     expect(plf.includes(FRAGMENT)).toBe(false);

@@ -245,6 +245,7 @@ describe('Identity access read-tail r36 native retirement oracles', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/platform-commercial-authority.ts'))).toBe(false);
     for (const oracle of ORACLES) {
       if (oracle.symbol === 'PC_COMMERCIAL_SESSION_BINDING' || oracle.symbol === 'PC_COMMERCIAL_PROVIDER_SELECTION') continue;
+      if (!existsSync(resolve(srcRoot, oracle.file))) continue;
       const source = read(oracle.file);
       expect(source, `${oracle.file} still inlines ${oracle.name}`).not.toContain(oracle.sql);
       expect(source.includes(oracle.symbol) || source.includes(`'${oracle.kind}'`) || source.includes(`"${oracle.kind}"`), `${oracle.file} does not plan ${oracle.name}`).toBe(true);
@@ -286,7 +287,7 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
     expect(read('adapters/iam-transactions.ts')).toContain('pc_recovery_authority_company');
     expect(read('adapters/iam-service-reads.ts')).toContain('iamServiceNodeSubquerySql');
     expect(read('adapters/platform_commercial_authority.rs')).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
-    expect(read('adapters/iam-migrations.ts')).toContain('peoplepayrollSources.iam_migrations_hr_people_from');
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-migrations.ts'))).toBe(false);
   });
 
   test('the identity_access TypeScript SELECT tail now holds 37 tokens', () => {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -103,7 +103,7 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     expect(read('adapters/iam-transactions.ts')).toContain('pc_transaction_assignment_company');
-    expect(read('adapters/iam-migrations.ts')).toContain('pc_member_for_share');
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-migrations.ts'))).toBe(false);
     expect(read('adapters/work-ui-layout-authority.ts')).toContain('pc_session_local_share');
     // The session read/adapter files keep their other statements unchanged.
     expect(read('adapters/iam-api.ts')).toContain('pc_session_ids_by_user');

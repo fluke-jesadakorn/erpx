@@ -45,7 +45,7 @@ describe('Identity access read-tail r19 revoked-session probe family', () => {
     expect(readAbsent('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(readAbsent('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     expect(txSrc).toContain('pc_transaction_assignment_company');
-    expect(readAbsent('adapters/iam-migrations.ts')).toContain('pc_member_for_share');
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-migrations.ts'))).toBe(false);
     // Earlier-round iam-probe helpers are retired in lane 142.
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',

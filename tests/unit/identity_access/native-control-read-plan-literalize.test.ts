@@ -277,7 +277,6 @@ const CONSUMER_LITERALS_608 = [
   ['adapters/access-diagnosis.ts', "'pc_diagnosis_assignments'"],
   ['adapters/iam-api.ts', "'pc_same_person_query'"],
   ['adapters/people-lifecycle-facts.ts', "'pc_same_person_query'"],
-  ['adapters/iam-migrations.ts', "'pc_same_person_query'"],
   ['adapters/iam-grant-transaction.ts', "'pc_same_person_query'"],
 ] as const;
 
@@ -313,7 +312,7 @@ describe('native-control-read-plan literalize-first cutover (lane 608)', () => {
         expect(src, `${rel}:${name}`).not.toMatch(new RegExp(`\\b${name}\\b`));
       }
     }
-    for (const rel of ['adapters/iam-api.ts', 'adapters/people-lifecycle-facts.ts', 'adapters/iam-migrations.ts', 'adapters/iam-grant-transaction.ts']) {
+    for (const rel of ['adapters/iam-api.ts', 'adapters/people-lifecycle-facts.ts', 'adapters/iam-grant-transaction.ts']) {
       expect(read(rel), rel).not.toMatch(/\bPC_SAME_PERSON_QUERY\b/);
     }
   });
@@ -524,9 +523,7 @@ const CONSUMER_LITERALS_631 = [
   ['adapters/directory-field-mapping.ts', "'pc_begin_repeatable_read_only'"],
   ['adapters/directory-lookup.ts', "'pc_connection_route'"],
   ['adapters/iam-grant-transaction.ts', "'pc_assignment_active_query'"],
-  ['adapters/iam-inspector.ts', "'pc_inspector_member_person'"],
   ['adapters/iam-mfa.ts', '"pc_fresh_mfa"'],
-  ['adapters/iam-migrations.ts', '"pc_member_for_share"'],
   ['adapters/iam-transactions.ts', '"pc_commit"'],
   ['adapters/payroll-cancellation-grant.ts', '"pc_payroll_cancellation_grant"'],
   ['adapters/people-access.ts', '"pc_commit"'],
@@ -550,9 +547,7 @@ const FILE_TARGETS_631 = [
   ['adapters/directory-field-mapping.ts', ['PC_BEGIN_REPEATABLE_READ_ONLY', 'PC_ROLLBACK']],
   ['adapters/directory-lookup.ts', ['PC_CONNECTION_LOOKUP', 'PC_CONNECTION_ROUTE']],
   ['adapters/iam-grant-transaction.ts', ['PC_ASSIGNMENT_ACTIVE_QUERY']],
-  ['adapters/iam-inspector.ts', ['PC_INSPECTOR_MEMBER_ALIASES', 'PC_INSPECTOR_MEMBER_PERSON']],
   ['adapters/iam-mfa.ts', ['PC_FRESH_MFA']],
-  ['adapters/iam-migrations.ts', ['PC_MEMBER_FOR_SHARE']],
   ['adapters/iam-transactions.ts', ['PC_ASSIGNMENT_ACTIVE_QUERY', 'PC_BEGIN_SERIALIZABLE', 'PC_COMMIT', 'PC_MEMBER_FOR_SHARE', 'PC_RECOVERY_AUTHORITY_COMPANY', 'PC_RECOVERY_AUTHORITY_PLATFORM', 'PC_REVOKED_SESSION_QUERY', 'PC_ROLE_ALLOWS_OK', 'PC_ROLE_POLICY_LOCK', 'PC_ROLLBACK', 'PC_TRANSACTION_ASSIGNMENT_COMPANY', 'PC_TRANSACTION_ASSIGNMENT_PLATFORM', 'PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT', 'PC_WORK_CONTEXT_LOCK']],
   ['adapters/payroll-cancellation-grant.ts', ['PC_PAYROLL_CANCELLATION_GRANT']],
   ['adapters/people-access.ts', ['PC_BEGIN_REPEATABLE_READ_ONLY', 'PC_COMMIT', 'PC_ROLLBACK']],
@@ -659,7 +654,6 @@ const DELETED_661: Readonly<Record<string, string>> = {
 const FILE_TARGETS_661 = [
   ['adapters/iam-api.ts', ['PC_BETA_TEAM_INVITATION_ACTIVE', 'PC_MFA_ENABLED_PROBE', 'PC_SESSION_EXISTS', 'PC_POLICY_GRANT_REVIEW_PROBE', 'PC_PENDING_INVITATION_PROBE', 'PC_SESSION_IDS_BY_USER', 'PC_SUSPENDED_MEMBER_PROBE', 'PC_MEMBER_LOCK', 'PC_API_USER_ASSIGNMENT_COMPANY', 'PC_API_USER_ASSIGNMENT_PLATFORM', 'PC_API_USER_GRANT_LOCKS_COMPANY', 'PC_API_USER_GRANT_LOCKS_PLATFORM', 'PC_DIRECTORY_REVOKE_COMPANY', 'PC_DIRECTORY_REVOKE_PLATFORM']],
   ['adapters/people-lifecycle-facts.ts', ['PC_ASSIGNMENT_LIFECYCLE_CLEARANCE', 'PC_UM_GROUP_LIFECYCLE', 'PC_PROTECTED_PERSON_OWNER', 'PC_PROTECTED_PERSON_GUARD', 'PC_LIFECYCLE_PREVIEW_ASSIGNMENTS', 'PC_LIFECYCLE_WORK_REVIEWS', 'PC_LIFECYCLE_ROLE_REVISION', 'PC_LIFECYCLE_CONNECTION_PROBE', 'PC_LIFECYCLE_GPO_ACCOUNTS', 'PC_LIFECYCLE_GROUP_PROBE', 'PC_LIFECYCLE_REVIEW_CASE_PROBE', 'PC_LIFECYCLE_DIRECTORY_GUARD']],
-  ['adapters/iam-migrations.ts', ['PC_LOCK_MIGRATION_PERSON', 'PC_MIGRATION_BATCH_LOCK', 'PC_FRESH_REVIEWED_CONNECTION', 'PC_RECOVERY_ADMINISTRATORS', 'PC_PLATFORM_IDENTITY_PROBE', 'PC_MIGRATION_UNLINKED_IDENTITY', 'PC_MIGRATION_MFA_PROBE', 'PC_PROTECTED_MIGRATION_IDENTITY', 'PC_MIGRATION_IDENTITY_LOCK', 'PC_RECOVERY_OWNER_COMPANY', 'PC_RECOVERY_OWNER_PLATFORM']],
   ['adapters/iam-grant-transaction.ts', ['PC_GRANT_SCOPE_NODE', 'PC_GRANT_PARENT_GRANTABLE', 'PC_GRANT_TARGET_MEMBER', 'PC_PUBLISHED_ROLE_GRANT', 'PC_GRANT_MODULE_PERMISSIONS', 'PC_GRANT_PARENT_LOCK_COMPANY', 'PC_GRANT_PARENT_LOCK_PLATFORM', 'PC_GRANT_REVIEWER_EXPIRY_COMPANY', 'PC_GRANT_REVIEWER_EXPIRY_PLATFORM']],
 ] as const;
 
@@ -676,7 +670,6 @@ describe('native-control-read-plan literalize-first cutover (lane 661)', () => {
     for (const [rel, literal] of [
       ['adapters/iam-api.ts', "'pc_mfa_enabled_probe'"],
       ['adapters/people-lifecycle-facts.ts', "'pc_lifecycle_gpo_accounts'"],
-      ['adapters/iam-migrations.ts', "'pc_migration_batch_lock'"],
       ['adapters/iam-grant-transaction.ts', "'pc_grant_scope_node'"],
     ] as const) {
       expect(read(rel), rel).toContain(literal);

@@ -224,6 +224,7 @@ describe('Identity access lock and transaction-plan retirement', () => {
 
   test('every lock and transaction caller plans instead of carrying its old SQL or helper', () => {
     for (const o of NEXT_PROBES) {
+      if (!existsSync(resolve(srcRoot, o.file))) continue;
       const source = read(o.file);
       expect(source, `${o.file} still inlines ${o.kind}`).not.toContain(o.gone);
       expect(source.includes(o.kind.toUpperCase()) || source.includes(`'${o.kind}'`) || source.includes(`"${o.kind}"`), `${o.file} does not plan ${o.kind}`).toBe(true);
@@ -320,6 +321,7 @@ describe('Identity access fixed probe retirement', () => {
 
   test('every probe caller plans instead of carrying its old SQL or helper', () => {
     for (const o of PROBES) {
+      if (!existsSync(resolve(srcRoot, o.file))) continue;
       const source = read(o.file);
       expect(source, `${o.file} still inlines ${o.kind}`).not.toContain(o.gone);
       expect(source.includes(o.kind.toUpperCase()) || source.includes(`'${o.kind}'`) || source.includes(`"${o.kind}"`), `${o.file} does not plan ${o.kind}`).toBe(true);
@@ -388,13 +390,10 @@ describe('Identity access read-tail r46 plan wiring', () => {
       if (o.kind === 'pc_directory_preview_connection') continue;
       // Lane 289: the Platform authority TS caller is retired whole.
       if (o.kind === 'pc_commercial_current_authority') continue;
+      if (!existsSync(resolve(srcRoot, o.file))) continue;
       expect(read(o.file), `${o.file} still inlines ${o.name}`).not.toContain(o.sql);
     }
-    const migrations = read('adapters/iam-migrations.ts');
-    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(16);
-    for (const kind of ['pc_fresh_reviewed_connection', 'pc_migration_unlinked_identity', 'pc_member_for_share', "'pc_same_person_query'", 'pc_migration_mfa_probe', 'pc_protected_migration_identity', 'pc_migration_identity_lock', 'pc_recovery_owner_company', 'pc_recovery_owner_platform'])
-      expect(migrations).toContain(kind);
-    expect(migrations).not.toContain('iamConnectionByIdSql');
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-migrations.ts'))).toBe(false);
 
     const technology = read('adapters/technology.ts');
     expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(14);
@@ -461,9 +460,7 @@ describe('Identity access read-tail r46 plan wiring', () => {
     const preview = read('adapters/directory-operation-preview.ts');
     expect(preview).not.toContain('ANY($1::text[])');
     expect(preview).toContain('JSON.stringify');
-    const migrations = read('adapters/iam-migrations.ts');
-    expect(migrations).toContain('@erpx/people-payroll-server/public/identity-person-link-effects');
-    expect(migrations).toContain('pc_recovery_owner_company');
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-migrations.ts'))).toBe(false);
     const reads = read('adapters/iam-service-reads.ts');
     // The people reader left this module for the People Payroll owner port;
     // the organization node projection is still a retained cross-owner source.

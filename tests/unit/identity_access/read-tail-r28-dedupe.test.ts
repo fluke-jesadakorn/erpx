@@ -130,8 +130,7 @@ describe('Identity access read-tail r28 seven parameterized families', () => {
     expect(hash('adapters/product-sso-store.ts')).toBe('a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1');
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
     expect(hash('adapters/workflow-command-authority.ts')).toBe('06049d17a2b2fb6f8e0f2206353031b4a19dbadf29f0045fc5629ba614ae1b79');
-    expect(readAbsent('adapters/iam-migrations.ts')).not.toContain('SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status=\'active\' AND last_sync_at>$3 FOR SHARE');
-    expect(readAbsent('adapters/iam-migrations.ts')).toContain('pc_fresh_reviewed_connection');
+    expect(existsSync(resolve(srcRoot, 'adapters/iam-migrations.ts'))).toBe(false);
     // Session authority families keep their byte identity; lane 142 retired
     // the dead iam-probe consts and the r25/r26/r27 TS helper files.
     expect((readAbsent('adapters/iam-probe-sql.ts').match(/export const revokedSessionProbeSql =/g) ?? []).length).toBe(1);
