@@ -19,7 +19,6 @@ import {prepareAttachmentBinding} from '@erpx/files-server/public/attachments/se
 import {sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
 import {legalCommand} from "@erpx/legal-server/public/legal/service";
 import {normalPortalAccount,postCustomerPortalCommand} from "./portal-account";
-import {customerPortalWorkContext} from "@erpx/customer-360-server/public/customer-portal-attachments";
 export type WorkplaceAttachmentTuple={id:string;targetType:string;purposeKey:string;componentKind:'record'|'action'|'publication'|'message'};
 export type WorkplaceAttachmentOwner={actor:WorkContext;targetId:string;table:string;idColumn?:string;versionColumn:string;version:number;componentRef:string|null;bindingType:string;versionIncrement?:number;bindAction?:(setId:string,command:string,sourceId:string)=>Promise<unknown>;revoke?:()=>Promise<void>;assertEffect?:(command:string)=>Promise<void>};
 export async function controlAccount(actor:WorkContext,mfa=false){
@@ -114,7 +113,7 @@ export async function workplaceAttachmentOwner(tuple:WorkplaceAttachmentTuple):P
  if(tuple.targetType==='customer_access_binding'){
   const source=await supportSource(f),id=key(),account=await normalPortalAccount(),email=account.email,userId=account.userId;await db.prepare("UPDATE commerce_orders SET state='confirmed' WHERE id=?").bind(source.orderId).run();
   await db.prepare("INSERT INTO customer_access_bindings(id,company_id,customer_id,order_id,email,status,expires_at,reason,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'approved',?,'Declared verified synthetic customer fixture',?,?,?)").bind(id,f.company,source.customerId,source.orderId,email,now+86400000,actor.userId,now,now).run();await db.prepare('INSERT INTO customer_access_identities(binding_id,user_id,email,bound_at) VALUES(?,?,?,?)').bind(id,userId,email,now).run();
-  const session={userId,email,holdingId:'h001' as const,holdingSlug:'test',holdingName:'Test'},customer=customerPortalWorkContext(session,{id,company_id:f.company,branch_id:f.branch,department_id:null,version:1});await controlAccount(customer);
+  const session={userId,email,holdingId:'h001' as const,holdingSlug:'test',holdingName:'Test'},customer:WorkContext={userId:session.userId,name:session.email,email:session.email.toLowerCase(),assignmentId:`customer-portal:${id}`,role:"external_customer",companyId:f.company,branchId:null,departmentId:null,holdingId:session.holdingId,holdingSlug:session.holdingSlug,holdingName:session.holdingName,scope:{kind:"holding",holdingId:session.holdingId,holdingSlug:session.holdingSlug,holdingName:session.holdingName,companyId:f.company},assignmentScope:"holding",inherited:false,modules:[],assignments:[],workspaces:[]};await controlAccount(customer);
   return {...base,actor:customer,targetId:id,table:'customer_access_bindings',componentRef:'request_support',bindingType:'customer_portal_support_request',bindAction:(setId,command)=>postCustomerPortalCommand(account,{bindingId:id,expectedBindingVersion:1,action:'request_support',note:'Synthetic scanned customer evidence',attachmentSetIds:[setId]},command),revoke:async()=>{await db.prepare("UPDATE customer_access_bindings SET status='revoked',version=version+1,updated_at=? WHERE id=?").bind(Date.now(),id).run();}};
  }
  throw new Error(`WORKPLACE_ATTACHMENT_OWNER_MISSING:${tuple.id}`);
