@@ -270,4 +270,3 @@ export async function posReportReceipts(actor: WorkContext, group: {
     currency: string;
 }, page = 1) { requirePermission(actor, "pos.reports"); await requirePosReportingPurchase((await holdingResources(actor.holdingId)).write, actor); return application.posReportReceipts(actor, group, page); }
 export type PosWorkspace = Awaited<ReturnType<typeof posWorkspace>>;
-export type { PosExecutiveEvidenceMetric };

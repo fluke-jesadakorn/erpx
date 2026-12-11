@@ -1,1 +1,1 @@
-export { capturePosReceipt, posCustomers, createPosCustomer, assertPosDayWritable, posDayReport, posDayCommand, type PosReceiptSnapshot } from "@erpx/pos-server/adapters/pos-daily";
+export { posCustomers, createPosCustomer, assertPosDayWritable, posDayReport, type PosReceiptSnapshot } from "@erpx/pos-server/adapters/pos-daily";

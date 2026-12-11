@@ -21,7 +21,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { applyPosRoomCharge, reversePosRoomCharge } from "../../../../pms/server/src/public/pms";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {snapshotMoney,snapshotMoneyCarry,snapshotMoneyReversal} from '@erpx/finance-server/public/company-money';
-import { capturePosReceipt, createPosCustomer, posDayCommand, assertPosDayWritable } from "@erpx/pos-server/public/pos-daily";
+import { capturePosReceipt, createPosCustomer, posDayCommand, assertPosDayWritable } from "@erpx/pos-server/adapters/pos-daily";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { createPosApplication, type PosUnit, type PosRepository, type PosRow } from "@erpx/pos-server/application/pos-core";
 import { withPosPurchasedCommand, posPackageEnforcementMode } from "@erpx/pos-server/adapters/purchase-boundary";
