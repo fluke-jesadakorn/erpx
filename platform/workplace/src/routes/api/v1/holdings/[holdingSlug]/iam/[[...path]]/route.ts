@@ -1,13 +1,5 @@
 import { iamContext, type IamActor } from "@erpx/identity-access-server/public/iam-context";
 import { nativeIamAvailable, nativeIamCommand } from "@erpx/identity-access-server/public/native-iam";
-import { nativeDirectoryConnectionAvailable, nativeDirectoryConnectionCommand } from "@erpx/identity-access-server/public/native-directory-connection";
-import {
-  createNativeIamAssignmentsClient,
-  nativeIamAssignmentsConfiguration,
-  nativeIamAssignmentsFailure,
-  NativeIamAssignmentsError,
-  type NativeIamPageContext,
-} from "@erpx/identity-access-server/public/native-iam-assignments";
 import {
   nativeUserManagementAvailable,
   nativeUserManagementDecideReview,
@@ -33,11 +25,6 @@ import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
-const versionInput = z.object({
-  expectedVersion: z.number().int().positive(),
-  reason: z.string().trim().min(3).max(1000).default("Administrator action"),
-});
-
 function nativePath(path: string[]): string | null {
   if (path[0] === "roles" && path.length === 1) return "roles";
   if (path[0] === "reviews" && path[2] === "decide" && typeof path[1] === "string")
@@ -52,14 +39,6 @@ function nativePath(path: string[]): string | null {
   return null;
 }
 
-function nativeConnection(path: string[]): { operation: string; id: string | null } | null {
-  if (path[0] !== "connections") return null;
-  if (path.length === 1) return { operation: "save", id: null };
-  if (path.length === 3 && ["test", "activate", "disable"].includes(path[2]!))
-    return { operation: path[2]!, id: path[1]! };
-  return null;
-}
-
 function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== requestPublicOrigin(request))
@@ -68,70 +47,6 @@ function sameOrigin(request: Request) {
       "ORIGIN_FORBIDDEN",
       "Use the ERPX application to submit this request.",
     );
-}
-
-async function nativeAssignmentRevoke(
-  actor: IamActor,
-  holdingSlug: string,
-  request: Request,
-  id: string,
-  version: number,
-  reason: string,
-  key: string,
-) {
-  const raw = process.env.ERPX_NATIVE_IDENTITY_ACCESS_CONFIG;
-  if (!raw || actor.platform)
-    throw new ApiError(
-      503,
-      "NATIVE_IAM_REQUIRED",
-      "This IAM command requires the native owner service.",
-    );
-  if (!/^[A-Za-z0-9:_.-]{8,180}$/.test(key))
-    throw new ApiError(
-      422,
-      "COMMAND_KEY_REQUIRED",
-      "A valid Idempotency-Key is required.",
-    );
-  if (!actor.holdingId || !actor.authority || !actor.iam)
-    throw new NativeIamAssignmentsError("NATIVE_IAM_ASSIGNMENTS_CONTEXT_CHANGED");
-  const page: NativeIamPageContext = {
-    userId: actor.userId,
-    holdingId: actor.holdingId,
-    holdingSlug,
-    companyId: actor.companyId,
-    branchId: actor.branchId,
-    departmentId: actor.departmentId,
-    assignmentId: actor.assignmentId,
-    role: actor.role,
-    assignmentScope: actor.scopeKind,
-    authority: actor.authority,
-    iam: { permissions: actor.iam.permissions },
-  };
-  try {
-    const client = createNativeIamAssignmentsClient(
-      nativeIamAssignmentsConfiguration(raw),
-    );
-    return await client.revoke(
-      request.headers,
-      page,
-      id,
-      JSON.stringify({ expectedVersion: version, reason }),
-      key,
-      {
-        holdingSlug,
-        expected: {
-          companyId: page.companyId,
-          assignmentId: page.assignmentId,
-          revision: page.authority.revision,
-          assignmentVersion: page.authority.assignmentVersion,
-        },
-      },
-    );
-  } catch (error) {
-    const failure = nativeIamAssignmentsFailure(error);
-    if (failure) throw new ApiError(failure.status, failure.code, failure.message);
-    throw error;
-  }
 }
 
 function peopleContext(
@@ -252,32 +167,6 @@ async function handle(
   { params }: { params: Promise<{ holdingSlug: string; path?: string[] }> },
 ) {
   const p = await params;
-  const connection = p.path ? nativeConnection(p.path) : null;
-  if (request.method === "POST" && connection) {
-    if (!nativeDirectoryConnectionAvailable())
-      return errorResponse(
-        new ApiError(
-          503,
-          "NATIVE_DIRECTORY_CONNECTION_REQUIRED",
-          "This Directory connection command requires the native owner service.",
-        ),
-      );
-    const key = request.headers.get("Idempotency-Key");
-    if (!key)
-      return errorResponse(
-        new ApiError(422, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key is required."),
-      );
-    const body = await request.json().catch(() => null);
-    const data = await nativeDirectoryConnectionCommand(
-      request,
-      p.holdingSlug,
-      connection.operation,
-      connection.id,
-      body,
-      key,
-    );
-    return Response.json({ data }, { headers: { "Cache-Control": "no-store" } });
-  }
   const native = p.path ? nativePath(p.path) : null;
   if (request.method === "POST" && native) {
     if (!nativeIamAvailable())
@@ -298,7 +187,6 @@ async function handle(
     ((path[0] === "user-management" && path.length === 2 &&
       (path[1] === "preview" || path[1] === "save")) ||
       (path[0] === "reviews" && path.length === 2 && typeof path[1] === "string") ||
-      (path[0] === "assignments" && path.length === 3 && path[2] === "revoke") ||
       ((path[0] === "people-relationships" || path[0] === "people-access") &&
         path.length === 2 &&
         (path[1] === "preview" || path[1] === "apply")));
@@ -356,17 +244,6 @@ async function handle(
           p.holdingSlug,
           path[1]!,
           input,
-          key,
-        );
-      } else {
-        const v = versionInput.parse(input);
-        data = await nativeAssignmentRevoke(
-          actor,
-          p.holdingSlug,
-          request,
-          path[1]!,
-          v.expectedVersion,
-          v.reason,
           key,
         );
       }

@@ -111,7 +111,7 @@ describe('holdings iam catch-all branch pin', () => {
     expect(gateway).toContain('people_grants_http_router(');
   });
 
-  it('retains TS branches while the proxy catalogue has no iam entry', () => {
+  it('native-serves assignments and connections; TS retains the rest', () => {
     const catalogue = JSON.parse(
       read('scripts/local/native-api-paths.json'),
     ) as { holdingPrefixes?: string[]; holdingPaths?: { path: string }[] };
@@ -119,12 +119,31 @@ describe('holdings iam catch-all branch pin', () => {
       ...(catalogue.holdingPrefixes ?? []),
       ...(catalogue.holdingPaths ?? []).map((entry) => entry.path),
     ];
-    expect(paths.filter((path) => path.startsWith('iam'))).toEqual([]);
-    // Native boundary arms exist today only for assignments and
-    // connections; all other POST families still need the TS proxy.
+    // Assignments and connections are forwarded straight to the native
+    // origin; no other iam family is in the catalogue yet.
+    expect(paths.filter((path) => path.startsWith('iam'))).toEqual([
+      'iam/assignments',
+      'iam/assignments/{id}/revoke',
+      'iam/connections',
+      'iam/connections/{id}/test',
+      'iam/connections/{id}/activate',
+      'iam/connections/{id}/disable',
+    ]);
     const gateway = read('platform/composition/src/private_development_api.rs');
     expect(gateway).toContain('["", "api", "v1", "holdings", _, "iam", "assignments"]');
     expect(gateway).toContain('"iam",\n                "connections"');
+    // The TS branches for the native-served families are deleted; the
+    // retained families and the fail-closed 503 tail stay pinned.
+    const route = read(routePath);
+    expect(route).not.toContain('nativeAssignmentRevoke');
+    expect(route).not.toContain('nativeDirectoryConnection');
+    expect(route).not.toContain('"assignments"');
+    expect(route).not.toContain('"connections"');
+    expect(route).toContain('nativeUserManagementSave');
+    expect(route).toContain('people-relationships');
+    expect(route).toContain('people-access');
+    expect(route).toContain('user-management');
+    expect(route).toContain('NATIVE_IAM_REQUIRED');
   });
 
   it('fails closed for GET reads and unknown POST paths', async () => {
