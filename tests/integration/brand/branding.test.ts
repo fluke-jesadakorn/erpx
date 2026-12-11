@@ -17,7 +17,7 @@ import sharp from "sharp";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { requireBrandManagement } from "@erpx/brand-server/public/branding";
+import { requireBrandManagement } from "@erpx/brand-server/adapters/native-brand-management";
 import {
   nativeBrandProfileEvidence,
   nativeBrandRecordBranch,
@@ -26,7 +26,6 @@ import {
   nativeResolveWorkspaceBrand,
 } from "@erpx/brand-ui/adapters/server/native-brand-presentation";
 import * as brandPresentation from "@erpx/brand-ui/adapters/server/native-brand-presentation";
-import * as brandingPublic from "@erpx/brand-server/public/branding";
 import { matchesUploadSignature } from "@erpx/files-server/public/upload-validation";
 import { applyMigrations, env } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture } from "../../support/helpers/expense-fixture";
@@ -171,15 +170,15 @@ it("allows the Holding owner to manage brands and rejects ordinary staff", async
 
 it("retires every TypeScript Branding writer from the public entrypoint", () => {
   for (const writer of ["completeBrandUpload", "completeStorefrontBrandUpload", "updateStorefrontAppBrand", "updateBrandProfile"])
-    expect(Object.hasOwn(brandingPublic, writer)).toBe(false);
-  for (const read of ["readBrandProfileEvidence", "nativeListBrandProfiles"])
-    expect(typeof (brandingPublic as unknown as Record<string, unknown>)[read]).toBe("function");
-  expect(Object.hasOwn(brandingPublic, "nativeReadStorefrontAppBrand")).toBe(false);
-  expect(Object.hasOwn(brandingPublic, "normalizeBrandImage")).toBe(false);
-  for (const retired of ["createNativeBrandPresentationClient", "nativeBrandProfileEvidence", "resolveWorkspaceBrand", "resolveDocumentBrand"])
-    expect(Object.hasOwn(brandingPublic, retired)).toBe(false);
+    expect(Object.hasOwn(brandPresentation, writer)).toBe(false);
+  for (const read of ["nativeBrandProfileEvidence", "nativeListBrandProfiles"])
+    expect(typeof (brandPresentation as unknown as Record<string, unknown>)[read]).toBe("function");
+  expect(Object.hasOwn(brandPresentation, "nativeReadStorefrontAppBrand")).toBe(false);
+  expect(Object.hasOwn(brandPresentation, "normalizeBrandImage")).toBe(false);
+  for (const retired of ["createNativeBrandPresentationClient", "readBrandProfileEvidence", "resolveWorkspaceBrand", "resolveDocumentBrand"])
+    expect(Object.hasOwn(brandPresentation, retired)).toBe(false);
   for (const native of ["nativeBrandRecordBranch", "nativeResolveDocumentBrand", "nativeResolveWorkspaceBrand"])
-    expect(typeof (brandingPublic as unknown as Record<string, unknown>)[native]).toBe("function");
+    expect(typeof (brandPresentation as unknown as Record<string, unknown>)[native]).toBe("function");
 });
 
 describe("native Brand presentation reads", () => {
@@ -272,7 +271,7 @@ describe("native Brand presentation reads", () => {
   it("keeps the native switch explicit and unset configurations fail closed", async () => {
     // The dead TS configured predicate is retired; the fail-closed native
     // client construction below is the successor switch check.
-    expect(Object.hasOwn(brandingPublic, "nativeBrandPresentationConfigured")).toBe(false);
+    expect(Object.hasOwn(brandPresentation, "nativeBrandPresentationConfigured")).toBe(false);
     process.env.ERPX_NATIVE_BRANDING_CONFIG = "not-json";
     await expect(nativeResolveWorkspaceBrand(actor)).rejects.toMatchObject({ code: "NATIVE_BRAND_PRESENTATION_CONFIGURATION_INVALID" });
     process.env.ERPX_NATIVE_BRANDING_CONFIG = validConfig.replace("127.0.0.1", "0.0.0.0");

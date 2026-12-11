@@ -5,7 +5,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { brandEvidenceMetrics, type BrandEvidenceMetric, providerId, fields, inputSchema, type BrandProfileRow, parseCursor, encodeCursor, safeRevision, notFound, timeRange } from '@erpx/platform-runtime-server/domain/executive/brand-evidence';
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
-import type { readBrandProfileEvidence } from "@erpx/brand-server/public/branding";
+import type { nativeBrandProfileEvidence } from "@erpx/brand-ui/adapters/server/native-brand-presentation";
 import type { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import type { companyAuthority } from "@erpx/operations-server/public/staff-policy";
 import type { currentAuthority } from "@erpx/platform-runtime-server/public/executive/access";
@@ -29,7 +29,7 @@ export interface BrandEvidencePorts {
     repository: BrandEvidenceRepository;
     clock: Clock;
     digest(value: string): Promise<string>;
-    brandProfileEvidenceRow(...args: Parameters<typeof readBrandProfileEvidence>): ReturnType<typeof readBrandProfileEvidence>;
+    brandProfileEvidenceRow(...args: Parameters<typeof nativeBrandProfileEvidence>): ReturnType<typeof nativeBrandProfileEvidence>;
     assertProductionModuleEnabled(...args: Tail<Parameters<typeof assertProductionModuleEnabled>>): ReturnType<typeof assertProductionModuleEnabled>;
     companyAuthority(...args: Tail<Parameters<typeof companyAuthority>>): ReturnType<typeof companyAuthority>;
     currentAuthority(...args: Tail<Parameters<typeof currentAuthority>>): ReturnType<typeof currentAuthority>;

@@ -4,13 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./adapters/branding": "./src/adapters/branding.ts",
-    "./adapters/native-brand-presentation": "./src/adapters/native-brand-presentation.ts",
+    "./adapters/native-brand-management": "./src/adapters/native-brand-management.ts",
     "./adapters/native-brand-read-ports": "./src/adapters/native-brand-read-ports.ts",
     "./adapters/native-lane-39/client": "./src/adapters/native-lane-39/client.ts",
     "./adapters/native-lane-39/evidence-client": "./src/adapters/native-lane-39/evidence-client.ts",
     "./adapters/workspace-choice-brand": "./src/adapters/workspace-choice-brand.ts",
-    "./public/branding": "./src/public/branding.ts",
     "./public/workspace-choice-brand": "./src/public/workspace-choice-brand.ts",
     "./domain/branding": "./src/domain/branding.ts"
   },

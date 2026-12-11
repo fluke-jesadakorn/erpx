@@ -7,6 +7,7 @@ import {
   type NativeLane39Holding,
   type NativeLane39Transport,
 } from "./native-lane-39/client";
+import { companyAuthority } from "@erpx/operations-server/public/staff-policy";
 
 /**
  * Native lane 40 cutover of the Brand management authority guards.
@@ -288,4 +289,11 @@ export async function nativeBrandManagementCompanyExists(
 ): Promise<boolean> {
   void _db;
   return createNativeBrandManagementClient(process.env[LANE39_CONFIG_ENV]).companyExists(actor, id);
+}
+
+export async function requireBrandManagement(db: SqlDatabase, a: WorkContext, type: "holding_brand" | "branch_brand" | "company_storefront_brand", id: string) {
+  const allowed = type === "holding_brand" ? id === a.holdingId && await companyAuthority(db, a, ["holding_owner"])
+    : type === "branch_brand" ? await companyAuthority(db, a, "organization.manage") && !!await nativeBrandManagementBranch(db, a, id)
+    : id === a.companyId && await companyAuthority(db, a, "organization.manage") && await nativeBrandManagementCompanyExists(db, a, id);
+  if (!allowed) throw new BusinessRuleError(403, "BRAND_MANAGEMENT_FORBIDDEN", "A Holding owner or authorized organization administrator is required.");
 }
