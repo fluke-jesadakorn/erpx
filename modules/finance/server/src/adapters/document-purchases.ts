@@ -5,7 +5,7 @@ import {nativeFinanceReadFirst, nativeFinanceReadStatement} from './native-finan
 import {serviceInitialStockJournalCapabilities,serviceInitialStockJournalMarked,serviceInitialStockJournalMarkedPredicate,serviceInitialStockJournalPredicate,serviceInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/service-initial-stock-journal-sources';
 import {posInitialStockJournalCapabilities,posInitialStockJournalMarked,posInitialStockJournalMarkedPredicate,posInitialStockJournalPredicate,posInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import {manufacturingInitialStockJournalCapabilities,manufacturingInitialStockJournalMarked,manufacturingInitialStockJournalMarkedPredicate,manufacturingInitialStockJournalPredicate,manufacturingInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-sources';
-import {manufacturingFinanceRecordSources,manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
+import {manufacturingFinanceJournalSourceStatement,manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
 import "server-only";
 import {nativeFinanceLockEffect} from './native-finance-read';
 import {nativeFinanceLock} from './native-finance-lock';
@@ -63,7 +63,7 @@ async function ownerPredicate(kind:FinanceDocumentKind,capability:string,commerc
     return kind==="journal"?`(${commerce} OR ${rootOwnerExistsSql(roots(kind), inventory, 'owner_source')})`:commerce;
   }
   if(capability==="assets.parts-costs")return kind==="journal"?`${rootOwnerExistsSql(roots(kind), (await maintenanceFinanceJournalSourceStatement()).sql, 'owner_source')}`:"FALSE";
-  if(capability==="finance.production-costing")return kind==="journal"?`(${rootOwnerExistsSql(roots(kind), manufacturingFinanceRecordSources.journal, 'owner_source')} OR ${manufacturingInitialStockJournalPredicate("d")})`:"FALSE";
+  if(capability==="finance.production-costing")return kind==="journal"?`(${rootOwnerExistsSql(roots(kind), (await manufacturingFinanceJournalSourceStatement()).sql, 'owner_source')} OR ${manufacturingInitialStockJournalPredicate("d")})`:"FALSE";
   if(kind==="refund"||kind==="supplier-batch")return "FALSE";
   const source=capability==="finance.pos-posting"?posFinanceRecordSources[kind]:capability==="finance.hotel-posting"?pmsFinanceRecordSources[kind]:null;
   if(source){
