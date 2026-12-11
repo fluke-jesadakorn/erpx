@@ -714,6 +714,7 @@ pub async fn execute_legal_destruction<B: PgLegalDestructionBridge>(
 mod tests {
     use super::*;
     use crate::adapters::native_read_plan::LEGAL_RD_KINDS;
+    use crate::public::DestructionCanonicalSource;
     use serde_json::json;
 
     #[test]

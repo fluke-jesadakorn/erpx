@@ -1,15 +1,20 @@
 //! Public owner port for the bounded native Legal portal slice.
 //!
 //! Composition mounts the router and supplies the verified external actor, the
-//! share reader and the existing quick-access preference owner. No session is
-//! resolved or widened in the owner crate.
+//! share reader and the existing quick-access preference owner. For the
+//! detail read (`router_with_detail`) composition also supplies the detail
+//! reader and the `portal.view` audit write. No session is resolved or
+//! widened in the owner crate.
 
 pub use crate::adapters::native_r3_legal_portal::{
-    BODY_LIMIT, LIST_OPERATION, PURCHASE_PREDICATE_OPEN, QUICK_ACCESS_OPERATION,
-    QUICK_ACCESS_SURFACE, PortalActor, PortalAuthority, PortalFuture, PortalPreferences,
-    PortalReadRequest, PortalSaveInput, PortalSaveRequest, PortalShareWire, PortalSource,
-    PortalPreferenceStore, PortalTarget, PortalVerifyRequest, PortalVerified, QuickAccessBody,
-    QuickAccessPreferenceWire, PgPortalPreferences, PgPortalSource, SHARES_SQL, portal_list,
-    portal_quick_access_get, portal_quick_access_post, router, valid_body, valid_key,
-    valid_predicate, valid_slug,
+    BILLING_SQL, BODY_LIMIT, COMMENTS_SQL, DETAIL_OPERATION, DOCUMENT_SUMMARY_SQL, ENVELOPES_SQL,
+    LIST_OPERATION, MAX_SHARE_ID_UNITS, PURCHASE_PREDICATE_OPEN, QUICK_ACCESS_OPERATION,
+    QUICK_ACCESS_SURFACE, RETENTION_FROZEN_SQL, SHARE_DETAIL_SQL, SHARES_SQL, PgPortalDetailSource,
+    PgPortalPreferences, PgPortalSource, PortalActor, PortalAuthority, PortalDetailAudit,
+    PortalDetailRequest, PortalDetailSource, PortalDetailWire, PortalFuture, PortalPreferences,
+    PortalReadRequest, PortalSaveInput, PortalSaveRequest, PortalShareFactsWire, PortalShareWire,
+    PortalSource, PortalPreferenceStore, PortalTarget, PortalVerifyRequest, PortalVerified,
+    PortalViewFacts, QuickAccessBody, QuickAccessPreferenceWire, portal_detail, portal_list,
+    portal_quick_access_get, portal_quick_access_post, router, router_with_detail, valid_body,
+    valid_key, valid_predicate, valid_share_id, valid_slug,
 };

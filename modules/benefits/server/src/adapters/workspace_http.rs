@@ -1,10 +1,15 @@
 //! Native Benefits enrollment workspace HTTP ingress.
 //!
 //! Transport facts only: a registered Host/Holding target, the optional
-//! personal-view flag, no query or body, and business-error mapping. Normal
-//! Account session resolution, the selected Company/branch/department scope,
-//! current package admission and the serializable owner unit remain
-//! composition responsibilities behind [`BenefitsWorkspaceHttpBackend`].
+//! personal-view flag, no body, and business-error mapping. The bare
+//! `GET .../benefits` path carries the retired Next route's exact query
+//! dispatch: no query reads the workspace and one bounded `?id=<election>`
+//! reads the election detail (the dev proxy still routes that form to the
+//! native owner); the path form `GET .../benefits/{id}` stays query-free.
+//! Normal Account session resolution, the selected
+//! Company/branch/department scope, current package admission and the
+//! serializable owner unit remain composition responsibilities behind
+//! [`BenefitsWorkspaceHttpBackend`].
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::get, serde_json,
@@ -131,6 +136,61 @@ fn valid_slug(slug: &str) -> bool {
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 128 && id.is_ascii() && !id.contains('/')
 }
+fn percent_decode(value: &str) -> Result<String, BusinessError> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' => {
+                let hex = |byte: u8| -> Result<u8, BusinessError> {
+                    match byte {
+                        b'0'..=b'9' => Ok(byte - b'0'),
+                        b'a'..=b'f' => Ok(byte - b'a' + 10),
+                        b'A'..=b'F' => Ok(byte - b'A' + 10),
+                        _ => Err(malformed()),
+                    }
+                };
+                let high = bytes.get(index + 1).copied().ok_or_else(malformed)?;
+                let low = bytes.get(index + 2).copied().ok_or_else(malformed)?;
+                decoded.push(hex(high)? * 16 + hex(low)?);
+                index += 3;
+            }
+            b'+' => {
+                decoded.push(b' ');
+                index += 1;
+            }
+            byte => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| malformed())
+}
+/// Exact retired-Next query dispatch on the bare workspace path: absent
+/// query reads the workspace; one `id=<election>` pair reads the detail.
+/// Any other key, a duplicate `id`, an empty query or an invalid id fails
+/// closed with the shared malformed error.
+fn query_detail_id(query: Option<&str>) -> Result<Option<String>, BusinessError> {
+    let Some(query) = query else {
+        return Ok(None);
+    };
+    let mut pairs = query.split('&');
+    let pair = pairs.next().ok_or_else(malformed)?;
+    if pairs.next().is_some() {
+        return Err(malformed());
+    }
+    let (key, value) = pair.split_once('=').ok_or_else(malformed)?;
+    if key != "id" {
+        return Err(malformed());
+    }
+    let id = percent_decode(value)?;
+    if !valid_id(&id) {
+        return Err(malformed());
+    }
+    Ok(Some(id))
+}
 fn status(kind: FailureKind) -> StatusCode {
     match kind {
         FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
@@ -211,23 +271,35 @@ async fn read_workspace(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
-        if request.uri().query().is_some() {
+        let detail_id = query_detail_id(request.uri().query())?;
+        let personal = personal(request.headers())?;
+        if detail_id.is_some() && unique_header(request.headers(), PERSONAL_HEADER)?.is_some() {
             return Err(malformed());
         }
-        let personal = personal(request.headers())?;
         let headers = request.headers().clone();
         let _ = to_bytes(request.into_body(), 0)
             .await
             .map_err(|_| malformed())?;
-        target
-            .backend
-            .read(BenefitsWorkspaceHttpReadRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                personal,
-            })
-            .await
+        match detail_id {
+            Some(id) => target
+                .backend
+                .detail(BenefitsDetailHttpRequest {
+                    host: &target.host,
+                    holding_slug: &target.holding_slug,
+                    headers: &headers,
+                    id: &id,
+                })
+                .await,
+            None => target
+                .backend
+                .read(BenefitsWorkspaceHttpReadRequest {
+                    host: &target.host,
+                    holding_slug: &target.holding_slug,
+                    headers: &headers,
+                    personal,
+                })
+                .await,
+        }
     }
     .await;
     match result {

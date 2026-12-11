@@ -23,6 +23,10 @@ tokio.workspace = true
 uuid.workspace = true
 
 [[test]]
+name = "benefits_route_compat"
+path = "tests/benefits-route-compat.test.rs"
+
+[[test]]
 name = "benefits_workspace"
 path = "../../../tests/unit/benefits/rust-benefits-workspace.test.rs"
 

@@ -1,13 +1,15 @@
 //! Pure types and bounds for the native Legal portal ingress.
 //!
-//! Only two subpaths are bounded here: the list read (no path) and the
-//! quick-access read/write. Detail, download, upload and command stay with the
-//! TypeScript owner until their session and multi-owner authority is ported.
+//! Bounded here: the list read (no path), the quick-access read/write and
+//! the detail read (one share segment). Download, upload and command stay
+//! with the TypeScript owner until their session and multi-owner authority
+//! is ported.
 //! No SQL and no I/O belong in this file.
 
 use serde::{Deserialize, Serialize};
 
 pub const LIST_OPERATION: &str = "legal.portal.list.read";
+pub const DETAIL_OPERATION: &str = "legal.portal.detail.read";
 pub const QUICK_ACCESS_OPERATION: &str = "legal.portal.quick-access";
 pub const QUICK_ACCESS_SURFACE: &str = "legal_portal";
 pub const BODY_LIMIT: usize = 4096;
@@ -15,6 +17,7 @@ pub const MAX_SLUG: usize = 128;
 pub const MAX_PIN_ID_UNITS: usize = 240;
 pub const MAX_PINS: usize = 6;
 pub const MAX_KEY_UNITS: usize = 200;
+pub const MAX_SHARE_ID_UNITS: usize = 200;
 
 /// The unenforced purchase predicate is the only one this slice executes. In
 /// enforced mode the Legal owner supplies a dynamic commercial predicate that
@@ -94,6 +97,39 @@ pub fn valid_predicate(value: &str) -> bool {
     value == PURCHASE_PREDICATE_OPEN
 }
 
+/// Bounded share id path segment. The retired detail reader accepted any
+/// non-empty segment and let the owner SELECT miss; the bound only rejects
+/// segments that cannot be a stored share id.
+pub fn valid_share_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.encode_utf16().count() <= MAX_SHARE_ID_UNITS
+        && !value.contains('/')
+}
+
+/// Facts the detail aggregate is built from: the share row's consumed
+/// columns (`legal_rd_portal_share_open`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalShareFactsWire {
+    pub id: String,
+    pub item_id: String,
+    pub document_id: String,
+    pub company_id: String,
+    pub kind: String,
+}
+
+/// Exact `portalDetail` result shape. `doc` is the raw document-summary row
+/// (or `null` when absent); comments, envelopes and billing are raw rows.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalDetailWire {
+    pub share_id: String,
+    pub doc: Option<serde_json::Value>,
+    pub comments: Vec<serde_json::Value>,
+    pub envelopes: Vec<serde_json::Value>,
+    pub kind: String,
+    pub billing: Vec<serde_json::Value>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +147,30 @@ mod tests {
         assert!(valid_predicate("TRUE"));
         assert!(!valid_predicate("TRUE OR 1=1"));
         assert!(!valid_predicate("TRUE; DROP TABLE legal_shares"));
+    }
+
+    #[test]
+    fn share_id_bounds_match_the_path_segment() {
+        assert!(valid_share_id("s1"));
+        assert!(!valid_share_id(""));
+        assert!(!valid_share_id("a/b"));
+        assert!(!valid_share_id(&"x".repeat(MAX_SHARE_ID_UNITS + 1)));
+    }
+
+    #[test]
+    fn detail_wire_shape_is_the_retired_aggregate() {
+        let detail = PortalDetailWire {
+            share_id: "s1".into(),
+            doc: Some(serde_json::json!({"id":"d1"})),
+            comments: vec![],
+            envelopes: vec![],
+            kind: "standard".into(),
+            billing: vec![],
+        };
+        assert_eq!(
+            serde_json::to_value(&detail).unwrap(),
+            serde_json::json!({"shareId":"s1","doc":{"id":"d1"},"comments":[],"envelopes":[],"kind":"standard","billing":[]})
+        );
     }
 
     #[test]

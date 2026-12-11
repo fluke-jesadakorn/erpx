@@ -11,8 +11,9 @@ use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 
 use super::domain::{
-    BODY_LIMIT, QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, PortalShareWire,
-    valid_body, valid_key, valid_predicate, valid_slug,
+    BODY_LIMIT, QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, PortalDetailWire,
+    PortalShareFactsWire, PortalShareWire, valid_body, valid_key, valid_predicate, valid_share_id,
+    valid_slug,
 };
 
 pub type PortalFuture<'a, T> =
@@ -154,6 +155,196 @@ pub struct PortalSaveRequest<'a> {
     pub headers: &'a HeaderMap,
     pub body: &'a [u8],
     pub key: &'a str,
+}
+
+/// Facts handed to the composition audit port for the detail read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalViewFacts {
+    pub company_id: String,
+    pub item_id: String,
+    pub document_id: String,
+    pub actor_id: String,
+}
+
+/// The `portal.view` access-event write. The retired owner executed it
+/// through the collaboration `legal_portal_access_event` statement on the
+/// same Holding unit; the legal crate owns no such statement builder, so
+/// composition supplies the write. It is never skipped silently: detail
+/// fails closed when no audit port is mounted.
+pub trait PortalDetailAudit: Send + Sync {
+    fn record_view<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()>;
+}
+
+/// Owner reads behind `portalDetail`, one method per retired unit read.
+/// Every method runs on the verified Holding's own database
+/// (`context_key` dispatch, exactly like `PortalSource::shares`).
+pub trait PortalDetailSource: Send + Sync {
+    fn share<'a>(
+        &'a self,
+        actor: &'a PortalActor,
+        context_key: &'a str,
+        predicate: &'a str,
+        share_id: &'a str,
+    ) -> PortalFuture<'a, Option<PortalShareFactsWire>>;
+    fn retention_frozen<'a>(
+        &'a self,
+        context_key: &'a str,
+        item_id: &'a str,
+    ) -> PortalFuture<'a, bool>;
+    fn document_summary<'a>(
+        &'a self,
+        context_key: &'a str,
+        document_id: &'a str,
+    ) -> PortalFuture<'a, Option<serde_json::Value>>;
+    fn comments<'a>(
+        &'a self,
+        context_key: &'a str,
+        item_id: &'a str,
+        document_id: &'a str,
+    ) -> PortalFuture<'a, Vec<serde_json::Value>>;
+    fn envelopes<'a>(
+        &'a self,
+        actor: &'a PortalActor,
+        context_key: &'a str,
+        item_id: &'a str,
+        document_id: &'a str,
+    ) -> PortalFuture<'a, Vec<serde_json::Value>>;
+    fn billing<'a>(
+        &'a self,
+        actor: &'a PortalActor,
+        context_key: &'a str,
+        item_id: &'a str,
+    ) -> PortalFuture<'a, Vec<serde_json::Value>>;
+}
+
+pub struct PortalDetailRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub share_id: &'a str,
+}
+
+fn share_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "LEGAL_SHARE_UNAVAILABLE",
+        "This share expired or is unavailable.",
+    )
+}
+
+fn retention_frozen_error() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "LEGAL_RETENTION_FROZEN",
+        "Document retention is in progress.",
+    )
+}
+
+/// Billing rows: a string `data` cell is parsed as JSON, exactly like the
+/// retired aggregate; unparseable text is corrupt, never passed through.
+fn normalize_billing(rows: Vec<serde_json::Value>) -> Result<Vec<serde_json::Value>, BusinessError> {
+    rows.into_iter()
+        .map(|row| {
+            let Some(object) = row.as_object() else {
+                return Err(unavailable());
+            };
+            let mut object = object.clone();
+            if let Some(serde_json::Value::String(text)) = object.get("data").cloned() {
+                let parsed: serde_json::Value =
+                    serde_json::from_str(&text).map_err(|_| unavailable())?;
+                object.insert("data".to_owned(), parsed);
+            }
+            Ok(serde_json::Value::Object(object))
+        })
+        .collect()
+}
+
+/// `GET /api/legal-portal/{holdingSlug}/{shareId}`: share + retention gate,
+/// document summary, external comments and signer envelopes, the
+/// `portal.view` access event, then counsel billing rows. The retired
+/// wrapper's purchase controls and signing flag are composition facts and
+/// are not reproduced here; enforced predicates fail closed via
+/// `valid_predicate`.
+pub async fn portal_detail<
+    A: PortalAuthority + ?Sized,
+    S: PortalDetailSource + ?Sized,
+    U: PortalDetailAudit + ?Sized,
+>(
+    authority: &A,
+    source: &S,
+    audit: &U,
+    predicate: &str,
+    request: PortalDetailRequest<'_>,
+) -> Result<PortalDetailWire, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    if !valid_share_id(request.share_id) {
+        return Err(share_unavailable());
+    }
+    let verified = verified(
+        authority,
+        &PortalReadRequest {
+            host: request.host,
+            holding_slug: request.holding_slug,
+            headers: request.headers,
+        },
+    )
+    .await?;
+    let share = source
+        .share(
+            &verified.actor,
+            &verified.context_key,
+            predicate,
+            request.share_id,
+        )
+        .await?
+        .ok_or_else(share_unavailable)?;
+    if source
+        .retention_frozen(&verified.context_key, &share.item_id)
+        .await?
+    {
+        return Err(retention_frozen_error());
+    }
+    let doc = source
+        .document_summary(&verified.context_key, &share.document_id)
+        .await?;
+    let comments = source
+        .comments(&verified.context_key, &share.item_id, &share.document_id)
+        .await?;
+    let envelopes = source
+        .envelopes(
+            &verified.actor,
+            &verified.context_key,
+            &share.item_id,
+            &share.document_id,
+        )
+        .await?;
+    audit
+        .record_view(&PortalViewFacts {
+            company_id: share.company_id.clone(),
+            item_id: share.item_id.clone(),
+            document_id: share.document_id.clone(),
+            actor_id: verified.actor.user_id.clone(),
+        })
+        .await?;
+    let billing = if share.kind == "counsel" {
+        normalize_billing(
+            source
+                .billing(&verified.actor, &verified.context_key, &share.item_id)
+                .await?,
+        )?
+    } else {
+        Vec::new()
+    };
+    Ok(PortalDetailWire {
+        share_id: share.id,
+        doc,
+        comments,
+        envelopes,
+        kind: share.kind,
+        billing,
+    })
 }
 
 async fn verified<A: PortalAuthority + ?Sized>(
@@ -522,5 +713,225 @@ mod tests {
         assert!(authority.seen.lock().unwrap().is_empty());
         assert!(source.seen.lock().unwrap().is_empty());
         assert!(preferences.saved.lock().unwrap().is_empty());
+    }
+
+    struct DetailSource {
+        share: Option<PortalShareFactsWire>,
+        frozen: bool,
+        billing_rows: Vec<serde_json::Value>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    fn detail_share(kind: &str) -> PortalShareFactsWire {
+        PortalShareFactsWire {
+            id: "s1".into(),
+            item_id: "i1".into(),
+            document_id: "d1".into(),
+            company_id: "c1".into(),
+            kind: kind.into(),
+        }
+    }
+
+    impl PortalDetailSource for DetailSource {
+        fn share<'a>(
+            &'a self,
+            _: &'a PortalActor,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<PortalShareFactsWire>> {
+            self.calls.lock().unwrap().push("share".into());
+            let share = self.share.clone();
+            Box::pin(async move { Ok(share) })
+        }
+        fn retention_frozen<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, bool> {
+            self.calls.lock().unwrap().push("frozen".into());
+            let frozen = self.frozen;
+            Box::pin(async move { Ok(frozen) })
+        }
+        fn document_summary<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<serde_json::Value>> {
+            self.calls.lock().unwrap().push("doc".into());
+            Box::pin(async move { Ok(Some(serde_json::json!({"id":"d1","name":"Draft"}))) })
+        }
+        fn comments<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Vec<serde_json::Value>> {
+            self.calls.lock().unwrap().push("comments".into());
+            Box::pin(async move { Ok(vec![serde_json::json!({"body":"hi"})]) })
+        }
+        fn envelopes<'a>(
+            &'a self,
+            _: &'a PortalActor,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Vec<serde_json::Value>> {
+            self.calls.lock().unwrap().push("envelopes".into());
+            Box::pin(async move { Ok(vec![]) })
+        }
+        fn billing<'a>(
+            &'a self,
+            _: &'a PortalActor,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Vec<serde_json::Value>> {
+            self.calls.lock().unwrap().push("billing".into());
+            let rows = self.billing_rows.clone();
+            Box::pin(async move { Ok(rows) })
+        }
+    }
+
+    #[derive(Default)]
+    struct Audit {
+        seen: Mutex<Vec<PortalViewFacts>>,
+        fail: bool,
+    }
+
+    impl PortalDetailAudit for Audit {
+        fn record_view<'a>(&'a self, facts: &'a PortalViewFacts) -> PortalFuture<'a, ()> {
+            self.seen.lock().unwrap().push(facts.clone());
+            let fail = self.fail;
+            Box::pin(async move {
+                if fail {
+                    Err(unavailable())
+                } else {
+                    Ok(())
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn detail_orders_view_audit_before_counsel_billing() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let source = DetailSource {
+            share: Some(detail_share("counsel")),
+            frozen: false,
+            billing_rows: vec![serde_json::json!({"id":"b1","data":"{\"minutes\":\"5\"}"})],
+            calls: Mutex::new(Vec::new()),
+        };
+        let audit = Audit::default();
+        let hs = headers();
+        let detail = portal_detail(
+            &authority,
+            &source,
+            &audit,
+            "TRUE",
+            PortalDetailRequest {
+                host: "legal.example.test",
+                holding_slug: "acme",
+                headers: &hs,
+                share_id: "s1",
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(detail.share_id, "s1");
+        assert_eq!(detail.kind, "counsel");
+        assert_eq!(detail.billing[0]["data"], serde_json::json!({"minutes":"5"}));
+        assert_eq!(
+            source.calls.lock().unwrap().as_slice(),
+            ["share", "frozen", "doc", "comments", "envelopes", "billing"]
+        );
+        assert_eq!(
+            audit.seen.lock().unwrap().as_slice(),
+            [PortalViewFacts {
+                company_id: "c1".into(),
+                item_id: "i1".into(),
+                document_id: "d1".into(),
+                actor_id: "user-1".into(),
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn detail_failures_are_fail_closed_and_skip_billing() {
+        let authority = Authority { seen: Mutex::new(Vec::new()) };
+        let hs = headers();
+        let request = |share_id: &'static str| PortalDetailRequest {
+            host: "legal.example.test",
+            holding_slug: "acme",
+            headers: &hs,
+            share_id,
+        };
+        // Missing share -> 404 share-unavailable, no audit.
+        let source = DetailSource {
+            share: None,
+            frozen: false,
+            billing_rows: vec![],
+            calls: Mutex::new(Vec::new()),
+        };
+        let audit = Audit::default();
+        assert_eq!(
+            portal_detail(&authority, &source, &audit, "TRUE", request("s1"))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_SHARE_UNAVAILABLE"
+        );
+        assert!(audit.seen.lock().unwrap().is_empty());
+        // Frozen -> 409 before any aggregate read.
+        let source = DetailSource {
+            share: Some(detail_share("standard")),
+            frozen: true,
+            billing_rows: vec![],
+            calls: Mutex::new(Vec::new()),
+        };
+        assert_eq!(
+            portal_detail(&authority, &source, &audit, "TRUE", request("s1"))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_RETENTION_FROZEN"
+        );
+        assert_eq!(source.calls.lock().unwrap().as_slice(), ["share", "frozen"]);
+        // Audit failure aborts before billing.
+        let source = DetailSource {
+            share: Some(detail_share("counsel")),
+            frozen: false,
+            billing_rows: vec![],
+            calls: Mutex::new(Vec::new()),
+        };
+        let failing = Audit { seen: Mutex::new(Vec::new()), fail: true };
+        assert_eq!(
+            portal_detail(&authority, &source, &failing, "TRUE", request("s1"))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert!(!source.calls.lock().unwrap().contains(&"billing".to_owned()));
+        // Non-counsel shares never read billing.
+        let source = DetailSource {
+            share: Some(detail_share("standard")),
+            frozen: false,
+            billing_rows: vec![],
+            calls: Mutex::new(Vec::new()),
+        };
+        let detail = portal_detail(&authority, &source, &audit, "TRUE", request("s1"))
+            .await
+            .unwrap();
+        assert!(detail.billing.is_empty());
+        // Bad predicate and oversized share id fail before authority.
+        let seen_before = authority.seen.lock().unwrap().len();
+        assert_eq!(
+            portal_detail(&authority, &source, &audit, "TRUE OR 1=1", request("s1"))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert_eq!(authority.seen.lock().unwrap().len(), seen_before);
     }
 }

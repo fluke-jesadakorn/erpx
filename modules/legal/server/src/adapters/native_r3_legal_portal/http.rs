@@ -1,7 +1,8 @@
 //! Owner-local axum ingress for the bounded Legal portal slice.
 //!
-//! Only the list read and the quick-access read/write are mounted. Detail,
-//! download, upload and command need session/guest authority, file staging and
+//! The list read and the quick-access read/write are mounted by `router`;
+//! `router_with_detail` additionally mounts the detail read. Download,
+//! upload and command need session/guest authority, file staging and
 //! multi-owner transactional witnesses that are not yet available natively.
 //! The verified actor and Holding binding arrive from composition; this router
 //! never resolves a cookie, mints a session or falls back to TypeScript.
@@ -15,11 +16,13 @@ use erpx_platform_runtime_server::public::http_support::{
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 
 use super::application::{
-    PortalAuthority, PortalPreferences, PortalReadRequest, PortalSaveRequest, PortalSource,
+    PortalAuthority, PortalDetailAudit, PortalDetailRequest, PortalDetailSource,
+    PortalPreferences, PortalReadRequest, PortalSaveRequest, PortalSource, portal_detail,
     portal_list, portal_quick_access_get, portal_quick_access_post,
 };
 use super::domain::{
-    BODY_LIMIT, QuickAccessPreferenceWire, PortalShareWire, valid_predicate, valid_slug,
+    BODY_LIMIT, PortalDetailWire, QuickAccessPreferenceWire, PortalShareWire, valid_predicate,
+    valid_slug,
 };
 
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
@@ -44,6 +47,8 @@ struct StateData {
     authority: Arc<dyn PortalAuthority>,
     source: Arc<dyn PortalSource>,
     preferences: Arc<dyn PortalPreferences>,
+    detail_source: Option<Arc<dyn PortalDetailSource>>,
+    detail_audit: Option<Arc<dyn PortalDetailAudit>>,
 }
 
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
@@ -210,6 +215,42 @@ async fn quick_post(
     }
 }
 
+async fn detail(
+    State(state): State<Arc<StateData>>,
+    Path((slug, share_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result: Result<PortalDetailWire, BusinessError> = async {
+        let (host, _) = target(&state, &headers, &slug)?;
+        let (Some(source), Some(audit)) = (&state.detail_source, &state.detail_audit) else {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "LEGAL_PORTAL_UNAVAILABLE",
+                "The native Legal portal is unavailable.",
+            ));
+        };
+        portal_detail(
+            state.authority.as_ref(),
+            source.as_ref(),
+            audit.as_ref(),
+            state.predicate.as_ref(),
+            PortalDetailRequest {
+                host: &host,
+                holding_slug: &slug,
+                headers: &headers,
+                share_id: &share_id,
+            },
+        )
+        .await
+    }
+    .await;
+    match result {
+        Ok(detail) => private_json(serde_json::json!({"data": detail})),
+        Err(error) => error_response(error),
+    }
+}
+
 /// Build the bounded native router. Composition supplies verified authority,
 /// the share reader and the existing preference owner; duplicate or malformed
 /// targets are rejected before any route is installed.
@@ -248,19 +289,89 @@ pub fn router(
             "Use exact distinct registered portal targets.",
         ));
     }
-    Ok(Router::new()
+    Ok(build(configured, predicate.as_ref(), authority, source, preferences, None, None))
+}
+
+/// The bounded router plus the one-segment detail read. Composition supplies
+/// the detail reader and the `portal.view` audit write; without them the
+/// detail route is not installed at all, never silently unaudited.
+#[allow(clippy::too_many_arguments)]
+pub fn router_with_detail(
+    targets: Vec<PortalTarget>,
+    predicate: impl AsRef<str>,
+    authority: Arc<dyn PortalAuthority>,
+    source: Arc<dyn PortalSource>,
+    preferences: Arc<dyn PortalPreferences>,
+    detail_source: Arc<dyn PortalDetailSource>,
+    detail_audit: Arc<dyn PortalDetailAudit>,
+) -> Result<Router, BusinessError> {
+    if !valid_predicate(predicate.as_ref()) {
+        return Err(invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use the verified unenforced purchase predicate.",
+        ));
+    }
+    let mut configured = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty()
+            || target.origin.is_empty()
+            || target.context_key.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || configured
+                .insert((target.host, target.holding_slug), Entry { origin: target.origin })
+                .is_some()
+        {
+            return Err(invalid(
+                "LEGAL_PORTAL_CONFIG_INVALID",
+                "Use exact distinct registered portal targets.",
+            ));
+        }
+    }
+    if configured.is_empty() {
+        return Err(invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use exact distinct registered portal targets.",
+        ));
+    }
+    Ok(build(
+        configured,
+        predicate.as_ref(),
+        authority,
+        source,
+        preferences,
+        Some(detail_source),
+        Some(detail_audit),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build(
+    configured: BTreeMap<(String, String), Entry>,
+    predicate: &str,
+    authority: Arc<dyn PortalAuthority>,
+    source: Arc<dyn PortalSource>,
+    preferences: Arc<dyn PortalPreferences>,
+    detail_source: Option<Arc<dyn PortalDetailSource>>,
+    detail_audit: Option<Arc<dyn PortalDetailAudit>>,
+) -> Router {
+    let mut router = Router::new()
         .route("/api/legal-portal/{holding_slug}", get(list))
         .route(
             "/api/legal-portal/{holding_slug}/quick-access",
             get(quick_get).post(quick_post),
-        )
-        .with_state(Arc::new(StateData {
-            targets: configured,
-            predicate: Arc::from(predicate.as_ref()),
-            authority,
-            source,
-            preferences,
-        })))
+        );
+    if detail_source.is_some() {
+        router = router.route("/api/legal-portal/{holding_slug}/{share_id}", get(detail));
+    }
+    router.with_state(Arc::new(StateData {
+        targets: configured,
+        predicate: Arc::from(predicate),
+        authority,
+        source,
+        preferences,
+        detail_source,
+        detail_audit,
+    }))
 }
 
 #[cfg(test)]
@@ -359,7 +470,101 @@ mod tests {
             authority: Arc::new(Authority),
             source: Arc::new(Source),
             preferences,
+            detail_source: None,
+            detail_audit: None,
         })
+    }
+
+    struct DetailSource;
+    impl PortalDetailSource for DetailSource {
+        fn share<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalActor,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<super::super::domain::PortalShareFactsWire>> {
+            Box::pin(async move {
+                Ok(Some(super::super::domain::PortalShareFactsWire {
+                    id: "s1".into(),
+                    item_id: "i1".into(),
+                    document_id: "d1".into(),
+                    company_id: "c1".into(),
+                    kind: "standard".into(),
+                }))
+            })
+        }
+        fn retention_frozen<'a>(&'a self, _: &'a str, _: &'a str) -> PortalFuture<'a, bool> {
+            Box::pin(async move { Ok(false) })
+        }
+        fn document_summary<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Option<serde_json::Value>> {
+            Box::pin(async move { Ok(Some(serde_json::json!({"id":"d1"}))) })
+        }
+        fn comments<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Vec<serde_json::Value>> {
+            Box::pin(async move { Ok(vec![]) })
+        }
+        fn envelopes<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalActor,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Vec<serde_json::Value>> {
+            Box::pin(async move { Ok(vec![]) })
+        }
+        fn billing<'a>(
+            &'a self,
+            _: &'a super::super::application::PortalActor,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, Vec<serde_json::Value>> {
+            Box::pin(async move { Ok(vec![]) })
+        }
+    }
+
+    #[derive(Default)]
+    struct Audit {
+        seen: Mutex<Vec<super::super::application::PortalViewFacts>>,
+    }
+    impl PortalDetailAudit for Audit {
+        fn record_view<'a>(
+            &'a self,
+            facts: &'a super::super::application::PortalViewFacts,
+        ) -> PortalFuture<'a, ()> {
+            self.seen.lock().unwrap().push(facts.clone());
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
+    fn detail_state() -> (Arc<StateData>, Arc<Audit>) {
+        let audit = Arc::new(Audit::default());
+        let dynamic_audit: Arc<dyn PortalDetailAudit> = audit.clone();
+        (
+            Arc::new(StateData {
+                targets: BTreeMap::from([(
+                    ("legal.example.test".to_owned(), "acme".to_owned()),
+                    Entry {
+                        origin: "https://legal.example.test".to_owned(),
+                    },
+                )]),
+                predicate: Arc::from("TRUE"),
+                authority: Arc::new(Authority),
+                source: Arc::new(Source),
+                preferences: Arc::new(Preferences::default()),
+                detail_source: Some(Arc::new(DetailSource)),
+                detail_audit: Some(dynamic_audit),
+            }),
+            audit,
+        )
     }
 
     fn request(method: &str, origin: Option<&str>, key: Option<&str>, body: &'static [u8]) -> Request {
@@ -483,6 +688,74 @@ mod tests {
         let unregistered = quick_get(
             State(shared),
             Path("other".to_owned()),
+            request("GET", None, None, b""),
+        )
+        .await;
+        assert_eq!(unregistered.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn detail_router_installs_beside_quick_access() {
+        let pref: Arc<dyn PortalPreferences> = Arc::new(Preferences::default());
+        let target = PortalTarget {
+            host: "legal.example.test".into(),
+            origin: "https://legal.example.test".into(),
+            holding_slug: "acme".into(),
+            context_key: "holding-1".into(),
+        };
+        assert!(router_with_detail(
+            vec![target.clone()],
+            "TRUE",
+            Arc::new(Authority),
+            Arc::new(Source),
+            pref.clone(),
+            Arc::new(DetailSource),
+            Arc::new(Audit::default()),
+        )
+        .is_ok());
+        assert!(router_with_detail(
+            vec![target],
+            "TRUE OR 1=1",
+            Arc::new(Authority),
+            Arc::new(Source),
+            pref,
+            Arc::new(DetailSource),
+            Arc::new(Audit::default()),
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn detail_emits_the_aggregate_envelope_and_audits_the_view() {
+        let (shared, audit) = detail_state();
+        let response = detail(
+            State(shared.clone()),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            request("GET", None, None, b""),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"data":{"shareId":"s1","doc":{"id":"d1"},"comments":[],"envelopes":[],"kind":"standard","billing":[]}})
+        );
+        assert_eq!(audit.seen.lock().unwrap().len(), 1);
+        // Unmounted detail fails closed; unregistered targets stay 404.
+        let unmounted = detail(
+            State(state(Arc::new(Preferences::default()))),
+            Path(("acme".to_owned(), "s1".to_owned())),
+            request("GET", None, None, b""),
+        )
+        .await;
+        assert_eq!(unmounted.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let unregistered = detail(
+            State(shared),
+            Path(("other".to_owned(), "s1".to_owned())),
             request("GET", None, None, b""),
         )
         .await;

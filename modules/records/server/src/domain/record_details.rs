@@ -29,6 +29,150 @@ pub fn page_invalid() -> BusinessError {
     )
 }
 
+/// Legacy drawer target rejection, mirroring the retained Next route
+/// (`422 RECORD_TARGET_REQUIRED`) for a missing/unknown `kind` or `id`.
+pub fn record_target_required() -> BusinessError {
+    invalid("RECORD_TARGET_REQUIRED", "Choose a valid source record.")
+}
+
+/// Drawer record kinds accepted by the legacy `record-details?kind=&id=`
+/// route. Mirrors the UI route catalogue
+/// (`modules/records/ui/src/lib/record-route-definitions.ts`, `recordRoutes`);
+/// keep the two lists in step.
+pub const RECORD_KINDS: [&str; 126] = [
+    "finance_group_edition",
+    "finance_group_ownership",
+    "finance_group_acquisition",
+    "finance_group_pair",
+    "finance_group_sources",
+    "finance_group_source",
+    "agent_pool",
+    "agent_invocation",
+    "agent_session",
+    "finance_instrument",
+    "finance_instrument_run",
+    "finance_asset_policy",
+    "finance_asset_policy_run",
+    "finance_business_contract",
+    "finance_business_bill",
+    "finance_recognition",
+    "finance_obligation",
+    "bank_match_group",
+    "bank_profile",
+    "collection_case",
+    "cash_forecast_sources",
+    "pms_snapshot_entry",
+    "pms_booking_refund",
+    "pms_counter_refund",
+    "pms_control_sources",
+    "consolidation_elimination",
+    "executive_sources",
+    "executive_source",
+    "order",
+    "invoice",
+    "journal",
+    "payment",
+    "refund",
+    "supplier_batch",
+    "finance_asset",
+    "tax_document",
+    "vat_entry",
+    "vat_correction",
+    "vat_package",
+    "statement_package",
+    "landed_cost",
+    "request",
+    "expense",
+    "leave",
+    "staff_task",
+    "stock_count",
+    "stock_transfer",
+    "stock_transit",
+    "rfq",
+    "supplier_bill",
+    "customer",
+    "customer_identity",
+    "customer_duplicate",
+    "customer_access",
+    "customer_followup",
+    "crm_lead",
+    "marketing_candidate",
+    "support_ticket",
+    "support_incident",
+    "support_session",
+    "field_service",
+    "asset",
+    "maintenance",
+    "maintenance_plan",
+    "quality_hold",
+    "manufacturing_order",
+    "ecommerce_checkout",
+    "person",
+    "payroll_run",
+    "payslip",
+    "overtime",
+    "clearance",
+    "learning_assignment",
+    "benefit_enrollment",
+    "talent_application",
+    "project",
+    "routine_template",
+    "handbook",
+    "legal",
+    "pms_document",
+    "operation",
+    "product",
+    "party",
+    "warehouse",
+    "stock_position",
+    "inventory_lot",
+    "trial_balance",
+    "aging_bucket",
+    "payroll_month",
+    "finance_report",
+    "finance_account",
+    "accrual_schedule",
+    "accrual_run",
+    "price_list",
+    "reorder_policy",
+    "intercompany",
+    "consolidation",
+    "brand_draft",
+    "brand_version",
+    "agent_version",
+    "agent_assignment",
+    "manufacturing_spec",
+    "planning_scenario",
+    "ecommerce_listing",
+    "ecommerce_cart",
+    "ecommerce_channel",
+    "learning_course",
+    "benefit_plan",
+    "talent_requisition",
+    "talent_candidate",
+    "bank_transaction",
+    "bank_statement",
+    "finance_period",
+    "marketing_campaign_sources",
+    "calculation_run",
+    "pos_report",
+    "pos_sale",
+    "statement_sources",
+    "work_flow",
+    "inventory_movement",
+    "finance_plan",
+    "finance_book",
+    "finance_budget_sources",
+    "finance_report_snapshot",
+    "finance_report_row",
+    "workspace_record",
+];
+
+/// Whether `kind` is one of the drawer route kinds above.
+pub fn is_record_kind(kind: &str) -> bool {
+    RECORD_KINDS.contains(&kind)
+}
+
 /// Exact validated drawer-detail request. Fields stay private so callers cannot
 /// bypass the module, record or page bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,6 +332,24 @@ mod tests {
         assert!(RecordDetailsQuery::new("operations", "rec-1", Some("100001")).is_err());
         assert!(RecordDetailsQuery::new("Operations", "rec-1", None).is_err());
         assert!(RecordDetailsQuery::new("operations", "../rec", None).is_err());
+    }
+
+    #[test]
+    fn record_kinds_mirror_the_drawer_route_catalogue() {
+        assert_eq!(RECORD_KINDS.len(), 126);
+        for kind in [
+            "order",
+            "invoice",
+            "request",
+            "pms_booking_refund",
+            "workspace_record",
+        ] {
+            assert!(is_record_kind(kind), "{kind}");
+        }
+        assert!(!is_record_kind(""));
+        assert!(!is_record_kind("Order"));
+        assert!(!is_record_kind("records"));
+        assert_eq!(record_target_required().code, "RECORD_TARGET_REQUIRED");
     }
 
     #[test]
