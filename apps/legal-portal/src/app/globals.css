@@ -669,7 +669,6 @@
 @source "../../../../modules/legal/server/src/adapters/native-legal-hold-notice.ts";
 @source "../../../../modules/legal/server/src/adapters/native-legal-lock.ts";
 @source "../../../../modules/legal/server/src/adapters/native-legal-read.ts";
-@source "../../../../modules/legal/server/src/adapters/portal-command-request.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-detail-request.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-download-request.ts";
 @source "../../../../modules/legal/server/src/adapters/portal-original-read.ts";
@@ -697,7 +696,6 @@
 @source "../../../../modules/legal/server/src/public/legal/access.ts";
 @source "../../../../modules/legal/server/src/public/legal/body.ts";
 @source "../../../../modules/legal/server/src/public/legal/portal.ts";
-@source "../../../../modules/legal/server/src/public/portal-command-request.ts";
 @source "../../../../modules/legal/server/src/public/portal-detail-request.ts";
 @source "../../../../modules/legal/server/src/public/portal-download-request.ts";
 @source "../../../../modules/legal/server/src/public/runtime-minio-mutation-authority.ts";
