@@ -63,8 +63,11 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(occurrences(record, HEAD)).toBe(0);
     expect(occurrences(attach, HEAD)).toBe(0);
     expect(record).not.toContain('`' + NEW_RECORD + '`');
-    expect(record).toContain('nativePosRecordSourceSaleGuard');
-    expect(record).toContain('nativePosRecordSourceSaleReadStatement');
+    expect(record).not.toContain('nativePosRecordSourceSaleGuard');
+    expect(record).not.toContain('nativePosRecordSourceSaleReadStatement');
+    const recordsConsumer = readFileSync(resolve(__dirname, '../../../modules/records/server/src/adapters/source-record-policy.ts'), 'utf8');
+    expect(recordsConsumer).toContain('nativePosRecordSourceSaleGuard');
+    expect(recordsConsumer).toContain('nativePosRecordSourceSaleReadStatement');
     const guardRecord = rendered(NEW_RECORD);
     expect(guardRecord.length).toBe(ORACLE_RECORD.len);
     expect(sha(guardRecord)).toBe(ORACLE_RECORD.sha);
@@ -85,7 +88,8 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
       expect(registry).toContain(`"EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)"`);
     // The record-source row lease, read and cross-owner authority assertion
     // all moved to native POS kinds; no assignment fragment stays inline.
-    expect(record).toContain('nativePosRecordSourceSaleLock(database, a.companyId, source.id)');
+    expect(record).not.toContain('nativePosRecordSourceSaleLock(database, a.companyId, source.id)');
+    expect(recordsConsumer).toContain('nativePosRecordSourceSaleLock(database, a.companyId, source.id)');
     expect(record).not.toContain('FOR SHARE');
     expect(record).not.toContain('${assignmentReadSql("s", d.permission).replaceAll("s.department_id", department)}');
     expect(attach).toContain('nativePosAttachmentGuard');

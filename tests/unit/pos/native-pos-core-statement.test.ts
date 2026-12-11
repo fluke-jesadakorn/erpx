@@ -1835,10 +1835,15 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     expect(pkg).toContain('nativePosPackageObligationLock');
     const records = adapter('records-source-facts.ts');
     expect(records).not.toContain('FOR SHARE');
-    expect(records).toContain('nativePosRecordSourceSaleLock');
-    expect(records).toContain('nativePosRecordSourceSaleReadStatement');
-    expect(records).toContain('nativePosRecordSourceSaleGuard');
+    expect(records).not.toContain('nativePosRecordSourceSaleLock');
+    expect(records).not.toContain('nativePosRecordSourceSaleReadStatement');
+    expect(records).not.toContain('nativePosRecordSourceSaleGuard');
     expect(records).not.toContain('${assignmentReadSql("s", d.permission)');
+    const recordsConsumer = readFileSync(new URL('../../../modules/records/server/src/adapters/source-record-policy.ts', import.meta.url), 'utf8');
+    expect(recordsConsumer).not.toContain('FOR SHARE');
+    expect(recordsConsumer).toContain('nativePosRecordSourceSaleLock');
+    expect(recordsConsumer).toContain('nativePosRecordSourceSaleReadStatement');
+    expect(recordsConsumer).toContain('nativePosRecordSourceSaleGuard');
   });
 
   it('mounts all 39 kinds in the Rust registry and the owner allow-list', async () => {
