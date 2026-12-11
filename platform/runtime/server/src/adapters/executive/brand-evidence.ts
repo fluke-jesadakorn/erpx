@@ -2,7 +2,10 @@ import { recordExecutiveEvidenceAccess } from '@erpx/platform-runtime-ui/public/
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { readBrandProfileEvidence } from "@erpx/brand-server/public/branding";
+import { nativeBrandProfileEvidence } from "@erpx/brand-server/adapters/native-brand-presentation";
+import { nativeBrandEvidence } from "@erpx/brand-server/adapters/native-lane-39/evidence-client";
+import { inputSchema, parseCursor, timeRange, type BrandProfileRow } from "@erpx/platform-runtime-server/public/executive/brand-evidence-contract";
+import type { z } from "zod";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import { companyAuthority } from "@erpx/operations-server/public/staff-policy";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -10,10 +13,19 @@ import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { currentAuthority } from "@erpx/platform-runtime-server/public/executive/access";
 import { metricCatalogFor } from "@erpx/platform-runtime-server/public/executive/metrics";
 import { createBrandEvidenceApplication, type BrandEvidenceRepository } from '@erpx/platform-runtime-server/application/executive/brand-evidence';
-import { executiveEvidenceSources } from '@erpx/brand-server/public/executive-evidence-sources';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 function application(database: SqlDatabase) {
-    const repository: BrandEvidenceRepository = { ...executiveEvidenceSources(database), async source0(companyId: string, userId: string, assignmentId: string, providerId: "brand-profile-records", metric: "brand-profiles" | "brand-profile-updates", action: "search" | "open", value: string, queryHash: string, now: number, value2: string) {
+    const repository: BrandEvidenceRepository = { async searchRows0(actor: WorkContext, input: z.infer<typeof inputSchema>, cursor: ReturnType<typeof parseCursor>): Promise<BrandProfileRow[]> {
+            const bounds = input.metric === "brand-profile-updates" ? timeRange(input.filters) : undefined;
+            return nativeBrandEvidence({
+                companyId: actor.companyId,
+                ...(actor.branchId ? { branchId: actor.branchId } : {}),
+                ...(bounds ? { from: bounds.from, toExclusive: bounds.toExclusive } : {}),
+                ...(input.query ? { query: input.query } : {}),
+                ...(cursor ? { cursor } : {}),
+                limit: input.limit + 1,
+            }, actor);
+        }, async source0(companyId: string, userId: string, assignmentId: string, providerId: "brand-profile-records", metric: "brand-profiles" | "brand-profile-updates", action: "search" | "open", value: string, queryHash: string, now: number, value2: string) {
             const rows = JSON.parse(value2) as Array<{ record_id: string; record_version: number | null }>;
             await recordExecutiveEvidenceAccess({
                 userId, companyId, assignmentId,
@@ -23,7 +35,7 @@ function application(database: SqlDatabase) {
             });
             return { success: true, meta: { changes: rows.length } };
         } };
-    return createBrandEvidenceApplication({ repository, clock: { now: Date.now }, digest: sha256, brandProfileEvidenceRow: (...args) => fromNative(() => readBrandProfileEvidence(...args)), assertProductionModuleEnabled: (...args) => fromNative(() => assertProductionModuleEnabled(database, ...args)), companyAuthority: (...args) => fromNative(() => companyAuthority(database, ...args)), currentAuthority: (...args) => fromNative(() => currentAuthority(database, ...args)), metricCatalogFor: (...args) => fromNative(() => metricCatalogFor(database, ...args)) });
+    return createBrandEvidenceApplication({ repository, clock: { now: Date.now }, digest: sha256, brandProfileEvidenceRow: (...args) => fromNative(() => nativeBrandProfileEvidence(...args)), assertProductionModuleEnabled: (...args) => fromNative(() => assertProductionModuleEnabled(database, ...args)), companyAuthority: (...args) => fromNative(() => companyAuthority(database, ...args)), currentAuthority: (...args) => fromNative(() => currentAuthority(database, ...args)), metricCatalogFor: (...args) => fromNative(() => metricCatalogFor(database, ...args)) });
 }
 async function fromNative<T>(run: () => Promise<T> | T): Promise<T> { try {
     return await run();
