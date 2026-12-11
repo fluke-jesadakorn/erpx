@@ -1649,6 +1649,26 @@ mod tests {
                 })
             })
         }
+        fn link_existing<'a>(
+            &'a self,
+            request: AttachmentLinkHttpRequest<'a>,
+        ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+            self.seen.lock().unwrap().push(format!(
+                "link|{}|{}|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                request.set_id,
+                request.source_link_id,
+                request.caption.unwrap_or("-"),
+                request.command_key,
+            ));
+            Box::pin(async move {
+                Ok(AttachmentReadHttpReply {
+                    data: serde_json::json!({"attachmentLinkId": "link-1", "sourceId": "att-1"}),
+                    context: serde_json::json!({"holdingSlug": "acme"}),
+                })
+            })
+        }
         fn shared_supplier_bill_content<'a>(
             &'a self,
             request: AttachmentContentHttpByLinkRequest<'a>,
@@ -2262,5 +2282,92 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],
             "ATTACHMENT_CONTENT_UNAVAILABLE"
         );
+    }
+
+    #[tokio::test]
+    async fn link_existing_post_mirrors_retained_route_contract() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = attachment_link_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe {
+                seen: seen.clone(),
+                broken: false,
+            }),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let path = "/api/v1/holdings/acme/attachment-sets/set-1/links";
+        let valid_body = r#"{"sourceLinkId":"link-src-1","caption":"cover"}"#;
+        let post = |path: &str, host: &str, body: &str| {
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: command-key-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            )
+        };
+        let (status, _, body) = http(addr, post(path, "acme.example.test", valid_body)).await;
+        assert_eq!(status, 201);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"data": {"attachmentLinkId": "link-1", "sourceId": "att-1"}, "context": {"holdingSlug": "acme"}})
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec!["link|acme.example.test|acme|set-1|link-src-1|cover|command-key-1"]
+        );
+        for (raw, expected) in [
+            (
+                post(path, "acme.example.test", valid_body)
+                    .replace("Origin: https://acme.example.test", "Origin: https://evil.example.test"),
+                403,
+            ),
+            (
+                post(path, "acme.example.test", valid_body)
+                    .replace("Idempotency-Key: command-key-1\r\n", ""),
+                422,
+            ),
+            (
+                post(path, "acme.example.test", r#"{"sourceLinkId":"link-src-1","extra":1}"#),
+                422,
+            ),
+            (post(path, "acme.example.test", r#"{"sourceLinkId":""}"#), 422),
+            (post(&format!("{path}?x=1"), "acme.example.test", valid_body), 422),
+            (post(path, "foreign.example.test", valid_body), 404),
+            (
+                format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n"),
+                405,
+            ),
+        ] {
+            let (status, _, _) = http(addr, raw).await;
+            assert_eq!(status, expected);
+        }
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn link_existing_default_backend_stays_unavailable() {
+        let router = attachment_link_router(vec![target(
+            "acme.example.test",
+            Arc::new(DefaultBackend),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let body = r#"{"sourceLinkId":"link-src-1"}"#;
+        let (status, _, _) = http(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/attachment-sets/set-1/links HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: command-key-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            ),
+        )
+        .await;
+        assert_eq!(status, 503);
     }
 }

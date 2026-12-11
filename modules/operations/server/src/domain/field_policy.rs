@@ -50,6 +50,22 @@ pub const EXCEPTION_OWNER_SOURCE_KINDS: &[SourceKind] = &[
 pub fn exception_owner_source_kind(kind: SourceKind) -> bool {
     EXCEPTION_OWNER_SOURCE_KINDS.contains(&kind)
 }
+
+/// Native successor of the TypeScript `fieldOnlyPolicy`
+/// (`domain/field-ownership.ts`): true only for a non-empty JSON array whose
+/// every element is exactly `"field_service_order"`. Any other shape —
+/// including a bare string, `null`, an empty array, or a mixed array — is
+/// false. The TypeScript dispatch in `field-command-owner.ts` remains until
+/// the lead rewires it to this owner predicate.
+pub fn field_only_policy(kinds: &serde_json::Value) -> bool {
+    let Some(items) = kinds.as_array() else {
+        return false;
+    };
+    !items.is_empty()
+        && items
+            .iter()
+            .all(|kind| kind.as_str() == Some("field_service_order"))
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct QueuePolicy {
     pub id: String,
@@ -295,6 +311,29 @@ mod tests {
             SourceKind::MaintenanceWork,
         ] {
             assert!(!exception_owner_source_kind(other), "{}", other.as_str());
+        }
+    }
+
+    #[test]
+    fn field_only_policy_matches_the_retained_typescript_oracle() {
+        // Vectors mirror operations-services.test.ts fieldOnlyPolicy cases.
+        for kinds in [
+            serde_json::json!(["field_service_order"]),
+            serde_json::json!(["field_service_order", "field_service_order"]),
+        ] {
+            assert!(field_only_policy(&kinds), "{}", kinds);
+        }
+        for kinds in [
+            serde_json::json!([]),
+            serde_json::json!(["support_ticket"]),
+            serde_json::json!(["field_service_order", "support_ticket"]),
+            serde_json::json!(["asset", "field_service_order"]),
+            serde_json::Value::Null,
+            serde_json::json!("field_service_order"),
+            serde_json::json!([1]),
+            serde_json::json!([null]),
+        ] {
+            assert!(!field_only_policy(&kinds), "{}", kinds);
         }
     }
 }

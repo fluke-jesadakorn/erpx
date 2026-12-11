@@ -5,5 +5,6 @@ pub use crate::adapters::field_policy::{
 };
 pub use crate::domain::field_policy::{
     DraftPolicy, EXCEPTION_OWNER_SOURCE_KINDS, OpenException, PolicyAction, QueuePolicy,
-    exception_owner_source_kind, identifier, positive, review_policy, supported_source_kind,
+    exception_owner_source_kind, field_only_policy, identifier, positive, review_policy,
+    supported_source_kind,
 };

@@ -422,11 +422,11 @@ mod tests {
         LinkTargetSetRow {
             id: "set-1".into(),
             company_id: "co-1".into(),
-            target_type: "product".into(),
-            target_id: "prod-1".into(),
+            target_type: "employee_request".into(),
+            target_id: "req-1".into(),
             component_kind: "record".into(),
             component_ref: None,
-            purpose_key: "product_image".into(),
+            purpose_key: "request_evidence".into(),
             expected_target_version: 3,
             classification: "confidential".into(),
             audience_json: Some(
@@ -440,10 +440,10 @@ mod tests {
     fn source_row() -> SourceLinkRow {
         SourceLinkRow {
             company_id: "co-1".into(),
-            target_type: "product".into(),
-            target_id: "prod-9".into(),
+            target_type: "employee_request".into(),
+            target_id: "req-9".into(),
             component_kind: "record".into(),
-            purpose_key: "product_image".into(),
+            purpose_key: "request_evidence".into(),
             classification: "internal".into(),
             audience_json: Some("{\"classification\":\"internal\",\"policyVersion\":1}".into()),
             state: "bound".into(),
@@ -753,7 +753,7 @@ mod tests {
         // Locked identity changed.
         let mut ports = FakePorts::new();
         let mut locked = set_row("draft");
-        locked.target_id = "prod-2".into();
+        locked.target_id = "req-2".into();
         ports.locked = Some(locked);
         assert_eq!(code(&run(&ports, &env()).await.unwrap_err()), "ATTACHMENT_SET_LOCKED");
     }

@@ -33,6 +33,56 @@ describe('native generic attachment-set create handler', () => {
     expect(http).toContain('Err(content_unavailable())');
   });
 
+  it('ships the owner-local create use-case behind the seam', () => {
+    const uc = read(
+      'modules/files/server/src/adapters/attachment_create_set_use_cases.rs',
+    );
+    const pg = read(
+      'modules/files/server/src/adapters/attachment_create_set_postgres.rs',
+    );
+    const pub = read(
+      'modules/files/server/src/public/attachment_create_set.rs',
+    );
+    // Stable identity recipe (TS stableId) and the advisory lock key.
+    expect(uc).toContain('stable_id("attachment-set", company_id, user_id, idempotency_key)');
+    expect(uc).toContain(
+      'format!("attachment-set:{company_id}:{user_id}:{idempotency_key}")',
+    );
+    // Exact retained error codes, in gate order.
+    for (const code of [
+      'NATIVE_PROJECT_FILES_REQUIRED',
+      'ATTACHMENTS_DISABLED',
+      'ATTACHMENTS_READ_ONLY',
+      'FIELD_FILES_NATIVE_REQUIRED',
+      'ATTACHMENT_UPLOAD_FREEZE',
+      'ATTACHMENT_CROSS_COMPANY',
+      'ATTACHMENT_TARGET_CHANGED',
+      'ATTACHMENT_COMPONENT_REF',
+      'ATTACHMENT_SCANNER_UNAVAILABLE',
+      'IDEMPOTENCY_CONFLICT',
+      'ATTACHMENT_SET_CHANGED',
+      'LEAVE_ATTACHMENT_ADAPTER_UNAVAILABLE',
+    ]) {
+      expect(uc).toContain(code);
+    }
+    // Files-owned SQL stays in the Postgres adapter (SR_002/SR_003/SR_001).
+    expect(pg).toContain('PostgresAttachmentCreateSet');
+    expect(pg).toContain('pg_advisory_xact_lock(hashtextextended($1,0))');
+    expect(pub).toContain('create_attachment_set');
+    expect(pub).toContain('PostgresAttachmentCreateSet');
+  });
+
+  it('mirrors the full TS policy registry as Rust data', () => {
+    const registry = read(
+      'modules/files/server/src/domain/attachment_policy.rs',
+    );
+    // 102 seeds + 27 sensitive + 4 portal + 60 finance + 29 remaining.
+    expect(registry.match(/purpose_key: "/g)).toHaveLength(222);
+    expect(registry).toContain('ATTACHMENT_POLICY_UNKNOWN');
+    expect(registry).toContain('ATTACHMENT_RETENTION_POLICY_UNKNOWN');
+    expect(registry).toContain('"legal-managed"');
+  });
+
   it('keeps the TS fallback route until the lead mounts and deletes it', () => {
     const ts = read(
       'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/route.ts',

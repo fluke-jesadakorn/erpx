@@ -687,7 +687,7 @@ mod tests {
              x-erpx-context-actor: user-1\r\n\
              x-erpx-context-branch: branch-1\r\n\
              x-erpx-context-assignment: assignment-1\r\n\
-             x-erpx-context-role: role-1\r\n{gate}\r\n\
+             x-erpx-context-role: role-1\r\n{gate}\r\n\r\n\
              {body}",
             body.len()
         )
