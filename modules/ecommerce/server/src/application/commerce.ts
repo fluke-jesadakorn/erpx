@@ -141,11 +141,20 @@ export function createEcommerceApplication(ports: {
     }
     return fail(409, "INVALID_ECOMMERCE_TRANSITION", "Unsupported checkout action.");
   }
-  async function ecommerceDetail(id: string) {
+  async function checkoutDetailParts(id: string) {
     ports.authorize(); const repository = await ports.repository(), checkout = await repository.checkoutRecord(id, true);
     if (!checkout) return fail(404, "CHECKOUT_NOT_FOUND", "Checkout not found.");
     const order = await repository.salesOrder(scoped(checkout), String(checkout.sales_order_id), true);
     return { checkout, order, fulfillmentLinks: await repository.fulfillmentLinks(id), returnLinks: await repository.returnLinks(id) };
   }
-  return { ecommerceWorkspace, createChannel, createListing, createCart, addCartLine, checkoutCart, changeEcommerce, ecommerceDetail };
+  async function ecommerceDetail(id: string) {
+    return checkoutDetailParts(id);
+  }
+  // Parts-only detail for callers that already hold the native `{checkout}`
+  // core: no TS-constructed checkout record in the reply.
+  async function ecommerceCheckoutParts(id: string) {
+    const { order, fulfillmentLinks, returnLinks } = await checkoutDetailParts(id);
+    return { order, fulfillmentLinks, returnLinks };
+  }
+  return { ecommerceWorkspace, createChannel, createListing, createCart, addCartLine, checkoutCart, changeEcommerce, ecommerceDetail, ecommerceCheckoutParts };
 }
