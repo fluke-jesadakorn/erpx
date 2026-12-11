@@ -26,6 +26,9 @@ const CONTEXT_HEADERS = [
   'x-erpx-context-assignment',
   'x-erpx-context-revision',
   'x-erpx-context-assignment-version',
+  'x-erpx-context-user',
+  'x-erpx-context-expires-at',
+  'x-erpx-platform-role',
   'x-erpx-workspace-branch',
   'x-erpx-workspace-department',
 ] as const;
