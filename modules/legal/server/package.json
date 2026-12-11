@@ -6,7 +6,6 @@
   "exports": {
     "./adapters/portal-original-read": "./src/adapters/portal-original-read.ts",
     "./adapters/canonical-attachment-read": "./src/adapters/canonical-attachment-read.ts",
-    "./adapters/portal-upload-request": "./src/adapters/portal-upload-request.ts",
     "./adapters/portal-snapshot-read": "./src/adapters/portal-snapshot-read.ts",
     "./adapters/executive-metric-projections": "./src/adapters/executive-metric-projections.ts",
     "./adapters/attachment-read-state": "./src/adapters/attachment-read-state.ts",
@@ -65,7 +64,6 @@
     "./adapters/package-obligations": "./src/adapters/package-obligations.ts",
     "./adapters/executive-main-evidence-sources": "./src/adapters/executive-main-evidence-sources.ts",
     "./public/canonical-attachment-read": "./src/public/canonical-attachment-read.ts",
-    "./public/portal-upload-request": "./src/public/portal-upload-request.ts",
     "./public/attachment-read-parent": "./src/public/attachment-read-parent.ts",
     "./public/executive-metric-projections": "./src/public/executive-metric-projections.ts",
     "./public/attachment-purchases": "./src/public/attachment-purchases.ts",
