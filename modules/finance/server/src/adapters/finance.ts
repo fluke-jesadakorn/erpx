@@ -34,16 +34,14 @@ import { createFxRevaluation } from '@erpx/finance-server/application/fx-revalua
 import { createFinanceBank } from '@erpx/finance-server/application/bank';
 import { createFinancePayments } from '@erpx/finance-server/application/payments';
 import { createInvoiceService } from '@erpx/finance-server/application/invoices';
-import { createAccountImport } from '@erpx/finance-server/application/account-import';
-
 import { createFinanceConfiguration } from '@erpx/finance-server/application/configuration';
 import {withSalesPostingCommand} from '@erpx/finance-server/adapters/sales-posting-setup';
 import {salesPostingChartSchema,salesPostingAccountSchema,salesPostingPeriodSchema} from '@erpx/finance-server/domain/sales-posting-setup';
 import {withSupplyPostingPrerequisiteCommand} from '@erpx/finance-server/adapters/supply-posting-prerequisites';
 import {supplyPostingChartSchema,supplyPostingAccountSchema,supplyPostingPeriodSchema} from '@erpx/finance-server/domain/supply-posting-prerequisites';
 
-import { createJournalSchema, createChartSchema, createAccountSchema, changeAccountStatusSchema, createPeriodSchema, reversePaymentSchema, prepareFxRevaluationSchema, decideFxRevaluationSchema, partySchema, invoiceSchema, invoicePostingSchema, confirmPaymentSchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema, type ReportDates, type FinanceRow } from '@erpx/finance-server/domain/finance';
-export { createJournalSchema, createChartSchema, createAccountSchema, changeAccountStatusSchema, createPeriodSchema, reversePaymentSchema, reportDateSchema, prepareFxRevaluationSchema, decideFxRevaluationSchema, partySchema, invoiceSchema, invoicePostingSchema, confirmPaymentSchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema } from '@erpx/finance-server/domain/finance';
+import { createJournalSchema, createPeriodSchema, reversePaymentSchema, prepareFxRevaluationSchema, decideFxRevaluationSchema, partySchema, invoiceSchema, invoicePostingSchema, confirmPaymentSchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema, type ReportDates, type FinanceRow } from '@erpx/finance-server/domain/finance';
+export { createJournalSchema, createChartSchema, createAccountSchema, createPeriodSchema, reversePaymentSchema, reportDateSchema, prepareFxRevaluationSchema, decideFxRevaluationSchema, partySchema, invoiceSchema, invoicePostingSchema, confirmPaymentSchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema } from '@erpx/finance-server/domain/finance';
 export type { JournalLineInput, ReportDates, CloseReconciliation } from '@erpx/finance-server/domain/finance';
 
 import { calculateVatCloseEvidence } from "@erpx/finance-server/public/finance-tax-register";
@@ -112,21 +110,11 @@ async function purchasedFinanceReferenceRead<Result>(actor: WorkContext, run: (d
     return run(write);
 }
 
-export async function createChart(actor: WorkContext, input: z.infer<typeof createChartSchema>, id: string) { return withFinanceConfigurationCommand(actor,{key:id,operation:"finance.chart.create",purpose:"new-work"},tx=>configurationService(tx).createChart(actor,input,id)); }
 export async function createSupplyPostingChart(actor:WorkContext,raw:unknown,key:string){const request=supplyPostingChartSchema.parse(raw);return withSupplyPostingPrerequisiteCommand(actor,'chart',request,key,tx=>configurationService(tx,request).createChart(actor,request.input,key));}
 export async function createSalesPostingChart(actor:WorkContext,raw:unknown,key:string){const request=salesPostingChartSchema.parse(raw);return withSalesPostingCommand(actor,'chart',request,key,tx=>configurationService(tx,request).createChart(actor,request.input,key));}
 export async function listAccounts(actor: WorkContext, chartId: string) { return purchasedFinanceReferenceRead(actor, db => financeReadService(db).listAccounts(actor, chartId)); }
-export async function createAccount(actor: WorkContext, input: z.infer<typeof createAccountSchema>, id: string) { return withFinanceConfigurationCommand(actor,{key:id,operation:"finance.account.create",purpose:"new-work"},tx=>configurationService(tx).createAccount(actor,input,id)); }
 export async function createSupplyPostingAccount(actor:WorkContext,raw:unknown,key:string){const request=supplyPostingAccountSchema.parse(raw);return withSupplyPostingPrerequisiteCommand(actor,'account',request,key,tx=>configurationService(tx,request).createAccount(actor,request.input,key));}
 export async function createSalesPostingAccount(actor:WorkContext,raw:unknown,key:string){const request=salesPostingAccountSchema.parse(raw);return withSalesPostingCommand(actor,'account',request,key,tx=>configurationService(tx,request).createAccount(actor,request.input,key));}
-export async function changeAccountStatus(actor: WorkContext, chartId: string, accountId: string, input: z.infer<typeof changeAccountStatusSchema>, id: string) { return withFinanceConfigurationCommand(actor,{key:id,operation:`finance.account.${input.status}`,purpose:input.status==="active"?"new-work":"settle-existing"},tx=>configurationService(tx).changeAccountStatus(actor,chartId,accountId,input,id)); }
-export async function importAccounts(actor: WorkContext, chartId: string, rows: Array<{
-    code: string;
-    name: string;
-    category: z.infer<typeof createAccountSchema>["category"];
-    currency?: string;
-    controlKind?: "none" | "receivable" | "payable" | "bank";
-}>, id: string) { return withFinanceConfigurationCommand(actor,{key:id,operation:"finance.account.import",purpose:"new-work"},tx=>accountImportService(tx)(actor,chartId,rows,id)); }
 export async function createPeriod(actor: WorkContext, input: z.infer<typeof createPeriodSchema>, id: string) { return withFinanceConfigurationCommand(actor,{key:id,operation:"finance.period.create",purpose:"new-work"},tx=>configurationService(tx).createPeriod(actor,input,id)); }
 export async function createSupplyPostingPeriod(actor:WorkContext,raw:unknown,key:string){const request=supplyPostingPeriodSchema.parse(raw);return withSupplyPostingPrerequisiteCommand(actor,'period',request,key,tx=>configurationService(tx,request).createPeriod(actor,request.input,key));}
 export async function createSalesPostingPeriod(actor:WorkContext,raw:unknown,key:string){const request=salesPostingPeriodSchema.parse(raw);return withSalesPostingCommand(actor,'period',request,key,tx=>configurationService(tx,request).createPeriod(actor,request.input,key));}
@@ -293,26 +281,6 @@ function configurationService(provided?: SqlDatabase,boundRequest?:unknown) {
             pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_2', [accountId, input.chartId, actor.companyId, input.code, input.name, input.category, input.parentId ?? null, input.currency ?? chart.base_currency, input.isControl || input.controlKind !== "none" ? 1 : 0, input.controlKind, now, now]));
             return saveCommand(write, actor, id, "finance.account.create", requestIdentity(input), result, pendingStatements);
         },
-        statusAccount: async (facts) => {
-            const { accountId, chartId, actor } = facts;
-            const write = await db(actor);
-            return nativeFinanceReadFirst<{
-                id: string;
-                status: string;
-                version: number;
-                is_control: number;
-            }>('finance_rd_fin_account_row', [accountId, chartId, actor.companyId], await db(actor));
-        },
-        draftAccountUsage: async (facts) => { const { accountId, actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst('finance_rd_fin5_draft_account_usage', [accountId, actor.companyId], write); },
-        openAccountUsage: async (facts) => { const { actor, accountId } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst('finance_rd_fin2_account_invoice', [actor.companyId, accountId, accountId], await db(actor)); },
-        commitChangeAccountStatus: async (facts) => {
-            const { actor, id, operation, chartId, accountId, input, result, account, now } = facts;
-            const write = await db(actor);
-            return saveCommand(write, actor, id, operation, { chartId, accountId, ...input }, result, [
-                nativeFinanceGuard('finance_guard_account_version_5', id, 'account-version', [accountId, chartId, actor.companyId, account.status, input.expectedVersion]),
-                await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_3', [input.status, now, accountId, chartId, actor.companyId, input.expectedVersion]),
-            ]);
-        },
         commitCreatePeriod: async (facts) => { const { periodId, actor, input, now, id, result } = facts; const write = await db(actor); const pendingStatements: SqlStatement[] = []; pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_4', [periodId, actor.companyId, input.name, input.startDate, input.endDate, now])); return saveCommand(write, actor, id, "finance.period.create", requestIdentity(input), result, pendingStatements); },
         commitCreateParty: async (facts) => { const { partyId, actor, input, now, id, output } = facts; const write = await db(actor); const pendingStatements: SqlStatement[] = []; pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_5', [partyId, actor.companyId, input.kind, input.code, input.name, input.currency, input.taxRegistration ?? null, input.paymentTermsDays, decimalToMinor(input.creditLimit), now, now])); return saveCommand(write, actor, id, "finance.party.create", requestIdentity(input), output, pendingStatements); },
         commitCreateTaxCode: async (facts) => { const { taxId, actor, input, rate, recoverable, id, output } = facts; const write = await db(actor); const pendingStatements: SqlStatement[] = []; pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_6', [taxId, actor.companyId, input.code, input.name, rate, recoverable, input.effectiveFrom, input.effectiveTo ?? null, "active"])); return saveCommand(write, actor, id, "finance.tax-code.create", input, output, pendingStatements); },
@@ -325,26 +293,6 @@ function configurationService(provided?: SqlDatabase,boundRequest?:unknown) {
         commitCreateRevenueObligation: async (facts) => { const { obligationId, input, actor, id, output } = facts; const write = await db(actor); const pendingStatements: SqlStatement[] = []; pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_11', [obligationId, input.contractId, input.description, decimalToMinor(input.allocated), input.recognitionMethod, input.startDate, input.endDate ?? null, input.revenueAccountId, input.deferredAccountId])); return saveCommand(write, actor, id, "finance.revenue-obligation.create", input, output, pendingStatements); } });
 }
 
-function accountImportService(provided?: SqlDatabase) {
-    let pending: Promise<SqlDatabase> | undefined;
-    const db = (actor: WorkContext) => pending ??= financeOwnedDatabase(actor, provided);
-    return createAccountImport({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), prior: async (actor, key, input) => priorCommand(await db(actor), actor, key, 'finance.account.import', input), chart: async (actor, chartId) => nativeFinanceReadFirst<{
-            base_currency: string;
-        }>('finance_rd_fin5_chart_currency', [chartId, actor.companyId], await db(actor)), existing: async (actor, chartId, code) => nativeFinanceReadFirst<FinanceRow>('finance_rd_fin_account_by_code', [chartId, actor.companyId, code], await db(actor)), unused: async (id) => !!await nativeFinanceReadScalarFirst<number>('finance_rd_fin5_account_unused', [id, id, id, id, id, id], await pending!, 'unused'), commit: async ({ actor, key, input, plans, now }) => {
-            const write = await db(actor), chartId = input.chartId, pendingStatements: SqlStatement[] = [];
-            for (const { id, index, row, existing, currency, controlKind, structuralChange } of plans) {
-                if (structuralChange && existing) {
-                    pendingStatements.push(nativeFinanceGuard('finance_guard_account_unused', key, `account-history-${index}`, [existing.id, existing.id, existing.id, existing.id, existing.id, existing.id]));
-                }
-                if (existing)
-                    pendingStatements.push(nativeFinanceGuard('finance_guard_account_version_3', key, `account-version-${index}`, [existing.id, actor.companyId, existing.version]));
-                else
-                    pendingStatements.push(nativeFinanceGuard('finance_guard_account_new', key, `new-account-${index}`, [chartId, row.code]));
-                pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_12', [id, chartId, actor.companyId, row.code, row.name, row.category, currency, row.controlKind === undefined ? Number(existing?.is_control ?? (controlKind !== "none" ? 1 : 0)) : controlKind !== "none" ? 1 : 0, controlKind, now, now]));
-            }
-            return saveCommand(write, actor, key, 'finance.account.import', input, { imported: input.rows.length, chartId }, pendingStatements);
-        } });
-}
 function invoiceService(provided?: SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined;
     const db = (actor: WorkContext) => pending ??= resources(actor).then(runtime => {

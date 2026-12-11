@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createChartSchema, createAccountSchema, changeAccountStatusSchema, createPeriodSchema, partySchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema } from '@erpx/finance-server/domain/finance';
+import { createChartSchema, createAccountSchema, createPeriodSchema, partySchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema } from '@erpx/finance-server/domain/finance';
 import { createFinancePolicy } from '@erpx/finance-server/domain/finance-policy';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
@@ -38,40 +38,6 @@ export interface FinanceConfigurationPorts {
         id: string;
         result: CommitCreateAccountResult;
     }): Promise<CommitCreateAccountResult>;
-    statusAccount(facts: {
-        accountId: string;
-        chartId: string;
-        actor: WorkContext;
-    }): Promise<{
-        id: string;
-        status: string;
-        version: number;
-        is_control: number;
-    } | null>;
-    draftAccountUsage(facts: {
-        accountId: string;
-        actor: WorkContext;
-    }): Promise<boolean>;
-    openAccountUsage(facts: {
-        actor: WorkContext;
-        accountId: string;
-    }): Promise<boolean>;
-    commitChangeAccountStatus(facts: {
-        actor: WorkContext;
-        id: string;
-        operation: string;
-        chartId: string;
-        accountId: string;
-        input: z.infer<typeof changeAccountStatusSchema>;
-        result: CommitChangeAccountStatusResult;
-        account: {
-            id: string;
-            status: string;
-            version: number;
-            is_control: number;
-        };
-        now: number;
-    }): Promise<CommitChangeAccountStatusResult>;
     commitCreatePeriod(facts: {
         periodId: string;
         actor: WorkContext;
@@ -174,31 +140,6 @@ export function createFinanceConfiguration(ports: FinanceConfigurationPorts) {
         const now = ports.now();
         const result = { id: accountId, ...input, companyId: actor.companyId, currency: input.currency ?? chart.base_currency, version: 1 };
         return ports.commitCreateAccount({ accountId, input, actor, chart, now, id, result });
-    }
-    async function changeAccountStatus(actor: WorkContext, chartId: string, accountId: string, input: z.infer<typeof changeAccountStatusSchema>, id: string) {
-        actor = ports.authorize(actor, "finance.write");
-        await ports.ready(actor);
-        const operation = `finance.account.${input.status}`;
-        const previous = await ports.prior<CommitChangeAccountStatusResult>(actor, id, operation, { chartId, accountId, ...input });
-        if (previous)
-            return previous;
-        const account = await ports.statusAccount({ accountId, chartId, actor });
-        if (!account)
-            throw ports.error(404, "ACCOUNT_NOT_FOUND", "The account is not available in this chart.");
-        if (Number(account.version) !== input.expectedVersion)
-            throw ports.error(409, "VERSION_CONFLICT", "The account changed. Refresh before changing its status.");
-        if (account.status === input.status)
-            throw ports.error(409, "ACCOUNT_STATUS_UNCHANGED", `The account is already ${input.status}.`);
-        if (input.status === "inactive") {
-            const draft = await ports.draftAccountUsage({ accountId, actor });
-            if (draft)
-                throw ports.error(409, "ACCOUNT_HAS_DRAFT_JOURNAL", "Post or correct draft journals before making this account inactive.");
-            const outstanding = await ports.openAccountUsage({ actor, accountId });
-            if (outstanding)
-                throw ports.error(409, "ACCOUNT_HAS_OPEN_INVOICES", "Resolve open invoices before making this account inactive.");
-        }
-        const now = ports.now(), result = { id: accountId, chartId, status: input.status, version: input.expectedVersion + 1 };
-        return ports.commitChangeAccountStatus({ actor, id, operation, chartId, accountId, input, result, account, now });
     }
     async function createPeriod(actor: WorkContext, input: z.infer<typeof createPeriodSchema>, id: string) {
         actor = ports.authorize(actor, "finance.write");
@@ -305,13 +246,12 @@ export function createFinanceConfiguration(ports: FinanceConfigurationPorts) {
         const output = { id: obligationId, status: "pending", allocated: input.allocated };
         return ports.commitCreateRevenueObligation({ obligationId, input, actor, id, output });
     }
-    return { createChart, createAccount, changeAccountStatus, createPeriod, createParty, createTaxCode, createBudget, createLease, createLoan, createRevenueContract, createRevenueObligation };
+    return { createChart, createAccount, createPeriod, createParty, createTaxCode, createBudget, createLease, createLoan, createRevenueContract, createRevenueObligation };
 }
 
 
 export type CommitCreateChartResult = { companyId: string; version: number; name: string; baseCurrency: string; accountingBasis: string; id: string; };
 export type CommitCreateAccountResult = { companyId: string; currency: string; version: number; chartId: string; code: string; name: string; category: "asset" | "liability" | "equity" | "revenue" | "expense" | "other_income" | "other_expense"; isControl: boolean; controlKind: "none" | "receivable" | "payable" | "bank"; parentId?: string | null | undefined; id: string; };
-export type CommitChangeAccountStatusResult = { id: string; chartId: string; status: "active" | "inactive"; version: number; };
 export type CommitCreatePeriodResult = { state: string; companyId: string; version: number; name: string; startDate: string; endDate: string; id: string; };
 export type CommitCreatePartyResult = { creditLimitMinor: number; kind: "customer" | "supplier" | "employee"; code: string; name: string; currency: string; paymentTermsDays: number; creditLimit: string; taxRegistration?: string | undefined; id: string; };
 export type CommitCreateTaxCodeResult = { rateMicros: number; recoverableMicros: number; code: string; name: string; rate: string; recoverable: string; effectiveFrom: string; effectiveTo?: string | undefined; id: string; };

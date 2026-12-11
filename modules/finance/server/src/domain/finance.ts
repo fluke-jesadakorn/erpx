@@ -35,11 +35,6 @@ export const createAccountSchema = z.object({
     isControl: z.boolean().default(false),
     controlKind: z.enum(["none", "receivable", "payable", "bank"]).default("none"),
 });
-export const changeAccountStatusSchema = z.object({
-    status: z.enum(["active", "inactive"]),
-    expectedVersion: z.number().int().positive(),
-    reason: z.string().trim().min(3).max(2000),
-});
 export const createPeriodSchema = z.object({
     name: z.string().trim().min(1).max(100),
     startDate: z.string().date(),
