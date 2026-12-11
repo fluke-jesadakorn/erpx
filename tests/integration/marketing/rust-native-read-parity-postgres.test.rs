@@ -160,7 +160,8 @@ fn live_statements_match_typescript_authority() {
     // only their byte-identical fragments remain in the TS source.
     assert!(TS_CRM_SOURCES.contains("candidate.* FROM marketing_lead_candidates candidate"));
     assert!(TS_CRM_SOURCES.contains("marketingSelectHeadSql('id,company_id',' FROM marketing_campaigns')"));
-    assert!(TS_CRM_SOURCES.contains("publicSubmissionReceiptWitness=marketingPointExistsSql('marketing_public_receipts receipt JOIN ('+crmMarketingCandidateSources+') candidate ON candidate.id=receipt.candidate_id','receipt.key=? AND candidate.company_id=? AND candidate.form_id=? AND candidate.form_version=?')"));
+    assert!(!TS_CRM_SOURCES.contains("publicSubmissionReceiptWitness="));
+    assert!(TS_CRM_SOURCES.contains("nativeMarketingLock('marketing-lock-crm-purchase-source-read'"));
     assert!(!TS_CRM_SOURCES.contains("SELECT candidate.* FROM marketing_lead_candidates"));
     assert!(!TS_CRM_SOURCES.contains("SELECT id,company_id FROM marketing_campaigns"));
     // The retired candidate SELECT family is now rendered from the two shared
@@ -193,7 +194,7 @@ fn retired_command_receipt_guard_is_byte_identical() {
     );
     assert_eq!(plan.sql.matches('?').count(), 5);
     assert!(!TS_PURCHASE_COMMAND.contains("SELECT 1 FROM command_receipts WHERE command_id=?"));
-    assert!(TS_PURCHASE_COMMAND.contains("nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR"));
+    assert!(TS_PURCHASE_COMMAND.contains("nativeMarketingReadFirst<Record<string,unknown>>('command-receipt-prior'"));
 }
 /// The retired statement has no TypeScript literal left to read; the exact
 /// former live statement is frozen here and must equal the registered plan.

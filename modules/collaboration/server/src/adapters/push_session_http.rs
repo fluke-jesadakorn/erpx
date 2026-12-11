@@ -6,12 +6,15 @@
 //! current work context, landing-path computation, sealing configuration and
 //! the serializable owner unit belong to the composition backend, which must
 //! implement [`PushSessionHttpBackend`] (and call the application functions in
-//! `crate::application::push_session`). The `preferences` action is not owned
-//! here; it remains with the existing native preferences slice.
+//! `crate::application::push_session`). The `preferences` action dispatches
+//! to the backend like the TS route (`savePushPreferences`); backends that
+//! do not own it keep the fail-closed trait default.
 use crate::adapters::http_ingress::{
     BODY_LIMIT, bounded, error_response, json_body, unique_header, valid_origin,
 };
-use crate::application::push_session::{RegisterPushReceipt, RemovePushReceipt};
+use crate::application::push_session::{
+    RegisterPushReceipt, RemovePushReceipt, SavePushPreferencesReceipt,
+};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, Path, Request, Response, Router, State,
     body::to_bytes,
@@ -49,6 +52,14 @@ pub struct PushSessionCurrentRequest<'a> {
     pub expected_origin: &'a str,
 }
 
+pub struct PushSessionPreferencesRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    /// Raw `preferences` value; domain validation owns its error codes.
+    pub preferences: &'a Value,
+}
+
 fn unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
@@ -76,6 +87,15 @@ pub trait PushSessionHttpBackend: Send + Sync {
         &'a self,
         _request: PushSessionCurrentRequest<'a>,
     ) -> PushSessionHttpFuture<'a, RemovePushReceipt> {
+        Box::pin(async { Err(unavailable()) })
+    }
+    /// TS `action:"preferences"` (`savePushPreferences`). Defaults fail
+    /// closed so a backend that does not own the preferences save can
+    /// never mutate preference state.
+    fn preferences<'a>(
+        &'a self,
+        _request: PushSessionPreferencesRequest<'a>,
+    ) -> PushSessionHttpFuture<'a, SavePushPreferencesReceipt> {
         Box::pin(async { Err(unavailable()) })
     }
 }
@@ -169,26 +189,42 @@ pub async fn register(
         let target = target(&state, &headers, &slug)?.clone();
         check_origin(&target, &headers)?;
         let raw = json_body(request).await?;
-        if raw.get("action").and_then(Value::as_str) != Some("subscribe") {
-            return Err(BusinessError::invalid(
+        match raw.get("action").and_then(Value::as_str) {
+            Some("subscribe") => {
+                let subscription = raw.get("subscription").cloned().unwrap_or(Value::Null);
+                let receipt = target
+                    .backend
+                    .register(PushSessionRegisterRequest {
+                        host: &target.host,
+                        holding_slug: &target.holding_slug,
+                        headers: &headers,
+                        subscription: &subscription,
+                    })
+                    .await?;
+                Ok(bounded(receipt))
+            }
+            Some("preferences") => {
+                let preferences = raw.get("preferences").cloned().unwrap_or(Value::Null);
+                let receipt = target
+                    .backend
+                    .preferences(PushSessionPreferencesRequest {
+                        host: &target.host,
+                        holding_slug: &target.holding_slug,
+                        headers: &headers,
+                        preferences: &preferences,
+                    })
+                    .await?;
+                Ok(bounded(receipt))
+            }
+            _ => Err(BusinessError::invalid(
                 "INVALID_PUSH_ACTION",
                 "Choose a push settings action.",
-            ));
+            )),
         }
-        let subscription = raw.get("subscription").cloned().unwrap_or(Value::Null);
-        target
-            .backend
-            .register(PushSessionRegisterRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                subscription: &subscription,
-            })
-            .await
     }
     .await;
     match result {
-        Ok(receipt) => bounded(receipt),
+        Ok(response) => response,
         Err(error) => error_response(error),
     }
 }
@@ -316,6 +352,25 @@ mod tests {
             let failure = self.failure.clone();
             Box::pin(async move { failure.map_or(Ok(RemovePushReceipt { removed: true }), Err) })
         }
+        fn preferences<'a>(
+            &'a self,
+            request: PushSessionPreferencesRequest<'a>,
+        ) -> PushSessionHttpFuture<'a, SavePushPreferencesReceipt> {
+            self.calls.lock().unwrap().push(format!(
+                "preferences:{}:{}",
+                request.holding_slug,
+                request
+                    .preferences
+                    .get("work")
+                    .and_then(Value::as_bool)
+                    .map(|work| work.to_string())
+                    .unwrap_or_else(|| "null".into())
+            ));
+            let failure = self.failure.clone();
+            Box::pin(async move {
+                failure.map_or(Ok(SavePushPreferencesReceipt { saved: true }), Err)
+            })
+        }
     }
 
     fn state(backend: Arc<FakeBackend>) -> Arc<PushSessionHttpState> {
@@ -398,13 +453,31 @@ mod tests {
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
 
+        // TS route semantics: the preferences action dispatches to the
+        // backend save with the raw `preferences` value.
         let (status, value) = body(
             register(
                 State(st.clone()),
                 Path("acme".into()),
                 request(
                     "POST",
-                    r#"{"action":"preferences"}"#,
+                    r#"{"action":"preferences","preferences":{"work":true}}"#,
+                    Some("https://acme.example.test"),
+                ),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"]["saved"], true);
+
+        let (status, value) = body(
+            register(
+                State(st.clone()),
+                Path("acme".into()),
+                request(
+                    "POST",
+                    r#"{"action":"unsubscribe"}"#,
                     Some("https://acme.example.test"),
                 ),
             )
@@ -414,7 +487,7 @@ mod tests {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(value["error"]["code"], "INVALID_PUSH_ACTION");
 
-        let (status, value) = body(
+        let (status, _) = body(
             register(
                 State(st.clone()),
                 Path("missing".into()),
@@ -425,9 +498,12 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(
-            backend.calls.lock().unwrap().len(),
-            1,
-            "only the valid subscribe call reaches the backend"
+            *backend.calls.lock().unwrap(),
+            [
+                "register:acme.example.test:acme:https://fcm.googleapis.com/fcm/send/x",
+                "preferences:acme:true"
+            ],
+            "only the valid subscribe and preferences calls reach the backend"
         );
     }
 

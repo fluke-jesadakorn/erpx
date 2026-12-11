@@ -125,6 +125,14 @@ pub struct RemovePushReceipt {
     pub removed: bool,
 }
 
+/// TS `savePushPreferences` receipt (`{saved:true}`). The save itself lives
+/// in `adapters::web_push_preferences`; it retains the stored `enabled`
+/// flag and replaces only the category/quiet fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct SavePushPreferencesReceipt {
+    pub saved: bool,
+}
+
 fn bad_actor<E: From<BusinessError>>(error: BusinessError) -> E {
     E::from(error)
 }

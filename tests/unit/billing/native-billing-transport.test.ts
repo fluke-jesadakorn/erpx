@@ -42,8 +42,8 @@ describe('native billing client surface', () => {
     expect(await adapter()).toContain('export function createNativeBillingClient(');
   });
 
-  it('exports the evidence access client factory for the retained page', async () => {
-    expect(await adapter()).toContain('export function createNativeEvidenceAccessClient(');
+  it('does not export the evidence access client factory', async () => {
+    expect(await adapter()).not.toContain('export function createNativeEvidenceAccessClient(');
   });
 
   it('exports the availability probe', async () => {
@@ -89,7 +89,7 @@ describe('native billing client surface', () => {
     const text = await page();
     for (const call of ['instance.billing(', 'instance.command(', 'instance.invoice('])
       expect(text).toContain(call);
-    expect(text).toContain('createNativeEvidenceAccessClient(');
+    expect(text).not.toContain('createNativeEvidenceAccessClient(');
     expect(text).toContain('nativeBillingCommandRequest(input)');
   });
 
