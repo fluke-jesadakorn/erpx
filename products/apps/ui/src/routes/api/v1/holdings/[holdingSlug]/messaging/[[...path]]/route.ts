@@ -4,10 +4,9 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {channelSchema,manageMessaging,manageSchema,messageSchema,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
-import { nativeMessagingPeople } from '@erpx/collaboration-server/public/native-messaging-page';
-import { uploadMessagingFile,discardMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
-import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
+import {manageMessaging,manageSchema,messageSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
+import { uploadMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
+import { nativeCreateTeam, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview } from "@erpx/collaboration-server/public/native-messaging-page";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
@@ -57,12 +56,6 @@ async function handle(request: Request, context: Context) {
     if (request.method === "GET" && (p[0] === "rooms" || p[0] === "teams") && p[2] === "members" && p.length === 3) {
       return messagingResponse(await nativeMessagingMembers(request, actor, p[1], p[0] === "teams"));
     }
-    if (request.method === "POST" && p[0] === "rooms" && p[2] === "read" && p.length === 3) {
-      const { seq } = z.object({ seq: cursor }).parse(await request.json());
-      return messagingResponse(await nativeMarkRead(
-        request, actor, p[1], seq, request.headers.get("idempotency-key") ?? "",
-      ));
-    }
     if (request.method === "POST" && p[0] === "teams" && p.length === 1) {
       return messagingResponse(await nativeCreateTeam(
         request, actor, teamSchema.parse(await request.json()), request.headers.get("idempotency-key") ?? "",
@@ -73,14 +66,7 @@ async function handle(request: Request, context: Context) {
     if (request.method === "GET") {
       if (!p.length) {
         data = await nativeMessagingOverview(request, holdingSlug);
-      } else if (p[0] === "people" && p.length === 1)
-        data = await nativeMessagingPeople(
-          request,
-          holdingSlug,
-          (url.searchParams.get("q") ?? "").slice(0, 160),
-          url.searchParams.get("team") ?? undefined,
-        );
-      else
+      } else
         throw new ApiError(404, "NOT_FOUND", "Messaging endpoint not found.");
     } else if (
       request.method === "PUT" &&
@@ -103,15 +89,7 @@ async function handle(request: Request, context: Context) {
     } else if (request.method === "POST") {
       const input = await request.json(),
         key = request.headers.get("idempotency-key") ?? "";
-      if(p[0]==='files'&&p[2]==='discard'&&p.length===3)data=await discardMessagingFile(db,actor,p[1],z.object({reason:z.string().trim().min(3).max(1000)}).parse(input),key);
-      else if (p[0] === "rooms" && p.length === 1) {
-        const room = roomSchema.parse(input);
-        data = await nativeCreateRoom(request, holdingSlug, room, key);
-      } else if (p[0] === "teams" && p[2] === "channels" && p.length === 3) {
-        const channel = channelSchema.parse(input);
-        data = await nativeCreateChannel(request, holdingSlug, p[1], channel, key);
-      }
-      else if (["rooms", "teams"].includes(p[0]) && p.length === 2)
+      if (["rooms", "teams"].includes(p[0]) && p.length === 2)
         data = await manageMessaging(
           db,
           actor,
@@ -122,16 +100,9 @@ async function handle(request: Request, context: Context) {
         );
       else if (p[0] === "rooms" && p[2] === "messages" && p.length === 3) {
         const message = messageSchema.parse(input);
-        data =
-          message.files.length === 0
-            ? await nativeSendMessage(
-                request,
-                holdingSlug,
-                p[1],
-                { body: message.body },
-                key,
-              )
-            : await sendMessagingMessage(db, actor, p[1], message, key);
+        if (message.files.length === 0)
+          throw new ApiError(404, "NOT_FOUND", "Messaging endpoint not found.");
+        data = await sendMessagingMessage(db, actor, p[1], message, key);
       }
       else
         throw new ApiError(404, "NOT_FOUND", "Messaging endpoint not found.");
