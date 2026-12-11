@@ -144,7 +144,10 @@ async function companyServiceCashFixture(twoBanks=false){
   const banks=[s.refs.accounts.cashAccountId],payments=[s.paymentId];
   let reversedBank:string|null=null,reversedPayment:string|null=null;
   async function createBank(name:string){
-    return finance.createAccount(s.z.reviewer,{chartId:s.refs.chart.id,code:key(),name,category:'asset',currency:'THB',isControl:true,controlKind:'bank'},key());
+    // Native create_account owns the command; seed its persisted account row.
+    const id=`acct-${key()}`;
+    await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,'asset','THB',1,'bank',?,?)").bind(id,s.refs.chart.id,s.z.company,key(),name,Date.now(),Date.now()).run();
+    return {id};
   }
   if(twoBanks){
     for(const [name,amount] of [['Second actual original partial receipt bank','25'],['Actually reversed original receipt bank','10']] as const){

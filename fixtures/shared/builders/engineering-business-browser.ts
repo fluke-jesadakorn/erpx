@@ -7,7 +7,6 @@ import type {seedExpenseCompany} from "../../expenses/company";
 import {projectSchema,taskSchema} from '@erpx/operations-server/public/staff-tasks';
 import {saveTask} from '../../../tests/support/operations/staff-tasks-fixture';
 import {seedProjectFor} from '../../../tests/integration/projects/project-actual-fixtures';
-import {createAccount,createAccountSchema} from '@erpx/finance-server/public/finance';
 import {seedFinanceJournal} from '../../../tests/support/helpers/finance-journal-seed';
 import {saveMaster,saveOrder,orderSchema,transitionOrder} from '@erpx/commerce-server/public/commerce';
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
@@ -48,7 +47,9 @@ export async function seedEngineeringBusinessBrowser({run,db,f}:Input){
  let inventoryId=settings.inventory_account_id;
  if(inventoryId===settings.cash_account_id||inventoryId===f.accounts.cash){
   if(await db.prepare('SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=? AND s.value_minor>0 LIMIT 1').bind(f.company).first())throw new Error('EXISTING_STOCK_MAPPING_RECONCILIATION_REQUIRED');
-  const inventory=await createAccount(source,createAccountSchema.parse({chartId:f.chart,code:'BROWSER-INVENTORY',name:'Fictional business stock asset',category:'asset',currency:'THB'}),key());inventoryId=String(inventory.id);
+  // Native create_account owns the command; seed its persisted account row.
+  inventoryId=`acct-${key()}`;
+  await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'BROWSER-INVENTORY','Fictional business stock asset','asset','THB',0,'none',?,?)").bind(inventoryId,f.chart,f.company,now,now).run();
   await db.prepare('UPDATE commerce_settings SET inventory_account_id=? WHERE company_id=?').bind(inventoryId,f.company).run();
  }
  const accounting={inventory:inventoryId,wip:`${f.company}-browser-wip`,labor:`${f.company}-browser-labor`,overhead:`${f.company}-browser-overhead`};

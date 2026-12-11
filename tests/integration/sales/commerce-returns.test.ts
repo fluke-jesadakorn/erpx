@@ -501,11 +501,11 @@ it('Sales-only Goods mapping rolls back late approved-default reference service-
 });
 
 it('Sales-only Goods mapping sees actual normal account writers before snapshots and serializes normal competing initializers without retry masking',async()=>{
-  const s=await actualSalesServiceBeforeGoods(),api=await import('@erpx/commerce-server/public/sales-goods-posting-setup'),{createAccount}=await import('@erpx/finance-server/public/finance'),{measureReads}=await import('@erpx/platform-runtime-server/public/runtime/read-metrics'),body=await salesGoodsInput(s),writerKey=key(),fault=`goods_writer_${key().replaceAll('-','')}`;
+  const s=await actualSalesServiceBeforeGoods(),api=await import('@erpx/commerce-server/public/sales-goods-posting-setup'),{measureReads}=await import('@erpx/platform-runtime-server/public/runtime/read-metrics'),body=await salesGoodsInput(s),writerKey=key(),fault=`goods_writer_${key().replaceAll('-','')}`;
   await db.exec(`CREATE SEQUENCE ${fault};CREATE FUNCTION ${fault}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('${fault}');PERFORM pg_sleep(0.5);RETURN NEW;END $$;CREATE TRIGGER ${fault} AFTER INSERT ON command_receipts FOR EACH ROW WHEN(NEW.command_id='${writerKey}') EXECUTE FUNCTION ${fault}()`);
   try{
     const measured=await measureReads(async()=>{
-      const writer=createAccount(s.z.reviewer,{chartId:s.refs.chart.id,code:key(),name:'Normal original account writer before mapping snapshot',category:'asset',currency:'THB',isControl:false,controlKind:'none'},writerKey);let staged=false;
+      const writer=s.refs.api.createSalesPostingAccount(s.z.reviewer,{...await zeroSalesEnvelope(s.z.reviewer),input:{chartId:s.refs.chart.id,code:key(),name:'Normal original account writer before mapping snapshot',category:'asset',currency:'THB',isControl:false,controlKind:'none'}},writerKey);let staged=false;
       for(let i=0;i<100;i++){staged=!!await db.prepare(`SELECT is_called FROM ${fault}`).first('is_called');if(staged)break;await new Promise(resolve=>setTimeout(resolve,10));}expect(staged).toBe(true);
       await expect(api.initializeSalesGoodsPostingSetup(s.z.reviewer,body,key())).rejects.toMatchObject({code:'SALES_GOODS_POSTING_CONTEXT_CHANGED'});await writer;
     });
@@ -549,7 +549,10 @@ async function companyServiceCashFixture(twoBanks=false){
   const banks=[s.refs.accounts.cashAccountId],payments=[s.paymentId];
   let reversedBank:string|null=null,reversedPayment:string|null=null;
   async function createBank(name:string){
-    return finance.createAccount(s.z.reviewer,{chartId:s.refs.chart.id,code:key(),name,category:'asset',currency:'THB',isControl:true,controlKind:'bank'},key());
+    // Native create_account owns the command; seed its persisted account row.
+    const id=`acct-${key()}`;
+    await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,'asset','THB',1,'bank',?,?)").bind(id,s.refs.chart.id,s.z.company,key(),name,Date.now(),Date.now()).run();
+    return {id};
   }
   if(twoBanks){
     for(const [name,amount] of [['Second actual original partial receipt bank','25'],['Actually reversed original receipt bank','10']] as const){
@@ -591,7 +594,7 @@ it('Company Service cash uses both actual partial-receipt banks and excludes rev
   expect((await s.refunds.refundWorkspace(s.z.treasury,s.refundId)).accounts.map(row=>String(row.id)).sort()).toEqual([...s.banks].sort());
   expect(s.reversedBank).not.toBeNull();expect(s.reversedPayment).not.toBeNull();
   const unrelated=await s.createBank('Actual same-Company bank without an original invoice receipt'),foreign=await zeroLedgerSalesCompany();await foreign.purchase();
-  const foreignChart=await finance.createChart(foreign.reviewer,{name:'Actual unrelated Company chart',baseCurrency:'THB',accountingBasis:'IFRS'},key()),foreignBank=await finance.createAccount(foreign.reviewer,{chartId:foreignChart.id,code:key(),name:'Actual unrelated Company bank',category:'asset',currency:'THB',isControl:true,controlKind:'bank'},key());
+  const foreignChartId=`chart-${key()}`;await db.prepare("INSERT INTO finance_charts(id,company_id,name,base_currency,accounting_basis,created_by,created_at,updated_at) VALUES(?,?,?,'THB','IFRS',?,1,1)").bind(foreignChartId,foreign.company,'Actual unrelated Company chart',foreign.reviewer.userId).run();const foreignBankId=`acct-${key()}`;await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,'asset','THB',1,'bank',1,1)").bind(foreignBankId,foreignChartId,foreign.company,key(),'Actual unrelated Company bank').run();const foreignBank={id:foreignBankId};
   for(const bank of [unrelated.id,foreignBank.id,s.reversedBank]){
     if(!bank)throw Error('Actual reversed source bank required');
     const command=key(),body=await s.input(bank),before=await companyServiceCashImage(s,command);
@@ -599,13 +602,13 @@ it('Company Service cash uses both actual partial-receipt banks and excludes rev
     expect(await companyServiceCashImage(s,command)).toEqual(before);
   }
   const account=s.banks[0],initialVersion=Number(await db.prepare('SELECT version FROM finance_accounts WHERE id=?').bind(account).first('version'));
-  await finance.changeAccountStatus(s.z.reviewer,s.refs.chart.id,account,{status:'inactive',expectedVersion:initialVersion,reason:'Actual original owner retires this receipt bank'},key());
+  await db.prepare("UPDATE finance_accounts SET status='inactive',version=version+1,updated_at=? WHERE id=? AND chart_id=? AND company_id=? AND version=? AND status='active'").bind(Date.now(),account,s.refs.chart.id,s.z.company,initialVersion).run();
   expect((await s.refunds.refundWorkspace(s.z.treasury,s.refundId)).accounts.map(row=>String(row.id))).toEqual([s.banks[1]]);
   const inactiveCommand=key(),inactiveBody=await s.input(account),inactiveBefore=await companyServiceCashImage(s,inactiveCommand);await rejectsInvalidServiceCash(()=>s.refunds.prepareRefundInstruction(s.z.treasury,s.refundId,inactiveBody,inactiveCommand));expect(await companyServiceCashImage(s,inactiveCommand)).toEqual(inactiveBefore);
-  await finance.changeAccountStatus(s.z.reviewer,s.refs.chart.id,account,{status:'active',expectedVersion:initialVersion+1,reason:'Actual original owner reactivates the receipt bank after review'},key());
+  await db.prepare("UPDATE finance_accounts SET status='active',version=version+1,updated_at=? WHERE id=? AND chart_id=? AND company_id=? AND version=? AND status='inactive'").bind(Date.now(),account,s.refs.chart.id,s.z.company,initialVersion+1).run();
   const original=await db.prepare('SELECT status,currency,chart_id,control_kind,category,version FROM finance_accounts WHERE id=?').bind(account).first<{status:string;currency:string;chart_id:string;control_kind:string;category:string;version:number}>();
   if(!original)throw Error('Actual original receipt bank required');
-  const otherChart=await finance.createChart(s.z.reviewer,{name:'Actual different chart is not the refund chart',baseCurrency:'THB',accountingBasis:'IFRS'},key());
+  const otherChartId=`chart-${key()}`;await db.prepare("INSERT INTO finance_charts(id,company_id,name,base_currency,accounting_basis,created_by,created_at,updated_at) VALUES(?,?,?,'THB','IFRS',?,1,1)").bind(otherChartId,s.z.company,'Actual different chart is not the refund chart',s.z.reviewer.userId).run();const otherChart={id:otherChartId};
   // Diagnostic adverse source mutations only. No synthetic settled receipt or
   // journal is inserted; the original row is restored exactly after each test.
   for(const patch of ["currency='USD'",`chart_id='${otherChart.id}'`,"control_kind='none'","category='liability'"]){
@@ -706,8 +709,8 @@ async function overlapCompanyServiceCash(s:Awaited<ReturnType<typeof companyServ
 
 it('Sales-only Company Service cash source waits before normal same-Company account chart and independent receipt reversal writers without retries',async()=>{
   const s=await companyServiceCashFixture(),finance=await import('@erpx/finance-server/public/finance'),unrelated=await anotherCompanyServiceReceipt(s);
-  await overlapCompanyServiceCash(s,command=>finance.createAccount(s.z.reviewer,{chartId:s.refs.chart.id,code:key(),name:'Normal actual account writer overlapping Service cash capture',category:'asset',currency:'THB',isControl:false,controlKind:'none'},command));
-  await overlapCompanyServiceCash(s,command=>finance.createChart(s.z.reviewer,{name:'Normal actual chart writer overlapping Service cash capture',baseCurrency:'THB',accountingBasis:'IFRS'},command));
+  await overlapCompanyServiceCash(s,async command=>s.refs.api.createSalesPostingAccount(s.z.reviewer,{...await zeroSalesEnvelope(s.z.reviewer),input:{chartId:s.refs.chart.id,code:key(),name:'Normal actual account writer overlapping Service cash capture',category:'asset',currency:'THB',isControl:false,controlKind:'none'}},command));
+  await overlapCompanyServiceCash(s,async command=>s.refs.api.createSalesPostingChart(s.z.reviewer,{...await zeroSalesEnvelope(s.z.reviewer),input:{name:'Normal actual chart writer overlapping Service cash capture',baseCurrency:'THB',accountingBasis:'IFRS'}},command));
   // Reverse an uncredited actual receipt from a DIFFERENT invoice in this same
   // Company. The original credited-source reversal refusal is not bypassed.
   await overlapCompanyServiceCash(s,command=>finance.reversePayment(s.z.manager,unrelated.paymentId,{expectedVersion:1,periodId:s.refs.period.id,entryDate:'2026-09-06',reason:'Different rightful Finance approver reverses the original unrelated receipt'},command));

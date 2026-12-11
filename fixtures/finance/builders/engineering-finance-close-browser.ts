@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { hashPassword } from "better-auth/crypto";
 import { seedExpenseCompany } from "../../expenses/company";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {calculateCloseReconciliations,createAccount,createAccountSchema,createParty,createPeriod,createPeriodSchema,importBankStatement} from '@erpx/finance-server/public/finance';
+import {calculateCloseReconciliations,createParty,createPeriod,createPeriodSchema,importBankStatement} from '@erpx/finance-server/public/finance';
 import {seedFinanceJournal} from '../../../tests/support/helpers/finance-journal-seed';
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/adapters/runtime/postgres";
@@ -71,11 +71,11 @@ export async function seedFinanceCloseCompany(db: SqlDatabase, files: FileStore,
     ["payable", "CLOSE-AP", "liability", "payable"],
     ["equity", "CLOSE-EQ", "equity", "none"],
   ] as const) {
-    const account = await createAccount(preparer, createAccountSchema.parse({
-      chartId: f.chart, code, name: `Fictional close ${name}`, category,
-      currency: "THB", isControl: controlKind !== "none", controlKind,
-    }), key());
-    accounts[name] = String(account.id);
+    // Native create_account owns the command; seed its persisted account row.
+    const accountId = `acct-${key()}`;
+    await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,'THB',?,?,?,?)")
+      .bind(accountId, f.chart, f.company, code, `Fictional close ${name}`, category, controlKind === "none" ? 0 : 1, controlKind, now, now).run();
+    accounts[name] = accountId;
   }
   const january = await createPeriod(preparer, createPeriodSchema.parse({ name: "January 2027", startDate: "2027-01-01", endDate: "2027-01-31" }), key());
   const february = await createPeriod(preparer, createPeriodSchema.parse({ name: "February 2027", startDate: "2027-02-01", endDate: "2027-02-28" }), key());

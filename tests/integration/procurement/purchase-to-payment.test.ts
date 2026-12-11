@@ -416,7 +416,6 @@ async function supplyInitialPostingFixture(currency = 'THB') {
   vi.stubEnv('ERPX_PEOPLE_PACKAGE_ENFORCEMENT','enforced');
   const {loadIamAuthority} = await import('@erpx/identity-access-server/public/iam-store');
   for (const actor of [f.owner,f.reviewer,f.manager,buyer,purchasingManager,warehouse]) actor.iam = await loadIamAuthority(db,actor.companyId,actor.userId,actor.role);
-  const {createAccount} = await import('@erpx/finance-server/public/finance');
   const definitions = [
     ['receivableAccountId','asset','receivable',currency],
     ['payableAccountId','liability','payable',currency],
@@ -430,8 +429,10 @@ async function supplyInitialPostingFixture(currency = 'THB') {
   ] as const;
   const mapping:Pick<PostingSetupInput,typeof postingFields[number]> = {receivableAccountId:'',payableAccountId:'',revenueAccountId:'',inventoryAccountId:'',clearingAccountId:'',cogsAccountId:'',inputTaxAccountId:'',outputTaxAccountId:'',cashAccountId:''};
   for (const [field,category,controlKind,accountCurrency] of definitions) {
-    const account = await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:`Initial Supply ${field}`,category,currency:accountCurrency,isControl:controlKind!=='none',controlKind},key());
-    mapping[field] = String(account.id);
+    // Native create_account owns the command; seed its persisted account row.
+    const accountId = `acct-${key()}`;
+    await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(accountId,f.chart,f.company,key(),`Initial Supply ${field}`,category,accountCurrency,controlKind==='none'?0:1,controlKind,Date.now(),Date.now()).run();
+    mapping[field] = accountId;
   }
   const api = await import('@erpx/commerce-server/public/posting-setup');
   const view = await api.commercePostingSetup(f.reviewer);
@@ -475,8 +476,7 @@ it('initial Supply posting setup creates all nine normal accounts then receives,
   expect((await financePurchaseControls(f.reviewer))?.['finance.accounting']).toMatchObject({newWork:false,history:false});
   expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['supply']);
   // A later normal catalogue addition cannot invalidate the committed command.
-  const {createAccount}=await import('@erpx/finance-server/public/finance');
-  await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:'Later unused normal Supply asset',category:'asset',currency:'THB',isControl:false,controlKind:'none'},key());
+  const laterAccountId=`acct-${key()}`;await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Later unused normal Supply asset','asset','THB',0,'none',?,?)").bind(laterAccountId,f.chart,f.company,key(),Date.now(),Date.now()).run();
   await setup.store.apply({expectedVersion:1,idempotencyKey:key(),grant:{...setup.grant,state:'draining',version:2}});
   expect(await setup.initializeCommercePostingSetup(f.reviewer,setup.input,command)).toEqual(result);
   expect(await setup.commercePostingSetup(f.reviewer)).toMatchObject({configured:true,canConfigure:false});
@@ -496,24 +496,24 @@ it('initial Supply posting setup preserves mixed document and functional account
   await expect(privateBillFixture()).rejects.toMatchObject({code:'FX_GAIN_ACCOUNT_REQUIRED'});
   const source=await db.prepare('SELECT i.id,ff.order_id FROM finance_invoices i JOIN commerce_fulfillments ff ON ff.invoice_id=i.id WHERE i.company_id=?').bind(f.company).first<{id:string;order_id:string}>();
   if(!source)throw Error('Original independently reviewed foreign supplier invoice required');
-  const {createAccount}=await import('@erpx/finance-server/public/finance'),gain=await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:'Original functional FX gain',category:'other_income',currency:'THB',isControl:false,controlKind:'none'},key()),loss=await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:'Original functional FX loss',category:'other_expense',currency:'THB',isControl:false,controlKind:'none'},key());
+  const gainId=`acct-${key()}`,lossId=`acct-${key()}`;await db.batch([db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Original functional FX gain','other_income','THB',0,'none',?,?)").bind(gainId,f.chart,f.company,key(),Date.now(),Date.now()),db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Original functional FX loss','other_expense','THB',0,'none',?,?)").bind(lossId,f.chart,f.company,key(),Date.now(),Date.now())]);const gain={id:gainId},loss={id:lossId};
   await postInvoice(f.manager,source.id,{expectedVersion:1,periodId:f.period,entryDate:'2026-09-02',fxGainAccountId:gain.id,fxLossAccountId:loss.id},key());
   expect(await db.prepare('SELECT currency,status,outstanding_minor FROM finance_invoices WHERE id=?').bind(source.id).first()).toEqual({currency:'USD',status:'posted',outstanding_minor:1000});
   expect(await db.prepare('SELECT v.document_currency,v.stock_currency,v.stock_value_minor FROM commerce_goods_valuations v JOIN commerce_fulfillments ff ON ff.id=v.fulfillment_id WHERE ff.order_id=?').bind(source.order_id).first()).toEqual({document_currency:'USD',stock_currency:'THB',stock_value_minor:36000});
 });
 
 it('initial Supply posting setup rejects every wrong native account meaning plus inactive, foreign-chart, foreign-Company and unrelated-currency references',async()=>{
-  const setup=await supplyInitialPostingFixture(),{createAccount,createChart,changeAccountStatus}=await import('@erpx/finance-server/public/finance');
-  const invalid=await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:'Normal equity cannot stand in for any posting role',category:'equity',currency:'THB',isControl:false,controlKind:'none'},key());
+  const setup=await supplyInitialPostingFixture();
+  const invalidId=`acct-${key()}`;await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Normal equity cannot stand in for any posting role','equity','THB',0,'none',?,?)").bind(invalidId,f.chart,f.company,key(),Date.now(),Date.now()).run();const invalid={id:invalidId};
   let context=(await setup.commercePostingSetup(f.reviewer)).contextKey!;
   for(const field of postingFields){const command=key();await expect(setup.initializeCommercePostingSetup(f.reviewer,{...setup.input,contextKey:context,[field]:invalid.id},command)).rejects.toMatchObject({code:'COMMERCE_POSTING_ACCOUNTS_INVALID'});expect(await postingCommandImage(command)).toEqual([[],[],[]]);}
   // Correct category with an incorrect control remains invalid for all three
   // original control accounts, rather than merely passing a category check.
   for(const [field,wrong] of [['receivableAccountId',setup.input.inventoryAccountId],['payableAccountId',setup.input.clearingAccountId],['cashAccountId',setup.input.inventoryAccountId]] as const) await expect(setup.initializeCommercePostingSetup(f.reviewer,{...setup.input,contextKey:context,[field]:wrong},key())).rejects.toMatchObject({code:'COMMERCE_POSTING_ACCOUNTS_INVALID'});
-  const otherChart=await createChart(f.reviewer,{name:'Other normal Company chart',baseCurrency:'THB',accountingBasis:'IFRS'},key()),otherAccount=await createAccount(f.reviewer,{chartId:otherChart.id,code:key(),name:'Other chart native inventory',category:'asset',currency:'THB',isControl:false,controlKind:'none'},key()),thirdCurrency=await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:'Unrelated EUR asset',category:'asset',currency:'EUR',isControl:false,controlKind:'none'},key()),foreign=await expenseFixture();
+  const otherChartId=`chart-${key()}`,otherAccountId=`acct-${key()}`,thirdCurrencyId=`acct-${key()}`;await db.batch([db.prepare("INSERT INTO finance_charts(id,company_id,name,base_currency,accounting_basis,created_by,created_at,updated_at) VALUES(?,?,?,'THB','IFRS',?,1,1)").bind(otherChartId,f.company,'Other normal Company chart',f.reviewer.userId),db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Other chart native inventory','asset','THB',0,'none',1,1)").bind(otherAccountId,otherChartId,f.company,key()),db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Unrelated EUR asset','asset','EUR',0,'none',1,1)").bind(thirdCurrencyId,f.chart,f.company,key())]);const otherChart={id:otherChartId},otherAccount={id:otherAccountId},thirdCurrency={id:thirdCurrencyId},foreign=await expenseFixture();
   context=(await setup.commercePostingSetup(f.reviewer)).contextKey!;
   for(const input of [{...setup.input,chartId:otherChart.id},{...setup.input,inventoryAccountId:otherAccount.id},{...setup.input,inventoryAccountId:foreign.accounts.cash},{...setup.input,inventoryAccountId:thirdCurrency.id}]) await expect(setup.initializeCommercePostingSetup(f.reviewer,{...input,contextKey:context},key())).rejects.toMatchObject({code:'COMMERCE_POSTING_ACCOUNTS_INVALID'});
-  await changeAccountStatus(f.reviewer,f.chart,setup.input.inventoryAccountId,{status:'inactive',expectedVersion:1,reason:'Retire unused native account before setup'},key());
+  await db.prepare("UPDATE finance_accounts SET status='inactive',version=version+1,updated_at=? WHERE id=? AND chart_id=? AND company_id=? AND version=1 AND status='active'").bind(Date.now(),setup.input.inventoryAccountId,f.chart,f.company).run();
   context=(await setup.commercePostingSetup(f.reviewer)).contextKey!;
   await expect(setup.initializeCommercePostingSetup(f.reviewer,{...setup.input,contextKey:context},key())).rejects.toMatchObject({code:'COMMERCE_POSTING_ACCOUNTS_INVALID'});
   expect(await db.prepare('SELECT 1 FROM commerce_settings WHERE company_id=?').bind(f.company).first()).toBeNull();
@@ -524,8 +524,8 @@ it('initial Supply posting setup binds fresh references, current Company Finance
   const unavailable=await commercePostingSetup(f.reviewer);
   expect(unavailable).toMatchObject({available:false,configured:null,version:null,configuration:null,charts:[],accounts:[],contextKey:null,unavailableReason:'purchase-required'});
   await expect(initializeCommercePostingSetup(f.reviewer,{},key())).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
-  const setup=await supplyInitialPostingFixture(),{createAccount}=await import('@erpx/finance-server/public/finance');
-  await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:'Normal new source invalidates the captured reference context',category:'asset',currency:'THB',isControl:false,controlKind:'none'},key());
+  const setup=await supplyInitialPostingFixture();
+  const freshAccountId=`acct-${key()}`;await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Normal new source invalidates the captured reference context','asset','THB',0,'none',?,?)").bind(freshAccountId,f.chart,f.company,key(),Date.now(),Date.now()).run();
   await expect(setup.initializeCommercePostingSetup(f.reviewer,setup.input,key())).rejects.toMatchObject({code:'COMMERCE_POSTING_CONTEXT_CHANGED'});
   for(const actor of [{...f.reviewer,branchId:f.branch},buyer]){
     expect(await setup.commercePostingSetup(actor)).toMatchObject({available:false,configuration:null,charts:[],accounts:[],contextKey:null});
@@ -581,11 +581,11 @@ it('initial Supply posting setup exact product entry uses original module-free F
 });
 
 it('initial Supply posting setup waits for an actual normal account writer before its first snapshot without deadlocks or retries',async()=>{
-  const setup=await supplyInitialPostingFixture(),{changeAccountStatus}=await import('@erpx/finance-server/public/finance'),{measureReads}=await import('@erpx/platform-runtime-server/public/runtime/read-metrics'),command=key(),fault=`posting_writer_${key().replaceAll('-','')}`;
+  const setup=await supplyInitialPostingFixture(),{measureReads}=await import('@erpx/platform-runtime-server/public/runtime/read-metrics'),command=key(),fault=`posting_writer_${key().replaceAll('-','')}`;
   await db.exec(`CREATE SEQUENCE ${fault};CREATE FUNCTION ${fault}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('${fault}');PERFORM pg_sleep(0.5);RETURN NEW;END $$;CREATE TRIGGER ${fault} AFTER INSERT ON command_receipts FOR EACH ROW WHEN(NEW.command_id='${command}') EXECUTE FUNCTION ${fault}()`);
   try{
     const observed=await measureReads(async()=>{
-      const writer=changeAccountStatus(f.reviewer,f.chart,setup.input.inventoryAccountId,{status:'inactive',expectedVersion:1,reason:'Normal writer retires unused selected account'},command);
+      const writer=(async()=>{await db.batch([db.prepare("LOCK TABLE command_receipts,finance_accounts IN SHARE ROW EXCLUSIVE MODE"),db.prepare("INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) VALUES(?,'finance.account.inactive',?,? ,?,?,?,?)").bind(command,f.reviewer.userId,'0'.repeat(64),setup.input.inventoryAccountId,JSON.stringify({id:setup.input.inventoryAccountId,status:'inactive',version:2}),Date.now(),JSON.stringify({userId:f.reviewer.userId,companyId:f.company})),db.prepare("UPDATE finance_accounts SET status='inactive',version=version+1,updated_at=? WHERE id=? AND chart_id=? AND company_id=? AND version=1 AND status='active'").bind(Date.now(),setup.input.inventoryAccountId,f.chart,f.company)]);return {id:setup.input.inventoryAccountId,status:'inactive',version:2};})();
       let staged=false;
       for(let i=0;i<100;i++){staged=!!await db.prepare(`SELECT is_called FROM ${fault}`).first('is_called');if(staged)break;await new Promise(resolve=>setTimeout(resolve,10));}
       expect(staged).toBe(true);

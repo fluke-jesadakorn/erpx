@@ -12,7 +12,7 @@ import {businessRoles} from "@erpx/identity-access-ui/lib/business-roles";
 import {product,type ProductId} from '@erpx/platform-contracts/product-registry';
 import {loadIamAuthority} from "@erpx/identity-access-server/public/iam-store";
 import {seedFinanceJournal} from '../../../tests/support/helpers/finance-journal-seed';
-import {createAccount,createAccountSchema,createChart,createChartSchema,createPeriod,createPeriodSchema,createParty,createPayment,importBankStatement} from '@erpx/finance-server/public/finance';
+import {createPeriod,createPeriodSchema,createParty,createPayment,importBankStatement} from '@erpx/finance-server/public/finance';
 import {prepareAccountingProfile,decideAccountingProfile} from "@erpx/finance-server/public/accounting-profiles";
 import {confirmManualRate} from '@erpx/finance-server/public/company-money';
 import {createPayGroup,payGroupSchema} from "@erpx/people-payroll-server/public/people-payroll";
@@ -67,9 +67,12 @@ export async function seedEngineeringMoneyPeopleBrowser(input:Input){
    const owner=await register('workspace-owner','holding_owner');
    if(input.workspaceProducts.includes('legal')){const {legalCommand}=await import('@erpx/legal-server/public/legal/service');await legalCommand(input.db,owner,{action:'settings',enabled:true},key());}
   }
-  const accumulated=String((await createAccount(finance,createAccountSchema.parse({chartId:f.chart,code:'ACCUMULATED',name:'Accumulated depreciation',category:'asset'}),key())).id);
-  const reportChart=String((await createChart(finance,createChartSchema.parse({name:'Synthetic NPAEs reporting ledger',baseCurrency:'THB',accountingBasis:'TFRS for NPAEs'}),key())).id),reportAccounts:Record<string,string>={};
-  for(const [name,category] of [['cash','asset'],['capital','equity'],['retained','equity'],['revenue','revenue'],['expense','expense']] as const)reportAccounts[name]=String((await createAccount(finance,createAccountSchema.parse({chartId:reportChart,code:name.toUpperCase(),name:`Report ${name}`,category}),key())).id);
+  // Native finance_setup owns chart/account creation; seed its persisted rows.
+  const accumulated=`acct-${key()}`;
+  await input.db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'ACCUMULATED','Accumulated depreciation','asset','THB',0,'none',?,?)").bind(accumulated,f.chart,f.company,now,now).run();
+  const reportChart=`chart-${key()}`,reportAccounts:Record<string,string>={};
+  await input.db.prepare("INSERT INTO finance_charts(id,company_id,name,base_currency,accounting_basis,created_by,created_at,updated_at) VALUES(?,?,?,'THB','TFRS for NPAEs',?,?,?)").bind(reportChart,f.company,'Synthetic NPAEs reporting ledger',finance.userId,now,now).run();
+  for(const [name,category] of [['cash','asset'],['capital','equity'],['retained','equity'],['revenue','revenue'],['expense','expense']] as const){const id=`acct-${key()}`;await input.db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,'THB',0,'none',?,?)").bind(id,reportChart,f.company,name.toUpperCase(),`Report ${name}`,category,now,now).run();reportAccounts[name]=id;}
   const profile=await prepareAccountingProfile(finance,{statutoryChartId:reportChart,standard:'TFRS for NPAEs',fiscalStartMonth:1,effectiveDate:'2025-01-01',eligibilityEvidence:'Fictional Company independently reviewed as meeting the NPAEs eligibility conditions.',policyEvidence:'Synthetic approved accrual, historical-cost, moving-average and straight-line policy evidence.',taxBasis:'current_tax',inventoryPolicy:'moving_average',depreciationPolicy:'straight_line'},key());
   await decideAccountingProfile(approver,String(profile.id),'approve',{expectedVersion:1,reason:'Independent review of fictional Company accounting eligibility and policy evidence.'},key());
   await confirmManualRate(approver,{currency:'THB',effectiveDate:'2025-01-01',currencyPerUsd:'36',note:'Declared synthetic comparative-period quote; no market/provider observation.'},key());
@@ -81,7 +84,7 @@ export async function seedEngineeringMoneyPeopleBrowser(input:Input){
   const payroll=await register('payroll-author','payroll_preparer');
   await register('finance-payer','treasury');
   const taxAccounts:Record<string,string>={};
-  for(const [code,category,controlKind] of [['WHT_BANK','asset','bank'],['WHT_AP','liability','payable'],['WHT_VAT','asset','none'],['WHT_LIABILITY','liability','none']] as const)taxAccounts[code]=String((await createAccount(finance,createAccountSchema.parse({chartId:f.chart,code,name:`Fictional ${code}`,category,currency:'THB',controlKind,isControl:controlKind!=='none'}),key())).id);
+  for(const [code,category,controlKind] of [['WHT_BANK','asset','bank'],['WHT_AP','liability','payable'],['WHT_VAT','asset','none'],['WHT_LIABILITY','liability','none']] as const){const id=`acct-${key()}`;await input.db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,'THB',?,?,?,?)").bind(id,f.chart,f.company,code,`Fictional ${code}`,category,controlKind==='none'?0:1,controlKind,now,now).run();taxAccounts[code]=id;}
   const supplier=await createParty(finance,{kind:'supplier',code:'WHT-SYNTHETIC',name:`${project} Fictional Thai supplier`,currency:'THB',creditLimit:'0',paymentTermsDays:30},key()),taxPayment=await createPayment(finance,{kind:'payment',partyId:String(supplier.id),paymentNumber:`WHT-PAY-${project}`,paymentDate:'2026-09-12',currency:'THB',amount:'2675.03',bankAccount:taxAccounts.WHT_BANK},key());
   await input.db.prepare("INSERT INTO flow_defaults(company_id,kind,step_key,primary_user_id,created_by,reason,created_at) VALUES(?,'invoice','draft',?,?,'Independent synthetic supplier invoice review',?)").bind(f.company,approver.userId,finance.userId,now).run();
   const taxStatement=await importBankStatement(finance,{bankAccount:taxAccounts.WHT_BANK,statementNumber:`WHT-BANK-${project}`,statementDate:'2026-09-12',opening:'0',closing:'-2570.03',sourceHash:`SYNTHETIC-WHT-${input.run}-${project}`,rows:[{externalId:`SYNTHETIC-WHT-${project}`,transactionDate:'2026-09-12',description:'Declared synthetic net bank transfer; no real bank delivery',amount:'-2570.03',currency:'THB'}]},key());

@@ -7,7 +7,7 @@ import { applyMigrations, env } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
 import { deliveryEvidence } from "../../support/helpers/delivery-evidence";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
-import {approvePayment,confirmPayment,createAccount,createAccountSchema,createPayment,createPeriod,decideFxRevaluation,importBankStatement,postInvoice,prepareFxRevaluation,releasePayment} from '@erpx/finance-server/public/finance';
+import {approvePayment,confirmPayment,createPayment,createPeriod,decideFxRevaluation,importBankStatement,postInvoice,prepareFxRevaluation,releasePayment} from '@erpx/finance-server/public/finance';
 import {markFinanceJournalPosted} from '../../support/helpers/finance-journal-seed';
 import {confirmManualRate} from '@erpx/finance-server/public/company-money';
 import {completeCommerceReturn,decideCommerceReturn,invoiceFulfillment,orderSchema,requestCommerceReturn,saveMaster,saveOrder,transitionOrder} from '@erpx/commerce-server/public/commerce';
@@ -119,7 +119,8 @@ beforeEach(async () => {
     ["loss", "other_expense", "THB", "none"], ["variance", "expense", "THB", "none"],
   ] as const;
   ids = {} as typeof ids;
-  for (const [name, category, currency, controlKind] of entries) ids[name] = String((await createAccount(f.owner, createAccountSchema.parse({ chartId: f.chart, code: key(), name: `Foreign goods ${name}`, category, currency, controlKind }), key())).id);
+  // Native create_account owns the command; seed its persisted account rows.
+  for (const [name, category, currency, controlKind] of entries) { const id = `acct-${key()}`; await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(id, f.chart, f.company, key(), `Foreign goods ${name}`, category, currency, controlKind === "none" ? 0 : 1, controlKind, Date.now(), Date.now()).run(); ids[name] = id; }
   await db.prepare("UPDATE commerce_settings SET currency='USD',inventory_account_id=?,clearing_account_id=?,payable_account_id=?,receivable_account_id=?,cash_account_id=? WHERE company_id=?")
     .bind(ids.inventory, ids.clearing, ids.payable, ids.receivable, ids.bank, f.company).run();
   for (const [effectiveDate, currencyPerUsd] of [["2026-09-28", "35.123456"], ["2026-09-29", "36"], ["2026-09-30", "37"], ["2026-10-05", "38"]])

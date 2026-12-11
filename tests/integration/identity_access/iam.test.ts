@@ -1497,9 +1497,13 @@ async function postFinancialEntryPayrollSource(original:WorkContext,reviewer:Wor
  const receiptId=(value:unknown)=>{if(!value||typeof value!=='object'||!('id'in value)||typeof value.id!=='string'||!value.id)throw Error('ORIGINAL_PAYROLL_REFERENCE_RECEIPT_REQUIRED');return value.id;};
  const versionedReceipt=(value:unknown)=>{const id=receiptId(value);if(!value||typeof value!=='object'||!('version'in value)||typeof value.version!=='number'||!Number.isSafeInteger(value.version)||value.version<1)throw Error('ORIGINAL_PAYROLL_VERSIONED_RECEIPT_REQUIRED');return {id,version:value.version};};
  try{
-  chartId=receiptId(await finance.createChart(original,finance.createChartSchema.parse({name:'Native financial-entry payroll chart',baseCurrency:'THB'}),key()));
-  expenseAccountId=receiptId(await finance.createAccount(original,finance.createAccountSchema.parse({chartId,code:'5100',name:'Native payroll wage expense',category:'expense',currency:'THB'}),key()));
-  payableAccountId=receiptId(await finance.createAccount(original,finance.createAccountSchema.parse({chartId,code:'2100',name:'Native payroll net payable',category:'liability',currency:'THB'}),key()));
+  // Native finance_setup owns chart/account creation; seed its persisted rows.
+  chartId=`chart-${key()}`;
+  await db.prepare("INSERT INTO finance_charts(id,company_id,name,base_currency,accounting_basis,created_by,created_at,updated_at) VALUES(?,?,?,'THB','IFRS',?,1,1)").bind(chartId,original.companyId,'Native financial-entry payroll chart',original.userId).run();
+  expenseAccountId=`acct-${key()}`;
+  await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'5100','Native payroll wage expense','expense','THB',0,'none',1,1)").bind(expenseAccountId,chartId,original.companyId).run();
+  payableAccountId=`acct-${key()}`;
+  await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'2100','Native payroll net payable','liability','THB',0,'none',1,1)").bind(payableAccountId,chartId,original.companyId).run();
   periodId=receiptId(await finance.createPeriod(original,finance.createPeriodSchema.parse({name:'Actual financial-entry September period',startDate:'2026-09-01',endDate:'2026-09-30'}),key()));
   await money.confirmManualRate(original,money.manualRateSchema.parse({currency:'THB',effectiveDate:'2026-09-01',currencyPerUsd:'36',note:'Explicit isolated Payroll reference quote; not a market-rate assertion'}),key());
  }finally{vi.stubEnv('ERPX_FINANCE_PACKAGE_ENFORCEMENT',priorFinanceMode);}

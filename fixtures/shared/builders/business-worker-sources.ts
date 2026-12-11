@@ -17,7 +17,6 @@ import {changeManufacturingOrder} from "@erpx/manufacturing-server/public/produc
 import {createPlanningScenario,reviewPlanningRecommendation} from "../../../tests/support/planning";
 import {createAttachmentSet,reserveAttachmentFile,completeAttachmentUpload,drainAttachmentScans} from "@erpx/files-server/public/attachments/service";
 import {saveCount,transitionCount,countSchema} from "@erpx/inventory-server/public/inventory-counts";
-import {createAccount,createAccountSchema} from '@erpx/finance-server/public/finance';
 import {markFinanceJournalPosted} from '../../../tests/support/helpers/finance-journal-seed';
 const key=()=>crypto.randomUUID();
 /** Commands are native-only. Seed the exact owner rows the native
@@ -48,8 +47,10 @@ export async function seedBusinessWorkerSources(db:PostgresDatabase,files:FileSt
  const f=await seedExpenseCompany(db,files);await mapSpendingOrganization(f);
  const reviewer={...f.tie,role:'holding_owner',assignmentId:await f.grant(f.tie,'holding_owner')},qualityReviewer={...f.manager,role:'quality_manager',assignmentId:await f.grant(f.manager,'quality_manager')};
  const modules=moduleRegistry.map(module=>module.id);for(const actor of [f.owner,reviewer,qualityReviewer,f.claimant,f.manager]){actor.modules=modules;await db.prepare('UPDATE assignments SET modules_json=? WHERE id=?').bind(JSON.stringify(modules),actor.assignmentId).run();}
- const inventory=await createAccount(f.owner,createAccountSchema.parse({chartId:f.chart,code:'WORKER-INVENTORY',name:'Fictional worker source stock asset',category:'asset',currency:'THB'}),key());
- await db.prepare('UPDATE commerce_settings SET inventory_account_id=? WHERE company_id=?').bind(inventory.id,f.company).run();
+ // Native create_account owns the command; seed its persisted account row.
+ const inventoryId=`acct-${key()}`;
+ await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'WORKER-INVENTORY','Fictional worker source stock asset','asset','THB',0,'none',?,?)").bind(inventoryId,f.chart,f.company,now,now).run();
+ await db.prepare('UPDATE commerce_settings SET inventory_account_id=? WHERE company_id=?').bind(inventoryId,f.company).run();
  const warehouse=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Declared worker stock fixture'},key())).id);
  const product=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Declared reserved replacement',price:'10'},key())).id),heldProduct=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Declared inspection sample',price:'10'},key())).id),output=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Declared finished sample',price:'10'},key())).id);
  // Opening stock is a declared fixture. Every reservation, approval, hold, delivery and message below uses its native owner command.

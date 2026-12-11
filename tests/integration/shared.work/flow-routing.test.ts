@@ -6,7 +6,7 @@ import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-r
 import {saveExpenseAccounting} from '@erpx/people-payroll-server/public/expense-workflow';
 import {postExpense} from '@erpx/people-payroll-server/public/expenses';
 import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
-import {createAccount,createAccountSchema,createInvoice,invoiceSchema,postInvoice} from '@erpx/finance-server/public/finance';
+import {createInvoice,invoiceSchema,postInvoice} from '@erpx/finance-server/public/finance';
 import {settleInvoice} from '@erpx/commerce-server/public/commerce';
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 vi.mock("@erpx/people-payroll-ui/public/native-payroll-summary-owned",()=>({
@@ -127,9 +127,13 @@ it("routes standalone invoice posting and partial settlement through different n
 async function stockFixture() {
   f.manager.role="finance_approver"; f.manager.branchId=null; f.manager.departmentId=null;
   f.manager.assignmentId=await f.grant(f.manager,"finance_approver");
-  const inventory=await createAccount(f.owner,createAccountSchema.parse({chartId:f.chart,code:key(),name:"Flow inventory",category:"asset",currency:"THB"}),key());
-  const clearing=await createAccount(f.owner,createAccountSchema.parse({chartId:f.chart,code:key(),name:"Flow goods clearing",category:"liability",currency:"THB"}),key());
-  await db.prepare("UPDATE commerce_settings SET inventory_account_id=?,clearing_account_id=? WHERE company_id=?").bind(String(inventory.id),String(clearing.id),f.company).run();
+  // Native create_account owns the command; seed its persisted account rows.
+  const inventoryId=`acct-${key()}`,clearingId=`acct-${key()}`;
+  await db.batch([
+   db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Flow inventory','asset','THB',0,'none',1,1)").bind(inventoryId,f.chart,f.company,key()),
+   db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,'Flow goods clearing','liability','THB',0,'none',1,1)").bind(clearingId,f.chart,f.company,key()),
+  ]);
+  await db.prepare("UPDATE commerce_settings SET inventory_account_id=?,clearing_account_id=? WHERE company_id=?").bind(inventoryId,clearingId,f.company).run();
   await db.prepare("INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,status,created_at,updated_at) VALUES(?,?,?,'5400','Stock variance','expense','THB','active',1,1)").bind(`variance-${key()}`,f.company,f.chart).run();
   const {saveMaster}=await import("@erpx/commerce-server/public/commerce");
   const warehouse=await saveMaster(f.owner,"warehouses",null,{branchId:f.branch,code:key(),name:"Test warehouse"},key());
