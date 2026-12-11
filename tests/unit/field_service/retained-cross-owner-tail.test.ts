@@ -173,6 +173,8 @@ describe('field_service retained cross-owner records/finance tail', () => {
     expect(flow).toContain('return items.filter(item=>item.type!=="field_service");');
     const work = read('modules/work-projection/server/src/adapters/work-items.ts');
     expect(work).toContain('case "fieldServiceWork": return []');
+    expect(work).toContain('case "benefitWork": return []');
+    expect(work).not.toContain('benefits-native-read');
     expect(work).toContain('.collaborationActionWork(actor)');
     expect(work).not.toContain('.operationsExceptionWork(actor)');
     expect(work).toContain('nativeFieldFinancialWork(actor)');

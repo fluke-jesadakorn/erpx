@@ -108,7 +108,7 @@ function workSnapshotPorts(write: SqlDatabase): WorkSnapshotPorts {
                 case "fieldServiceWork": return []; // Rust work_snapshot owns Field work; no TS fallback (see retired-source note below).
                 case "collaborationActionWork": return (await import("@erpx/collaboration-server/public/collaboration-work")).collaborationActionWork(actor);
                 case "learningWork": return (await import("@erpx/learning-server/public/learning")).nativeLearningWork(actor);
-                case "benefitWork": return (await import("@erpx/benefits-server/public/benefits-native-read")).benefitWork(actor);
+                case "benefitWork": return []; // Rust work_snapshot owns Benefit work; no TS fallback (see retired-source note below).
                 case "talentWork": return []; // Rust work_snapshot owns Talent work; no TS fallback (see retired-source note below).
                 case "marketingWork": return (await import("@erpx/marketing-server/public/marketing")).marketingWork(actor);
                 case "manufacturingWork": return (await import("@erpx/manufacturing-server/public/production")).manufacturingWork(actor);
