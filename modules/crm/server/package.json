@@ -6,7 +6,6 @@
   "exports": {
     "./adapters/executive-evidence-sources": "./src/adapters/executive-evidence-sources.ts",
     "./adapters/executive-metric-projections": "./src/adapters/executive-metric-projections.ts",
-    "./adapters/analytics-hotel-sources": "./src/adapters/analytics-hotel-sources.ts",
     "./adapters/analytics": "./src/adapters/analytics.ts",
     "./adapters/attachment-purchases": "./src/adapters/attachment-purchases.ts",
     "./adapters/leads": "./src/adapters/leads.ts",
@@ -25,7 +24,6 @@
     "./public/native-activity-workspace": "./src/public/native-activity-workspace.ts",
     "./public/executive-evidence-sources": "./src/public/executive-evidence-sources.ts",
     "./public/executive-metric-projections": "./src/public/executive-metric-projections.ts",
-    "./public/analytics-hotel-sources": "./src/public/analytics-hotel-sources.ts",
     "./public/attachment-purchases": "./src/public/attachment-purchases.ts",
     "./public/crm-identities": "./src/public/crm-identities.ts",
     "./public/attachment-read": "./src/public/attachment-read.ts",

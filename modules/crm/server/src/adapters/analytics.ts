@@ -1,11 +1,8 @@
-import {crmSharedHotelAnalyticsSources} from '@erpx/crm-server/adapters/analytics-hotel-sources';
 import {marketingAnalyticsSource} from '@erpx/marketing-server/public/analytics-sources';
 import 'server-only';
 import type {CRMAnalyticsAccess} from '@erpx/crm-ui/lib/analytics-access';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
@@ -15,17 +12,17 @@ import {createCRMAnalyticsApplication,type CRMAnalyticsRepository,type CRMAnalyt
 import {n,s,analyticsRange,analyticsSchema} from '@erpx/crm-server/domain/analytics';
 import {crmLeadProjectionScope} from '@erpx/crm-server/adapters/record-purchases';
 import {crmAnalyticsAccess,requireCRMReportAccess} from '@erpx/crm-server/adapters/analytics-purchases';
-import {crmSelectOneSql} from './read-tail-r42-sql';
 import {nativeCrmReadAll} from './native-crm-read';
 export type {AnalyticsFilters} from '@erpx/crm-server/domain/analytics';
+// Only the bind args are consumed: the native analytics kinds encode the
+// hotel/sales purchase+assignment scope in Rust and select by args length.
 function hotelHistory(actor:WorkContext,access:CRMAnalyticsAccess|undefined,privateHistory:boolean){
- if(!access)return {where:'TRUE',args:[] as unknown[]};if(!access.hotel||!privateHistory&&!access.hotelRevenue)return {where:'FALSE',args:[] as unknown[]};
- const purchase=(capability:string)=>purchasedCapabilityPredicate('l.company_id',capability,'history','report_clock.now_ms');
- return {where:`${assignmentReadSql('l','pms.read')} AND ${purchase('pms.reservations')}${privateHistory?` AND EXISTS(${crmSelectOneSql(`(${crmSharedHotelAnalyticsSources}) shared WHERE shared.lead_id=l.id AND shared.company_id=l.company_id AND shared.reservation_id=r.id AND shared.property_id=r.property_id AND shared.guest_id=r.guest_id`)})`:` AND ${purchase('pms.guest-accounts')} AND ${purchase('finance.hotel-posting')}`}`,args:[actor.assignmentId,actor.userId,actor.role]};
+ if(!access)return {args:[] as unknown[]};if(!access.hotel||!privateHistory&&!access.hotelRevenue)return {args:[] as unknown[]};
+ return {args:[actor.assignmentId,actor.userId,actor.role]};
 }
 function salesHistory(actor:WorkContext,access:CRMAnalyticsAccess|undefined,revenue=false){
- if(!access)return {where:'TRUE',args:[] as unknown[]};if(!access.crm||revenue&&!access.salesRevenue)return {where:'FALSE',args:[] as unknown[]};
- return {where:`${assignmentReadSql('l','commerce.read')} AND ${purchasedCapabilityPredicate('l.company_id','sales.orders','history','report_clock.now_ms')}${revenue?` AND ${purchasedCapabilityPredicate('l.company_id','finance.sales-posting','history','report_clock.now_ms')}`:''}`,args:[actor.assignmentId,actor.userId,actor.role]};
+ if(!access)return {args:[] as unknown[]};if(!access.crm||revenue&&!access.salesRevenue)return {args:[] as unknown[]};
+ return {args:[actor.assignmentId,actor.userId,actor.role]};
 }
 function application(a:WorkContext,access?:CRMAnalyticsAccess){
  let resource:Promise<Awaited<ReturnType<typeof holdingResources>>['write']>|null=null;const database=()=>resource??=holdingResources(a.holdingId).then(x=>x.write);
