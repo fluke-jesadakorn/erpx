@@ -2,43 +2,24 @@ import { expect, it } from "vitest";
 import {holdingFetch} from "@erpx/platform-contracts/holding-fetch";
 import {publicHoldingPath} from "@erpx/platform-runtime-ui/lib/holding-paths";
 import { existsSync, readFileSync } from "node:fs";
-import { createCustomerPortalAttachmentApplication } from "@erpx/customer-360-server/application/portal-attachments";
-import type { CustomerPortalBindingScope, CustomerPortalSessionActor } from "@erpx/customer-360-server/application/portal-session";
-// Local mirror of the retired PortalAttachmentRepository port (lane 255):
-// the native portal owner keeps the port internal.
-type PortalAttachmentRepository = {
-  binding(actor: Pick<CustomerPortalSessionActor, "userId" | "email">, id: string, now: number): Promise<CustomerPortalBindingScope | null>;
-  target(kind: "set" | "link" | "upload", id: string): Promise<string | null>;
-  sharedFiles(actor: Pick<CustomerPortalSessionActor, "userId" | "email">, ids: string[], now: number): Promise<{ binding_id: string; link_id: string; label: string }[]>;
-  preview(actor: Pick<CustomerPortalSessionActor, "userId" | "email">, linkId: string, now: number): Promise<{ company_id: string; link_id: string; attachment_id: string; preview_object_key: string; preview_media_type: string } | null>;
-  access(event: { id: string; companyId: string; attachmentId: string; linkId: string; userId: string; now: number }): Promise<void>;
-};
 import { createCustomerPortalSessionApplication } from "@erpx/customer-360-server/application/portal-session";
 import {createPortalActionAttempt,validPortalActionReceipt} from '@erpx/customer-authority-ui/lib/portal-command-attempt';
 
 // A complete unregistered browser URL exercises the real compatibility branch.
 // Registered Holding transport is covered separately below.
 function portalSurface(){return Object.assign(new EventTarget(),{location:new URL('https://portal.example.test/customer-portal/tenant')});}
-function repository<T extends object>(operations: Partial<T>): T { return new Proxy(operations as T, { get(target, property) { if (property === "then") return undefined; if (property in target) return Reflect.get(target, property); return () => { throw new Error(`unexpected operation: ${String(property)}`); }; } }); }
 const error = (_status: number, code: string) => new Error(code);
 const actor = { userId: "customer", email: "customer@example.test" };
 
 it("the deleted TypeScript portal application stays absent; the native Customer 360 read kinds remain the only TS bridge", () => {
   const root = new URL("../../../modules/customer-360/server/src/", import.meta.url);
-  for (const retired of ["adapters/portal.ts", "application/portal.ts", "public/customer-portal.ts"])
+  for (const retired of ["adapters/portal.ts", "application/portal.ts", "public/customer-portal.ts", "adapters/portal-attachments.ts", "adapters/shared-preview-read.ts", "application/portal-attachments.ts", "public/customer-portal-attachments.ts"])
     expect(existsSync(new URL(retired, root)), retired).toBe(false);
   const bridge = readFileSync(new URL("adapters/native-customer-360-read.ts", root), "utf8");
   expect(bridge).toContain("const RD_PORTAL_ACTION_BY_KEY = 'c360_rd_portal_action_by_key';");
   expect(bridge).not.toContain("export const RD_PORTAL_PACKAGE_OBLIGATIONS");
   expect(bridge).toContain("const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';");
   expect(bridge).toContain("export function nativeC360ReadStatement(");
-});
-function attachments(source: PortalAttachmentRepository) { return createCustomerPortalAttachmentApplication({ repository: source, clock: { now: () => 100 }, identifiers: { next: () => "identifier" }, files: { get: async () => { throw new Error("unexpected file read"); } }, error }); }
-it("an inaccessible preview never reads a file or records an allowed access", async () => {
-  await expect(attachments(repository<PortalAttachmentRepository>({ preview: async () => null })).customerPortalSharedPreview(actor, "file")).rejects.toThrow("CUSTOMER_SHARED_FILE_NOT_FOUND");
-});
-it("an empty set of customer grants queries no database and reads no clock", async () => {
-  expect(await attachments(repository<PortalAttachmentRepository>({})).customerPortalSharedFiles(actor, [])).toEqual(new Map());
 });
 it("an unverified account cannot obtain customer document context", () => {
   const application = createCustomerPortalSessionApplication({ error });
