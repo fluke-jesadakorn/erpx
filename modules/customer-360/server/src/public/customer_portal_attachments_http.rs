@@ -9,7 +9,8 @@ pub use crate::adapters::portal_attachments::{
 };
 pub use crate::adapters::portal_attachments_backend::{
     CUSTOMER_PORTAL_ATTACHMENT_BACKEND_UNAVAILABLE_CODE, FailClosedPortalAttachmentSessionPort,
-    PgCustomerPortalAttachmentsBackend, PortalAttachmentSessionPort,
+    HeaderPortalAttachmentSessionPort, PgCustomerPortalAttachmentsBackend,
+    PortalAttachmentSessionPort,
 };
 pub use crate::adapters::portal_attachments_http::{
     CustomerPortalAttachmentsBackend, CustomerPortalAttachmentsFuture,

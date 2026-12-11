@@ -1,12 +1,16 @@
 //! Owner-local router backend for `customer_portal_attachments_http_router`.
 //!
 //! Binding map for the lead (composition mounts one target per Holding):
-//! - `session`: the platform customer-portal session verification behind
-//!   [`PortalAttachmentSessionPort`] (cookie/headers + exact Host/Holding
-//!   slug in, verified [`PortalAttachmentActor`] out). The default
-//!   [`FailClosedPortalAttachmentSessionPort`] resolves nobody, so an
-//!   unbound target answers `CUSTOMER_PORTAL_SESSION_INVALID` (401) on
-//!   every route and never touches the repository or the file store.
+//! - `session`: [`PgCustomerPortalAttachmentsBackend::new_with_header_session`]
+//!   binds the owner-local [`HeaderPortalAttachmentSessionPort`], which
+//!   resolves the verified [`PortalAttachmentActor`] from the gateway-set
+//!   `x-erpx-context-user` / `x-erpx-context-email` /
+//!   `x-erpx-context-holding` headers for the exact registered
+//!   Host/Holding target (mirroring the Planning package-obligations
+//!   header-session precedent). Missing, duplicated, malformed or
+//!   foreign context fails closed with `CUSTOMER_PORTAL_SESSION_INVALID`
+//!   (401), exactly like [`FailClosedPortalAttachmentSessionPort`], which
+//!   stays the default for unbound targets and resolves nobody.
 //! - `repository`: `PgPortalAttachmentRepository::from_database_pool` over
 //!   that Holding's database pool. Wrap it with the portal purchase
 //!   entitlement (`history`) before exposing rows, as the retired TS did.
@@ -48,7 +52,7 @@ use crate::application::portal_attachments::{
 };
 use crate::domain::portal::session_invalid;
 use crate::domain::portal_attachments::{PortalCreateSetBody, PortalReserveFileBody};
-use erpx_platform_runtime_server::public::http_support::HeaderMap;
+use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -102,6 +106,98 @@ impl PortalAttachmentSessionPort for FailClosedPortalAttachmentSessionPort {
     }
 }
 
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+const CONTEXT_EMAIL: HeaderName = HeaderName::from_static("x-erpx-context-email");
+const CONTEXT_HOLDING: HeaderName = HeaderName::from_static("x-erpx-context-holding");
+
+/// The one value of a header, or `None` when it is absent, duplicated or
+/// not visible text, so callers fail closed on every drift shape.
+fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    first.to_str().ok()
+}
+
+fn valid_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '/' | '@'))
+}
+
+fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 128
+        && slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+}
+
+fn valid_email_header(email: &str) -> bool {
+    if email.is_empty() || email.len() > 320 || email.chars().any(char::is_control) {
+        return false;
+    }
+    let mut parts = email.split('@');
+    let local = parts.next().unwrap_or_default();
+    let domain = parts.next().unwrap_or_default();
+    !local.is_empty()
+        && !domain.is_empty()
+        && parts.next().is_none()
+        && domain.contains('.')
+        && !local.chars().chain(domain.chars()).any(|c| c.is_whitespace())
+}
+
+/// The verified actor from the gateway-set context headers for the exact
+/// registered Host/Holding target. Any missing, duplicated, empty,
+/// overlong, malformed or foreign value is the same fail-closed
+/// `CUSTOMER_PORTAL_SESSION_INVALID` (401) the unbound port answers.
+pub(crate) fn actor_from_headers(
+    host: &str,
+    holding_slug: &str,
+    headers: &HeaderMap,
+) -> Result<PortalAttachmentActor, BusinessError> {
+    if !valid_host(host) || !valid_slug(holding_slug) {
+        return Err(session_invalid());
+    }
+    let user_id = unique_header(headers, CONTEXT_USER)
+        .filter(|value| {
+            !value.is_empty() && value.len() <= 200 && !value.chars().any(char::is_control)
+        })
+        .ok_or_else(session_invalid)?
+        .to_owned();
+    let email = unique_header(headers, CONTEXT_EMAIL)
+        .filter(|value| valid_email_header(value))
+        .ok_or_else(session_invalid)?
+        .to_lowercase();
+    unique_header(headers, CONTEXT_HOLDING)
+        .filter(|value| *value == holding_slug)
+        .ok_or_else(session_invalid)?;
+    Ok(PortalAttachmentActor { user_id, email })
+}
+
+/// Owner-local session port backed by the forwarded context headers the
+/// composition gateway sets from the authenticated customer session,
+/// mirroring the Planning package-obligations header-session precedent.
+/// Exactly one bounded user, one verified-shaped email and the exact
+/// registered Holding slug are required; nothing else mints an actor.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeaderPortalAttachmentSessionPort;
+
+impl PortalAttachmentSessionPort for HeaderPortalAttachmentSessionPort {
+    fn actor<'a>(
+        &'a self,
+        host: &'a str,
+        holding_slug: &'a str,
+        headers: &'a HeaderMap,
+    ) -> CustomerPortalAttachmentsFuture<'a, PortalAttachmentActor> {
+        Box::pin(async move { actor_from_headers(host, holding_slug, headers) })
+    }
+}
+
 /// Owner-local [`CustomerPortalAttachmentsBackend`] bound to the
 /// repository, file store and session port composition supplies.
 /// Construction opens no connection and verifies no session.
@@ -132,6 +228,26 @@ impl PgCustomerPortalAttachmentsBackend {
             clock: Arc::new(now_millis),
             sequence: AtomicU64::new(0),
         }
+    }
+
+    /// Production wiring with the owner-local forwarded-header session
+    /// resolver: the gateway-set context user/email/holding headers,
+    /// checked against the exact registered Host/Holding target on
+    /// every request. One line for composition:
+    /// `PgCustomerPortalAttachmentsBackend::new_with_header_session(repository, files)`.
+    pub fn new_with_header_session<R, F>(
+        repository: Arc<R>,
+        files: Arc<F>,
+    ) -> Self
+    where
+        R: PortalAttachmentRepository + 'static,
+        F: PortalAttachmentFiles + 'static,
+    {
+        Self::new(
+            repository,
+            files,
+            Arc::new(HeaderPortalAttachmentSessionPort),
+        )
     }
 
     /// Bind the Files owner's command port: the set/link/upload routes
@@ -602,6 +718,169 @@ mod tests {
         let standalone = FailClosedPortalAttachmentSessionPort;
         let error = standalone.actor(HOST, SLUG, &headers).await.unwrap_err();
         assert_eq!(error.kind, FailureKind::Unauthenticated);
+    }
+
+    fn header_map(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        use erpx_platform_runtime_server::public::http_support::HeaderValue;
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(
+                HeaderName::from_static(name),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        map
+    }
+
+    fn good_headers() -> HeaderMap {
+        header_map(&[
+            ("x-erpx-context-user", "customer"),
+            ("x-erpx-context-email", "Customer@Example.Test"),
+            ("x-erpx-context-holding", SLUG),
+        ])
+    }
+
+    #[tokio::test]
+    async fn header_session_resolves_the_forwarded_actor_for_the_exact_target() {
+        let resolved = HeaderPortalAttachmentSessionPort
+            .actor(HOST, SLUG, &good_headers())
+            .await
+            .unwrap();
+        assert_eq!(
+            resolved,
+            PortalAttachmentActor {
+                user_id: "customer".into(),
+                email: "customer@example.test".into(),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn header_session_rejects_missing_blank_duplicate_foreign_and_malformed_context() {
+        use erpx_platform_runtime_server::public::http_support::HeaderValue;
+        let port = HeaderPortalAttachmentSessionPort;
+        let overlong_user = "u".repeat(201);
+        let overlong_email = format!("{}@example.test", "e".repeat(320));
+        let mut duplicate_user = good_headers();
+        duplicate_user.append(CONTEXT_USER, HeaderValue::from_static("other"));
+        let mut duplicate_email = good_headers();
+        duplicate_email.append(CONTEXT_EMAIL, HeaderValue::from_static("other@example.test"));
+        let mut duplicate_holding = good_headers();
+        duplicate_holding.append(CONTEXT_HOLDING, HeaderValue::from_static("foreign"));
+        let bad_maps = [
+            header_map(&[]),
+            header_map(&[
+                ("x-erpx-context-email", "customer@example.test"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", "customer@example.test"),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", ""),
+                ("x-erpx-context-email", "customer@example.test"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", ""),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", "customer@example.test"),
+                ("x-erpx-context-holding", ""),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", overlong_user.as_str()),
+                ("x-erpx-context-email", "customer@example.test"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", overlong_email.as_str()),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", "not-an-email"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", "customer@example"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", "customer@@example.test"),
+                ("x-erpx-context-holding", SLUG),
+            ]),
+            header_map(&[
+                ("x-erpx-context-user", "customer"),
+                ("x-erpx-context-email", "customer@example.test"),
+                ("x-erpx-context-holding", "foreign"),
+            ]),
+            duplicate_user,
+            duplicate_email,
+            duplicate_holding,
+        ];
+        for map in &bad_maps {
+            let error = port.actor(HOST, SLUG, map).await.unwrap_err();
+            assert_eq!(error.kind, FailureKind::Unauthenticated);
+            assert_eq!(error.code, "CUSTOMER_PORTAL_SESSION_INVALID");
+        }
+        for (host, slug) in [("", SLUG), (HOST, ""), (HOST, "Bad Slug"), (HOST, "foreign")] {
+            // The last case: good headers name SLUG, not the foreign slug.
+            let error = port.actor(host, slug, &good_headers()).await.unwrap_err();
+            assert_eq!(error.code, "CUSTOMER_PORTAL_SESSION_INVALID", "{host} {slug}");
+        }
+    }
+
+    #[tokio::test]
+    async fn header_session_backend_touches_the_repository_only_for_a_valid_actor() {
+        let repository = Arc::new(FakeRepository {
+            preview: Some(preview_row()),
+            ..Default::default()
+        });
+        let files = Arc::new(FakeFiles {
+            object: Some(b"preview-bytes".to_vec()),
+            ..Default::default()
+        });
+        let mut backend = PgCustomerPortalAttachmentsBackend::new_with_header_session(
+            repository.clone(),
+            files.clone(),
+        );
+        backend.clock = Arc::new(|| 100);
+        let missing = backend
+            .shared_preview(HOST, SLUG, &HeaderMap::new(), "link-1")
+            .await
+            .unwrap_err();
+        assert_eq!(missing.code, "CUSTOMER_PORTAL_SESSION_INVALID");
+        assert!(repository.calls().is_empty());
+        let foreign = header_map(&[
+            ("x-erpx-context-user", "customer"),
+            ("x-erpx-context-email", "customer@example.test"),
+            ("x-erpx-context-holding", "foreign"),
+        ]);
+        let error = backend
+            .shared_preview(HOST, SLUG, &foreign, "link-1")
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "CUSTOMER_PORTAL_SESSION_INVALID");
+        assert!(repository.calls().is_empty());
+        assert!(files.calls.lock().unwrap().is_empty());
+        let content = backend
+            .shared_preview(HOST, SLUG, &good_headers(), "link-1")
+            .await
+            .unwrap();
+        assert_eq!(content.bytes, b"preview-bytes");
+        assert_eq!(repository.calls(), vec!["preview:link-1:100"]);
     }
 
     #[tokio::test]
