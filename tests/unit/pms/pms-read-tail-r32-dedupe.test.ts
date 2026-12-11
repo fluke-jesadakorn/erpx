@@ -49,7 +49,7 @@ describe('pms allocation-refund r32 family retirement', () => {
     expect(booking).not.toContain('pms-read-tail-r31-sql');
     const rust = await src(registry);
     expect(rust).toContain('const SQL_LOCK_BOOKING_CHANGE: &str = "SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE";');
-    for (const prior of [20, 22, 27, 29, 31, 34]) {
+    for (const prior of [20, 22, 27, 29, 31]) {
       expect((await src(`adapters/pms-read-tail-r${prior}-sql.ts`)).length, `r${prior}`).toBeGreaterThan(0);
     }
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
@@ -62,8 +62,8 @@ describe('pms allocation-refund r32 family retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(345);
   });
 });

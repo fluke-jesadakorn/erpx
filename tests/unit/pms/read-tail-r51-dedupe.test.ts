@@ -109,7 +109,7 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
 
   it('leaves native registry, r47-r50 helpers and prior helpers untouched; lock kinds migrated to the native registry', async () => {
     const rust = await src('adapters/native_read_sql.rs');
-    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(150);
+    expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(153);
     expect(rust).toContain('pub const PMS_RD_SECTION_RELATED_RECORDS: &str = "pms_rd_section_related_records";');
     const bridge = await src('adapters/native-pms-read.ts');
     expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(3);
@@ -130,7 +130,7 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
     expect(rust).toContain('FOR UPDATE OF p');
     expect(rust).toContain('FOR SHARE');
     expect(rust).toContain('LOCK TABLE');
-    for (const n of [20, 22, 27, 29, 31, 34, 37, 39, 44, 45, 49, 50]) {
+    for (const n of [20, 22, 27, 29, 31, 39, 44, 45, 49, 50]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length, `r${n}`).toBeGreaterThan(0);
     }
     for (const n of [49, 50]) {
@@ -145,8 +145,8 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

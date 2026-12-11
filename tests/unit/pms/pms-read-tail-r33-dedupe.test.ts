@@ -65,8 +65,8 @@ describe('pms read-tail r33 POS property-config native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(345);
   });
 });

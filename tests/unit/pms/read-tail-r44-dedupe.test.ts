@@ -138,7 +138,7 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
     expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
     expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
     expect(await src('adapters/hospitality-day-controls.ts')).toContain("'pms_rd_charge_correction_pending_count'");
-    for (const n of [20, 22, 27, 29, 31, 34, 37, 39]) {
+    for (const n of [20, 22, 27, 29, 31, 39]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -150,8 +150,8 @@ describe('pms read-tail r44 chosen-kind, payment-union and lineage-anchor dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(299);
     expect(bare).toBeLessThan(301);
   });

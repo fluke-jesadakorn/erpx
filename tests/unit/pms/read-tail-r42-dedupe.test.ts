@@ -127,7 +127,7 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     const board = await src('adapters/room_board.rs');
     expect(board).toContain("EXISTS (SELECT 1 FROM pms_records st WHERE st.property_id=r.property_id AND st.kind='stay' AND st.data_json::jsonb->>'roomId'=r.id AND st.data_json::jsonb->>'state'='in_house'))::bigint occupied");
     expect(board.split("EXISTS(SELECT 1 FROM pms_records st WHERE st.property_id=r.property_id").length - 1).toBe(0);
-    for (const n of [20, 22, 27, 29, 31, 34, 37, 39]) {
+    for (const n of [20, 22, 27, 29, 31, 39]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -139,8 +139,8 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(55);
-    expect(bare).toBe(56);
+    expect(spaced).toBe(52);
+    expect(bare).toBe(53);
     expect(spaced).toBeLessThan(302);
   });
 });
