@@ -1,11 +1,13 @@
 import {seedCommerceFulfillment} from "./commerce-fulfillment-seed";
 import type {expenseFixture} from "./expense-fixture";
-import type {SqlDatabase} from "@erpx/platform-runtime-server/adapters/runtime/types";
+import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/adapters/runtime/types";
+import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
+import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
+import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
 import type {AttachmentPolicy,AttachmentComponentKind} from "@erpx/files-server/public/attachments/types";
 import {expect} from 'vitest';
 import {actRfq} from "@erpx/procurement-server/public/procurement-rfqs";
 import {requestCommerceReturn,decideCommerceReturn} from '@erpx/commerce-server/public/commerce';
-import {recordSupplierPromise} from "@erpx/procurement-server/public/supplier-promises";
 import {transitionCount} from "@erpx/inventory-server/public/inventory-counts";
 import {transitionTransfer} from "@erpx/inventory-server/public/inventory-transfers";
 import {dispatchTransit,receiveTransit,requestTransitLoss} from "../inventory/legacy-transit-writer";
@@ -18,6 +20,37 @@ export const businessFileOwners=[
 ] as const;
 const modules=['sales','procurement','inventory','quality','assets','maintenance','field_service','manufacturing','planning','projects','crm','marketing','ecommerce'];
 type Fixture=Awaited<ReturnType<typeof expenseFixture>>;
+type SupplierPromiseSeedReceipt={id:string;promiseId:string;version:number};
+/**
+ * Test-only seed oracle for the supplier-promise Files action binding. The
+ * production write is the native Rust POST command (see
+ * tests/integration/procurement/supplier-promises.test.ts); there is no live
+ * native server in this DB-direct lane, so this writes the same durable
+ * promise rows, order CAS bump, attachment binding and command receipt inside
+ * one locked owner transaction (the pattern of fixtures/quality/evidence.ts).
+ */
+async function seedSupplierPromise(db:SqlDatabase,actor:WorkContext,input:{orderId:string;orderLineId:string;supplierId:string;expectedVersion:number;setId:string;commandId:string}):Promise<SupplierPromiseSeedReceipt>{
+ if(!isTransactionalSqlDatabase(db))throw new Error('SUPPLIER_PROMISE_SEED_REQUIRES_TRANSACTION');
+ const promiseId=`supplier-promise-${input.commandId}`;
+ const command={expectedVersion:input.expectedVersion,kind:'confirmed',confirmationDate:'2026-09-12',supplierReference:'FIXTURE-SUPPLIER-PROMISE',evidence:'Actual scanned supplier confirmation',attachmentSetIds:[input.setId],lines:[{orderLineId:input.orderLineId,quantity:'1',promisedDate:'2026-09-20'}]};
+ return db.transaction(async tx=>{
+  const prior=await replayCommand<SupplierPromiseSeedReceipt>(tx,actor,input.commandId,'procurement.promise.record',input.orderId,command);
+  if(prior)return prior;
+  const binding=await prepareAttachmentBinding(tx,actor,{attachmentSetIds:[input.setId],bindingContract:{targetType:'purchase_order',bindingType:'supplier_promise',contexts:[{purposeKey:'supplier_promise',componentKind:'action',componentRef:'supplier-promise'}]},targetId:input.orderId,expectedTargetVersion:input.expectedVersion,commandId:input.commandId,bindingId:promiseId});
+  const order=await tx.prepare('SELECT currency,due_date,version FROM commerce_orders WHERE id=? AND company_id=? FOR UPDATE').bind(input.orderId,actor.companyId).first<{currency:string;due_date:string;version:number}>();
+  if(!order||Number(order.version)!==input.expectedVersion)throw new Error('SUPPLIER_PROMISE_SEED_ORDER_CHANGED');
+  const line=await tx.prepare('SELECT fulfilled_milli FROM commerce_order_lines WHERE id=? AND order_id=?').bind(input.orderLineId,input.orderId).first<{fulfilled_milli:number}>();
+  if(!line)throw new Error('SUPPLIER_PROMISE_SEED_LINE_NOT_FOUND');
+  const result:SupplierPromiseSeedReceipt={id:input.orderId,promiseId,version:input.expectedVersion+1};
+  return executeCommand(tx,actor,input.commandId,'procurement.promise.record',command,input.orderId,input.expectedVersion+1,result,[
+   ...(binding?.guards??[]),
+   tx.prepare("INSERT INTO procurement_delivery_promises(id,order_id,company_id,order_version,supplier_id,currency,required_date,kind,confirmation_date,supplier_reference,evidence,recorded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(promiseId,input.orderId,actor.companyId,input.expectedVersion,input.supplierId,order.currency,order.due_date,'confirmed','2026-09-12','FIXTURE-SUPPLIER-PROMISE','Actual scanned supplier confirmation',actor.userId,Date.now()),
+   tx.prepare("INSERT INTO procurement_delivery_promise_lines(id,promise_id,order_line_id,ordinal,quantity_milli,fulfilled_snapshot_milli,promised_date) VALUES(?,?,?,?,?,?,?)").bind(`${promiseId}-0`,promiseId,input.orderLineId,0,1000,Number(line.fulfilled_milli),'2026-09-20'),
+   tx.prepare('UPDATE commerce_orders SET version=version+1,updated_at=? WHERE id=? AND version=?').bind(Date.now(),input.orderId,input.expectedVersion),
+   ...(binding?.steps??[]),
+  ]);
+ });
+}
 /** Fictional native owner rows; every file operation uses the real File Sources service. */
 export async function businessFileTarget(db:SqlDatabase,f:Fixture,policy:AttachmentPolicy,componentKind:AttachmentComponentKind='record'){
  let actor={...f.owner,modules};const now=Date.now(),id=()=>`business-file-${crypto.randomUUID()}`;
@@ -100,7 +133,7 @@ export async function businessFileTarget(db:SqlDatabase,f:Fixture,policy:Attachm
  }
  if(componentKind==='action'&&componentRef===null){
   if(['purchase_order','purchase_receipt','commerce_order','commerce_order_delivery'].includes(policy.targetType)){
-   if(policy.purposeKey==='supplier_promise'){componentRef='supplier-promise';bindingType='supplier_promise';bindAction=(set,command)=>recordSupplierPromise(actor,targetId,{expectedVersion:version,kind:'confirmed',confirmationDate:'2026-09-12',supplierReference:'FIXTURE-SUPPLIER-PROMISE',evidence:'Actual scanned supplier confirmation',attachmentSetIds:[set],lines:[{orderLineId:orderLine!,quantity:'1',promisedDate:'2026-09-20'}]},command);assertNative=async()=>{expect(await db.prepare('SELECT count(*) n FROM procurement_delivery_promises WHERE order_id=?').bind(targetId).first('n')).toBe(1);};}
+   if(policy.purposeKey==='supplier_promise'){componentRef='supplier-promise';bindingType='supplier_promise';bindAction=(set,command)=>seedSupplierPromise(db,actor,{orderId:targetId,orderLineId:orderLine!,supplierId:supplier,expectedVersion:version,setId:set,commandId:command});assertNative=async()=>{expect(await db.prepare('SELECT count(*) n FROM procurement_delivery_promises WHERE order_id=?').bind(targetId).first('n')).toBe(1);};}
    else{const incoming=policy.targetType!=='commerce_order_delivery';componentRef=incoming?'goods-receipt':'delivery';bindingType=incoming?'purchase_receipt':'commerce_fulfillment';bindAction=(set,command)=>seedCommerceFulfillment(db, actor,targetId,{expectedVersion:version,date:'2026-09-12',lines:[{lineId:orderLine!,quantity:'1',allocations:[]}],evidenceNote:incoming?'': 'Independent customer receiver signed the actual scanned delivery evidence',evidenceIds:[],attachmentSetIds:[set]},command);assertNative=async()=>{expect(await db.prepare('SELECT fulfilled_milli FROM commerce_order_lines WHERE id=?').bind(orderLine).first('fulfilled_milli')).toBe(1000);expect(await db.prepare('SELECT count(*) n FROM commerce_fulfillments WHERE order_id=?').bind(targetId).first('n')).toBe(1);};}
   }else if(policy.targetType==='procurement_rfq'){
    const line=await insert('procurement_rfq_lines',{id:id(),rfq_id:targetId,product_id:product,description:'Fictional complete supplier demand',unit:'each',quantity_milli:1000,ordinal:0});componentRef='supplier-offer';bindingType='procurement_rfq_offer';bindAction=(set,command)=>actRfq(actor,targetId,{action:'offer',expectedVersion:version,supplierId:supplier,reference:'FIXTURE-QUOTATION',evidence:'Actual scanned supplier quotation source',arrivalDate:'2026-09-20',validUntil:'2030-12-31',lines:[{lineId:line,price:'1',taxBps:0}],attachmentSetIds:[set]},command);assertNative=async()=>{expect(await db.prepare('SELECT subtotal_minor FROM procurement_rfq_offers WHERE rfq_id=?').bind(targetId).first('subtotal_minor')).toBe(100);};
