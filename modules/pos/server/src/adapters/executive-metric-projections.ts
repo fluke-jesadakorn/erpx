@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { requirePosMetricPurchase } from "@erpx/pos-server/adapters/metric-purchases";
@@ -14,7 +14,7 @@ import { nativePosExecutiveMetricPlan } from './native-pos-core-statement';
  * branch/month/default). Dispatch is exact: a kind is selected only from the
  * retired ternary collapses, so every rendered label matches a registered
  * statement byte-for-byte. The planned SQL text and values are handed to
- * `readMetricSources` unchanged for the source drilldown, as the retired
+ * `nativeMetricSources` unchanged for the source drilldown, as the retired
  * builder composed them. */
 
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
@@ -36,5 +36,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     const planned = await nativePosExecutiveMetricPlan(a.companyId, kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => { await requirePosMetricPurchase(sourceDb, a, id); return readMetricSources(a, id, "pos", kind, [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported); }, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => { await requirePosMetricPurchase(sourceDb, a, id); return nativeMetricSources(a, { metric: id, owner: "pos", kind: kind, values: [...planned.values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }); }, watermarks: async () => [] };
 }

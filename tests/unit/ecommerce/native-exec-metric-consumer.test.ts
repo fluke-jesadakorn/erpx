@@ -5,8 +5,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("../../../modules/ecommerce/server/src/adapters/native-exec-metric/client", () => ({
   nativeExecutiveMetric: (...args: unknown[]) => m.native(...args),
 }));
-vi.mock("@erpx/platform-runtime-server/public/executive/metric-sources", () => ({
-  readMetricSources: (...args: unknown[]) => m.sources(...args),
+vi.mock("@erpx/platform-runtime-server/adapters/executive/native-reads", () => ({
+  nativeMetricSources: (...args: unknown[]) => m.sources(...args),
 }));
 
 import { specs } from "@erpx/platform-runtime-server/public/executive/metric-projection-contract";
@@ -52,15 +52,17 @@ describe("Ecommerce executive metric consumer delegates to the native port", () 
     await snapshot.source(group, "3");
     expect(m.sources).toHaveBeenCalledWith(
       ACTOR,
-      ID,
-      "ecommerce",
-      ID,
-      [...VALUES],
-      group,
-      RAW,
-      `${specs["open-ecommerce-carts"].dateBasis} · 2026-01-01 to 2026-01-31 · THB`,
-      "3",
-      "status",
+      {
+        metric: ID,
+        owner: "ecommerce",
+        kind: ID,
+        values: [...VALUES],
+        selection: group,
+        raw: RAW,
+        description: `${specs["open-ecommerce-carts"].dateBasis} · 2026-01-01 to 2026-01-31 · THB`,
+        reported: "3",
+        breakdown: "status",
+      },
     );
   });
 });

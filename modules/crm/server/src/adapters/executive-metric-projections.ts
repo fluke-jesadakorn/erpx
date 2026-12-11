@@ -1,5 +1,5 @@
 import {crmMetricSource} from "@erpx/crm-server/adapters/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -15,7 +15,7 @@ import {nativeCrmReadPlan} from './native-crm-read';
  * legacy, non-zero = enforced scoped source) and the label follows the
  * retired ternary collapses (pipeline: branch/month, else stage;
  * overdue: status/branch/department/month, else the default label).
- * The planned SQL text and values are handed to `readMetricSources`
+ * The planned SQL text and values are handed to `nativeMetricSources`
  * unchanged for the source drilldown, as the retired builder composed them. */
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id], scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
@@ -44,5 +44,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     const planned = await nativeCrmReadPlan(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await crmMetricSource(sourceDb,a,id);return readMetricSources(a, id, "crm", kind, [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await crmMetricSource(sourceDb,a,id);return nativeMetricSources(a, { metric: id, owner: "crm", kind: kind, values: [...planned.values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }

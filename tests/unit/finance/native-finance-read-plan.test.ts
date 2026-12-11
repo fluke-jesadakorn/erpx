@@ -3697,7 +3697,7 @@ describe('finance executive metric projection native reads', () => {
     expect(adapter).not.toContain('current_checks AS');
     expect(adapter).toContain('nativeFinanceReadStatement(kind, values)');
     expect(adapter).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
-    expect(adapter).toContain('readMetricSources(a,id,"finance",kind,[...planned.values],group,raw');
+    expect(adapter).toContain('nativeMetricSources(a, { metric: id, owner: "finance", kind: kind, values: [...planned.values], selection: group, raw: raw');
     for (const name of [
       'FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_STATUS', 'FINANCE_RD_EXEC_METRIC_OPEN_INVOICE_MONTH',
       'FINANCE_RD_EXEC_METRIC_INVOICED_SALES_MONTH', 'FINANCE_RD_EXEC_METRIC_INVOICED_SALES_STATUS',

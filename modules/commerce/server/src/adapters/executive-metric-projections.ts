@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -64,5 +64,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     // production caller can reach an unplanned statement.
     if (!planned) throw new NativeCommerceReadError('COMMERCE_READ_UNAVAILABLE', 503, 'The native Commerce read service is unavailable.');
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "commerce", kind ?? (breakdown === "month" ? 'c360_rd_timeline_metric_month' : 'c360_rd_timeline_metric_source'), [...planned.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => nativeMetricSources(a, { metric: id, owner: "commerce", kind: kind ?? (breakdown === "month" ? 'c360_rd_timeline_metric_month' : 'c360_rd_timeline_metric_source'), values: [...planned.values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }), watermarks: async () => [] };
 }

@@ -1,5 +1,5 @@
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -30,5 +30,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         // preparing the empty string.
         throw new ApiError(503, 'PROCUREMENT_NATIVE_READ_UNAVAILABLE', 'The native Procurement read service is unavailable.');
     }
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "procurement", kind, plannedValues, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => nativeMetricSources(a, { metric: id, owner: "procurement", kind: kind, values: plannedValues, selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }), watermarks: async () => [] };
 }

@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -21,5 +21,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     const planned = await nativeOrgSql(a.companyId, kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, { sql: planned.query, values: planned.args })).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "organization", kind, [...planned.args], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => nativeMetricSources(a, { metric: id, owner: "organization", kind: kind, values: [...planned.args], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }), watermarks: async () => [] };
 }

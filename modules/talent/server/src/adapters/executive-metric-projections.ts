@@ -1,5 +1,5 @@
 import { talentMetricHistoryAccessFromNative } from "./native-metric-gate";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import "server-only";
 import { nativeTalentMetricRows } from "./native-talent-exec";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -32,5 +32,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const { rows, kind, values } = await nativeTalentMetricRows(a, { metric: id, breakdown: breakdownName, range });
     const raw = rows as unknown as RawMetricRow[];
     const referenceAtOverride: number | null = null;
-    return { raw, referenceAtOverride, source: async (group, reported) => { const history = await talentMetricHistoryAccessFromNative(sourceDb, a); if (!history[id as keyof typeof metrics]) throw new ApiError(403, "METRIC_SOURCE_UNAVAILABLE", "Recruitment history and current reviewer authority are required."); return readMetricSources(a, id, "talent", kind, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported); }, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => { const history = await talentMetricHistoryAccessFromNative(sourceDb, a); if (!history[id as keyof typeof metrics]) throw new ApiError(403, "METRIC_SOURCE_UNAVAILABLE", "Recruitment history and current reviewer authority are required."); return nativeMetricSources(a, { metric: id, owner: "talent", kind: kind, values: values, selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }); }, watermarks: async () => [] };
 }

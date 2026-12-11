@@ -1,5 +1,5 @@
 import {legalMetricReadScope} from "@erpx/legal-server/adapters/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { visibility as legalVisibility } from "@erpx/legal-server/public/legal/access";
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -44,5 +44,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const trailing = [visibility.sql, dim, scheduledValue, ...(label !== undefined ? [label] : [])];
     const plan = nativeLegalPlannedStatement(kind, [...values, ...trailing]);
     const raw = (await nativeLegalReadAll<RawMetricRow>(kind, [...values, ...trailing], sourceDb)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await legalMetricReadScope(sourceDb,a,id);return readMetricSources(a, id, "legal", kind, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await legalMetricReadScope(sourceDb,a,id);return nativeMetricSources(a, { metric: id, owner: "legal", kind: kind, values: [...plan.values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }

@@ -4,7 +4,7 @@ import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
 import {currentAssignmentReadScope} from "@erpx/identity-access-server/public/record-source-authority";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -221,14 +221,14 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
             const sourceKind=activeSourceKind(scope, plannedValues.length, privateScope);
             if(sourceKind){
                 const sourcePlanned=await nativeBenefitReadPlan(sourceKind, [...plannedValues, ...privateScope.args]);
-                return readMetricSources(a, id, "benefits", sourceKind, [...sourcePlanned.values], group, raw, description, reported);
+                return nativeMetricSources(a, { metric: id, owner: "benefits", kind: sourceKind, values: [...sourcePlanned.values], selection: group, raw: raw, description: description, reported: reported });
             }
             const engSourceKind=activeSourceEngKind(scope, plannedValues.length, privateScope);
             const schedMain=scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'),schedPriv=scheduledFeaturePredicate('benefit_source.company_id','benefits');
             if(!engSourceKind||!validateEngScheduled(schedMain,'workforce_actor_scope.company_id')||!validateEngScheduled(schedPriv,'benefit_source.company_id'))throw new ApiError(503,"BENEFIT_OWNER_READ_UNAVAILABLE","The native Benefits read service is unavailable.");
             const engPlanned=await nativeBenefitReadPlan(engSourceKind, [...plannedValues, ...privateScope.args, schedMain, schedPriv]);
-            return readMetricSources(a, id, "benefits", engSourceKind, [...engPlanned.values], group, raw, description, reported);
+            return nativeMetricSources(a, { metric: id, owner: "benefits", kind: engSourceKind, values: [...engPlanned.values], selection: group, raw: raw, description: description, reported: reported });
         }
-        return readMetricSources(a, id, "benefits", plannedKind, plannedValues, group, raw, description, reported);
+        return nativeMetricSources(a, { metric: id, owner: "benefits", kind: plannedKind, values: plannedValues, selection: group, raw: raw, description: description, reported: reported });
     }, watermarks: async () => [] };
 }

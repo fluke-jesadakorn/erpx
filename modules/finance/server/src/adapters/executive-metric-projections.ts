@@ -1,6 +1,6 @@
 import {requireFinanceMetricPurchase} from "@erpx/finance-server/adapters/source-purchases";
 export {financeMetricHistoryAccess} from "@erpx/finance-server/adapters/source-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { nativeFinanceReadStatement } from "./native-finance-read";
@@ -39,5 +39,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     const planned = await nativeFinanceReadStatement(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await requireFinanceMetricPurchase(sourceDb,a,id);return readMetricSources(a,id,"finance",kind,[...planned.values],group,raw,`${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`,reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await requireFinanceMetricPurchase(sourceDb,a,id);return nativeMetricSources(a, { metric: id, owner: "finance", kind: kind, values: [...planned.values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }

@@ -1,5 +1,5 @@
 import {manufacturingMetricSource} from "@erpx/manufacturing-server/public/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -40,5 +40,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), currency: f.currency, companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
     }
     const raw = (await nativeManufacturingReadAll<RawMetricRow>(kind, planScope, sourceDb)).results;
-    return { raw, referenceAtOverride: null, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(a, id, "manufacturing", kind, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride: null, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return nativeMetricSources(a, { metric: id, owner: "manufacturing", kind: kind, values: values, selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }

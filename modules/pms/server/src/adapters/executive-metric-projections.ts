@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import "server-only";
 import { requirePmsMetricPurchase } from "@erpx/pms-server/adapters/metric-purchases";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -29,5 +29,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
                         : 'pms_rd_exec_metric_hotel_night_audit_blockers';
     const planValues = id === "hotel-rooms" ? values : [breakdown, ...values];
     const raw = (await nativePmsReadAll<RawMetricRow>(kind, planValues, sourceDb)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => { await requirePmsMetricPurchase(sourceDb, a, id); return readMetricSources(a, id, "pms", kind, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported); }, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => { await requirePmsMetricPurchase(sourceDb, a, id); return nativeMetricSources(a, { metric: id, owner: "pms", kind: kind, values: values, selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }); }, watermarks: async () => [] };
 }

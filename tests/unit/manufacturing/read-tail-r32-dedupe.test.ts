@@ -27,7 +27,7 @@ describe('manufacturing read-tail r32 metric breakdown head family', () => {
   it('routes both callers through owner/kind with retained values', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/manufacturing-read-tail-r32-sql.ts'))).toBe(false); // r32 emitter retired
     const projections = src('executive-metric-projections.ts');
-    expect(projections).toContain('readMetricSources(a, id, "manufacturing", kind, values,');
+    expect(projections).toContain('nativeMetricSources(a, { metric: id, owner: "manufacturing", kind: kind, values: values,');
     expect(projections).toContain('nativeManufacturingReadAll<RawMetricRow>(kind, planScope, sourceDb)');
     expect(projections).toContain('values=[...source.args,...values];');
   });

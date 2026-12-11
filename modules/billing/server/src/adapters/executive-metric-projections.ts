@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -50,5 +50,5 @@ export async function readExecutiveMetricProjection(_sourceDb: SqlDatabase, a: W
             breakdown,
             now: Date.now(),
         });
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "billing", kind, [...values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => nativeMetricSources(a, { metric: id, owner: "billing", kind: kind, values: [...values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }), watermarks: async () => [] };
 }

@@ -1,5 +1,5 @@
 import {learningMetricSource} from "@erpx/learning-server/adapters/metric-purchases";
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import "server-only";
@@ -56,5 +56,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         : [...(source.args as LearningPlanValue[]), ...scopeArgs, ...(scheduled ? [scheduled] : [])];
     const planned = nativeLearningPlan(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return readMetricSources(a, id, "learning", kind, [...planned.values, ...(scheduled ? [scheduled] : [])], group, raw, `${spec.dateBasis} \u00b7 ${f.from} to ${f.to} \u00b7 ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {await learningMetricSource(sourceDb,a,id);return nativeMetricSources(a, { metric: id, owner: "learning", kind: kind, values: [...planned.values, ...(scheduled ? [scheduled] : [])], selection: group, raw: raw, description: `${spec.dateBasis} \u00b7 ${f.from} to ${f.to} \u00b7 ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }

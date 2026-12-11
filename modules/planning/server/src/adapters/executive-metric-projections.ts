@@ -1,6 +1,6 @@
 import {requireManufacturingPurchasedRead} from "@erpx/manufacturing-server/public/purchases";
 import {manufacturingPackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import "server-only";
@@ -38,5 +38,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const values: unknown[] = [...(enforced ? [a.departmentId, a.assignmentId, a.userId, a.role] : []), a.companyId, a.branchId, a.branchId, f.from, f.to];
     const plan = await nativePlanningPlan(kind, values);
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, plan)).results;
-    return { raw, referenceAtOverride: null, source: async (group, reported) => {await requireManufacturingPurchasedRead(sourceDb,a,{module:"planning",capabilities:["planning.basic"]});return readMetricSources(a, id, "planning", kind, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride: null, source: async (group, reported) => {await requireManufacturingPurchasedRead(sourceDb,a,{module:"planning",capabilities:["planning.basic"]});return nativeMetricSources(a, { metric: id, owner: "planning", kind: kind, values: [...plan.values], selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }

@@ -61,6 +61,7 @@
     "./adapters/executive/generation": "./src/adapters/executive/generation.ts",
     "./adapters/executive/metrics": "./src/adapters/executive/metrics.ts",
     "./adapters/executive/metric-sources": "./src/adapters/executive/metric-sources.ts",
+    "./adapters/executive/native-reads": "./src/adapters/executive/native-reads.ts",
     "./public/identity-management-binding-facts": "./src/public/identity-management-binding-facts.ts",
     "./public/final-root-owner-projection-sources": "./src/public/final-root-owner-projection-sources.ts",
     "./public/application-request": "./src/public/application-request.ts",

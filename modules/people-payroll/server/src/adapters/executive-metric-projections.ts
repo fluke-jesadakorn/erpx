@@ -1,4 +1,4 @@
-import { readMetricSources } from '@erpx/platform-runtime-server/adapters/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import "server-only";
@@ -17,7 +17,7 @@ import { nativePeoplePayrollReadPlan } from './native-people-payroll-read';
  * every rendered label matches a registered statement byte-for-byte, and a
  * metric id with no retired statement fails closed in the native plan
  * instead of preparing empty SQL. The planned SQL text and values are
- * handed to `readMetricSources` unchanged for the source drilldown, as the
+ * handed to `nativeMetricSources` unchanged for the source drilldown, as the
  * retired builder composed them. */
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id];
@@ -42,5 +42,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const planned = await nativePeoplePayrollReadPlan(kind, values);
     if (!planned) throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');
     const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(a, id, "people_payroll", kind, planned.values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: (group, reported) => nativeMetricSources(a, { metric: id, owner: "people_payroll", kind: kind, values: planned.values, selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported }), watermarks: async () => [] };
 }

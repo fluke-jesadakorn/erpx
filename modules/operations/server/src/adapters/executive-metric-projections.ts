@@ -2,7 +2,7 @@ import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/re
 import {workTaskProjectionReadScope,workMetricHistoryAccess} from "@erpx/operations-server/adapters/record-purchases";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
-import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { nativeMetricSources } from '@erpx/platform-runtime-server/adapters/executive/native-reads';
 import {nativeOperationsReadSql,nativeOperationsFragmentReadSql} from './native-operations-read';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 import { appsPackageEnforcementMode, pmsPackageEnforcementMode, projectsPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
@@ -343,5 +343,5 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         const planned = await nativeOperationsReadSql('', values);
         raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
     }
-    return { raw, referenceAtOverride, source: async (group, reported) => {const current=await workMetricHistoryAccess(sourceDb,a);if(current[id as keyof typeof current]===false)throw new ApiError(403,'METRIC_SOURCE_UNAVAILABLE','The current Work source authority changed.');return readMetricSources(a, id, "operations", plannedKind, plannedValues, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    return { raw, referenceAtOverride, source: async (group, reported) => {const current=await workMetricHistoryAccess(sourceDb,a);if(current[id as keyof typeof current]===false)throw new ApiError(403,'METRIC_SOURCE_UNAVAILABLE','The current Work source authority changed.');return nativeMetricSources(a, { metric: id, owner: "operations", kind: plannedKind, values: plannedValues, selection: group, raw: raw, description: `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported: reported });}, watermarks: async () => [] };
 }
