@@ -854,6 +854,11 @@ describe('People Payroll lane597 literalized read kinds', () => {
     }
   });
 
+  test('expense-routing carries no dead single-use hospitality projection imports (W321)', () => {
+    expect(src('expense-routing.ts')).not.toContain('identity_accessProjectionSources');
+    expect(src('expense-routing.ts')).not.toContain('organizationProjectionSources');
+  });
+
   test('the shared constants are deleted once all prod consumers literalize', () => {
     const bridge = src('native-people-payroll-read.ts');
     expect(bridge).not.toContain("export const PEOPLE_PAYROLL_RD_CALENDAR_ABSENCE_WITNESS = '");

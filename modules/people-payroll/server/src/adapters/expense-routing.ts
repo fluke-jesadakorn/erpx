@@ -1,6 +1,4 @@
 import { PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL } from './pp-read-tail-r19-sources';
-import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
-import { hospitalityOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/hospitality-owner-projection-sources";
 import { createExpenseRoute, createLegacyExpenseRoute, createSpendingUsers, createExpensePoolCandidates, createSpendingStepCandidates, type ExpenseRoutePlan, type ExpenseRoutingPorts } from "@erpx/people-payroll-server/application/expense-routing";
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import {policyRead} from "@erpx/identity-access-server/public/iam-read-snapshot";
