@@ -2254,9 +2254,20 @@ mod tests {
   "materialSpecification": "JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id",
   "routingOperations": "FROM manufacturing_specification_operations o"
 } as const;"##;
-    const TS_COM_PROJECTION: &str = include_str!("../../../../commerce/server/src/adapters/production-read-projections.ts");
-    const TS_ORG_PROJECTION: &str =
-        include_str!("../../../../organization/server/src/adapters/production-read-projections.ts");
+    // The retired TS projection modules were deleted owner-side; their exact
+    // snapshot text stays here as the byte oracle, as with TS_MFG_PROJECTION.
+    const TS_COM_PROJECTION: &str = r##"/** Owner-native joined facts retain the caller's single SQL snapshot and transaction. */ export const productionReadProjection = {
+    "outputProduct": "JOIN commerce_products p ON p.id=s.output_product_id",
+    "materialProduct": "JOIN commerce_products p ON p.id=l.product_id",
+    "reservationProduct": "JOIN commerce_products p ON p.id=r.product_id",
+    "executiveOutput": "LEFT JOIN commerce_products output ON output.id=spec.output_product_id AND output.company_id=s.company_id",
+    "executiveWarehouse": "LEFT JOIN commerce_warehouses w ON w.id=s.warehouse_id AND w.company_id=s.company_id",
+    "executiveShortageProduct": "LEFT JOIN commerce_products p ON p.id=entry.value->>'productId' AND p.company_id=s.company_id",
+    "chartSettings": "JOIN commerce_settings s ON s.chart_id=a.chart_id"
+} as const;"##;
+    const TS_ORG_PROJECTION: &str = r##"/** Owner-native joined facts retain the caller's single SQL snapshot and transaction. */export const productionReadProjection={
+  "executiveBranch": "LEFT JOIN organization_nodes branch ON branch.id=s.branch_id AND branch.company_id=s.company_id"
+} as const;"##;
     /// Retired kinds are owner-native: their retired TS SQL is gone, so the
     /// byte oracle is the exact statement in the native Postgres adapter.
     const NATIVE_POSTGRES: &str = include_str!("../adapters/native_lane_36/postgres.rs");
@@ -2293,16 +2304,16 @@ mod tests {
     }
 
     #[test]
-    fn closed_registry_of_twenty_two_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 22);
-        assert_eq!(kinds().count(), 22);
+    fn closed_registry_of_sixteen_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 16);
+        assert_eq!(kinds().count(), 16);
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
         }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            22,
+            16,
             "read kinds must be unique"
         );
         assert_eq!(plan("bogus.read"), None);

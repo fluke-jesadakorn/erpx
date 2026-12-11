@@ -34,6 +34,10 @@ name = "billing_http"
 path = "../../../tests/unit/billing/rust-billing-http.test.rs"
 
 [[test]]
+name = "billing_holding_target_http"
+path = "tests/holding_target_http.rs"
+
+[[test]]
 name = "billing_invoice"
 path = "../../../tests/unit/billing/rust-billing-invoice.test.rs"
 

@@ -7,9 +7,11 @@
 
 use super::application::{LaneRead, LaneReadFuture};
 use super::domain::{
-    CalendarListItem, ComparisonRow, ExecutiveRow, LaneData, LaneScope, RecommendationListItem,
-    ResourceListItem, ScenarioListItem, ScenarioRow, ScopedRecommendationRow, is_row_kind,
+    CalendarListItem, ComparisonRow, ExecutiveMetricRow, ExecutiveRow, LaneData, LaneScope,
+    RecommendationListItem, ResourceListItem, ScenarioListItem, ScenarioRow,
+    ScopedRecommendationRow, is_row_kind,
 };
+use crate::public::read_source::exec_metric_sql;
 use crate::public::read_source::executive as registered_executive;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
@@ -124,13 +126,94 @@ pub fn sql_for(kind: &str) -> Option<&'static str> {
     }
 }
 
+/// The eighteen executive-metric statements: each registered
+/// `RD_EXEC_METRIC_*` statement in positional form, resolved by the closed
+/// metric id, breakdown shape and open/enforced arm of the scope.
+macro_rules! metric_sql {
+    ($name:ident, $metric:literal, $shape:literal, $enforced:literal) => {
+        static $name: LazyLock<String> = LazyLock::new(|| {
+            positional(exec_metric_sql($metric, $shape, $enforced).expect("registered metric"))
+        });
+    };
+}
+metric_sql!(METRIC_SHORTAGE_OPEN_MONTH, "planning-shortage-scenarios", "month", false);
+metric_sql!(METRIC_SHORTAGE_OPEN_STATUS, "planning-shortage-scenarios", "status", false);
+metric_sql!(METRIC_SHORTAGE_OPEN_BRANCH, "planning-shortage-scenarios", "branch", false);
+metric_sql!(METRIC_PROPOSED_OPEN_MONTH, "proposed-planning-recommendations", "month", false);
+metric_sql!(METRIC_PROPOSED_OPEN_STATUS, "proposed-planning-recommendations", "status", false);
+metric_sql!(METRIC_PROPOSED_OPEN_BRANCH, "proposed-planning-recommendations", "branch", false);
+metric_sql!(METRIC_CAPACITY_OPEN_MONTH, "capacity-feasible-recommendations", "month", false);
+metric_sql!(METRIC_CAPACITY_OPEN_STATUS, "capacity-feasible-recommendations", "status", false);
+metric_sql!(METRIC_CAPACITY_OPEN_BRANCH, "capacity-feasible-recommendations", "branch", false);
+metric_sql!(METRIC_SHORTAGE_ENFORCED_MONTH, "planning-shortage-scenarios", "month", true);
+metric_sql!(METRIC_SHORTAGE_ENFORCED_STATUS, "planning-shortage-scenarios", "status", true);
+metric_sql!(METRIC_SHORTAGE_ENFORCED_BRANCH, "planning-shortage-scenarios", "branch", true);
+metric_sql!(METRIC_PROPOSED_ENFORCED_MONTH, "proposed-planning-recommendations", "month", true);
+metric_sql!(METRIC_PROPOSED_ENFORCED_STATUS, "proposed-planning-recommendations", "status", true);
+metric_sql!(METRIC_PROPOSED_ENFORCED_BRANCH, "proposed-planning-recommendations", "branch", true);
+metric_sql!(METRIC_CAPACITY_ENFORCED_MONTH, "capacity-feasible-recommendations", "month", true);
+metric_sql!(METRIC_CAPACITY_ENFORCED_STATUS, "capacity-feasible-recommendations", "status", true);
+metric_sql!(METRIC_CAPACITY_ENFORCED_BRANCH, "capacity-feasible-recommendations", "branch", true);
+
 /// The recommendation read has two closed eligibility branches; the capacity
-/// variant is selected by the bounded scope fact, never by caller SQL.
+/// variant is selected by the bounded scope fact, never by caller SQL. The
+/// executive-metric read likewise selects its registered variant from the
+/// closed metric/shape/enforced scope facts.
 pub fn sql_for_scope(scope: &LaneScope) -> Option<&'static str> {
     if scope.kind == "executive-recommendation"
         && scope.eligibility.as_deref() == Some("capacity")
     {
         return Some(&EXEC_CAPACITY_SQL);
+    }
+    if scope.kind == "executive-metric" {
+        let statement = match (
+            scope.metric.as_deref()?,
+            scope.shape.as_deref()?,
+            scope.enforced,
+        ) {
+            ("planning-shortage-scenarios", "month", false) => &*METRIC_SHORTAGE_OPEN_MONTH,
+            ("planning-shortage-scenarios", "status", false) => &*METRIC_SHORTAGE_OPEN_STATUS,
+            ("planning-shortage-scenarios", "branch", false) => &*METRIC_SHORTAGE_OPEN_BRANCH,
+            ("proposed-planning-recommendations", "month", false) => &*METRIC_PROPOSED_OPEN_MONTH,
+            ("proposed-planning-recommendations", "status", false) => {
+                &*METRIC_PROPOSED_OPEN_STATUS
+            }
+            ("proposed-planning-recommendations", "branch", false) => {
+                &*METRIC_PROPOSED_OPEN_BRANCH
+            }
+            ("capacity-feasible-recommendations", "month", false) => {
+                &*METRIC_CAPACITY_OPEN_MONTH
+            }
+            ("capacity-feasible-recommendations", "status", false) => {
+                &*METRIC_CAPACITY_OPEN_STATUS
+            }
+            ("capacity-feasible-recommendations", "branch", false) => {
+                &*METRIC_CAPACITY_OPEN_BRANCH
+            }
+            ("planning-shortage-scenarios", "month", true) => &*METRIC_SHORTAGE_ENFORCED_MONTH,
+            ("planning-shortage-scenarios", "status", true) => &*METRIC_SHORTAGE_ENFORCED_STATUS,
+            ("planning-shortage-scenarios", "branch", true) => &*METRIC_SHORTAGE_ENFORCED_BRANCH,
+            ("proposed-planning-recommendations", "month", true) => {
+                &*METRIC_PROPOSED_ENFORCED_MONTH
+            }
+            ("proposed-planning-recommendations", "status", true) => {
+                &*METRIC_PROPOSED_ENFORCED_STATUS
+            }
+            ("proposed-planning-recommendations", "branch", true) => {
+                &*METRIC_PROPOSED_ENFORCED_BRANCH
+            }
+            ("capacity-feasible-recommendations", "month", true) => {
+                &*METRIC_CAPACITY_ENFORCED_MONTH
+            }
+            ("capacity-feasible-recommendations", "status", true) => {
+                &*METRIC_CAPACITY_ENFORCED_STATUS
+            }
+            ("capacity-feasible-recommendations", "branch", true) => {
+                &*METRIC_CAPACITY_ENFORCED_BRANCH
+            }
+            _ => return None,
+        };
+        return Some(statement);
     }
     sql_for(&scope.kind)
 }
@@ -322,6 +405,14 @@ fn map_executive(row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
     to_value(item).map_err(|_| invalid())
 }
 
+fn map_metric(row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
+    let item = ExecutiveMetricRow {
+        label: row.try_get("label").map_err(|_| invalid())?,
+        value: row.try_get("value").map_err(|_| invalid())?,
+    };
+    to_value(item).map_err(|_| invalid())
+}
+
 fn map(kind: &str, row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> {
     match kind {
         "recommendations" => map_recommendation(row),
@@ -332,6 +423,7 @@ fn map(kind: &str, row: &sqlx::postgres::PgRow) -> Result<Value, BusinessError> 
         "scoped-recommendation" => map_scoped_recommendation(row),
         "comparison" => map_comparison(row),
         "executive-shortage" | "executive-recommendation" => map_executive(row),
+        "executive-metric" => map_metric(row),
         _ => Err(unavailable()),
     }
 }
@@ -362,6 +454,11 @@ impl LaneRead for PgLaneRead {
             let specification = scope.specification_id.clone();
             let from = scope.from.clone();
             let to = scope.to.clone();
+            let enforced = scope.enforced;
+            let department = scope.department.clone();
+            let assignment = scope.assignment.clone();
+            let user_id = scope.user_id.clone();
+            let role = scope.role.clone();
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let kind = kind.clone();
                 let company = company.clone();
@@ -371,6 +468,10 @@ impl LaneRead for PgLaneRead {
                 let specification = specification.clone();
                 let from = from.clone();
                 let to = to.clone();
+                let department = department.clone();
+                let assignment = assignment.clone();
+                let user_id = user_id.clone();
+                let role = role.clone();
                 Box::pin(async move {
                     let values: Vec<Option<String>> = match kind.as_str() {
                         "recommendations" | "scenarios" | "resources" | "calendar" => {
@@ -383,6 +484,22 @@ impl LaneRead for PgLaneRead {
                         "comparison" => vec![comparison, company, branch, specification],
                         "executive-shortage" | "executive-recommendation" => {
                             vec![id, company, branch.clone(), branch, from, to]
+                        }
+                        // Registered bind order: enforced arm leads with the
+                        // actor department/assignment/user/role scope binds.
+                        "executive-metric" if enforced => vec![
+                            department,
+                            assignment,
+                            user_id,
+                            role,
+                            company,
+                            branch.clone(),
+                            branch,
+                            from,
+                            to,
+                        ],
+                        "executive-metric" => {
+                            vec![company, branch.clone(), branch, from, to]
                         }
                         _ => Vec::new(),
                     };
@@ -538,6 +655,62 @@ mod tests {
             );
             assert!(statement[..at].contains("s.version scenario_version"));
         }
+    }
+
+    #[test]
+    fn executive_metric_statements_rebind_all_eighteen_variants() {
+        for metric in [
+            "planning-shortage-scenarios",
+            "proposed-planning-recommendations",
+            "capacity-feasible-recommendations",
+        ] {
+            for shape in ["month", "status", "branch"] {
+                for enforced in [false, true] {
+                    let scope = LaneScope::new_executive_metric(
+                        "executive-metric",
+                        "company-1",
+                        None,
+                        Some(metric),
+                        Some(shape),
+                        enforced,
+                        None,
+                        enforced.then_some("assignment-1"),
+                        enforced.then_some("user-1"),
+                        enforced.then_some("records.write"),
+                        Some("2026-01-01"),
+                        Some("2026-12-31"),
+                    )
+                    .unwrap();
+                    let statement = sql_for_scope(&scope).unwrap();
+                    let binds = if enforced { 9 } else { 5 };
+                    assert!(statement.contains("count(*)::text value"), "{metric}/{shape}");
+                    assert!(statement.contains("$1"), "{metric}/{shape}/{enforced}");
+                    assert!(statement.contains(&format!("${binds}")), "{metric}/{shape}");
+                    assert!(
+                        !statement.contains(&format!("${}", binds + 1)),
+                        "{metric}/{shape}/{enforced}"
+                    );
+                    // Registered bind count matches the executed bind vector;
+                    // the shortage jsonpath keeps its quoted `?` intact.
+                    let registered =
+                        exec_metric_sql(metric, shape, enforced).expect("registered metric");
+                    assert_eq!(
+                        crate::public::read_source::placeholder_count(registered),
+                        binds,
+                        "{metric}/{shape}/{enforced}"
+                    );
+                    assert!(
+                        statement.matches('?').count() <= 1,
+                        "{metric}/{shape}/{enforced}: {statement}"
+                    );
+                }
+            }
+        }
+        // The bare kind never resolves a metric statement: the closed
+        // metric/shape/enforced scope facts are mandatory.
+        assert_eq!(sql_for("executive-metric"), None);
+        let list = LaneScope::new_list("executive-metric", "company-1", None).unwrap();
+        assert_eq!(sql_for_scope(&list), None);
     }
 
     #[test]

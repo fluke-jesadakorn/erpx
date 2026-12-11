@@ -5,6 +5,7 @@ pub mod billing_owner_write;
 pub mod cost;
 pub mod forecast_http;
 pub mod forecast_read;
+pub mod holding_target_http;
 pub mod invoice;
 pub mod invoice_http;
 pub mod retry_job;

@@ -7,7 +7,7 @@
 
 use super::application;
 use super::domain::{
-    KIND_EXECUTIVE_RECOMMENDATION, KIND_EXECUTIVE_SHORTAGE, LaneScope,
+    KIND_EXECUTIVE_METRIC, KIND_EXECUTIVE_RECOMMENDATION, KIND_EXECUTIVE_SHORTAGE, LaneScope,
 };
 use super::postgres::PgLaneRead;
 use crate::public::read_source;
@@ -234,6 +234,13 @@ impl LaneState {
         let from = query_value(query, "from")?;
         let to = query_value(query, "to")?;
         let eligibility = query_value(query, "eligibility")?;
+        let metric = query_value(query, "metric")?;
+        let shape = query_value(query, "shape")?;
+        let enforced = query_value(query, "enforced")?;
+        let department = query_value(query, "department")?;
+        let assignment = query_value(query, "assignment")?;
+        let user_id = query_value(query, "userId")?;
+        let role = query_value(query, "role")?;
         // Reject unrelated query keys so a caller cannot smuggle a predicate.
         if let Some(query) = query {
             for pair in query.split('&') {
@@ -247,12 +254,39 @@ impl LaneState {
                         | "from"
                         | "to"
                         | "eligibility"
+                        | "metric"
+                        | "shape"
+                        | "enforced"
+                        | "department"
+                        | "assignment"
+                        | "userId"
+                        | "role"
                 ) {
                     return Err(invalid());
                 }
             }
         }
-        let scope = if matches!(kind, KIND_EXECUTIVE_SHORTAGE | KIND_EXECUTIVE_RECOMMENDATION) {
+        let scope = if kind == KIND_EXECUTIVE_METRIC {
+            let enforced = match enforced.as_deref() {
+                None | Some("false") => false,
+                Some("true") => true,
+                Some(_) => return Err(invalid()),
+            };
+            LaneScope::new_executive_metric(
+                kind,
+                company,
+                branch.as_deref(),
+                metric.as_deref(),
+                shape.as_deref(),
+                enforced,
+                department.as_deref(),
+                assignment.as_deref(),
+                user_id.as_deref(),
+                role.as_deref(),
+                from.as_deref(),
+                to.as_deref(),
+            )?
+        } else if matches!(kind, KIND_EXECUTIVE_SHORTAGE | KIND_EXECUTIVE_RECOMMENDATION) {
             LaneScope::new_executive(
                 kind,
                 company,
@@ -730,6 +764,65 @@ mod tests {
                 .status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[tokio::test]
+    async fn executive_metric_open_and_enforced_arms_are_required() {
+        let state = state();
+        let open = state
+            .read(
+                &headers("company-1"),
+                "acme",
+                "executive-metric",
+                Some(
+                    "metric=planning-shortage-scenarios&shape=month&from=2026-01-01&to=2026-12-31",
+                ),
+            )
+            .await;
+        assert_eq!(open.status(), StatusCode::OK);
+
+        // Enforced arm without its actor binds is refused by the domain.
+        let refused = state
+            .read(
+                &headers("company-1"),
+                "acme",
+                "executive-metric",
+                Some(
+                    "metric=planning-shortage-scenarios&shape=month&enforced=true&from=2026-01-01&to=2026-12-31",
+                ),
+            )
+            .await;
+        assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let enforced = state
+            .read(
+                &headers("company-1"),
+                "acme",
+                "executive-metric",
+                Some(
+                    "metric=proposed-planning-recommendations&shape=branch&enforced=true&assignment=assignment-1&userId=user-1&role=records.write&from=2026-01-01&to=2026-12-31",
+                ),
+            )
+            .await;
+        assert_eq!(enforced.status(), StatusCode::OK);
+
+        // Open arm refuses smuggled enforced binds; bogus selector values fail.
+        for query in [
+            "metric=planning-shortage-scenarios&shape=month&department=dept-1&from=2026-01-01&to=2026-12-31",
+            "metric=planning-shortage-scenarios&shape=month&enforced=yes&from=2026-01-01&to=2026-12-31",
+            "metric=bogus&shape=month&from=2026-01-01&to=2026-12-31",
+            "metric=planning-shortage-scenarios&shape=yearly&from=2026-01-01&to=2026-12-31",
+            "shape=month&from=2026-01-01&to=2026-12-31",
+        ] {
+            let response = state
+                .read(&headers("company-1"), "acme", "executive-metric", Some(query))
+                .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "query: {query}"
+            );
+        }
     }
 
     #[test]
