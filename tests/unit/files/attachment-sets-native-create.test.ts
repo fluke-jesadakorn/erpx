@@ -72,6 +72,19 @@ describe('native generic attachment-set create handler', () => {
     expect(pub).toContain('PostgresAttachmentCreateSet');
   });
 
+  it('exports the link router and request on the public surface', () => {
+    expect(http).toContain('pub fn attachment_link_router(');
+    expect(http).toContain('"/api/v1/holdings/{holding_slug}/attachment-sets/{set_id}/links",\n            post(link_existing_attachment),');
+    expect(pub).toContain('attachment_link_router');
+    expect(pub).toContain('AttachmentLinkHttpRequest');
+    const pg = read('modules/files/server/src/adapters/attachment_link_postgres.rs');
+    const lpub = read('modules/files/server/src/public/attachment_link.rs');
+    expect(pg).toContain('PostgresAttachmentLink');
+    expect(pg).toContain('pg_advisory_xact_lock(hashtextextended($1,0))');
+    expect(lpub).toContain('link_existing_attachment');
+    expect(lpub).toContain('PostgresAttachmentLink');
+  });
+
   it('mirrors the full TS policy registry as Rust data', () => {
     const registry = read(
       'modules/files/server/src/domain/attachment_policy.rs',

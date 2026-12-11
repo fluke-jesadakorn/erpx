@@ -2,8 +2,8 @@
 //! The shared core also hosts the private Supplier Bill content ingress.
 pub use crate::adapters::attachment_http::{
     AttachmentCommandHttpWithdrawRequest, AttachmentContentHttpByAttachmentRequest,
-    AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, AttachmentCreateSetHttpRequest, AttachmentReadHttpBackend,
+    AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, AttachmentCreateSetHttpRequest, AttachmentLinkHttpRequest, AttachmentReadHttpBackend,
     AttachmentReadHttpFuture, AttachmentReadHttpListRequest, AttachmentReadHttpReply,
-    AttachmentReadHttpStatusRequest, AttachmentReadHttpTarget, PmsRecordBindHttpError, PmsRecordBindHttpRequest, attachment_create_set_router, attachment_read_router,
+    AttachmentReadHttpStatusRequest, AttachmentReadHttpTarget, PmsRecordBindHttpError, PmsRecordBindHttpRequest, attachment_create_set_router, attachment_link_router, attachment_read_router,
     attachment_read_router_without_withdraw, attachment_withdraw_router, content_http_reply, pms_record_bind_router,
 };
