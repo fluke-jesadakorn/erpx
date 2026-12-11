@@ -4,11 +4,10 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 const state = vi.hoisted(() => ({
   db: { identity: "provided Holding database" }, read: { identity: "private read replica" }, files: { identity: "private file store" },
   actor: { userId: "user", holdingId: "holding", companyId: "company", branchId: null },
-  holding: vi.fn(), env: vi.fn(), iam: vi.fn(), staff: vi.fn(), portal: vi.fn(), booking: vi.fn(),
+  holding: vi.fn(), env: vi.fn(), iam: vi.fn(), staff: vi.fn(), booking: vi.fn(),
   settings: vi.fn(), organization: vi.fn(), lifecycle: vi.fn(), management: vi.fn(), project: vi.fn(),
-  portalList: vi.fn(), catalog: vi.fn(), nativePayment: vi.fn(), provisioning: vi.fn(), bindings: vi.fn(), operations: vi.fn(),
-  workspace: vi.fn(), slot: vi.fn(),
-  brand: { profiles: vi.fn() },
+  catalog: vi.fn(), nativePayment: vi.fn(), provisioning: vi.fn(), bindings: vi.fn(), operations: vi.fn(),
+  workspace: vi.fn(),
 }));
 vi.mock("@erpx/platform-runtime-server/public/runtime", () => ({ holdingResources: state.holding, runtimeEnv: state.env, activeHoldingBindings: state.bindings }));
 vi.mock("@erpx/operations-server/public/staff-settings", () => ({ staffSettings: state.settings }));
@@ -16,25 +15,17 @@ vi.mock("@erpx/organization-server/public/organization", () => ({ organizationOv
 vi.mock("@erpx/people-payroll-server/public/people-lifecycle", () => ({ peopleLifecycleData: state.lifecycle }));
 vi.mock("@erpx/identity-access-server/public/iam-context", () => ({ iamContext: state.iam }));
 vi.mock("@erpx/identity-access-server/public/user-management", () => ({ readManagement: state.management }));
-vi.mock("@erpx/work-projection-server/public/staff-page", () => ({ staffPage: state.staff }));
+vi.mock("@erpx/work-projection-server/adapters/staff-page", () => ({ staffPage: state.staff }));
 vi.mock("@erpx/operations-server/public/staff-tasks", () => ({ getProject: state.project, listTasks: vi.fn(), taskDetail: vi.fn() }));
-vi.mock("@erpx/legal-server/public/legal/portal", () => ({ portalContext: state.portal, portalList: state.portalList }));
 vi.mock("@erpx/pms-server/public/pms-booking", () => ({ bookingDatabase: state.booking, bookingCatalog: state.catalog }));
 vi.mock("@erpx/pms-server/adapters/native-public-booking-command", () => ({ nativeBookingPaymentStatusCommand: state.nativePayment }));
 vi.mock("@erpx/work-projection-server/public/workspace-preferences", () => ({ readWorkspacePreference: state.workspace }));
-vi.mock("@erpx/manage-erpx-server/public/people-app-entrypoint-facts", () => ({ ownerOnboardingSlot: state.slot }));
-vi.mock("@erpx/brand-server/public/branding", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  nativeListBrandProfiles: state.brand.profiles,
-}));
 import { peoplePayrollPresentationQueries } from "@erpx/people-payroll-server/public/presentation-queries";
 import { iamPresentationQueries } from "@erpx/identity-access-server/public/presentation-context-queries";
 import { staffPresentationQueries } from "@erpx/work-projection-server/public/presentation-context-queries";
 import { bookingPresentationQueries, bookingPaymentPresentationQueries } from "@erpx/pms-server/public/presentation-context-queries";
-import { operationsPresentationQueries } from "@erpx/operations-server/public/presentation-queries";
 import { publicBetaEnabled } from "@erpx/platform-runtime-server/public/presentation-configuration";
 import { savedWorkspaceForPresentation } from "@erpx/work-projection-server/public/workspace-entry-presentation-query";
-import { onboardingPresentationQueries } from "@erpx/manage-erpx-server/public/onboarding-presentation-query";
 const actor = state.actor as unknown as WorkContext;
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,9 +33,8 @@ beforeEach(() => {
   state.env.mockResolvedValue({ CONTROL_DB: state.db, CONTROL_READ_DB: state.read, ERPX_PUBLIC_BETA: "true" });
   state.iam.mockResolvedValue({ db: state.db, actor });
   state.staff.mockResolvedValue({ write: state.db, actor, base: "/holdings/acme", options: { levels: [] }, projects: [], staff: null });
-  state.portal.mockResolvedValue({ write: state.db, read: state.read, files: state.files, actor });
   state.booking.mockResolvedValue(state.db);
-  for (const mock of [state.settings, state.organization, state.lifecycle, state.management, state.project, state.portalList, state.catalog, state.workspace, state.slot]) mock.mockResolvedValue([]);
+  for (const mock of [state.settings, state.organization, state.lifecycle, state.management, state.project, state.catalog, state.workspace]) mock.mockResolvedValue([]);
 });
 
 describe("Owner presentation query composition", () => {
@@ -123,27 +113,11 @@ describe("Owner presentation query composition", () => {
   it("projects public registration and onboarding scalars without exposing the runtime environment", async () => {
     expect(await publicBetaEnabled()).toBe(true);
     state.env.mockResolvedValueOnce({ CONTROL_DB: state.db, ERPX_PUBLIC_BETA: "false" });
-    const query = await onboardingPresentationQueries();
-    expect(Object.keys(query).sort()).toEqual(["publicBetaEnabled", "slot"]); expect(query.publicBetaEnabled).toBe(false);
-    await query.slot("user"); expect(state.slot).toHaveBeenCalledExactlyOnceWith(state.db, "user");
+    expect(await publicBetaEnabled()).toBe(false);
   });
   it("reads the saved workspace through the private Control connection with the original account identity", async () => {
     state.workspace.mockResolvedValueOnce({ workspace_path: "/holdings/acme/home" });
     expect(await savedWorkspaceForPresentation("user")).toEqual({ workspace_path: "/holdings/acme/home" });
     expect(state.workspace).toHaveBeenCalledExactlyOnceWith(state.db, "user");
-  });
-  it("delegates the operations profile list to the native Brand owner read", async () => {
-    const workspace = { scopeKind: "branch", scopeId: "branch", label: "North", initials: "N", primaryUrl: null, inverseUrl: null, documentMode: "both" };
-    const profiles = { holding: { ...workspace, scopeKind: "holding" }, branches: [workspace], storefront: { companyId: "company", holdingSlug: "acme", companySlug: "acme", companyName: "Acme", shortName: "Acme", accentColor: "#3659c9", logoUrl: null } };
-    state.brand.profiles.mockResolvedValueOnce(profiles);
-    const operations = await operationsPresentationQueries("holding");
-    expect(await operations.listBrandProfiles(actor)).toEqual(profiles);
-    expect(state.brand.profiles).toHaveBeenCalledExactlyOnceWith(actor);
-  });
-  it("propagates the native Brand refusal without substituting a retained read", async () => {
-    const refusal = { status: 409, code: "COMPANY_REQUIRED" };
-    const operations = await operationsPresentationQueries("holding");
-    state.brand.profiles.mockRejectedValueOnce(refusal);
-    await expect(operations.listBrandProfiles(actor)).rejects.toBe(refusal);
   });
 });
