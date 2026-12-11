@@ -5,6 +5,7 @@ pub mod activities_native;
 pub mod activity_source;
 pub mod activity_workspace;
 pub mod crm_work;
+pub mod crm_work_http;
 pub mod activity_workspace_http;
 pub mod attachment_policy;
 pub mod collaboration_lead;

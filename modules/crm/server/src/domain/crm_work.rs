@@ -24,6 +24,7 @@
 use crate::domain::activities_native::ActivityActor;
 use crate::domain::activity_workspace::{CrmActivityRow, due_date_millis, work_items};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use serde::Serialize;
 use std::collections::BTreeMap;
 
 pub fn source_invalid() -> BusinessError {
@@ -83,9 +84,16 @@ impl CrmLeadWorkRow {
 /// the retained mappings emitted. `can_act` mirrors the retained
 /// `canAct` key presence: always present for leads, absent for
 /// activities until a purchase stage rewrites the entry.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Wire shape is the retained Work Projection `WorkItem` subset:
+/// `kind` serialises as `type`, absent `canAct`/`actionKind` keys are
+/// omitted (never emitted as `null`), while `blocker` keeps the
+/// retained explicit `null` when there is no blocker.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CrmWorkEntry {
     pub id: String,
+    #[serde(rename = "type")]
     pub kind: &'static str,
     pub title: String,
     pub detail: String,
@@ -93,7 +101,9 @@ pub struct CrmWorkEntry {
     pub status: String,
     pub updated_at: i64,
     pub queue: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub can_act: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub action_kind: Option<&'static str>,
     pub responsible_queue: String,
     pub next_action: String,
@@ -546,5 +556,27 @@ mod tests {
         malformed.close_date = None;
         malformed.due_date = "not-a-date".into();
         assert_eq!(crm_lead_work_entry(&malformed, &actor()).due_at, 0);
+    }
+
+    #[test]
+    fn entry_wire_shape_matches_the_retained_work_item_keys() {
+        let lead = crm_lead_work_entry(&lead("open", Some("discovery"), "owner", 1), &actor());
+        let value = serde_json::to_value(&lead).expect("lead entry serialises");
+        assert_eq!(value["type"], "crm_lead");
+        assert_eq!(value["canAct"], true);
+        assert!(value.get("actionKind").is_none());
+        assert_eq!(value["updatedAt"], 100);
+        assert_eq!(value["responsibleQueue"], "Owner Name");
+        assert_eq!(value["nextAction"], "Review quotation and next sales action");
+        assert_eq!(value["blocker"], serde_json::Value::Null);
+        assert_eq!(value["relationships"], serde_json::json!(["assigned"]));
+
+        let activity = crm_activity_work_entry(&activity("open", "owner", 1), &actor());
+        let value = serde_json::to_value(&activity).expect("activity entry serialises");
+        assert_eq!(value["type"], "crm_activity");
+        // Retained asymmetry: activity items carry no canAct key until a
+        // purchase stage rewrites them.
+        assert!(value.get("canAct").is_none());
+        assert!(value.get("actionKind").is_none());
     }
 }

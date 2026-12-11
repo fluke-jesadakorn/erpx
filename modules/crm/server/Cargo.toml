@@ -106,3 +106,7 @@ path = "../../../tests/unit/crm/rust-crm-collaboration-lead.test.rs"
 [[test]]
 name = "crm_route_compat"
 path = "tests/crm-route-compat.test.rs"
+
+[[test]]
+name = "crm_work_http"
+path = "tests/crm-work-http.test.rs"

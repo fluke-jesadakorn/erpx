@@ -21,9 +21,10 @@ use crate::domain::activities_native::ActivityActor;
 use crate::domain::activity_workspace::CrmActivityRow;
 use crate::domain::crm_work::{
     CrmLeadWorkRow, CrmSalesPurchase, CrmWorkEntry, crm_work_entries, drain_crm_work_entries,
-    purchase_visible,
+    filter_crm_work_entries, purchase_visible,
 };
 use erpx_platform_shared_server::public::BusinessError;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -68,6 +69,129 @@ pub async fn crm_work<R: CrmWorkRead>(
     let mut entries = crm_work_entries(&leads, &activities, actor);
     drain_crm_work_entries(&mut entries, purchase);
     Ok(entries)
+}
+
+/// Composition port for the retained `crmSourceAccess` resolution:
+/// `None` means package enforcement is disabled, `Some` carries the
+/// `sales.crm` purchase facts. The commerce purchase boundary is not
+/// a CRM dependency, so composition supplies the real port; the
+/// fail-closed default below hides the whole source.
+pub trait CrmWorkPurchasePort: Send {
+    fn purchase<'a>(
+        &'a mut self,
+        actor: &'a ActivityActor,
+    ) -> CrmWorkFuture<'a, Option<CrmSalesPurchase>>;
+}
+
+/// Fail-closed purchase port: no purchase facts, so the history gate
+/// returns an empty queue without reading. Mounting this default can
+/// never leak work.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DenyingCrmWorkPurchase;
+
+impl CrmWorkPurchasePort for DenyingCrmWorkPurchase {
+    fn purchase<'a>(
+        &'a mut self,
+        _actor: &'a ActivityActor,
+    ) -> CrmWorkFuture<'a, Option<CrmSalesPurchase>> {
+        Box::pin(async {
+            Ok(Some(CrmSalesPurchase {
+                new_work: false,
+                settle_existing: false,
+                history: false,
+            }))
+        })
+    }
+}
+
+/// Current-authority facts the retained work-filter plan binds beyond
+/// the selected actor: the caller's assignment/role and its
+/// `pms.read` fact (selects the plan variant). `user_id`, company,
+/// branch and department scope come from the [`ActivityActor`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CrmWorkFilterContext {
+    pub assignment_id: String,
+    pub role: String,
+    pub can_pms_read: bool,
+}
+
+/// Composition port for the retained `filterCRMPurchasedWork`
+/// visibility read. Returns the plan rows keyed by
+/// `(kind_token, id)` with kind tokens `"lead"`/`"activity"` and the
+/// plan's per-record `can_act`. Only called in enforced mode with at
+/// least one entry; `ids` are the distinct entry ids in first-seen
+/// order (the retained `[...new Set(ids)]`).
+pub trait CrmWorkFilterPort: Send {
+    fn visible<'a>(
+        &'a mut self,
+        actor: &'a ActivityActor,
+        filter: &'a CrmWorkFilterContext,
+        ids: &'a [String],
+    ) -> CrmWorkFuture<'a, BTreeMap<(String, String), bool>>;
+}
+
+/// Fail-closed filter port: no visible rows, so the filter stage
+/// drops every entry. Mounting this default in enforced mode can
+/// never leak work.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DenyingCrmWorkFilter;
+
+impl CrmWorkFilterPort for DenyingCrmWorkFilter {
+    fn visible<'a>(
+        &'a mut self,
+        _actor: &'a ActivityActor,
+        _filter: &'a CrmWorkFilterContext,
+        _ids: &'a [String],
+    ) -> CrmWorkFuture<'a, BTreeMap<(String, String), bool>> {
+        Box::pin(async { Ok(BTreeMap::new()) })
+    }
+}
+
+/// Full retained `crmWork` composition, in order: a caller without
+/// `commerce.read` gets an empty queue before the purchase is even
+/// resolved; the purchase port resolves `sales.crm` (`None` =
+/// enforcement disabled); [`crm_work`] applies the history gate,
+/// reads, mapping and settle-existing drain; finally, in enforced
+/// mode only and only with entries to filter, the filter port reads
+/// the per-record visibility map and
+/// [`filter_crm_work_entries`] drops/rewrites. In disabled mode the
+/// filter port is never consulted, exactly as the retained adapter
+/// returns items unchanged.
+pub async fn crm_work_purchased<R, P, F>(
+    repository: &mut R,
+    purchase_port: &mut P,
+    filter_port: &mut F,
+    actor: &ActivityActor,
+    filter: &CrmWorkFilterContext,
+) -> Result<Vec<CrmWorkEntry>, BusinessError>
+where
+    R: CrmWorkRead,
+    P: CrmWorkPurchasePort,
+    F: CrmWorkFilterPort,
+{
+    if !actor.has_read {
+        return Ok(Vec::new());
+    }
+    let purchase = purchase_port.purchase(actor).await?;
+    let entries = crm_work(repository, actor, purchase.as_ref()).await?;
+    let Some(purchase) = purchase else {
+        return Ok(entries);
+    };
+    if entries.is_empty() {
+        return Ok(entries);
+    }
+    let mut ids: Vec<String> = Vec::new();
+    for entry in &entries {
+        if !ids.contains(&entry.id) {
+            ids.push(entry.id.clone());
+        }
+    }
+    let visible = filter_port.visible(actor, filter, &ids).await?;
+    Ok(filter_crm_work_entries(
+        entries,
+        &visible,
+        purchase.settle_existing,
+    ))
 }
 
 #[cfg(test)]
@@ -268,5 +392,211 @@ mod tests {
             Err(source_invalid())
         );
         assert_eq!(*fake.activity_calls.lock().unwrap(), 0);
+    }
+
+    struct FixedPurchase {
+        result: Result<Option<CrmSalesPurchase>, BusinessError>,
+        calls: Mutex<usize>,
+    }
+
+    impl FixedPurchase {
+        fn new(result: Result<Option<CrmSalesPurchase>, BusinessError>) -> Self {
+            Self {
+                result,
+                calls: Mutex::new(0),
+            }
+        }
+    }
+
+    impl CrmWorkPurchasePort for FixedPurchase {
+        fn purchase<'a>(
+            &'a mut self,
+            _actor: &'a ActivityActor,
+        ) -> CrmWorkFuture<'a, Option<CrmSalesPurchase>> {
+            *self.calls.lock().unwrap() += 1;
+            let result = std::mem::replace(&mut self.result, Ok(None));
+            Box::pin(async move { result })
+        }
+    }
+
+    struct FixedFilter {
+        visible: Result<BTreeMap<(String, String), bool>, BusinessError>,
+        calls: Mutex<usize>,
+        seen_ids: Mutex<Vec<String>>,
+    }
+
+    impl FixedFilter {
+        fn new(visible: BTreeMap<(String, String), bool>) -> Self {
+            Self {
+                visible: Ok(visible),
+                calls: Mutex::new(0),
+                seen_ids: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl CrmWorkFilterPort for FixedFilter {
+        fn visible<'a>(
+            &'a mut self,
+            _actor: &'a ActivityActor,
+            _filter: &'a CrmWorkFilterContext,
+            ids: &'a [String],
+        ) -> CrmWorkFuture<'a, BTreeMap<(String, String), bool>> {
+            *self.calls.lock().unwrap() += 1;
+            *self.seen_ids.lock().unwrap() = ids.to_vec();
+            let result = std::mem::replace(&mut self.visible, Ok(BTreeMap::new()));
+            Box::pin(async move { result })
+        }
+    }
+
+    fn filter_context() -> CrmWorkFilterContext {
+        CrmWorkFilterContext {
+            assignment_id: "assignment".into(),
+            role: "sales".into(),
+            can_pms_read: false,
+        }
+    }
+
+    #[test]
+    fn denial_skips_purchase_reads_and_filter() {
+        let mut fake = Fake::new();
+        let mut purchase = FixedPurchase::new(Ok(None));
+        let mut filter = FixedFilter::new(BTreeMap::new());
+        let entries = block_on(crm_work_purchased(
+            &mut fake,
+            &mut purchase,
+            &mut filter,
+            &actor(false),
+            &filter_context(),
+        ))
+        .unwrap();
+        assert!(entries.is_empty());
+        assert_eq!(*purchase.calls.lock().unwrap(), 0);
+        assert_eq!(*fake.lead_calls.lock().unwrap(), 0);
+        assert_eq!(*filter.calls.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn disabled_mode_skips_the_filter_stage() {
+        let mut fake = Fake::new();
+        let mut purchase = FixedPurchase::new(Ok(None));
+        let mut filter = FixedFilter::new(BTreeMap::new());
+        let entries = block_on(crm_work_purchased(
+            &mut fake,
+            &mut purchase,
+            &mut filter,
+            &actor(true),
+            &filter_context(),
+        ))
+        .unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[1].can_act, None);
+        assert_eq!(*filter.calls.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn enforced_mode_drains_then_filters_with_deduped_ids() {
+        let mut fake = Fake::new();
+        let draining = CrmSalesPurchase {
+            new_work: false,
+            settle_existing: false,
+            history: true,
+        };
+        let mut purchase = FixedPurchase::new(Ok(Some(draining)));
+        let visible: BTreeMap<(String, String), bool> = [
+            (("lead".to_owned(), "lead-1".to_owned()), true),
+        ]
+        .into_iter()
+        .collect();
+        let mut filter = FixedFilter::new(visible);
+        let entries = block_on(crm_work_purchased(
+            &mut fake,
+            &mut purchase,
+            &mut filter,
+            &actor(true),
+            &filter_context(),
+        ))
+        .unwrap();
+        // Activity row is invisible and drops; the lead row survives
+        // rewritten because settle-existing is not purchased.
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].kind, "crm_lead");
+        assert_eq!(entries[0].can_act, Some(false));
+        assert_eq!(entries[0].action_kind, Some("work"));
+        assert_eq!(
+            *filter.seen_ids.lock().unwrap(),
+            vec!["lead-1".to_owned(), "act-1".to_owned()]
+        );
+    }
+
+    #[test]
+    fn fail_closed_defaults_hide_everything() {
+        let mut fake = Fake::new();
+        let mut purchase = DenyingCrmWorkPurchase;
+        let mut filter = DenyingCrmWorkFilter;
+        let entries = block_on(crm_work_purchased(
+            &mut fake,
+            &mut purchase,
+            &mut filter,
+            &actor(true),
+            &filter_context(),
+        ))
+        .unwrap();
+        assert!(entries.is_empty());
+        assert_eq!(*fake.lead_calls.lock().unwrap(), 0);
+
+        // Enforced purchase with the denying filter drops all rows.
+        let mut fake = Fake::new();
+        let mut purchase = FixedPurchase::new(Ok(Some(CrmSalesPurchase {
+            new_work: true,
+            settle_existing: true,
+            history: true,
+        })));
+        let entries = block_on(crm_work_purchased(
+            &mut fake,
+            &mut purchase,
+            &mut filter,
+            &actor(true),
+            &filter_context(),
+        ))
+        .unwrap();
+        assert!(entries.is_empty());
+    }
+
+    #[test]
+    fn purchase_and_filter_failures_propagate() {
+        let mut fake = Fake::new();
+        let mut purchase = FixedPurchase::new(Err(source_invalid()));
+        let mut filter = FixedFilter::new(BTreeMap::new());
+        assert_eq!(
+            block_on(crm_work_purchased(
+                &mut fake,
+                &mut purchase,
+                &mut filter,
+                &actor(true),
+                &filter_context(),
+            )),
+            Err(source_invalid())
+        );
+        assert_eq!(*fake.lead_calls.lock().unwrap(), 0);
+
+        let mut fake = Fake::new();
+        let mut purchase = FixedPurchase::new(Ok(Some(CrmSalesPurchase {
+            new_work: true,
+            settle_existing: true,
+            history: true,
+        })));
+        let mut filter = FixedFilter::new(BTreeMap::new());
+        filter.visible = Err(source_invalid());
+        assert_eq!(
+            block_on(crm_work_purchased(
+                &mut fake,
+                &mut purchase,
+                &mut filter,
+                &actor(true),
+                &filter_context(),
+            )),
+            Err(source_invalid())
+        );
     }
 }
