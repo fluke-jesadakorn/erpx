@@ -20,6 +20,22 @@
       "path": "brand"
     },
     {
+      "method": "GET",
+      "path": "stock-transit"
+    },
+    {
+      "method": "GET",
+      "path": "stock-transit/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "stock-transit/{id}/{action}"
+    },
+    {
+      "method": "GET",
+      "path": "billing/target"
+    },
+    {
       "method": "POST",
       "path": "talent"
     },

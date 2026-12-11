@@ -49,6 +49,11 @@ use erpx_billing_server::public::target_rollout_http::{
     BillingTargetRolloutHttpBackend, BillingTargetRolloutHttpFuture,
     BillingTargetRolloutHttpRequest, BillingTargetRolloutHttpResponse,
 };
+use erpx_billing_server::public::holding_target_http::{
+    BillingHoldingTargetHttpBackend, BillingHoldingTargetHttpFuture,
+    BillingHoldingTargetHttpRequest, BillingHoldingTargetHttpResponse,
+};
+use erpx_billing_server::public::target::read_target_billing_period;
 use erpx_billing_server::public::workspace::PgBillingWorkspace;
 use erpx_billing_server::public::workspace::{BillingActor, BillingWorkspace, billing_workspace};
 use erpx_identity_access_server::public::{
@@ -902,6 +907,73 @@ impl<C: Clock + Send + Sync + 'static> BillingService<C> {
             .await
     }
 
+    pub async fn target_period(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        month: String,
+    ) -> Result<BillingHoldingTargetHttpResponse, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        let control = self.control.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(move || Ok(selection)),
+                Self::access(),
+                BillingSources,
+                move |_connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let control = control.clone();
+                    let month = month.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        current.require_permission("records.read")?;
+                        let selected = current.selection();
+                        let workspace = selected.workspace();
+                        let assignment = selected.assignment();
+                        forecast_holding_scope(
+                            assignment.role.as_str(),
+                            assignment.scope_kind,
+                            workspace.branch_id.is_some(),
+                            workspace.department_id.is_some(),
+                        )?;
+                        forecast_company_authority(
+                            current.has_permission("manage_erpx.access"),
+                        )?;
+                        let mut connection = control.raw().acquire().await.map_err(|_| {
+                            PgTransactionError::Business(unavailable())
+                        })?;
+                        let view = read_target_billing_period(
+                            &mut connection,
+                            &holding,
+                            &month,
+                            clock.now(),
+                        )
+                        .await?;
+                        Ok(BillingHoldingTargetHttpResponse {
+                            view,
+                            context: serde_json::json!({
+                                "userId": current.user_id().as_str(),
+                                "holdingId": holding.as_str(),
+                                "companyId": company.as_str(),
+                            }),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
     pub async fn invoice<Input>(
         &self,
         host: &str,
@@ -1286,6 +1358,60 @@ impl<C: Clock + Send + Sync + 'static>
                     selection,
                     request.platform_customer.is_some(),
                 )
+                .await
+                .map_err(business)
+        })
+    }
+}
+
+pub struct BillingTargetBackend<C> {
+    policy: Arc<AccountPolicy>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    service: Arc<BillingService<C>>,
+}
+
+impl<C: Clock + Send + Sync + 'static> BillingTargetBackend<C> {
+    pub fn new(
+        policy: Arc<AccountPolicy>,
+        scopes: Arc<dyn BusinessScopeSlugs>,
+        service: Arc<BillingService<C>>,
+    ) -> Self {
+        Self { policy, scopes, service }
+    }
+
+    fn context(
+        &self,
+        headers: &erpx_platform_runtime_server::public::http_support::HeaderMap,
+    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+            return Err(not_found());
+        }
+        let (branch, department) = self.scopes.slugs(headers)?;
+        Ok((
+            inbound.into_proof(),
+            HoldingWorkspaceRequest {
+                company_id: self.service.company().clone(),
+                branch_slug: branch,
+                department_slug: department,
+                expected: None,
+                mutation: false,
+            },
+        ))
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> BillingHoldingTargetHttpBackend
+    for BillingTargetBackend<C>
+{
+    fn target<'a>(
+        &'a self,
+        request: BillingHoldingTargetHttpRequest<'a>,
+    ) -> BillingHoldingTargetHttpFuture<'a, BillingHoldingTargetHttpResponse> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .target_period(request.host, proof, selection, request.month.to_owned())
                 .await
                 .map_err(business)
         })

@@ -4848,6 +4848,7 @@ async fn assemble_checked(
         let mut position_gpo_targets = Vec::new();
         let mut billing_targets = Vec::new();
         let mut billing_forecast_targets = Vec::new();
+        let mut billing_holding_target_targets = Vec::new();
         let mut billing_invoice_targets = Vec::new();
         let mut billing_rollout_targets = Vec::new();
         let mut billing_provider_targets = Vec::new();
@@ -5001,6 +5002,8 @@ async fn assemble_checked(
         let mut crm_workspace_detail_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_guest_history_targets = Vec::new();
+        #[cfg(feature = "existing-business")]
+        let mut crm_route_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut crm_command_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -5467,7 +5470,16 @@ async fn assemble_checked(
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                         origin: format!("https://{}", holding.host),
-                        backend: crm_backend,
+                        backend: crm_backend.clone(),
+                    },
+                );
+                crm_route_targets.push(
+                    erpx_crm_server::public::crm_route_http::CrmRouteHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        guest_backend: crm_backend.clone(),
+                        workspace_backend: crm_backend.clone(),
                     },
                 );
                 crm_command_targets.push(
@@ -7716,6 +7728,18 @@ async fn assemble_checked(
                         backend: billing_backend.clone(),
                     },
                 );
+                billing_holding_target_targets.push(
+                    erpx_billing_server::public::holding_target_http::BillingHoldingTargetHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(crate::billing::BillingTargetBackend::new(
+                            config.policy.clone(),
+                            Arc::new(FinanceJournalReadScopeHeaders),
+                            billing_service.clone(),
+                        )),
+                    },
+                );
                 billing_forecast_targets.push(
                     erpx_billing_server::public::forecast_http::BillingForecastHttpTarget {
                         host: holding.host.clone(),
@@ -8970,6 +8994,14 @@ async fn assemble_checked(
                     .map_err(|_| "PRIVATE_API_BILLING_CONFIGURATION_INVALID")?,
             );
         }
+        if !billing_holding_target_targets.is_empty() {
+            router = router.merge(
+                erpx_billing_server::public::holding_target_http::billing_holding_target_router(
+                    billing_holding_target_targets,
+                )
+                .map_err(|_| "PRIVATE_API_BILLING_TARGET_CONFIGURATION_INVALID")?,
+            );
+        }
         if !billing_invoice_targets.is_empty() {
             router = router.merge(
                 erpx_billing_server::public::invoice_http::billing_invoice_router(
@@ -9541,6 +9573,13 @@ async fn assemble_checked(
                     crm_guest_history_targets,
                 )
                 .map_err(|_| "PRIVATE_API_CRM_GUEST_HISTORY_ROUTER_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !crm_route_targets.is_empty() {
+            router = router.merge(
+                erpx_crm_server::public::crm_route_http::crm_route_http_router(crm_route_targets)
+                    .map_err(|_| "PRIVATE_API_CRM_ROUTE_ROUTER_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -11433,6 +11472,7 @@ async fn assemble_checked(
             let mut landed_cost_targets = Vec::new();
             let mut landed_cost_detail_targets = Vec::new();
             let mut reorder_targets = Vec::new();
+            let mut transit_read_targets = Vec::new();
             for (holding_id, companies) in &config.inventory_availability_reads {
                 let index = config
                     .holdings
@@ -11546,6 +11586,13 @@ async fn assemble_checked(
                         }),
                     });
                 }
+                transit_read_targets.push((
+                    erpx_inventory_server::public::native_transit_reads::TransitTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                    },
+                    pools[index + 1].clone(),
+                ));
             }
             router = router.merge(
                 inventory_availability_http_router(
@@ -11563,6 +11610,14 @@ async fn assemble_checked(
                         stock_targets,
                     )
                     .map_err(|_| "PRIVATE_API_INVENTORY_AVAILABILITY_CONFIGURATION_INVALID")?,
+                );
+            }
+            if !transit_read_targets.is_empty() {
+                router = router.merge(
+                    erpx_inventory_server::public::native_transit_reads::router_for_holdings(
+                        transit_read_targets,
+                    )
+                    .map_err(|_| "PRIVATE_API_INVENTORY_TRANSIT_CONFIGURATION_INVALID")?,
                 );
             }
             if !transit_targets.is_empty() {
