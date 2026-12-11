@@ -1,8 +1,10 @@
 import {afterEach,beforeAll,beforeEach,expect,it,vi} from "vitest";
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
-import {benefitWorkItems} from "@erpx/benefits-server/domain/benefits";
+import type {benefitWork} from "@erpx/benefits-server/public/benefits-native-read";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
+
+type NativeBenefitWork=typeof benefitWork;
 
 type Fixture=Awaited<ReturnType<typeof expenseFixture>>;
 let f:Fixture;
@@ -23,8 +25,9 @@ async function worker(actor:WorkContext){
  * authority: workspace scoping, reviewer/personal views, package denial, detail
  * history and payroll are proved by benefits.rust-benefits-workspace.integration
  * and benefits.rust-benefits-workspace-postgres.integration. This suite keeps a
- * PostgreSQL oracle for the retained TypeScript work projection and seeds the
- * exact source rows those native reads consume; it never re-creates a TS reader. */
+ * PostgreSQL oracle for the seeded source rows the native reads consume; the
+ * TypeScript work projection is retired (W287) and the native benefit_work
+ * mapping owns the queue derivation; it never re-creates a TS reader. */
 async function seededBenefits(subject:WorkContext){
  const {person_id,engagement_id}=await worker(subject),plan=`plan-${key()}`,window=`window-${key()}`,dependent=`dependent-${key()}`,election=`election-${key()}`,now=Date.now();
  await db.batch([
@@ -64,12 +67,16 @@ it("seeds the election detail source with history and no released payroll",async
  expect(await db.prepare("SELECT id FROM benefit_payroll_inputs WHERE election_id=?").bind(seeded.election).first()).toBeNull();
 });
 
-it("derives the owner Benefits work queue from the current employee election",async()=>{
- const seeded=await seededBenefits(f.claimant),employee=await worker(f.claimant),rows=await elections(f.company),person={id:employee.person_id},reviewerPerson=await worker(f.owner);
- const own=benefitWorkItems(rows,person,f.claimant.userId,false).find(row=>row.id===seeded.election)!;
- const reviewed=benefitWorkItems(rows,{id:reviewerPerson.person_id},f.owner.userId,true).find(row=>row.id===seeded.election)!;
- expect(own).toMatchObject({id:seeded.election,type:"benefit_enrollment",status:"elected",queue:"todo",canAct:true,relationships:["requested"]});
- expect(reviewed).toMatchObject({id:seeded.election,queue:"waiting",canAct:false,relationships:["team"]});
+it("seeds an active own election as the native work-queue source row",async()=>{
+ // The TS benefitWorkItems projection is retired; the public declare surface
+ // carries no runtime reader and the native domain/benefit_work.rs mapping
+ // owns queue, canAct and relationship derivation (proved by the Rust suites).
+ const nativeWork:NativeBenefitWork|undefined=undefined;
+ expect(nativeWork).toBeUndefined();
+ expect((await import("@erpx/benefits-server/public/benefits-native-read")).benefitWork).toBeUndefined();
+ const seeded=await seededBenefits(f.claimant),employee=await worker(f.claimant);
+ expect(await elections(f.company,employee.person_id)).toEqual([expect.objectContaining({id:seeded.election,status:"elected",person_id:employee.person_id})]);
+ expect((await elections(f.company)).map(row=>row.person_id)).toEqual([employee.person_id]);
 });
 
 it("requires the actual Benefits addon before the native reader serves retained history",async()=>{
