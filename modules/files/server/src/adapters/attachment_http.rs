@@ -27,6 +27,8 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 0;
 const COMMAND_BODY_LIMIT: usize = 8 * 1024;
+const CREATE_SET_BODY_LIMIT: usize = 2 * 1024 * 1024;
+const COMPONENT_KINDS: [&str; 6] = ["record", "action", "line", "event", "message", "publication"];
 const CONTENT_BODY_LIMIT: usize = 10 * 1024 * 1024;
 
 pub type AttachmentReadHttpFuture<'a, T, E = BusinessError> =
@@ -53,6 +55,23 @@ pub struct AttachmentCommandHttpWithdrawRequest<'a> {
     pub headers: &'a HeaderMap,
     pub link_id: &'a str,
     pub reason: &'a str,
+    pub command_key: &'a str,
+}
+
+/// One bounded generic create-set command. The router proves exact
+/// Host/Origin/JSON/schema/key shape; the composition backend owns the
+/// current WorkContext, target write authorization, recorded-replay and
+/// draft-reuse semantics of the retained `createAttachmentSet` writer.
+pub struct AttachmentCreateSetHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub target_type: &'a str,
+    pub target_id: &'a str,
+    pub component_kind: &'a str,
+    pub component_ref: Option<&'a str>,
+    pub purpose_key: &'a str,
+    pub expected_target_version: i64,
     pub command_key: &'a str,
 }
 
@@ -196,6 +215,14 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply>;
+    /// Generic bare-path create stays fail-closed until the composition
+    /// backend mounts the write-authoritative creator behind this seam.
+    fn create_set<'a>(
+        &'a self,
+        _: AttachmentCreateSetHttpRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
     fn bind_pms_record<'a>(
         &'a self,
         _: PmsRecordBindHttpRequest<'a>,
@@ -300,6 +327,24 @@ fn error_response(error: BusinessError) -> Response {
     )
         .into_response()
 }
+fn validation_failed() -> BusinessError {
+    BusinessError::invalid("VALIDATION_FAILED", "Invalid file set.")
+}
+
+fn created(body: Value) -> Response {
+    let mut response = (StatusCode::CREATED, Json(body)).into_response();
+    for (name, value) in [
+        (header::CACHE_CONTROL, "private, no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
 fn bounded(body: Value) -> Response {
     let mut response = (StatusCode::OK, Json(body)).into_response();
     for (name, value) in [
@@ -667,25 +712,34 @@ fn ordinary_content_response(
 pub fn attachment_read_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, true, false, false)
+    routes(targets, true, true, false, false, false)
 }
 
 pub fn attachment_read_router_without_withdraw(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, false, false, false)
+    routes(targets, true, false, false, false, false)
 }
 
 pub fn attachment_withdraw_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, true, true, false)
+    routes(targets, false, true, true, false, false)
+}
+
+/// Bare-path generic `POST /attachment-sets` create. Kept on its own router
+/// so composition can mount it beside the existing GET list router without
+/// changing either one's registered verbs.
+pub fn attachment_create_set_router(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, false, false, false, false, true)
 }
 
 pub fn pms_record_bind_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, false, false, true)
+    routes(targets, false, false, false, true, false)
 }
 
 fn routes(
@@ -694,6 +748,7 @@ fn routes(
     withdraw: bool,
     public_withdrawal: bool,
     pms_record_bind: bool,
+    create_set: bool,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -744,6 +799,12 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-brand-content",
             get(shared_brand_content),
+        );
+    }
+    if create_set {
+        router = router.route(
+            "/api/v1/holdings/{holding_slug}/attachment-sets",
+            post(create_attachment_set),
         );
     }
     if reads {
@@ -865,6 +926,94 @@ async fn content_owner(
     .await;
     match result {
         Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Mirror of the retained route's zod `createSchema`: lengths are UTF-16
+/// code-unit counts, exactly as zod measures JavaScript strings.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CreateSetBody {
+    target_type: String,
+    target_id: String,
+    component_kind: String,
+    #[serde(default)]
+    component_ref: Option<String>,
+    purpose_key: String,
+    expected_target_version: i64,
+}
+
+fn js_len(value: &str) -> usize {
+    value.encode_utf16().count()
+}
+
+fn validate_create_set(body: &CreateSetBody) -> Result<(), BusinessError> {
+    let valid = (1..=80).contains(&js_len(&body.target_type))
+        && (1..=180).contains(&js_len(&body.target_id))
+        && COMPONENT_KINDS.contains(&body.component_kind.as_str())
+        && body
+            .component_ref
+            .as_deref()
+            .is_none_or(|value| js_len(value) <= 180)
+        && (1..=80).contains(&js_len(&body.purpose_key))
+        && (1..=9_007_199_254_740_991).contains(&body.expected_target_version);
+    if valid {
+        Ok(())
+    } else {
+        Err(validation_failed())
+    }
+}
+
+async fn create_attachment_set(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        let target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some_and(|value| !value.is_empty()) {
+            return Err(malformed());
+        }
+        // Retained route: a present Origin must equal the public origin; an
+        // absent Origin is not rejected at the router (backend still owns
+        // the current WorkContext resolution).
+        let origin = unique_header(&headers, header::ORIGIN)?;
+        if origin.is_some_and(|origin| origin != target.origin) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        json_content_type(&headers)?;
+        let bytes = to_bytes(request.into_body(), CREATE_SET_BODY_LIMIT)
+            .await
+            .map_err(|_| validation_failed())?;
+        let body: CreateSetBody =
+            serde_json::from_slice(&bytes).map_err(|_| validation_failed())?;
+        validate_create_set(&body)?;
+        let key = command_key(&headers)?;
+        target
+            .backend
+            .create_set(AttachmentCreateSetHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                target_type: &body.target_type,
+                target_id: &body.target_id,
+                component_kind: &body.component_kind,
+                component_ref: body.component_ref.as_deref(),
+                purpose_key: &body.purpose_key,
+                expected_target_version: body.expected_target_version,
+                command_key: &key,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => created(reply.value()),
         Err(error) => error_response(error),
     }
 }
@@ -1367,6 +1516,30 @@ mod tests {
         ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
             Box::pin(async { Err(denied()) })
         }
+        fn create_set<'a>(
+            &'a self,
+            request: AttachmentCreateSetHttpRequest<'a>,
+        ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+            self.seen.lock().unwrap().push(format!(
+                "create|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                request.target_type,
+                request.target_id,
+                request.component_kind,
+                request.component_ref.unwrap_or("-"),
+                request.purpose_key,
+                request.expected_target_version,
+                request.command_key,
+                request.headers[header::COOKIE].to_str().unwrap(),
+            ));
+            Box::pin(async move {
+                Ok(AttachmentReadHttpReply {
+                    data: serde_json::json!({"id": "set-1"}),
+                    context: serde_json::json!({"holdingSlug": "acme"}),
+                })
+            })
+        }
         fn shared_supplier_bill_content<'a>(
             &'a self,
             request: AttachmentContentHttpByLinkRequest<'a>,
@@ -1839,6 +2012,145 @@ mod tests {
         assert_eq!(status, 503);
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&body).unwrap()["error"]["code"],
+            "ATTACHMENT_CONTENT_UNAVAILABLE"
+        );
+    }
+
+    #[tokio::test]
+    async fn create_set_post_mirrors_retained_route_contract() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = attachment_create_set_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe {
+                seen: seen.clone(),
+                broken: false,
+            }),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let valid_body = r#"{"targetType":"leave_request","targetId":"leave-1","componentKind":"record","purposeKey":"evidence","expectedTargetVersion":3}"#;
+        let post = |path: &str, host: &str, extra: &str, body: &str| {
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: command-key-1\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n{body}",
+                body.len(),
+            )
+        };
+        let path = "/api/v1/holdings/acme/attachment-sets";
+
+        let (status, headers, body) = http(addr, post(path, "acme.example.test", "", valid_body)).await;
+        assert_eq!(status, 201);
+        assert!(headers.contains("cache-control: private, no-store"));
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"data": {"id": "set-1"}, "context": {"holdingSlug": "acme"}})
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                "create|acme.example.test|acme|leave_request|leave-1|record|-|evidence|3|command-key-1|erpx=session",
+            ]
+        );
+
+        let with_ref = r#"{"targetType":"leave_request","targetId":"leave-1","componentKind":"line","componentRef":"line-9","purposeKey":"evidence","expectedTargetVersion":3}"#;
+        let (status, _, _) = http(addr, post(path, "acme.example.test", "", with_ref)).await;
+        assert_eq!(status, 201);
+        assert_eq!(
+            seen.lock().unwrap().last().unwrap(),
+            "create|acme.example.test|acme|leave_request|leave-1|line|line-9|evidence|3|command-key-1|erpx=session"
+        );
+
+        for (raw, expected) in [
+            // Foreign Origin fails closed before the backend.
+            (
+                post(path, "acme.example.test", "", valid_body)
+                    .replace("Origin: https://acme.example.test", "Origin: https://evil.example.test"),
+                403,
+            ),
+            // Missing Idempotency-Key.
+            (
+                post(path, "acme.example.test", "", valid_body).replace("Idempotency-Key: command-key-1\r\n", ""),
+                422,
+            ),
+            // componentKind outside the retained enum.
+            (
+                post(
+                    path,
+                    "acme.example.test",
+                    "",
+                    &valid_body.replace("\"record\"", "\"bogus\""),
+                ),
+                422,
+            ),
+            // expectedTargetVersion must be a positive int.
+            (
+                post(
+                    path,
+                    "acme.example.test",
+                    "",
+                    &valid_body.replace(":3}", ":0}"),
+                ),
+                422,
+            ),
+            // Unknown target fields are denied.
+            (
+                post(
+                    path,
+                    "acme.example.test",
+                    "",
+                    &valid_body.replace("\"expectedTargetVersion\"", "\"extra\":1,\"expectedTargetVersion\""),
+                ),
+                422,
+            ),
+            // Query strings are not part of the bare-path contract.
+            (
+                post(&format!("{path}?targetType=leave_request"), "acme.example.test", "", valid_body),
+                422,
+            ),
+            // Unregistered Host/Holding pair.
+            (post(path, "foreign.example.test", "", valid_body), 404),
+            // Wrong method on the bare path.
+            (
+                format!(
+                    "GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n"
+                ),
+                405,
+            ),
+        ] {
+            let (status, _, _) = http(addr, raw).await;
+            assert_eq!(status, expected);
+        }
+        // Only the two valid creates reached the backend.
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn create_set_default_backend_stays_unavailable() {
+        let router = attachment_create_set_router(vec![target(
+            "acme.example.test",
+            Arc::new(DefaultBackend),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let body = r#"{"targetType":"leave_request","targetId":"leave-1","componentKind":"record","purposeKey":"evidence","expectedTargetVersion":3}"#;
+        let (status, _, bytes) = http(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/attachment-sets HTTP/1.1\r\nHost: acme.example.test\r\nCookie: erpx=session\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: command-key-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            ),
+        )
+        .await;
+        assert_eq!(status, 503);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],
             "ATTACHMENT_CONTENT_UNAVAILABLE"
         );
     }
