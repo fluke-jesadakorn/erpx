@@ -7,6 +7,7 @@
 //! No SQL and no I/O belong in this file.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 pub const LIST_OPERATION: &str = "legal.portal.list.read";
 pub const DETAIL_OPERATION: &str = "legal.portal.detail.read";
@@ -14,6 +15,7 @@ pub const DOWNLOAD_OPERATION: &str = "legal.portal.download.read";
 pub const COMMAND_OPERATION: &str = "legal.portal.command";
 pub const UPLOAD_OPERATION: &str = "legal.portal.upload";
 pub const QUICK_ACCESS_OPERATION: &str = "legal.portal.quick-access";
+pub const SNAPSHOT_OPERATION: &str = "legal.portal.presentation-snapshot";
 pub const QUICK_ACCESS_SURFACE: &str = "legal_portal";
 pub const BODY_LIMIT: usize = 4096;
 pub const MAX_SLUG: usize = 128;
@@ -863,9 +865,125 @@ pub struct PortalDetailWire {
     pub billing: Vec<serde_json::Value>,
 }
 
+/// `legalPortalPurchaseControls` result: every-code settle/history flags
+/// plus the first capability's revision. Absent entirely at `disabled`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalPurchaseWire {
+    pub settle_existing: bool,
+    pub history: bool,
+    pub revision: String,
+}
+
+/// Exact `portalSnapshot` selected-detail shape: the `portalDetail`
+/// aggregate plus `signingEnabled:false` and, unless the enforcement mode
+/// is `disabled`, the purchase controls. `purchase` is omitted (never
+/// `null`) when absent, exactly like the retired spread.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalSnapshotDetailWire {
+    pub share_id: String,
+    pub doc: Option<serde_json::Value>,
+    pub comments: Vec<serde_json::Value>,
+    pub envelopes: Vec<serde_json::Value>,
+    pub kind: String,
+    pub billing: Vec<serde_json::Value>,
+    pub signing_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purchase: Option<PortalPurchaseWire>,
+}
+
+/// The Holding transaction's unit result before preferences and the
+/// command scope join it. `initial_detail` is omitted when no share was
+/// selected, exactly like the retired `initialDetail: undefined`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalSnapshotUnitWire {
+    pub initial: Vec<PortalShareWire>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_detail: Option<PortalSnapshotDetailWire>,
+}
+
+/// Exact `legalPortalPresentationSnapshot` result shape consumed by the
+/// legal-portal page: `{initial, initialDetail?, preferences,
+/// commandScope}` in one unit.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalSnapshotWire {
+    pub initial: Vec<PortalShareWire>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_detail: Option<PortalSnapshotDetailWire>,
+    pub preferences: QuickAccessPreferenceWire,
+    pub command_scope: String,
+}
+
+/// `commandScope`: sha256 hex of `JSON.stringify([holdingId, userId,
+/// sessionId])`, exactly like the retired presentation snapshot.
+pub fn command_scope(holding_id: &str, user_id: &str, session_id: &str) -> String {
+    let input = serde_json::json!([holding_id, user_id, session_id]).to_string();
+    let digest = Sha256::digest(input.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_wire_omits_absent_detail_and_purchase_like_the_retired_spread() {
+        let wire = PortalSnapshotWire {
+            initial: vec![],
+            initial_detail: None,
+            preferences: QuickAccessPreferenceWire {
+                pinned_ids: None,
+                version: 2,
+            },
+            command_scope: "scope".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&wire).unwrap(),
+            serde_json::json!({"initial":[],"preferences":{"pinnedIds":null,"version":2},"commandScope":"scope"})
+        );
+        let detail = PortalSnapshotDetailWire {
+            share_id: "s1".into(),
+            doc: None,
+            comments: vec![],
+            envelopes: vec![],
+            kind: "standard".into(),
+            billing: vec![],
+            signing_enabled: false,
+            purchase: None,
+        };
+        let value = serde_json::to_value(&detail).unwrap();
+        assert_eq!(value["signingEnabled"], false);
+        assert!(value.get("purchase").is_none(), "{value}");
+        let with_purchase = PortalSnapshotDetailWire {
+            purchase: Some(PortalPurchaseWire {
+                settle_existing: true,
+                history: false,
+                revision: "rev-1".into(),
+            }),
+            ..detail
+        };
+        assert_eq!(
+            serde_json::to_value(&with_purchase).unwrap()["purchase"],
+            serde_json::json!({"settleExisting":true,"history":false,"revision":"rev-1"})
+        );
+    }
+
+    #[test]
+    fn command_scope_is_the_sha256_of_the_retired_json_triple() {
+        let expected = {
+            let digest = Sha256::digest(br#"["holding-1","user-1","session-1"]"#);
+            digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        };
+        assert_eq!(command_scope("holding-1", "user-1", "session-1"), expected);
+        assert_eq!(expected.len(), 64);
+        assert_ne!(
+            command_scope("holding-1", "user-1", "session-2"),
+            expected
+        );
+    }
 
     #[test]
     fn slug_key_and_predicate_bounds_match_the_retired_guards() {

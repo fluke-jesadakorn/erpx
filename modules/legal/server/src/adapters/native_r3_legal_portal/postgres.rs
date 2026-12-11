@@ -24,12 +24,13 @@ use super::application::{
     PortalDetailSource, PortalDownloadAudit, PortalDownloadDeniedFacts, PortalDownloadSource,
     PortalFileBytes, PortalFileBytesWire, PortalFileReadFacts, PortalFuture, PortalIdentifiers,
     PortalPreferences, PortalReceipt, PortalRecoveryReceipt, PortalRecoveryStageFacts,
-    PortalSaveInput, PortalSource, PortalUploadInput, PortalUploadRecoverySource,
-    PortalUploadStore, PortalViewFacts,
+    PortalSaveInput, PortalSnapshotInput, PortalSnapshotSource, PortalSource, PortalUploadInput,
+    PortalUploadRecoverySource, PortalUploadStore, PortalViewFacts, normalize_billing,
 };
 use super::domain::{
-    PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalRecoveryStageWire, PortalShareFactsWire,
-    PortalShareFullWire, PortalShareWire, QuickAccessPreferenceWire, valid_predicate,
+    PURCHASE_PREDICATE_OPEN, PortalDocumentWire, PortalEnforcementMode, PortalPurchaseWire,
+    PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire, PortalShareWire,
+    PortalSnapshotDetailWire, PortalSnapshotUnitWire, QuickAccessPreferenceWire, valid_predicate,
 };
 
 pub const SHARES_SQL: &str = concat!(
@@ -446,6 +447,321 @@ impl PortalDetailAudit for PgPortalDetailAudit {
                 .await
                 .map_err(|_| unavailable())?;
             Ok(())
+        })
+    }
+}
+
+/// The snapshot source image (`legal_rd_portal_snapshot_image_open`):
+/// the whole-collection JSON the retired snapshot read sampled before
+/// and after its unit. Binds are the retired order — envelopes signer
+/// user, billing creator, lowercased email, user, selected-null check
+/// (`$5::text IS NULL`, always bound `NULL` by the snapshot read) and
+/// the selected share id. The trailing `AND TRUE` is the purchase slot.
+pub const SNAPSHOT_IMAGE_SQL: &str = concat!(
+    "SELECT COALESCE(jsonb_agg(jsonb_build_object(",
+    "'share',to_jsonb(s),'item',to_jsonb(i),'document',to_jsonb(d),",
+    "'settings',(SELECT to_jsonb(settings) FROM legal_settings settings WHERE settings.company_id=i.company_id),",
+    "'destructions',(SELECT jsonb_agg(to_jsonb(destruction) ORDER BY destruction.id) FROM legal_destructions destruction WHERE destruction.item_id=i.id),",
+    "'comments',(SELECT jsonb_agg(to_jsonb(comment) ORDER BY comment.id) FROM legal_comments comment WHERE comment.item_id=i.id AND comment.document_id=d.id AND comment.visibility='external'),",
+    "'envelopes',(SELECT jsonb_agg(jsonb_build_object('envelope',to_jsonb(envelope),'signer',to_jsonb(signer)) ORDER BY envelope.id) FROM legal_envelopes envelope JOIN legal_signers signer ON signer.envelope_id=envelope.id WHERE envelope.item_id=i.id AND envelope.document_id=d.id AND signer.user_id=$1),",
+    "'billing',(SELECT jsonb_agg(to_jsonb(entry) ORDER BY entry.id) FROM legal_counsel_entries entry WHERE entry.item_id=i.id AND entry.created_by=$2)",
+    ") ORDER BY s.id),'[]'::jsonb)::text image ",
+    "FROM legal_shares s JOIN legal_items i ON i.id=s.item_id JOIN legal_documents d ON d.id=s.document_id AND d.item_id=i.id ",
+    "WHERE lower(s.email)=$3 AND (s.user_id IS NULL OR s.user_id=$4) AND ($5::text IS NULL OR s.id=$6) AND s.revoked_at IS NULL ",
+    "AND s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND TRUE"
+);
+
+/// The snapshot-image statement under `predicate` (open or enforced):
+/// only the trailing purchase slot is spliced; binds are identical.
+pub fn snapshot_image_sql(predicate: &str) -> Result<String, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    Ok(SNAPSHOT_IMAGE_SQL.replacen("AND TRUE", &format!("AND {predicate}"), 1))
+}
+
+fn snapshot_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "LEGAL_SHARE_CHANGED",
+        "The shared Legal collection changed.",
+    )
+}
+
+async fn snapshot_image_on(
+    connection: &mut PgConnection,
+    actor: &PortalActor,
+    sql: &str,
+) -> Result<String, BusinessError> {
+    let row = sqlx::query(AssertSqlSafe(sql))
+        .bind(actor.user_id.clone())
+        .bind(actor.user_id.clone())
+        .bind(actor.email.clone())
+        .bind(actor.user_id.clone())
+        .bind(Option::<String>::None)
+        .bind(Option::<String>::None)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?
+        .ok_or_else(unavailable)?;
+    row.try_get("image").map_err(|_| corrupt())
+}
+
+/// The commercial purchase-controls read (`legalPortalPurchaseControls`)
+/// on the snapshot transaction connection: company purchase facts and
+/// capability decisions stay commercial-owned; composition supplies
+/// this store. Runs only when the mode is not `disabled`.
+pub trait PortalPurchaseControlStore: Send + Sync {
+    fn controls<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        company_id: &'a str,
+        kind: &'a str,
+        mode: PortalEnforcementMode,
+    ) -> PortalFuture<'a, PortalPurchaseWire>;
+}
+
+/// Per-Holding atomic snapshot source. One transaction on the verified
+/// Holding's pool: image, list, optional detail + `portal.view` audit +
+/// purchase controls, image again (a change conflicts and rolls the
+/// audit back), then the control-pool session re-assertion before
+/// commit. The retired cross-owner read locks and finance flush stay
+/// censused composition blockers (see `ENFORCED_PREDICATE_BLOCKERS`).
+pub struct PgPortalSnapshotSource {
+    pools: BTreeMap<String, DatabasePool>,
+    control: DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+    identifiers: Arc<dyn PortalIdentifiers>,
+    controls: Option<Arc<dyn PortalPurchaseControlStore>>,
+}
+
+impl PgPortalSnapshotSource {
+    pub fn for_holdings(
+        entries: Vec<(String, DatabasePool)>,
+        control: DatabasePool,
+        clock: Arc<dyn Clock + Send + Sync>,
+        identifiers: Arc<dyn PortalIdentifiers>,
+        controls: Option<Arc<dyn PortalPurchaseControlStore>>,
+    ) -> Result<Self, BusinessError> {
+        Ok(Self {
+            pools: pools_for_holdings(entries)?,
+            control,
+            clock,
+            identifiers,
+            controls,
+        })
+    }
+}
+
+fn snapshot_business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => unavailable(),
+    }
+}
+
+impl PortalSnapshotSource for PgPortalSnapshotSource {
+    fn snapshot<'a>(
+        &'a self,
+        input: &'a PortalSnapshotInput<'a>,
+    ) -> PortalFuture<'a, PortalSnapshotUnitWire> {
+        let pool = detail_pool(&self.pools, input.context_key);
+        let control = self.control.clone();
+        let clock = self.clock.clone();
+        let identifiers = self.identifiers.clone();
+        let controls = self.controls.clone();
+        let actor = input.actor.clone();
+        let audience = input.audience.map(ToOwned::to_owned);
+        let environment = input.environment.map(ToOwned::to_owned);
+        let predicate = input.predicate.to_owned();
+        let selected = input.selected.map(ToOwned::to_owned);
+        let purchase_mode = input.purchase_mode;
+        Box::pin(async move {
+            let pool = pool?;
+            let shares = shares_sql(&predicate)?;
+            let detail_sql = share_detail_sql(&predicate)?;
+            let image_sql = snapshot_image_sql(&predicate)?;
+            PgUnitOfWork::new(pool)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let control = control.clone();
+                    let clock = clock.clone();
+                    let identifiers = identifiers.clone();
+                    let controls = controls.clone();
+                    let actor = actor.clone();
+                    let audience = audience.clone();
+                    let environment = environment.clone();
+                    let shares = shares.clone();
+                    let detail_sql = detail_sql.clone();
+                    let image_sql = image_sql.clone();
+                    let selected = selected.clone();
+                    Box::pin(async move {
+                        let before =
+                            snapshot_image_on(&mut *connection, &actor, &image_sql).await?;
+                        let rows = sqlx::query(AssertSqlSafe(shares.as_str()))
+                            .bind(actor.email.clone())
+                            .bind(actor.user_id.clone())
+                            .fetch_all(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        let mut initial = Vec::with_capacity(rows.len());
+                        for row in &rows {
+                            initial.push(PortalShareWire {
+                                id: row.try_get("id").map_err(|_| corrupt())?,
+                                document_id: row.try_get("document_id").map_err(|_| corrupt())?,
+                                expires_at: row.try_get("expires_at").map_err(|_| corrupt())?,
+                                user_id: row.try_get("user_id").map_err(|_| corrupt())?,
+                                name: row.try_get("name").map_err(|_| corrupt())?,
+                                version: i64::from(
+                                    row.try_get::<i32, _>("version").map_err(|_| corrupt())?,
+                                ),
+                                checksum: row.try_get("checksum").map_err(|_| corrupt())?,
+                            });
+                        }
+                        let initial_detail = match &selected {
+                            None => None,
+                            Some(share_id) => {
+                                let row = sqlx::query(AssertSqlSafe(detail_sql.as_str()))
+                                    .bind(share_id.clone())
+                                    .bind(actor.email.clone())
+                                    .bind(actor.user_id.clone())
+                                    .fetch_optional(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?
+                                    .ok_or_else(share_unavailable)?;
+                                let share = PortalShareFactsWire {
+                                    id: row.try_get("id").map_err(|_| corrupt())?,
+                                    item_id: row.try_get("item_id").map_err(|_| corrupt())?,
+                                    document_id: row
+                                        .try_get("document_id")
+                                        .map_err(|_| corrupt())?,
+                                    company_id: row
+                                        .try_get("company_id")
+                                        .map_err(|_| corrupt())?,
+                                    kind: row.try_get("kind").map_err(|_| corrupt())?,
+                                };
+                                let frozen = sqlx::query(RETENTION_FROZEN_SQL)
+                                    .bind(share.item_id.clone())
+                                    .fetch_optional(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                                if frozen.is_some() {
+                                    return Err(PgTransactionError::Business(retention_frozen()));
+                                }
+                                let doc = sqlx::query(DOCUMENT_SUMMARY_SQL)
+                                    .bind(share.document_id.clone())
+                                    .fetch_optional(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?
+                                    .map(|row| json_row(&row))
+                                    .transpose()?;
+                                let comment_rows = sqlx::query(COMMENTS_SQL)
+                                    .bind(share.item_id.clone())
+                                    .bind(share.document_id.clone())
+                                    .fetch_all(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                                let comments = comment_rows.iter().map(json_row).collect::<Result<_, _>>()?;
+                                let envelope_rows = sqlx::query(ENVELOPES_SQL)
+                                    .bind(share.item_id.clone())
+                                    .bind(share.document_id.clone())
+                                    .bind(actor.user_id.clone())
+                                    .fetch_all(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                                let envelopes = envelope_rows.iter().map(json_row).collect::<Result<_, _>>()?;
+                                sqlx::query(DETAIL_VIEW_SQL)
+                                    .bind(identifiers.next())
+                                    .bind(share.item_id.clone())
+                                    .bind(share.document_id.clone())
+                                    .bind(actor.user_id.clone())
+                                    .bind(clock.now().get())
+                                    .execute(&mut *connection)
+                                    .await
+                                    .map_err(|_| unavailable())?;
+                                let billing = if share.kind == "counsel" {
+                                    let billing_rows = sqlx::query(BILLING_SQL)
+                                        .bind(share.item_id.clone())
+                                        .bind(actor.user_id.clone())
+                                        .fetch_all(&mut *connection)
+                                        .await
+                                        .map_err(|_| unavailable())?;
+                                    let raw = billing_rows.iter().map(json_row).collect::<Result<_, _>>()?;
+                                    normalize_billing(raw).map_err(PgTransactionError::Business)?
+                                } else {
+                                    Vec::new()
+                                };
+                                let purchase = match purchase_mode {
+                                    None => None,
+                                    Some(mode) => {
+                                        let store = controls
+                                            .as_ref()
+                                            .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
+                                        Some(
+                                            store
+                                                .controls(
+                                                    &mut *connection,
+                                                    &share.company_id,
+                                                    &share.kind,
+                                                    mode,
+                                                )
+                                                .await
+                                                .map_err(PgTransactionError::Business)?,
+                                        )
+                                    }
+                                };
+                                Some(PortalSnapshotDetailWire {
+                                    share_id: share.id,
+                                    doc,
+                                    comments,
+                                    envelopes,
+                                    kind: share.kind,
+                                    billing,
+                                    signing_enabled: false,
+                                    purchase,
+                                })
+                            }
+                        };
+                        let after =
+                            snapshot_image_on(&mut *connection, &actor, &image_sql).await?;
+                        if after != before {
+                            return Err(PgTransactionError::Business(snapshot_changed()));
+                        }
+                        let session_actor = SessionPreferenceActor {
+                            user_id: actor.user_id.clone(),
+                            session_id: actor.session_id.clone(),
+                            audience,
+                            environment,
+                            verified_recipient: true,
+                            email: Some(actor.email.clone()),
+                        };
+                        let now = clock.now().get();
+                        PgUnitOfWork::new(control)
+                            .run::<_, BusinessError, _>(
+                                TransactionOptions::default(),
+                                move |session| {
+                                    let session_actor = session_actor.clone();
+                                    Box::pin(async move {
+                                        assert_session_preference_authority(
+                                            &mut *session,
+                                            &session_actor,
+                                            now,
+                                        )
+                                        .await
+                                        .map_err(PgTransactionError::Business)
+                                    })
+                                },
+                            )
+                            .await
+                            .map_err(snapshot_business)
+                            .map_err(PgTransactionError::Business)?;
+                        Ok(PortalSnapshotUnitWire {
+                            initial,
+                            initial_detail,
+                        })
+                    })
+                })
+                .await
+                .map_err(snapshot_business)
         })
     }
 }
@@ -1911,8 +2227,18 @@ mod tests {
     #[test]
     fn save_reasserts_around_the_deferred_flush() {
         let source = include_str!("postgres.rs");
-        let at = |needle: &str| source.find(needle).expect(needle);
-        let asserts: Vec<usize> = source
+        // Scoped to the preference save impl: the snapshot unit asserts
+        // the same authority function on its own path (see
+        // `snapshot_unit_images_around_detail_and_asserts_before_commit`).
+        let start = source
+            .find("impl PortalPreferences for PgPortalPreferences")
+            .expect("preferences impl");
+        let end = source
+            .find("/// Full share row behind download/command/upload")
+            .expect("preferences impl end");
+        let unit = &source[start..end];
+        let at = |needle: &str| unit.find(needle).expect(needle);
+        let asserts: Vec<usize> = unit
             .match_indices(concat!("assert_session_preference_authority", "("))
             .map(|(index, _)| index)
             .collect();
@@ -1996,6 +2322,65 @@ mod tests {
         ] {
             assert_eq!(sql.matches('$').count(), binds, "{sql}");
         }
+    }
+
+    #[test]
+    fn snapshot_image_statement_is_fixed_with_six_binds_in_retired_order() {
+        assert!(SNAPSHOT_IMAGE_SQL.starts_with("SELECT COALESCE(jsonb_agg(jsonb_build_object("));
+        assert!(SNAPSHOT_IMAGE_SQL.contains(")::text image "));
+        assert!(SNAPSHOT_IMAGE_SQL.contains("signer.user_id=$1"));
+        assert!(SNAPSHOT_IMAGE_SQL.contains("entry.created_by=$2"));
+        assert!(SNAPSHOT_IMAGE_SQL.contains("lower(s.email)=$3"));
+        assert!(SNAPSHOT_IMAGE_SQL.contains("s.user_id=$4"));
+        assert!(SNAPSHOT_IMAGE_SQL.contains("($5::text IS NULL OR s.id=$6)"));
+        assert!(SNAPSHOT_IMAGE_SQL.ends_with("AND TRUE"));
+        assert_eq!(SNAPSHOT_IMAGE_SQL.matches('$').count(), 6);
+        for write in ["INSERT INTO", "DELETE FROM", "UPDATE ", "FOR UPDATE", "LOCK TABLE"] {
+            assert!(!SNAPSHOT_IMAGE_SQL.contains(write), "{write}");
+        }
+        assert_eq!(snapshot_image_sql("TRUE").unwrap(), SNAPSHOT_IMAGE_SQL);
+        use super::super::domain::{PortalPurchaseFragments, portal_purchase_predicate};
+        let probe =
+            "((EXISTS(SELECT 1 FROM company_package_grants WHERE company_id=i.company_id)))";
+        let fragments = PortalPurchaseFragments {
+            contracts: probe.into(),
+            matters: probe.into(),
+            obligations: probe.into(),
+            documents: probe.into(),
+            access: probe.into(),
+            scheduled: "TRUE".into(),
+        };
+        let predicate = portal_purchase_predicate("i", &fragments).unwrap();
+        let enforced = snapshot_image_sql(&predicate).unwrap();
+        assert!(enforced.ends_with(&format!("AND {predicate}")), "{enforced}");
+        assert!(!enforced.ends_with("AND TRUE"));
+        assert_eq!(enforced.matches('$').count(), 6);
+        assert_eq!(
+            snapshot_image_sql("TRUE OR 1=1").unwrap_err().code,
+            "LEGAL_PORTAL_READ_UNAVAILABLE"
+        );
+    }
+
+    #[test]
+    fn snapshot_unit_images_around_detail_and_asserts_before_commit() {
+        let source = include_str!("postgres.rs");
+        let start = source
+            .find("impl PortalSnapshotSource for PgPortalSnapshotSource")
+            .expect("snapshot impl");
+        let end = source
+            .find("/// The existing quick-access preference SQL")
+            .expect("snapshot impl end");
+        let unit = &source[start..end];
+        let at = |needle: &str| unit.find(needle).expect(needle);
+        let images: Vec<usize> = unit
+            .match_indices(concat!("snapshot_image_on(&mut *", "connection"))
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(images.len(), 2, "{images:?}");
+        let view = at("sqlx::query(DETAIL_VIEW_SQL)");
+        let assert_at = at(concat!("assert_session_preference_authority", "("));
+        assert!(images[0] < view && view < images[1], "image-detail-audit-image");
+        assert!(images[1] < assert_at, "session assert before commit");
     }
 
     #[test]

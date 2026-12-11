@@ -17,9 +17,10 @@ use super::domain::{
     MAX_COMMAND_BODY_UNITS, MAX_UPLOAD_NAME_UNITS, PORTAL_COMPANY_EXPR, PORTAL_ITEM_ALIAS,
     PORTAL_PURCHASE_CLOCK_EXPR, PortalDetailWire, PortalDocumentWire, PortalEnforcementMode,
     PortalPurchaseFragments, PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire,
-    PortalShareWire, PortalUploadAppliedWire, PortalUploadNotAppliedEnvelope,
-    PortalUploadNotAppliedWire, PortalUploadRecoveryWire, QUICK_ACCESS_SURFACE, QuickAccessBody,
-    QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT, portal_purchase_predicate_for,
+    PortalShareWire, PortalSnapshotUnitWire, PortalSnapshotWire, PortalUploadAppliedWire,
+    PortalUploadNotAppliedEnvelope, PortalUploadNotAppliedWire, PortalUploadRecoveryWire,
+    QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT,
+    command_scope, portal_purchase_predicate_for,
     stage_proves_not_applied, upload_fingerprint_input, valid_body, valid_key, valid_predicate,
     valid_share_id, valid_slug, valid_upload_media, valid_uuid,
 };
@@ -332,7 +333,7 @@ fn retention_frozen_error() -> BusinessError {
 
 /// Billing rows: a string `data` cell is parsed as JSON, exactly like the
 /// retired aggregate; unparseable text is corrupt, never passed through.
-fn normalize_billing(
+pub(crate) fn normalize_billing(
     rows: Vec<serde_json::Value>,
 ) -> Result<Vec<serde_json::Value>, BusinessError> {
     rows.into_iter()
@@ -437,6 +438,101 @@ pub async fn portal_detail<
         envelopes,
         kind: share.kind,
         billing,
+    })
+}
+
+/// One atomic presentation-snapshot unit on the verified Holding:
+/// source image before, share list, the optional selected detail with
+/// its `portal.view` audit and purchase controls, source image after,
+/// and the session re-assertion — all before commit, exactly like
+/// `withLegalPortalSnapshotRead`. A changed image or a revoked session
+/// rolls the whole unit (audit included) back. `purchase_mode` is
+/// `None` only at `disabled` (no controls key); the handler resolves it
+/// through [`PortalPurchasePorts`] and fails closed when unresolved.
+pub struct PortalSnapshotInput<'a> {
+    pub actor: &'a PortalActor,
+    pub context_key: &'a str,
+    pub audience: Option<&'a str>,
+    pub environment: Option<&'a str>,
+    pub predicate: &'a str,
+    pub selected: Option<&'a str>,
+    pub purchase_mode: Option<PortalEnforcementMode>,
+}
+
+pub trait PortalSnapshotSource: Send + Sync {
+    fn snapshot<'a>(
+        &'a self,
+        input: &'a PortalSnapshotInput<'a>,
+    ) -> PortalFuture<'a, PortalSnapshotUnitWire>;
+}
+
+pub struct PortalSnapshotRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    /// The page's `?share=` selection; `None` serves the list only.
+    pub selected_share_id: Option<&'a str>,
+}
+
+/// `GET /api/legal-portal/{holdingSlug}/presentation-snapshot`: the
+/// retired `legalPortalPresentationSnapshot` unit. Preferences read
+/// first (outside the Holding transaction), then the one atomic
+/// list/detail/audit/purchase unit, then `commandScope` over the
+/// verified Holding binding, user and session.
+pub async fn portal_snapshot<
+    A: PortalAuthority + ?Sized,
+    P: PortalPreferences + ?Sized,
+    S: PortalSnapshotSource + ?Sized,
+    U: PortalPurchasePorts + ?Sized,
+>(
+    authority: &A,
+    preferences: &P,
+    source: &S,
+    purchase_ports: &U,
+    predicate: &str,
+    request: PortalSnapshotRequest<'_>,
+) -> Result<PortalSnapshotWire, BusinessError> {
+    if !valid_predicate(predicate) {
+        return Err(unavailable());
+    }
+    if let Some(selected) = request.selected_share_id
+        && !valid_share_id(selected)
+    {
+        return Err(share_unavailable());
+    }
+    let verified = verified(
+        authority,
+        &PortalReadRequest {
+            host: request.host,
+            holding_slug: request.holding_slug,
+            headers: request.headers,
+        },
+    )
+    .await?;
+    let preferences = preferences
+        .read(&verified.actor.user_id, &verified.context_key)
+        .await?;
+    let mode = purchase_ports.enforcement_mode().ok_or_else(unavailable)?;
+    let unit = source
+        .snapshot(&PortalSnapshotInput {
+            actor: &verified.actor,
+            context_key: &verified.context_key,
+            audience: verified.audience.as_deref(),
+            environment: verified.environment.as_deref(),
+            predicate,
+            selected: request.selected_share_id,
+            purchase_mode: (mode != PortalEnforcementMode::Disabled).then_some(mode),
+        })
+        .await?;
+    Ok(PortalSnapshotWire {
+        initial: unit.initial,
+        initial_detail: unit.initial_detail,
+        preferences,
+        command_scope: command_scope(
+            &verified.context_key,
+            &verified.actor.user_id,
+            &verified.actor.session_id,
+        ),
     })
 }
 
@@ -1537,6 +1633,7 @@ async fn portal_upload_recovery_with_predicate<
 
 #[cfg(test)]
 mod tests {
+    use super::super::domain::{PortalPurchaseWire, PortalSnapshotDetailWire};
     use super::*;
     use std::sync::Mutex;
 
@@ -2018,6 +2115,305 @@ mod tests {
                 .await
                 .unwrap_err()
                 .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert_eq!(authority.seen.lock().unwrap().len(), seen_before);
+    }
+
+    struct SnapshotPorts {
+        mode: Option<PortalEnforcementMode>,
+    }
+
+    impl PortalPurchasePorts for SnapshotPorts {
+        fn enforcement_mode(&self) -> Option<PortalEnforcementMode> {
+            self.mode
+        }
+        fn capability_fragment(&self, _: &str, _: &str, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn scheduled_fragment(&self, _: &str) -> Option<String> {
+            None
+        }
+    }
+
+    struct SnapshotPreferences {
+        order: std::sync::Arc<Mutex<Vec<String>>>,
+    }
+
+    impl PortalPreferences for SnapshotPreferences {
+        fn read<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> PortalFuture<'a, QuickAccessPreferenceWire> {
+            self.order.lock().unwrap().push("preferences".into());
+            Box::pin(async move {
+                Ok(QuickAccessPreferenceWire {
+                    pinned_ids: Some(vec!["share:s1".into()]),
+                    version: 3,
+                })
+            })
+        }
+        fn save<'a>(
+            &'a self,
+            _: &'a PortalSaveInput,
+        ) -> PortalFuture<'a, QuickAccessPreferenceWire> {
+            Box::pin(async move { Err(unavailable()) })
+        }
+    }
+
+    struct SnapshotSource {
+        unit: PortalSnapshotUnitWire,
+        error: Option<BusinessError>,
+        order: std::sync::Arc<Mutex<Vec<String>>>,
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl PortalSnapshotSource for SnapshotSource {
+        fn snapshot<'a>(
+            &'a self,
+            input: &'a PortalSnapshotInput<'a>,
+        ) -> PortalFuture<'a, PortalSnapshotUnitWire> {
+            self.order.lock().unwrap().push("snapshot".into());
+            self.seen.lock().unwrap().push(format!(
+                "{:?}:{:?}:{:?}:{}",
+                input.selected, input.purchase_mode, input.audience, input.context_key
+            ));
+            let unit = self.unit.clone();
+            let error = self.error.clone();
+            Box::pin(async move {
+                match error {
+                    Some(error) => Err(error),
+                    None => Ok(unit),
+                }
+            })
+        }
+    }
+
+    fn snapshot_unit(with_detail: bool) -> PortalSnapshotUnitWire {
+        PortalSnapshotUnitWire {
+            initial: vec![share("s1")],
+            initial_detail: with_detail.then(|| PortalSnapshotDetailWire {
+                share_id: "s1".into(),
+                doc: Some(serde_json::json!({"id":"d1"})),
+                comments: vec![],
+                envelopes: vec![],
+                kind: "contract".into(),
+                billing: vec![],
+                signing_enabled: false,
+                purchase: Some(PortalPurchaseWire {
+                    settle_existing: true,
+                    history: false,
+                    revision: "rev-1".into(),
+                }),
+            }),
+        }
+    }
+
+    #[tokio::test]
+    async fn snapshot_reads_preferences_before_the_atomic_unit() {
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
+        let order = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let preferences = SnapshotPreferences {
+            order: order.clone(),
+        };
+        let source = SnapshotSource {
+            unit: snapshot_unit(true),
+            error: None,
+            order: order.clone(),
+            seen: Mutex::new(Vec::new()),
+        };
+        let ports = SnapshotPorts {
+            mode: Some(PortalEnforcementMode::Enforced),
+        };
+        let hs = headers();
+        let wire = portal_snapshot(
+            &authority,
+            &preferences,
+            &source,
+            &ports,
+            "TRUE",
+            PortalSnapshotRequest {
+                host: "legal.example.test",
+                holding_slug: "acme",
+                headers: &hs,
+                selected_share_id: Some("s1"),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(order.lock().unwrap().as_slice(), ["preferences", "snapshot"]);
+        assert_eq!(
+            source.seen.lock().unwrap().as_slice(),
+            [r#"Some("s1"):Some(Enforced):Some("holding:development:h001:legal.example.test"):holding-1"#]
+        );
+        assert_eq!(wire.initial.len(), 1);
+        let detail = wire.initial_detail.expect("selected detail");
+        assert!(!detail.signing_enabled);
+        assert_eq!(
+            detail.purchase,
+            Some(PortalPurchaseWire {
+                settle_existing: true,
+                history: false,
+                revision: "rev-1".into(),
+            })
+        );
+        assert_eq!(wire.preferences.version, 3);
+        let expected_scope = {
+            let digest = Sha256::digest(br#"["holding-1","user-1","session-1"]"#);
+            digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        };
+        assert_eq!(wire.command_scope, expected_scope);
+    }
+
+    #[tokio::test]
+    async fn snapshot_without_selection_or_at_disabled_omits_detail_and_controls() {
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
+        let order = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let preferences = SnapshotPreferences {
+            order: order.clone(),
+        };
+        let source = SnapshotSource {
+            unit: snapshot_unit(false),
+            error: None,
+            order: order.clone(),
+            seen: Mutex::new(Vec::new()),
+        };
+        let ports = SnapshotPorts {
+            mode: Some(PortalEnforcementMode::Disabled),
+        };
+        let hs = headers();
+        let wire = portal_snapshot(
+            &authority,
+            &preferences,
+            &source,
+            &ports,
+            "TRUE",
+            PortalSnapshotRequest {
+                host: "legal.example.test",
+                holding_slug: "acme",
+                headers: &hs,
+                selected_share_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(wire.initial_detail.is_none());
+        let value = serde_json::to_value(&wire).unwrap();
+        assert!(value.get("initialDetail").is_none(), "{value}");
+        assert_eq!(
+            source.seen.lock().unwrap().as_slice(),
+            [r#"None:None:Some("holding:development:h001:legal.example.test"):holding-1"#]
+        );
+    }
+
+    #[tokio::test]
+    async fn snapshot_failures_propagate_from_the_unit_or_fail_closed_before_it() {
+        let authority = Authority {
+            seen: Mutex::new(Vec::new()),
+        };
+        let hs = headers();
+        let request = |selected: Option<&'static str>| PortalSnapshotRequest {
+            host: "legal.example.test",
+            holding_slug: "acme",
+            headers: &hs,
+            selected_share_id: selected,
+        };
+        let order = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let preferences = SnapshotPreferences {
+            order: order.clone(),
+        };
+        // Unresolved mode fails closed after preferences, before the unit.
+        let source = SnapshotSource {
+            unit: snapshot_unit(true),
+            error: None,
+            order: order.clone(),
+            seen: Mutex::new(Vec::new()),
+        };
+        let unresolved = SnapshotPorts { mode: None };
+        assert_eq!(
+            portal_snapshot(&authority, &preferences, &source, &unresolved, "TRUE", request(Some("s1")))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_PORTAL_UNAVAILABLE"
+        );
+        assert!(source.seen.lock().unwrap().is_empty());
+        // A changed source image inside the unit propagates its conflict.
+        let changed = SnapshotSource {
+            error: Some(BusinessError::new(
+                FailureKind::Conflict,
+                "LEGAL_SHARE_CHANGED",
+                "The shared Legal collection changed.",
+            )),
+            ..SnapshotSource {
+                unit: snapshot_unit(true),
+                error: None,
+                order: order.clone(),
+                seen: Mutex::new(Vec::new()),
+            }
+        };
+        let enforced = SnapshotPorts {
+            mode: Some(PortalEnforcementMode::Enforced),
+        };
+        assert_eq!(
+            portal_snapshot(&authority, &preferences, &changed, &enforced, "TRUE", request(Some("s1")))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_SHARE_CHANGED"
+        );
+        // A revoked session inside the unit propagates as unauthenticated.
+        let revoked = SnapshotSource {
+            error: Some(BusinessError::new(
+                FailureKind::Unauthenticated,
+                "SESSION_REVOKED",
+                "The shared Legal sign-in changed.",
+            )),
+            ..SnapshotSource {
+                unit: snapshot_unit(true),
+                error: None,
+                order: order.clone(),
+                seen: Mutex::new(Vec::new()),
+            }
+        };
+        let error = portal_snapshot(
+            &authority,
+            &preferences,
+            &revoked,
+            &enforced,
+            "TRUE",
+            request(Some("s1")),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "SESSION_REVOKED");
+        assert_eq!(error.kind, FailureKind::Unauthenticated);
+        // Invalid selection and predicate fail before authority is consulted.
+        let seen_before = authority.seen.lock().unwrap().len();
+        assert_eq!(
+            portal_snapshot(&authority, &preferences, &source, &enforced, "TRUE", request(Some("")))
+                .await
+                .unwrap_err()
+                .code,
+            "LEGAL_SHARE_UNAVAILABLE"
+        );
+        assert_eq!(
+            portal_snapshot(
+                &authority,
+                &preferences,
+                &source,
+                &enforced,
+                "TRUE OR 1=1",
+                request(Some("s1"))
+            )
+            .await
+            .unwrap_err()
+            .code,
             "LEGAL_PORTAL_UNAVAILABLE"
         );
         assert_eq!(authority.seen.lock().unwrap().len(), seen_before);

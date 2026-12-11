@@ -21,15 +21,17 @@ use erpx_platform_runtime_server::public::http_support::body::Body;
 use super::application::{
     PortalAuthority, PortalCommandRequest, PortalCommandStore, PortalDetailAudit,
     PortalDetailRequest, PortalDetailSource, PortalDownloadAudit, PortalDownloadRequest,
-    PortalDownloadSource, PortalFileBytes, PortalIdentifiers, PortalPreferences, PortalReadRequest,
-    PortalSaveRequest, PortalSource, PortalUploadRecoverySource, PortalUploadRequest,
-    PortalUploadStage, PortalUploadStore, portal_command, portal_detail, portal_download,
-    portal_list, portal_quick_access_get, portal_quick_access_post, portal_upload,
+    PortalDownloadSource, PortalFileBytes, PortalIdentifiers, PortalPreferences, PortalPurchasePorts,
+    PortalReadRequest, PortalSaveRequest, PortalSnapshotRequest, PortalSnapshotSource, PortalSource,
+    PortalUploadRecoverySource, PortalUploadRequest, PortalUploadStage, PortalUploadStore,
+    UnavailablePortalPurchasePorts, portal_command, portal_detail, portal_download, portal_list,
+    portal_quick_access_get, portal_quick_access_post, portal_snapshot, portal_upload,
     portal_upload_recovery,
 };
 use super::domain::{
-    BODY_LIMIT, COMMAND_BODY_LIMIT, PortalDetailWire, PortalShareWire, QuickAccessPreferenceWire,
-    UPLOAD_BODY_LIMIT, UPLOAD_RECOVERY_HEADER, UPLOAD_RECOVERY_VALUE, valid_predicate, valid_slug,
+    BODY_LIMIT, COMMAND_BODY_LIMIT, PortalDetailWire, PortalShareWire, PortalSnapshotWire,
+    QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT, UPLOAD_RECOVERY_HEADER, UPLOAD_RECOVERY_VALUE,
+    valid_predicate, valid_slug,
 };
 
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
@@ -64,6 +66,8 @@ struct StateData {
     upload_store: Option<Arc<dyn PortalUploadStore>>,
     upload_recovery: Option<Arc<dyn PortalUploadRecoverySource>>,
     identifiers: Option<Arc<dyn PortalIdentifiers>>,
+    snapshot_source: Option<Arc<dyn PortalSnapshotSource>>,
+    purchase_ports: Arc<dyn PortalPurchasePorts>,
 }
 
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
@@ -268,6 +272,60 @@ async fn detail(
     .await;
     match result {
         Ok(detail) => private_json(serde_json::json!({"data": detail})),
+        Err(error) => error_response(error),
+    }
+}
+
+/// The page's optional `?share=` selection. Absent is `None`; a
+/// duplicate `share` key is malformed, never first-wins.
+fn selected_share(query: Option<&str>) -> Result<Option<String>, BusinessError> {
+    let Some(query) = query else {
+        return Ok(None);
+    };
+    let mut selected = None;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if decode_name(key) == "share" {
+            if selected.is_some() {
+                return Err(missing());
+            }
+            selected = Some(decode_name(value));
+        }
+    }
+    Ok(selected)
+}
+
+async fn snapshot(
+    State(state): State<Arc<StateData>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let query = request.uri().query().map(ToOwned::to_owned);
+    let result: Result<PortalSnapshotWire, BusinessError> = async {
+        let (host, _) = target(&state, &headers, &slug)?;
+        let Some(source) = &state.snapshot_source else {
+            return Err(portal_unavailable());
+        };
+        let selected = selected_share(query.as_deref())?;
+        portal_snapshot(
+            state.authority.as_ref(),
+            state.preferences.as_ref(),
+            source.as_ref(),
+            state.purchase_ports.as_ref(),
+            state.predicate.as_ref(),
+            PortalSnapshotRequest {
+                host: &host,
+                holding_slug: &slug,
+                headers: &headers,
+                selected_share_id: selected.as_deref(),
+            },
+        )
+        .await
+    }
+    .await;
+    match result {
+        Ok(wire) => private_json(serde_json::json!({"data": wire})),
         Err(error) => error_response(error),
     }
 }
@@ -585,6 +643,8 @@ pub fn router(
         None,
         None,
         PortalActionPorts::default(),
+        None,
+        Arc::new(UnavailablePortalPurchasePorts),
     ))
 }
 
@@ -643,6 +703,8 @@ pub fn router_with_detail(
         Some(detail_source),
         Some(detail_audit),
         PortalActionPorts::default(),
+        None,
+        Arc::new(UnavailablePortalPurchasePorts),
     ))
 }
 
@@ -703,6 +765,72 @@ pub fn router_with_actions(
         Some(detail_source),
         Some(detail_audit),
         actions,
+        None,
+        Arc::new(UnavailablePortalPurchasePorts),
+    ))
+}
+
+/// The bounded router plus detail and the atomic presentation
+/// snapshot (`GET .../{holdingSlug}/presentation-snapshot?share=`).
+/// Composition supplies the snapshot transaction source and the
+/// purchase ports resolving its enforcement mode; without them the
+/// snapshot route is not installed, never half-served.
+#[allow(clippy::too_many_arguments)]
+pub fn router_with_snapshot(
+    targets: Vec<PortalTarget>,
+    predicate: impl AsRef<str>,
+    authority: Arc<dyn PortalAuthority>,
+    source: Arc<dyn PortalSource>,
+    preferences: Arc<dyn PortalPreferences>,
+    detail_source: Arc<dyn PortalDetailSource>,
+    detail_audit: Arc<dyn PortalDetailAudit>,
+    snapshot_source: Arc<dyn PortalSnapshotSource>,
+    purchase_ports: Arc<dyn PortalPurchasePorts>,
+) -> Result<Router, BusinessError> {
+    if !valid_predicate(predicate.as_ref()) {
+        return Err(invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use the verified unenforced purchase predicate.",
+        ));
+    }
+    let mut configured = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty()
+            || target.origin.is_empty()
+            || target.context_key.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || configured
+                .insert(
+                    (target.host, target.holding_slug),
+                    Entry {
+                        origin: target.origin,
+                    },
+                )
+                .is_some()
+        {
+            return Err(invalid(
+                "LEGAL_PORTAL_CONFIG_INVALID",
+                "Use exact distinct registered portal targets.",
+            ));
+        }
+    }
+    if configured.is_empty() {
+        return Err(invalid(
+            "LEGAL_PORTAL_CONFIG_INVALID",
+            "Use exact distinct registered portal targets.",
+        ));
+    }
+    Ok(build(
+        configured,
+        predicate.as_ref(),
+        authority,
+        source,
+        preferences,
+        Some(detail_source),
+        Some(detail_audit),
+        PortalActionPorts::default(),
+        Some(snapshot_source),
+        purchase_ports,
     ))
 }
 
@@ -716,6 +844,8 @@ fn build(
     detail_source: Option<Arc<dyn PortalDetailSource>>,
     detail_audit: Option<Arc<dyn PortalDetailAudit>>,
     actions: PortalActionPorts,
+    snapshot_source: Option<Arc<dyn PortalSnapshotSource>>,
+    purchase_ports: Arc<dyn PortalPurchasePorts>,
 ) -> Router {
     let download_ready = actions.download_source.is_some()
         && actions.file_bytes.is_some()
@@ -733,6 +863,12 @@ fn build(
         );
     if detail_source.is_some() {
         router = router.route("/api/legal-portal/{holding_slug}/{share_id}", get(detail));
+    }
+    if snapshot_source.is_some() {
+        router = router.route(
+            "/api/legal-portal/{holding_slug}/presentation-snapshot",
+            get(snapshot),
+        );
     }
     if download_ready {
         router = router.route(
@@ -765,6 +901,8 @@ fn build(
         upload_store: actions.upload_store,
         upload_recovery: actions.upload_recovery,
         identifiers: actions.identifiers,
+        snapshot_source,
+        purchase_ports,
     }))
 }
 
@@ -871,6 +1009,8 @@ mod tests {
             upload_store: None,
             upload_recovery: None,
             identifiers: None,
+            snapshot_source: None,
+            purchase_ports: Arc::new(UnavailablePortalPurchasePorts),
         })
     }
 
@@ -969,6 +1109,8 @@ mod tests {
                 upload_store: None,
                 upload_recovery: None,
                 identifiers: None,
+                snapshot_source: None,
+                purchase_ports: Arc::new(UnavailablePortalPurchasePorts),
             }),
             audit,
         )
@@ -1201,6 +1343,226 @@ mod tests {
         assert_eq!(unregistered.status(), StatusCode::NOT_FOUND);
     }
 
+    struct SnapshotPortsHttp {
+        mode: Option<super::super::domain::PortalEnforcementMode>,
+    }
+
+    impl PortalPurchasePorts for SnapshotPortsHttp {
+        fn enforcement_mode(&self) -> Option<super::super::domain::PortalEnforcementMode> {
+            self.mode
+        }
+        fn capability_fragment(&self, _: &str, _: &str, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn scheduled_fragment(&self, _: &str) -> Option<String> {
+            None
+        }
+    }
+
+    struct SnapshotSourceHttp {
+        seen: Mutex<Vec<(Option<String>, bool)>>,
+    }
+
+    impl PortalSnapshotSource for SnapshotSourceHttp {
+        fn snapshot<'a>(
+            &'a self,
+            input: &'a super::super::application::PortalSnapshotInput<'a>,
+        ) -> PortalFuture<'a, super::super::domain::PortalSnapshotUnitWire> {
+            self.seen.lock().unwrap().push((
+                input.selected.map(ToOwned::to_owned),
+                input.purchase_mode.is_some(),
+            ));
+            let selected = input.selected.map(ToOwned::to_owned);
+            let purchase_mode = input.purchase_mode;
+            Box::pin(async move {
+                Ok(super::super::domain::PortalSnapshotUnitWire {
+                    initial: vec![PortalShareWire {
+                        id: "s1".into(),
+                        document_id: "d1".into(),
+                        expires_at: 9,
+                        user_id: None,
+                        name: "Name".into(),
+                        version: 1,
+                        checksum: "sum".into(),
+                    }],
+                    initial_detail: selected.map(|share_id| {
+                        super::super::domain::PortalSnapshotDetailWire {
+                            share_id,
+                            doc: Some(serde_json::json!({"id":"d1"})),
+                            comments: vec![],
+                            envelopes: vec![],
+                            kind: "contract".into(),
+                            billing: vec![],
+                            signing_enabled: false,
+                            purchase: purchase_mode.map(|_| {
+                                super::super::domain::PortalPurchaseWire {
+                                    settle_existing: true,
+                                    history: true,
+                                    revision: "rev-1".into(),
+                                }
+                            }),
+                        }
+                    }),
+                })
+            })
+        }
+    }
+
+    fn snapshot_state(
+        mode: Option<super::super::domain::PortalEnforcementMode>,
+    ) -> Arc<StateData> {
+        Arc::new(StateData {
+            targets: BTreeMap::from([(
+                ("legal.example.test".to_owned(), "acme".to_owned()),
+                Entry {
+                    origin: "https://legal.example.test".to_owned(),
+                },
+            )]),
+            predicate: Arc::from("TRUE"),
+            authority: Arc::new(Authority),
+            source: Arc::new(Source),
+            preferences: Arc::new(Preferences::default()),
+            detail_source: None,
+            detail_audit: None,
+            download_source: None,
+            file_bytes: None,
+            download_audit: None,
+            command_store: None,
+            upload_stage: None,
+            upload_store: None,
+            upload_recovery: None,
+            identifiers: None,
+            snapshot_source: Some(Arc::new(SnapshotSourceHttp {
+                seen: Mutex::new(Vec::new()),
+            })),
+            purchase_ports: Arc::new(SnapshotPortsHttp { mode }),
+        })
+    }
+
+    fn snapshot_request(uri: &str) -> Request {
+        Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header(header::HOST, "legal.example.test")
+            .body(Body::empty())
+            .expect("request")
+    }
+
+    #[tokio::test]
+    async fn snapshot_emits_the_page_unit_with_scope_and_purchase() {
+        use sha2::{Digest, Sha256};
+        let shared = snapshot_state(Some(
+            super::super::domain::PortalEnforcementMode::Enforced,
+        ));
+        let response = snapshot(
+            State(shared.clone()),
+            Path("acme".to_owned()),
+            snapshot_request("/api/legal-portal/acme/presentation-snapshot?share=s1"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-store"
+        );
+        let body = to_bytes(response.into_body(), 8192).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let expected_scope = {
+            let digest = Sha256::digest(br#"["holding-1","u1","s1"]"#);
+            digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        };
+        assert_eq!(value["data"]["commandScope"], expected_scope);
+        assert_eq!(value["data"]["initial"][0]["id"], "s1");
+        assert_eq!(value["data"]["initialDetail"]["shareId"], "s1");
+        assert_eq!(value["data"]["initialDetail"]["signingEnabled"], false);
+        assert_eq!(
+            value["data"]["initialDetail"]["purchase"],
+            serde_json::json!({"settleExisting":true,"history":true,"revision":"rev-1"})
+        );
+        assert_eq!(
+            value["data"]["preferences"],
+            serde_json::json!({"pinnedIds":null,"version":2})
+        );
+        // No selection omits the detail key entirely.
+        let listed = snapshot(
+            State(shared),
+            Path("acme".to_owned()),
+            snapshot_request("/api/legal-portal/acme/presentation-snapshot"),
+        )
+        .await;
+        assert_eq!(listed.status(), StatusCode::OK);
+        let body = to_bytes(listed.into_body(), 8192).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert!(value["data"].get("initialDetail").is_none(), "{value}");
+    }
+
+    #[tokio::test]
+    async fn snapshot_rejects_duplicates_and_unmounted_sources() {
+        let shared = snapshot_state(Some(
+            super::super::domain::PortalEnforcementMode::Shadow,
+        ));
+        let duplicate = snapshot(
+            State(shared.clone()),
+            Path("acme".to_owned()),
+            snapshot_request("/api/legal-portal/acme/presentation-snapshot?share=a&share=b"),
+        )
+        .await;
+        assert_eq!(duplicate.status(), StatusCode::NOT_FOUND);
+        let unmounted = snapshot(
+            State(state(Arc::new(Preferences::default()))),
+            Path("acme".to_owned()),
+            snapshot_request("/api/legal-portal/acme/presentation-snapshot?share=s1"),
+        )
+        .await;
+        assert_eq!(unmounted.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn snapshot_router_installs_beside_detail() {
+        let pref: Arc<dyn PortalPreferences> = Arc::new(Preferences::default());
+        let target = PortalTarget {
+            host: "legal.example.test".into(),
+            origin: "https://legal.example.test".into(),
+            holding_slug: "acme".into(),
+            context_key: "holding-1".into(),
+        };
+        let ports: Arc<dyn PortalPurchasePorts> = Arc::new(SnapshotPortsHttp {
+            mode: Some(super::super::domain::PortalEnforcementMode::Disabled),
+        });
+        assert!(
+            router_with_snapshot(
+                vec![target.clone()],
+                "TRUE",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref.clone(),
+                Arc::new(DetailSource),
+                Arc::new(Audit::default()),
+                Arc::new(SnapshotSourceHttp {
+                    seen: Mutex::new(Vec::new()),
+                }),
+                ports.clone(),
+            )
+            .is_ok()
+        );
+        assert!(
+            router_with_snapshot(
+                vec![target],
+                "TRUE OR 1=1",
+                Arc::new(Authority),
+                Arc::new(Source),
+                pref,
+                Arc::new(DetailSource),
+                Arc::new(Audit::default()),
+                Arc::new(SnapshotSourceHttp {
+                    seen: Mutex::new(Vec::new()),
+                }),
+                ports,
+            )
+            .is_err()
+        );
+    }
+
     struct ActionDownloadSource;
     impl PortalDownloadSource for ActionDownloadSource {
         fn share_full<'a>(
@@ -1428,6 +1790,8 @@ mod tests {
             upload_store: Some(Arc::new(ActionUploadStore)),
             upload_recovery: None,
             identifiers: Some(Arc::new(ActionIds)),
+            snapshot_source: None,
+            purchase_ports: Arc::new(UnavailablePortalPurchasePorts),
         })
     }
 
@@ -1455,6 +1819,8 @@ mod tests {
             upload_store: Some(Arc::new(ConflictUploadStore)),
             upload_recovery,
             identifiers: Some(Arc::new(ActionIds)),
+            snapshot_source: None,
+            purchase_ports: Arc::new(UnavailablePortalPurchasePorts),
         })
     }
 

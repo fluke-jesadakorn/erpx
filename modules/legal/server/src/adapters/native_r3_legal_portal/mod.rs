@@ -26,8 +26,15 @@
 //! until composition mounts real builders; see
 //! `ENFORCED_PREDICATE_BLOCKERS`). The strict-history recovery share
 //! (`portal_upload_recovery_strict`) always resolves the enforced branch.
-//! The atomic presentation snapshot remains a TypeScript blocker; this
-//! module never duplicates it and never falls back to TypeScript.
+//! `router_with_snapshot` additionally mounts the atomic presentation
+//! snapshot (`GET .../{holdingSlug}/presentation-snapshot?share=`): the
+//! retired `legalPortalPresentationSnapshot` unit in Rust — preferences
+//! first, then one Holding transaction (`PgPortalSnapshotSource`) holding
+//! the source image, list, selected detail with its `portal.view` audit
+//! and purchase controls, and the session re-assertion before commit —
+//! plus `commandScope` over the verified binding, user and session. The
+//! retired cross-owner read locks and finance flush stay censused
+//! composition blockers; this module never falls back to TypeScript.
 
 mod application;
 pub(crate) mod domain;
@@ -43,11 +50,12 @@ pub use application::{
     PortalFileReadFacts, PortalFuture, PortalIdentifiers,
     PortalPreferences, PortalPurchasePorts, PortalReadRequest, PortalReceipt,
     PortalRecoveryReceipt, PortalRecoveryStageFacts, PortalSaveInput, PortalSaveRequest,
+    PortalSnapshotInput, PortalSnapshotRequest, PortalSnapshotSource,
     PortalSource, PortalStageInput, PortalUploadInput, PortalUploadRecoverySource,
     PortalUploadRequest, PortalUploadStage, PortalUploadStore, PortalVerified, PortalVerifyRequest,
     PortalViewFacts, StagedPortalAttachment, UnavailablePortalPurchasePorts, portal_command,
     portal_detail, portal_download, portal_list, portal_quick_access_get, portal_quick_access_post,
-    portal_upload, portal_upload_recovery, portal_upload_recovery_strict,
+    portal_snapshot, portal_upload, portal_upload_recovery, portal_upload_recovery_strict,
     resolve_portal_purchase_predicate, resolve_strict_history_predicate,
 };
 pub use domain::{
@@ -57,17 +65,21 @@ pub use domain::{
     ORIGINAL_OPEN_KIND, ORIGINAL_PROD_KIND, PORTAL_COMPANY_EXPR, PORTAL_ITEM_ALIAS,
     PORTAL_PURCHASE_CLOCK_EXPR, PORTAL_PURCHASE_CLOCK_NAME, PURCHASE_PREDICATE_OPEN,
     PortalDetailWire, PortalDocumentWire, PortalEnforcementMode, PortalOriginalPlan,
-    PortalPurchaseFragments, PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire,
-    PortalShareWire, PortalUploadAppliedWire, PortalUploadNotAppliedEnvelope,
+    PortalPurchaseFragments, PortalPurchaseWire, PortalRecoveryStageWire, PortalShareFactsWire, PortalShareFullWire,
+    PortalShareWire, PortalSnapshotDetailWire, PortalSnapshotUnitWire, PortalSnapshotWire,
+    PortalUploadAppliedWire, PortalUploadNotAppliedEnvelope,
     PortalUploadNotAppliedWire, PortalUploadRecoveryWire, QUICK_ACCESS_OPERATION,
-    QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, UPLOAD_BODY_LIMIT,
-    UPLOAD_OPERATION, UPLOAD_RECOVERY_HEADER, UPLOAD_RECOVERY_VALUE, legal_kind_capability,
+    QUICK_ACCESS_SURFACE, QuickAccessBody, QuickAccessPreferenceWire, SNAPSHOT_OPERATION, UPLOAD_BODY_LIMIT,
+    UPLOAD_OPERATION, UPLOAD_RECOVERY_HEADER, UPLOAD_RECOVERY_VALUE, command_scope, legal_kind_capability,
     portal_item_predicate, portal_original_plan, portal_purchase_predicate,
     portal_purchase_predicate_for, stage_proves_not_applied, upload_fingerprint_input, valid_body,
     valid_key, valid_portal_alias, valid_predicate, valid_purchase_fragment, valid_share_id,
     valid_slug, valid_upload_media, valid_uuid,
 };
-pub use http::{PortalActionPorts, PortalTarget, router, router_with_actions, router_with_detail};
+pub use http::{
+    PortalActionPorts, PortalTarget, router, router_with_actions, router_with_detail,
+    router_with_snapshot,
+};
 pub use postgres::{
     ACCEPT_SQL, ACTIONABLE_ENVELOPE_SQL, ADVANCE_ITEM_SQL, ADVANCE_UPLOAD_SQL, AUDIT_SQL,
     BILLING_SQL, BIND_EVENT_SQL, BIND_LINK_SQL, BIND_SET_SQL, COMMAND_RECEIPT_SQL, COMMENT_SQL,
@@ -76,10 +88,10 @@ pub use postgres::{
     FILE_ALLOWED_SQL, FILE_DENIED_ATTACHMENT_SQL, FILE_DENIED_SQL, FILE_READABLE_SQL,
     INTERACTION_EVENT_SQL, ITEM_SQL, LOCK_SQL, OUTBOX_SQL, PgPortalCommandStore,
     PgPortalDetailAudit, PgPortalDetailSource, PgPortalDownloadAudit, PgPortalDownloadSource,
-    PgPortalFileBytes, PgPortalPreferences, PgPortalSource, PgPortalUploadRecoverySource,
-    PgPortalUploadStore, PortalPreferenceStore, RECEIPT_INSERT_SQL, RETENTION_FROZEN_SQL,
-    SHARE_DETAIL_SQL, SHARE_FULL_SQL, SHARES_SQL, SIGNER_VIEW_SQL, UPLOAD_EVENT_SQL,
-    UPLOAD_RECEIPT_SQL, share_detail_sql, share_full_sql, shares_sql,
+    PgPortalFileBytes, PgPortalPreferences, PgPortalSnapshotSource, PgPortalSource, PgPortalUploadRecoverySource,
+    PgPortalUploadStore, PortalPreferenceStore, PortalPurchaseControlStore, RECEIPT_INSERT_SQL, RETENTION_FROZEN_SQL,
+    SHARE_DETAIL_SQL, SHARE_FULL_SQL, SHARES_SQL, SIGNER_VIEW_SQL, SNAPSHOT_IMAGE_SQL, UPLOAD_EVENT_SQL,
+    UPLOAD_RECEIPT_SQL, share_detail_sql, share_full_sql, shares_sql, snapshot_image_sql,
 };
 pub use purchase_ports::{
     PURCHASE_PORT_BLOCKERS, PgPortalPurchasePorts, PortalCapabilityCandidate,
