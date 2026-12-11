@@ -17,7 +17,8 @@ import { createSourceRecordApplication } from '@erpx/records-server/application/
 import { sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
 export { sourceRecordInput, type AuthorizedSourceRecord } from '@erpx/records-server/domain/source-record-policy';
 import { ownedRecordSource as commerceSource } from '@erpx/commerce-server/public/records-source-facts';
-import { ownedRecordSource as posSource } from '@erpx/pos-server/public/records-source-facts';
+import { posPackageEnforcementMode, readPurchasedAccess } from '@erpx/commercial-server/public/purchase-command-boundary';
+import { nativePosRecordSourceSaleGuard, nativePosRecordSourceSaleLock, nativePosRecordSourceSaleReadStatement } from '../../../../pos/server/src/adapters/native-pos-core-statement';
 import { headers } from 'next/headers';
 import { createHash } from 'node:crypto';
 import type { SourceRow } from '@erpx/records-server/public/source-record-contract';
@@ -352,6 +353,10 @@ export async function nativeFieldSourceRecord(actor: WorkContext, id: string, ve
 // predicate, rendered to one fixed condition at this call site) now resolves
 // through the native Records guard kind and the unchanged Workflow assertion
 // path on the caller's open unit; binds stay in the retired order.
+// The POS sale source below delegates in-file to the native POS owner
+// statements (sale read, row lease and version guard on the caller's unit)
+// with the purchase-history check staying caller-side via the commercial
+// boundary. Mirrors the retired POS `ownedRecordSource` wrapper exactly.
 function application(provided?: SqlDatabase, requestedVersion?: number): ReturnType<typeof createSourceRecordApplication<SqlStatement>> {
     let database = provided!;
     return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await nativeRecordsReadFirst('records_rd_source_policy_assignment_grant', [a.assignmentId, a.companyId, a.userId, a.role, now, now], a.companyId, database), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
@@ -363,7 +368,7 @@ function application(provided?: SqlDatabase, requestedVersion?: number): ReturnT
                     if (record === undefined) throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNAVAILABLE', 'The native Field source is unavailable.');
                     return record;
                 });
-                case 'pos_sale': return posSource(database).read(a, kind, id);
+                case 'pos_sale': return (async () => { if (!(await readPurchasedAccess(database, await posPackageEnforcementMode(), { companyId: a.companyId, capability: 'pos.sales' })).history) return null; return nativePosRecordSourceSaleReadStatement<SourceRow>(database, a.companyId, { id, company: a.companyId, branch: a.branchId, branch2: a.branchId, department: a.departmentId, department2: a.departmentId, assignmentId: a.assignmentId, userId: a.userId, role: a.role }); })();
                 case 'asset': return fromNative(async () => {
                     if (provided) throw new BusinessRuleError(503, 'ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Asset-linked operation requires the native Records transaction.');
                     const record = await nativeAssetSourceRecord(a, id, requestedVersion);
@@ -382,7 +387,7 @@ function application(provided?: SqlDatabase, requestedVersion?: number): ReturnT
             switch (source.kind) {
                 case 'commerce_order': return commerceSource(database).guards(a, key, { ...source, kind: source.kind }, step);
                 case 'field_service_order': throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');
-                case 'pos_sale': return posSource(database).guards(a, key, { ...source, kind: source.kind }, step);
+                case 'pos_sale': return (async () => [await nativePosRecordSourceSaleLock(database, a.companyId, source.id), nativePosRecordSourceSaleGuard(database, a.companyId, key, step, { id: source.id, company: a.companyId, version: source.version, branch: a.branchId, branch2: a.branchId, department: a.departmentId, department2: a.departmentId, assignmentId: a.assignmentId, userId: a.userId, role: a.role })])();
                 case 'asset': throw new BusinessRuleError(503, 'ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Asset-linked operation requires the native Records transaction.');
                 case 'maintenance_plan':
                 case 'maintenance_work': throw new BusinessRuleError(503, 'MAINTENANCE_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Maintenance-linked operation requires the native Records transaction.');

@@ -3,10 +3,12 @@ import {requireWorkWorkspaceRecordRead} from "@erpx/operations-server/public/rec
 import {benefitSourceReadScope,requireBenefitWorkspaceRecordRead} from "@erpx/benefits-server/public/record-purchases";
 import {workforceSourceReadScope,requireWorkforceWorkspaceRecordRead} from "@erpx/people-payroll-server/public/workforce-record-purchases";
 import {followupSourceReadScope,requireFollowupWorkspaceRecordRead} from "@erpx/sales-server/public/followup-purchases";
-import {crmSourceReadScope,requireCRMWorkspaceRecordRead} from "@erpx/crm-server/public/record-purchases";
+import {crmSourceReadScope} from "@erpx/crm-server/public/record-purchases";
+import {requireCRMPurchasedRead,crmReferenceHistory,type CRMPurchaseTarget} from "@erpx/crm-server/adapters/purchases";
+import {nativeCrmReadFirst} from "../../../../crm/server/src/adapters/native-crm-read";
 import {marketingSourceReadScope,requireMarketingWorkspaceRecordRead} from "@erpx/marketing-server/public/record-purchases";
 import {legalSourceReadScope,requireLegalWorkspaceRecordRead} from "@erpx/legal-server/public/record-purchases";
-import {talentPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,manufacturingPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {talentPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,manufacturingPackageEnforcementMode,readPurchasedAccess,commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {nativeManufacturingReadFirst} from "@erpx/manufacturing-server/adapters/native-manufacturing-read";
 import {requireManufacturingPurchasedRead,type ManufacturingPurchaseTarget} from "@erpx/manufacturing-server/adapters/purchases";
 import {landedCostSourceReadScope,requireLandedCostWorkspaceRecordRead} from "@erpx/inventory-server/public/landed-cost-record-purchases";
@@ -63,6 +65,18 @@ async function requireManufacturingWorkspaceRecordRead(database: SqlDatabase, ac
     const row = await nativeManufacturingReadFirst<{ kind: ManufacturingPurchaseTarget["kind"]; module_id: "planning" | "manufacturing" }>("purchase-workspace-record", { id, companyId: actor.companyId }, database);
     if (row) await requireManufacturingPurchasedRead(database, actor, { target: { kind: row.kind, id }, module: row.module_id });
     else if (await nativeManufacturingReadFirst("native-production-probe", { id }, database)) throw new NativeApiError(404, "PRODUCTION_SOURCE_NOT_FOUND", "The original production source is unavailable in this workspace.");
+}
+/** In-file CRM point-read require: mode gating stays caller-side via the
+ * commercial boundary; both point reads delegate to the CRM native RD
+ * plans, and the purchase/history checks stay on the CRM purchase port.
+ * Mirrors the retired CRM `requireCRMWorkspaceRecordRead` exactly. The CRM
+ * source-read scope fragment has no native fragment kind yet, so the
+ * records-surface scope above stays on the CRM owner scope port. */
+async function requireCRMWorkspaceRecordRead(database: SqlDatabase, actor: WorkContext, _moduleId: string, id: string) {
+    if (await commercePackageEnforcementMode() === "disabled") return;
+    const row = await nativeCrmReadFirst<{ kind: CRMPurchaseTarget["kind"]; target_id: string }>("crm_rd_workspace_record_source", [id, actor.companyId], database);
+    if (row) { await requireCRMPurchasedRead(database, actor, { kind: row.kind, id: row.target_id }); if (row.kind === "guest-link" && !await crmReferenceHistory(database, actor, "pms.reservations")) throw new NativeApiError(404, "CRM_SOURCE_NOT_FOUND", "The original Hotel identity source is unavailable."); }
+    else if (await nativeCrmReadFirst("crm_rd_native_identity_exists", [id], database)) throw new NativeApiError(404, "CRM_SOURCE_NOT_FOUND", "The original CRM source is unavailable in this workspace.");
 }
 /** Records-surface Field partition scope: the fragment delegates to the
  * Rust plan route (partition wrapper around the owner-fixed scope probe,
