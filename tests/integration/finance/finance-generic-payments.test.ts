@@ -13,7 +13,9 @@ import { journalDetail, workJournalRows } from "@erpx/finance-server/public/ledg
 import { beforeAll,beforeEach,afterEach,describe,expect,it,vi } from "vitest";
 import { applyMigrations,env,type TestMigration } from "../../support/runtime-env";
 import { expenseDb as db,expenseFixture,key } from "../../support/helpers/expense-fixture";
-import {approvePayment,bankWorkspace,calculateCloseReconciliations,confirmPayment,createInvoice,createParty,createPayment,importBankStatement,invoicesPage,postInvoice,releasePayment,reversePayment,workInvoiceRows,financeChartListNative,listAccounts,getPayment} from '@erpx/finance-server/public/finance';
+import {approvePayment,bankWorkspace,calculateCloseReconciliations,confirmPayment,createInvoice,createParty,createPayment,importBankStatement,invoicesPage,postInvoice,releasePayment,reversePayment,workInvoiceRows,financeChartListNative,getPayment} from '@erpx/finance-server/public/finance';
+import {nativeChartAccounts,type NativeJournalPageContext} from "@erpx/finance-ui/public/server";
+import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
 import {getInvoice} from '@erpx/finance-server/public/finance-invoice-read';
 import { packageGrantStore,readCompanyPackageGrants } from "@erpx/commercial-server/public/package-grants";
@@ -24,6 +26,17 @@ vi.mock("server-only",()=>({}));
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 
 let f:Awaited<ReturnType<typeof expenseFixture>>;
+
+function nativeFinanceActor(actor:WorkContext):NativeJournalPageContext|undefined{
+ return actor.authority&&actor.iam?{
+  userId:actor.userId,holdingId:actor.holdingId,holdingSlug:actor.holdingSlug,companyId:actor.companyId,
+  branchId:actor.branchId,departmentId:actor.departmentId,assignmentId:actor.assignmentId,role:actor.role,
+  assignmentScope:actor.assignmentScope,
+  scope:actor.scope.kind==="holding"?{kind:"holding"}:actor.scope.kind==="branch"?{kind:"branch",branchSlug:actor.scope.branchSlug??""}:{kind:"department",branchSlug:actor.scope.branchSlug??undefined,departmentSlug:actor.scope.departmentSlug??""},
+  authority:{revision:actor.authority.revision,assignmentVersion:actor.authority.assignmentVersion},
+  modules:actor.modules,iam:{permissions:actor.iam.permissions},
+ }:undefined;
+}
 
 beforeAll(async()=>{await Promise.all([applyMigrations(db,env.STAFF_TEST_MIGRATIONS as TestMigration[]),applyMigrations(env.CONTROL_DB,env.CONTROL_TEST_MIGRATIONS as TestMigration[])]);});
 afterEach(()=>vi.unstubAllEnvs());
@@ -51,7 +64,7 @@ it("package Finance denies unpurchased money and reads, while shadow retains ori
 });
 it("package Finance preserves POS accounting references without granting general Finance work",async()=>{
  await financePackage("active",null,"pos");vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");
- expect((await financeChartListNative(f.owner)).map(row=>row.id)).toContain(f.chart);expect((await listAccounts(f.owner,f.chart)).map(row=>row.id)).toContain(f.accounts.cash);
+ expect((await financeChartListNative(f.owner)).map(row=>row.id)).toContain(f.chart);expect(((await nativeChartAccounts(nativeFinanceActor(f.owner),f.owner.holdingSlug,f.chart))?.accounts??[]).map(row=>row.id)).toContain(f.accounts.cash);
  for(const read of [()=>financeSetupWorkspace(f.owner)])await expect(read()).rejects.toMatchObject({code:"PACKAGE_REQUIRED"});
  const before=await financialRows();expect(await financialRows()).toEqual(before);
 });
