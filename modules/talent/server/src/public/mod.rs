@@ -9,5 +9,6 @@ pub mod talent_application;
 pub mod talent_purchase;
 pub mod talent_work;
 pub mod talent_workspace;
+pub mod talent_dispatcher_http;
 pub mod talent_http;
 pub mod native_lane_38;

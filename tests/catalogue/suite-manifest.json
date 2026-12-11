@@ -161356,7 +161356,8 @@
         "tests/unit/talent/native-talent-evidence-read.test.ts",
         "tests/unit/talent/native-talent-read-tail-followup.test.ts",
         "tests/unit/talent/native-talent-requisition-transport.test.ts",
-        "tests/unit/talent/talent-route-gone.test.ts"
+        "tests/unit/talent/talent-route-gone.test.ts",
+        "tests/unit/talent/talent-dispatcher.test.ts"
       ],
       "fixture": "none",
       "requires": {
