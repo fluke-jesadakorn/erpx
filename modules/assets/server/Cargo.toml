@@ -51,5 +51,9 @@ path = "../../../tests/unit/assets/rust-asset-register.test.rs"
 name = "asset_native_read_parity_postgres"
 path = "../../../tests/integration/assets/rust-native-read-parity-postgres.test.rs"
 
+[[test]]
+name = "financial_assets_read_parity"
+path = "../../../tests/unit/assets/rust-financial-assets-read.test.rs"
+
 [lints]
 workspace = true
