@@ -8,6 +8,11 @@ pub use crate::adapters::document_derivative_http::{
     DocumentDerivativeSaveRequest, DocumentDerivativeTarget,
 };
 pub use crate::adapters::document_derivative_authority::PgExpenseDerivativeAuthority;
+pub use crate::adapters::document_derivative_actor::{
+    command_actor_from_facts, DerivativeIdentityFacts, DerivativeIdentityPort,
+    DerivativeIdentityRequest, HoldingDerivativeIdentityPort,
+    SessionDocumentDerivativeActorResolver,
+};
 pub use crate::adapters::document_derivative_backend::{
     DocumentDerivativeActorContext, DocumentDerivativeActorResolver, PgDocumentDerivativeBackend,
 };

@@ -239,4 +239,59 @@ mod tests {
         assert_eq!(error.code, "DOCUMENT_ACTOR_UNAVAILABLE");
         assert_eq!(error.kind, FailureKind::Unavailable);
     }
+
+    #[tokio::test]
+    async fn backend_new_wiring_compiles_with_real_resolver_and_store_types() {
+        use crate::adapters::document_derivative_byte_store::InMemoryDocumentDerivativeByteStore;
+        use crate::adapters::document_derivative_http::{
+            document_derivative_router, DocumentDerivativeTarget,
+        };
+        use erpx_platform_runtime_server::public::postgres::{
+            connect_pool, DatabaseConfig, PoolLimits,
+        };
+        use std::time::Duration;
+
+        // Signature pin: `new`/`new_fail_closed` accept the exact swap
+        // types composition binds (real ports, byte store, resolver).
+        let _pin: fn(
+            DatabasePool,
+            PgDocumentDerivativePorts<PgExpenseDerivativeAuthority>,
+            Arc<dyn DocumentDerivativeByteStore>,
+            Arc<dyn DocumentDerivativeActorResolver>,
+            String,
+        ) -> PgDocumentDerivativeBackend = PgDocumentDerivativeBackend::new;
+
+        let config =
+            DatabaseConfig::from_url("postgres://postgres:postgres@127.0.0.1:1/erpx").unwrap();
+        let limits = PoolLimits {
+            max_connections: 1,
+            acquire_timeout: Duration::from_millis(50),
+        };
+        // Pool creation is lazy (no connection is opened); if a future
+        // sqlx change makes it eager, the signature pin above still
+        // verifies the wiring compiles.
+        if let Ok(pool) = connect_pool(&config, limits).await {
+            let backend = PgDocumentDerivativeBackend::new(
+                pool.clone(),
+                PgDocumentDerivativePorts::new(PgExpenseDerivativeAuthority, false, false),
+                Arc::new(InMemoryDocumentDerivativeByteStore::new()),
+                Arc::new(DefaultResolver),
+                "holding-1",
+            );
+            let _fail_closed = PgDocumentDerivativeBackend::new_fail_closed(
+                pool,
+                PgDocumentDerivativePorts::new(PgExpenseDerivativeAuthority, false, false),
+                Arc::new(DefaultResolver),
+                "holding-1",
+            );
+            let router = document_derivative_router(vec![DocumentDerivativeTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: Arc::new(backend),
+            }])
+            .unwrap();
+            let _ = router;
+        }
+    }
 }
