@@ -26,7 +26,8 @@ pub const SQL_PUSH_ENDPOINT_REMOVE: &str = "DELETE FROM push_subscriptions WHERE
 pub const SQL_PUSH_SESSION_REMOVE: &str =
     "DELETE FROM push_subscriptions WHERE company_id=$1 AND user_id=$2 AND session_id=$3";
 /// `web_push_subscription_table`
-pub const SQL_PUSH_SUBSCRIPTION_TABLE: &str = "SELECT to_regclass('push_subscriptions') AS name";
+pub const SQL_PUSH_SUBSCRIPTION_TABLE: &str =
+    "SELECT to_regclass('push_subscriptions')::text AS name";
 /// `push_subscription_revoke`
 pub const SQL_PUSH_SUBSCRIPTION_REVOKE: &str =
     "DELETE FROM push_subscriptions WHERE user_id=$1 AND session_id=$2 RETURNING company_id";

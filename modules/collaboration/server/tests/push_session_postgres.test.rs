@@ -216,13 +216,15 @@ async fn sub_count(pool: &DatabasePool, id: &str) -> i64 {
 }
 
 async fn pref(pool: &DatabasePool, company: &str, user: &str) -> Option<(bool, i64)> {
-    sqlx::query("SELECT enabled,updated_at FROM push_preferences WHERE company_id=$1 AND user_id=$2")
-        .bind(company)
-        .bind(user)
-        .fetch_optional(pool.raw())
-        .await
-        .unwrap()
-        .map(|r| (r.get("enabled"), r.get("updated_at")))
+    sqlx::query(
+        "SELECT enabled,updated_at FROM push_preferences WHERE company_id=$1 AND user_id=$2",
+    )
+    .bind(company)
+    .bind(user)
+    .fetch_optional(pool.raw())
+    .await
+    .unwrap()
+    .map(|r| (r.get("enabled"), r.get("updated_at")))
 }
 
 fn business_code(error: &Error) -> &str {
@@ -462,15 +464,9 @@ async fn pg_remove_device_disables_only_when_last_device_goes() {
                 .unwrap();
                 assert!(receipt.removed);
                 // The unit sees its own uncommitted delete.
-                let gone = unit
-                    .endpoint_owner(C1, &endpoint_hash(EP_A))
-                    .await
-                    .unwrap();
+                let gone = unit.endpoint_owner(C1, &endpoint_hash(EP_A)).await.unwrap();
                 assert!(gone.is_none());
-                let kept = unit
-                    .endpoint_owner(C1, &endpoint_hash(EP_B))
-                    .await
-                    .unwrap();
+                let kept = unit.endpoint_owner(C1, &endpoint_hash(EP_B)).await.unwrap();
                 assert_eq!(kept.map(|o| o.id), Some("s-b".to_owned()));
             }
             tx.commit().await.unwrap();
@@ -755,7 +751,11 @@ async fn pg_subscribe_rollback_and_seal_failure_leave_no_rows() {
             tx.rollback().await.unwrap();
         }
         assert_eq!(failing.calls(), 1, "seal was attempted before the failure");
-        assert_eq!(pref(&pool, C1, U1).await, None, "enable rolled back with the unit");
+        assert_eq!(
+            pref(&pool, C1, U1).await,
+            None,
+            "enable rolled back with the unit"
+        );
         assert_eq!(sub_count(&pool, "sub-seal").await, 0);
     })
     .await;
@@ -792,9 +792,3 @@ async fn pg_revoke_missing_subscription_table_is_noop() {
     })
     .await;
 }
-
-
-
-
-
-
