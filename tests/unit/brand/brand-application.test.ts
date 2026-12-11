@@ -156,8 +156,12 @@ describe("Retired TS brand image normalization", () => {
     expect(http).not.toContain("branding/read-port");
     expect(http).not.toContain("struct ReadPortInput");
     expect(http).not.toContain("planned.sql");
-    const metric = await readFile(new URL("../../../modules/brand/server/src/adapters/executive-metric-projections.ts", import.meta.url), "utf8");
-    expect(metric).toContain("executeBrandMetric(kind, a");
+    // W96: the TS projection wrapper is retired; the platform metrics
+    // consumer binds executeBrandMetric(kind, a, ...) directly and the
+    // native port owns the registered kinds.
+    const consumer = await readFile(new URL("../../../platform/runtime/server/src/adapters/executive/metrics.ts", import.meta.url), "utf8");
+    expect(consumer).toContain("executeBrandMetric(kind, a");
+    expect(ports).toContain("export async function executeBrandMetric(");
   });
   test("retires the dead TS setPublishedBrandIdentityForTest test seam to the native owner", async () => {
     await expect(readFile(new URL("../../../modules/brand/server/src/adapters/identity.ts", import.meta.url), "utf8")).rejects.toThrow();
@@ -331,7 +335,7 @@ describe("native Brand pure-read cutover", () => {
   it("exposes only SQL-free read discriminators", async () => {
     const ports = await import("../../../modules/brand/server/src/adapters/native-brand-read-ports");
     // Retired: the exported BRAND_RD_* discriminators had no consumer outside
-    // this owner; executive-metric-projections inlines the literals. Successor:
+    // this owner; the platform metrics consumer inlines the literals. Successor:
     // native_read_sql.rs RD_METRIC_* (re-exported via public/brand_read_ports.rs).
     const rust = await readFile(new URL("../../../modules/brand/server/src/adapters/native_read_sql.rs", import.meta.url), "utf8");
     for (const kind of ["brand_rd_metric_profiles_label", "brand_rd_metric_profiles_branch",
@@ -392,14 +396,15 @@ describe("native Brand pure-read cutover", () => {
       });
     }));
     try {
-      const { executiveEvidenceSources } = await import("../../../modules/brand/server/src/adapters/executive-evidence-sources");
-      const { db, bound, prepared } = fakeDb();
-      const input = {
-        metric: "brand-profile-updates",
-        filters: { from: "2026-01-01", to: "2026-01-31", currency: "THB" },
-        query: "north", limit: 25,
-      };
-      expect(await executiveEvidenceSources(db as never).searchRows0(actor, input as never, { branchName: "North", id: "profile-1" })).toEqual(rows);
+      const { nativeBrandEvidence } = await import("../../../modules/brand/server/src/adapters/native-lane-39/evidence-client");
+      const { bound, prepared } = fakeDb();
+      // Native scope is the exact translation the retired wrapper applied:
+      // branch, brand-profile-updates range (+1 day), query, cursor, limit+1.
+      expect(await nativeBrandEvidence({
+        companyId: "company-1", branchId: "branch-1",
+        from: Date.parse("2026-01-01"), toExclusive: Date.parse("2026-01-31") + 86400000,
+        query: "north", cursor: { branchName: "North", id: "profile-1" }, limit: 26,
+      }, actor)).toEqual(rows);
       expect(prepared).toEqual([]);
       expect(bound).toEqual([]);
       expect(bodies).toEqual([]);
@@ -410,12 +415,15 @@ describe("native Brand pure-read cutover", () => {
   });
 
   it("selects the metric read kind per reachable compound breakdown", async () => {
-    const { readExecutiveMetricProjection } = await import("../../../modules/brand/server/src/adapters/executive-metric-projections");
-    const { db } = fakeDb();
+    const { executeBrandMetric } = await import("../../../modules/brand/server/src/adapters/native-brand-read-ports");
     const filters = { from: "2026-01-01", to: "2026-01-31", currency: "THB" };
-    await readExecutiveMetricProjection(db as never, actor, "brand-profiles", filters, "default");
-    await readExecutiveMetricProjection(db as never, actor, "brand-profiles", filters, "branch");
-    await readExecutiveMetricProjection(db as never, actor, "brand-profile-updates", filters, "default");
+    // Kinds formerly selected by the retired TS projection wrapper (now the
+    // platform metrics consumer); the native port sends each kind verbatim.
+    await executeBrandMetric("brand_rd_metric_profiles_label", actor, { branchId: "branch-1" });
+    await executeBrandMetric("brand_rd_metric_profiles_branch", actor, { branchId: "branch-1" });
+    await executeBrandMetric("brand_rd_metric_updates_month", actor, {
+      branchId: "branch-1", from: Date.parse(filters.from), toExclusive: Date.parse(filters.to) + 86400000,
+    });
     expect(bodies.map((b) => b.kind)).toEqual([
       "brand_rd_metric_profiles_label",
       "brand_rd_metric_profiles_branch",
@@ -439,8 +447,10 @@ describe("native Brand pure-read cutover", () => {
   });
 
   it("leaves no TypeScript SELECT literal in the three cut adapters", async () => {
-    for (const name of ["executive-evidence-sources", "executive-metric-projections", "workspace-choice-brand"]) {
-      const src = await readFile(new URL(`../../../modules/brand/server/src/adapters/${name}.ts`, import.meta.url), "utf8");
+    // Retired wrappers deleted; successors are the native evidence/metric
+    // ports plus the retained workspace-choice adapter.
+    for (const path of ["native-lane-39/evidence-client", "native-brand-read-ports", "workspace-choice-brand"]) {
+      const src = await readFile(new URL(`../../../modules/brand/server/src/adapters/${path}.ts`, import.meta.url), "utf8");
       expect(src).not.toMatch(/\bSELECT\s/);
     }
   });

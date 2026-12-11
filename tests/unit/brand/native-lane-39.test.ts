@@ -392,11 +392,14 @@ describe("lane 39 Brand native evidence transport", () => {
 
   it("pins the TS-statement retirement and the exact owner SQL head oracle", () => {
     const owner = readFileSync(
-      resolve(process.cwd(), "modules/brand/server/src/adapters/executive-evidence-sources.ts"),
+      resolve(process.cwd(), "modules/brand/server/src/adapters/native-lane-39/evidence-client.ts"),
       "utf8",
     );
     expect(owner).not.toMatch(/planBrandRead|BRAND_RD_EVIDENCE_SEARCH|db\.prepare|SELECT /);
     expect(owner).toContain("nativeBrandEvidence");
+    expect(() =>
+      readFileSync(resolve(process.cwd(), "modules/brand/server/src/adapters/executive-evidence-sources.ts"), "utf8"),
+    ).toThrow();
     const evidenceClient = readFileSync(
       resolve(process.cwd(), "modules/brand/server/src/adapters/native-lane-39/evidence-client.ts"),
       "utf8",
