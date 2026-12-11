@@ -13,7 +13,8 @@ import {requiresSanitizedEvidenceAttestation} from "@erpx/files-server/public/at
 import {attachmentContent,attachmentLinkStatus,attestAttachmentSetSanitized,bindRecordAttachmentSet,completeAttachmentUpload,createAttachmentSet,drainAttachmentScans,listAttachmentSets,prepareAttachmentBinding,reserveAttachmentFile,createAttachmentPublication,approveAttachmentPublication,publicAttachmentPublication} from "@erpx/files-server/public/attachments/service";
 import {uploadDocument,documentExport} from "@erpx/legal-server/public/legal/documents";
 import {legalCommand,detail as legalDetail} from "@erpx/legal-server/public/legal/service";
-import {portalUpload,portalDetail} from "@erpx/legal-server/public/legal/portal";
+import {portalUpload} from "@erpx/legal-server/public/legal/portal";
+import {portalDetail} from "@erpx/legal-server/adapters/legal/portal";
 
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 // Declared clean scanner fixture only. Bytes, signature detection, real preview

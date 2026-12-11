@@ -235,7 +235,7 @@ it("legalPortalDetailRead keeps a normal share withdrawal after the original pri
   await command("share",{documentId,email,expiresAt:Date.now()+86400000});
   const shareId=(await detail(db,f.manager,itemId)).shares[0].id;
   const actor={userId:"external-detail-window",email,sessionId:"normal-authenticated-request-fixture"};
-  const {portalDetail}=await import("@erpx/legal-server/public/legal/portal");
+  const {portalDetail}=await import("@erpx/legal-server/adapters/legal/portal");
   const fault=`legal_detail_window_${key().replaceAll("-","")}`;
   await db.exec(`CREATE SEQUENCE ${fault};CREATE FUNCTION ${fault}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('${fault}');PERFORM pg_sleep(0.7);RETURN NEW;END $$;CREATE TRIGGER ${fault} BEFORE INSERT ON legal_access_events FOR EACH ROW WHEN(NEW.action='portal.view') EXECUTE FUNCTION ${fault}()`);
   const reading=portalDetail(db,actor,shareId);let withdrawing:Promise<unknown>|undefined;
@@ -255,7 +255,7 @@ it("legalPortalDetailRead keeps a normal share withdrawal after the original pri
 it("legalPortalDetailRead rolls a deferred external comment and original view audit back before private detail escapes",async()=>{
   const email=`detail-comment-${key()}@example.test`;await command("share",{documentId,email,expiresAt:Date.now()+86400000});
   const shareId=(await detail(db,f.manager,itemId)).shares[0].id,actor={userId:"external-detail-comment",email,sessionId:"normal-authenticated-request-fixture"},fault=`legal_detail_comment_${key().replaceAll("-","")}`,commentId=key();
-  const {portalDetail}=await import("@erpx/legal-server/public/legal/portal");
+  const {portalDetail}=await import("@erpx/legal-server/adapters/legal/portal");
   await db.exec(`CREATE FUNCTION ${fault}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO legal_comments(id,item_id,document_id,body,visibility,created_by,created_at) VALUES('${commentId}',NEW.item_id,NEW.document_id,'New source after original detail snapshot','external',NEW.actor_id,NEW.created_at);RETURN NEW;END $$;CREATE CONSTRAINT TRIGGER ${fault} AFTER INSERT ON legal_access_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.action='portal.view') EXECUTE FUNCTION ${fault}()`);
   try{await expect(portalDetail(db,actor,shareId)).rejects.toMatchObject({status:409,code:"LEGAL_SHARE_CHANGED"});}finally{await db.exec(`DROP TRIGGER ${fault} ON legal_access_events;DROP FUNCTION ${fault}()`);}
   expect(await db.prepare("SELECT 1 FROM legal_comments WHERE id=?").bind(commentId).first()).toBeNull();
