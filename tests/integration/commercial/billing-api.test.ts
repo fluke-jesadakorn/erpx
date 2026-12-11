@@ -65,9 +65,10 @@ import { billingHandler } from "@erpx/billing-server/public/billing-api";
 import {
   billingEvidenceReadiness,
   billingEvidenceStore,
-  drainBillingEvidenceScans,
   reconcileBillingEvidenceStorage,
 } from "@erpx/billing-server/public/billing-attachments";
+import * as billingAttachmentsBarrel from "@erpx/billing-server/public/billing-attachments";
+import { nativeDrainBillingEvidenceScans } from "@erpx/billing-server/adapters/billing-attachments";
 import { createBillingEvidence, type BillingEvidencePorts, type BillingEvidenceRepository, type ReconciliationInput } from "@erpx/billing-server/application/evidence";
 import { nativeBillingOwnerBind, nativeBillingOwnerQuery } from "@erpx/billing-server/adapters/native-billing-owner-write";
 import type { BillingEvidenceSource } from "@erpx/billing-server/domain/evidence";
@@ -133,6 +134,17 @@ async function recordBillingEvidenceReconciliation(
     scan: (bytes) => scanAttachmentBytes(bytes, scannerEnvironment),
   };
   return createBillingEvidence(ports).recordBillingEvidenceReconciliation(input);
+}
+// The scan drain is Rust-owned now (nativeDrainBillingEvidenceScans); this
+// harness runs no Rust service, so settle fixture rows the way a clean
+// verdict persists them (quarantined -> scanning -> available, attempt
+// pending -> running -> clean) instead of driving a TypeScript drain.
+async function settleBillingEvidenceScanned(evidenceId: string) {
+  const settledAt = Date.now();
+  await env.CONTROL_DB.pool.query("UPDATE billing_evidence SET source_state='scanning' WHERE id=$1", [evidenceId]);
+  await env.CONTROL_DB.pool.query("UPDATE billing_evidence SET source_state='available',detected_mime='image/png',scanned_at=$2,scanner_definition_at=$2 WHERE id=$1", [evidenceId, settledAt]);
+  await env.CONTROL_DB.pool.query("UPDATE billing_evidence_scan_attempts SET state='running' WHERE evidence_id=$1 AND state='pending'", [evidenceId]);
+  await env.CONTROL_DB.pool.query("UPDATE billing_evidence_scan_attempts SET state='clean',scanner_engine='ClamAV billing test',scanner_definition_at=$2,completed_at=$2 WHERE evidence_id=$1 AND state='running'", [evidenceId, settledAt]);
 }
 beforeAll(async () => {
   delete process.env.ERPX_MINIO_ENDPOINT;
@@ -230,6 +242,17 @@ it("protects Platform mutations from auditors and cross-origin requests", async 
     ).status,
   ).toBe(404);
 });
+it("exposes no TypeScript evidence scan drain and the native drain fails closed without configuration", async () => {
+  expect("drainBillingEvidenceScans" in billingAttachmentsBarrel).toBe(false);
+  const previous = process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+  delete process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+  try {
+    await expect(nativeDrainBillingEvidenceScans(new Headers(), "billing-api", "localhost")).rejects.toMatchObject({ status: 503, code: "NATIVE_BILLING_EVIDENCE_UNAVAILABLE" });
+  } finally {
+    if (previous === undefined) delete process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG;
+    else process.env.ERPX_NATIVE_BILLING_EVIDENCE_CONFIG = previous;
+  }
+});
 it("stores evidence privately, retries uploads safely and prevents evidence access under another Holding", async () => {
   await env.CONTROL_DB.pool.query(
     "INSERT INTO billing_accounts(holding_id,created_at) VALUES($1,1) ON CONFLICT DO NOTHING",
@@ -261,8 +284,7 @@ it("stores evidence privately, retries uploads safely and prevents evidence acce
   expect(replay.status).toBe(202);
   expect((await replay.json()).data).toEqual({id,state:"quarantined"});
   expect((await platform(new Request(`http://localhost:3100/api/v1/platform/billing/evidence/${id}?holdingId=billing_api_holding`),ctx(["evidence",id]))).status).toBe(423);
-  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"} as never;
-  expect(await drainBillingEvidenceScans(runtime as never,10)).toBe(1);
+  await settleBillingEvidenceScanned(id);
   const file = await platform(
     new Request(
       `http://localhost:3100/api/v1/platform/billing/evidence/${id}?holdingId=billing_api_holding`,
@@ -329,8 +351,7 @@ it("quarantines Billing evidence under V2 and serves it only after the shared sc
     expect(payload.data.state).toBe("quarantined");
     const before=await platform(new Request(`http://localhost:3100/api/v1/platform/billing/evidence/${payload.data.id}?holdingId=billing_api_holding`),ctx(["evidence",payload.data.id]));
     expect(before.status).toBe(423);
-    const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"} as never;
-    expect(await drainBillingEvidenceScans(runtime,10)).toBe(1);
+    await settleBillingEvidenceScanned(payload.data.id);
     const after=await platform(new Request(`http://localhost:3100/api/v1/platform/billing/evidence/${payload.data.id}?holdingId=billing_api_holding`),ctx(["evidence",payload.data.id]));
     expect(after.status).toBe(200);
     expect(await env.CONTROL_DB.pool.query("SELECT count(*)::int count FROM billing_evidence_access_events WHERE evidence_id=$1 AND outcome='allowed'",[payload.data.id]).then(result=>result.rows[0].count)).toBe(1);
@@ -383,7 +404,7 @@ it("reconciles Billing objects, checksums, orphans and quota before recording th
   expect(uploaded.status).toBe(202);
   const evidenceId=(await uploaded.json()).data.id as string,
     evidence=(await env.CONTROL_DB.pool.query("SELECT object_key,size FROM billing_evidence WHERE id=$1",[evidenceId])).rows[0] as {object_key:string;size:number};
-  expect(await drainBillingEvidenceScans(runtime,10)).toBe(1);
+  await settleBillingEvidenceScanned(evidenceId);
   expect((await reconcileBillingEvidenceStorage(runtime,{verifyChecksums:true})).missingObjects).not.toContain(evidenceId);
 
   const orphanKey=`orphan/${crypto.randomUUID()}`;

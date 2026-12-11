@@ -5,7 +5,10 @@ import { buildAttachmentAdjudicationManifest,holdingAttachmentReconciliationRead
 import { attachmentUploadsFrozen,attachmentsV2Enabled } from "@erpx/files-server/public/attachments/feature";
 import { attachmentRuntimeReadiness } from "@erpx/files-server/public/attachments/readiness";
 import { drainAttachmentScans } from "@erpx/files-server/public/attachments/service";
-import { billingEvidenceReadiness,billingEvidenceReconciliationReady,billingEvidenceStore,drainBillingEvidenceScans,reconcileBillingEvidenceStorage } from "@erpx/billing-server/public/billing-attachments";
+import { billingEvidenceReadiness,billingEvidenceReconciliationReady,billingEvidenceStore,reconcileBillingEvidenceStorage } from "@erpx/billing-server/public/billing-attachments";
+import { nativeDrainBillingEvidenceScans } from "@erpx/billing-server/adapters/billing-attachments";
+import { activeHoldingHosts } from "@erpx/platform-runtime-ui/lib/holding-hosts";
+import { holdingBindingsSql } from "../../platform/runtime/server/src/adapters/read-tail-sql";
 import { createBillingEvidence, type BillingEvidencePorts, type BillingEvidenceRepository, type ReconciliationInput } from "@erpx/billing-server/application/evidence";
 import { nativeBillingOwnerBind, nativeBillingOwnerQuery } from "@erpx/billing-server/adapters/native-billing-owner-write";
 import type { BillingEvidenceSource } from "@erpx/billing-server/domain/evidence";
@@ -82,7 +85,15 @@ try{
     if(scan)while(await drainAttachmentScans(write,files,undefined,{offlineMigration:true}))scanned++;
     const reconciliation=await reconcileAttachmentStorage(write,files,{verifyChecksums});results.push({holdingId:slot.id,scanned,backfill,specialized,reconciliation});
   }
-  let billingScanned=0;if(scan){let batch=0;do{batch=await drainBillingEvidenceScans(env,250,{offlineMigration:true});billingScanned+=batch;}while(batch>0);}
+  let billingScanned=0;
+  if(scan){
+    const bindings=(await env.CONTROL_DB.prepare(holdingBindingsSql('holding_id id,slug'," WHERE status='active' ORDER BY holding_id")).all<{id:string;slug:string}>()).results.filter(binding=>resourceSlots(env).some(slot=>slot.id===binding.id));
+    const hosts=new Map(activeHoldingHosts().map(host=>[host.holdingSlug,host.hostname]));
+    for(const binding of bindings){
+      const host=hosts.get(binding.slug); if(!host) continue;
+      let batch=0; do{batch=(await nativeDrainBillingEvidenceScans(new Headers(),binding.slug,host,{limit:250,offlineMigration:true})).processed;billingScanned+=batch;}while(batch>0);
+    }
+  }
   const runtime=await attachmentRuntimeReadiness(),scanner=runtime.scanner,preview=runtime.preview,freezeConfirmed=!final||attachmentUploadsFrozen();
   const billingReconciliation=final
     ?await recordBillingEvidenceReconciliation(env,{mode:"final",verifyChecksums,scanner:{ready:scanner.ready,enabled:scanner.enabled,engine:scanner.engine,definitionUpdatedAt:scanner.definitionUpdatedAt}})
