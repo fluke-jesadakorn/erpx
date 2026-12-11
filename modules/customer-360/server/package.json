@@ -4,11 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./adapters/shared-preview-request": "./src/adapters/shared-preview-request.ts",
     "./adapters/portal-attachments": "./src/adapters/portal-attachments.ts",
     "./adapters/shared-preview-read": "./src/adapters/shared-preview-read.ts",
     "./adapters/portal-quick-access-request": "./src/adapters/portal-quick-access-request.ts",
-    "./adapters/attachment-request": "./src/adapters/attachment-request.ts",
     "./adapters/package-obligations": "./src/adapters/package-obligations.ts",
     "./adapters/executive-main-evidence-sources": "./src/adapters/executive-main-evidence-sources.ts",
     "./adapters/portal-source-locks": "./src/adapters/portal-source-locks.ts",
