@@ -44,6 +44,6 @@ export async function requireLearningWorkspaceRecordRead(database:SqlDatabase,ac
 }
 export async function filterLearningWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  if(await learningPackageEnforcementMode()==='disabled'||!items.some(item=>item.type==='learning_assignment'))return items;
- let current:WorkItem[];try{current=await (await import('@erpx/learning-server/public/learning')).learningWork(actor);}catch(error){if(error instanceof ApiError&&[403,404].includes(error.status))return items.filter(item=>item.type!=='learning_assignment');throw error;}
+ let current:WorkItem[];try{current=await (await import('@erpx/learning-server/public/learning')).nativeLearningWork(actor);}catch(error){if(error instanceof ApiError&&[403,404].includes(error.status))return items.filter(item=>item.type!=='learning_assignment');throw error;}
  const sources=new Map(current.map(item=>[item.id,item]));return items.flatMap(item=>{if(item.type!=='learning_assignment')return [item];const source=sources.get(item.id);if(!source)return [];const canAct=item.canAct&&source.canAct;return [{...item,canAct,...(!canAct?{queue:item.queue==='completed'?'completed' as const:'waiting' as const,actionKind:'work' as const,relationships:(item.relationships??[]).filter(value=>!['assigned','approval'].includes(value)),flow:item.flow?{...item.flow,canAct:false,canManage:false}:undefined}:{})}];});
 }
