@@ -63890,7 +63890,8 @@
       ],
       "files": [
         "tests/unit/inventory/native-inventory-attachments-operational-facts.test.ts",
-        "tests/unit/inventory/stock-counts-route-gone.test.ts"
+        "tests/unit/inventory/stock-counts-route-gone.test.ts",
+        "tests/unit/inventory/landed-costs-route-gone.test.ts"
       ],
       "fixture": "none",
       "requires": {

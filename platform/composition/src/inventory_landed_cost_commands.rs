@@ -4,16 +4,19 @@
 //! admission, Inventory receipt/stock/lot effects, the Workflow command ledger
 //! and the Finance revaluation journal share one serializable Holding unit.
 use crate::finance_journal_actor::{command_actor, finance_actor};
+use crate::http_scope::BusinessScopeSlugs;
 use erpx_commercial_server::public::purchases::{
     CapabilityPurpose, CommercialCatalogue, PackageEnforcementMode, PgCompanyPurchaseReader,
-    PurchaseRequest, PurchaseWitness, current_package_catalogue, lock_commercial_authority_sources,
+    PurchaseInspection, PurchaseRequest, PurchaseWitness, current_package_catalogue,
+    lock_commercial_authority_sources,
 };
 use erpx_finance_server::public::{
     FinanceActor, FinanceCollation, JournalAuthority, JournalDraft, JournalError, JournalStatus,
     PgJournalPreparation, PgJournalStore, embedded_currency_rules, prepare_journal,
 };
 use erpx_identity_access_server::public::{
-    DeviceProof,
+    AccountPolicy, DeviceProof, RequestAudience,
+    account_inbound_http::parse_inbound_account_request,
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest, WorkPermissionRequirement,
@@ -26,9 +29,18 @@ use erpx_inventory_server::public::landed_costs::{
     landed_cost_credit_account, lock_landed_cost_sources, plan_create, plan_transition,
     read_landed_cost_create_source, read_landed_cost_transition_source,
 };
+use erpx_inventory_server::public::flow_purchase_guard::{
+    InventoryEnforcementMode, InventoryPurchaseAccessPort, InventoryPurchasedAccess,
+};
+use erpx_inventory_server::public::native_landed_cost_detail::{
+    InventoryLandedCostDetailHttpBackend, LandedCostDetailActor, LandedCostDetailHttpFuture,
+    LandedCostDetailHttpRequest, not_found as landed_cost_not_found,
+    read_landed_cost_detail_pg, unavailable as landed_cost_unavailable,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
     BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, IdentifierSource, RecordId,
+    TimestampMillis,
 };
 use erpx_workflow_server::public::commands::{
     CommandActor, CommandDisposition, CommandJson, PgCommandAuthority, PgCommandLedger,
@@ -37,6 +49,7 @@ use erpx_workflow_server::public::commands::{
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 type Error = PgTransactionError<BusinessError>;
@@ -676,5 +689,200 @@ struct Ids;
 impl IdentifierSource for Ids {
     fn next(&mut self) -> RecordId {
         RecordId::new(uuid::Uuid::new_v4().to_string()).expect("generated UUID")
+    }
+}
+
+fn landed_business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => landed_cost_unavailable(),
+    }
+}
+
+/// Commercial purchase facts for the landed-cost detail port: one
+/// inspection per purpose over the requested capabilities, mirroring the
+/// retained `readPurchasedAccess` conjunction semantics.
+#[derive(Clone)]
+struct LandedCostPurchaseFacts {
+    holding: HoldingId,
+    catalogue: Arc<CommercialCatalogue>,
+}
+
+impl InventoryPurchaseAccessPort for LandedCostPurchaseFacts {
+    fn purchased_accesses<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        company: &'a str,
+        capabilities: &'a [&'a str],
+        mode: InventoryEnforcementMode,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, BTreeMap<String, InventoryPurchasedAccess>, BusinessError> {
+        Box::pin(async move {
+            let company_id = CompanyId::new(company)?;
+            let package_mode = match mode {
+                InventoryEnforcementMode::Disabled => PackageEnforcementMode::Disabled,
+                InventoryEnforcementMode::Shadow => PackageEnforcementMode::Shadow,
+                InventoryEnforcementMode::Enforced => PackageEnforcementMode::Enforced,
+            };
+            let owned: Vec<String> = capabilities.iter().map(|value| (*value).to_owned()).collect();
+            let mut reader = PgCompanyPurchaseReader::new(
+                self.holding.clone(),
+                company_id,
+                connection,
+                &self.catalogue,
+            );
+            let inspect = |purpose| PurchaseRequest {
+                capabilities: owned.clone(),
+                purpose,
+                mode: package_mode,
+            };
+            let history = reader
+                .inspect(&inspect(CapabilityPurpose::History), now)
+                .await
+                .map_err(landed_business)?;
+            let new_work = reader
+                .inspect(&inspect(CapabilityPurpose::NewWork), now)
+                .await
+                .map_err(landed_business)?;
+            let settle_existing = reader
+                .inspect(&inspect(CapabilityPurpose::SettleExisting), now)
+                .await
+                .map_err(landed_business)?;
+            let allowed = |inspection: &PurchaseInspection, capability: &str| {
+                inspection
+                    .access
+                    .iter()
+                    .find(|access| access.capability == capability)
+                    .is_some_and(|access| access.allowed_by_mode)
+            };
+            Ok(capabilities
+                .iter()
+                .map(|capability| {
+                    (
+                        (*capability).to_owned(),
+                        InventoryPurchasedAccess {
+                            new_work: allowed(&new_work, capability),
+                            settle_existing: allowed(&settle_existing, capability),
+                            history: allowed(&history, capability),
+                        },
+                    )
+                })
+                .collect())
+        })
+    }
+}
+
+/// Proof-verifying backend for the native landed-cost detail GET. The
+/// Account proof and Holding scope resolve exactly as on the retained
+/// POST command mount; the owner read enforces its retained gates.
+pub struct InventoryLandedCostDetailBackend<C> {
+    pub policy: Arc<AccountPolicy>,
+    pub scopes: Arc<dyn BusinessScopeSlugs>,
+    pub authorizer: Arc<HoldingWorkAuthorizer>,
+    pub holding: HoldingId,
+    pub company: CompanyId,
+    pub catalogue: Arc<CommercialCatalogue>,
+    pub clock: Arc<C>,
+}
+
+impl<C: Clock + Send + Sync + 'static> InventoryLandedCostDetailHttpBackend
+    for InventoryLandedCostDetailBackend<C>
+{
+    fn detail<'a>(
+        &'a self,
+        request: &'a LandedCostDetailHttpRequest<'a>,
+    ) -> LandedCostDetailHttpFuture<'a> {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(landed_cost_not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = HoldingWorkspaceRequest {
+                company_id: self.company.clone(),
+                branch_slug: branch,
+                department_slug: department,
+                expected: None,
+                mutation: false,
+            };
+            let proof = inbound.into_proof();
+            let company = self.company.clone();
+            let clock = self.clock.clone();
+            let facts = LandedCostPurchaseFacts {
+                holding: self.holding.clone(),
+                catalogue: self.catalogue.clone(),
+            };
+            let id = request.id.to_owned();
+            self.authorizer
+                .execute_with_sources(
+                    request.host,
+                    proof,
+                    selection,
+                    WorkAuthorizationRequest {
+                        permission: "finance.read".into(),
+                        module: Some("inventory".into()),
+                        destination: "inventory.landed-cost.detail".into(),
+                        api: true,
+                    },
+                    LandedCostSources,
+                    move |connection, current| {
+                        let company = company.clone();
+                        let clock = clock.clone();
+                        let id = id.clone();
+                        let facts = facts.clone();
+                        Box::pin(async move {
+                            if current.selection().workspace().company_id != company {
+                                return Err(BusinessError::new(
+                                    FailureKind::Forbidden,
+                                    "FINANCE_SCOPE_REQUIRED",
+                                    "Use a Branch or Company Finance assignment.",
+                                )
+                                .into());
+                            }
+                            let workspace = current.selection().workspace();
+                            let assignment = current.selection().assignment();
+                            let actor = LandedCostDetailActor {
+                                user_id: current.user_id().as_str().to_owned(),
+                                assignment_id: assignment.id.as_str().to_owned(),
+                                role: assignment.role.clone(),
+                                company_id: workspace.company_id.as_str().to_owned(),
+                                branch_id: workspace
+                                    .branch_id
+                                    .as_ref()
+                                    .map(|value| value.as_str().to_owned()),
+                                department_id: workspace
+                                    .department_id
+                                    .as_ref()
+                                    .map(|value| value.as_str().to_owned()),
+                                has_finance_read: current.has_permission("finance.read"),
+                            };
+                            let mode = match crate::work_probe::package_mode(
+                                "ERPX_COMMERCE_PACKAGE_ENFORCEMENT",
+                            )? {
+                                PackageEnforcementMode::Disabled => {
+                                    InventoryEnforcementMode::Disabled
+                                }
+                                PackageEnforcementMode::Shadow => {
+                                    InventoryEnforcementMode::Shadow
+                                }
+                                PackageEnforcementMode::Enforced => {
+                                    InventoryEnforcementMode::Enforced
+                                }
+                            };
+                            read_landed_cost_detail_pg(
+                                connection,
+                                &actor,
+                                &id,
+                                mode,
+                                clock.now(),
+                                &facts,
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .map_err(landed_business)
+        })
     }
 }

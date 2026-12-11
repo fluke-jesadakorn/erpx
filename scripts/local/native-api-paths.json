@@ -230,6 +230,18 @@
     {
       "method": "POST",
       "path": "iam/connections/{id}/disable"
+    },
+    {
+      "method": "GET",
+      "path": "landed-costs/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "landed-costs"
+    },
+    {
+      "method": "POST",
+      "path": "landed-costs/{id}/{action}"
     }
   ],
   "platform": [

@@ -34,7 +34,7 @@ use crate::{
     inventory_availability_read::InventoryAvailabilityReadService,
     inventory_count_commands::InventoryCountCommand,
     inventory_count_http::{InventoryCountHttpTarget, inventory_count_http_router},
-    inventory_landed_cost_commands::InventoryLandedCostCommand,
+    inventory_landed_cost_commands::{InventoryLandedCostCommand, InventoryLandedCostDetailBackend},
     inventory_owner_commands_http::{
         InventoryLandedCostHttpTarget, InventoryReorderHttpTarget, InventoryTransferHttpTarget,
         inventory_landed_cost_http_router, inventory_reorder_http_router,
@@ -11408,6 +11408,7 @@ async fn assemble_checked(
             let mut count_targets = Vec::new();
             let mut transfer_targets = Vec::new();
             let mut landed_cost_targets = Vec::new();
+            let mut landed_cost_detail_targets = Vec::new();
             let mut reorder_targets = Vec::new();
             for (holding_id, companies) in &config.inventory_availability_reads {
                 let index = config
@@ -11496,6 +11497,21 @@ async fn assemble_checked(
                             clock: Arc::new(SharedClock(clock.clone())),
                         }),
                     });
+                    landed_cost_detail_targets.push(
+                        erpx_inventory_server::public::native_landed_cost_detail::LandedCostDetailTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            backend: Arc::new(InventoryLandedCostDetailBackend {
+                                policy: config.policy.clone(),
+                                scopes: Arc::new(FieldServiceReadScopeHeaders),
+                                authorizer: authorizer.clone(),
+                                holding: holding_id.clone(),
+                                company: company.clone(),
+                                catalogue: catalogue.clone(),
+                                clock: Arc::new(SharedClock(clock.clone())),
+                            }),
+                        },
+                    );
                     reorder_targets.push(InventoryReorderHttpTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
@@ -11563,6 +11579,14 @@ async fn assemble_checked(
                         config.policy.clone(),
                         Arc::new(FieldServiceReadScopeHeaders),
                         landed_cost_targets,
+                    )
+                    .map_err(|_| "PRIVATE_API_INVENTORY_LANDED_COST_CONFIGURATION_INVALID")?,
+                );
+            }
+            if !landed_cost_detail_targets.is_empty() {
+                router = router.merge(
+                    erpx_inventory_server::public::native_landed_cost_detail::router(
+                        landed_cost_detail_targets,
                     )
                     .map_err(|_| "PRIVATE_API_INVENTORY_LANDED_COST_CONFIGURATION_INVALID")?,
                 );
@@ -16015,6 +16039,19 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         }
         _ => false,
     };
+    let landed_cost_detail = request.method() == axum::http::Method::GET
+        && match request
+            .uri()
+            .path()
+            .split('/')
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            ["", "api", "v1", "holdings", _, "landed-costs", id] if !id.is_empty() => {
+                state.policy.audience(host).is_some()
+            }
+            _ => false,
+        };
     let holding_people_read = matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
         && matches!(state.policy.audience(host), Some(erpx_identity_access_server::public::RequestAudience::Holding { .. }))
         && matches!(
@@ -16141,6 +16178,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || maintenance
         || assets
         || payroll
+        || landed_cost_detail
         || holding_people_read
         || agents_root
         || attachment_withdrawal
