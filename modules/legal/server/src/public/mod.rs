@@ -165,6 +165,13 @@ pub use crate::adapters::postgres_destruction::{
     snapshot_legal_destruction_manifest, validate_legal_destruction_manifest,
 };
 
+/// Owner-local concrete destruction bridge and its fail-closed default. The
+/// caller supplies the Files byte store and the external IAM/Commercial
+/// fence; without them only the fail-closed bridge is available.
+pub use crate::adapters::postgres_destruction_bridge::{
+    FailClosedLegalDestructionBridge, PgLegalDestruction, PgLegalDestructionExternalFence,
+};
+
 pub use crate::adapters::destruction_queued_authority::{
     CurrentLegalQueuedAuthority, LegalQueuedIdentity, read_legal_queued_authority,
 };

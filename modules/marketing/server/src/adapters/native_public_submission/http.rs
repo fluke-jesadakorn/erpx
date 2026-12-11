@@ -70,13 +70,13 @@ fn missing() -> BusinessError {
 fn invalid(code: &'static str, message: &'static str) -> BusinessError {
     BusinessError::invalid(code, message)
 }
-fn configuration_invalid() -> BusinessError {
+pub(crate) fn configuration_invalid() -> BusinessError {
     BusinessError::invalid(
         "MARKETING_PUBLIC_SUBMISSION_CONFIG_INVALID",
         "Use exact distinct registered Holding targets.",
     )
 }
-fn valid_slug(slug: &str) -> bool {
+pub(crate) fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
         && slug.bytes().all(|byte| {
