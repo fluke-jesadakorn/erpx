@@ -1,4 +1,3 @@
-import {legalPortalCommandRequest} from '@erpx/legal-server/public/portal-command-request';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { boundedBody } from "@erpx/legal-server/public/legal/body";
 import {
@@ -6,7 +5,7 @@ import {
 } from "@erpx/legal-server/public/legal/portal";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {nativeLegalPortalDetail,nativeLegalPortalDownload,nativeLegalPortalList,nativeLegalPortalUpload} from '../native-portal';
+import {nativeLegalPortalDetail,nativeLegalPortalDownload,nativeLegalPortalList,nativeLegalPortalUpload,nativeLegalPortalCommand} from '../native-portal';
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(req: Request, ctx: Context) {
@@ -53,9 +52,10 @@ export async function POST(req: Request, ctx: Context) {
         ),
       }));
     }
-    await portalContext(params.holdingSlug);
-    if (params.path?.length)
+    if (params.path?.length) {
+      await portalContext(params.holdingSlug);
       throw new ApiError(404, "NOT_FOUND", "Unknown portal action.");
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(
@@ -68,7 +68,7 @@ export async function POST(req: Request, ctx: Context) {
     }
     return Response.json(
       canonicalDestinationLinks({
-        data: await legalPortalCommandRequest(params.holdingSlug, raw, key),
+        data: await nativeLegalPortalCommand(req, params.holdingSlug, raw, key),
       }),
       { headers: { "Cache-Control": "private, no-store" } },
     );

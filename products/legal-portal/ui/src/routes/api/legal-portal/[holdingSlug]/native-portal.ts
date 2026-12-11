@@ -8,9 +8,8 @@ import {nativeRequest} from "@erpx/platform-runtime-server/public/native-http";
 // TypeScript fallback: missing/invalid config, an unmatched Holding, a
 // transport failure or a drifted reply all fail closed. The native detail
 // view records the portal.view audit owner-side; the native download
-// returns raw bytes (see nativeLegalPortalDownload below) and the upload
-// binds owner-side; the command consumer remains TypeScript-retained in
-// the route.
+// returns raw bytes (see nativeLegalPortalDownload below), the upload
+// binds owner-side and the command executes owner-side.
 type Holding={origin:string;holdingSlug:string;holdingId:string};
 type Settings={privateBaseUrl:string;timeoutMs:number;holdings:Holding[]};
 type Change={pinnedIds:string[]|null;expectedVersion:number;requestKey:string};
@@ -165,6 +164,14 @@ export async function nativeLegalPortalDetail(request:Request,holdingSlug:string
  const data=await call(request,holdingSlug,`/${encodeURIComponent(shareId)}`,'GET');
  if(!detail(data,shareId))throw invalidReply();
  return {...data,signingEnabled:false as const};
+}
+/** Native Legal portal command (accept/comment/view/billing.submit;
+ * sign/decline refused owner-side): the reply is shape-pinned to the
+ * applied receipt ({id}); errors map through fail(). */
+export async function nativeLegalPortalCommand(request:Request,holdingSlug:string,raw:unknown,key:string){
+ const data=await call(request,holdingSlug,'','POST',JSON.stringify(raw),key);
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).sort().join(',')!=='id'||!text((data as {id?:unknown}).id))throw invalidReply();
+ return data;
 }
 /** Native Legal portal quick-access read (no change) or write (change). */
 export async function nativeLegalPortalQuickAccess(request:Request,holdingSlug:string,change?:Change){
