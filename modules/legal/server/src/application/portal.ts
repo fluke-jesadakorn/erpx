@@ -22,7 +22,6 @@ envelopes(facts:{item_id:string;document_id:string;actorId:string;}):Promise<Leg
 viewRead(facts:{companyId:string;identifier:string;item_id:string;document_id:string;actorId:string;fact4:"portal.view";now:number;}):Promise<LegalPortalRows<Record<string, unknown>>>;
 billing(facts:{item_id:string;actorId:string;}):Promise<LegalPortalRows<{id:string;title:string;state:string;data:unknown;version:number}>>;
 document(facts:{document_id:string;}):Promise<DocumentVersion | null>;
-downloadRead(facts:{companyId:string;identifier:string;item_id:string;id:string;actorId:string;fact4:"portal.download";now:number;}):Promise<LegalPortalRows<Record<string, unknown>>>;
 receipt(facts:{key:string;}):Promise<{ user_id: string; request_hash: string; result_json: string; } | null>;
 enabled(facts:{company_id:string;}):Promise<Record<string, unknown> | null>;
 acceptShare(facts:{companyId:string;actorId:string;id:string;}):Promise<LegalPortalRows<Record<string, unknown>>>;
@@ -95,38 +94,6 @@ async function portalDetail(
         }))
       : [];
   return { shareId: id, doc, comments, envelopes, kind: s.kind, billing };
-}
-async function portalDownload(
-  id: string,
-) {
-  const s = await share(ports.repository,id),
-    d = await ports.repository.document({document_id:s.document_id});
-  if (!d) fail("Document unavailable.", "LEGAL_NOT_FOUND", 404);
-  if (d.object_key && !d.attachment_link_id)
-    fail(
-      "This document has not been migrated to the current attachment lifecycle.",
-      "LEGAL_ATTACHMENT_LINK_REQUIRED",
-      404,
-    );
-  const canonical = d.attachment_link_id
-      ? await ports.attachments.read({
-          companyId: s.company_id,
-          itemId: s.item_id,
-          linkId: d.attachment_link_id,
-          actorId: a.userId,
-          purposeKey: "legal_document",
-        })
-      : null;
-  if (!canonical)
-    fail(
-      "This document has not been migrated to the current attachment lifecycle.",
-      "LEGAL_ATTACHMENT_LINK_REQUIRED",
-      404,
-    );
-  const bytes = canonical.bytes;
-  await share(ports.repository,id);
-  await ports.repository.downloadRead({companyId:s.company_id,identifier:ports.identifiers.next(),item_id:s.item_id,id:d.id,actorId:a.userId,fact4:"portal.download",now:ports.clock.now()});
-  return {bytes:new Uint8Array(bytes),mediaType:canonical.mediaType,filename:d.name};
 }
 async function portalCommand(
   raw: unknown,
@@ -371,4 +338,4 @@ async function portalOutbox(
       }),now:ports.clock.now()});
 }
 
-return {portalList,portalDetail,portalDownload,portalCommand,portalUpload,portalUploadRecovery};}
+return {portalList,portalDetail,portalCommand,portalUpload,portalUploadRecovery};}

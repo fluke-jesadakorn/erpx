@@ -34,7 +34,6 @@ envelopes:(facts:{item_id:string;document_id:string;actorId:string;})=>nativeLeg
 viewRead:facts=>(async()=>{await (await nw.accessEvent({...facts,action:facts.fact4})).run();return {results:[]};})(),
 billing:(facts:{item_id:string;actorId:string;})=>nativeLegalReadAll<{id:string;title:string;state:string;data:unknown;version:number}>('legal_rd_portal_billing',[facts.item_id,facts.actorId],db),
 document:(facts:{document_id:string;})=>nativeLegalReadFirst<DocumentVersion>('legal_rd_portal_document',[facts.document_id],db),
-downloadRead:facts=>(async()=>{await (await nw.accessEvent({companyId:facts.companyId,identifier:facts.identifier,item_id:facts.item_id,document_id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();return {results:[]};})(),
 receipt:(facts:{key:string;})=>nativeLegalReadFirst<{ user_id: string; request_hash: string; result_json: string }>('legal_rd_portal_receipt',[facts.key],db),
 enabled:(facts:{company_id:string;})=>nativeLegalReadFirst('legal_rd_portal_enabled',[facts.company_id],db),
 acceptShare:facts=>(async()=>{await (await nw.acceptShare(facts)).run();return {results:[]};})(),

@@ -227,13 +227,9 @@ it("a revoked portal share conceals its existence before retention or document r
  const application=await portalApplication({repository:repository<PortalPorts["repository"]>({share:async()=>null})});
  await expect(application.portalDetail("share")).rejects.toThrow("LEGAL_SHARE_UNAVAILABLE");
 });
-it("portal retention prevents a previously shared original from reaching the file port",async()=>{
- const application=await portalApplication({repository:repository<PortalPorts["repository"]>({share:async()=>share,retentionFrozen:async()=>({})})});
- await expect(application.portalDownload("share")).rejects.toThrow("LEGAL_RETENTION_FROZEN");
-});
-it("portal download rechecks a revoked share after reading the canonical bytes and before recording success",async()=>{
- let reads=0;const application=await portalApplication({repository:repository<PortalPorts["repository"]>({share:async()=>++reads===1?share:null,retentionFrozen:async()=>null,document:async()=>({id:"document",name:"Original.pdf",attachment_link_id:"link"}) as import("@erpx/legal-server/domain/model").DocumentVersion}),attachments:repository<PortalPorts["attachments"]>({read:async()=>({bytes:new Uint8Array([1]),filename:"Original.pdf",mediaType:"application/pdf"})})});
- await expect(application.portalDownload("share")).rejects.toThrow("LEGAL_SHARE_UNAVAILABLE");expect(reads).toBe(2);
+it("the TS portal download chain is retired; the native owner serves portal.download (deletion pin)",async()=>{
+ const application=await portalApplication();
+ expect(application).not.toHaveProperty("portalDownload");
 });
 it("new portal signing is disabled before a transaction or MFA provider can be reached",async()=>{
  const application=await portalApplication();
