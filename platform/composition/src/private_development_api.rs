@@ -17716,6 +17716,8 @@ async fn run_outbox_worker_file(
         let mut pairs = Vec::new();
         #[cfg(feature="field-push-worker")]
         let mut push_targets=Vec::new();
+        #[cfg(feature="field-push-worker")]
+        let mut generic_targets=Vec::new();
         for holding in &config.holdings {
             if !selected(&holding.registration.holding_id) { continue; }
             let kind=if field{"field"}else{"count"};
@@ -17745,6 +17747,13 @@ async fn run_outbox_worker_file(
                 origin:format!("https://{}",holding.host),
                 environment:config.environment.clone(),
             });}
+            #[cfg(feature="field-push-worker")]
+            generic_targets.push(erpx_collaboration_server::public::generic_push_worker::GenericPushTarget{
+                control:control.raw().clone(),holding:write.raw().clone(),
+                audience:format!("holding:{}:{}:{}",config.environment,holding.registration.holding_id.as_str(),holding.host),
+                origin:format!("https://{}",holding.host),
+                environment:config.environment.clone(),
+            });
             pairs.push((write.raw().clone(), read.raw().clone()));
         }
         if let Some(target)=&retry {
@@ -17765,12 +17774,21 @@ async fn run_outbox_worker_file(
             {
                 let provider=crate::field_push_worker::configured_provider()?;
                 if provider.is_none(){eprintln!("FIELD_PUSH_DISABLED: configuration absent; pending jobs retained");}
+                let generic_provider=erpx_collaboration_server::public::generic_push_worker::configured_provider()?;
+                if generic_provider.is_none(){eprintln!("GENERIC_PUSH_DISABLED: configuration absent; pending jobs retained");}
                 let push=async {
                     loop {
                         if let Some(provider)=provider.as_ref(){
                             for target in &push_targets {
                                 if crate::field_push_worker::run_once(target,Some(provider),&erpx_identity_access_server::public::SystemAccountClock).await.is_err(){
                                     eprintln!("FIELD_PUSH_TURN_UNAVAILABLE");
+                                }
+                            }
+                        }
+                        if let Some(provider)=generic_provider.as_ref(){
+                            for target in &generic_targets {
+                                if erpx_collaboration_server::public::generic_push_worker::run_once(target,Some(provider),&erpx_identity_access_server::public::SystemAccountClock).await.is_err(){
+                                    eprintln!("GENERIC_PUSH_TURN_UNAVAILABLE");
                                 }
                             }
                         }
@@ -17781,7 +17799,28 @@ async fn run_outbox_worker_file(
             }
             #[cfg(not(feature="field-push-worker"))]
             crate::field_dependency_worker::run(pairs,shutdown).await;
-        }else{crate::service_count_worker::run(pairs, shutdown).await;}
+        }else{
+            #[cfg(feature="field-push-worker")]
+            {
+                let generic_provider=erpx_collaboration_server::public::generic_push_worker::configured_provider()?;
+                if generic_provider.is_none(){eprintln!("GENERIC_PUSH_DISABLED: configuration absent; pending jobs retained");}
+                let push=async {
+                    loop {
+                        if let Some(provider)=generic_provider.as_ref(){
+                            for target in &generic_targets {
+                                if erpx_collaboration_server::public::generic_push_worker::run_once(target,Some(provider),&erpx_identity_access_server::public::SystemAccountClock).await.is_err(){
+                                    eprintln!("GENERIC_PUSH_TURN_UNAVAILABLE");
+                                }
+                            }
+                        }
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                };
+                tokio::select!{_=shutdown=>{},_=crate::service_count_worker::run(pairs,std::future::pending())=>{},_=push=>{}}
+            }
+            #[cfg(not(feature="field-push-worker"))]
+            crate::service_count_worker::run(pairs, shutdown).await;
+        }
         Ok(())
     }.await;
     // A dropped SQLx future can leave a backend waiting on a table lock. Cancel
