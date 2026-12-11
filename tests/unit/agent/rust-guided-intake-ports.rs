@@ -33,8 +33,14 @@ fn public_manual_guard_sequence_is_stable() {
     let labels: Vec<_> = statements.iter().map(|statement| statement.label).collect();
     assert_eq!(labels, ["", "private-session", "agent-default"]);
     assert_eq!(statements[0].kind, GuidedIntakeStatementKind::Lock);
-    assert_eq!(statements[0].sql, "SELECT session_id FROM ai_private_session_controls WHERE session_id=$1 FOR SHARE");
-    assert_eq!(statements[2].values, vec![json!("company"), json!("/home"), json!("user")]);
+    assert_eq!(
+        statements[0].sql,
+        "SELECT session_id FROM ai_private_session_controls WHERE session_id=$1 FOR SHARE"
+    );
+    assert_eq!(
+        statements[2].values,
+        vec![json!("company"), json!("/home"), json!("user")]
+    );
 }
 
 #[test]
@@ -43,7 +49,10 @@ fn object_safe_owner_bundle_is_send_and_sync() {
     assert_object_safe::<PgGuidedIntakeOwner>();
     let owner: &dyn GuidedIntakeOwnerPorts = &PgGuidedIntakeOwner;
     let _ = owner;
-    assert_eq!(assistant_rate_guard_plan("key", "company", 1_000).label, "assistant-rate");
+    assert_eq!(
+        assistant_rate_guard_plan("key", "company", 1_000).label,
+        "assistant-rate"
+    );
 }
 
 #[test]
@@ -60,9 +69,9 @@ fn actor_from_agent_preserves_the_authority_scope() {
         assignment_scope_kind: "holding".to_owned(),
         assignment_scope_node_id: None,
     };
-    let converted = GuidedIntakeActor::from_agent(&erpx_agent_server::public::governance::AgentActor::new(
-        "holding", command, vec![], vec![],
-    ));
+    let converted = GuidedIntakeActor::from_agent(
+        &erpx_agent_server::public::governance::AgentActor::new("holding", command, vec![], vec![]),
+    );
     assert_eq!(converted.company_id, "company");
     assert_eq!(converted.branch_id.as_deref(), Some("branch"));
     assert_eq!(converted.department_id, None);
@@ -72,7 +81,8 @@ fn actor_from_agent_preserves_the_authority_scope() {
 fn assistant_quota_guard4_keeps_the_full_predicate_and_bind_order() {
     use serde_json::json;
 
-    let statement = assistant_quota_guard_plan("key:guard4", "company", 1_700_000_000_000, "2026-11");
+    let statement =
+        assistant_quota_guard_plan("key:guard4", "company", 1_700_000_000_000, "2026-11");
     assert_eq!(statement.kind, GuidedIntakeStatementKind::Assertion);
     assert_eq!(statement.key, "key:guard4");
     assert_eq!(statement.label, "assistant-quota");

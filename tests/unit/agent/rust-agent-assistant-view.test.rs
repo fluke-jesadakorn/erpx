@@ -116,7 +116,13 @@ fn request(path: &str, mode: AssistantViewMode) -> AssistantViewRequest {
     }
 }
 
-fn row(id: &str, answer: &str, snapshot_agent: &str, created_at: i64, refs: &str) -> AssistantTurnRow {
+fn row(
+    id: &str,
+    answer: &str,
+    snapshot_agent: &str,
+    created_at: i64,
+    refs: &str,
+) -> AssistantTurnRow {
     AssistantTurnRow {
         id: id.into(),
         question: "What next?".into(),
@@ -148,7 +154,10 @@ async fn full_view_shape_and_authority_recheck() {
     assert_eq!(value["unavailable"], Value::Null);
     assert_eq!(value["turns"], json!([]));
     assert_eq!(value["hiddenTurns"], json!(0));
-    assert_eq!(ports.authority_calls, 2, "authority checked before and after history");
+    assert_eq!(
+        ports.authority_calls, 2,
+        "authority checked before and after history"
+    );
     assert_eq!(ports.validate_calls, 1);
     assert_eq!(ports.seen_scope, "scope");
     assert_eq!(ports.seen_conversation, "/work?view=actions");
@@ -156,17 +165,32 @@ async fn full_view_shape_and_authority_recheck() {
 
 #[tokio::test]
 async fn hides_stale_policy_and_source_drift_turns() {
-    let source = json!([{"id":"guide","title":"Guide","path":"/work","version":"1","data":{"hidden":true}}]);
+    let source =
+        json!([{"id":"guide","title":"Guide","path":"/work","version":"1","data":{"hidden":true}}]);
     // Exact reference projection the application derives (without `data`).
     let refs = json!([{"id":"guide","title":"Guide","path":"/work","version":"1"}]).to_string();
     let mut ports = ports();
     ports.sources.insert("/work".into(), source);
-    ports.rows.push(row("kept", "Do the work", "version", 1, &refs));
-    ports.rows.push(row("stale", "Old guidance", "older-version", 2, &refs));
-    ports.rows.push(row("drifted", "Changed context", "version", 3, &json!([]).to_string()));
-    let value = assistant_view(&request("/work", AssistantViewMode::Page), "key", &mut ports)
-        .await
-        .unwrap();
+    ports
+        .rows
+        .push(row("kept", "Do the work", "version", 1, &refs));
+    ports
+        .rows
+        .push(row("stale", "Old guidance", "older-version", 2, &refs));
+    ports.rows.push(row(
+        "drifted",
+        "Changed context",
+        "version",
+        3,
+        &json!([]).to_string(),
+    ));
+    let value = assistant_view(
+        &request("/work", AssistantViewMode::Page),
+        "key",
+        &mut ports,
+    )
+    .await
+    .unwrap();
     assert_eq!(value["turns"].as_array().map(Vec::len), Some(1));
     assert_eq!(value["turns"][0]["id"], json!("kept"));
     assert_eq!(value["turns"][0]["answer"]["answer"], json!("Do the work"));
@@ -178,13 +202,19 @@ async fn hides_stale_policy_and_source_drift_turns() {
 async fn forbidden_source_returns_guide_only() {
     let mut ports = ports();
     ports.governance.allowed_sources = vec!["/home".into()];
-    let value = assistant_view(&request("/work", AssistantViewMode::Page), "key", &mut ports)
-        .await
-        .unwrap();
-    assert!(value["unavailable"]
-        .as_str()
-        .unwrap()
-        .contains("approved source policy"));
+    let value = assistant_view(
+        &request("/work", AssistantViewMode::Page),
+        "key",
+        &mut ports,
+    )
+    .await
+    .unwrap();
+    assert!(
+        value["unavailable"]
+            .as_str()
+            .unwrap()
+            .contains("approved source policy")
+    );
     assert_eq!(value["turns"], json!([]));
     assert_eq!(value["guide"]["title"], json!("My work"));
     assert_eq!(ports.validate_calls, 0);
@@ -193,10 +223,15 @@ async fn forbidden_source_returns_guide_only() {
 #[tokio::test]
 async fn provider_failure_is_reported_without_losing_history() {
     let mut ports = ports();
-    ports.unavailable = Some("AI is temporarily unavailable. The workflow guide remains available.".into());
-    let value = assistant_view(&request("/work", AssistantViewMode::Page), "key", &mut ports)
-        .await
-        .unwrap();
+    ports.unavailable =
+        Some("AI is temporarily unavailable. The workflow guide remains available.".into());
+    let value = assistant_view(
+        &request("/work", AssistantViewMode::Page),
+        "key",
+        &mut ports,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         value["unavailable"],
         json!("AI is temporarily unavailable. The workflow guide remains available.")
@@ -207,13 +242,23 @@ async fn provider_failure_is_reported_without_losing_history() {
 #[tokio::test]
 async fn workspace_mode_requires_cross_context_permission() {
     let mut ports = ports();
-    assert!(assistant_view(&request("/work", AssistantViewMode::Workspace), "key", &mut ports)
+    assert!(
+        assistant_view(
+            &request("/work", AssistantViewMode::Workspace),
+            "key",
+            &mut ports
+        )
         .await
-        .is_err());
+        .is_err()
+    );
     ports.context.cross_context = true;
-    let value = assistant_view(&request("/work", AssistantViewMode::Workspace), "key", &mut ports)
-        .await
-        .unwrap();
+    let value = assistant_view(
+        &request("/work", AssistantViewMode::Workspace),
+        "key",
+        &mut ports,
+    )
+    .await
+    .unwrap();
     assert_eq!(ports.seen_conversation, "workspace");
     assert_eq!(value["crossContext"], json!(true));
 }

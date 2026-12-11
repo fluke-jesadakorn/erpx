@@ -78,7 +78,9 @@ impl CustomerTimelineActivityHttpBackend for Probe {
     }
 }
 
-fn target(backend: Arc<dyn CustomerTimelineActivityHttpBackend>) -> CustomerTimelineActivityHttpTarget {
+fn target(
+    backend: Arc<dyn CustomerTimelineActivityHttpBackend>,
+) -> CustomerTimelineActivityHttpTarget {
     CustomerTimelineActivityHttpTarget {
         host: "acme.example.test".into(),
         holding_slug: "acme".into(),
@@ -92,8 +94,11 @@ fn target_configuration_requires_distinct_exact_holdings() {
     let backend: Arc<dyn CustomerTimelineActivityHttpBackend> = Arc::new(Noop);
     assert!(customer_timeline_activity_http_router(vec![target(backend.clone())]).is_ok());
     assert!(
-        customer_timeline_activity_http_router(vec![target(backend.clone()), target(backend.clone())])
-            .is_err()
+        customer_timeline_activity_http_router(vec![
+            target(backend.clone()),
+            target(backend.clone())
+        ])
+        .is_err()
     );
     for invalid in [
         CustomerTimelineActivityHttpTarget {
@@ -120,22 +125,26 @@ fn target_configuration_requires_distinct_exact_holdings() {
 #[test]
 fn strict_query_parse() {
     // The public query type is the parse boundary; exercise its strict bounds.
-    assert!(CustomerTimelineActivityQuery {
-        from: 0,
-        to: 1_000_000,
-        customer_id: Some("customer".into()),
-        query: Some("Acme".into()),
-    }
-    .validate()
-    .is_ok());
-    assert!(CustomerTimelineActivityQuery {
-        from: 10,
-        to: 10,
-        customer_id: None,
-        query: None,
-    }
-    .validate()
-    .is_err());
+    assert!(
+        CustomerTimelineActivityQuery {
+            from: 0,
+            to: 1_000_000,
+            customer_id: Some("customer".into()),
+            query: Some("Acme".into()),
+        }
+        .validate()
+        .is_ok()
+    );
+    assert!(
+        CustomerTimelineActivityQuery {
+            from: 10,
+            to: 10,
+            customer_id: None,
+            query: None,
+        }
+        .validate()
+        .is_err()
+    );
 }
 
 async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Value, String) {
@@ -152,13 +161,19 @@ async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Valu
         .and_then(|value| value.parse().ok())
         .unwrap();
     let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-    (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null), text)
+    (
+        status,
+        serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        text,
+    )
 }
 
 fn get(path: &str, host: &str, origin: Option<&str>) -> String {
     format!(
         "GET {path} HTTP/1.1\r\nHost: {host}\r\n{}Connection: close\r\n\r\n",
-        origin.map(|value| format!("Origin: {value}\r\n")).unwrap_or_default()
+        origin
+            .map(|value| format!("Origin: {value}\r\n"))
+            .unwrap_or_default()
     )
 }
 
@@ -166,7 +181,10 @@ fn get(path: &str, host: &str, origin: Option<&str>) -> String {
 async fn actual_router_forwards_bounded_activity_and_maps_errors() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let router = customer_timeline_activity_http_router(vec![
-        target(Arc::new(Probe { seen: seen.clone(), fail: None })),
+        target(Arc::new(Probe {
+            seen: seen.clone(),
+            fail: None,
+        })),
         CustomerTimelineActivityHttpTarget {
             host: "fail.example.test".into(),
             holding_slug: "fail".into(),
@@ -207,7 +225,11 @@ async fn actual_router_forwards_bounded_activity_and_maps_errors() {
 
     let (status, body, _) = http(
         addr,
-        get(path, "acme.example.test", Some("https://other.example.test")),
+        get(
+            path,
+            "acme.example.test",
+            Some("https://other.example.test"),
+        ),
     )
     .await;
     assert_eq!(status, 403);
@@ -219,19 +241,41 @@ async fn actual_router_forwards_bounded_activity_and_maps_errors() {
 
     let (status, body, _) = http(
         addr,
-        get("/api/v1/holdings/fail/customers/timeline-activity?from=0&to=1000000", "fail.example.test", None),
+        get(
+            "/api/v1/holdings/fail/customers/timeline-activity?from=0&to=1000000",
+            "fail.example.test",
+            None,
+        ),
     )
     .await;
     assert_eq!(status, 409);
     assert_eq!(body["error"]["code"], "WORK_CONTEXT_CHANGED");
 
     for (path, code) in [
-        ("/api/v1/holdings/acme/customers/timeline-activity", "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/timeline-activity?from=0", "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/timeline-activity?from=10&to=10", "CUSTOMER_TIMELINE_ACTIVITY_QUERY_INVALID"),
-        ("/api/v1/holdings/acme/customers/timeline-activity?from=0&to=1000000&customerId=", "CUSTOMER_TIMELINE_ACTIVITY_QUERY_INVALID"),
-        ("/api/v1/holdings/acme/customers/timeline-activity?from=0&to=1000000&unknown=1", "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/timeline-activity?from=0&to=1000000&from=1", "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID"),
+        (
+            "/api/v1/holdings/acme/customers/timeline-activity",
+            "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/timeline-activity?from=0",
+            "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/timeline-activity?from=10&to=10",
+            "CUSTOMER_TIMELINE_ACTIVITY_QUERY_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/timeline-activity?from=0&to=1000000&customerId=",
+            "CUSTOMER_TIMELINE_ACTIVITY_QUERY_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/timeline-activity?from=0&to=1000000&unknown=1",
+            "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/timeline-activity?from=0&to=1000000&from=1",
+            "CUSTOMER_TIMELINE_ACTIVITY_REQUEST_INVALID",
+        ),
     ] {
         let (status, body, _) = http(addr, get(path, "acme.example.test", None)).await;
         assert_eq!(status, 422, "path: {path}");

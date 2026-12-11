@@ -203,7 +203,11 @@ async fn actual_router_forwards_bounded_activity_and_maps_errors() {
 
     let (status, body, _) = http(
         addr,
-        get(path, "acme.example.test", Some("https://other.example.test")),
+        get(
+            path,
+            "acme.example.test",
+            Some("https://other.example.test"),
+        ),
     )
     .await;
     assert_eq!(status, 403);
@@ -226,13 +230,34 @@ async fn actual_router_forwards_bounded_activity_and_maps_errors() {
     assert_eq!(body["error"]["code"], "WORK_CONTEXT_CHANGED");
 
     for (path, code) in [
-        ("/api/v1/holdings/acme/customers/activity", "CUSTOMER_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/activity?from=0", "CUSTOMER_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/activity?from=10&to=10", "CUSTOMER_ACTIVITY_RANGE_INVALID"),
-        ("/api/v1/holdings/acme/customers/activity?from=0&to=1000000&limit=0", "CUSTOMER_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/activity?from=0&to=1000000&limit=101", "CUSTOMER_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/activity?from=0&to=1000000&cursorAt=1", "CUSTOMER_ACTIVITY_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customers/activity?from=0&to=1000000&unknown=1", "CUSTOMER_ACTIVITY_REQUEST_INVALID"),
+        (
+            "/api/v1/holdings/acme/customers/activity",
+            "CUSTOMER_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/activity?from=0",
+            "CUSTOMER_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/activity?from=10&to=10",
+            "CUSTOMER_ACTIVITY_RANGE_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/activity?from=0&to=1000000&limit=0",
+            "CUSTOMER_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/activity?from=0&to=1000000&limit=101",
+            "CUSTOMER_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/activity?from=0&to=1000000&cursorAt=1",
+            "CUSTOMER_ACTIVITY_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customers/activity?from=0&to=1000000&unknown=1",
+            "CUSTOMER_ACTIVITY_REQUEST_INVALID",
+        ),
     ] {
         let (status, body, _) = http(addr, get(path, "acme.example.test", None)).await;
         assert_eq!(status, 422, "path: {path}");

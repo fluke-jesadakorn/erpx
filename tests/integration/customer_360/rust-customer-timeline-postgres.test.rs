@@ -36,7 +36,8 @@ fn actor(
     CustomerTimelineActor {
         user_id: user.into(),
         company_id: CompanyId::new(company).unwrap(),
-        branch_id: branch.map(|value| erpx_platform_shared_server::public::RecordId::new(value).unwrap()),
+        branch_id: branch
+            .map(|value| erpx_platform_shared_server::public::RecordId::new(value).unwrap()),
         department_id: department
             .map(|value| erpx_platform_shared_server::public::RecordId::new(value).unwrap()),
         role: role.into(),
@@ -81,7 +82,8 @@ impl CustomerTimelineSupportEntitlement for Entitlement {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -829,13 +831,15 @@ async fn persisted_source_rows_are_returned_unchanged() {
     .await;
 }
 
-
 async fn read_activity(
     pool: &DatabasePool,
     actor: &CustomerTimelineActor,
     query: ExecutiveCustomerActivityQuery,
     purchased: bool,
-) -> Result<Vec<erpx_customer_360_server::public::customer_activity::ExecutiveCustomerActivityRow>, BusinessError> {
+) -> Result<
+    Vec<erpx_customer_360_server::public::customer_activity::ExecutiveCustomerActivityRow>,
+    BusinessError,
+> {
     PgUnitOfWork::new(pool.clone())
         .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
             let actor = actor.clone();
@@ -843,7 +847,8 @@ async fn read_activity(
             Box::pin(async move {
                 let mut reader = PgCustomerTimelineRead::new(connection);
                 let mut entitlement = Entitlement(purchased);
-                executive_customer_activity(&actor, &query, &mut reader, &mut entitlement, NOW).await
+                executive_customer_activity(&actor, &query, &mut reader, &mut entitlement, NOW)
+                    .await
             })
         })
         .await
@@ -931,7 +936,10 @@ async fn executive_activity_federates_cross_customer_rows_and_honors_gates() {
         search.query = Some("Confidential".into());
         let searched = read_activity(&pool, &full, search, true).await.unwrap();
         assert_eq!(
-            searched.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            searched
+                .iter()
+                .map(|row| row.id.as_str())
+                .collect::<Vec<_>>(),
             vec!["legal:legal-event-confidential"]
         );
 
@@ -949,7 +957,12 @@ async fn executive_activity_federates_cross_customer_rows_and_honors_gates() {
             let page = read_activity(&pool, &full, query, true).await.unwrap();
             paged.extend(page.iter().map(|row| row.id.clone()));
             match page.last() {
-                Some(last) if page.len() > 5 => cursor = Some(CustomerTimelineCursor { at: last.at, id: last.id.clone() }),
+                Some(last) if page.len() > 5 => {
+                    cursor = Some(CustomerTimelineCursor {
+                        at: last.at,
+                        id: last.id.clone(),
+                    })
+                }
                 _ => break,
             }
             if page.len() <= 5 {
@@ -957,7 +970,13 @@ async fn executive_activity_federates_cross_customer_rows_and_honors_gates() {
             }
         }
         assert_eq!(paged.len(), 17);
-        assert_eq!(paged.iter().collect::<std::collections::BTreeSet<_>>().len(), 17);
+        assert_eq!(
+            paged
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            17
+        );
 
         let branch = actor(
             "user",
@@ -966,13 +985,21 @@ async fn executive_activity_federates_cross_customer_rows_and_honors_gates() {
             None,
             "support_agent",
             "assignment-support",
-            &["commerce.read", "support.read", "finance.read", "legal.read"],
+            &[
+                "commerce.read",
+                "support.read",
+                "finance.read",
+                "legal.read",
+            ],
             &["field_service"],
         );
         let branch_rows = read_activity(&pool, &branch, activity_query(100), true)
             .await
             .unwrap();
-        let branch_ids = branch_rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>();
+        let branch_ids = branch_rows
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>();
         assert!(!branch_ids.contains(&"order:order-other"));
         assert!(!branch_ids.contains(&"contact:note-history-other"));
         assert!(branch_ids.contains(&"order:order-dept"));

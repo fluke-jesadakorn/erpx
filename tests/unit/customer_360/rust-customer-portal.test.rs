@@ -2,8 +2,8 @@ use erpx_customer_360_server::public::customer_portal::{
     CustomerPortalEffects, CustomerPortalRepository, CustomerPortalSharedFiles, CustomerSharedFile,
     PortalAction, PortalActionFact, PortalActionRow, PortalBinding, PortalCommandEvidence,
     PortalCommandFacts, PortalCommandInput, PortalCommandPurpose, PortalCustomerActor,
-    PortalFulfillment, PortalHolding, PortalPurchaseScope, PortalEventIdentifiers, customer_portal_command as combined_portal_command,
-    customer_portal_projection,
+    PortalEventIdentifiers, PortalFulfillment, PortalHolding, PortalPurchaseScope,
+    customer_portal_command as combined_portal_command, customer_portal_projection,
 };
 use erpx_platform_shared_server::public::BusinessError;
 use std::collections::BTreeMap;
@@ -266,9 +266,11 @@ impl CustomerPortalEffects for Effects {
     }
 }
 
-
 // Test-only projection adapter; production supplies one owned transaction.
-struct ProjectionUnit<'a> { repo: &'a mut Repo, files: &'a mut Files }
+struct ProjectionUnit<'a> {
+    repo: &'a mut Repo,
+    files: &'a mut Files,
+}
 impl CustomerPortalRepository for ProjectionUnit<'_> {
     type Error = BusinessError;
 
@@ -358,7 +360,10 @@ impl CustomerPortalSharedFiles for ProjectionUnit<'_> {
 }
 // Test-only adapter keeps the pre-existing mock assertions while exercising the
 // production single-unit API. Production composition owns one connection.
-struct Unit<'a> { repo: &'a mut Repo, effects: &'a mut Effects }
+struct Unit<'a> {
+    repo: &'a mut Repo,
+    effects: &'a mut Effects,
+}
 impl CustomerPortalRepository for Unit<'_> {
     type Error = BusinessError;
 
@@ -475,7 +480,12 @@ impl CustomerPortalEffects for Unit<'_> {
     ) -> erpx_customer_360_server::public::customer_portal::PortalFuture<'a, (), Self::Error> {
         Box::pin(async move {
             self.effects.trace.push("notify".into());
-            if self.effects.fail_notify { return Err(BusinessError::invalid("TEST_NOTIFY", "Notification failed.")); }
+            if self.effects.fail_notify {
+                return Err(BusinessError::invalid(
+                    "TEST_NOTIFY",
+                    "Notification failed.",
+                ));
+            }
             self.effects.notified.push(message.into());
             Ok(())
         })
@@ -488,7 +498,9 @@ impl CustomerPortalEffects for Unit<'_> {
     ) -> erpx_customer_360_server::public::customer_portal::PortalFuture<'a, (), Self::Error> {
         Box::pin(async move {
             self.effects.trace.push("audit".into());
-            if self.effects.fail_audit { return Err(BusinessError::invalid("TEST_AUDIT", "Audit failed.")); }
+            if self.effects.fail_audit {
+                return Err(BusinessError::invalid("TEST_AUDIT", "Audit failed."));
+            }
             self.effects.audited.push(event_id.into());
             Ok(())
         })
@@ -502,21 +514,45 @@ impl CustomerPortalEffects for Unit<'_> {
     ) -> erpx_customer_360_server::public::customer_portal::PortalFuture<'a, (), Self::Error> {
         Box::pin(async move {
             self.effects.trace.push("outbox".into());
-            self.effects.outboxed.push((event_id.into(), manifest.len()));
+            self.effects
+                .outboxed
+                .push((event_id.into(), manifest.len()));
             Ok(())
         })
     }
 }
 impl PortalEventIdentifiers for Unit<'_> {
- type Error=BusinessError;
- fn next_event_id(&mut self)->Result<String,Self::Error> { self.effects.id_count+=1;self.effects.trace.push(format!("id-{}",self.effects.id_count));Ok(format!("event-{}",self.effects.id_count)) }
+    type Error = BusinessError;
+    fn next_event_id(&mut self) -> Result<String, Self::Error> {
+        self.effects.id_count += 1;
+        self.effects
+            .trace
+            .push(format!("id-{}", self.effects.id_count));
+        Ok(format!("event-{}", self.effects.id_count))
+    }
 }
 #[allow(clippy::too_many_arguments)]
 async fn customer_portal_command(
- actor: &PortalCustomerActor, input: &PortalCommandInput, key: &str, hash: &str,
- id: &str, now: i64, repo: &mut Repo, effects: &mut Effects,
-) -> Result<erpx_customer_360_server::public::customer_portal::PortalCommandOutcome, BusinessError> {
- combined_portal_command(actor, input, key, hash, id, now, &mut Unit { repo, effects }).await
+    actor: &PortalCustomerActor,
+    input: &PortalCommandInput,
+    key: &str,
+    hash: &str,
+    id: &str,
+    now: i64,
+    repo: &mut Repo,
+    effects: &mut Effects,
+) -> Result<erpx_customer_360_server::public::customer_portal::PortalCommandOutcome, BusinessError>
+{
+    combined_portal_command(
+        actor,
+        input,
+        key,
+        hash,
+        id,
+        now,
+        &mut Unit { repo, effects },
+    )
+    .await
 }
 
 #[tokio::test]
@@ -625,7 +661,10 @@ async fn projection_merges_files_and_bounds_read_id() {
     let projection = customer_portal_projection(
         &actor,
         &PortalPurchaseScope::disabled(),
-        &mut ProjectionUnit { repo: &mut repo, files: &mut files },
+        &mut ProjectionUnit {
+            repo: &mut repo,
+            files: &mut files,
+        },
         NOW,
         "customer-read-1",
     )
@@ -646,7 +685,10 @@ async fn projection_merges_files_and_bounds_read_id() {
     let error = customer_portal_projection(
         &actor,
         &PortalPurchaseScope::disabled(),
-        &mut ProjectionUnit { repo: &mut repo, files: &mut files },
+        &mut ProjectionUnit {
+            repo: &mut repo,
+            files: &mut files,
+        },
         NOW,
         "bad read id",
     )
@@ -693,12 +735,12 @@ async fn command_records_once_with_effects_in_order() {
     assert_eq!(effects.evidence, 1);
     assert_eq!(effects.notified.len(), 1);
     assert!(effects.notified[0].contains("requested support"));
-    assert_eq!(effects.trace, vec!["notify", "id-1", "audit", "id-2", "outbox"]);
-    assert_eq!(effects.audited, vec!["event-1"]);
     assert_eq!(
-        effects.outboxed,
-        vec![("event-2".into(), 1)]
+        effects.trace,
+        vec!["notify", "id-1", "audit", "id-2", "outbox"]
     );
+    assert_eq!(effects.audited, vec!["event-1"]);
+    assert_eq!(effects.outboxed, vec![("event-2".into(), 1)]);
 }
 
 #[tokio::test]
@@ -1122,10 +1164,34 @@ async fn command_trims_binding_and_note_like_ts_schema() {
 
 #[tokio::test]
 async fn event_ids_are_not_generated_after_failed_effects() {
- for (fail_notify,fail_audit,expected) in [(true,false,vec!["notify"]),(false,true,vec!["notify","id-1","audit"])] {
-  let mut repo=Repo{binding:Some(binding()),identity:true,..Repo::default()};
-  let mut effects=Effects{fail_notify,fail_audit,..Effects::default()};
-  assert!(customer_portal_command(&actor(),&input(PortalAction::RequestSupport),"command-key-0001",&"a".repeat(64),"action",NOW,&mut repo,&mut effects).await.is_err());
-  assert_eq!(effects.trace,expected);
- }
+    for (fail_notify, fail_audit, expected) in [
+        (true, false, vec!["notify"]),
+        (false, true, vec!["notify", "id-1", "audit"]),
+    ] {
+        let mut repo = Repo {
+            binding: Some(binding()),
+            identity: true,
+            ..Repo::default()
+        };
+        let mut effects = Effects {
+            fail_notify,
+            fail_audit,
+            ..Effects::default()
+        };
+        assert!(
+            customer_portal_command(
+                &actor(),
+                &input(PortalAction::RequestSupport),
+                "command-key-0001",
+                &"a".repeat(64),
+                "action",
+                NOW,
+                &mut repo,
+                &mut effects
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(effects.trace, expected);
+    }
 }

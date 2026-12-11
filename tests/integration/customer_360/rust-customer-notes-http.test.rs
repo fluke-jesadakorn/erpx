@@ -157,8 +157,7 @@ fn target_configuration_requires_distinct_exact_holdings() {
     let backend: Arc<dyn CustomerNotesHttpBackend> = Arc::new(Noop);
     assert!(customer_notes_http_router(vec![target(backend.clone())]).is_ok());
     assert!(
-        customer_notes_http_router(vec![target(backend.clone()), target(backend.clone())])
-            .is_err()
+        customer_notes_http_router(vec![target(backend.clone()), target(backend.clone())]).is_err()
     );
     for invalid in [
         CustomerNotesHttpTarget {
@@ -209,7 +208,8 @@ fn get(path: &str, host: &str) -> String {
 fn post(path: &str, host: &str, origin: &str, key: Option<&str>, body: &str) -> String {
     format!(
         "POST {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        key.map(|key| format!("Idempotency-Key: {key}\r\n")).unwrap_or_default(),
+        key.map(|key| format!("Idempotency-Key: {key}\r\n"))
+            .unwrap_or_default(),
         body.len()
     )
 }
@@ -291,11 +291,26 @@ async fn actual_router_forwards_exact_sources_and_maps_business_errors() {
 
     for (path, code) in [
         ("/api/v1/holdings/acme/customer-notes", "SOURCE_REQUIRED"),
-        ("/api/v1/holdings/acme/customer-notes?customerId=a&orderId=b", "SOURCE_REQUIRED"),
-        ("/api/v1/holdings/acme/customer-notes?customerId=a&customerId=b", "CUSTOMER_NOTE_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customer-notes?q=a", "CUSTOMER_NOTE_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customer-notes?customerId=", "CUSTOMER_NOTE_REQUEST_INVALID"),
-        ("/api/v1/holdings/acme/customer-notes?customerId=%07", "CUSTOMER_NOTE_REQUEST_INVALID"),
+        (
+            "/api/v1/holdings/acme/customer-notes?customerId=a&orderId=b",
+            "SOURCE_REQUIRED",
+        ),
+        (
+            "/api/v1/holdings/acme/customer-notes?customerId=a&customerId=b",
+            "CUSTOMER_NOTE_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customer-notes?q=a",
+            "CUSTOMER_NOTE_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customer-notes?customerId=",
+            "CUSTOMER_NOTE_REQUEST_INVALID",
+        ),
+        (
+            "/api/v1/holdings/acme/customer-notes?customerId=%07",
+            "CUSTOMER_NOTE_REQUEST_INVALID",
+        ),
     ] {
         let (status, body, _) = http(addr, get(path, "acme.example.test")).await;
         assert_eq!(status, 422, "path: {path}");

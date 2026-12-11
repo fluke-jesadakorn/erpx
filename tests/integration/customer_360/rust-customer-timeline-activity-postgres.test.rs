@@ -9,13 +9,13 @@
 mod fixture;
 
 use erpx_customer_360_server::public::customer_timeline::{
+    CustomerTimelineActor, CustomerTimelineFuture,
+};
+use erpx_customer_360_server::public::customer_timeline::{
     CustomerTimelineSupportEntitlement, CustomerTimelineView,
 };
 use erpx_customer_360_server::public::customer_timeline_activity::{
     CustomerTimelineActivityQuery, PgCustomerTimelineActivityRead, customer_timeline_activity,
-};
-use erpx_customer_360_server::public::customer_timeline::{
-    CustomerTimelineActor, CustomerTimelineFuture,
 };
 use erpx_platform_runtime_server::public::postgres::{
     MigrationTrack, load_migrations, migrate_database,

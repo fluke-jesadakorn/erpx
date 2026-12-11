@@ -5,8 +5,8 @@ use erpx_customer_360_server::public::customer_timeline::{
     CustomerTimelineView,
 };
 use erpx_customer_360_server::public::customer_timeline_activity::{
-    CustomerTimelineActivityQuery, CustomerTimelineActivityRepository,
-    CustomerTimelineActivityRow, customer_timeline_activity,
+    CustomerTimelineActivityQuery, CustomerTimelineActivityRepository, CustomerTimelineActivityRow,
+    customer_timeline_activity,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 
@@ -20,7 +20,10 @@ fn actor(permissions: &[&str], modules: &[&str]) -> CustomerTimelineActor {
         branch_id: None,
         department_id: None,
         role: "reader".into(),
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
         modules: modules.iter().map(|value| (*value).to_owned()).collect(),
         assignment_id: "assignment".into(),
         expires_at: NOW.get() + 60_000,
@@ -88,9 +91,20 @@ impl CustomerTimelineActivityRepository for Repo {
 fn validates_bounded_query() {
     assert!(query().validate().is_ok());
     for invalid in [
-        CustomerTimelineActivityQuery { from: -1, ..query() },
-        CustomerTimelineActivityQuery { from: 10, to: 10, ..query() },
-        CustomerTimelineActivityQuery { from: 10, to: 9, ..query() },
+        CustomerTimelineActivityQuery {
+            from: -1,
+            ..query()
+        },
+        CustomerTimelineActivityQuery {
+            from: 10,
+            to: 10,
+            ..query()
+        },
+        CustomerTimelineActivityQuery {
+            from: 10,
+            to: 9,
+            ..query()
+        },
         CustomerTimelineActivityQuery {
             from: 0,
             to: 366 * DAY + 1,
@@ -132,18 +146,15 @@ fn validates_row_shape_and_customer() {
 
 #[tokio::test]
 async fn requires_read_and_applies_source_view() {
-    let mut repo = Repo { rows: vec![], seen_view: None };
+    let mut repo = Repo {
+        rows: vec![],
+        seen_view: None,
+    };
     let mut entitlement = Entitlement(true);
     let denied = actor(&["finance.read"], &[]);
-    let error = customer_timeline_activity(
-        &denied,
-        &query(),
-        &mut repo,
-        &mut entitlement,
-        NOW,
-    )
-    .await
-    .unwrap_err();
+    let error = customer_timeline_activity(&denied, &query(), &mut repo, &mut entitlement, NOW)
+        .await
+        .unwrap_err();
     assert_eq!(error.code, "CUSTOMER_TIMELINE_PERMISSION_REQUIRED");
     assert!(repo.seen_view.is_none());
 
@@ -163,15 +174,24 @@ async fn requires_read_and_applies_source_view() {
     assert!(view.support && view.field_service && view.finance && view.legal);
 
     let no_purchase = actor(&["commerce.read", "support.read"], &[]);
-    customer_timeline_activity(&no_purchase, &query(), &mut repo, &mut Entitlement(false), NOW)
-        .await
-        .unwrap();
+    customer_timeline_activity(
+        &no_purchase,
+        &query(),
+        &mut repo,
+        &mut Entitlement(false),
+        NOW,
+    )
+    .await
+    .unwrap();
     assert!(!repo.seen_view.unwrap().support);
 }
 
 #[tokio::test]
 async fn fails_closed_on_out_of_window_wrong_customer_and_bad_order() {
-    let mut repo = Repo { rows: vec![], seen_view: None };
+    let mut repo = Repo {
+        rows: vec![],
+        seen_view: None,
+    };
     let a = actor(&["commerce.read"], &[]);
     let mut entitlement = Entitlement(false);
 
@@ -187,19 +207,23 @@ async fn fails_closed_on_out_of_window_wrong_customer_and_bad_order() {
     let mut other = row(NOW.get() - 100, "order:order-main");
     other.customer_id = "another".into();
     repo.rows = vec![other];
-    assert_eq!
-        (customer_timeline_activity(&a, &query(), &mut repo, &mut entitlement, NOW)
+    assert_eq!(
+        customer_timeline_activity(&a, &query(), &mut repo, &mut entitlement, NOW)
             .await
             .unwrap_err()
-            .code, "CUSTOMER_TIMELINE_ACTIVITY_INVALID");
+            .code,
+        "CUSTOMER_TIMELINE_ACTIVITY_INVALID"
+    );
 
     repo.rows = vec![
         row(NOW.get() - 300, "order:a"),
         row(NOW.get() - 200, "order:b"),
     ];
-    assert!(customer_timeline_activity(&a, &query(), &mut repo, &mut entitlement, NOW)
-        .await
-        .is_err());
+    assert!(
+        customer_timeline_activity(&a, &query(), &mut repo, &mut entitlement, NOW)
+            .await
+            .is_err()
+    );
 
     repo.rows = vec![
         row(NOW.get() - 200, "order:a"),

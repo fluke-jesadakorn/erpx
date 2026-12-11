@@ -6,8 +6,12 @@ use erpx_customer_360_server::public::customer_portal::{
     PgCustomerPortal, PortalAction, PortalCommandFacts, PortalCommandInput, PortalCustomerActor,
     PortalPurchaseScope,
 };
-use erpx_customer_360_server::public::portal_action_source::{lock_portal_action_sources,read_portal_action_source};
-use erpx_platform_runtime_server::public::postgres::{load_migrations, migrate_database, MigrationTrack, PgTransactionError};
+use erpx_customer_360_server::public::portal_action_source::{
+    lock_portal_action_sources, read_portal_action_source,
+};
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
 use sqlx::Connection;
 
 #[tokio::test]

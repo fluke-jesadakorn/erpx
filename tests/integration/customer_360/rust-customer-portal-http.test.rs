@@ -6,8 +6,9 @@ use erpx_customer_360_server::public::customer_portal::{
     PortalCommandOutcome,
 };
 use erpx_customer_360_server::public::customer_portal_http::{
-    CustomerPortalHttpBackend, CustomerPortalHttpCommandFuture, CustomerPortalHttpCommandRequest, CustomerPortalHttpFuture,
-    CustomerPortalHttpReadRequest, CustomerPortalHttpTarget, customer_portal_http_router,
+    CustomerPortalHttpBackend, CustomerPortalHttpCommandFuture, CustomerPortalHttpCommandRequest,
+    CustomerPortalHttpFuture, CustomerPortalHttpReadRequest, CustomerPortalHttpTarget,
+    customer_portal_http_router,
 };
 use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -34,11 +35,7 @@ impl CustomerPortalHttpBackend for Noop {
         _: CustomerPortalHttpCommandRequest<'a>,
     ) -> CustomerPortalHttpCommandFuture<'a, PortalCommandOutcome> {
         Box::pin(async {
-            Err(BusinessError::new(
-                FailureKind::NotFound,
-                "NOT_FOUND",
-                "Not found.",
-            ).into())
+            Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.").into())
         })
     }
 }
@@ -485,12 +482,37 @@ fn command_input_coerces_expected_binding_version_like_ts() {
             c as u32, c as u32
         );
         let input: PortalCommandInput = serde_json::from_str(&body).unwrap();
-        assert_eq!(input.expected_binding_version, 3, "U+{:04X} {body}", c as u32);
+        assert_eq!(
+            input.expected_binding_version, 3,
+            "U+{:04X} {body}",
+            c as u32
+        );
     }
     // JS Number() does not treat U+0085 (NEL), U+001C..U+001F, U+200B, or
     // U+180E as whitespace, unlike Rust trim.
     // Signed non-decimal literals and malformed radix digits are NaN in JS.
-    for raw in ["\"abc\"", "3.5", "\"3.5\"", "null", "[]", "{}", "\"\\u00853\"", "\"\\u001c3\"", "\"\\u001d3\"", "\"\\u001e3\"", "\"\\u001f3\"", "\"\\u200b3\"", "\"\\u180e3\"", "\"+0x3\"", "\"-0x3\"", "\"0x\"", "\"0b2\"", "\"0o8\"", "\"0x3g\"", "\"1_0\""] {
+    for raw in [
+        "\"abc\"",
+        "3.5",
+        "\"3.5\"",
+        "null",
+        "[]",
+        "{}",
+        "\"\\u00853\"",
+        "\"\\u001c3\"",
+        "\"\\u001d3\"",
+        "\"\\u001e3\"",
+        "\"\\u001f3\"",
+        "\"\\u200b3\"",
+        "\"\\u180e3\"",
+        "\"+0x3\"",
+        "\"-0x3\"",
+        "\"0x\"",
+        "\"0b2\"",
+        "\"0o8\"",
+        "\"0x3g\"",
+        "\"1_0\"",
+    ] {
         let body = format!(
             r#"{{"bindingId":"binding","expectedBindingVersion":{raw},"action":"acknowledge_delivery"}}"#
         );
@@ -561,46 +583,105 @@ fn command_input_normalized_trims_js_whitespace() {
             attachment_set_ids: vec![],
         };
         let input = input.normalized().unwrap();
-        assert_eq!(input.binding_id, format!("{c}binding{c}"), "U+{:04X}", c as u32);
+        assert_eq!(
+            input.binding_id,
+            format!("{c}binding{c}"),
+            "U+{:04X}",
+            c as u32
+        );
     }
 }
 
 struct RequiredBackend(u8);
 impl CustomerPortalHttpBackend for RequiredBackend {
- fn projection<'a>(&'a self, _: CustomerPortalHttpReadRequest<'a>) -> CustomerPortalHttpFuture<'a, CustomerPortalProjection> { Box::pin(async { Err(BusinessError::new(FailureKind::NotFound,"NOT_FOUND","Not found.")) }) }
- fn command<'a>(&'a self, _: CustomerPortalHttpCommandRequest<'a>) -> CustomerPortalHttpCommandFuture<'a, PortalCommandOutcome> { Box::pin(async move { Err(PortalCommandError::AttachmentRequired { required:self.0 }) }) }
+    fn projection<'a>(
+        &'a self,
+        _: CustomerPortalHttpReadRequest<'a>,
+    ) -> CustomerPortalHttpFuture<'a, CustomerPortalProjection> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "Not found.",
+            ))
+        })
+    }
+    fn command<'a>(
+        &'a self,
+        _: CustomerPortalHttpCommandRequest<'a>,
+    ) -> CustomerPortalHttpCommandFuture<'a, PortalCommandOutcome> {
+        Box::pin(async move { Err(PortalCommandError::AttachmentRequired { required: self.0 }) })
+    }
 }
 #[tokio::test]
 async fn command_trims_padded_binding_and_note_before_backend() {
- let seen=Arc::new(Mutex::new(Vec::new()));
- let router=customer_portal_http_router(vec![target(Arc::new(Probe{seen:seen.clone(),fail:None}))]).unwrap();
- let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let addr=listener.local_addr().unwrap();
- let server=tokio::spawn(async move {let _=serve(listener,router).await;});
- let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"  binding  ","expectedBindingVersion":3,"action":"request_support","note":"  help  ","attachmentSetIds":["set-1"]}"#)).await;
- assert_eq!(status,200);assert_eq!(body["data"]["bindingId"],"binding");
- let seen=seen.lock().unwrap();let last=seen.last().unwrap();
- assert_eq!(last.note.as_deref(),Some("help"));assert_eq!(last.attachments,vec!["set-1".to_owned()]);
- server.abort();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = customer_portal_http_router(vec![target(Arc::new(Probe {
+        seen: seen.clone(),
+        fail: None,
+    }))])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"  binding  ","expectedBindingVersion":3,"action":"request_support","note":"  help  ","attachmentSetIds":["set-1"]}"#)).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["bindingId"], "binding");
+    let seen = seen.lock().unwrap();
+    let last = seen.last().unwrap();
+    assert_eq!(last.note.as_deref(), Some("help"));
+    assert_eq!(last.attachments, vec!["set-1".to_owned()]);
+    server.abort();
 }
 #[tokio::test]
 async fn command_coerces_string_expected_binding_version_before_backend() {
- let seen=Arc::new(Mutex::new(Vec::new()));
- let router=customer_portal_http_router(vec![target(Arc::new(Probe{seen:seen.clone(),fail:None}))]).unwrap();
- let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let addr=listener.local_addr().unwrap();
- let server=tokio::spawn(async move {let _=serve(listener,router).await;});
- let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"binding","expectedBindingVersion":"3","action":"acknowledge_delivery"}"#)).await;
- assert_eq!(status,200);assert_eq!(body["data"]["bindingId"],"binding");
- let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"binding","expectedBindingVersion":3.5,"action":"acknowledge_delivery"}"#)).await;
- assert_eq!(status,422);assert_eq!(body["error"]["code"],"CUSTOMER_PORTAL_REQUEST_INVALID");
- server.abort();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = customer_portal_http_router(vec![target(Arc::new(Probe {
+        seen: seen.clone(),
+        fail: None,
+    }))])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"binding","expectedBindingVersion":"3","action":"acknowledge_delivery"}"#)).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["bindingId"], "binding");
+    let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"binding","expectedBindingVersion":3.5,"action":"acknowledge_delivery"}"#)).await;
+    assert_eq!(status, 422);
+    assert_eq!(body["error"]["code"], "CUSTOMER_PORTAL_REQUEST_INVALID");
+    server.abort();
 }
 #[tokio::test]
 async fn required_count_is_preserved_in_http_error() {
- for required in [1,2,100] {
-  let router=customer_portal_http_router(vec![target(Arc::new(RequiredBackend(required)))]).unwrap();
-  let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let addr=listener.local_addr().unwrap();
-  let server=tokio::spawn(async move {let _=serve(listener,router).await;});
-  let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),COMMAND)).await;
-  assert_eq!(status,422);assert_eq!(body,serde_json::json!({"error":{"code":"ATTACHMENT_REQUIRED","message":format!("At least {required} customer_support_evidence file(s) are required.")}}));server.abort();
- }
+    for required in [1, 2, 100] {
+        let router =
+            customer_portal_http_router(vec![target(Arc::new(RequiredBackend(required)))]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+        let (status, body, _) = http(
+            addr,
+            post(
+                "/api/v1/holdings/acme/customer-portal",
+                "portal.example.test",
+                Some("https://portal.example.test"),
+                Some("command-key-0001"),
+                COMMAND,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body,
+            serde_json::json!({"error":{"code":"ATTACHMENT_REQUIRED","message":format!("At least {required} customer_support_evidence file(s) are required.")}})
+        );
+        server.abort();
+    }
 }

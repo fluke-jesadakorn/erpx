@@ -29,7 +29,8 @@ fn actor(
         user_id: user.into(),
         company_id: CompanyId::new(company).unwrap(),
         branch_id: branch.map(|v| erpx_platform_shared_server::public::RecordId::new(v).unwrap()),
-        department_id: department.map(|v| erpx_platform_shared_server::public::RecordId::new(v).unwrap()),
+        department_id: department
+            .map(|v| erpx_platform_shared_server::public::RecordId::new(v).unwrap()),
         role: role.into(),
         permissions: permissions.iter().map(|v| (*v).to_owned()).collect(),
         modules: modules.iter().map(|v| (*v).to_owned()).collect(),
@@ -39,7 +40,8 @@ fn actor(
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
