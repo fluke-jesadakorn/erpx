@@ -8,8 +8,6 @@ import {holdingBindingBySlug,holdingResources} from "../../../../../../platform/
 import {currentSession} from "@erpx/identity-access-server/public/authorization";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {legalPortalBindingStatements} from "@erpx/collaboration-server/public/native/native-legal-portal-binding";
-import {legalPortalRepository} from '@erpx/files-server/public/legal-portal-repository';
-import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {legalPortalJournal} from "@erpx/workflow-server/public/legal-portal-journal";
 import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {hash} from "@erpx/legal-server/adapters/legal/service";
@@ -24,8 +22,6 @@ function unit(db:SqlDatabase):LegalPortalUnit{const nw=legalPortalWrites(db);con
 return {
 shares:async(facts:{email:string;actorId:string;now:number;})=>nativeLegalReadAll(await legalPackageEnforcementMode()==='enforced'?'legal_rd_portal_shares_enforced':'legal_rd_portal_shares_open',[facts.email,facts.actorId,facts.now],db),
 share:facts=>shareRecord(db,facts),
-uploadRecoveryShare:facts=>shareRecord(db,facts,true),
-uploadRecoverySource:facts=>legalPortalRepository(db).recoverySource(facts),
 retentionFrozen:(facts:{item_id:string;})=>nativeLegalReadFirst('legal_rd_portal_retention_frozen',[facts.item_id],db),
 documentSummary:(facts:{document_id:string;})=>nativeLegalReadFirst('legal_rd_portal_document_summary',[facts.document_id],db),
 comments:(facts:{item_id:string;document_id:string;})=>nativeLegalReadAll('legal_rd_portal_comments',[facts.item_id,facts.document_id],db),
@@ -78,12 +74,4 @@ export async function portalSnapshot(db:SqlDatabase,a:PortalActor,selectedId?:st
 },assertCurrent);}
 export function portalCommand(db:PostgresDatabase,a:PortalActor,raw:unknown,key:string,assertCurrent?:()=>Promise<void>){const shareId=raw&&typeof raw==="object"&&"shareId" in raw&&typeof raw.shareId==="string"?raw.shareId:null;return application(db,a,undefined,shareId?{shareId,key,assertCurrent}:undefined).portalCommand(raw,key);}
 export function portalUpload(db:PostgresDatabase,files:FileStore,a:PortalActor,shareId:string,name:string,mediaType:string,bytes:Uint8Array,key:string,assertCurrent?:()=>Promise<void>){return application(db,a,files,{shareId,key,assertCurrent}).portalUpload(shareId,name,mediaType,bytes,key);}
-/** No storage or business write is repeated. Its private File/receipt witness
- * is checked after deferred effects and never returned as presentation data. */
-export function portalUploadRecovery(db:SqlDatabase,a:PortalActor,shareId:string,name:string,mediaType:string,bytes:Uint8Array,key:string,assertCurrent:()=>Promise<void>){return withLegalPortalSnapshotRead(db,a,async database=>{
- const app=application(database,a),before=await app.portalUploadRecovery(shareId,name,mediaType,bytes,key);
- await flushFinanceDeferredEffects(database);
- const after=await app.portalUploadRecovery(shareId,name,mediaType,bytes,key);
- if(before.witness!==after.witness)throw new ApiError(409,'LEGAL_UPLOAD_RECOVERY_CHANGED','The original shared upload could not be confirmed.');
- return after.result;
-},assertCurrent);}
+

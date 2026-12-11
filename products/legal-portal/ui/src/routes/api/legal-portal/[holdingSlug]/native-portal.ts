@@ -8,8 +8,9 @@ import {nativeRequest} from "@erpx/platform-runtime-server/public/native-http";
 // TypeScript fallback: missing/invalid config, an unmatched Holding, a
 // transport failure or a drifted reply all fail closed. The native detail
 // view records the portal.view audit owner-side; the native download
-// returns raw bytes (see nativeLegalPortalDownload below). Upload and
-// command consumers remain TypeScript-retained in the route.
+// returns raw bytes (see nativeLegalPortalDownload below) and the upload
+// binds owner-side; the command consumer remains TypeScript-retained in
+// the route.
 type Holding={origin:string;holdingSlug:string;holdingId:string};
 type Settings={privateBaseUrl:string;timeoutMs:number;holdings:Holding[]};
 type Change={pinnedIds:string[]|null;expectedVersion:number;requestKey:string};
@@ -87,6 +88,47 @@ export async function nativeLegalPortalDownload(request:Request,holdingSlug:stri
  let body:ArrayBuffer;
  try{body=await response.arrayBuffer();}catch{throw invalidReply();}
  return new Response(body,{status:200,headers});
+}
+// Upload sibling of call(): POST the route-bounded raw bytes with the
+// file Content-Type, the decoded-then-reencoded X-File-Name, the
+// Idempotency-Key and the recovery header forwarded verbatim. The JSON
+// {data} reply is shape-pinned to the applied receipt ({id}) or the
+// status-v1 not-applied recovery outcome; errors map through fail().
+async function callUpload(request:Request,holdingSlug:string,suffix:string,name:string,mediaType:string,body:Uint8Array,key:string):Promise<unknown>{
+ const config=settings();
+ const host=request.headers.get('host');
+ const target=config.holdings.find(h=>new URL(h.origin).host===host&&h.holdingSlug===holdingSlug);
+ if(!target)throw new ApiError(404,'NOT_FOUND','Not found.');
+ const out:Record<string,string>={host:new URL(target.origin).host,accept:'application/json','cache-control':'no-cache','x-file-name':encodeURIComponent(name),'idempotency-key':key};
+ const origin=request.headers.get('origin');if(origin)out.origin=origin;
+ const cookie=request.headers.get('cookie');if(cookie)out.cookie=cookie;
+ if(mediaType)out['content-type']=mediaType;
+ const recovery=request.headers.get('x-legal-upload-recovery');if(recovery)out['x-legal-upload-recovery']=recovery;
+ let response:Response;
+ try{response=await nativeRequest(new URL(`/api/legal-portal/${encodeURIComponent(holdingSlug)}${suffix}`,config.privateBaseUrl),{method:'POST',headers:out,body},config.timeoutMs);}
+ catch{throw unavailable();}
+ if(!response.ok)await fail(response);
+ let value:unknown;
+ try{value=await response.json();}catch{throw invalidReply();}
+ if(!value||typeof value!=='object'||Array.isArray(value)||!('data' in value))throw invalidReply();
+ return (value as {data:unknown}).data;
+}
+function uploadOutcome(value:unknown,key:string):value is Record<string,unknown>{
+ const row=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v);
+ if(!row(value))return false;
+ const d=value as Record<string,unknown>,keys=Object.keys(d).sort().join(',');
+ if(keys==='id')return d.id===key;
+ if(keys!=='uploadOutcome'||!row(d.uploadOutcome))return false;
+ const o=d.uploadOutcome as Record<string,unknown>;
+ return Object.keys(o).sort().join(',')==='id,outcome,requestFingerprint'&&o.id===key&&o.outcome==='not-applied'&&typeof o.requestFingerprint==='string'&&/^[a-f0-9]{64}$/.test(o.requestFingerprint);
+}
+/** Native Legal portal upload: bounded PDF/DOCX bytes stage, bind and
+ * receipt-replay owner-side, with the status-v1 recovery continuation;
+ * never a TypeScript substitute. */
+export async function nativeLegalPortalUpload(request:Request,holdingSlug:string,shareId:string,name:string,mediaType:string,bytes:Uint8Array,key:string){
+ const data=await callUpload(request,holdingSlug,`/${encodeURIComponent(shareId)}/upload`,name,mediaType,bytes,key);
+ if(!uploadOutcome(data,key))throw invalidReply();
+ return data;
 }
 const SHARE_KEYS=['checksum','document_id','expires_at','id','name','user_id','version'];
 function shares(value:unknown):value is Record<string,unknown>[]{

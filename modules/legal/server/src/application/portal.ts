@@ -3,8 +3,6 @@ import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/applicat
 import type {PortalActor} from "@erpx/legal-server/domain/portal";
 import {refuseLegalSigning} from "@erpx/legal-server/domain/signing";
 import type {PortalAttachment,PortalScope} from "@erpx/legal-server/domain/portal-attachments";
-import {legalPortalUploadFingerprintInput,type LegalPortalUploadNotApplied} from '@erpx/platform-contracts/legal-portal-upload';
-import type {PortalAttachmentStageScope,PortalAttachmentRecoverySource} from '@erpx/legal-server/application/portal-attachments';
 export type LegalPortalWrite={owner:"legal"};
 type LegalPortalRows<Row>={results:Row[]};
 export type LegalPortalShare={id:string;item_id:string;document_id:string;company_id:string;branch_id:string|null;department_id:string|null;item_version:number;kind:string;version:number};
@@ -12,8 +10,6 @@ export type LegalPortalShareFacts={id:string;email:string;actorId:string;now:num
 export type LegalPortalUnit={
 shares(facts:{email:string;actorId:string;now:number;}):Promise<LegalPortalRows<Record<string, unknown>>>;
 share(facts:{id:string;email:string;actorId:string;now:number;}):Promise<{ id: string; item_id: string; document_id: string; company_id: string; branch_id: string | null; department_id: string | null; item_version: number; kind: string; version: number; } | null>;
-uploadRecoveryShare(facts:LegalPortalShareFacts):Promise<LegalPortalShare|null>;
-uploadRecoverySource(facts:PortalAttachmentStageScope):Promise<PortalAttachmentRecoverySource|null>;
 retentionFrozen(facts:{item_id:string;}):Promise<Record<string, unknown> | null>;
 documentSummary(facts:{document_id:string;}):Promise<Record<string, unknown> | null>;
 comments(facts:{item_id:string;document_id:string;}):Promise<LegalPortalRows<Record<string, unknown>>>;
@@ -54,8 +50,8 @@ async function portalList() {
     await ports.repository.shares({email:a.email,actorId:a.userId,now:ports.clock.now()})
   ).results;
 }
-async function share(unit:LegalPortalUnit,id: string,recovery=false) {
-  const facts={id,email:a.email,actorId:a.userId,now:ports.clock.now()},s = await (recovery?unit.uploadRecoveryShare(facts):unit.share(facts));
+async function share(unit:LegalPortalUnit,id: string) {
+  const facts={id,email:a.email,actorId:a.userId,now:ports.clock.now()},s = await unit.share(facts);
   if (!s)
     fail(
       "This share expired or is unavailable.",
@@ -220,24 +216,6 @@ function uploadInput(
   return {checksum,digest};
 }
 
-/** Read only. The adapter supplies a fresh source-leased owner read and repeats
- * this private observation after deferred effects before returning its result. */
-async function portalUploadRecovery(shareId:string,name:string,mediaType:string,bytes:Uint8Array,key:string):Promise<{result:{id:string}|{uploadOutcome:LegalPortalUploadNotApplied}|null;witness:string}>{
- const {checksum,digest}=uploadInput(shareId,name,mediaType,bytes,key),current=await share(ports.repository,shareId,true),receipt=await ports.repository.receipt({key});
- if(receipt){
-  if(receipt.user_id!==a.userId||receipt.request_hash!==digest)fail('Upload key conflict.','IDEMPOTENCY_CONFLICT',409);
-  const saved:unknown=JSON.parse(receipt.result_json);
-  if(!saved||typeof saved!=='object'||!('id' in saved)||saved.id!==key)fail('The original upload receipt could not be confirmed.','IDEMPOTENCY_CONFLICT',409);
-  return {result:{id:key},witness:JSON.stringify({current,receipt})};
- }
- const setId=`attachment-set-legal-portal-${key}`,linkId=`attachment-link-legal-portal-${key}`,uploadId=`attachment-upload-legal-portal-${key}`,sourceId=`attachment-${uploadId}`;
- const stage=await ports.repository.uploadRecoverySource({sourceId,companyId:current.company_id,itemId:current.item_id,shareId,actorId:a.userId,setId,linkId,uploadId,commandId:key,objectKey:`legal/${current.company_id}/${current.item_id}/quarantine/${uploadId}/original`,name}),witness=JSON.stringify({current,receipt,stage});
- if(!stage||stage.scope_matches!==1||stage.recovery_draft!==1||stage.checksum_sha256!==checksum||stage.media_type!==mediaType||Number(stage.bytes)!==bytes.byteLength||typeof stage.expected_target_version!=='number'||!Number.isSafeInteger(stage.expected_target_version)||stage.expected_target_version>=Number(current.item_version))return {result:null,witness};
- // Original owner versions only advance. This exact still-unbound draft can
- // no longer bind at its captured version, and its actor/body has no receipt.
- return {result:{uploadOutcome:{id:key,outcome:'not-applied',requestFingerprint:ports.hash(legalPortalUploadFingerprintInput({shareId,name,mediaType,bytes:bytes.byteLength,checksum}))}},witness};
-}
-
 async function portalUpload(shareId:string,name:string,mediaType:string,bytes:Uint8Array,key:string){
   const {checksum,digest}=uploadInput(shareId,name,mediaType,bytes,key),s=await share(ports.repository,shareId);
   const prior = await ports.repository.uploadReceipt({key:key,actorId:a.userId});
@@ -336,4 +314,4 @@ async function portalOutbox(
       }),now:ports.clock.now()});
 }
 
-return {portalList,portalDetail,portalCommand,portalUpload,portalUploadRecovery};}
+return {portalList,portalDetail,portalCommand,portalUpload};}

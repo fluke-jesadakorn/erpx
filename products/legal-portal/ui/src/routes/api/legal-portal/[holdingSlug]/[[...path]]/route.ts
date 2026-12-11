@@ -1,4 +1,3 @@
-import {legalPortalUploadRequest} from '@erpx/legal-server/public/portal-upload-request';
 import {legalPortalCommandRequest} from '@erpx/legal-server/public/portal-command-request';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { boundedBody } from "@erpx/legal-server/public/legal/body";
@@ -7,7 +6,7 @@ import {
 } from "@erpx/legal-server/public/legal/portal";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {nativeLegalPortalDetail,nativeLegalPortalDownload,nativeLegalPortalList} from '../native-portal';
+import {nativeLegalPortalDetail,nativeLegalPortalDownload,nativeLegalPortalList,nativeLegalPortalUpload} from '../native-portal';
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(req: Request, ctx: Context) {
@@ -40,19 +39,21 @@ export async function POST(req: Request, ctx: Context) {
         "A command key is required.",
       );
     const params = await ctx.params;
-    await portalContext(params.holdingSlug);
-    if (params.path?.length === 2 && params.path[1] === "upload")
+    if (params.path?.length === 2 && params.path[1] === "upload") {
+      const name = decodeURIComponent(req.headers.get("X-File-Name") ?? "Document");
       return Response.json(canonicalDestinationLinks({
-        data: await legalPortalUploadRequest(
+        data: await nativeLegalPortalUpload(
           req,
           params.holdingSlug,
           params.path[0],
-          decodeURIComponent(req.headers.get("X-File-Name") ?? "Document"),
+          name,
           req.headers.get("Content-Type") ?? "",
           await boundedBody(req, 10 * 1024 * 1024),
           key,
         ),
       }));
+    }
+    await portalContext(params.holdingSlug);
     if (params.path?.length)
       throw new ApiError(404, "NOT_FOUND", "Unknown portal action.");
     let raw: unknown;

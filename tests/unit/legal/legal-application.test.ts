@@ -231,6 +231,10 @@ it("the TS portal download chain is retired; the native owner serves portal.down
  const application=await portalApplication();
  expect(application).not.toHaveProperty("portalDownload");
 });
+it("the TS portal upload recovery chain is retired; the native owner serves upload recovery (deletion pin)",async()=>{
+ const application=await portalApplication();
+ expect(application).not.toHaveProperty("portalUploadRecovery");
+});
 it("new portal signing is disabled before a transaction or MFA provider can be reached",async()=>{
  const application=await portalApplication();
  for(const action of ["sign","decline"])await expect(application.portalCommand({shareId:"share",action},portalKey)).rejects.toThrow("LEGAL_SIGNING_DISABLED");
