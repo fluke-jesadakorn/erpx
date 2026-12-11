@@ -281,7 +281,7 @@ impl EvidenceBindInput {
 }
 
 fn strict_int(value: &Value) -> Result<i64, BusinessError> {
-    value.as_i64().filter(|n| value.is_i64()).ok_or_else(input_invalid)
+    value.as_i64().filter(|_| value.is_i64()).ok_or_else(input_invalid)
 }
 
 fn positive_int(value: &Value) -> Result<i64, BusinessError> {

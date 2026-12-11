@@ -26,6 +26,7 @@ pub(crate) mod journal_list;
 pub(crate) mod journal_list_http;
 pub(crate) mod periods_list;
 pub(crate) mod periods_list_http;
+pub(crate) mod payments_list_http;
 pub(crate) mod money_snapshot;
 pub(crate) mod postgres_journal;
 pub(crate) mod postgres_journal_facts;

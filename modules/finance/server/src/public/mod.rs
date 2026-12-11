@@ -123,6 +123,8 @@ pub mod periods_list;
 
 pub mod periods_list_http;
 
+pub mod payments_list_http;
+
 /// Finance owner WHERE port for the native Records Search read. Composition
 /// supplies the actor CTE and Company scope; this module carries no binds.
 pub mod records_search_policy {
