@@ -486,6 +486,10 @@
     {
       "method": "POST",
       "path": "learning/benefits/consumption"
+    },
+    {
+      "method": "GET",
+      "path": "push"
     }
   ],
   "platform": [
