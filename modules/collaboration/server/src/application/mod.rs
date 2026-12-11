@@ -11,3 +11,4 @@ pub(crate) mod messaging_native;
 pub(crate) mod messaging_teams;
 
 pub(crate) mod messaging_people;
+pub(crate) mod inbox_write;

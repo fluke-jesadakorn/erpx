@@ -7,6 +7,8 @@ pub use crate::public::native_read::{BindField, ReadPlan};
 pub mod order;
 pub mod order_flow;
 pub mod order_http;
+pub mod sales_documents;
+pub mod sales_documents_http;
 pub mod quality_masters;
 pub mod quality_product_read;
 pub mod quality_axes;

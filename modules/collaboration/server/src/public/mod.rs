@@ -330,3 +330,4 @@ pub mod native_command {
 pub mod native_lane_15;
 pub mod native_lane_16;
 pub mod guided_intake_quota;
+pub mod inbox_post_http;

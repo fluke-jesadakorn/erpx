@@ -5,6 +5,8 @@ pub mod native_commerce_read_exec;
 pub(crate) mod native_read;
 pub(crate) mod order;
 pub(crate) mod order_http;
+pub(crate) mod sales_documents;
+pub(crate) mod sales_documents_http;
 pub(crate) mod quality_masters;
 pub(crate) mod quality_product_read;
 pub(crate) mod quality_axes;

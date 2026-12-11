@@ -21,6 +21,8 @@ pub mod attachment_content_use_cases;
 pub mod attachment_http;
 pub mod attachment_read_postgres;
 pub mod attachment_read_use_cases;
+pub mod attachment_create_set_postgres;
+pub mod attachment_create_set_use_cases;
 pub mod document_derivative_http;
 pub mod document_derivative_postgres;
 pub mod files_wave1b_http;

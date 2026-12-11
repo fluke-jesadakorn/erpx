@@ -7,6 +7,8 @@ pub mod attachment_features;
 pub mod attachment_command;
 pub mod attachment_content;
 pub mod attachment_read;
+pub mod attachment_create_set;
+pub mod attachment_policy;
 pub mod document_derivative;
 pub mod attachment_scan;
 pub mod files_wave1b;

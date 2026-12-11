@@ -37,6 +37,7 @@ pub mod native_routines_detail_read;
 pub mod native_task_projection_source;
 pub mod native_r3_handover_ack;
 pub mod native_r3_handover_ack_write;
+pub mod native_r3_handover_view;
 pub mod native_staff_settings;
 pub mod native_staff_settings_http;
 pub mod native_staff_settings_pg;
