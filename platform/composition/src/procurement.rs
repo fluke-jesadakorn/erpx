@@ -404,6 +404,157 @@ impl<C: Clock + Send + Sync + 'static> ProcurementService<C> {
             .await
     }
 
+    /// Native supplier-bill detail. Owner enforces the retained
+    /// finance-read/module scope; composition supplies the purchased-package
+    /// fact and the invoicing-step primary user (flow), mirroring the TS shell.
+    pub async fn supplier_bill_detail(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        bill_id: String,
+    ) -> Result<erpx_procurement_server::public::supplier_bill_detail_http::SupplierBillDetailHttpResponse, Error> {
+        use erpx_procurement_server::public::supplier_bill_detail::{
+            PgSupplierBillDetailRead, SupplierBillDetailActor, supplier_bill_detail,
+        };
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(move || Ok(selection)),
+                Self::access(),
+                ProcurementSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let bill_id = bill_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        let workspace = current.selection().workspace();
+                        let actor = SupplierBillDetailActor {
+                            user_id: current.user_id().as_str().to_owned(),
+                            company_id: workspace.company_id.clone(),
+                            branch_id: workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|id| id.as_str().to_owned()),
+                            department_id: workspace
+                                .department_id
+                                .as_ref()
+                                .map(|id| id.as_str().to_owned()),
+                            permissions: current.command_iam_metadata().permissions.clone(),
+                            modules: current.modules().to_vec(),
+                            same_person_ids: current
+                                .command_iam_metadata()
+                                .person_user_ids
+                                .iter()
+                                .map(|id| id.as_str().to_owned())
+                                .collect(),
+                            expires_at: current.expires_at(),
+                        };
+                        let now = clock.now();
+                        let catalogue = current_package_catalogue()?;
+                        let purchase = {
+                            let request = |purpose| PurchaseRequest {
+                                capabilities: vec!["supply.purchasing".into()],
+                                purpose,
+                                mode: PackageEnforcementMode::Enforced,
+                            };
+                            let mut reader = PgCompanyPurchaseReader::new(
+                                holding.clone(),
+                                company.clone(),
+                                connection,
+                                &catalogue,
+                            );
+                            let history = reader
+                                .inspect(&request(CapabilityPurpose::History), now)
+                                .await
+                                .map_err(business)?;
+                            let new_work = reader
+                                .inspect(&request(CapabilityPurpose::NewWork), now)
+                                .await
+                                .map_err(business)?;
+                            let settle = reader
+                                .inspect(&request(CapabilityPurpose::SettleExisting), now)
+                                .await
+                                .map_err(business)?;
+                            let allowed = |inspection: &erpx_commercial_server::public::purchases::PurchaseInspection| {
+                                inspection
+                                    .access
+                                    .iter()
+                                    .find(|access| access.capability == "supply.purchasing")
+                                    .is_some_and(|access| access.allowed_by_mode)
+                            };
+                            serde_json::json!({
+                                "newWork": allowed(&new_work),
+                                "settleExisting": allowed(&settle),
+                                "history": allowed(&history),
+                                "revision": history.revision.clone(),
+                            })
+                        };
+                        let invoicing_user_id: Option<String> =
+                            if current.has_permission("commerce.read") {
+                                let order_id: Option<String> = sqlx::query_scalar(
+                                    "SELECT order_id FROM procurement_bill_matches WHERE id=$1 AND company_id=$2",
+                                )
+                                .bind(&bill_id)
+                                .bind(company.as_str())
+                                .fetch_optional(&mut *connection)
+                                .await
+                                .map_err(|_| unavailable())?;
+                                match order_id {
+                                    Some(order_id) => {
+                                        let resolver = erpx_workflow_server::public::flow_resolution::PgOrderFlowResolver::new(
+                                            crate::work_probe::OrderFlowGuard {
+                                                holding: current.holding_id().clone(),
+                                            },
+                                            crate::work_probe::OrderFlowFactsAdapter,
+                                        );
+                                        let flow_actor = crate::work_probe::flow_resolution_actor(current);
+                                        let steps = resolver
+                                            .resolve_order_steps(connection, &flow_actor, &order_id, now)
+                                            .await
+                                            .map_err(|_| unavailable())?;
+                                        steps
+                                            .and_then(|steps| steps.into_iter().find(|step| step.key == "invoicing"))
+                                            .and_then(|step| step.primary_user_id)
+                                    }
+                                    None => None,
+                                }
+                            } else {
+                                None
+                            };
+                        let mut repository = PgSupplierBillDetailRead::new(connection);
+                        let detail = supplier_bill_detail(
+                            &actor,
+                            &mut repository,
+                            &bill_id,
+                            invoicing_user_id.as_deref(),
+                            Some(purchase),
+                            now,
+                        )
+                        .await
+                        .map_err(business)?;
+                        Ok(
+                            erpx_procurement_server::public::supplier_bill_detail_http::SupplierBillDetailHttpResponse {
+                                data: detail.into_value(),
+                                context: context(current),
+                            },
+                        )
+                    })
+                },
+            )
+            .await
+    }
+
     async fn read_detail<Input>(
         &self,
         host: &str,
@@ -1880,6 +2031,32 @@ impl<C: Clock + Send + Sync + 'static>
             let (proof, selection) = self.context(request.headers)?;
             self.service
                 .supplier_bill_policy(request.host, proof, selection)
+                .await
+                .map_err(business)
+        })
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static>
+    erpx_procurement_server::public::supplier_bill_detail_http::SupplierBillDetailHttpBackend
+    for ProcurementBackend<C>
+{
+    fn read<'a>(
+        &'a self,
+        request: erpx_procurement_server::public::supplier_bill_detail_http::SupplierBillDetailHttpRequest<'a>,
+    ) -> erpx_procurement_server::public::supplier_bill_detail_http::SupplierBillDetailHttpFuture<
+        'a,
+        erpx_procurement_server::public::supplier_bill_detail_http::SupplierBillDetailHttpResponse,
+    > {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .supplier_bill_detail(
+                    request.host,
+                    proof,
+                    selection,
+                    request.bill_id.to_owned(),
+                )
                 .await
                 .map_err(business)
         })

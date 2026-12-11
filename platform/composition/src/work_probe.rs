@@ -850,8 +850,8 @@ impl erpx_commerce_server::public::order_flow::CommercePurchaseAccessPort
 }
 
 /// Order-flow purchase guard adapter over the Commerce owner read.
-struct OrderFlowGuard {
-    holding: HoldingId,
+pub(crate) struct OrderFlowGuard {
+    pub(crate) holding: HoldingId,
 }
 
 impl erpx_workflow_server::public::flow_resolution::CommerceFlowPurchaseGuard
@@ -892,7 +892,7 @@ impl erpx_workflow_server::public::flow_resolution::CommerceFlowPurchaseGuard
 }
 
 /// Facts adapter: commerce inherent read mapped onto the workflow port.
-struct OrderFlowFactsAdapter;
+pub(crate) struct OrderFlowFactsAdapter;
 
 impl erpx_workflow_server::public::flow_resolution::CommerceOrderFlowFactsPort
     for OrderFlowFactsAdapter
@@ -919,7 +919,7 @@ impl erpx_workflow_server::public::flow_resolution::CommerceOrderFlowFactsPort
     }
 }
 
-fn flow_resolution_actor(current: &AuthorizedWorkContext) -> erpx_workflow_server::public::flow_resolution::FlowResolutionActor {
+pub(crate) fn flow_resolution_actor(current: &AuthorizedWorkContext) -> erpx_workflow_server::public::flow_resolution::FlowResolutionActor {
     let selected = current.selection();
     let workspace = selected.workspace();
     let assignment = selected.assignment();

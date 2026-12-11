@@ -5181,6 +5181,7 @@ async fn assemble_checked(
         let mut procurement_policy_targets = Vec::new();
         let mut procurement_command_targets = Vec::new();
         let mut procurement_bill_command_targets = Vec::new();
+        let mut procurement_bill_id_targets = Vec::new();
         let mut files_command_targets = Vec::new();
         let mut finance_attachment_binding_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -6681,6 +6682,15 @@ async fn assemble_checked(
                         holding.registration.slug.clone(),
                         format!("https://{}", holding.host),
                     ),
+                );
+                procurement_bill_id_targets.push(
+                    erpx_procurement_server::public::supplier_bill_id_http::SupplierBillIdHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        detail_backend: procurement_backend.clone(),
+                        command_backend: procurement_backend.clone(),
+                    },
                 );
                 procurement_bill_command_targets.push(
                     erpx_procurement_server::public::supplier_bill_command_http::SupplierBillCommandHttpTarget {
@@ -10804,6 +10814,12 @@ async fn assemble_checked(
         if !procurement_bill_command_targets.is_empty() {
             router = router.merge(
                 erpx_procurement_server::public::supplier_bill_command_http::supplier_bill_command_http_router(procurement_bill_command_targets)
+                    .map_err(|_| "PRIVATE_API_PROCUREMENT_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !procurement_bill_id_targets.is_empty() {
+            router = router.merge(
+                erpx_procurement_server::public::supplier_bill_id_http::supplier_bill_id_http_router(procurement_bill_id_targets)
                     .map_err(|_| "PRIVATE_API_PROCUREMENT_CONFIGURATION_INVALID")?,
             );
         }
@@ -15932,6 +15948,18 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 order_id,
             ],
         ) if !order_id.is_empty() => state.policy.audience(host).is_some(),
+        (
+            &axum::http::Method::GET | &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                _,
+                "supplier-bills",
+                bill_id,
+            ],
+        ) if !bill_id.is_empty() => state.policy.audience(host).is_some(),
         _ => false,
     };
     let manufacturing = request.method() == axum::http::Method::GET
