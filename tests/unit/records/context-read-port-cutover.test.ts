@@ -40,6 +40,10 @@ describe('Records record_context native read port cutover', () => {
     expect(records).not.toContain('export async function recordContext');
     expect(records).not.toContain('application(undefined,actor).recordContext(actor, moduleId, id)');
     expect(nativeClient).not.toMatch(/SELECT /);
+    expect(nativeClient).not.toContain('createNativeRecordContextClient');
+    expect(nativeClient).not.toContain('nativeRecordContextFailure');
+    expect(nativeClient).not.toContain('nativeRecordContextConfiguration');
+    expect(nativeClient).toContain('createNativeRecordDetailsClient');
   });
 
   test('the five replaced repository reads are fail-closed native stubs', () => {

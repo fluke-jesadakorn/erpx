@@ -26,12 +26,6 @@ type NativeRecordContextConfiguration = Readonly<{
   timeoutMs: number;
 }>;
 
-type NativeRecordContextInput = Readonly<{
-  holdingSlug: string;
-  moduleId: string;
-  recordId: string;
-}>;
-
 type Row = Record<string, unknown>;
 type Context = Row & { modules: string[]; permissions: string[] };
 
@@ -56,41 +50,6 @@ type NativeRecordView = Readonly<{
   updatedAt: number;
 }>;
 
-type NativeRecordReference = Readonly<{
-  target_module: string;
-  target_id: string;
-  kind: string;
-  ordinal: number;
-  title: string;
-  version: number;
-  access: 'available' | 'denied';
-}>;
-
-type NativeRecordBacklink = Readonly<{
-  host_module: string;
-  host_id: string;
-  kind: string;
-  title: string;
-  version: number;
-}>;
-
-type NativeRecordMention = Readonly<{
-  target_kind: 'person' | 'group' | 'agent_pool';
-  target_id: string;
-  target_label: string;
-  created_at: number;
-}>;
-
-type NativeRecordSuggestion = Readonly<{
-  id: string;
-  field_key: string;
-  proposed_value_json: string;
-  source_versions_json: string;
-  provenance_json: string;
-  state: 'ready' | 'applied' | 'rejected' | 'conflicted';
-  created_at: number;
-}>;
-
 type NativeRecordHistory = Readonly<{
   from_status: string;
   to_status: string;
@@ -99,15 +58,6 @@ type NativeRecordHistory = Readonly<{
   actor_id: string;
   record_version: number;
   created_at: number;
-}>;
-
-type NativeRecordContext = Readonly<{
-  record: NativeRecordView;
-  references: NativeRecordReference[];
-  backlinks: NativeRecordBacklink[];
-  mentions: NativeRecordMention[];
-  suggestions: NativeRecordSuggestion[];
-  history: NativeRecordHistory[];
 }>;
 
 type NativeRecordContextTransport = (
@@ -151,9 +101,6 @@ const integer = (value: unknown, minimum = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
 
 const statuses = new Set(['draft', 'in_review', 'approved', 'completed', 'rejected']);
-const edgeKinds = new Set(['dependsOn', 'blocks', 'billedBy', 'fulfills', 'authoredWith']);
-const mentionKinds = new Set(['person', 'group', 'agent_pool']);
-const suggestionStates = new Set(['ready', 'applied', 'rejected', 'conflicted']);
 const actions = new Set(['submit', 'approve', 'reject', 'complete', 'reopen']);
 
 const field = (value: unknown): value is NativeRecordField => {
@@ -188,110 +135,6 @@ const field = (value: unknown): value is NativeRecordField => {
   return true;
 };
 
-const recordView = (value: unknown, input: NativeRecordContextInput): value is NativeRecordView =>
-  exact(value, [
-    'moduleId',
-    'id',
-    'sectionId',
-    'title',
-    'description',
-    'status',
-    'fields',
-    'version',
-    'createdBy',
-    'updatedAt',
-  ]) &&
-  value.moduleId === input.moduleId &&
-  value.id === input.recordId &&
-  trimmed(value.sectionId, 1, 128) &&
-  trimmed(value.title, 1, 160) &&
-  text(value.description, 2_000) &&
-  (typeof value.description === 'string' && !value.description.includes('\u0000')) &&
-  typeof value.status === 'string' &&
-  statuses.has(value.status) &&
-  Array.isArray(value.fields) &&
-  value.fields.length >= 1 &&
-  value.fields.length <= 64 &&
-  value.fields.every(field) &&
-  new Set((value.fields as NativeRecordField[]).map((item) => item.key)).size ===
-    value.fields.length &&
-  integer(value.version, 1) &&
-  trimmed(value.createdBy, 1, 200) &&
-  integer(value.updatedAt);
-
-const reference = (value: unknown): value is NativeRecordReference =>
-  exact(value, [
-    'target_module',
-    'target_id',
-    'kind',
-    'ordinal',
-    'title',
-    'version',
-    'access',
-  ]) &&
-  trimmed(value.target_module, 1, 64) &&
-  /^[a-z0-9_-]+$/.test(value.target_module as string) &&
-  identifier(value.target_id) &&
-  typeof value.kind === 'string' &&
-  edgeKinds.has(value.kind) &&
-  integer(value.ordinal) &&
-  value.ordinal <= 49 &&
-  trimmed(value.title, 1, 160) &&
-  integer(value.version) &&
-  (value.access === 'available' || value.access === 'denied') &&
-  (value.access === 'available'
-    ? integer(value.version, 1)
-    : value.version === 0 && value.title === 'Unavailable record');
-
-const backlink = (value: unknown): value is NativeRecordBacklink =>
-  exact(value, ['host_module', 'host_id', 'kind', 'title', 'version']) &&
-  trimmed(value.host_module, 1, 64) &&
-  /^[a-z0-9_-]+$/.test(value.host_module as string) &&
-  identifier(value.host_id) &&
-  typeof value.kind === 'string' &&
-  edgeKinds.has(value.kind) &&
-  trimmed(value.title, 1, 160) &&
-  integer(value.version, 1);
-
-const mention = (value: unknown): value is NativeRecordMention =>
-  exact(value, ['target_kind', 'target_id', 'target_label', 'created_at']) &&
-  typeof value.target_kind === 'string' &&
-  mentionKinds.has(value.target_kind) &&
-  identifier(value.target_id) &&
-  trimmed(value.target_label, 1, 160) &&
-  integer(value.created_at);
-
-const jsonString = (value: unknown, expected: (parsed: unknown) => boolean): value is string => {
-  if (!text(value, 16 * 1024)) return false;
-  try {
-    return expected(JSON.parse(value as string));
-  } catch {
-    return false;
-  }
-};
-
-const suggestion = (value: unknown): value is NativeRecordSuggestion =>
-  exact(value, [
-    'id',
-    'field_key',
-    'proposed_value_json',
-    'source_versions_json',
-    'provenance_json',
-    'state',
-    'created_at',
-  ]) &&
-  identifier(value.id) &&
-  trimmed(value.field_key, 1, 80) &&
-  jsonString(value.proposed_value_json, () => true) &&
-  jsonString(value.source_versions_json, Array.isArray) &&
-  jsonString(
-    value.provenance_json,
-    (parsed) => record(parsed),
-  ) &&
-  typeof value.state === 'string' &&
-  suggestionStates.has(value.state) &&
-  integer(value.created_at);
-
 const history = (value: unknown): value is NativeRecordHistory =>
   exact(value, [
     'from_status',
@@ -313,54 +156,6 @@ const history = (value: unknown): value is NativeRecordHistory =>
   trimmed(value.actor_id, 1, 200) &&
   integer(value.record_version, 1) &&
   integer(value.created_at);
-
-function contextData(value: unknown, input: NativeRecordContextInput): NativeRecordContext {
-  if (
-    !exact(value, [
-      'record',
-      'references',
-      'backlinks',
-      'mentions',
-      'suggestions',
-      'history',
-    ]) ||
-    !recordView(value.record, input) ||
-    !Array.isArray(value.references) ||
-    value.references.length > 50 ||
-    !value.references.every(reference) ||
-    !Array.isArray(value.backlinks) ||
-    value.backlinks.length > 50 ||
-    !value.backlinks.every(backlink) ||
-    !Array.isArray(value.mentions) ||
-    value.mentions.length > 200 ||
-    !value.mentions.every(mention) ||
-    !Array.isArray(value.suggestions) ||
-    value.suggestions.length > 20 ||
-    !value.suggestions.every(suggestion) ||
-    !Array.isArray(value.history) ||
-    value.history.length > 20 ||
-    !value.history.every(history)
-  )
-    return failure('NATIVE_RECORD_CONTEXT_RESPONSE_INVALID');
-  const targets = new Set<string>();
-  for (const item of value.references as NativeRecordReference[]) {
-    const key = `${item.target_module}/${item.target_id}`;
-    if (targets.has(key)) return failure('NATIVE_RECORD_CONTEXT_RESPONSE_INVALID');
-    targets.add(key);
-  }
-  const hosts = new Set<string>();
-  for (const item of value.backlinks as NativeRecordBacklink[]) {
-    const key = `${item.host_module}/${item.host_id}`;
-    if (hosts.has(key)) return failure('NATIVE_RECORD_CONTEXT_RESPONSE_INVALID');
-    hosts.add(key);
-  }
-  const ids = new Set<string>();
-  for (const item of value.suggestions as NativeRecordSuggestion[]) {
-    if (ids.has(item.id)) return failure('NATIVE_RECORD_CONTEXT_RESPONSE_INVALID');
-    ids.add(item.id);
-  }
-  return value as unknown as NativeRecordContext;
-}
 
 function context(value: unknown, actor: NativeRecordsPageContext): Context {
   if (
@@ -463,62 +258,6 @@ function configuration(raw: NativeRecordContextConfiguration) {
   return { base, holdings, timeout: raw.timeoutMs };
 }
 
-function transportCall(
-  transport: NativeRecordContextTransport,
-  base: URL,
-  holdings: Map<string, { holdingId: string; holdingSlug: string }>,
-  incoming: Pick<Headers, 'get'>,
-  actor: NativeRecordsPageContext,
-  input: NativeRecordContextInput,
-  timeout: number,
-  signal?: AbortSignal,
-): Promise<Response> {
-  const host = incoming.get('host');
-  const holding = host ? holdings.get(host) : undefined;
-  if (
-    !holding ||
-    holding.holdingSlug !== input.holdingSlug ||
-    holding.holdingId !== actor.holdingId
-  )
-    return Promise.reject(
-      new NativeRecordContextError('NATIVE_RECORD_CONTEXT_AUTHORITY_INVALID'),
-    );
-  if (
-    !/^[a-z0-9_-]{1,64}$/.test(input.moduleId) ||
-    !identifier(input.recordId) ||
-    input.recordId.length > 180 ||
-    input.recordId.includes('/') ||
-    input.recordId.includes('\\')
-  )
-    return Promise.reject(
-      new NativeRecordContextError('NATIVE_RECORD_CONTEXT_REQUEST_INVALID'),
-    );
-  const headers = new Headers({
-    host: host!,
-    accept: 'application/json',
-    'cache-control': 'no-cache',
-  });
-  const cookie = incoming.get('cookie');
-  if (cookie) {
-    if (new TextEncoder().encode(cookie).length > 8192)
-      return Promise.reject(new NativeRecordContextError('NATIVE_RECORD_CONTEXT_COOKIE_LIMIT'));
-    headers.set('cookie', cookie);
-  }
-  const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/records/${encodeURIComponent(input.moduleId)}/${encodeURIComponent(input.recordId)}`,
-    base,
-  );
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  signal?.addEventListener('abort', cancel, { once: true });
-  if (signal?.aborted) controller.abort();
-  const timer = setTimeout(cancel, timeout);
-  return transport('GET', url, headers, undefined, controller.signal).finally(() => {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', cancel);
-  });
-}
-
 async function boundedBytes(response: Response, limit: number): Promise<Uint8Array> {
   if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
@@ -582,7 +321,7 @@ async function boundedJson(response: Response): Promise<unknown> {
   }
 }
 
-export function nativeRecordContextConfiguration(
+function parseRecordContextConfiguration(
   raw: string,
 ): NativeRecordContextConfiguration {
   let value: unknown;
@@ -606,102 +345,6 @@ export function nativeRecordContextConfiguration(
   )
     return failure('NATIVE_RECORD_CONTEXT_CONFIGURATION_INVALID');
   return value as unknown as NativeRecordContextConfiguration;
-}
-
-export function nativeRecordContextFailure(
-  error: unknown,
-): { status: number; code: string; message: string } | undefined {
-  if (!(error instanceof NativeRecordContextError)) return undefined;
-  if (error.code === 'NATIVE_RECORD_CONTEXT_CONTEXT_CHANGED')
-    return {
-      status: 409,
-      code: 'WORK_CONTEXT_CHANGED',
-      message: 'Your work role changed. Reload and review before retrying.',
-    };
-  if (error.status === 401)
-    return { status: 401, code: 'UNAUTHENTICATED', message: 'Sign in to continue.' };
-  if (error.status === 403)
-    return {
-      status: 403,
-      code: error.code === 'NATIVE_RECORD_CONTEXT_UNAVAILABLE' ? 'FORBIDDEN' : error.code,
-      message: error.message,
-    };
-  if (error.status === 404)
-    return {
-      status: 404,
-      code: error.code === 'NATIVE_RECORD_CONTEXT_UNAVAILABLE' ? 'NOT_FOUND' : error.code,
-      message: error.message,
-    };
-  if (error.status === 409)
-    return { status: 409, code: error.code, message: error.message };
-  if (error.status === 422)
-    return { status: 422, code: error.code, message: error.message };
-  if (error.status === 503)
-    return {
-      status: 503,
-      code: 'NATIVE_RECORD_CONTEXT_UNAVAILABLE',
-      message: 'The native Records reader is unavailable.',
-    };
-  if (error.code === 'NATIVE_RECORD_CONTEXT_CONFIGURATION_INVALID')
-    return {
-      status: 503,
-      code: 'NATIVE_RECORD_CONTEXT_UNAVAILABLE',
-      message: 'The native Records reader is unavailable.',
-    };
-  if (error.code === 'NATIVE_RECORD_CONTEXT_REQUEST_INVALID')
-    return {
-      status: 422,
-      code: 'RECORD_CONTEXT_REQUEST_INVALID',
-      message: 'Choose a valid record in this workspace.',
-    };
-  if (
-    error.code === 'NATIVE_RECORD_CONTEXT_AUTHORITY_INVALID' ||
-    error.code === 'NATIVE_RECORD_CONTEXT_COOKIE_LIMIT' ||
-    error.code === 'NATIVE_RECORD_CONTEXT_RESPONSE_INVALID' ||
-    error.code === 'NATIVE_RECORD_CONTEXT_RESPONSE_LIMIT'
-  )
-    return {
-      status: 503,
-      code: 'NATIVE_RECORD_CONTEXT_UNAVAILABLE',
-      message: 'The native Records reader is unavailable.',
-    };
-  return undefined;
-}
-
-export function createNativeRecordContextClient(
-  raw: NativeRecordContextConfiguration,
-  transport: NativeRecordContextTransport = directHttp,
-) {
-  const config = configuration(raw);
-  return {
-    context: async (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeRecordsPageContext,
-      input: NativeRecordContextInput,
-      signal?: AbortSignal,
-    ): Promise<NativeRecordContext> => {
-      if (!actor.authority || !actor.iam || actor.holdingSlug !== input.holdingSlug)
-        return failure('NATIVE_RECORD_CONTEXT_CONTEXT_CHANGED');
-      const response = await transportCall(
-        transport,
-        config.base,
-        config.holdings,
-        incoming,
-        actor,
-        input,
-        config.timeout,
-        signal,
-      ).catch((error: unknown) => {
-        if (error instanceof NativeRecordContextError) throw error;
-        return failure('NATIVE_RECORD_CONTEXT_UNAVAILABLE');
-      });
-      const value = await boundedJson(response);
-      if (!exact(value, ['data', 'context']))
-        return failure('NATIVE_RECORD_CONTEXT_RESPONSE_INVALID');
-      context(value.context, actor);
-      return contextData(value.data, input);
-    },
-  };
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
@@ -860,7 +503,7 @@ export function nativeRecordDetailsConfiguration(
   raw: string,
 ): NativeRecordContextConfiguration {
   try {
-    return nativeRecordContextConfiguration(raw);
+    return parseRecordContextConfiguration(raw);
   } catch (error) {
     if (error instanceof NativeRecordContextError)
       return detailsFailure('NATIVE_RECORD_DETAILS_CONFIGURATION_INVALID');

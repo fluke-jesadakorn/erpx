@@ -148,16 +148,6 @@ function application(provided?: SqlDatabase,actor?:WorkContext) {
                 database = (await nativeHoldingResources(holding)).write;
         }, production: process.env.NODE_ENV === 'production', batch: (effects: SqlStatement[]) => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, prepareControl: async () => { control = (await runtimeEnv()).CONTROL_DB; }, requirePermission: (actor, permission) => fromNativeSync(() => requirePermission(actor, permission)) });
 }
-async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> {
-    try {
-        return await run();
-    }
-    catch (error) {
-        if (error instanceof NativeApiError)
-            throw new BusinessRuleError(error.status, error.code, error.message);
-        throw error;
-    }
-}
 async function invoke<Result>(run: () => Promise<Result>) {
     try {
         return await run();
