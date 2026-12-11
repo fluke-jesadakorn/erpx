@@ -244,6 +244,20 @@ impl ClamdBillingEvidenceConfig {
         }
         Ok(config)
     }
+
+    /// Environment binding mirroring [`ClamdBillingEvidenceScanner::from_env`]
+    /// for composition that needs the config itself (scan execution).
+    pub fn from_env() -> Result<Self, BusinessError> {
+        let socket = std::env::var("ERPX_CLAMD_SOCKET").map_err(|_| clamd_configuration())?;
+        let database_directory =
+            std::env::var("ERPX_CLAMAV_DATABASE_DIR").map_err(|_| clamd_configuration())?;
+        Self::new(
+            socket,
+            database_directory,
+            env_definition_age_ms(std::env::var("ERPX_CLAMAV_MAX_DEFINITION_AGE_MS").ok()),
+            bounded_env_timeout_ms(std::env::var("ERPX_CLAMD_COMMAND_TIMEOUT_MS").ok()),
+        )
+    }
 }
 
 fn bounded_env_timeout_ms(value: Option<String>) -> u64 {
@@ -291,6 +305,29 @@ impl ClamdBillingEvidenceScanner {
             env_definition_age_ms(std::env::var("ERPX_CLAMAV_MAX_DEFINITION_AGE_MS").ok()),
             bounded_env_timeout_ms(std::env::var("ERPX_CLAMD_COMMAND_TIMEOUT_MS").ok()),
         )?))
+    }
+
+    /// Readiness facts for scan execution verdicts: `(engine, definition
+    /// updated-at millis)` when PING/VERSION pass and definitions are
+    /// current, else `None`. The scan-drain backend needs the engine and
+    /// definition time the readiness-only `ready` port discards.
+    pub fn readiness_facts(&self) -> Option<(String, i64)> {
+        #[cfg(unix)]
+        {
+            let timeout = Duration::from_millis(self.config.command_timeout_ms);
+            let pong = clamd_command(&self.config.socket, "PING", timeout)?;
+            let version = clamd_command(&self.config.socket, "VERSION", timeout)?;
+            if pong != "PONG" || !version.starts_with("ClamAV ") {
+                return None;
+            }
+            let definition = newest_definition_millis(&self.config.database_directory)?;
+            let age = now_millis().get().saturating_sub(definition);
+            (age <= self.config.maximum_definition_age_ms).then_some((version, definition))
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
     }
 
     fn ready_now(&self) -> bool {
@@ -595,7 +632,7 @@ impl EvidenceByteStore for InMemoryEvidenceByteStore {
 /// SHA-256 (FIPS 180-4) hex digest, matching the PostgreSQL
 /// `encode(sha256($bytes),'hex')` digest the repository binds. Implemented
 /// owner-locally because this crate takes no new dependency edges.
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
         0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
