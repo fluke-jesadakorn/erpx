@@ -11024,7 +11024,7 @@ async fn assemble_checked(
                         )),
                         upload_stage: if legal_stage_entries.is_empty() { None } else {
                             Some(Arc::new(
-                                erpx_legal_server::public::native_r3_legal_portal::PgPortalUploadStage::for_holdings(legal_stage_entries, clock.clone(), Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers))
+                                erpx_legal_server::public::native_r3_legal_portal::PgPortalUploadStage::for_holdings(legal_stage_entries, clock.clone(), Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers), Arc::new(erpx_legal_server::public::native_r3_legal_portal::UnavailablePortalScanNow))
                                     .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
                             ) as Arc<dyn erpx_legal_server::public::native_r3_legal_portal::PortalUploadStage>)
                         },
