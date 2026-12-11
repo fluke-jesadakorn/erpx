@@ -32,7 +32,7 @@ import {createBillingTestFinanceApplication,type BillingTestFinanceUnit} from "@
 import {fulfillmentSchema,orderSchema,settlementSchema} from "@erpx/commerce-server/domain/commerce";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 function repository<T extends object>(operations:Partial<T>):T{return new Proxy(operations as T,{get(target,name){if(name==="then")return undefined;if(name in target)return Reflect.get(target,name);return ()=>{throw new Error(`unexpected operation: ${String(name)}`);};}});}
-const actor:WorkContext={userId:"reviewer",name:"Reviewer",email:"reviewer@example.test",assignmentId:"assignment",role:"holding_owner",companyId:"company",branchId:"branch",departmentId:"department",holdingId:"H001",holdingSlug:"test",holdingName:"Test",scope:{kind:"holding",holdingId:"H001",holdingSlug:"test",holdingName:"Test",companyId:"company"},assignmentScope:"holding",inherited:false,modules:["inventory","finance","sales"],assignments:[],workspaces:[]};
+const actor:WorkContext={userId:"reviewer",name:"Reviewer",email:"reviewer@example.test",assignmentId:"assignment",role:"holding_owner",companyId:"company",branchId:"branch",departmentId:"department",holdingId:"H001",holdingSlug:"test",holdingName:"Test",scope:{kind:"holding",holdingId:"H001",holdingSlug:"test",holdingName:"Test",companyId:"company"},assignmentScope:"holding",inherited:false,modules:["inventory","finance","sales"],assignments:[],workspaces:[],authority:{sessionId:'supply-session',revision:7,assignmentVersion:1}};
 const error=(status:number,code:string,message:string)=>Object.assign(new Error(message),{status,code});
 const common={clock:{now:()=>123456},require:(a:WorkContext)=>a,error,hash:async()=>"digest",attachmentReadable:()=>true,returnCompletionValues:()=>{throw new Error("unexpected return calculator");}};
 function application<T extends object>(unit:T){return {...common,forActor:async()=>unit,forContext:async()=>unit,nativeOwnerWrite:async()=>{throw new Error("NATIVE_OWNER_WRITE_NOT_BOUND");},nativeWarehouseSave:async()=>{throw new Error("NATIVE_WAREHOUSE_NOT_BOUND");}};}
@@ -250,8 +250,8 @@ import {createPostingSetupCommands,postingSetupViewState,validPostingSetupReceip
 import type {CommercePostingSetupInput,CommercePostingSetupView} from '@erpx/commerce-server/public/posting-setup';
 const setupPorts=vi.hoisted(()=>({read:vi.fn(),initialize:vi.fn(),work:vi.fn(),page:vi.fn(),overview:vi.fn(),release:vi.fn(),inspectDrawer:false,drawers:[] as Array<{appearance?:string;dirty:boolean}>}));
 // W379: the commerce route forwards prerequisites/charts/accounts/periods
-// to the native posting-prerequisites router (fake HTTP below). The read
-// port stays only for the still-TS supply Server page; rates stay TS here.
+// to the native posting-prerequisites router (fake HTTP below), as does
+// the supply Server page seed (W384); rates stay TS here.
 const prerequisitePorts=vi.hoisted(()=>({read:vi.fn(),rates:vi.fn()}));
 vi.mock("@erpx/finance-server/public/supply-posting-prerequisites",async()=>({...await import('@erpx/finance-server/domain/supply-posting-prerequisites'),supplyPostingPrerequisites:prerequisitePorts.read,confirmSupplyPostingRate:prerequisitePorts.rates}));
 vi.mock("@erpx/commerce-server/public/posting-setup",async()=>({commercePostingSetupSchema:(await import('@erpx/commerce-server/domain/posting-setup')).commercePostingSetupSchema,commercePostingSetup:setupPorts.read,initializeCommercePostingSetup:setupPorts.initialize}));
@@ -260,6 +260,7 @@ vi.mock("@erpx/commerce-server/public/commerce",async importOriginal=>({...await
 vi.mock("@erpx/pms-server/public/feature-availability",async importOriginal=>({...await importOriginal<typeof import("@erpx/pms-server/public/feature-availability")>(),assertProductionModuleEnabled:setupPorts.release}));
 vi.mock("@erpx/manage-erpx-server/public/public-origin",()=>({requestPublicOrigin:(request:Request)=>new URL(request.url).origin}));
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
+vi.mock("next/headers",()=>({headers:async()=>new Headers({host:'supply-dev-erpx.jesadakorn.com'})}));
 vi.mock("@erpx/platform-ui/components/draft-form-drawer",async importOriginal=>{const actual=await importOriginal<typeof import("@erpx/platform-ui/components/draft-form-drawer")>();return {...actual,DraftFormDrawer:(props:Parameters<typeof actual.DraftFormDrawer>[0])=>{if(setupPorts.inspectDrawer){setupPorts.drawers.push({appearance:props.appearance,dirty:props.dirty});return createElement('section',{'data-owner-drawer':true},props.children);}return createElement(actual.DraftFormDrawer,props);}};});
 afterEach(()=>{setupPorts.inspectDrawer=false;setupPorts.drawers=[];});
 const setupInput:CommercePostingSetupInput={expectedVersion:0,contextKey:'a'.repeat(64),chartId:'actual-chart',currency:'USD',reason:'Reviewed source posting',receivableAccountId:'ar',payableAccountId:'ap',revenueAccountId:'revenue',inventoryAccountId:'stock',clearingAccountId:'clearing',cogsAccountId:'cogs',inputTaxAccountId:'input-tax',outputTaxAccountId:'output-tax',cashAccountId:'bank'};
@@ -327,8 +328,9 @@ it('denies setup suffixes, foreign origin, missing key and incomplete nine-accou
  expect(setupPorts.initialize).not.toHaveBeenCalled();expect(setupPorts.read).not.toHaveBeenCalled();expect(setupPorts.overview).not.toHaveBeenCalled();
 });
 it('the dedicated setup Server page loads only its minimal named owner seed, once, without a mount GET',async()=>{
- const {default:Page}=await import('@erpx/product-supply-ui/routes/holdings/[holdingSlug]/purchasing/setup/posting/page'),current={...actor,branchId:null,departmentId:null,modules:[]};setupPorts.work.mockResolvedValue(current);setupPorts.read.mockClear();setupPorts.read.mockResolvedValue(setupView());setupPorts.page.mockClear();setupPorts.overview.mockClear();const network=vi.fn();vi.stubGlobal('fetch',network);
- const node=await Page({params:Promise.resolve({holdingSlug:'test'})}),html=renderToStaticMarkup(node);expect(html).toContain('Posting accounts have not been configured.');expect(setupPorts.read).toHaveBeenCalledExactlyOnceWith(current);expect(setupPorts.page).not.toHaveBeenCalled();expect(setupPorts.overview).not.toHaveBeenCalled();expect(network).not.toHaveBeenCalled();
+ const {default:Page}=await import('@erpx/product-supply-ui/routes/holdings/[holdingSlug]/purchasing/setup/posting/page'),current={...actor,branchId:null,departmentId:null,modules:[]};setupPorts.work.mockResolvedValue(current);setupPorts.read.mockClear();setupPorts.read.mockResolvedValue(setupView());setupPorts.page.mockClear();setupPorts.overview.mockClear();prerequisitePorts.read.mockClear();const network=vi.fn();vi.stubGlobal('fetch',network);
+ const native=await nativePostingFake(()=>prerequisiteView());
+ try{const node=await Page({params:Promise.resolve({holdingSlug:'test'})}),html=renderToStaticMarkup(node);expect(html).toContain('Posting accounts have not been configured.');expect(setupPorts.read).toHaveBeenCalledExactlyOnceWith(current);expect(setupPorts.page).not.toHaveBeenCalled();expect(setupPorts.overview).not.toHaveBeenCalled();expect(network).not.toHaveBeenCalled();expect(prerequisitePorts.read).not.toHaveBeenCalled();expect(native.calls).toEqual([{method:'GET',path:'/api/v1/holdings/test/commerce/posting-setup/prerequisites',body:undefined,key:null}]);}finally{await native.close();}
 });
 it('leaves a configured legacy Purchase list on its original reader and propagates unrelated failures without opening strict setup',async()=>{
  const {default:Page}=await import('@erpx/platform-workplace/routes/holdings/[holdingSlug]/purchasing/orders/_screen'),{ApiError}=await import('@erpx/platform-runtime-server/public/http');setupPorts.work.mockResolvedValue({...actor,branchId:null,departmentId:null});setupPorts.read.mockClear();setupPorts.page.mockResolvedValue({orders:[],products:[],parties:[],warehouses:[],stock:[],moves:[],nodes:[],currency:'THB',page:{items:[],nextCursor:null,hasMore:false},movementPage:null,options:null,inTransit:[]});
@@ -454,8 +456,10 @@ it('the minimal prerequisite GET is exact and private, while child GET and unkno
  }finally{await native.close();}
 });
 it('the actual Supply Server page supplies both minimal seeds without a mount request or full Finance reader',async()=>{
- const {default:Page}=await import('@erpx/product-supply-ui/routes/holdings/[holdingSlug]/purchasing/setup/posting/page');setupPorts.work.mockResolvedValue({...actor,branchId:null,departmentId:null});setupPorts.read.mockResolvedValue(setupView());prerequisitePorts.read.mockClear();prerequisitePorts.read.mockResolvedValue(prerequisiteView());const network=vi.fn();vi.stubGlobal('fetch',network);const html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'test'})}));
- expect(html).toContain('Create a chart');expect(html).toContain('Add an actual account');expect(html).toContain('Create an open period');expect(html).toContain('Confirm a manual rate');expect(prerequisitePorts.read).toHaveBeenCalledOnce();expect(network).not.toHaveBeenCalled();
+ const {default:Page}=await import('@erpx/product-supply-ui/routes/holdings/[holdingSlug]/purchasing/setup/posting/page');setupPorts.work.mockResolvedValue({...actor,branchId:null,departmentId:null});setupPorts.read.mockResolvedValue(setupView());prerequisitePorts.read.mockClear();const network=vi.fn();vi.stubGlobal('fetch',network);
+ const native=await nativePostingFake(()=>prerequisiteView());
+ try{const html=renderToStaticMarkup(await Page({params:Promise.resolve({holdingSlug:'test'})}));
+ expect(html).toContain('Create a chart');expect(html).toContain('Add an actual account');expect(html).toContain('Create an open period');expect(html).toContain('Confirm a manual rate');expect(prerequisitePorts.read).not.toHaveBeenCalled();expect(network).not.toHaveBeenCalled();expect(native.calls).toEqual([{method:'GET',path:'/api/v1/holdings/test/commerce/posting-setup/prerequisites',body:undefined,key:null}]);}finally{await native.close();}
 });
 it('keeps period/rate continuation after configuration and accurately presents a rightful rate-only approver',()=>{
  const {expectedVersion:_,contextKey:__,reason:___,...configuration}=setupInput;void _;void __;void ___;const view={...prerequisiteView(),configured:true,canCreateChart:false,canCreateAccount:false};
