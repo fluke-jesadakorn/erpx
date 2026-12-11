@@ -18,7 +18,9 @@ import { isDomainRecordKind, recordDomainData } from "@erpx/records-server/publi
 import {commerceOverview,commercePermissions} from '@erpx/commerce-server/public/commerce';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import {bankWorkspace,bankStatementDetail,financeChartListNative,listAccounts,aging,reportDateSchema,trialBalance,statements} from '@erpx/finance-server/public/finance';
+import {bankWorkspace,bankStatementDetail,financeChartListNative,aging,reportDateSchema,trialBalance,statements} from '@erpx/finance-server/public/finance';
+import type {listAccounts} from '@erpx/finance-server/public/finance';
+import {nativeChartAccounts} from '@erpx/finance-ui/public/server';
 import { marketingWorkspace } from "@erpx/marketing-server/public/marketing";
 import { ownedPeoplePayrollSummary } from "@erpx/people-payroll-ui/public/native-payroll-summary-owned";
 import { calculationRunDetail } from "@erpx/finance-server/public/finance-engines";
@@ -59,12 +61,40 @@ function application(provided?: SqlDatabase, context?: { holdingId: string; hold
     return createRecordDetailsApplication<SqlStatement>({repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => {
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;
-        }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, reportDates: value => reportDateSchema.parse(value), agentEvidenceRecord: (...args) => fromNative(() => agentEvidenceRecord(...args)), isFinanceExpansionKind: isFinanceExpansionKind, financeExpansionRecord: (...args) => fromNative(() => financeExpansionRecord(...args)), groupExpansionRecord: (...args) => fromNative(() => groupExpansionRecord(...args)), groupEditionSourceJournal: (...args) => fromNative(() => groupEditionSourceJournal(...args)), groupEditionAccountSources: (...args) => fromNative(() => groupEditionAccountSources(...args)), financeCompanyTools: (...args) => fromNative(() => financeCompanyTools(...args)), financeExtraRecord: (...args) => fromNative(() => financeExtraRecord(...args)), isFinanceExtraKind: isFinanceExtraKind, pmsRefundRecord: (...args) => fromNative(() => pmsRefundRecord(...args)), pmsSnapshotEntry: (...args) => fromNative(() => pmsSnapshotEntry(...args)), pmsControlSources: (...args) => fromNative(() => pmsControlSources(...args)), queryMetric: (...args) => fromNative(() => queryMetric(database, ...args)), isDomainRecordKind: isDomainRecordKind, recordDomainData: (...args) => fromNative(() => recordDomainData(...args)), commerceOverview: (...args) => fromNative(() => commerceOverview(...args)), commercePermissions: (...args) => commercePermissions(...args), requirePermission: (actor, permission) => fromNativeSync(() => requirePermission(actor, permission)), bankWorkspace: (...args) => fromNative(() => bankWorkspace(...args)), bankStatementDetail: (...args) => fromNative(() => bankStatementDetail(...args)), financeChartListNative: (...args) => fromNative(() => financeChartListNative(...args)), listAccounts: (...args) => fromNative(() => listAccounts(...args)), aging: (...args) => fromNative(() => aging(...args)), trialBalance: (...args) => fromNative(() => trialBalance(...args)), statements: (...args) => fromNative(() => statements(...args)), marketingWorkspace: (...args) => fromNative(() => marketingWorkspace(...args)), payrollSummary: (actor, payMonth) => fromNative(async () => {
+        }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, reportDates: value => reportDateSchema.parse(value), agentEvidenceRecord: (...args) => fromNative(() => agentEvidenceRecord(...args)), isFinanceExpansionKind: isFinanceExpansionKind, financeExpansionRecord: (...args) => fromNative(() => financeExpansionRecord(...args)), groupExpansionRecord: (...args) => fromNative(() => groupExpansionRecord(...args)), groupEditionSourceJournal: (...args) => fromNative(() => groupEditionSourceJournal(...args)), groupEditionAccountSources: (...args) => fromNative(() => groupEditionAccountSources(...args)), financeCompanyTools: (...args) => fromNative(() => financeCompanyTools(...args)), financeExtraRecord: (...args) => fromNative(() => financeExtraRecord(...args)), isFinanceExtraKind: isFinanceExtraKind, pmsRefundRecord: (...args) => fromNative(() => pmsRefundRecord(...args)), pmsSnapshotEntry: (...args) => fromNative(() => pmsSnapshotEntry(...args)), pmsControlSources: (...args) => fromNative(() => pmsControlSources(...args)), queryMetric: (...args) => fromNative(() => queryMetric(database, ...args)), isDomainRecordKind: isDomainRecordKind, recordDomainData: (...args) => fromNative(() => recordDomainData(...args)), commerceOverview: (...args) => fromNative(() => commerceOverview(...args)), commercePermissions: (...args) => commercePermissions(...args), requirePermission: (actor, permission) => fromNativeSync(() => requirePermission(actor, permission)), bankWorkspace: (...args) => fromNative(() => bankWorkspace(...args)), bankStatementDetail: (...args) => fromNative(() => bankStatementDetail(...args)), financeChartListNative: (...args) => fromNative(() => financeChartListNative(...args)), listAccounts: (...args) => fromNative(async () => { requirePermission(args[0], "finance.read"); const native = await nativeChartAccounts(nativeFinanceActor(args[0]), args[0].holdingSlug, args[1]); if (!native) throw new NativeApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance chart accounts service is unavailable."); return native.accounts as unknown as Awaited<ReturnType<typeof listAccounts>>; }), aging: (...args) => fromNative(() => aging(...args)), trialBalance: (...args) => fromNative(() => trialBalance(...args)), statements: (...args) => fromNative(() => statements(...args)), marketingWorkspace: (...args) => fromNative(() => marketingWorkspace(...args)), payrollSummary: (actor, payMonth) => fromNative(async () => {
             const rows = await ownedPeoplePayrollSummary(actor, actor.holdingSlug, payMonth);
             if (rows === undefined)
                 throw new NativeApiError(503, "NATIVE_PEOPLE_PAYROLL_UNAVAILABLE", "The native People Payroll reader is unavailable.");
             return rows;
         }), calculationRunDetail: (...args) => fromNative(() => calculationRunDetail(...args)), accrualRecordDetail: (...args) => fromNative(() => accrualRecordDetail(...args)), intercompanyDetail: (...args) => fromNative(() => intercompanyDetail(...args)), consolidationDetail: (...args) => fromNative(() => consolidationDetail(...args)), consolidationEliminationDetail: (...args) => fromNative(() => consolidationEliminationDetail(...args)), pricingWorkspace: (...args) => fromNative(() => pricingWorkspace(...args)), listInventoryReorderPolicies: (...args) => fromNative(() => listInventoryReorderPolicies(...args)), posReportReceipts: (...args) => fromNative(() => posReportReceipts(...args)), statementSourceAccounts: (...args) => fromNative(() => statementSourceAccounts(...args)), financePlanRecord: (...args) => fromNative(() => financePlanRecord(...args)), budgetSourceRecords: (...args) => fromNative(() => budgetSourceRecords(...args)), financialReportSourceRecords: (...args) => fromNative(() => financialReportSourceRecords(...args)), financeBookRecord: (...args) => fromNative(() => financeBookRecord(...args))});
+}
+function nativeFinanceActor(actor: WorkContext) {
+    return actor.authority && actor.iam
+        ? {
+            userId: actor.userId,
+            holdingId: actor.holdingId,
+            holdingSlug: actor.holdingSlug,
+            companyId: actor.companyId,
+            branchId: actor.branchId,
+            departmentId: actor.departmentId,
+            assignmentId: actor.assignmentId,
+            role: actor.role,
+            assignmentScope: actor.assignmentScope,
+            scope:
+                actor.scope.kind === "holding"
+                    ? ({ kind: "holding" } as const)
+                    : actor.scope.kind === "branch"
+                        ? ({ kind: "branch" as const, branchSlug: actor.scope.branchSlug ?? "" })
+                        : {
+                            kind: "department" as const,
+                            branchSlug: actor.scope.branchSlug ?? undefined,
+                            departmentSlug: actor.scope.departmentSlug ?? "",
+                        },
+            authority: { revision: actor.authority.revision, assignmentVersion: actor.authority.assignmentVersion },
+            modules: actor.modules,
+            iam: { permissions: actor.iam.permissions },
+        }
+        : undefined;
 }
 async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> {
     try {

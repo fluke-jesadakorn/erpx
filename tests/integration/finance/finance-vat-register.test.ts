@@ -5,7 +5,7 @@ import { beforeAll,beforeEach,describe,expect,it,vi } from "vitest";
 import { applyMigrations,env } from "../../support/runtime-env";
 import { expenseDb as db,expenseFixture,key } from "../../support/helpers/expense-fixture";
 import { prepareAccountingProfile,decideAccountingProfile } from "@erpx/finance-server/public/accounting-profiles";
-import {calculateCloseReconciliations,createAccount,createInvoice,createParty,invoiceSchema,partySchema,postInvoice} from '@erpx/finance-server/public/finance';
+import {calculateCloseReconciliations,createInvoice,createParty,invoiceSchema,partySchema,postInvoice} from '@erpx/finance-server/public/finance';
 import { prepareVatEntry,reviewVatEntry,vatEntrySchema,prepareVatCorrection,reviewVatCorrection,vatCorrectionSchema,prepareVatPackage,approveVatPackage,exportVatWorkpaper,recordVatFiling,supersedeVatPackage,vatPackageDetail,vatPackageExport,vatWorkspace,taxEntryDetail,vatCorrectionDetail } from "@erpx/finance-server/public/finance-tax-register";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 
@@ -14,7 +14,9 @@ let f:Awaited<ReturnType<typeof expenseFixture>>,outputAccount:string;
 beforeAll(async()=>{await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
 beforeEach(async()=>{
   f=await expenseFixture();for(const [actor,role] of [[f.reviewer,"finance_preparer"],[f.manager,"finance_approver"]] as const){actor.role=role;actor.branchId=null;actor.departmentId=null;actor.assignmentId=await f.grant(actor,role);}
-  outputAccount=String((await createAccount(f.reviewer,{chartId:f.chart,code:"2300",name:"Output VAT",category:"liability",controlKind:"none",isControl:false},key())).id);
+  // Native create_account owns the command; seed its persisted account state.
+  outputAccount=`acct-${key()}`;
+  await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'2300','Output VAT','liability','THB',0,'none',?,?)").bind(outputAccount,f.chart,f.company,Date.now(),Date.now()).run();
   const p=await prepareAccountingProfile(f.reviewer,{statutoryChartId:f.chart,standard:"TFRS for NPAEs",fiscalStartMonth:1,effectiveDate:"2026-01-01",eligibilityEvidence:"Fixture eligible entity without public accountability",policyEvidence:"Reviewed THB VAT account mappings and Company policies",taxBasis:"current_tax",inventoryPolicy:"moving_average",depreciationPolicy:"straight_line"},key());
   await decideAccountingProfile(f.manager,p.id,"approve",{expectedVersion:1,reason:"Independent eligibility and statutory ledger review"},key());
 });

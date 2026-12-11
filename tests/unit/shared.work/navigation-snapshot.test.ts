@@ -6,7 +6,7 @@ import type { WorkSnapshot } from "@erpx/work-projection-server/public/work-item
 
 const reads = vi.hoisted(() => ({ work: vi.fn(), unread: vi.fn(), capabilities: vi.fn(), authorize: vi.fn() }));
 vi.mock("@erpx/work-projection-server/public/work-items", () => ({ workSnapshot: reads.work }));
-vi.mock("@erpx/work-projection-server/public/navigation-counts", () => ({ unreadHomeCount: reads.unread }));
+vi.mock("@erpx/work-projection-server/adapters/navigation-counts", () => ({ unreadHomeCount: reads.unread }));
 vi.mock("@erpx/work-projection-server/public/work-capabilities", () => ({ getWorkCapabilities: reads.capabilities }));
 vi.mock("@erpx/platform-runtime-server/public/runtime", () => ({ holdingResources: async () => ({ write: "database" }) }));
 vi.mock("@erpx/identity-access-server/public/authorization", () => ({ requireWorkContext: reads.authorize }));

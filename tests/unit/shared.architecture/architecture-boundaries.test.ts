@@ -183,7 +183,7 @@ describe("architecture enforcement", () => {
       'const {CONTROL_DB:db}=env; owner.query(db,actor);',
       'const {H007_READ_DB}=env; owner.query(H007_READ_DB,actor);',
       'const files=env.H001_FILES; files.get(id);',
-      'import {staffPage as context} from "@erpx/work-projection-server/public/staff-page"; const {write}=await context(slug);',
+      'import {staffPage as context} from "@erpx/work-projection-server/adapters/staff-page"; const {write}=await context(slug);',
       'import {portalContext as context} from "@erpx/legal-server/public/legal/portal"; const {write}=await context(slug);',
       'const {customerPortalContext:context}=await import("@erpx/customer-authority-server/public/customer-portal"); const {files}=await context(slug);',
       'import {Pool} from "pg"; const db=new Pool();',

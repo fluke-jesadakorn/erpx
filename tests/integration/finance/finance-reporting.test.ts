@@ -8,7 +8,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
-import {createAccount,createPeriod,createParty,createInvoice,invoiceSchema,partySchema,postInvoice,calculateCloseReconciliations,statements,trialBalance} from '@erpx/finance-server/public/finance';
+import {createPeriod,createParty,createInvoice,invoiceSchema,partySchema,postInvoice,calculateCloseReconciliations,statements,trialBalance} from '@erpx/finance-server/public/finance';
 import {markFinanceJournalPosted,seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
 import {prepareAccountingProfile,decideAccountingProfile} from "@erpx/finance-server/public/accounting-profiles";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
@@ -22,10 +22,12 @@ const notes={basis:"Prepared on the accrual basis under the approved Company TFR
 beforeAll(async()=>{await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
 beforeEach(async()=>{
  f=await expenseFixture();for(const [actor,role] of [[f.reviewer,"finance_preparer"],[f.manager,"finance_approver"]] as const){actor.role=role;actor.branchId=null;actor.departmentId=null;actor.assignmentId=await f.grant(actor,role);}
- capital=String((await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:"Paid-in capital",category:"equity",isControl:false,controlKind:"none"},key())).id);
- retained=String((await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:"Retained earnings",category:"equity",isControl:false,controlKind:"none"},key())).id);
- receivable=String((await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:"Trade receivables",category:"asset",isControl:true,controlKind:"receivable"},key())).id);
- payable=String((await createAccount(f.reviewer,{chartId:f.chart,code:key(),name:"Trade payables",category:"liability",isControl:true,controlKind:"payable"},key())).id);
+ // Native create_account owns the command; seed its persisted account state.
+ const seedAccount=async(name:string,category:string,isControl:boolean,controlKind:string)=>{const id=`acct-${key()}`;await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,'THB',?,?,?,?)").bind(id,f.chart,f.company,key(),name,category,isControl?1:0,controlKind,Date.now(),Date.now()).run();return id;};
+ capital=await seedAccount("Paid-in capital","equity",false,"none");
+ retained=await seedAccount("Retained earnings","equity",false,"none");
+ receivable=await seedAccount("Trade receivables","asset",true,"receivable");
+ payable=await seedAccount("Trade payables","liability",true,"payable");
  const profile=await prepareAccountingProfile(f.reviewer,{statutoryChartId:f.chart,standard:"TFRS for NPAEs",fiscalStartMonth:1,effectiveDate:"2025-01-01",eligibilityEvidence:"Independent review confirms this synthetic Company satisfies the NPAEs eligibility criteria.",policyEvidence:"Approved accrual, historical cost, moving-average inventory, straight-line depreciation and current tax policies.",taxBasis:"current_tax",inventoryPolicy:"moving_average",depreciationPolicy:"straight_line"},key());
  await decideAccountingProfile(f.manager,profile.id,"approve",{expectedVersion:1,reason:"Reviewed statutory ledger selection, eligibility and Company accounting policy evidence."},key());
 });

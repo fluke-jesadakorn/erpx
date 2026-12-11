@@ -1,7 +1,7 @@
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { applyMigrations,env } from "../../support/runtime-env";
 import { expenseDb as db,expenseFixture,key } from "../../support/helpers/expense-fixture";
-import {createAccount,createAccountSchema,createPeriod,createPeriodSchema,createInvoice,invoiceSchema,postInvoice,reversePayment} from '@erpx/finance-server/public/finance';
+import {createPeriod,createPeriodSchema,createInvoice,invoiceSchema,postInvoice,reversePayment} from '@erpx/finance-server/public/finance';
 import {settleInvoice} from '@erpx/commerce-server/public/commerce';
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 
@@ -38,7 +38,9 @@ it("reverses a settled payment atomically and restores its invoice allocation",a
 });
 
 it("records partial receipts in the selected monthly period and primary bank while an annual period is open",async()=>{
-  const bank=await createAccount(f.reviewer,createAccountSchema.parse({chartId:f.chart,code:"1100",name:"Reviewed operating bank",category:"asset",currency:"THB",controlKind:"bank"}),key());
+  // Native create_account owns the command; seed its persisted bank account state.
+  const bank={id:`acct-${key()}`};
+  await db.prepare("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,'1100','Reviewed operating bank','asset','THB',1,'bank',?,?)").bind(bank.id,f.chart,f.company,Date.now(),Date.now()).run();
   const monthly=await createPeriod(f.reviewer,createPeriodSchema.parse({name:"September receipts",startDate:"2026-09-01",endDate:"2026-09-30"}),key());
   const party=`customer-${key()}`;
   await db.prepare("INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES(?,?,'customer',?,'Partial receipt customer','THB',1,1)").bind(party,f.company,party).run();

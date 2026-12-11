@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { env, applyMigrations } from "../../support/runtime-env";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkSnapshot } from "@erpx/work-projection-server/public/work-items";
-import { cachedWorkSnapshot, workCacheFence, workCacheKey } from "@erpx/work-projection-server/public/work-cache";
+import { cachedWorkSnapshot, workCacheFence, workCacheKey } from "@erpx/work-projection-server/adapters/work-cache";
 const cache = vi.hoisted(() => new Map<string, string>());
 const redis = vi.hoisted(() => ({ available: true }));
 vi.mock("@erpx/platform-runtime-server/adapters/runtime/redis-cache", () => ({
